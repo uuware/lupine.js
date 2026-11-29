@@ -6,6 +6,7 @@ import {
   NotificationMessage,
   getRenderPageProps,
 } from 'lupine.components';
+import { baseUrl } from './service';
 
 const EXPORT_OPTIONS = [
   { key: 'menu', label: 'Menu', table: '$__s_menu' },
@@ -182,7 +183,7 @@ export const AdminDataPage = () => {
     const tablesParam = selected.join(',');
     const url = `/api/admin/data/export?tables=${encodeURIComponent(tablesParam)}`;
     const a = document.createElement('a');
-    a.href = url;
+    a.href = baseUrl(url);
     a.download = '';
     document.body.appendChild(a);
     a.click();

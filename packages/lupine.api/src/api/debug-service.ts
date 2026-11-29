@@ -2,16 +2,90 @@ import { IncomingMessage } from 'http';
 import { Duplex } from 'stream';
 import { MiniWebSocket } from './mini-web-socket';
 import { ShellService } from './shell-service';
+import { parseCookies } from '../lib/utils/cookie-util';
+import { CryptoUtils } from '../lib/utils/crypto';
+import { DEV_ADMIN_SESSION_NAME, verifyDevAdminToken } from '../lib/utils/dev-session';
+import { getAppCache, AppCacheGlobal, AppCacheKeys } from '../models/app-cache-props';
+
+type DebugSocketAuth = {
+  isDebug: boolean;
+  isDevAdmin: boolean;
+};
 
 // This is only used in debug mode (no clusters)
 export class DebugService {
   static clientRefreshFlag = Date.now();
   // Preserve WebSocket and shells across hot reloads by anchoring them to globalThis
-  static miniWebSocket: MiniWebSocket = (globalThis as any).__lupine_debug_ws || ((globalThis as any).__lupine_debug_ws = new MiniWebSocket(DebugService.onMessage.bind(DebugService)));
-  static shellMap: Map<Duplex, ShellService> = (globalThis as any).__lupine_debug_shell || ((globalThis as any).__lupine_debug_shell = new Map<Duplex, ShellService>());
+  static miniWebSocket: MiniWebSocket =
+    (globalThis as any).__lupine_debug_ws ||
+    ((globalThis as any).__lupine_debug_ws = new MiniWebSocket(DebugService.onMessage.bind(DebugService)));
+  static shellMap: Map<Duplex, ShellService> =
+    (globalThis as any).__lupine_debug_shell ||
+    ((globalThis as any).__lupine_debug_shell = new Map<Duplex, ShellService>());
+  static socketAuthMap: WeakMap<Duplex, DebugSocketAuth> =
+    (globalThis as any).__lupine_debug_auth ||
+    ((globalThis as any).__lupine_debug_auth = new WeakMap<Duplex, DebugSocketAuth>());
+
+  public static isUpgradeAuthorized(
+    req: IncomingMessage
+  ): { allowed: boolean; status?: number; isDebug: boolean; isDevAdmin: boolean } {
+    const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+    const hostHeader = typeof req.headers.host === 'string' ? req.headers.host : '';
+    if (originHeader) {
+      try {
+        const originUrl = new URL(originHeader);
+        if (!hostHeader || originUrl.host !== hostHeader) {
+          return { allowed: false, status: 403, isDebug: false, isDevAdmin: false };
+        }
+      } catch {
+        return { allowed: false, status: 403, isDebug: false, isDevAdmin: false };
+      }
+    }
+
+    const appCache = getAppCache();
+    const isDebug = Boolean(appCache && appCache.get(AppCacheGlobal, AppCacheKeys.APP_DEBUG));
+
+    const cookies = parseCookies(typeof req.headers.cookie === 'string' ? req.headers.cookie : undefined);
+    const devCookie = cookies[DEV_ADMIN_SESSION_NAME];
+    const hasValidCookie = Boolean(devCookie && verifyDevAdminToken(devCookie).valid);
+
+    let hasValidQueryToken = false;
+    const expectedDevToken = process.env.DEV_TOKEN;
+    if (expectedDevToken) {
+      const headerTokenRaw = req.headers?.['x-dev-token'];
+      let candidateToken = Array.isArray(headerTokenRaw) ? headerTokenRaw[0] : headerTokenRaw || '';
+      if (!candidateToken && req.url) {
+        try {
+          const parsedUrl = new URL(req.url, 'http://localhost');
+          candidateToken = parsedUrl.searchParams.get('t') || '';
+        } catch {
+          candidateToken = '';
+        }
+      }
+      if (candidateToken) {
+        const expectedSha256 = CryptoUtils.sha256(expectedDevToken);
+        hasValidQueryToken = Boolean(
+          CryptoUtils.timingSafeEqual(candidateToken, expectedDevToken) ||
+            CryptoUtils.timingSafeEqual(candidateToken, expectedSha256)
+        );
+      }
+    }
+
+    const isDevAdmin = hasValidCookie || hasValidQueryToken;
+    if (!isDebug && !isDevAdmin) {
+      return { allowed: false, status: 401, isDebug, isDevAdmin };
+    }
+
+    return { allowed: true, isDebug, isDevAdmin };
+  }
 
   public static onMessage(msg: string, socket: Duplex) {
     try {
+      const auth = this.socketAuthMap.get(socket);
+      if (!auth || (!auth.isDebug && !auth.isDevAdmin)) {
+        return;
+      }
+
       const json = JSON.parse(msg);
       if (json.message === 'get-flag') {
         this.miniWebSocket.sendMessage(
@@ -22,7 +96,16 @@ export class DebugService {
           })
         );
       } else if (json.message === 'shell') {
-        console.log(json);
+        if (!auth.isDevAdmin || process.env.DEV_ENABLE_SHELL !== 'true') {
+          this.miniWebSocket.sendMessage(
+            socket,
+            JSON.stringify({
+              message: 'shell-error',
+              error: 'Shell execution is disabled or requires dev-admin authentication.',
+            })
+          );
+          return;
+        }
         let shell: ShellService;
         if (this.shellMap.has(socket)) {
           shell = this.shellMap.get(socket)!;
@@ -42,6 +125,18 @@ export class DebugService {
   }
 
   public static handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
+    const auth = this.isUpgradeAuthorized(req);
+    if (!auth.allowed) {
+      const statusLine = auth.status === 403 ? '403 Forbidden' : '401 Unauthorized';
+      socket.write(`HTTP/1.1 ${statusLine}\r\nConnection: close\r\n\r\n`);
+      socket.destroy();
+      return;
+    }
+
+    this.socketAuthMap.set(socket, { isDebug: auth.isDebug, isDevAdmin: auth.isDevAdmin });
+    socket.on('close', () => {
+      this.socketAuthMap.delete(socket);
+    });
     this.miniWebSocket.handleUpgrade(req, socket, head);
 
     // socket.write(JSON.stringify({ message: 'flag', flag: DebugService.clientRefreshFlag }));

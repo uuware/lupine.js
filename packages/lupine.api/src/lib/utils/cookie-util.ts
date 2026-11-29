@@ -1,15 +1,21 @@
 import { SetCookieProps } from '../../models';
 
+const FORBIDDEN_COOKIE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export const parseCookies = (str: string | undefined) => {
   let rx = /([^;=\s]*)=([^;]*)/g;
   let obj: { [key: string]: string } = {};
   if (str) {
     for (let m; (m = rx.exec(str)); ) {
+      const key = m[1];
+      if (!key || FORBIDDEN_COOKIE_KEYS.has(key)) {
+        continue;
+      }
       try {
-        obj[m[1]] = decodeURIComponent(m[2].trim());
+        obj[key] = decodeURIComponent(m[2].trim());
       } catch (error) {
         // Graceful fallback to raw value when percent-decoding fails
-        obj[m[1]] = m[2].trim();
+        obj[key] = m[2].trim();
       }
     }
   }

@@ -154,6 +154,44 @@ test('AppSharedStorage - IPC Concurrency & Async Callbacks', async (t) => {
     }
   });
 
+  await t.test('Worker global save() awaits primary saveDone IPC ack and primary saves cleared empty config', async () => {
+    (cluster as any).isPrimary = false;
+    (cluster as any).worker = { id: 99 };
+
+    const sent: StorageMessageFromSubProcess[] = [];
+    process.send = (msg: any) => {
+      sent.push(msg);
+      if (msg.action === 'save') {
+        setTimeout(() => {
+          (appStorage as any).messageFromPrimaryProcess({ ...msg, action: 'saveDone' });
+        }, 5);
+      }
+      return true;
+    };
+
+    await appStorage.save();
+    assert.strictEqual(sent.length, 1);
+    assert.strictEqual(sent[0].action, 'save');
+    assert.strictEqual(sent[0].appName, '');
+    assert.ok(sent[0].uniqueKey && sent[0].uniqueKey.startsWith('save:'));
+
+    // Now test primary saving when all keys are deleted (size() === 0, Dirty === true)
+    (cluster as any).isPrimary = true;
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lupine-app-storage-empty-'));
+    try {
+      const appName = 'cleared_empty_app';
+      await fs.writeFile(path.join(tempDir, 'config.json'), JSON.stringify({ key1: 'v1' }), 'utf8');
+      await appStorage.load(appName, tempDir);
+      appStorage.set(appName, 'key1', undefined);
+      await appStorage.save(appName);
+
+      const saved = JSON.parse(await fs.readFile(path.join(tempDir, 'config.json'), 'utf8'));
+      assert.deepStrictEqual(saved, {});
+    } finally {
+      await fs.rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
   // Restore environment safely
   (cluster as any).isPrimary = originalIsPrimary;
   process.send = originalProcessSend;

@@ -1,6 +1,6 @@
 {
   "name": "lupine.api",
-  "version": "1.2.38",
+  "version": "1.2.39",
   "license": "MIT",
   "author": "uuware.com",
   "homepage": "https://github.com/uuware/lupine.js",
@@ -41,7 +41,7 @@
       "require": "./dev/index.js"
     },
     "./server": {
-      "types": "./src/app /index.ts",
+      "types": "./src/server/index.ts",
       "import": "./src/server/index.ts",
       "require": "./src/server/index.ts"
     },

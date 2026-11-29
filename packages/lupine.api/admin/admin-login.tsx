@@ -63,9 +63,9 @@ export const AdminLoginPage = async (props: PageProps) => {
 
   const onLogin = async () => {
     const auth = await fetchLogin(props, ref.$('.&name')!.value, ref.$('.&pass')!.value);
-    console.log('====auth', auth);
     if (!auth || auth.status !== 'ok') {
       NotificationMessage.sendMessage((auth && auth.message) || 'Login failed', NotificationColor.Error);
+      return;
     }
     if (auth.devLogin) {
       await refreshPage('/admin_dev');

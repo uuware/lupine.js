@@ -185,4 +185,87 @@ describe('ApiRouter Execution Engine', () => {
     assert.equal((res as any)._getStatus(), 404);
     assert.ok((res as any)._getData().includes("matches for path"));
   });
+
+  it('should decode encoded route params and reset stale urlParameters on static routes', async () => {
+    const router = new ApiRouter();
+    let capturedParam: string | undefined;
+    let staticParamAfter: string | undefined;
+
+    router.get('/items/:name', async (req) => {
+      capturedParam = req.locals.urlParameters.get('name');
+      return true;
+    });
+    router.get('/plain', async (req) => {
+      staticParamAfter = req.locals.urlParameters.get('name');
+      return true;
+    });
+
+    const sharedReq = createMockReq('GET');
+    await router.handleRequest('/items/hello%20world%2Ftest', sharedReq, createMockRes());
+    assert.equal(capturedParam, 'hello world/test');
+
+    await router.handleRequest('/plain', sharedReq, createMockRes());
+    assert.equal(staticParamAfter, undefined);
+  });
+
+  it('should execute sub-router setFilter and not overwrite headers when handler throws after headersSent', async () => {
+    const parent = new ApiRouter();
+    const child = new ApiRouter();
+    let childFilterHits = 0;
+    let endpointHit = false;
+
+    child.setFilter(async (req, res) => {
+      childFilterHits++;
+      if (req.headers?.['x-block'] === '1') {
+        res.writeHead(403);
+        res.end('blocked');
+        return true;
+      }
+      return false;
+    });
+    child.get('/ping', async (req, res) => {
+      endpointHit = true;
+      res.writeHead(200);
+      res.end('pong');
+      return true;
+    });
+    parent.use('/sub', child);
+
+    const blockedRes = createMockRes();
+    await parent.handleRequest('/sub/ping', { method: 'GET', headers: { 'x-block': '1' }, locals: {} } as any, blockedRes);
+    assert.equal(childFilterHits, 1);
+    assert.equal(endpointHit, false);
+    assert.equal((blockedRes as any)._getStatus(), 403);
+
+    const okRes = createMockRes();
+    await parent.handleRequest('/sub/ping', createMockReq('GET'), okRes);
+    assert.equal(childFilterHits, 2);
+    assert.equal(endpointHit, true);
+    assert.equal((okRes as any)._getStatus(), 200);
+
+    // Post-headers throw should not reset status to 500 or throw out of handleRequest
+    const errRouter = new ApiRouter();
+    let statusCode = 200;
+    const partialRes: any = {
+      headersSent: false,
+      writableEnded: false,
+      writable: true,
+      setHeader() {},
+      writeHead(code: number) {
+        statusCode = code;
+        this.headersSent = true;
+      },
+      write() {},
+      end() {
+        this.writableEnded = true;
+      },
+    };
+    errRouter.get('/stream-fail', async (_req, res) => {
+      res.writeHead(200);
+      throw new Error('late failure');
+    });
+    const handled = await errRouter.handleRequest('/stream-fail', createMockReq('GET'), partialRes);
+    assert.equal(handled, true);
+    assert.equal(statusCode, 200);
+  });
 });

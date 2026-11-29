@@ -29,18 +29,26 @@ export class ApiHelper {
 
     if (shouldGzip) {
       zlib.gzip(bufferPayload, (err, buffer) => {
-        if (res.headersSent) return;
+        if (res.headersSent || res.destroyed || res.writableEnded) return;
         if (err || !buffer) {
           res.writeHead(
             statusCode,
-            Object.assign({ 'Content-Type': contentType, 'Content-Length': bufferPayload.length.toString() }, headers)
+            Object.assign(
+              { 'Content-Type': contentType, 'Content-Length': bufferPayload.length.toString(), Vary: 'Accept-Encoding' },
+              headers
+            )
           );
           res.end(bufferPayload);
         } else {
           res.writeHead(
             statusCode,
             Object.assign(
-              { 'Content-Type': contentType, 'Content-Encoding': 'gzip', 'Content-Length': buffer.length.toString() },
+              {
+                'Content-Type': contentType,
+                'Content-Encoding': 'gzip',
+                'Content-Length': buffer.length.toString(),
+                Vary: 'Accept-Encoding',
+              },
               headers
             )
           );
@@ -48,10 +56,13 @@ export class ApiHelper {
         }
       });
     } else {
-      if (res.headersSent) return;
+      if (res.headersSent || res.destroyed || res.writableEnded) return;
       res.writeHead(
         statusCode,
-        Object.assign({ 'Content-Type': contentType, 'Content-Length': bufferPayload.length.toString() }, headers)
+        Object.assign(
+          { 'Content-Type': contentType, 'Content-Length': bufferPayload.length.toString(), Vary: 'Accept-Encoding' },
+          headers
+        )
       );
       res.end(bufferPayload);
     }

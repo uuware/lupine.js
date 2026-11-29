@@ -16,6 +16,8 @@ const getHeaderValue = (headers: IncomingHttpHeaders, name: string) => {
   return value?.trim() || '';
 };
 
+const sanitizeLogValue = (val: string): string => String(val || '').replace(/[\r\n\x00-\x1f]/g, ' ');
+
 export class StaticServer {
   logger = new Logger('StaticServer');
 
@@ -29,18 +31,18 @@ export class StaticServer {
 
   async processRequest(req: ServerRequest, res: ServerResponse, rootUrl?: string) {
     const remoteAddress = req.socket.remoteAddress || '';
-    const xRealIp = getHeaderValue(req.headers, 'x-real-ip');
-    const xForwardedFor = getHeaderValue(req.headers, 'x-forwarded-for');
-    const userAgent = getHeaderValue(req.headers, 'user-agent');
+    const xRealIp = sanitizeLogValue(getHeaderValue(req.headers, 'x-real-ip'));
+    const xForwardedFor = sanitizeLogValue(getHeaderValue(req.headers, 'x-forwarded-for'));
+    const userAgent = sanitizeLogValue(getHeaderValue(req.headers, 'user-agent'));
     const xForwardedForStr = xForwardedFor && xForwardedFor !== xRealIp ? `, xForwardedFor: ${xForwardedFor}` : '';
     this.logger.info(
-      `StaticServer, host: ${req.locals.host}, remoteAddress: ${remoteAddress}, xRealIp: ${xRealIp}${xForwardedForStr}, userAgent: ${userAgent}, url: ${req.locals.url}`
+      `StaticServer, host: ${sanitizeLogValue(req.locals.host)}, remoteAddress: ${remoteAddress}, xRealIp: ${xRealIp}${xForwardedForStr}, userAgent: ${userAgent}, url: ${sanitizeLogValue(req.locals.url)}`
     );
 
     const hostPath = apiCache.getAsyncStore().hostPath;
     const urlSplit = (rootUrl || req.locals.urlWithoutQuery).split('?');
-    const triggerSSR = () => {
-      serverSideRenderPage(hostPath.appName, hostPath.webPath, urlSplit[0], urlSplit[1], req, res);
+    const triggerSSR = async () => {
+      await serverSideRenderPage(hostPath.appName, hostPath.webPath, urlSplit[0], urlSplit[1], req, res);
       return true;
     };
 
@@ -62,22 +64,22 @@ export class StaticServer {
 
       if (decodedPath.includes('\0')) return null;
 
-      const targetPath = path.join(webPath, decodedPath);
-      const webPathWithSep = webPath.endsWith(path.sep) ? webPath : webPath + path.sep;
+      const resolvedWebPath = path.resolve(webPath);
+      const targetPath = path.join(resolvedWebPath, decodedPath);
+      const webPathWithSep = resolvedWebPath.endsWith(path.sep) ? resolvedWebPath : resolvedWebPath + path.sep;
 
       // 1. FAST MEMORY CHECK: Prevent OOM/DOS by stripping 99.9% of attacks in O(1) time
-      if (!targetPath.startsWith(webPathWithSep) && targetPath !== webPath) {
+      if (!targetPath.startsWith(webPathWithSep) && targetPath !== resolvedWebPath) {
         return null;
       }
 
-      // 2. ABSOLUTE OS CHECK: Prevent Symlink attacks (Zip Slip mapping files to /etc/passwd)
-      // We MUST use realpath to evaluate the true inode path. `path.join` alone is computationally
-      // blind to symbolic links that malicious users might upload into the web root.
-      // NOTE: We do not try/catch realpath here! The outer caller explicitly expects
-      // the ENOENT exception to trigger Server Side Rendering logic for missing static files.
+      // 2. ABSOLUTE OS CHECK: Prevent Symlink attacks (resolving both webPath and targetPath)
+      // NOTE: We do not try/catch realpath(targetPath) here because callers rely on ENOENT for SSR fallback.
+      const realWebPath = await fs.promises.realpath(resolvedWebPath).catch(() => resolvedWebPath);
+      const realWebPathWithSep = realWebPath.endsWith(path.sep) ? realWebPath : realWebPath + path.sep;
       const realTargetPath = await fs.promises.realpath(targetPath);
 
-      if (!realTargetPath.startsWith(webPathWithSep) && realTargetPath !== webPath) {
+      if (!realTargetPath.startsWith(realWebPathWithSep) && realTargetPath !== realWebPath) {
         return null; // Symlink attack! Deny
       }
 
@@ -86,7 +88,7 @@ export class StaticServer {
 
     try {
       if (urlSplit[0] === '/' || urlSplit[0] === '/index.html') {
-        return triggerSSR();
+        return await triggerSSR();
       }
 
       const realPath = await resolveSafePath(hostPath.webPath, urlSplit[0]);
@@ -105,11 +107,11 @@ export class StaticServer {
           handler404(res, `File not found: ${urlSplit[0]}`);
           return true;
         }
-        return triggerSSR();
+        return await triggerSSR();
       } else {
         // it's a file, and if it's index.html and the same directory has index.js, it will trigger SSR
-        if (realPath.endsWith('/index.html') && (await isFileSafe(path.join(path.dirname(realPath), 'index.js')))) {
-          return triggerSSR();
+        if (path.basename(realPath) === 'index.html' && (await isFileSafe(path.join(path.dirname(realPath), 'index.js')))) {
+          return await triggerSSR();
         }
         finalPath = realPath;
       }
@@ -132,10 +134,10 @@ export class StaticServer {
           handler404(res, `File not found: ${urlSplit[0]}`);
           return true;
         }
-        serverSideRenderPage(hostPath.appName, hostPath.webPath, urlSplit[0], urlSplit[1], req, res);
+        await serverSideRenderPage(hostPath.appName, hostPath.webPath, urlSplit[0], urlSplit[1], req, res);
       } else {
         this.logger.error(`Error for: ${urlSplit[0]}`, err);
-        handler500(res, `processRequest error: ${err.message}`);
+        handler500(res, 'Internal Server Error');
       }
       return true;
     }

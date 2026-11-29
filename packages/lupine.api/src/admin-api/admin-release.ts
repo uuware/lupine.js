@@ -14,14 +14,19 @@ import {
   AppCacheGlobal,
   AppCacheKeys,
   getAppCache,
+  DEV_ADMIN_CRYPTO_KEY_NAME,
   DEV_ADMIN_USER_KEY_NAME,
   DEV_ADMIN_PASS_KEY_NAME,
   CryptoUtils,
+  isSafeFilename,
+  resolveSafePath,
+  validateTargetUrl,
 } from 'lupine.api';
 import path from 'path';
 import zlib from 'zlib';
 import { needDevAdminSession } from './admin-auth';
 import { adminTokenHelper } from './admin-token-helper';
+import { clearFailedAttempts, isLockedOut, recordFailedAttempt, scheduleCleanup } from './admin-api-helper';
 
 const releaseProgress = 'admin-release-progress';
 export class AdminRelease implements IApiBase {
@@ -38,28 +43,29 @@ export class AdminRelease implements IApiBase {
 
   protected mountDashboard() {
     // called by FE
-    this.router.use('/check', needDevAdminSession, this.check.bind(this));
-    this.router.use('/update', needDevAdminSession, this.callUpdate.bind(this));
+    this.router.post('/seal-token', needDevAdminSession, this.sealToken.bind(this));
+    this.router.post('/check', needDevAdminSession, this.check.bind(this));
+    this.router.post('/update', needDevAdminSession, this.callUpdate.bind(this));
     this.router.use('/progress', needDevAdminSession, this.getProgress.bind(this));
-    this.router.use('/view-log', needDevAdminSession, this.viewLog.bind(this));
-    this.router.use('/tail-log', needDevAdminSession, this.tailLog.bind(this));
+    this.router.post('/view-log', needDevAdminSession, this.viewLog.bind(this));
+    this.router.post('/tail-log', needDevAdminSession, this.tailLog.bind(this));
     // called online or by clients
-    this.router.use('/refresh-cache', needDevAdminSession, this.refreshCache.bind(this));
-    this.router.use('/restart-app', needDevAdminSession, this.restartApp.bind(this));
-    this.router.use('/reload-certs', needDevAdminSession, this.reloadCerts.bind(this));
+    this.router.post('/refresh-cache', needDevAdminSession, this.refreshCache.bind(this));
+    this.router.post('/restart-app', needDevAdminSession, this.restartApp.bind(this));
+    this.router.post('/reload-certs', needDevAdminSession, this.reloadCerts.bind(this));
 
-    this.router.use('/shell', needDevAdminSession, this.shell.bind(this));
+    this.router.post('/shell', needDevAdminSession, this.shell.bind(this));
 
     // ...ByClient will verify credentials from post, so it doesn't need AdminSession
-    this.router.use('/byClientCheck', this.byClientCheck.bind(this));
-    this.router.use('/byClientUpdate', this.byClientUpdate.bind(this));
-    this.router.use('/byClientRefreshCache', this.byClientRefreshCache.bind(this));
-    this.router.use('/byClientRestartApp', this.byClientRestartApp.bind(this));
-    this.router.use('/byClientReloadCerts', this.byClientReloadCerts.bind(this));
-    this.router.use('/byClientViewLog', this.byClientViewLog.bind(this));
-    this.router.use('/byClientTailLog', this.byClientTailLog.bind(this));
+    this.router.post('/byClientCheck', this.byClientCheck.bind(this));
+    this.router.post('/byClientUpdate', this.byClientUpdate.bind(this));
+    this.router.post('/byClientRefreshCache', this.byClientRefreshCache.bind(this));
+    this.router.post('/byClientRestartApp', this.byClientRestartApp.bind(this));
+    this.router.post('/byClientReloadCerts', this.byClientReloadCerts.bind(this));
+    this.router.post('/byClientViewLog', this.byClientViewLog.bind(this));
+    this.router.post('/byClientTailLog', this.byClientTailLog.bind(this));
 
-    this.router.use('/byClientShell', this.byClientShell.bind(this));
+    this.router.post('/byClientShell', this.byClientShell.bind(this));
   }
 
   async viewLog(req: ServerRequest, res: ServerResponse) {
@@ -90,8 +96,9 @@ export class AdminRelease implements IApiBase {
     if (!data) return true;
 
     const appData = apiCache.getAppData();
-    const logFile = path.join(appData.apiPath, '../../log', data.logName);
-    if (!(await FsUtils.pathExist(logFile))) {
+    const logDir = path.resolve(appData.apiPath, '../../log');
+    const logFile = resolveSafePath(logDir, String(data.logName || ''), { allowRoot: false });
+    if (!logFile || !(await FsUtils.pathExist(logFile))) {
       const response = {
         status: 'error',
         message: 'Log file not found.',
@@ -152,9 +159,15 @@ export class AdminRelease implements IApiBase {
   }) {
     try {
       const appData = apiCache.getAppData();
-      const logDir = path.join(appData.apiPath, '../../log');
+      const logDir = path.resolve(appData.apiPath, '../../log');
       const activeLogName = data.logName || 'log-0.log';
-      const filePath0 = path.join(logDir, activeLogName);
+      const filePath0 = resolveSafePath(logDir, activeLogName, { allowRoot: false });
+      if (!filePath0) {
+        return {
+          status: 'error',
+          message: 'Invalid log name.',
+        };
+      }
 
       // Determine previous rolled log file name (e.g. log-0.log -> log-1.log)
       let rolledLogName = 'log-1.log';
@@ -162,7 +175,7 @@ export class AdminRelease implements IApiBase {
       if (match) {
         rolledLogName = `log-${parseInt(match[1], 10) + 1}.log`;
       }
-      const filePath1 = path.join(logDir, rolledLogName);
+      const filePath1 = resolveSafePath(logDir, rolledLogName, { allowRoot: false }) || path.join(logDir, rolledLogName);
 
       const stat0 = await FsUtils.fileStat(filePath0);
       if (!stat0) {
@@ -410,6 +423,19 @@ export class AdminRelease implements IApiBase {
   }
 
   async shell(req: ServerRequest, res: ServerResponse) {
+    if (process.env.DEV_ENABLE_SHELL !== 'true') {
+      ApiHelper.sendJson(
+        req,
+        res,
+        {
+          status: 'error',
+          message: 'Remote shell execution is disabled. Set DEV_ENABLE_SHELL=true to enable.',
+        },
+        403
+      );
+      return true;
+    }
+
     // check whether it's from online admin
     const json = await adminApiHelper.getDevAdminFromCookie(req, res, false);
     const jsonData = req.locals.json();
@@ -451,6 +477,88 @@ export class AdminRelease implements IApiBase {
     return true;
   }
 
+  private getReleaseSealKey(): string {
+    const devCryptoKey = process.env[DEV_ADMIN_CRYPTO_KEY_NAME] || '';
+    return devCryptoKey ? CryptoUtils.sha256('release-seal:' + devCryptoKey) : '';
+  }
+
+  private maskReleaseToken(raw: string): string {
+    const colonIdx = raw.indexOf(':');
+    if (colonIdx > 0) {
+      return `${raw.slice(0, colonIdx)}:••••`;
+    }
+    if (raw.length > 8) {
+      return `${raw.slice(0, 6)}••••`;
+    }
+    return '••••';
+  }
+
+  async sealToken(req: ServerRequest, res: ServerResponse) {
+    const session = await adminApiHelper.getDevAdminFromCookie(req, res, false);
+    if (!session) {
+      ApiHelper.sendJson(req, res, { status: 'error', message: langHelper.getLang('shared:permission_denied') }, 401);
+      return true;
+    }
+
+    const sealKey = this.getReleaseSealKey();
+    if (!sealKey) {
+      ApiHelper.sendJson(req, res, { status: 'error', message: 'DEV_CRYPTO_KEY is not configured.' }, 500);
+      return true;
+    }
+
+    const data = req.locals.json() as any;
+    const rawToken = data && !Array.isArray(data) && typeof data.accessToken === 'string' ? data.accessToken.trim() : '';
+    if (!rawToken || rawToken.startsWith('enc_v1:') || rawToken.length > 512) {
+      ApiHelper.sendJson(req, res, { status: 'error', message: 'Invalid accessToken for sealing.' });
+      return true;
+    }
+
+    const ttlDaysRaw = Number(process.env.RELEASE_TOKEN_EXPIRE_DAYS || 30);
+    const ttlDays = Number.isFinite(ttlDaysRaw) && ttlDaysRaw > 0 ? ttlDaysRaw : 30;
+    const expiresAt = Date.now() + ttlDays * 24 * 3600 * 1000;
+
+    const payload = JSON.stringify({
+      v: 1,
+      u: session.u,
+      t: rawToken,
+      exp: expiresAt,
+    });
+    const encToken = 'enc_v1:' + CryptoUtils.encrypt(payload, sealKey);
+    const masked = this.maskReleaseToken(rawToken);
+    ApiHelper.sendJson(req, res, {
+      status: 'ok',
+      encToken,
+      masked,
+      expiresAt,
+    });
+    return true;
+  }
+
+  private unsealToken(encToken: string, expectedUser: string): string | null {
+    if (!encToken.startsWith('enc_v1:')) return null;
+    const sealKey = this.getReleaseSealKey();
+    if (!sealKey) return null;
+    try {
+      const decrypted = CryptoUtils.decrypt(encToken.slice('enc_v1:'.length), sealKey);
+      const parsed = JSON.parse(decrypted);
+      if (
+        !parsed ||
+        parsed.v !== 1 ||
+        typeof parsed.t !== 'string' ||
+        !parsed.t ||
+        typeof parsed.exp !== 'number' ||
+        parsed.exp <= Date.now() ||
+        !expectedUser ||
+        !CryptoUtils.timingSafeEqual(String(parsed.u || ''), String(expectedUser))
+      ) {
+        return null;
+      }
+      return parsed.t;
+    } catch {
+      return null;
+    }
+  }
+
   public async chkData(data: any, req: ServerRequest, res: ServerResponse, chkCredential: boolean) {
     // add access token
     if (!data || Array.isArray(data) || typeof data !== 'object' || !data.accessToken || !data.targetUrl) {
@@ -461,24 +569,68 @@ export class AdminRelease implements IApiBase {
       ApiHelper.sendJson(req, res, response);
       return false;
     }
+    if (!chkCredential) {
+      const urlCheck = await validateTargetUrl(String(data.targetUrl));
+      if (!urlCheck.valid) {
+        ApiHelper.sendJson(req, res, {
+          status: 'error',
+          message: urlCheck.error || 'Invalid targetUrl.',
+        });
+        return false;
+      }
+      if (typeof data.accessToken === 'string' && data.accessToken.startsWith('enc_v1:')) {
+        const session = await adminApiHelper.getDevAdminFromCookie(req, res, false);
+        const plainToken = session ? this.unsealToken(data.accessToken, session.u) : null;
+        if (!plainToken) {
+          ApiHelper.sendJson(req, res, {
+            status: 'error',
+            message: 'Saved encrypted accessToken is invalid or expired. Please re-enter accessToken.',
+          });
+          return false;
+        }
+        return { ...data, accessToken: plainToken };
+      }
+      return data;
+    }
+
     if (chkCredential) {
+      scheduleCleanup();
+      const clientIp = (req.socket?.remoteAddress || 'unknown') as string;
+      if (isLockedOut(clientIp)) {
+        ApiHelper.sendJson(
+          req,
+          res,
+          {
+            status: 'error',
+            message: langHelper.getLang('shared:too_many_attempts') || 'Too many failed attempts. Please try again later.',
+          },
+          429
+        );
+        return false;
+      }
+
       if (await adminTokenHelper.validateToken(data.accessToken)) {
+        clearFailedAttempts(clientIp);
         return data;
       }
+      const envPass = process.env[DEV_ADMIN_PASS_KEY_NAME] || '';
+      const envUser = process.env[DEV_ADMIN_USER_KEY_NAME] || '';
+      const expectedPrefix = envUser + ':';
       if (
-        process.env[DEV_ADMIN_PASS_KEY_NAME] &&
-        process.env[DEV_ADMIN_USER_KEY_NAME] &&
-        data.accessToken.startsWith(process.env[DEV_ADMIN_USER_KEY_NAME] + ':')
+        envPass &&
+        envUser &&
+        typeof data.accessToken === 'string' &&
+        data.accessToken.startsWith(expectedPrefix)
       ) {
-        // Basic Auth: username:password
-        const token = data.accessToken.substring(process.env[DEV_ADMIN_USER_KEY_NAME].length + 1);
-        const singleHash = CryptoUtils.sha256(token);
-        const doubleHash = CryptoUtils.sha256(singleHash);
-        if (doubleHash === process.env[DEV_ADMIN_PASS_KEY_NAME]) {
+        // Basic Auth: username:password (layered scrypt)
+        const token = data.accessToken.substring(expectedPrefix.length);
+        if (token.length <= 256 && CryptoUtils.verifyPasswordLayered(token, envPass).valid) {
+          clearFailedAttempts(clientIp);
           return data;
         }
       }
 
+      recordFailedAttempt(clientIp);
       const response = {
         status: 'error',
         message: 'Wrong data [wrong token].', //langHelper.getLang('shared:wrong_data'),
@@ -547,6 +699,15 @@ export class AdminRelease implements IApiBase {
     const subFoldersWithTime = [];
     for (let j = 0; j < subFolders.length; j++) {
       const subFolder = subFolders[j];
+      if (
+        subFolder.endsWith('.js.map') ||
+        subFolder.endsWith('.css.map') ||
+        subFolder.endsWith('.map') ||
+        subFolder.endsWith('.tmp') ||
+        subFolder.endsWith('.DS_Store')
+      ) {
+        continue;
+      }
       const fileInfo = await FsUtils.fileInfo(path.join(parentPath, subFolder));
       subFoldersWithTime.push({
         name: subFolder,
@@ -584,10 +745,21 @@ export class AdminRelease implements IApiBase {
 
     const logFolders = await FsUtils.getDirAndFiles(path.join(appData.apiPath, '../../log'));
     const logFoldersWithTime = await this.getFileList(path.join(appData.apiPath, '../../log'), logFolders);
+    const safeAppData = appData
+      ? {
+          ...appData,
+          dbConfig: appData.dbConfig
+            ? {
+                ...appData.dbConfig,
+                password: appData.dbConfig.password ? '******' : '',
+              }
+            : appData.dbConfig,
+        }
+      : appData;
     const response = {
       status: 'ok',
       message: 'Remote server information called from a client.',
-      appData: appData as any,
+      appData: safeAppData as any,
       apps,
       folders,
       foldersWithTime,
@@ -703,7 +875,13 @@ export class AdminRelease implements IApiBase {
           .map((e) => path.join(e.parentPath.substring(subTop.length), e.name).replace(/\\/g, '/'))
           .sort();
         for (let j = 0; j < subFiles.length; j++) {
-          if (subFiles[j].endsWith('.js.map') || subFiles[j].endsWith('.css.map')) {
+          if (
+            subFiles[j].endsWith('.js.map') ||
+            subFiles[j].endsWith('.css.map') ||
+            subFiles[j].endsWith('.map') ||
+            subFiles[j].endsWith('.tmp') ||
+            subFiles[j].endsWith('.DS_Store')
+          ) {
             continue;
           }
           data.webSub = subFiles[j];
@@ -883,23 +1061,34 @@ export class AdminRelease implements IApiBase {
       }
 
       const appData = apiCache.getAppData();
+      const serverRoot = path.resolve(appData.apiPath, '..');
+      if (!isSafeFilename(toList)) {
+        ApiHelper.sendJson(req, res, { status: 'error', message: 'Invalid app name.' });
+        return true;
+      }
       let saveFile = '';
       if (chkOption === 'server') {
-        saveFile = path.join(appData.apiPath, '..', 'server', 'index.js');
+        saveFile = path.join(serverRoot, 'server', 'index.js');
       } else if (chkOption === 'server-loader') {
-        saveFile = path.join(appData.apiPath, '..', 'server', 'server-loader.js');
+        saveFile = path.join(serverRoot, 'server', 'server-loader.js');
       } else if (chkOption === 'api') {
-        saveFile = path.join(appData.apiPath, '..', toList + '_api', 'index.js');
-        // } else if (chkOption === 'web') {
-        //   saveFile = path.join(appData.apiPath, '..', toList + '_web', 'index.js');
-      } else if (chkOption === 'web-sub' && data.webSub) {
-        saveFile = path.join(appData.apiPath, '..', toList + '_web', data.webSub);
-        const folder = path.dirname(saveFile);
-        if (!(await FsUtils.pathExist(folder))) {
-          await FsUtils.mkdir(folder);
+        saveFile = resolveSafePath(serverRoot, path.join(toList + '_api', 'index.js'), { allowRoot: false }) || '';
+      } else if (chkOption === 'web-sub' && typeof data.webSub === 'string' && data.webSub) {
+        const webRoot = path.join(serverRoot, toList + '_web');
+        saveFile = resolveSafePath(webRoot, data.webSub, { allowRoot: false }) || '';
+        if (saveFile) {
+          const folder = path.dirname(saveFile);
+          if (!(await FsUtils.pathExist(folder))) {
+            await FsUtils.mkdir(folder);
+          }
         }
-      } else if ((chkOption as string).startsWith('.env')) {
-        saveFile = path.join(appData.apiPath, '../../..', chkOption);
+      } else if (/^\.env(?:\.[A-Za-z0-9_-]+)?$/.test(chkOption)) {
+        const projRoot = path.resolve(appData.apiPath, '../../..');
+        saveFile = resolveSafePath(projRoot, chkOption, { allowRoot: false }) || '';
+      }
+      if (!saveFile) {
+        ApiHelper.sendJson(req, res, { status: 'error', message: 'Invalid target save path.' });
+        return true;
       }
       if (chkOption !== 'web-sub' && !(await FsUtils.pathExist(saveFile))) {
         const response = {
@@ -999,9 +1188,13 @@ export class AdminRelease implements IApiBase {
   }
 
   private executeReloadCerts(req: ServerRequest, res: ServerResponse) {
-    const webServer = getAppCache().get(AppCacheGlobal, AppCacheKeys.WEB_SERVER) as IWebServer;
+    const webServer = getAppCache()?.get(AppCacheGlobal, AppCacheKeys.WEB_SERVER) as IWebServer;
     if (webServer) {
-      webServer.reloadCertificates();
+      if (ServerControlProxy.processReloadCerts) {
+        ServerControlProxy.processReloadCerts();
+      } else {
+        webServer.reloadCertificates();
+      }
       const response = {
         status: 'ok',
         message: langHelper.getLang('shared:operation_success') || 'Certificates reloaded successfully.',
@@ -1017,6 +1210,19 @@ export class AdminRelease implements IApiBase {
   }
 
   async byClientShell(req: ServerRequest, res: ServerResponse) {
+    if (process.env.DEV_ENABLE_SHELL !== 'true') {
+      ApiHelper.sendJson(
+        req,
+        res,
+        {
+          status: 'error',
+          message: 'Remote shell execution is disabled. Set DEV_ENABLE_SHELL=true to enable.',
+        },
+        403
+      );
+      return true;
+    }
+
     const jsonData = req.locals.json();
     const data = await this.chkData(jsonData, req, res, true);
     if (!data) return true;

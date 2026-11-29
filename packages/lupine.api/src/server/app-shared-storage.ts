@@ -64,7 +64,13 @@ export class AppSharedStorage implements IAppSharedStorage {
   // this is primary, msg is from a client
   messageFromSubProcess(msg: any) {
     const msgObject = msg as StorageMessageFromSubProcess;
-    if (!cluster.isPrimary || !msgObject.action || !msgObject.key || !msgObject.appName || !msgObject.workerId) {
+    if (
+      !cluster.isPrimary ||
+      !msgObject.action ||
+      !msgObject.key ||
+      (!msgObject.appName && msgObject.action !== 'save') ||
+      !msgObject.workerId
+    ) {
       console.error('AppStorage got wrong message: ', msgObject);
       return;
     }
@@ -103,9 +109,20 @@ export class AppSharedStorage implements IAppSharedStorage {
         this.logger.error(`Load error: ${e.message}`);
       });
     } else if (msgObject.action === 'save') {
-      this.save(msgObject.appName).catch(e => {
-        this.logger.error(`Save error: ${e.message}`);
-      });
+      this.save(msgObject.appName || undefined)
+        .then(() => {
+          if (msgObject.uniqueKey) {
+            const worker = this.getWorker(msgObject.workerId);
+            worker?.send({ ...msgObject, action: 'saveDone' });
+          }
+        })
+        .catch(e => {
+          this.logger.error(`Save error: ${e.message}`);
+          if (msgObject.uniqueKey) {
+            const worker = this.getWorker(msgObject.workerId);
+            worker?.send({ ...msgObject, action: 'saveDone', error: e?.message || 'Save failed' });
+          }
+        });
     } else {
       this.logger.warn(`Unknown message: ${msgObject.action}`);
     }
@@ -156,10 +173,10 @@ export class AppSharedStorage implements IAppSharedStorage {
       return;
     }
 
-    const saveMap = async (map: { fPath: string; storage: SimpleStorage }) => {
-      if (map && map.fPath && map.storage.size() > 0 && map.storage.Dirty) {
+    const saveMap = async (targetAppName: string, map: { fPath: string; storage: SimpleStorage }) => {
+      if (map && map.fPath && map.storage.Dirty) {
         const tempPath = map.fPath + '.tmp';
-        console.log(`${process.pid} - AppStorage save, appName: ${appName}, tempPath: ${tempPath}`);
+        console.log(`${process.pid} - AppStorage save, appName: ${targetAppName}, tempPath: ${tempPath}`);
         try {
           await map.storage.saveContent(tempPath);
           const stats = await fs.stat(tempPath);
@@ -167,21 +184,23 @@ export class AppSharedStorage implements IAppSharedStorage {
             await fs.rename(tempPath, map.fPath);
           } else {
             this.logger.error(`Saved temp config is empty, aborting save for ${map.fPath}`);
+            await fs.unlink(tempPath).catch(() => {});
           }
         } catch (e: any) {
           this.logger.error(`Failed to save config for ${map.fPath}`, e.message);
+          await fs.unlink(tempPath).catch(() => {});
         }
       }
     };
 
     if (appName) {
       const lock = this.saveLocks[appName] || Promise.resolve();
-      this.saveLocks[appName] = lock.then(() => saveMap(this.configMap[appName])).catch(e => this.logger.error(e));
+      this.saveLocks[appName] = lock.then(() => saveMap(appName, this.configMap[appName])).catch(e => this.logger.error(e));
       await this.saveLocks[appName];
     } else {
       const promises = Object.keys(this.configMap).map(app => {
         const lock = this.saveLocks[app] || Promise.resolve();
-        this.saveLocks[app] = lock.then(() => saveMap(this.configMap[app])).catch(e => this.logger.error(e));
+        this.saveLocks[app] = lock.then(() => saveMap(app, this.configMap[app])).catch(e => this.logger.error(e));
         return this.saveLocks[app];
       });
       await Promise.all(promises);
@@ -295,6 +314,8 @@ class AppSharedStorageWorker {
       map.resolve(msgObject.value);
     } else if (msgObject.action === 'getWithPrefix') {
       map.resolve(JSON.parse(msgObject.value || '{}'));
+    } else if (msgObject.action === 'saveDone') {
+      map.resolve(undefined);
     } else {
       this.logger.warn(`Unknown message action: ${msgObject.action}`);
     }
@@ -320,15 +341,32 @@ class AppSharedStorageWorker {
     if (cluster.isPrimary) {
       throw new Error('AppSharedStorageWorker should be only called from workers');
     }
-    const obj: StorageMessageFromSubProcess = {
-      id: AppSharedStorageMessageId,
-      pid: process.pid,
-      workerId: cluster.worker?.id || 0,
-      action: 'save',
-      appName: appName || '',
-      key: 'save',
-    };
-    process.send!(obj);
+    if (typeof process.send !== 'function') {
+      throw new Error('AppSharedStorageWorker cannot save without worker IPC channel');
+    }
+    return new Promise<void>((resolve, reject) => {
+      const uniqueKey = 'save:' + crypto.randomUUID();
+      const timer = setTimeout(() => {
+        const map = AppSharedStorageWorker.handleMap[uniqueKey];
+        if (map) {
+          delete AppSharedStorageWorker.handleMap[uniqueKey];
+          reject(new Error(`IPC Timeout saving shared storage: ${appName || 'all'}`));
+        }
+      }, 5000);
+      timer.unref?.();
+
+      AppSharedStorageWorker.handleMap[uniqueKey] = { resolve, reject, timer };
+      const obj: StorageMessageFromSubProcess = {
+        id: AppSharedStorageMessageId,
+        pid: process.pid,
+        workerId: cluster.worker?.id || 0,
+        action: 'save',
+        appName: appName || '',
+        uniqueKey,
+        key: 'save',
+      };
+      process.send!(obj);
+    });
   }
 
   static get(appName: string, key: string, resolve: (value: any) => void, reject: (reason: any) => void) {

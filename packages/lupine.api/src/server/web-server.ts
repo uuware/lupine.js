@@ -7,6 +7,7 @@ import { Duplex } from 'stream';
 import { ServerOptions } from 'https';
 import cluster from 'cluster';
 import { Logger } from '../lib/logger';
+import { sanitizeUrlForLog } from '../lib/utils/safe-path';
 import { WebListener } from './web-listener';
 import { WebProcessor } from './web-processor';
 import { helmetMiddleware } from './middlewares/helmet';
@@ -39,17 +40,18 @@ export class WebServer {
 
   handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
     const clientIp = `${(socket as any).remoteAddress}:${(socket as any).remotePort}`;
+    const safeUrl = sanitizeUrlForLog(req.url);
     let matched = false;
     for (const item of this.upgradeHandlers) {
       if (req.url && (item.path === '*' || req.url === item.path || req.url.startsWith(item.path + '/'))) {
-        logger.debug(`Upgrade WebSocket access: ${req.url} from ${clientIp} matched ${item.path}.`);
+        logger.debug(`Upgrade WebSocket access: ${safeUrl} from ${clientIp} matched ${item.path}.`);
         item.handler(req, socket, head);
         matched = true;
         break;
       }
     }
     if (!matched) {
-      logger.debug(`Unexpected web socket access: ${req.url} from ${clientIp}`);
+      logger.debug(`Unexpected web socket access: ${safeUrl} from ${clientIp}`);
       if (!socket.destroyed) socket.destroy();
     }
   }
@@ -149,13 +151,21 @@ export class WebServer {
     this.httpsServerConfig = { sslKeyPath, sslCrtPath, domainCerts };
     const httpsOptions: ServerOptions = {};
 
-    if (sslKeyPath && fs.existsSync(sslKeyPath) && sslCrtPath && fs.existsSync(sslCrtPath)) {
+    const hasDefaultCerts = Boolean(sslKeyPath && fs.existsSync(sslKeyPath) && sslCrtPath && fs.existsSync(sslCrtPath));
+    const hasDomainCerts = Boolean(domainCerts && Object.keys(domainCerts).length > 0);
+    if (hasDefaultCerts) {
       logger.info('Load site ssl certificate.');
       // The options to https.createServer must include key and cert as they are required.
       // Even though that set won't be used if SNI provides a hostname.
-      httpsOptions['key'] = fs.readFileSync(sslKeyPath, 'utf8');
-      httpsOptions['cert'] = fs.readFileSync(sslCrtPath, 'utf8');
+      httpsOptions['key'] = fs.readFileSync(sslKeyPath!, 'utf8');
+      httpsOptions['cert'] = fs.readFileSync(sslCrtPath!, 'utf8');
+    } else {
+      logger.warn(
+        `Ssl certificate is not defined or doesn't exist, key file: ${sslKeyPath}, certificate file: ${sslCrtPath}`
+      );
+    }
 
+    if (hasDefaultCerts || hasDomainCerts) {
       httpsOptions.SNICallback = (domain, cb) => {
         let ctx: tls.SecureContext | undefined = this.secureContexts[domain];
         if (!ctx) {
@@ -177,10 +187,6 @@ export class WebServer {
           cb(null, undefined);
         }
       };
-    } else {
-      logger.warn(
-        `Ssl certificate is not defined or doesn't exist, key file: ${sslKeyPath}, certificate file: ${sslCrtPath}`
-      );
     }
 
     const httpsServer = https.createServer(httpsOptions, this.listenerWrap.bind(this));

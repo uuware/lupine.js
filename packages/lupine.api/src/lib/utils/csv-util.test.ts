@@ -183,4 +183,43 @@ test('csv-util', async (t) => {
       { sql: 'INSERT INTO users (id,name) VALUES (?,?)', values: ['7', 'Bob'] },
     ]);
   });
+
+  await t.test('loadCSV rejects unsafe table identifiers and tables outside allowedTables', async () => {
+    const db = {
+      getTableInfo: async () => [{ name: 'id', pk: 1 }],
+      execute: async () => {},
+    } as any;
+
+    await assert.rejects(
+      async () => await loadCSV(db, ['@TABLE,"users; DROP TABLE x"', '@FIELD,"id"', '1']),
+      /Invalid table name/
+    );
+
+    await assert.rejects(
+      async () => await loadCSV(db, ['@TABLE,"$sys_secret"', '@FIELD,"id"', '1'], false, ['$_s_page', '$_s_menu']),
+      /Table not allowed for CSV import/
+    );
+  });
+
+  await t.test('loadCSV runs inside db.transaction when implemented on Db instance', async () => {
+    const events: string[] = [];
+    const trxDb = {
+      getTableInfo: async () => [{ name: 'id', pk: 1 }],
+      execute: async (sql: string) => {
+        events.push(sql);
+      },
+      escapeId: (id: string) => `"${id}"`,
+    } as any;
+    const db = {
+      transaction: async (cb: (trx: any) => Promise<any>) => {
+        events.push('BEGIN');
+        const res = await cb(trxDb);
+        events.push('COMMIT');
+        return res;
+      },
+    } as any;
+
+    await loadCSV(db, ['@TABLE,"$_s_page"', '@FIELD,"id"', '10'], false, ['$_s_page']);
+    assert.deepStrictEqual(events, ['BEGIN', 'INSERT INTO "$_s_page" ("id") VALUES (?)', 'COMMIT']);
+  });
 });

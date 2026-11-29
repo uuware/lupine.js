@@ -36,18 +36,32 @@ export const isHostTrusted = (host: string, trustedHosts: string[]): boolean => 
     return false;
 };
 
+export const isHostExplicitlyTrusted = (host: string, trustedHosts: string[]): boolean => {
+    if (trustedHosts.length === 0) return false;
+    const normalizedHost = host.toLowerCase();
+    for (const rawTrusted of trustedHosts) {
+        const trusted = rawTrusted.trim().toLowerCase();
+        if (!trusted || trusted === '*') continue;
+        if (normalizedHost === trusted || normalizedHost.endsWith('.' + trusted)) {
+            return true;
+        }
+    }
+    return false;
+};
+
 /**
  * Validates the Origin header against the configured trusted hosts for the
  * current request's application, and sets safe CORS headers on the response.
  *
- * - If the Origin is trusted: reflects it back with `Access-Control-Allow-Credentials: true`.
+ * - If the Origin matches an explicitly trusted host: reflects it back with optional credentials.
+ * - If only wildcard '*' is configured: returns `*` without credentials (never reflects arbitrary Origin + Credentials).
  * - If no Origin header is present: falls back to `*` (for uncredentialed public access).
- * - If the Origin is untrusted: no CORS headers are set (browser blocks the response).
+ * - If the Origin is untrusted: no CORS allow-origin header is set (browser blocks the response).
  *
  * @param req The incoming server request (must have locals.hostPath populated)
  * @param res The server response to set headers on
  * @param allowCredentials Whether to allow credentials (default: true for SSR/API pages)
- * @returns The validated origin string if trusted, or null if untrusted/absent
+ * @returns The validated origin string if explicitly trusted, or null otherwise
  */
 export const setSafeCorsHeaders = (
     req: ServerRequest,
@@ -60,14 +74,21 @@ export const setSafeCorsHeaders = (
     // Get the trusted hosts from the app configuration for this request
     const trustedHosts = req.locals.hostPath?.hosts || [];
 
-    if (originHost && isHostTrusted(originHost, trustedHosts)) {
-        // Trusted origin: reflect it and allow credentials
+    if (originHost && isHostExplicitlyTrusted(originHost, trustedHosts)) {
+        // Explicitly trusted origin: reflect it and allow credentials
         res.setHeader('Access-Control-Allow-Origin', origin as string);
         res.setHeader('Vary', 'Origin');
         if (allowCredentials) {
             res.setHeader('Access-Control-Allow-Credentials', 'true');
         }
         return origin as string;
+    }
+
+    // Wildcard '*' configured without explicit domain match -> public uncredentialed '*' only
+    if (originHost && trustedHosts.some((h) => h.trim() === '*')) {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Vary', 'Origin');
+        return null;
     }
 
     // No Origin header or untrusted origin

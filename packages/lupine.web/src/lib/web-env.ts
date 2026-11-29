@@ -12,8 +12,12 @@ function webEnv(key: string, defaultValue: any): any {
   if (!_webEnvInitialized && typeof document !== 'undefined') {
     const json = document.querySelector('#web-env')?.textContent;
     if (json) {
-      _webEnvInitialized = true;
-      initWebEnv(JSON.parse(json));
+      try {
+        _webEnvInitialized = true;
+        initWebEnv(JSON.parse(json));
+      } catch (e) {
+        console.error('webEnv JSON.parse error: ', e);
+      }
     }
   }
 

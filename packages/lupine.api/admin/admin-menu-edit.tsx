@@ -7,7 +7,6 @@ import {
   NotificationColor,
   ActionSheetSelect,
   createDragUtil,
-  DomUtils,
   ActionSheetSelectPromise,
   FloatWindow,
 } from 'lupine.components';
@@ -554,7 +553,10 @@ export const AdminMenuEditPage = (menuId: string) => {
       cancelButtonText: 'Cancel',
     });
     if (idx === 0) {
-      await getRenderPageProps().renderPageFunctions.fetchData(`/api/admin/menu/delete/${savedMenuId}`);
+      await getRenderPageProps().renderPageFunctions.fetchData(
+        `/api/admin/menu/delete/${encodeURIComponent(savedMenuId)}`,
+        {}
+      );
       savedMenuId = '';
       savedName = '';
       savedRemark = '';
@@ -598,7 +600,7 @@ export const AdminMenuEditPage = (menuId: string) => {
     card.style.zIndex = '100';
     card.style.position = 'relative';
 
-    const container = DomUtils.bySelector('.menu-items-list') as HTMLDivElement;
+    const container = ref.$('.menu-items-list') as HTMLDivElement;
     if (!container) return;
 
     const cards = ref.$all('.menu-item-card') as NodeListOf<HTMLDivElement>;
@@ -652,7 +654,7 @@ export const AdminMenuEditPage = (menuId: string) => {
     }
 
     // Read new order from DOM
-    const container = DomUtils.bySelector('.menu-items-list') as HTMLDivElement;
+    const container = ref.$('.menu-items-list') as HTMLDivElement;
     if (!container) return;
     const cards = ref.$all('.menu-item-card') as NodeListOf<HTMLDivElement>;
     const newOrder: number[] = [];

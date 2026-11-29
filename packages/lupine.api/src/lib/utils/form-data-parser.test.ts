@@ -68,4 +68,32 @@ test('Native Multipart/Form-Data Parser', async (t) => {
     assert.strictEqual(result.files['doc'].mimeType, 'application/pdf');
     assert.strictEqual(result.files['doc'].data.toString('utf8'), '%PDF-1.4 mock content');
   });
+
+  await t.test('Skips prototype-polluting field and file names (__proto__, constructor, prototype)', async () => {
+    const boundary = 'ProtoBoundary';
+    const bodyString =
+      `--${boundary}\r\n` +
+      `Content-Disposition: form-data; name="__proto__"\r\n\r\n` +
+      `evil\r\n` +
+      `--${boundary}\r\n` +
+      `Content-Disposition: form-data; name="constructor"; filename="a.png"\r\n` +
+      `Content-Type: image/png\r\n\r\n` +
+      `bytes\r\n` +
+      `--${boundary}\r\n` +
+      `Content-Disposition: form-data; name="safe"\r\n\r\n` +
+      `ok\r\n` +
+      `--${boundary}--`;
+
+    const req = {
+      headers: {
+        'content-type': `multipart/form-data; boundary=${boundary}`,
+      },
+    } as unknown as IncomingMessage;
+
+    const result = await parseFormData(req, Buffer.from(bodyString, 'utf8'));
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(result.fields, '__proto__'), false);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(result.files, 'constructor'), false);
+    assert.strictEqual(result.fields['safe'], 'ok');
+    assert.strictEqual(({} as any).polluted, undefined);
+  });
 });

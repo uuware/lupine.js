@@ -123,7 +123,7 @@ export class DbMysql extends Db {
     try {
       connection = await this.pool.getConnection();
     } catch (error: any) {
-      logger.error('Failed to connect to MySQL:', error);
+      logger.error('Failed to connect to MySQL:', error?.message || String(error));
       throw error;
     } finally {
       connection?.release();

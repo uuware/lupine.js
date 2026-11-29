@@ -69,4 +69,33 @@ describe('WebServer Multi-Domain SNI Configuration', () => {
     // Sites falling totally out of bounds fallback to undefined, triggering core default certification
     assert.equal(verifySNI('stranger.io'), undefined, 'Unmatched domains MUST fallback to default server behavior');
   });
+
+  it('registers SNICallback when domainCerts are provided even without default cert', () => {
+    mock.method(require('fs'), 'existsSync', (p: string) => p.startsWith('domain.'));
+    mock.method(require('fs'), 'readFileSync', (p: string) => `MOCK_${p}`);
+    mock.method(require('tls'), 'createSecureContext', (options: any) => ({ _mockId: options.cert }));
+
+    let capturedOptions: any = null;
+    mock.method(require('https'), 'createServer', (options: any) => {
+      capturedOptions = options;
+      return {
+        on: () => {},
+        listen: () => {},
+        setTimeout: () => {},
+        setSecureContext: () => {},
+      } as any;
+    });
+
+    const server = new WebServer();
+    server.startHttps(443, '0.0.0.0', 'missing.key', 'missing.crt', {
+      'tenant.test': { key: 'domain.key', cert: 'domain.crt' },
+    });
+
+    assert.ok(capturedOptions?.SNICallback, 'SNICallback must still be registered');
+    let matched: any;
+    capturedOptions.SNICallback('tenant.test', (_err: any, ctx: any) => {
+      matched = ctx;
+    });
+    assert.equal(matched?._mockId, 'MOCK_domain.crt');
+  });
 });

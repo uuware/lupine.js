@@ -81,27 +81,38 @@ export const processMessageFromWorker = (msgObject: AppMessageProps) => {
     if (msgObject.message === 'restartApp') {
       sendRestartAppMsgToLoader();
       return;
-    } else if (msgObject.message === 'refresh') {
+    } else if (msgObject.message === 'refresh' || msgObject.message === 'reloadCerts') {
       broadcast(msgObject);
     } else if (msgObject.message === 'shutdown') {
       // Create a trackable flush queue for the broadcast
       const flushPromises: Promise<void>[] = [];
+      const exitPromises: Promise<void>[] = [];
       for (let i in cluster.workers) {
         const worker = cluster.workers[i];
         if (worker) {
+          exitPromises.push(
+            new Promise<void>((resolve) => {
+              if (worker.isDead()) {
+                resolve();
+              } else {
+                worker.once('exit', () => resolve());
+              }
+            })
+          );
           flushPromises.push(
             new Promise((resolve) => worker.send(msgObject, undefined, undefined, () => resolve()))
           );
         }
       }
 
-      // We wait gracefully for all IPC pipes to completely flush the shutdown command.
-      // But we prevent an infinite hang by injecting a 500ms race timeout if IPC is frozen.
-      const timeoutPromise = new Promise((resolve) => setTimeout(resolve, 500));
-      
-      Promise.race([Promise.all(flushPromises), timeoutPromise]).finally(async () => {
-        console.log(`[server primary] Received shutdown command, broadcasting completed (or timed out).`);
-        await cleanupAndExit();
+      // Wait for IPC flush and graceful worker exit (bounded by timeout) before primary cleanup & exit
+      const flushTimeout = new Promise((resolve) => setTimeout(resolve, 500));
+      Promise.race([Promise.all(flushPromises), flushTimeout]).then(() => {
+        const exitTimeout = new Promise((resolve) => setTimeout(resolve, 1500));
+        Promise.race([Promise.all(exitPromises), exitTimeout]).finally(async () => {
+          console.log(`[server primary] Received shutdown command, workers exited (or timed out).`);
+          await cleanupAndExit();
+        });
       });
     } else {
       logger.warn(`Unknown message: ${msgObject.id}`);

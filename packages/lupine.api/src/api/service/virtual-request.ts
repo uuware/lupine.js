@@ -1,10 +1,12 @@
 import { IncomingMessage, ServerResponse } from 'http';
 import { Socket } from 'net';
 import { ServerRequest, AsyncStorageProps, AppCacheKeys, getAppCache, JsonObject } from '../../models';
+import { SimpleStorage } from '../../shared/simple-storage';
 import { apiCache } from '../api-cache';
+import { asyncLocalStorage } from '../async-storage';
 
 export class MockServerResponse extends ServerResponse {
-  public _buffer: string = '';
+  public _chunks: Buffer[] = [];
   public _resolve: (val: string) => void;
   public _reject: (val: any) => void;
 
@@ -17,7 +19,7 @@ export class MockServerResponse extends ServerResponse {
   // Intercept the stream writes!
   write(chunk: any, encoding?: any, cb?: any): boolean {
     if (chunk) {
-      this._buffer += chunk.toString();
+      this._chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), typeof encoding === 'string' ? encoding as BufferEncoding : 'utf8'));
     }
     if (typeof cb === 'function') cb();
     else if (typeof encoding === 'function') encoding();
@@ -26,9 +28,9 @@ export class MockServerResponse extends ServerResponse {
 
   end(chunk?: any, encoding?: any, cb?: any): this {
     if (chunk) {
-      this._buffer += chunk.toString();
+      this._chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), typeof encoding === 'string' ? encoding as BufferEncoding : 'utf8'));
     }
-    this._resolve(this._buffer);
+    this._resolve(Buffer.concat(this._chunks).toString('utf8'));
     if (typeof cb === 'function') cb();
     else if (typeof encoding === 'function') encoding();
     return this;
@@ -48,29 +50,52 @@ export class MockServerRequest extends IncomingMessage implements ServerRequest 
     // Provide an empty socket boundary ensuring robust HTTP standard execution
     super(parentReq.socket || new Socket());
 
-    // Copy essential native request properties
+    const hasBody = postData !== undefined && postData !== null;
+    // Copy essential native request properties; strip accept-encoding so internal virtual fetch never receives gzip binary
     this.url = targetUrl;
-    this.method = postData ? 'POST' : 'GET';
+    this.method = hasBody ? 'POST' : 'GET';
     this.headers = Object.assign({}, parentReq.headers);
+    delete this.headers['accept-encoding'];
     this.connection = parentReq.connection;
 
     // Parse URL sections
     const urlParts = targetUrl.split('?');
     const urlWithoutQuery = urlParts[0];
     const query = new URLSearchParams(urlParts[1] || '');
+    const bodyBuf = hasBody
+      ? Buffer.isBuffer(postData) || postData instanceof Uint8Array || postData instanceof ArrayBuffer
+        ? Buffer.from(postData as any)
+        : Buffer.from(typeof postData === 'string' ? postData : JSON.stringify(postData))
+      : undefined;
 
     // Clone parent's locals structure, replacing only the active routing boundaries
     this.locals = Object.assign({}, parentReq.locals, {
       url: targetUrl,
       urlWithoutQuery,
       query,
-      urlParameters: {},
-      body: postData
-        ? Buffer.isBuffer(postData) || postData instanceof Uint8Array || postData instanceof ArrayBuffer
-          ? Buffer.from(postData as any)
-          : Buffer.from(typeof postData === 'string' ? postData : JSON.stringify(postData))
-        : undefined,
-      json: () => (postData ? (typeof postData === 'string' ? JSON.parse(postData) : postData) : undefined),
+      urlParameters: new SimpleStorage({}),
+      body: bodyBuf,
+      _json: undefined,
+      _formData: undefined,
+      text: async () => (bodyBuf || Buffer.alloc(0)).toString('utf8'),
+      json: () => {
+        if (!hasBody) return undefined;
+        if (typeof postData === 'string') {
+          try {
+            return JSON.parse(postData);
+          } catch {
+            return undefined;
+          }
+        }
+        if (Buffer.isBuffer(postData) || postData instanceof Uint8Array || postData instanceof ArrayBuffer) {
+          try {
+            return JSON.parse(Buffer.from(postData as any).toString('utf8'));
+          } catch {
+            return undefined;
+          }
+        }
+        return postData;
+      },
     });
   }
 }
@@ -88,12 +113,13 @@ export const triggerVirtualFetch = async (
     try {
       const _lupineApi = getAppCache().get(store.appName, AppCacheKeys.API_MODULE);
       if (_lupineApi && _lupineApi.processApi) {
-        // Re-inject the Native Execution Context (Extremely Fast, ~0.0001ms pointer push)
-        const result = await _lupineApi.processApi(
-          store,
-          mockReq.locals.urlWithoutQuery,
-          mockReq as ServerRequest,
-          mockRes
+        const virtualStore: AsyncStorageProps = {
+          ...store,
+          req: mockReq as ServerRequest,
+          locals: mockReq.locals,
+        };
+        const result = await asyncLocalStorage.run(virtualStore, () =>
+          _lupineApi.processApi(virtualStore, mockReq.locals.urlWithoutQuery, mockReq as ServerRequest, mockRes)
         );
         if (!result) {
           // Unhandled Route (404 Fallback)

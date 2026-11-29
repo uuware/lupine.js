@@ -1,7 +1,7 @@
 import {
   CssProps,
   getRenderPageProps,
-  DomUtils,
+  RefProps,
   formatBytes,
   HtmlVar,
   InputWithTitle,
@@ -135,19 +135,26 @@ export const AdminResourcesPage = () => {
   const domLog = new HtmlVar('');
   const domUpdate = new HtmlVar('');
 
+  const ref: RefProps = {};
   let resourcesFullPath = '';
   const onResources = async () => {
     loasResources('/');
   };
   const loasResources = async (folder: string) => {
-    const onListFolder = (folder: string) => {
-      loasResources(resourcesFullPath + folder);
+    const onListFolder = (targetFolder: string) => {
+      if (targetFolder === '..') {
+        const parts = resourcesFullPath.split('/').filter(Boolean);
+        parts.pop();
+        loasResources(parts.length ? '/' + parts.join('/') : '/');
+        return;
+      }
+      loasResources(targetFolder ? resourcesFullPath + targetFolder : resourcesFullPath || '/');
     };
 
     let pathForUpload = '';
     const uploadFile = async (fPath: string) => {
       pathForUpload = fPath;
-      const fDom = DomUtils.bySelector('.up-file') as HTMLInputElement;
+      const fDom = ref.$('.up-file') as HTMLInputElement;
       fDom.click();
     };
     const onUploadLocal = (fPath: string) => {
@@ -232,7 +239,7 @@ export const AdminResourcesPage = () => {
     };
     const onRename = async (fPath: string, fName: string) => {
       let newName = '';
-      const content = InputWithTitle('Reanme to:', fName, (value: string) => {
+      const content = InputWithTitle('Rename to:', fName, (value: string) => {
         newName = value;
       });
       MessageBox.show({
@@ -348,7 +355,10 @@ export const AdminResourcesPage = () => {
     progressUpdate.onProgress?.(0, 0, 100);
     const uploadResult = await uploadFile(
       file,
-      '/api/admin/resources/upload?n=' + file.name + '&p=' + resourcesFullPath,
+      '/api/admin/resources/upload?n=' +
+        encodeURIComponent(file.name) +
+        '&p=' +
+        encodeURIComponent(resourcesFullPath),
       onUploadProgress
     );
 
@@ -367,7 +377,7 @@ export const AdminResourcesPage = () => {
   };
   const css: CssProps = {};
   return (
-    <div css={css} class='admin-release-top'>
+    <div ref={ref} css={css} class='admin-release-top'>
       <div class='row-box mt1 mb1'>
         <button onClick={onResources} class='button-base'>
           Resources

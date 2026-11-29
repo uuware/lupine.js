@@ -6,7 +6,6 @@ import {
   getDefaultPageLimit,
   HtmlVar,
   PagingLink,
-  encodeHtml,
 } from 'lupine.components';
 
 const loadData = async (
@@ -19,7 +18,7 @@ const loadData = async (
   const pageIndex = index ?? getRenderPageProps().query['pg_i'];
   const pageLimit = getRenderPageProps().query['pg_l'] || getDefaultPageLimit();
   const data = await getRenderPageProps().renderPageFunctions.fetchData(
-    `/api/admin/db/table/data/${tableName}/${pageIndex}/${pageLimit}`
+    `/api/admin/db/table/data/${encodeURIComponent(tableName)}/${pageIndex}/${pageLimit}`
   );
   return data && data.json && data.json.result && data.json.result.length > 0 ? (
     <div class='table-box-outer'>
@@ -33,8 +32,8 @@ const loadData = async (
         <div class='fields bg-gray'></div>
         <div class='table'>
           <div class='fields bg-gray'>
-            {Object.keys(data.json.result[0]).map((field: any, index: number) => {
-              return <div class='p1 item'>{encodeHtml(field)}</div>;
+            {Object.keys(data.json.result[0]).map((field: any) => {
+              return <div class='p1 item'>{field}</div>;
             })}
             {update && update.onDelete && update.onEdit && <div class='p1 item'>Action</div>}
           </div>
@@ -42,8 +41,8 @@ const loadData = async (
           {data.json.result.map((item: any) => {
             return (
               <div class='values'>
-                {Object.keys(item).map((field: any, index: number) => {
-                  return <div class='p1 item'>{encodeHtml(item[field])}</div>;
+                {Object.keys(item).map((field: any) => {
+                  return <div class='p1 item'>{item[field] ?? ''}</div>;
                 })}
                 {update && update.onDelete && update.onEdit && (
                   <div class='p1 item'>

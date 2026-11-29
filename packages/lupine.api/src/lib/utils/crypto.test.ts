@@ -100,4 +100,25 @@ test('CryptoUtils', async (t) => {
       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
     );
   });
+
+  await t.test('timingSafeEqual compares strings in constant-length manner', () => {
+    assert.strictEqual(CryptoUtils.timingSafeEqual('secret123', 'secret123'), true);
+    assert.strictEqual(CryptoUtils.timingSafeEqual('secret123', 'secret124'), false);
+    assert.strictEqual(CryptoUtils.timingSafeEqual('short', 'much-longer-string'), false);
+  });
+
+  await t.test('hashPasswordLayered and verifyPasswordLayered/verifyPasswordLayeredKey protect intermediate key', () => {
+    const stored = CryptoUtils.hashPasswordLayered('my-strong-password');
+    assert.match(stored, /^scrypt2\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+
+    const ok = CryptoUtils.verifyPasswordLayered('my-strong-password', stored);
+    assert.strictEqual(ok.valid, true);
+    assert.ok(ok.keyHex && /^[0-9a-f]{64}$/.test(ok.keyHex));
+    assert.notStrictEqual(ok.keyHex, stored.split('$')[2]);
+
+    assert.strictEqual(CryptoUtils.verifyPasswordLayeredKey(ok.keyHex!, stored), true);
+    assert.strictEqual(CryptoUtils.verifyPasswordLayeredKey(stored.split('$')[2], stored), false);
+    assert.strictEqual(CryptoUtils.verifyPasswordLayered('wrong-password', stored).valid, false);
+    assert.strictEqual(CryptoUtils.verifyPasswordLayered('my-strong-password', 'scrypt$legacy$hash').valid, false);
+  });
 });

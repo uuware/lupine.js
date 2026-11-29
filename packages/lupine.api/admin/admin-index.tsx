@@ -1,4 +1,4 @@
-import { PageProps, PageRouter, DomUtils, Redirect } from 'lupine.components';
+import { PageProps, PageRouter, Redirect } from 'lupine.components';
 import { adminFrameHelper } from './admin-frame-helper';
 import { AdminLoginPage } from './admin-login';
 import { AdminMenuSinglePage } from './admin-menu-list';
@@ -17,11 +17,10 @@ export const checkAuth = async (props: PageProps) => {
   }
 
   const json = await fetchAuth(props);
-  console.log('======auth', json);
   if ((typeof json === 'undefined' || !json.result) && props.url !== '/admin_dev/login') {
     return Redirect({ url: '/admin_dev/login' });
   }
-  adminFrameHelper.setIsDevAdmin(true);
+  adminFrameHelper.setIsDevAdmin(Boolean(json?.devLogin));
   return null;
 };
 

@@ -1,13 +1,40 @@
 import cluster from 'cluster';
-import { Logger } from '../lib/logger';
+import { CryptoUtils, Logger } from '../lib';
 import { ServerResponse } from 'http';
 import { appHelper } from './app-helper';
 import { DevServiceProxyServer } from './dev-service-proxy-server';
 import { AppCacheGlobal, AppCacheKeys, getAppCache, ServerRequest } from '../models';
 import { cleanupAndExit } from './cleanup-exit';
 
-import { handler200 } from '../shared';
+import { handler200, handler403 } from '../shared';
 const logger = new Logger('process-dev-requests');
+const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+
+const isLoopbackIp = (rawIp: string | undefined): boolean => {
+  if (!rawIp) return false;
+  const normalized = rawIp.trim().toLowerCase();
+  return normalized === '127.0.0.1' || normalized === '::1' || normalized === '::ffff:127.0.0.1';
+};
+
+const isDirectLocalhostRequest = (req: ServerRequest): boolean => {
+  const remoteIp = req.socket?.remoteAddress;
+  if (!isLoopbackIp(remoteIp)) {
+    return false;
+  }
+  // Reject requests forwarded from non-loopback clients even when a local reverse proxy hits 127.0.0.1
+  const xForwardedFor = req.headers?.['x-forwarded-for'];
+  if (typeof xForwardedFor === 'string' && xForwardedFor.trim()) {
+    const firstHop = xForwardedFor.split(',')[0]?.trim();
+    if (!isLoopbackIp(firstHop)) {
+      return false;
+    }
+  }
+  const xRealIp = req.headers?.['x-real-ip'];
+  if (typeof xRealIp === 'string' && xRealIp.trim() && !isLoopbackIp(xRealIp)) {
+    return false;
+  }
+  return true;
+};
 
 // function deleteRequireCache(moduleName: string) {
 //   var solvedName = require.resolve(moduleName),
@@ -26,23 +53,37 @@ const logger = new Logger('process-dev-requests');
 export const processDebugMessage = async (msgObject: any) => {
   logger.info(`processDebugMessage, id: ${msgObject && msgObject.id}, message: ${msgObject && msgObject.message}`);
   if (msgObject.id === 'debug' && msgObject.message === 'refresh') {
+    const pendingRefreshes: Promise<any>[] = [];
     if (msgObject.appName) {
-      const appConfig = getAppCache().get(msgObject.appName, AppCacheKeys.API_CONFIG);
-      appHelper.refreshApi(appConfig);
+      const appConfig = getAppCache()?.get(msgObject.appName, AppCacheKeys.API_CONFIG);
+      const ret = appHelper.refreshApi(appConfig) as any;
+      if (ret && typeof ret.then === 'function') {
+        pendingRefreshes.push(ret);
+      }
     } else {
       // refresh all in a worker (app scope)
-      let appList = getAppCache().get(AppCacheGlobal, AppCacheKeys.APP_LIST);
-      for (const appName of appList) {
-        const appConfig = getAppCache().get(appName, AppCacheKeys.API_CONFIG);
-        appHelper.refreshApi(appConfig);
+      let appList = getAppCache()?.get(AppCacheGlobal, AppCacheKeys.APP_LIST);
+      if (Array.isArray(appList)) {
+        for (const appName of appList) {
+          const appConfig = getAppCache().get(appName, AppCacheKeys.API_CONFIG);
+          const ret = appHelper.refreshApi(appConfig) as any;
+          if (ret && typeof ret.then === 'function') {
+            pendingRefreshes.push(ret);
+          }
+        }
       }
     }
 
-    // TemplateCache should be only used in api scope, so shouldn't clear it here
-    // apiCache.clearTemplateCache();
+    if (pendingRefreshes.length > 0) {
+      await Promise.all(pendingRefreshes);
+    }
 
     // this only works in debug mode (no clusters)
     DevServiceProxyServer.broadcastRefresh && DevServiceProxyServer.broadcastRefresh();
+  }
+  if (msgObject.id === 'debug' && msgObject.message === 'reloadCerts') {
+    const webServer = getAppCache()?.get(AppCacheGlobal, AppCacheKeys.WEB_SERVER) as any;
+    webServer?.reloadCertificates?.();
   }
   if (msgObject.id === 'debug' && msgObject.message === 'shutdown') {
     // Only when it's debug mode, it can go here, otherwise shutdown should be processed in processMessageFromWorker
@@ -50,6 +91,15 @@ export const processDebugMessage = async (msgObject: any) => {
     await cleanupAndExit();
   }
 };
+
+export function processReloadCerts() {
+  if (!cluster.isPrimary && process.send) {
+    process.send({ id: 'debug', message: 'reloadCerts' });
+  } else {
+    const webServer = getAppCache()?.get(AppCacheGlobal, AppCacheKeys.WEB_SERVER) as any;
+    webServer?.reloadCertificates?.();
+  }
+}
 
 export async function processRefreshCache(req: ServerRequest) {
   // if this is a child process, we need to notice parent process to broadcast to all clients
@@ -61,7 +111,7 @@ export async function processRefreshCache(req: ServerRequest) {
   else {
     // if (getAppCache().get(APP_GLOBAL, AppCacheKeys.API_DEBUG) === true)
     const appName = req.locals.query.get('appName');
-    processDebugMessage({ id: 'debug', message: 'refresh', appName });
+    await processDebugMessage({ id: 'debug', message: 'refresh', appName });
   }
 }
 
@@ -95,22 +145,32 @@ export async function processDevRequests(
   debug: boolean,
   devToken?: string
 ) {
-  const token = req.locals.query.get('t');
-  if (devToken !== token) {
-    handler200(res, `Dev token is incorrect.`);
+  const headerTokenRaw = req.headers?.['x-dev-token'];
+  const headerToken = Array.isArray(headerTokenRaw) ? headerTokenRaw[0] : headerTokenRaw || '';
+  const token = headerToken || req.locals.query.get('t') || '';
+  if (!devToken || devToken === EMPTY_SHA256 || !token || !CryptoUtils.timingSafeEqual(token, devToken)) {
+    handler403(res, `Dev token is incorrect.`);
+    return;
+  }
+
+  const urlWithQuery = req.locals.urlWithoutQuery;
+  const isExplicitProdRestart =
+    !debug && urlWithQuery === '/debug/restart' && process.env.DEV_ALLOW_DEBUG_RESTART === 'true';
+  if (!debug && !isExplicitProdRestart) {
+    handler403(res, `Unauthorized request.`);
+    return;
+  }
+
+  if (debug && process.env.DEV_ALLOW_REMOTE_DEBUG !== 'true' && !isDirectLocalhostRequest(req)) {
+    logger.warn(`Blocked non-local dev request ${urlWithQuery} from ${req.socket?.remoteAddress || 'unknown'}`);
+    handler403(res, `Dev endpoint only accepts localhost requests.`);
     return;
   }
 
   // in some cases, the server is not updated properly, so we need to restart to rescue it
-  const urlWithQuery = req.locals.urlWithoutQuery;
   if (urlWithQuery === '/debug/restart') {
     await processRestartApp();
     handler200(res, `Restarting app...`);
-    return;
-  }
-
-  if (!debug) {
-    handler200(res, `Unauthorized request.`);
     return;
   }
 
@@ -158,3 +218,4 @@ import { ServerControlProxyServer } from './server-control-proxy-server';
 ServerControlProxyServer.processRefreshCache = processRefreshCache;
 ServerControlProxyServer.processRestartApp = processRestartApp;
 ServerControlProxyServer.processShell = processShell;
+ServerControlProxyServer.processReloadCerts = processReloadCerts;

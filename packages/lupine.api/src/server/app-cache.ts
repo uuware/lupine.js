@@ -44,10 +44,12 @@ export class AppCache implements IAppCache {
   }
 
   clearTemplateCache() {
-    const appList = this.get(AppCacheGlobal, AppCacheKeys.APP_LIST) as string[];
-    appList.forEach((appName) => {
-      this.set(appName, AppCacheKeys.TEMPLATE, undefined);
-    });
+    const appList = this.get(AppCacheGlobal, AppCacheKeys.APP_LIST) as string[] | undefined;
+    if (Array.isArray(appList)) {
+      appList.forEach((appName) => {
+        this.set(appName, AppCacheKeys.TEMPLATE, undefined);
+      });
+    }
   }
 }
 

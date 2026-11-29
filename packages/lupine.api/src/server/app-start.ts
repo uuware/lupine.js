@@ -9,11 +9,13 @@ import { appCache } from './app-cache';
 import { AppStartProps, ServerConfigProps, AppCacheGlobal, AppCacheKeys, ServerRequest } from '../models';
 import { appStorage } from './app-shared-storage';
 import { HostToPath } from './host-to-path';
-import { _exitApp, cleanupAndExit } from './cleanup-exit';
+import { _exitApp, cleanupAndExit, registerShutdownCloser } from './cleanup-exit';
 import { receiveMessageFromLoader } from './app-message';
 import { ServerResponse } from 'http';
 import { loadSsrRoots } from './app-load-roots';
 import { ServerControlProxyServer } from './server-control-proxy-server';
+
+const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
 // Don't use logger before set process message
 class AppStart {
@@ -75,23 +77,28 @@ class AppStart {
       process.on('message', processMessageFromPrimary);
 
       HostToPath.setHostToPathList(props.apiConfig.webHostMap);
-      appHelper.loadApi(props.apiConfig);
-      this.initServer(props.serverConfig, props.devToken);
+      await appHelper.loadApi(props.apiConfig);
+      await this.initServer(props.serverConfig, props.devToken);
     } else if (cluster.isPrimary) {
       const numCPUs = props.debug ? 1 : require('os').cpus().length;
       console.log(`${process.pid} - Primary Process is trying to fork ${numCPUs} processes`);
 
       receiveMessageFromLoader();
 
-      for (let i = 0; i < numCPUs; i++) {
-        let worker = cluster.fork();
+      const spawnWorker = () => {
+        const worker = cluster.fork();
         worker.on('message', processMessageFromWorker);
+        return worker;
+      };
+
+      for (let i = 0; i < numCPUs; i++) {
+        spawnWorker();
       }
 
-      cluster.on('death', (worker: any) => {
+      cluster.on('exit', (worker: any) => {
         if (!_exitApp.isExiting) {
           console.log(`${worker.pid} - Worker died; starting a new one...`);
-          cluster.fork();
+          spawnWorker();
         } else {
           console.log(`${worker.pid} - Worker exited during restart`);
         }
@@ -135,13 +142,13 @@ class AppStart {
 
     console.log(`${process.pid} - Starting Web Server, httpPort: ${httpPort}, httpsPort: ${httpsPort}`);
     // for dev to refresh the FE or stop the server
-    if (devToken) {
+    if (devToken && devToken !== EMPTY_SHA256) {
       WebProcessor.enableDev('/debug', async (req: ServerRequest, res: ServerResponse, rootUrl?: string) => {
         await processDevRequests(req, res, rootUrl || '', this.debug, devToken);
         return true;
       });
-      this.webServer!.onUpgrade('/debug', (...args) => DevServiceProxyServer.handleUpgrade && DevServiceProxyServer.handleUpgrade(...args));
     }
+    this.webServer!.onUpgrade('/debug', (...args) => DevServiceProxyServer.handleUpgrade && DevServiceProxyServer.handleUpgrade(...args));
 
     const httpServer = httpPort && httpPort !== 0 && this.webServer!.startHttp(httpPort, bindIp);
     const heepsServer =
@@ -149,10 +156,23 @@ class AppStart {
       httpsPort !== 0 &&
       this.webServer!.startHttps(httpsPort, bindIp, sslKeyPath, sslCrtPath, domainCerts);
 
-    process.on('SIGTERM', () => {
+    const closeServer = (srv: any) =>
+      new Promise<void>((resolve) => {
+        if (!srv || typeof srv.close !== 'function') {
+          resolve();
+          return;
+        }
+        try {
+          srv.close(() => resolve());
+          srv.closeIdleConnections?.();
+        } catch {
+          resolve();
+        }
+      });
+
+    registerShutdownCloser(async () => {
       console.log(`${process.pid} - Worker closing servers...`);
-      httpServer && httpServer.close();
-      heepsServer && heepsServer.close();
+      await Promise.all([closeServer(httpServer), closeServer(heepsServer)]);
     });
   }
 }

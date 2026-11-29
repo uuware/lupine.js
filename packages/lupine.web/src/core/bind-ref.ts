@@ -1,5 +1,5 @@
 import { VNode } from '../jsx';
-import { replaceInnerhtml, replaceBetweenComments } from './replace-innerhtml';
+import { replaceInnerhtml, replaceBetweenComments, callUnload } from './replace-innerhtml';
 import { MounterProps } from '../models/mounter-props';
 
 export const bindRef = (type: any, newProps: any, el: Element | Node, mounters: MounterProps) => {
@@ -83,6 +83,14 @@ export const bindRef = (type: any, newProps: any, el: Element | Node, mounters: 
   };
   newProps['ref'].mountOuterComponent = async (content: VNode<any>) => {
     mounters.mountOuterComponent && await mounters.mountOuterComponent(el as Element, content);
+  };
+  newProps['ref'].remove = async () => {
+    if (el.nodeType !== 8) {
+      await callUnload(el as Element);
+    } else if (newProps['ref'].onUnload) {
+      await newProps['ref'].onUnload(el);
+    }
+    (el as any).remove?.();
   };
 };
 

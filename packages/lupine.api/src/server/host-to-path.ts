@@ -12,28 +12,28 @@ export class HostToPath {
   }
 
   static findHostPath(host: string): HostToPathProps | undefined {
-    for (let key in this.props) {
-      if (this.props[key].webPath && this.props[key].hosts.includes(host)) {
-        logger.debug(`Found ${host} in `, this.props[key].hosts);
-        return this.props[key];
+    const normalizedHost = (host || '').trim().toLowerCase();
+    for (const entry of this.props) {
+      if (entry.webPath && entry.hosts.some((h) => h.trim().toLowerCase() === normalizedHost)) {
+        logger.debug(`Found ${normalizedHost} in `, entry.hosts);
+        return entry;
       }
     }
-    for (let key in this.props) {
-      for (let domain in this.props[key].hosts) {
+    for (const entry of this.props) {
+      for (const rawDomain of entry.hosts) {
+        const domain = rawDomain.trim().toLowerCase();
+        if (!domain) continue;
         // if host is 'sub3.sub2.sub1.domain', it matches 'sub2.domain'
-        if (
-          this.props[key].webPath &&
-          (host === this.props[key].hosts[domain] || host.endsWith('.' + this.props[key].hosts[domain]))
-        ) {
-          logger.debug(`Found ${host} in `, this.props[key].hosts);
-          return this.props[key];
+        if (entry.webPath && (normalizedHost === domain || normalizedHost.endsWith('.' + domain))) {
+          logger.debug(`Found ${normalizedHost} in `, entry.hosts);
+          return entry;
         }
       }
     }
-    for (let key in this.props) {
-      if (this.props[key].webPath && (this.props[key].hosts.length === 0 || this.props[key].hosts.includes('*'))) {
-        logger.debug(`Not found ${host} from any domains and use default app: ${this.props[key].appName}`);
-        return this.props[key];
+    for (const entry of this.props) {
+      if (entry.webPath && (entry.hosts.length === 0 || entry.hosts.includes('*'))) {
+        logger.debug(`Not found ${normalizedHost} from any domains and use default app: ${entry.appName}`);
+        return entry;
       }
     }
     return;

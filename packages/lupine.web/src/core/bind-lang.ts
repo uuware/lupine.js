@@ -21,19 +21,17 @@ export const getCurrentLangText = async (key: string): Promise<string> => {
 
 export const getSiteLangs = async (): Promise<SiteLangProps[]> => {
   // en:English,cn:Chinese,ja:Japanese
-  if (!appData.siteLangs) {
-    const siteLangs = await WebConfig.get(langSettingKey, '');
-    if (siteLangs) {
-      const langs = siteLangs.split(',');
-      appData.siteLangs = langs.map((lang) => {
+  const siteLangs = await WebConfig.get(langSettingKey, '');
+  if (siteLangs) {
+    const langs = siteLangs.split(',').map((l) => l.trim()).filter(Boolean);
+    if (langs.length > 0) {
+      return langs.map((lang) => {
         const [code, text] = lang.split(':');
         return { code, text };
       });
-    } else {
-      appData.siteLangs = [{ code: 'en', text: 'English' }];
     }
   }
-  return appData.siteLangs;
+  return appData.siteLangs || [{ code: 'en', text: 'English' }];
 };
 
 export const getDefaultSiteLang = async (): Promise<string> => {

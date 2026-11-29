@@ -2,7 +2,6 @@ import {
   CssProps,
   getRenderPageProps,
   RefProps,
-  DomUtils,
   HtmlVar,
   NotificationColor,
   NotificationMessage,
@@ -13,6 +12,69 @@ import {
   encodeHtml,
 } from 'lupine.components';
 
+const TOKEN_TTL_MS = 30 * 24 * 3600 * 1000; // 1 month expiry in localStorage (encrypted server-side)
+const STORAGE_RELEASE_KEY = 'admin-release';
+const STORAGE_PRESETS_KEY = 'admin-release-targets';
+
+interface StoredReleaseState {
+  targetUrl?: string;
+  encToken?: string;
+  masked?: string;
+  fromList?: string;
+  expiresAt?: number;
+}
+
+const isValidSealedTokenEntry = (encToken: unknown, expiresAt: unknown): boolean => {
+  return (
+    typeof encToken === 'string' &&
+    encToken.startsWith('enc_v1:') &&
+    typeof expiresAt === 'number' &&
+    expiresAt > Date.now()
+  );
+};
+
+const readStoredReleaseState = (): StoredReleaseState => {
+  try {
+    const raw = localStorage.getItem(STORAGE_RELEASE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as StoredReleaseState & { accessToken?: string };
+    // Never keep legacy plaintext accessToken in localStorage
+    if (parsed.accessToken) {
+      const sanitized: StoredReleaseState = {
+        targetUrl: parsed.targetUrl || '',
+        fromList: parsed.fromList || '',
+      };
+      localStorage.setItem(STORAGE_RELEASE_KEY, JSON.stringify(sanitized));
+      return sanitized;
+    }
+    if (parsed.encToken && !isValidSealedTokenEntry(parsed.encToken, parsed.expiresAt)) {
+      const cleaned: StoredReleaseState = {
+        targetUrl: parsed.targetUrl || '',
+        fromList: parsed.fromList || '',
+      };
+      localStorage.setItem(STORAGE_RELEASE_KEY, JSON.stringify(cleaned));
+      return cleaned;
+    }
+    return parsed || {};
+  } catch {
+    return {};
+  }
+};
+
+const writeStoredReleaseState = (next: Partial<StoredReleaseState>) => {
+  const current = readStoredReleaseState();
+  const merged: StoredReleaseState = {
+    ...current,
+    ...next,
+  };
+  if (merged.encToken && !isValidSealedTokenEntry(merged.encToken, merged.expiresAt)) {
+    delete merged.encToken;
+    delete merged.masked;
+    delete merged.expiresAt;
+  }
+  localStorage.setItem(STORAGE_RELEASE_KEY, JSON.stringify(merged));
+};
+
 interface ReleaseListProps {
   result: any;
   onUpdate: () => void;
@@ -21,8 +83,11 @@ interface ReleaseListProps {
 const ReleaseList = (props: ReleaseListProps) => {
   const ref: RefProps = {
     onLoad: async () => {
-      const data = JSON.parse(localStorage.getItem('admin-release') || '{}');
-      DomUtils.setValue('.from-list', data.fromList || '');
+      const data = readStoredReleaseState();
+      const fromEl = ref.$('.from-list') as HTMLSelectElement | undefined;
+      if (fromEl) {
+        fromEl.value = data.fromList || '';
+      }
     },
   };
   return (
@@ -135,10 +200,10 @@ const LogList = (props: {
 interface ReleaseTargetPreset {
   name: string;
   targetUrl: string;
-  accessToken: string;
+  encToken: string;
+  masked?: string;
+  expiresAt: number;
 }
-
-const STORAGE_PRESETS_KEY = 'admin-release-targets';
 
 export const AdminReleasePage = () => {
   const fetchData = async (options: { targetUrl: string; accessToken: string; log?: boolean }) => {
@@ -221,8 +286,75 @@ export const AdminReleasePage = () => {
   const domLog = new HtmlVar('');
   const domUpdate = new HtmlVar('');
   const domPresets = new HtmlVar('');
+  const domTokenStatus = new HtmlVar('');
   const domProgressMsg = new HtmlVar('');
   const monitorLog = new HtmlVar('');
+
+  let activeEncToken = '';
+  let activeMasked = '';
+  let activeExpiresAt = 0;
+
+  const updateTokenUi = () => {
+    const tokEl = ref.$('.access-token') as HTMLInputElement | undefined;
+    if (activeEncToken && isValidSealedTokenEntry(activeEncToken, activeExpiresAt)) {
+      const expireDate = new Date(activeExpiresAt).toLocaleDateString();
+      if (tokEl) {
+        tokEl.placeholder = `Encrypted token saved (${activeMasked || '••••'}, valid until ${expireDate}) — enter new token to replace`;
+      }
+      domTokenStatus.value = (
+        <div class='row-box mt-s' style={{ alignItems: 'center', fontSize: '12px', color: '#16a34a', gap: '8px' }}>
+          <span class='release-label'></span>
+          <span>
+            Encrypted in localStorage ({activeMasked || '••••'}, expires {expireDate})
+          </span>
+          <button type='button' class='button-base button-ss' onClick={onClearSavedToken}>
+            Clear Token
+          </button>
+        </div>
+      );
+    } else {
+      activeEncToken = '';
+      activeMasked = '';
+      activeExpiresAt = 0;
+      if (tokEl) {
+        tokEl.placeholder = 'Access token (username:password or lpt_...)';
+      }
+      domTokenStatus.value = '';
+    }
+  };
+
+  const onClearSavedToken = () => {
+    activeEncToken = '';
+    activeMasked = '';
+    activeExpiresAt = 0;
+    const tokEl = ref.$('.access-token') as HTMLInputElement | undefined;
+    if (tokEl) tokEl.value = '';
+    const current = readStoredReleaseState();
+    localStorage.setItem(
+      STORAGE_RELEASE_KEY,
+      JSON.stringify({ targetUrl: current.targetUrl || '', fromList: current.fromList || '' })
+    );
+    updateTokenUi();
+    NotificationMessage.sendMessage('Saved encrypted token cleared', NotificationColor.Success);
+  };
+
+  const sealPlainAccessToken = async (
+    rawToken: string
+  ): Promise<{ encToken: string; masked: string; expiresAt: number } | null> => {
+    const res = await getRenderPageProps().renderPageFunctions.fetchData('/api/admin/release/seal-token', {
+      accessToken: rawToken,
+    });
+    const json = res?.json;
+    if (!json || json.status !== 'ok' || !json.encToken) {
+      NotificationMessage.sendMessage(json?.message || 'Failed to encrypt accessToken', NotificationColor.Error);
+      return null;
+    }
+    return {
+      encToken: json.encToken,
+      masked: json.masked || '••••',
+      expiresAt: json.expiresAt || Date.now() + TOKEN_TTL_MS,
+    };
+  };
 
   const setProgressText = (msg: string, color: string = '#2563eb') => {
     if (!msg) {
@@ -241,22 +373,48 @@ export const AdminReleasePage = () => {
     try {
       const saved = localStorage.getItem(STORAGE_PRESETS_KEY);
       if (saved) {
-        return JSON.parse(saved);
+        const list = JSON.parse(saved) as Array<ReleaseTargetPreset & { accessToken?: string }>;
+        // Drop any expired or legacy unencrypted presets
+        const valid = list.filter(
+          (p) => !p.accessToken && isValidSealedTokenEntry(p.encToken, p.expiresAt)
+        ) as ReleaseTargetPreset[];
+        if (valid.length !== list.length) {
+          localStorage.setItem(STORAGE_PRESETS_KEY, JSON.stringify(valid));
+        }
+        return valid;
       }
     } catch {}
     return [];
   };
 
   const savePresets = (presets: ReleaseTargetPreset[]) => {
-    localStorage.setItem(STORAGE_PRESETS_KEY, JSON.stringify(presets));
+    const valid = presets.filter((p) => isValidSealedTokenEntry(p.encToken, p.expiresAt));
+    localStorage.setItem(STORAGE_PRESETS_KEY, JSON.stringify(valid));
   };
 
   const onAddPreset = async () => {
     const targetUrl = (ref.$('.target-url') as HTMLInputElement)?.value?.trim() || '';
-    const accessToken = (ref.$('.access-token') as HTMLInputElement)?.value?.trim() || '';
-    if (!targetUrl || !accessToken) {
+    const rawToken = (ref.$('.access-token') as HTMLInputElement)?.value?.trim() || '';
+    if (!targetUrl || (!rawToken && !isValidSealedTokenEntry(activeEncToken, activeExpiresAt))) {
       NotificationMessage.sendMessage('Please fill in Target Url and Access token first', NotificationColor.Warning);
       return;
+    }
+
+    let encToken = activeEncToken;
+    let masked = activeMasked;
+    let expiresAt = activeExpiresAt;
+    if (rawToken) {
+      const sealed = await sealPlainAccessToken(rawToken);
+      if (!sealed) return;
+      encToken = sealed.encToken;
+      masked = sealed.masked;
+      expiresAt = sealed.expiresAt;
+      activeEncToken = encToken;
+      activeMasked = masked;
+      activeExpiresAt = expiresAt;
+      const tokEl = ref.$('.access-token') as HTMLInputElement | undefined;
+      if (tokEl) tokEl.value = '';
+      updateTokenUi();
     }
 
     const name = await ActionSheetInputPromise({
@@ -272,29 +430,40 @@ export const AdminReleasePage = () => {
     const trimmedName = name.trim();
     const presets = getPresets();
     const existingIndex = presets.findIndex((p) => p.name === trimmedName);
+    const presetEntry: ReleaseTargetPreset = {
+      name: trimmedName,
+      targetUrl,
+      encToken,
+      masked,
+      expiresAt,
+    };
     if (existingIndex >= 0) {
-      presets[existingIndex] = { name: trimmedName, targetUrl, accessToken };
+      presets[existingIndex] = presetEntry;
     } else {
-      presets.push({ name: trimmedName, targetUrl, accessToken });
+      presets.push(presetEntry);
     }
     savePresets(presets);
+    writeStoredReleaseState({ targetUrl, encToken, masked, expiresAt });
     renderPresets();
-    NotificationMessage.sendMessage(`Target preset "${trimmedName}" saved`, NotificationColor.Success);
+    NotificationMessage.sendMessage(`Target preset "${trimmedName}" saved encrypted (30d)`, NotificationColor.Success);
   };
 
   const onSelectPreset = (preset: ReleaseTargetPreset) => {
-    DomUtils.setValue('.target-url', preset.targetUrl);
-    DomUtils.setValue('.access-token', preset.accessToken);
-    const curData = JSON.parse(localStorage.getItem('admin-release') || '{}');
-    localStorage.setItem(
-      'admin-release',
-      JSON.stringify({
-        ...curData,
-        targetUrl: preset.targetUrl,
-        accessToken: preset.accessToken,
-      })
-    );
-    NotificationMessage.sendMessage(`Loaded preset: ${preset.name}`, NotificationColor.Success);
+    const urlEl = ref.$('.target-url') as HTMLInputElement | undefined;
+    const tokEl = ref.$('.access-token') as HTMLInputElement | undefined;
+    if (urlEl) urlEl.value = preset.targetUrl;
+    if (tokEl) tokEl.value = '';
+    activeEncToken = preset.encToken;
+    activeMasked = preset.masked || '••••';
+    activeExpiresAt = preset.expiresAt;
+    writeStoredReleaseState({
+      targetUrl: preset.targetUrl,
+      encToken: preset.encToken,
+      masked: activeMasked,
+      expiresAt: preset.expiresAt,
+    });
+    updateTokenUi();
+    NotificationMessage.sendMessage(`Loaded encrypted preset: ${preset.name}`, NotificationColor.Success);
   };
 
   const onDeletePreset = (index: number) => {
@@ -390,28 +559,63 @@ export const AdminReleasePage = () => {
     );
   };
 
-  const getDomData = () => {
-    const domFromList = ref.$('.from-list');
+  const resolveDomData = async (requireRemoteToken = true) => {
+    const domFromList = ref.$('.from-list') as HTMLSelectElement | undefined;
     let fromValue = '';
     if (!domFromList) {
-      const dataOld = JSON.parse(localStorage.getItem('admin-release') || '{}');
-      fromValue = dataOld.fromList;
+      const dataOld = readStoredReleaseState();
+      fromValue = dataOld.fromList || '';
     } else {
       fromValue = domFromList.value;
     }
-    const data = {
-      targetUrl: ref.$('.target-url').value,
-      accessToken: ref.$('.access-token').value,
+
+    const targetUrl = (ref.$('.target-url') as HTMLInputElement)?.value?.trim() || '';
+    const tokEl = ref.$('.access-token') as HTMLInputElement | undefined;
+    const rawToken = tokEl?.value?.trim() || '';
+
+    let encToken = activeEncToken;
+    let masked = activeMasked;
+    let expiresAt = activeExpiresAt;
+
+    if (rawToken) {
+      const sealed = await sealPlainAccessToken(rawToken);
+      if (!sealed) {
+        return null;
+      }
+      encToken = sealed.encToken;
+      masked = sealed.masked;
+      expiresAt = sealed.expiresAt;
+      activeEncToken = encToken;
+      activeMasked = masked;
+      activeExpiresAt = expiresAt;
+      if (tokEl) tokEl.value = '';
+      updateTokenUi();
+    } else if (!isValidSealedTokenEntry(encToken, expiresAt)) {
+      encToken = '';
+      updateTokenUi();
+    }
+
+    writeStoredReleaseState({
+      targetUrl,
+      fromList: fromValue,
+      ...(encToken ? { encToken, masked, expiresAt } : {}),
+    });
+
+    if (requireRemoteToken && (!targetUrl || !encToken)) {
+      NotificationMessage.sendMessage('Please fill in Target Url and Access token', NotificationColor.Error);
+      return null;
+    }
+
+    return {
+      targetUrl,
+      accessToken: encToken,
       fromList: fromValue,
     };
-    localStorage.setItem('admin-release', JSON.stringify(data));
-    return data;
   };
 
   const onUpdate = async () => {
-    const data = getDomData();
-    if (!data.targetUrl || !data.accessToken) {
-      NotificationMessage.sendMessage('Please fill in all fields', NotificationColor.Error);
+    const data = await resolveDomData(true);
+    if (!data) {
       return;
     }
 
@@ -457,8 +661,10 @@ export const AdminReleasePage = () => {
     }
     
     const toggleControls = (disabled: boolean) => {
-      const els = document.querySelectorAll('.admin-release-top input, .admin-release-top select, .admin-release-top button');
-      els.forEach((el: any) => { el.disabled = disabled; });
+      const els = ref.$all('input, select, button');
+      els.forEach((el: any) => {
+        el.disabled = disabled;
+      });
     };
 
     const pollReleaseProgress = async (stepTitle: string) => {
@@ -560,9 +766,8 @@ export const AdminReleasePage = () => {
   };
 
   const onLogClick = async (logName: string) => {
-    const data = getDomData();
-    if (!data.targetUrl || !data.accessToken) {
-      NotificationMessage.sendMessage('Please fill in all fields', NotificationColor.Error);
+    const data = await resolveDomData(true);
+    if (!data) {
       return;
     }
 
@@ -578,9 +783,8 @@ export const AdminReleasePage = () => {
     downloadStream(blob, logName);
   };
   const onCheck = async () => {
-    const data = getDomData();
-    if (!data.targetUrl || !data.accessToken) {
-      NotificationMessage.sendMessage('Please fill in all fields', NotificationColor.Error);
+    const data = await resolveDomData(true);
+    if (!data) {
       return;
     }
     const result = await fetchData(data);
@@ -629,12 +833,9 @@ export const AdminReleasePage = () => {
     return onRefreshCache(false);
   };
   const onRefreshCache = async (isLocal?: boolean) => {
-    const data = getDomData();
-    if (!isLocal) {
-      if (!data.targetUrl || !data.accessToken) {
-        NotificationMessage.sendMessage('Please fill in all fields', NotificationColor.Error);
-        return;
-      }
+    const data = await resolveDomData(!isLocal);
+    if (!data) {
+      return;
     }
 
     const response = await getRenderPageProps().renderPageFunctions.fetchData('/api/admin/release/refresh-cache', {
@@ -647,7 +848,7 @@ export const AdminReleasePage = () => {
       NotificationMessage.sendMessage(dataResponse.message || 'Failed to refresh cache', NotificationColor.Error);
       return;
     }
-    domLog.value = <pre>{encodeHtml(JSON.stringify(dataResponse, null, 2))}</pre>;
+    domLog.value = <pre>{JSON.stringify(dataResponse, null, 2)}</pre>;
     NotificationMessage.sendMessage('Cache refreshed successfully', NotificationColor.Success);
   };
 
@@ -658,12 +859,9 @@ export const AdminReleasePage = () => {
     return onRestartApp(false);
   };
   const onRestartApp = async (isLocal?: boolean) => {
-    const data = getDomData();
-    if (!isLocal) {
-      if (!data.targetUrl || !data.accessToken) {
-        NotificationMessage.sendMessage('Please fill in all fields', NotificationColor.Error);
-        return;
-      }
+    const data = await resolveDomData(!isLocal);
+    if (!data) {
+      return;
     }
 
     const index = await ActionSheetSelectPromise({
@@ -696,12 +894,9 @@ export const AdminReleasePage = () => {
     return onReloadCerts(false);
   };
   const onReloadCerts = async (isLocal?: boolean) => {
-    const data = getDomData();
-    if (!isLocal) {
-      if (!data.targetUrl || !data.accessToken) {
-        NotificationMessage.sendMessage('Please fill in all fields', NotificationColor.Error);
-        return;
-      }
+    const data = await resolveDomData(!isLocal);
+    if (!data) {
+      return;
     }
 
     const index = await ActionSheetSelectPromise({
@@ -734,12 +929,9 @@ export const AdminReleasePage = () => {
     return onShell(false);
   };
   const onShell = async (isLocal?: boolean) => {
-    const data = getDomData();
-    if (!isLocal) {
-      if (!data.targetUrl || !data.accessToken) {
-        NotificationMessage.sendMessage('Please fill in all fields', NotificationColor.Error);
-        return;
-      }
+    const data = await resolveDomData(!isLocal);
+    if (!data) {
+      return;
     }
 
     const index = await ActionSheetSelectPromise({
@@ -762,7 +954,15 @@ export const AdminReleasePage = () => {
       NotificationMessage.sendMessage(dataResponse.message || 'Failed to run cmd', NotificationColor.Error);
       return;
     }
-    domLog.value = <pre>{encodeHtml(dataResponse.message) + '\r\n<br>' + encodeHtml(dataResponse.result)}</pre>;
+    domLog.value = (
+      <pre>
+        {dataResponse.message}
+        {'\n'}
+        {typeof dataResponse.result === 'string'
+          ? dataResponse.result
+          : JSON.stringify(dataResponse.result ?? '', null, 2)}
+      </pre>
+    );
     NotificationMessage.sendMessage('Run cmd successfully', NotificationColor.Success);
   };
 
@@ -839,7 +1039,8 @@ export const AdminReleasePage = () => {
     isFetchingLog = true;
 
     try {
-      const data = getDomData();
+      const data = await resolveDomData(!monitorIsLocal);
+      if (!data) return;
       const payload: any = {
         ...data,
         isLocal: monitorIsLocal,
@@ -906,7 +1107,7 @@ export const AdminReleasePage = () => {
     monitorLogBuffer = '';
     const terminal = ref.$('.&-monitor-terminal');
     if (terminal) {
-      terminal.innerHTML = `<div style="color:#64748b;font-style:italic;">[Switched to ${monitorLogName}, loading...]</div>`;
+      terminal.innerHTML = `<div style="color:#64748b;font-style:italic;">[Switched to ${encodeHtml(monitorLogName)}, loading...]</div>`;
     }
     fetchLogChunk();
   };
@@ -997,10 +1198,9 @@ export const AdminReleasePage = () => {
     startLogMonitor(true);
   };
 
-  const onRemoteConsole = () => {
-    const data = getDomData();
-    if (!data.targetUrl || !data.accessToken) {
-      NotificationMessage.sendMessage('Please fill in Target Url and Access token first', NotificationColor.Error);
+  const onRemoteConsole = async () => {
+    const data = await resolveDomData(true);
+    if (!data) {
       return;
     }
     startLogMonitor(false);
@@ -1008,9 +1208,22 @@ export const AdminReleasePage = () => {
 
   const ref: RefProps = {
     onLoad: async () => {
-      const data = JSON.parse(localStorage.getItem('admin-release') || '{}');
-      DomUtils.setValue('.target-url', data.targetUrl || '');
-      DomUtils.setValue('.access-token', data.accessToken || '');
+      // Remove any legacy sessionStorage token entries
+      try {
+        sessionStorage.removeItem(STORAGE_RELEASE_KEY);
+        sessionStorage.removeItem(STORAGE_PRESETS_KEY);
+      } catch {}
+      const data = readStoredReleaseState();
+      const urlEl = ref.$('.target-url') as HTMLInputElement | undefined;
+      const tokEl = ref.$('.access-token') as HTMLInputElement | undefined;
+      if (urlEl) urlEl.value = data.targetUrl || '';
+      if (tokEl) tokEl.value = '';
+      if (isValidSealedTokenEntry(data.encToken, data.expiresAt)) {
+        activeEncToken = data.encToken || '';
+        activeMasked = data.masked || '••••';
+        activeExpiresAt = data.expiresAt || 0;
+      }
+      updateTokenUi();
       renderPresets();
     },
     onUnload: async () => {
@@ -1031,9 +1244,10 @@ export const AdminReleasePage = () => {
       <div class='row-box mt-m'>
         <label class='label mr-m release-label'>Access token:</label>
         <div class='w-50p'>
-          <input type='text' class='input-base w-100p access-token' placeholder='Access token' />
+          <input type='password' class='input-base w-100p access-token' placeholder='Access token' />
         </div>
       </div>
+      {domTokenStatus.node}
       {domPresets.node}
       {domProgressMsg.node}
       <div class='&-btn-box row-box mt-m'>

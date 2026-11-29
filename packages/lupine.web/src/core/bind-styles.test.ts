@@ -113,4 +113,12 @@ describe('CSS-in-JS Engine (bind-styles)', () => {
     const result = processStyle('null-test', cssObj as any);
     assert.deepEqual(result, ['.null-test{color:red;}']);
   });
+
+  it('should sanitize closing style tags in generated CSS text', () => {
+    const cssObj = {
+      content: '"</style><script>alert(1)</script>"',
+    };
+    const result = processStyle('xss-test', cssObj);
+    assert.ok(!result[0].includes('</style>'));
+  });
 });

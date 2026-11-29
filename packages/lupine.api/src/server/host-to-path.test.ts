@@ -20,12 +20,12 @@ test('HostToPath Domain Resolution', async (t) => {
   await t.test('Should match exact hosts using Array.includes (Line 16)', () => {
     HostToPath.setHostToPathList([
       createMockProp('doc', ['w1.example.com', 'localhost', '127.0.0.1']),
-      createMockProp('demo.app', ['w2.example.com', 'demo.local']),
+      createMockProp('demo', ['w2.example.com', 'demo.local']),
     ]);
 
     assert.equal(HostToPath.findHostPath('localhost')?.appName, 'doc');
     assert.equal(HostToPath.findHostPath('127.0.0.1')?.appName, 'doc');
-    assert.equal(HostToPath.findHostPath('demo.local')?.appName, 'demo.app');
+    assert.equal(HostToPath.findHostPath('demo.local')?.appName, 'demo');
   });
 
   await t.test('Should match subdomains using string.endsWith (Line 26)', () => {
@@ -36,7 +36,7 @@ test('HostToPath Domain Resolution', async (t) => {
 
     // exact matches
     assert.equal(HostToPath.findHostPath('demo.com')?.appName, 'wildcard');
-    
+
     // subdomain matches
     assert.equal(HostToPath.findHostPath('api.demo.com')?.appName, 'wildcard');
     assert.equal(HostToPath.findHostPath('w3.sample-domain.com')?.appName, 'wildcard');
@@ -50,7 +50,7 @@ test('HostToPath Domain Resolution', async (t) => {
     ]);
 
     assert.equal(HostToPath.findHostPath('w1.example.com')?.appName, 'doc');
-    
+
     // Non-existent hosts should fall back to the app with zero hosts
     assert.equal(HostToPath.findHostPath('unknown.com')?.appName, 'default-app');
     assert.equal(HostToPath.findHostPath('random-host.net')?.appName, 'default-app');
@@ -79,5 +79,14 @@ test('HostToPath Domain Resolution', async (t) => {
     assert.equal(HostToPath.findHostPath('unknown.com'), undefined); // empty host has no webPath so it fails
 
     assert.equal(HostToPath.findHostPath('visible.com')?.appName, 'visible-app');
+  });
+
+  await t.test('Should match hosts case-insensitively with whitespace trimmed', () => {
+    HostToPath.setHostToPathList([
+      createMockProp('site-a', [' Example.COM ']),
+    ]);
+
+    assert.equal(HostToPath.findHostPath('EXAMPLE.COM')?.appName, 'site-a');
+    assert.equal(HostToPath.findHostPath('Api.Example.Com')?.appName, 'site-a');
   });
 });

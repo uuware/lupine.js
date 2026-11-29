@@ -14,7 +14,7 @@ The API Module provides the framework for writing the business logic of your app
 
 ## Usage Example
 
-An application's API entry point (e.g., `apps/demo.app/api/src/index.ts`) typically exports an instance of `ApiModule`.
+An application's API entry point (e.g., `apps/demo/api/src/index.ts`) typically exports an instance of `ApiModule`.
 
 **1. Entry Point (`index.ts`):**
 

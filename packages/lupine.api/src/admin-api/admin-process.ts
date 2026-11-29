@@ -9,6 +9,7 @@ import { ClassDef, ItemDef, runProcess } from './process/run-process';
 import { exportCSV } from '../lib/utils/csv-util';
 
 const logger = new Logger('admin-process');
+const ALLOWED_PROCESS_SORT_KEYS = new Set(['processid', 'name', 'accesslevel', 'remark', 'package', 'updatetime']);
 
 export class AdminProcess implements IApiBase {
   protected router = new ApiRouter();
@@ -96,11 +97,14 @@ export class AdminProcess implements IApiBase {
       data = {};
     }
 
-    const pageLimit = (data.pg_l as number) || 50;
-    let pageIndex = (data.pg_i as number) || 0;
+    const rawLimit = Number(data.pg_l);
+    const pageLimit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(500, Math.trunc(rawLimit)) : 50;
+    const rawIndex = Number(data.pg_i);
+    let pageIndex = Number.isFinite(rawIndex) && rawIndex >= 0 ? Math.trunc(rawIndex) : 0;
     const searchValue = ((data.searchValue as string) || '').split(' ').filter(Boolean);
     const searchQuery = this.buildQuery(searchValue, ['processid', 'remark', 'package']);
-    const sortKey = (data.sortKey as string) || 'updatetime';
+    const rawSortKey = typeof data.sortKey === 'string' ? data.sortKey.trim() : 'updatetime';
+    const sortKey = ALLOWED_PROCESS_SORT_KEYS.has(rawSortKey) ? rawSortKey : 'updatetime';
 
     const conditions = [];
     const params = [];
@@ -112,7 +116,7 @@ export class AdminProcess implements IApiBase {
       params.push(...searchQuery.params);
     }
     if (data.ids && Array.isArray(data.ids) && data.ids.length > 0) {
-      const ids = data.ids as string[];
+      const ids = data.ids.map((id: unknown) => String(id));
       conditions.push(`processid in (${ids.map(() => '?').join(', ')})`);
       params.push(...ids);
     }
@@ -122,16 +126,16 @@ export class AdminProcess implements IApiBase {
     }
 
     const countRec = await db.select(`SELECT count(*) as count FROM (${query}) AS _t`, params);
-    const count = countRec[0].count;
+    const count = Number(countRec[0]?.count || 0);
 
     let pageMax = Math.floor(count / pageLimit);
-    if (count > 0 && pageLimit > 0) {
-      if (count % pageLimit !== 0) {
-        pageMax++;
-      }
-      if (pageIndex > pageMax) {
-        pageIndex = pageMax - 1;
-      }
+    if (count > 0 && count % pageLimit !== 0) {
+      pageMax++;
+    }
+    if (pageMax === 0) {
+      pageIndex = 0;
+    } else if (pageIndex >= pageMax) {
+      pageIndex = pageMax - 1;
     }
 
     query += ` ORDER BY ${sortKey} DESC LIMIT ${pageLimit} OFFSET ` + pageIndex * pageLimit;
@@ -336,7 +340,9 @@ export class AdminProcess implements IApiBase {
 
   async getClassInfo(req: ServerRequest, res: ServerResponse) {
     try {
-      const name = req.locals.urlParameters.get('name', '') || ((req.locals.json() as JsonKeyValue)['name'] as string);
+      const bodyJson = req.locals.json();
+      const bodyName = bodyJson && !Array.isArray(bodyJson) ? (bodyJson['name'] as string) : '';
+      const name = req.locals.urlParameters.get('name', '') || bodyName;
       if (!name) throw new Error('Missing class name');
 
       const Cls = getClassConstructor(name);
@@ -375,10 +381,14 @@ export class AdminProcess implements IApiBase {
     if (idsParam) {
       const ids = idsParam
         .split(',')
-        .filter(Boolean)
-        .map((id: string) => id.trim());
+        .map((id: string) => id.trim())
+        .filter(Boolean);
+      if (ids.some((id: string) => !/^[a-z0-9_\-#]+$/i.test(id))) {
+        ApiHelper.sendJson(req, res, { status: 'error', message: 'Invalid process ID in export filter.' });
+        return true;
+      }
       if (ids.length > 0) {
-        const safeIds = ids.map((id: string) => `'${id.replace(/'/g, "''")}'`).join(',');
+        const safeIds = ids.map((id: string) => `'${id}'`).join(',');
         where = `processid IN (${safeIds})`;
       }
     }

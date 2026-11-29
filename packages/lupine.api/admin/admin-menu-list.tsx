@@ -15,6 +15,7 @@ import {
 } from 'lupine.components';
 import { adminFrameHelper } from './admin-frame-helper';
 import { AdminMenuEditPage } from './admin-menu-edit';
+import { baseUrl } from './service/fetch-data';
 
 const tableName = '$__s_menu';
 
@@ -34,7 +35,10 @@ export const getMenuList = async (
 };
 
 const fetchTableDelete = async (tableName: string, id: string) => {
-  const data = await getRenderPageProps().renderPageFunctions.fetchData(`/api/admin/menu/delete/${id}`);
+  const data = await getRenderPageProps().renderPageFunctions.fetchData(
+    `/api/admin/menu/delete/${encodeURIComponent(id)}`,
+    {}
+  );
   return data.json;
 };
 
@@ -370,7 +374,7 @@ export const AdminMenuListPage = (props: AdminMenuListPageProps) => {
       return;
     }
     const idsParam = encodeURIComponent(ids.join(','));
-    const url = `/api/admin/menu/export?ids=${idsParam}`;
+    const url = baseUrl(`/api/admin/menu/export?ids=${idsParam}`);
     const a = document.createElement('a');
     a.href = url;
     a.download = '';

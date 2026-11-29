@@ -30,17 +30,17 @@ export class ApiModule implements IApiModule {
 
   public async processApi(store: AsyncStorageProps, url: string, req: ServerRequest, res: ServerResponse) {
     let result = false;
-    // Check if we are already in the exact same async context (e.g., recursive internal fetch)
+    // Check if we are already in the exact same request execution context
     const currentStore = asyncLocalStorage.getStore();
-    if (currentStore && currentStore.uuid === store.uuid) {
-      if (await this.rootApi.getRouter().findRoute(url, req, res, true)) {
+    if (currentStore && currentStore.uuid === store.uuid && currentStore.req === store.req) {
+      if (await this.rootApi.getRouter().handleRequest(url, req, res)) {
         return true;
       }
       return false;
     }
 
     await asyncLocalStorage.run(store, async () => {
-      if (await this.rootApi.getRouter().findRoute(url, req, res, true)) {
+      if (await this.rootApi.getRouter().handleRequest(url, req, res)) {
         result = true;
         return true;
       }
@@ -66,7 +66,15 @@ export class ApiModule implements IApiModule {
     assignToServerDevServiceProxy(appCacheFromApp.get(AppCacheGlobal, AppCacheKeys.DEV_SERVICE_PROXY));
     assignFromServerControlProxy(appCacheFromApp.get(AppCacheGlobal, AppCacheKeys.SERVER_CONTROL_PROXY));
 
-    console.log(`appConfig: `, appConfig);
+    console.log(`appConfig: `, {
+      ...appConfig,
+      dbConfig: appConfig.dbConfig
+        ? {
+            ...appConfig.dbConfig,
+            password: appConfig.dbConfig.password ? '******' : '',
+          }
+        : appConfig.dbConfig,
+    });
     apiCache.set(apiCache.KEYS.APP_DATA, appConfig);
     // apiCache.set(apiCache.KEYS.APP_CACHE, appCache);
 
@@ -94,6 +102,15 @@ export class ApiModule implements IApiModule {
     const db = await DbHelper.createInstance(config);
     apiCache.set(apiCache.KEYS.DB, db);
     return db;
+  }
+
+  public async unloadApi() {
+    apiCache.clearTemplateCache();
+    const db = apiCache.getDb();
+    if (db && typeof db.close === 'function') {
+      await db.close();
+      apiCache.set(apiCache.KEYS.DB, undefined);
+    }
   }
 
   // private async initConfig(appConfig: HostToPathProps) {

@@ -1,15 +1,17 @@
 import { CssProps, getRenderPageProps, RefProps } from 'lupine.components';
 
 const fetchCreateTables = async () => {
-  const data = await getRenderPageProps().renderPageFunctions.fetchData(`/api/admin/db/install`);
+  const data = await getRenderPageProps().renderPageFunctions.fetchData(`/api/admin/db/install`, {});
   return data.json;
 };
 
 export const CreateTablesPage = () => {
   const onClick = async () => {
     const json = await fetchCreateTables();
-    console.log('====homepage', json);
-    document.querySelector('.install-result')!.innerHTML = JSON.stringify(json.result, null, 4);
+    const resultEl = ref.$('.install-result');
+    if (resultEl) {
+      resultEl.textContent = JSON.stringify(json?.result ?? json, null, 4);
+    }
   };
 
   const css: CssProps = {
@@ -39,10 +41,32 @@ const fetchRunSql = async (sql: string) => {
 
 export const RunSqlPage = () => {
   const onClick = async () => {
-    ref.$('.sql-result').innerHTML = 'Running...';
-    const json = await fetchRunSql((ref.$('.sql') as HTMLFormElement).value);
-    console.log('====homepage', json);
-    ref.$('.sql-result').innerHTML = JSON.stringify(json.result, null, 4);
+    const resultEl = ref.$('.sql-result');
+    resultEl.textContent = 'Running...';
+    try {
+      const json = await fetchRunSql((ref.$('.sql') as HTMLFormElement).value);
+      console.log('====homepage', json);
+      const displayValue =
+        json && json.status === 'error'
+          ? {
+              status: json.status,
+              message: json.message || 'SQL execution failed.',
+              ...(json.result !== undefined && json.result !== '' ? { result: json.result } : {}),
+            }
+          : json?.result !== undefined
+            ? json.result
+            : json;
+      resultEl.textContent = JSON.stringify(displayValue, null, 4) || String(displayValue);
+    } catch (err: any) {
+      resultEl.textContent = JSON.stringify(
+        {
+          status: 'error',
+          message: err?.message || String(err),
+        },
+        null,
+        4
+      );
+    }
   };
 
   const css: CssProps = {

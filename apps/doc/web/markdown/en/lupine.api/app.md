@@ -29,12 +29,12 @@ const initAndStartServer = async () => {
   const serverRootPath = path.resolve(process.env[ServerEnvKeys.SERVER_ROOT_PATH]!);
   const webRootMap = [
     {
-      appName: 'demo.app',
+      appName: 'demo',
       hosts: ['localhost', 'example.com'],
       // Standard directory structure expected by lupine.api
-      webPath: path.join(serverRootPath, 'demo.app_web'),
-      dataPath: path.join(serverRootPath, 'demo.app_data'),
-      apiPath: path.join(serverRootPath, 'demo.app_api'),
+      webPath: path.join(serverRootPath, 'demo_web'),
+      dataPath: path.join(serverRootPath, 'demo_data'),
+      apiPath: path.join(serverRootPath, 'demo_api'),
       dbType: 'sqlite',
       dbConfig: { filename: 'sqlite3.db' },
     },

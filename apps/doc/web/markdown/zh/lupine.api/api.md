@@ -14,7 +14,7 @@ API 模块提供了编写应用程序业务逻辑的框架。它的作用类似�
 
 ## 使用示例 (Usage Example)
 
-应用程序的 API 入口点（例如 `apps/demo.app/api/src/index.ts`）通常导出 `ApiModule` 的一个实例。
+应用程序的 API 入口点（例如 `apps/demo/api/src/index.ts`）通常导出 `ApiModule` 的一个实例。
 
 **1. 入口点 (`index.ts`):**
 

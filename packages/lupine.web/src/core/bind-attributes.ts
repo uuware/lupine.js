@@ -1,4 +1,5 @@
 import { bindRef } from './bind-ref';
+import { isEventProp } from './render-attribute';
 import { MounterProps } from '../models/mounter-props';
 
 export const bindAttributesChildren = (topEl: Element | Node, children: any, mounters: MounterProps) => {
@@ -43,13 +44,14 @@ export const bindAttributes = (topEl: Element | Node, type: any, props: any, mou
           bindRef(type, newProps, el, mounters);
           // } else if (i === "css") {
           //     mountStyles(`[${newProps._id}]`, `[${newProps._id}]`, newProps[i]);
-        } else if (i[0] === 'o' && i[1] === 'n') {
-          let name = i;
+        } else if (isEventProp(i) && typeof newProps[i] === 'function') {
+          const isCapture = i.endsWith('Capture') && i.length > 9;
+          let name = isCapture ? i.slice(0, -7) : i;
           if (name.toLowerCase() in el) name = name.toLowerCase().slice(2);
           else name = name.slice(2);
           // console.log('===bind event', name, el);
           if (el.nodeType !== 8) { // Don't add event listeners to comment nodes
-            (el as Element).addEventListener(name, newProps[i]);
+            (el as Element).addEventListener(name, newProps[i], isCapture ? { capture: true } : undefined);
           }
         }
       }

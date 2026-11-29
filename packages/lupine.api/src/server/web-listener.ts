@@ -8,17 +8,39 @@ import { JsonObject, AsyncStorageProps, ServerRequest, SetCookieProps } from '..
 import { HostToPath } from './host-to-path';
 import { parseFormData } from '../lib/utils/form-data-parser';
 import { serializeCookie } from '../lib/utils/cookie-util';
+import { sanitizeUrlForLog } from '../lib/utils/safe-path';
 
 const logger = new Logger('listener');
 
+export const parseHostHeader = (rawHost: string | undefined): string => {
+  const trimmed = (rawHost || '').trim().toLowerCase();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('[')) {
+    const closeIdx = trimmed.indexOf(']');
+    if (closeIdx > 0) {
+      return trimmed.slice(1, closeIdx);
+    }
+    return trimmed;
+  }
+  const firstColon = trimmed.indexOf(':');
+  const lastColon = trimmed.lastIndexOf(':');
+  // Unbracketed IPv6 literal without port has multiple colons
+  if (firstColon !== -1 && firstColon !== lastColon) {
+    return trimmed;
+  }
+  return firstColon !== -1 ? trimmed.slice(0, firstColon) : trimmed;
+};
+
 export const parseJsonBody = (req: ServerRequest, logWriter: Logger): JsonObject | undefined => {
-  if (!req.locals._json && req.locals.body) {
+  if (!req.locals._jsonParsed && !req.locals._json && req.locals.body) {
     const sBody = req.locals.body.toString();
     if (!sBody) {
       req.locals._json = undefined;
+      req.locals._jsonParsed = true;
     } else {
       try {
         req.locals._json = JSON.parse(sBody);
+        req.locals._jsonParsed = true;
       } catch (err: any) {
         logWriter.warn(`JSON.parse error: ${err.message}`);
       }
@@ -165,10 +187,11 @@ export class WebListener {
     // const requestStart = process.hrtime.bigint();
     const uuid = crypto.randomUUID();
     const url = reqOrigin.url || '';
-    const requestInfo = `uuid: ${uuid}, Access url: ${url}`;
+    const safeLogUrl = sanitizeUrlForLog(url);
+    const requestInfo = `uuid: ${uuid}, Access url: ${safeLogUrl}`;
     const req = reqOrigin as ServerRequest;
 
-    const host = (req.headers.host || '').split(':')[0]; // req.headers.host contains port
+    const host = parseHostHeader(req.headers.host); // handles IPv4, domain:port, and [IPv6]:port
     const hostPath = HostToPath.findHostPath(host);
     if (!hostPath || !hostPath.webPath || !hostPath.appName) {
       const msg = `Web root is not defined properly for host: ${host}.`;
@@ -181,7 +204,7 @@ export class WebListener {
     logger.debug(
       `Request started. Count: ${REQUEST_COUNT}, Log uuid: ${uuid}, access: ${
         req.headers.host
-      }, url: ${url}, time: ${new Date().toISOString()}, from: ${req.socket.remoteAddress}`
+      }, url: ${safeLogUrl}, time: ${new Date().toISOString()}, from: ${req.socket.remoteAddress}`
     );
 
     const urlSplit = url.split('?');
@@ -271,7 +294,7 @@ export class WebListener {
 
         const body = Buffer.concat(bodyData);
         const contentType = req.headers['content-type'];
-        logger.debug(`url: ${url}, Request body length: ${body.length}, contentType: ${contentType}`);
+        logger.debug(`url: ${safeLogUrl}, Request body length: ${body.length}, contentType: ${contentType}`);
         req.locals.body = body;
 
         res.setHeader('Server', SERVER_NAME);
@@ -293,7 +316,7 @@ export class WebListener {
 
         await this.processor.processRequest(store, req, res);
       } catch (err: any) {
-        logger.error(`Error terminating processRequest loop for url ${url}: `, err);
+        logger.error(`Error terminating processRequest loop for url ${safeLogUrl}: `, err);
       }
     });
   }

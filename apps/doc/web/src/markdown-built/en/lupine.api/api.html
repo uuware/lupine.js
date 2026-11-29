@@ -4,7 +4,7 @@
 <li><strong>Context Isolation</strong>: Uses <code>AsyncStorage</code> to safely manage request-scoped data (like sessions or database transactions) across async operations.</li>
 <li><strong>Database Integration</strong>: Built-in helpers for database connections (e.g., SQLite via <code>better-sqlite3</code>).</li>
 </ul>
-<h2 id="usage-example"><a class="header-anchor" href="#usage-example">#</a>Usage Example</h2><p>An application&#39;s API entry point (e.g., <code>apps/demo.app/api/src/index.ts</code>) typically exports an instance of <code>ApiModule</code>.</p>
+<h2 id="usage-example"><a class="header-anchor" href="#usage-example">#</a>Usage Example</h2><p>An application&#39;s API entry point (e.g., <code>apps/demo/api/src/index.ts</code>) typically exports an instance of <code>ApiModule</code>.</p>
 <p><strong>1. Entry Point (<code>index.ts</code>):</strong></p>
 <pre><code class="language-typescript">import { ApiModule } from &#39;lupine.api&#39;;
 import { RootApi } from &#39;./service/root-api&#39;;

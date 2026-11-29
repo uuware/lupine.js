@@ -10,8 +10,18 @@ export type TokenProps = {
 };
 export class AdminTokenHelper {
   private static instance: AdminTokenHelper;
+  private writeLock: Promise<void> = Promise.resolve();
 
   private constructor() {}
+
+  private withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.writeLock.then(fn, fn);
+    this.writeLock = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }
 
   public static getInstance(): AdminTokenHelper {
     if (!AdminTokenHelper.instance) {
@@ -39,43 +49,48 @@ export class AdminTokenHelper {
     });
   }
   async add(tokenData: TokenProps) {
-    const tokens = await apiStorage.getApi('access-tokens');
-    const tokensJson = JSON.parse(tokens || '[]');
-    tokenData.timestamp = new Date().getTime();
-    tokenData.id = CryptoUtils.uuid();
-    
-    // Hash the token and create a displayToken before storing
-    const plainToken = tokenData.token || '';
-    tokenData.displayToken = plainToken.length > 8 
-      ? plainToken.substring(0, 8) + '...' + plainToken.substring(plainToken.length - 4)
-      : '...';
-    tokenData.token = CryptoUtils.sha256(plainToken);
+    return this.withWriteLock(async () => {
+      const tokens = await apiStorage.getApi('access-tokens');
+      const tokensJson = JSON.parse(tokens || '[]');
+      tokenData.timestamp = new Date().getTime();
+      tokenData.id = CryptoUtils.uuid();
 
-    tokensJson.push(tokenData);
-    apiStorage.setApi('access-tokens', JSON.stringify(tokensJson));
-    await apiStorage.save();
+      // Hash the token and create a displayToken before storing
+      const plainToken = tokenData.token || '';
+      tokenData.displayToken =
+        plainToken.length > 8 ? plainToken.substring(0, 8) + '...' + plainToken.substring(plainToken.length - 4) : '...';
+      tokenData.token = CryptoUtils.sha256(plainToken);
+
+      tokensJson.push(tokenData);
+      apiStorage.setApi('access-tokens', JSON.stringify(tokensJson));
+      await apiStorage.save();
+    });
   }
 
   async update(tokenData: TokenProps) {
-    const tokens = await apiStorage.getApi('access-tokens');
-    const tokensJson = JSON.parse(tokens || '[]');
-    const idx = tokensJson.findIndex((item: TokenProps) => item.id === tokenData.id);
-    if (idx !== -1) {
-      tokensJson[idx].description = tokenData.description;
-    }
-    apiStorage.setApi('access-tokens', JSON.stringify(tokensJson));
-    await apiStorage.save();
+    return this.withWriteLock(async () => {
+      const tokens = await apiStorage.getApi('access-tokens');
+      const tokensJson = JSON.parse(tokens || '[]');
+      const idx = tokensJson.findIndex((item: TokenProps) => item.id === tokenData.id);
+      if (idx !== -1) {
+        tokensJson[idx].description = tokenData.description;
+      }
+      apiStorage.setApi('access-tokens', JSON.stringify(tokensJson));
+      await apiStorage.save();
+    });
   }
 
   async remove(id: string) {
-    const tokens = await apiStorage.getApi('access-tokens');
-    const tokensJson = JSON.parse(tokens || '[]');
-    const idx = tokensJson.findIndex((item: TokenProps) => item.id === id);
-    if (idx !== -1) {
-      tokensJson.splice(idx, 1);
-    }
-    apiStorage.setApi('access-tokens', JSON.stringify(tokensJson));
-    await apiStorage.save();
+    return this.withWriteLock(async () => {
+      const tokens = await apiStorage.getApi('access-tokens');
+      const tokensJson = JSON.parse(tokens || '[]');
+      const idx = tokensJson.findIndex((item: TokenProps) => item.id === id);
+      if (idx !== -1) {
+        tokensJson.splice(idx, 1);
+      }
+      apiStorage.setApi('access-tokens', JSON.stringify(tokensJson));
+      await apiStorage.save();
+    });
   }
 
   generate() {
@@ -83,11 +98,19 @@ export class AdminTokenHelper {
   }
 
   async validateToken(token: string) {
+    if (!token || typeof token !== 'string' || token.length < 16) {
+      return false;
+    }
     const tokens = await apiStorage.getApi('access-tokens');
     const tokensJson = JSON.parse(tokens || '[]');
     const hash = CryptoUtils.sha256(token);
-    const idx = tokensJson.findIndex((item: TokenProps) => item.token === hash);
-    return idx !== -1;
+    let matched = false;
+    for (const item of tokensJson as TokenProps[]) {
+      if (item.token && CryptoUtils.timingSafeEqual(item.token, hash)) {
+        matched = true;
+      }
+    }
+    return matched;
   }
 }
 

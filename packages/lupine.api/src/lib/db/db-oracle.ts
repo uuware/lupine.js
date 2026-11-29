@@ -151,7 +151,7 @@ export class DbOracle extends Db {
         await this.testConnection();
       }
     } catch (error: any) {
-      logger.error('Failed to connect to Oracle:', error);
+      logger.error('Failed to connect to Oracle:', error?.message || String(error));
       throw error;
     }
   }

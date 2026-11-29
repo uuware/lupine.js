@@ -91,29 +91,33 @@ export class ApiRouter implements IApiRouter {
         return true;
       }
     } catch (e: any) {
-      if (e instanceof HttpException) {
-        logger.debug(`Processed path ${path} intercepted by API Boundary: [${e.statusCode}] ${e.message}`);
-        res.writeHead(e.statusCode, { 'Content-Type': 'application/json' });
-        res.write(
-          JSON.stringify({
-            status: 'error',
-            statusCode: e.statusCode,
-            message: e.message,
-          })
-        );
+      if (!res.headersSent && !res.writableEnded) {
+        if (e instanceof HttpException) {
+          logger.debug(`Processed path ${path} intercepted by API Boundary: [${e.statusCode}] ${e.message}`);
+          res.writeHead(e.statusCode, { 'Content-Type': 'application/json' });
+          res.write(
+            JSON.stringify({
+              status: 'error',
+              statusCode: e.statusCode,
+              message: e.message,
+            })
+          );
+        } else {
+          // Log full error details server-side only; do not leak internals to client
+          logger.error(`Processed path: ${path}, error: ${e.message}`, e);
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.write(
+            JSON.stringify({
+              status: 'error',
+              statusCode: 500,
+              message: 'Internal Server Error',
+            })
+          );
+        }
+        res.end();
       } else {
-        // Log full error details server-side only; do not leak internals to client
-        logger.error(`Processed path: ${path}, error: ${e.message}`, e);
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.write(
-          JSON.stringify({
-            status: 'error',
-            statusCode: 500,
-            message: 'Internal Server Error',
-          })
-        );
+        logger.error(`Processed path: ${path} threw after headers sent: ${e.message}`, e);
       }
-      res.end();
       return true;
     }
     return false;
@@ -144,18 +148,26 @@ export class ApiRouter implements IApiRouter {
                 meet = false;
                 break;
               } else if ((item.startsWith(':') || item.startsWith('?')) && index < restPath.length) {
-                parameters[item.replace(/[:?]/g, '')] = restPath[index];
+                try {
+                  parameters[item.replace(/[:?]/g, '')] = decodeURIComponent(restPath[index]);
+                } catch {
+                  parameters[item.replace(/[:?]/g, '')] = restPath[index];
+                }
               }
             }
-            req.locals.urlParameters = new SimpleStorage(parameters);
           }
         }
 
         if (meet) {
+          req.locals.urlParameters = new SimpleStorage(parameters);
           for (let j = 0, router; (router = routerList.handler[j]); j++) {
             if (isIApiRouter(router)) {
               // it's a sub-level router
               const nextPath = routerList.path === '*' ? url : url.substring(routerList.path.length);
+              const subFilter = (router as any).filter;
+              if (typeof subFilter === 'function' && (await this.callHandle(subFilter, nextPath, req, res))) {
+                return true;
+              }
               // the sub-level router will not have the appName
               if ((await router.findRoute(nextPath, req, res, handleNotFound)) || res.writableEnded) {
                 return true;

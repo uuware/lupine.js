@@ -29,6 +29,7 @@ export class ComponentStateStore<P = any> {
   async rerender() {
     if (!this.domRef.current) return;
     const el = this.domRef.current as Element;
+    if (el.isConnected === false) return;
 
     const newVNode = await evaluateComponentWithStore(this);
 
@@ -165,11 +166,15 @@ export async function evaluateComponentWithStore(store: ComponentStateStore<any>
   store.hookIndex = 0;
 
   // ① Set _currentStore so that useState() calls inside componentFn read from THIS store.
+  const prevStore = _currentStore;
   setCurrentStore(store);
-  const resultMaybePromise = store.componentFn.call(null, store.componentProps);
-
-  // ← Clear global pointer BEFORE any await (Node.js single-thread guarantee keeps this safe)
-  clearCurrentStore();
+  let resultMaybePromise: any;
+  try {
+    resultMaybePromise = store.componentFn.call(null, store.componentProps);
+  } finally {
+    // ← Restore previous pointer BEFORE any await (Node.js single-thread guarantee keeps this safe)
+    _currentStore = prevStore;
+  }
 
   let dom: any = null;
   if (

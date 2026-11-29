@@ -11,7 +11,7 @@ title: API Reference
 Lupine.js runs a single server instance that can serve multiple domains and applications simultaneously.
 
 **1. App Definition**
-Apps are defined in the `.env` file via the `APPS` variable (e.g., `APPS=doc,demo.app`). Domain mapping is also configured here (e.g., `DOMAINS@demo.app=example.com`).
+Apps are defined in the `.env` file via the `APPS` variable (e.g., `APPS=doc,demo`). Domain mapping is also configured here (e.g., `DOMAINS@demo=example.com`).
 
 **2. Compilation**
 During build/dev, `dev-watch.js` reads `lupine.json` in each app directory to find `webEntryPoints` and compiles them.

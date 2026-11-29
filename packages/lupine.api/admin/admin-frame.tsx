@@ -95,7 +95,7 @@ export const AdminFrame = (props: AdminFrameProps) => {
   const onLogoutClick = async () => {
     clearCookie('_token_dev', '/');
     await adminFrameHelper.getAppAdminHookLogout()?.();
-    await getRenderPageProps().renderPageFunctions.fetchData('/api/admin/logout');
+    await getRenderPageProps().renderPageFunctions.fetchData('/api/admin/logout', {});
     await refreshPage('/admin_dev');
   };
 

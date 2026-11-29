@@ -4,26 +4,33 @@ import {
   CssProps,
   RefProps,
   getRenderPageProps,
-  mountInnerComponent,
+  HtmlVar,
   downloadLink,
 } from 'lupine.components';
 import { TableDataPage } from './admin-table-data';
 import { adminFrameHelper } from './admin-frame-helper';
+import { baseUrl } from './service/fetch-data';
 
 const fetchTableList = async () => {
   const data = await getRenderPageProps().renderPageFunctions.fetchData('/api/admin/db/tables/list');
   return data.json;
 };
 const fetchTableDrop = async (tableName: string) => {
-  const data = await getRenderPageProps().renderPageFunctions.fetchData(`/api/admin/db/table/drop/${tableName}`);
+  const data = await getRenderPageProps().renderPageFunctions.fetchData(
+    `/api/admin/db/table/drop/${encodeURIComponent(tableName)}`,
+    {}
+  );
   return data.json;
 };
 const fetchTableTruncate = async (tableName: string) => {
-  const data = await getRenderPageProps().renderPageFunctions.fetchData('/api/admin/db/table/truncate/' + tableName);
+  const data = await getRenderPageProps().renderPageFunctions.fetchData(
+    '/api/admin/db/table/truncate/' + encodeURIComponent(tableName),
+    {}
+  );
   return data.json;
 };
 const fetchTableTruncateAll = async () => {
-  const data = await getRenderPageProps().renderPageFunctions.fetchData('/api/admin/db/tables/truncate');
+  const data = await getRenderPageProps().renderPageFunctions.fetchData('/api/admin/db/tables/truncate', {});
   return data.json;
 };
 
@@ -52,7 +59,7 @@ export const TableListPage = () => {
   };
 
   const onDownload = async (tableName: string) => {
-    downloadLink('/api/admin/db/table/download/' + tableName);
+    downloadLink(baseUrl('/api/admin/db/table/download/' + encodeURIComponent(tableName)));
   };
 
   const onTruncate = async (tableName: string) => {
@@ -66,7 +73,7 @@ export const TableListPage = () => {
   };
 
   const onDownloadAll = async () => {
-    downloadLink('/api/admin/db/tables/download');
+    downloadLink(baseUrl('/api/admin/db/tables/download'));
   };
 
   const onTruncateAll = async () => {
@@ -90,7 +97,7 @@ export const TableListPage = () => {
     if (!confirm(`Are you really Dropping all tables? You may not be able to login again! (last confirm)`)) {
       return;
     }
-    const data = await getRenderPageProps().renderPageFunctions.fetchData('/api/admin/db/tables/drop');
+    const data = await getRenderPageProps().renderPageFunctions.fetchData('/api/admin/db/tables/drop', {});
     NotificationMessage.sendMessage('Dropped all tables!' + JSON.stringify(data.json, null, '    '));
     onClick();
   };
@@ -141,16 +148,16 @@ export const TableListPage = () => {
         <div>No Result</div>
       );
 
-    await mountInnerComponent(document.querySelector('.admin-table-list'), dom);
+    tableListDom.value = dom;
   };
   const onUpload = async () => {
-    const domFile = document.querySelector('#upload_data') as HTMLInputElement;
+    const domFile = ref.$('#upload_data') as HTMLInputElement;
     if (!domFile.files || domFile.files.length !== 1) {
       alert('Please select one and only one file.');
       return;
     }
 
-    const data = await fetch('/api/admin/db/tables/upload', {
+    const data = await fetch(baseUrl('/api/admin/db/tables/upload'), {
       method: 'POST',
       body: new Uint8Array(await domFile.files[0].arrayBuffer()),
       headers: {
@@ -183,6 +190,7 @@ export const TableListPage = () => {
     },
   };
   let timeoutID: NodeJS.Timeout | undefined = undefined;
+  const tableListDom = new HtmlVar('(Table list)');
   const refInput: RefProps = {};
   const ref: RefProps = {
     onLoad: onClick,
@@ -224,7 +232,7 @@ export const TableListPage = () => {
         </button>
       </div>
       <div class='admin-table-log'></div>
-      <div class='admin-table-list'>(Table list)</div>
+      <div class='admin-table-list'>{tableListDom.node}</div>
     </div>
   );
 };

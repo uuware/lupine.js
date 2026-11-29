@@ -9,12 +9,17 @@ export class PageRouter implements IPageRouter {
   private routerData: PageRouterData[] = [];
   private filter: PageRouterCallback | undefined;
   private framePage: FramePageProps | undefined;
+  private errorHandler: ((error: any, path: string, props: PageProps) => Promise<VNode<any> | null>) | undefined;
   private subDir: string = '';
 
   // if the filter returns null (passed filter), the router will continue.
   // it works in the same way as in use method
   setFilter(filter: PageRouterCallback) {
     this.filter = filter;
+  }
+
+  setErrorHandler(handler: (error: any, path: string, props: PageProps) => Promise<VNode<any> | null>) {
+    this.errorHandler = handler;
   }
 
   // if the script is under a sub-dir (without last /), then findRoute needs to remove it from the url
@@ -77,6 +82,9 @@ export class PageRouter implements IPageRouter {
     } catch (e: any) {
       console.error(`Processed path: ${path}, error: ${e.message}`);
       console.error(e.stack);
+      if (this.errorHandler) {
+        return await this.errorHandler(e, path, props);
+      }
     }
     return null;
   }
@@ -104,11 +112,17 @@ export class PageRouter implements IPageRouter {
                 meet = false;
                 break;
               } else if ((item.startsWith(':') || item.startsWith('?')) && index < restPath.length) {
-                parameters[item.replace(/[:?]/g, '')] = restPath[index];
+                try {
+                  parameters[item.replace(/[:?]/g, '')] = decodeURIComponent(restPath[index]);
+                } catch {
+                  parameters[item.replace(/[:?]/g, '')] = restPath[index];
+                }
               }
             }
             props.urlParameters = parameters;
           }
+        } else {
+          props.urlParameters = {};
         }
 
         if (meet) {
@@ -139,8 +153,8 @@ export class PageRouter implements IPageRouter {
   }
 
   async handleRoute(url: string, props: PageProps, renderPartPage: boolean): Promise<PageRouteResultProps> {
-    if (url.startsWith(this.subDir)) {
-      url = url.substring(this.subDir.length);
+    if (this.subDir && (url === this.subDir || url.startsWith(this.subDir + '/'))) {
+      url = url.substring(this.subDir.length) || '/';
     }
     let routeResult: PageRouteResultProps | null = null;
     if (this.filter) {

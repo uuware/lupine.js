@@ -28,6 +28,14 @@ export class CryptoUtils {
   }
 
   static decrypt(encryptedWithNonce: string, key: string) {
+    if (
+      typeof encryptedWithNonce !== 'string' ||
+      encryptedWithNonce.length === 0 ||
+      encryptedWithNonce.length % 4 !== 0 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(encryptedWithNonce)
+    ) {
+      throw new Error('Invalid encrypted data.');
+    }
     const buf = Buffer.from(encryptedWithNonce, 'base64');
     if (buf.length <= this.ALGORITHM_NONCE_SIZE + this.ALGORITHM_MAC_SIZE) {
       throw new Error('Invalid encrypted data.');
@@ -108,6 +116,94 @@ export class CryptoUtils {
       return false;
     }
     return crypto.timingSafeEqual(hash, expectedHash);
+  }
+
+  /**
+   * Timing-safe string comparison to prevent timing side-channel leaks.
+   */
+  static timingSafeEqual(a: string, b: string): boolean {
+    const bufA = Buffer.from(a);
+    const bufB = Buffer.from(b);
+    if (bufA.length !== bufB.length) {
+      crypto.timingSafeEqual(bufA, bufA);
+      return false;
+    }
+    return crypto.timingSafeEqual(bufA, bufB);
+  }
+
+  /**
+   * Derives the intermediate scrypt key hex string from a plaintext password and hex salt.
+   */
+  static derivePasswordKey(password: string, saltHex: string): string {
+    if (!saltHex || !/^[0-9a-f]+$/i.test(saltHex) || saltHex.length % 2 !== 0) {
+      return '';
+    }
+    const salt = Buffer.from(saltHex, 'hex');
+    if (salt.length < 8) {
+      return '';
+    }
+    return crypto
+      .scryptSync(password, salt, this.SCRYPT_KEY_SIZE, {
+        N: this.SCRYPT_N,
+        r: this.SCRYPT_R,
+        p: this.SCRYPT_P,
+        maxmem: 64 * 1024 * 1024,
+      })
+      .toString('hex');
+  }
+
+  /**
+   * Hashes a password with salted scrypt followed by SHA-256 of the derived key:
+   *   "scrypt2$<saltHex>$<sha256(scryptKeyHex)>"
+   * Leaking the stored hash does NOT reveal the intermediate scryptKeyHex used in session cookies.
+   */
+  static hashPasswordLayered(password: string): string {
+    const saltHex = crypto.randomBytes(this.SCRYPT_SALT_SIZE).toString('hex');
+    const keyHex = this.derivePasswordKey(password, saltHex);
+    const verifierHex = this.sha256(keyHex);
+    return `scrypt2$${saltHex}$${verifierHex}`;
+  }
+
+  /**
+   * Verifies a plaintext password against a "scrypt2$<saltHex>$<verifierHex>" hash.
+   * Returns { valid: true, keyHex } on success so callers can embed keyHex in session cookies.
+   */
+  static verifyPasswordLayered(password: string, storedHash: string): { valid: boolean; keyHex?: string } {
+    if (!storedHash || !password) return { valid: false };
+    const parts = storedHash.split('$');
+    if (parts.length !== 3 || parts[0] !== 'scrypt2') {
+      return { valid: false };
+    }
+    const [, saltHex, verifierHex] = parts;
+    if (!/^[0-9a-f]{64}$/i.test(verifierHex)) {
+      return { valid: false };
+    }
+    const keyHex = this.derivePasswordKey(password, saltHex);
+    if (!keyHex) {
+      return { valid: false };
+    }
+    const actualVerifier = this.sha256(keyHex);
+    if (!this.timingSafeEqual(actualVerifier, verifierHex.toLowerCase())) {
+      return { valid: false };
+    }
+    return { valid: true, keyHex };
+  }
+
+  /**
+   * Fast verification of an already-derived session keyHex against "scrypt2$<saltHex>$<verifierHex>".
+   */
+  static verifyPasswordLayeredKey(keyHex: string, storedHash: string): boolean {
+    if (!keyHex || !storedHash) return false;
+    const parts = storedHash.split('$');
+    if (parts.length !== 3 || parts[0] !== 'scrypt2') {
+      return false;
+    }
+    const verifierHex = parts[2];
+    if (!/^[0-9a-f]{64}$/i.test(verifierHex)) {
+      return false;
+    }
+    const actualVerifier = this.sha256(keyHex);
+    return this.timingSafeEqual(actualVerifier, verifierHex.toLowerCase());
   }
 
   static randomString(len: number) {

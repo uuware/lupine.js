@@ -29,6 +29,20 @@ function generateRandomString(length) {
   return [...crypto.randomBytes(length)].map((x) => chars[x % chars.length]).join('');
 }
 
+function generateLayeredPasswordHash(password) {
+  const saltHex = crypto.randomBytes(16).toString('hex');
+  const keyHex = crypto
+    .scryptSync(password, Buffer.from(saltHex, 'hex'), 32, {
+      N: 16384,
+      r: 8,
+      p: 1,
+      maxmem: 64 * 1024 * 1024,
+    })
+    .toString('hex');
+  const verifierHex = crypto.createHash('sha256').update(keyHex).digest('hex');
+  return `scrypt2$${saltHex}$${verifierHex}`;
+}
+
 const red = (str) => `\x1b[31m${str}\x1b[0m`;
 const green = (str) => `\x1b[32m${str}\x1b[0m`;
 const bold = (str) => `\x1b[1m${str}\x1b[0m`;
@@ -328,11 +342,17 @@ async function init() {
   if (fs.existsSync(path.join(root, '.env'))) {
     let envContent = fs.readFileSync(path.join(root, '.env'), 'utf-8');
 
-    // Auto-generate passwords
-    const keysToUpdate = ['ADMIN_PASS=', 'CRYPTO_KEY=', 'DEV_ADMIN_PASS=', 'DEV_CRYPTO_KEY=', 'DEV_TOKEN='];
-    keysToUpdate.forEach((key) => {
-      // Replace line starting with key=
+    // Auto-generate keys & random layered scrypt password placeholders
+    const secretKeys = ['CRYPTO_KEY=', 'DEV_CRYPTO_KEY=', 'DEV_TOKEN='];
+    secretKeys.forEach((key) => {
       envContent = envContent.replace(new RegExp(`^${key}.*`, 'gm'), `${key}${generateRandomString(32)}`);
+    });
+    const passwordKeys = ['ADMIN_PASS=', 'DEV_ADMIN_PASS='];
+    passwordKeys.forEach((key) => {
+      envContent = envContent.replace(
+        new RegExp(`^${key}.*`, 'gm'),
+        `${key}${generateLayeredPasswordHash(generateRandomString(32))}`
+      );
     });
 
     envContent = envContent.replace(/{APP-NAME}/g, appName);

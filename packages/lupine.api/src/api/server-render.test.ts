@@ -246,3 +246,55 @@ test('Concurrent Request Context Isolation in AsyncLocalStorage', async () => {
     })
   );
 });
+
+test('SSR Template Validation and Theme Name Encoding', () => {
+  assert.throws(
+    () => getHtmlTemplateIndices('<html><body>no markers</body></html>'),
+    /Invalid HTML template/
+  );
+
+  const indices = getHtmlTemplateIndices(sampleIndexHtmlContent);
+  const currentCache: any = {
+    content: sampleIndexHtmlContent,
+    webEnv: {},
+    ...indices,
+  };
+  const page = {
+    themeName: 'dark" onclick="alert(1)',
+    title: '<title>Test</title>',
+    metaData: '',
+    globalCss: '',
+    content: '<div>ok</div>',
+  };
+  let chunks: string[] = [];
+  let capturedHeaders: Record<string, any> = {};
+  const mockRes = {
+    writeHead: (_status: number, hdrs?: Record<string, any>) => {
+      capturedHeaders = hdrs || {};
+    },
+    write: (d: string) => chunks.push(d),
+    end: () => {},
+  } as any;
+  outputHtmlToResponse({ headers: {} } as any, mockRes, currentCache, page, {});
+  const html = chunks.join('');
+  assert.strictEqual(capturedHeaders.Vary, 'Accept-Encoding');
+  assert.ok(!html.includes('onclick="alert(1)"'), 'themeName must be HTML-escaped');
+  assert.ok(html.includes('&quot; onclick=&quot;alert(1)'));
+
+  chunks = [];
+  outputHtmlToResponse(
+    { headers: {} } as any,
+    mockRes,
+    currentCache,
+    { ...page, themeName: 't-$&-end' },
+    {}
+  );
+  const replacementHtml = chunks.join('');
+  assert.ok(replacementHtml.includes('t-$&amp;-end'), 'themeName with $& must not expand replacement pattern');
+  assert.ok(!replacementHtml.includes('<!--META-THEME-->'));
+
+  assert.throws(
+    () => outputHtmlToResponse({ headers: {} } as any, mockRes, { ...currentCache, titleIndex: -1 }, page, {}),
+    /Invalid HTML template cache bounds/
+  );
+});

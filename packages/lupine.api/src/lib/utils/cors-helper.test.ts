@@ -86,4 +86,13 @@ test('cors-helper', async (t) => {
     setSafeCorsHeaders(req, res, true);
     assert.strictEqual(res._getHeader('vary'), 'Origin');
   });
+
+  await t.test('wildcard hosts do not enable Allow-Credentials even with Origin header', () => {
+    const req = createMockReq('https://evil.com', ['*']);
+    const res = createMockRes();
+    setSafeCorsHeaders(req, res, true);
+    assert.strictEqual(res._getHeader('access-control-allow-origin'), '*');
+    assert.strictEqual(res._getHeader('access-control-allow-credentials'), undefined);
+    assert.strictEqual(res._getHeader('vary'), 'Origin');
+  });
 });

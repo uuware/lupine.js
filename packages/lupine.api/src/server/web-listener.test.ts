@@ -9,6 +9,7 @@ import {
   getRequestCount,
   setMaxRequestCount,
   setMaxRequestSize,
+  parseHostHeader,
   parseJsonBody,
   applySetCookie
 } from './web-listener';
@@ -170,5 +171,12 @@ test('WebListener Traffic Flow Constraints', async (t) => {
 
     assert.equal(res._getStatus(), 403);
     assert.ok(destoryed, 'Socket must be destroyed on big payload');
+  });
+
+  await t.test('parseHostHeader handles IPv4, bracketed IPv6 with port, and bare IPv6', () => {
+    assert.equal(parseHostHeader('Example.COM:8080'), 'example.com');
+    assert.equal(parseHostHeader('[::1]:8080'), '::1');
+    assert.equal(parseHostHeader('[2001:db8::1]'), '2001:db8::1');
+    assert.equal(parseHostHeader('::1'), '::1');
   });
 });

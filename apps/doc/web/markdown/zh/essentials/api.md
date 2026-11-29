@@ -7,7 +7,7 @@ title: API 参考
 Lupine.js 运行一个单例服务器实例，可以同时服务多个域名和应用程序。
 
 **1. 应用定义 (App Definition)**
-应用在 `.env` 文件中通过 `APPS` 变量定义（例如 `APPS=doc,demo.app`）。域名映射也在 `.env` 中配置（例如 `DOMAINS@demo.app=example.com`）。
+应用在 `.env` 文件中通过 `APPS` 变量定义（例如 `APPS=doc,demo`）。域名映射也在 `.env` 中配置（例如 `DOMAINS@demo=example.com`）。
 
 **2. 编译 (Compilation)**
 在构建/开发期间，`dev-watch.js` 读取每个应用目录下的 `lupine.json` 以找到 `webEntryPoints` 并进行编译。

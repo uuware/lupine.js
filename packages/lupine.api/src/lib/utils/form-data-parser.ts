@@ -30,18 +30,30 @@ const DEFAULT_ALLOWED_MIME_TYPES = [
   'image/gif',
   'image/webp',
   'image/bmp',
-  'image/svg+xml',
   'application/pdf',
   'text/plain',
   'text/csv',
   'application/json',
   'application/zip',
-  'application/octet-stream',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/msword',
   'application/vnd.ms-excel',
 ];
+
+const findNextBoundary = (buf: Buffer, boundaryBuf: Buffer, fromOffset: number): number => {
+  let pos = fromOffset;
+  while (pos < buf.length) {
+    const idx = buf.indexOf(boundaryBuf, pos);
+    if (idx === -1) return -1;
+    // Standard multipart boundaries appear at index 0 or immediately after LF (\n or \r\n)
+    if (idx === 0 || buf[idx - 1] === 0x0a) {
+      return idx;
+    }
+    pos = idx + 1;
+  }
+  return -1;
+};
 
 /**
  * Sanitizes a filename to prevent path traversal and injection attacks.
@@ -99,11 +111,11 @@ export const parseFormData = (
       let offset = 0;
 
       while (offset < bodyBuffer.length) {
-        const boundaryIdx = bodyBuffer.indexOf(boundaryBuffer, offset);
+        const boundaryIdx = findNextBoundary(bodyBuffer, boundaryBuffer, offset);
         if (boundaryIdx === -1) break;
 
         // Find the next boundary to determine the chunk
-        const nextBoundaryIdx = bodyBuffer.indexOf(boundaryBuffer, boundaryIdx + boundaryBuffer.length);
+        const nextBoundaryIdx = findNextBoundary(bodyBuffer, boundaryBuffer, boundaryIdx + boundaryBuffer.length);
         if (nextBoundaryIdx === -1) break; // Reached concluding boundary '--boundary--'
 
         // Extract the part handling both CRLF and LF delimiters cleanly
@@ -139,6 +151,10 @@ export const parseFormData = (
           const dispositionMatch = headerString.match(/Content-Disposition:.* name="([^"]+)"/i);
           if (dispositionMatch) {
             const name = dispositionMatch[1];
+            if (!name || name === '__proto__' || name === 'constructor' || name === 'prototype') {
+              offset = nextBoundaryIdx;
+              continue;
+            }
             // Support both filename="foo.png" and unquoted filename=foo.png
             const filenameMatch = headerString.match(/filename\s*=\s*(?:"([^"]+)"|([^\s;]+))/i);
 

@@ -11,6 +11,14 @@ import {
   FsUtils,
   adminApiHelper,
 } from 'lupine.api';
+import {
+  checkCumulativeUploadSize,
+  createChunkKeyPayload,
+  isSafeFilename,
+  resolveSafePath,
+  sanitizeSvgContent,
+  validateAndConsumeChunkKey,
+} from '../lib/utils';
 import path from 'path';
 
 export class AdminResources implements IApiBase {
@@ -29,18 +37,39 @@ export class AdminResources implements IApiBase {
     // called by FE
     this.router.use('/data', this.data.bind(this));
     this.router.use('/download', this.download.bind(this));
-    this.router.use('/upload', this.upload.bind(this));
-    this.router.use('/rename', this.rename.bind(this));
-    this.router.use('/newFolder', this.newFolder.bind(this));
-    this.router.use('/remove', this.remove.bind(this));
-    this.router.use('/removeDir', this.removeDir.bind(this));
+    this.router.post('/upload', this.upload.bind(this));
+    this.router.post('/rename', this.rename.bind(this));
+    this.router.post('/newFolder', this.newFolder.bind(this));
+    this.router.post('/remove', this.remove.bind(this));
+    this.router.post('/removeDir', this.removeDir.bind(this));
+  }
+
+  private getWebRoot(): string {
+    return path.resolve(apiCache.getAppData().webPath);
+  }
+
+  private toRelativeFromWebRoot(rawPath: string): string {
+    const rootNorm = this.getWebRoot().replace(/\\/g, '/').replace(/\/+$/, '');
+    const normalized = String(rawPath || '').replace(/\\/g, '/').trim();
+    if (normalized === rootNorm) {
+      return '';
+    }
+    if (normalized.startsWith(rootNorm + '/')) {
+      return normalized.slice(rootNorm.length + 1);
+    }
+    return normalized;
+  }
+
+  private resolveWebPath(rawPath: string, allowRoot = true): string | null {
+    const rel = this.toRelativeFromWebRoot(rawPath);
+    return resolveSafePath(this.getWebRoot(), rel, { allowRoot });
   }
 
   async upload(req: ServerRequest, res: ServerResponse) {
     const fPath = req.locals.query.get('p');
     const fName = req.locals.query.get('n');
     const data = req.locals.body;
-    if (!data || data.length < 1 || !fPath || !fName) {
+    if (!data || data.length < 1 || !fPath || !fName || !isSafeFilename(fName)) {
       const response = {
         status: 'error',
         message: langHelper.getLang('shared:wrong_data'),
@@ -49,9 +78,9 @@ export class AdminResources implements IApiBase {
       return true;
     }
 
-    const appData = apiCache.getAppData();
-    const locPath = this.pathJoin(fPath, appData.webPath);
-    if (!(await FsUtils.pathExist(locPath))) {
+    const locPath = this.resolveWebPath(fPath, true);
+    const filename = locPath ? resolveSafePath(locPath, fName, { allowRoot: false }) : null;
+    if (!locPath || !filename || !(await FsUtils.pathExist(locPath))) {
       const response = {
         status: 'error',
         message: langHelper.getLang('shared:wrong_data'),
@@ -62,13 +91,25 @@ export class AdminResources implements IApiBase {
 
     const key = req.locals.query.get('key') as string;
     const chunkNumberStr = req.locals.query.get('chunkNumber') as string;
-    const chunkNumber = parseInt(chunkNumberStr);
-    const totalChunks = parseInt(req.locals.query.get('totalChunks') as string);
+    const chunkNumber = parseInt(chunkNumberStr, 10);
+    const totalChunks = parseInt(req.locals.query.get('totalChunks') as string, 10);
     const decryptedKey = key && adminApiHelper.decryptJson(key.replace(/ /g, '+'));
+    const MAX_CHUNK_WINDOW_MS = 3600000; // 1 hour
+    const keyValid =
+      decryptedKey &&
+      decryptedKey.ind === chunkNumber &&
+      decryptedKey.cnt === totalChunks &&
+      decryptedKey.fn === fName &&
+      typeof decryptedKey.t === 'number' &&
+      Date.now() - decryptedKey.t <= MAX_CHUNK_WINDOW_MS;
     const keyNG =
       !chunkNumberStr ||
-      !totalChunks ||
-      (chunkNumber !== 0 && (!decryptedKey || decryptedKey.ind !== chunkNumber || decryptedKey.cnt !== totalChunks));
+      !Number.isInteger(chunkNumber) ||
+      !Number.isInteger(totalChunks) ||
+      chunkNumber < 0 ||
+      totalChunks <= 0 ||
+      chunkNumber >= totalChunks ||
+      (chunkNumber !== 0 && !keyValid);
     if (keyNG) {
       const response = {
         status: 'error',
@@ -78,7 +119,7 @@ export class AdminResources implements IApiBase {
       return true;
     }
     const MAX_FILE_SIZE = 1024 * 1024 * 800; // MB
-    if (totalChunks * data.length > MAX_FILE_SIZE) {
+    if (!(await checkCumulativeUploadSize(`${filename}.uploading`, data, chunkNumber, totalChunks, MAX_FILE_SIZE))) {
       const response = {
         status: 'error',
         message: langHelper.getLang('shared:file_too_large'),
@@ -86,21 +127,33 @@ export class AdminResources implements IApiBase {
       ApiHelper.sendJson(req, res, response);
       return true;
     }
-
-    const filename = path.join(fPath, fName);
-    // write data to a file
-    if (chunkNumber === 0) {
-      await fs.writeFile(filename, data, 'binary');
-    } else {
-      await fs.appendFile(filename, data, 'binary');
+    if (!validateAndConsumeChunkKey(decryptedKey, { chunkNumber, totalChunks, targetKey: fName })) {
+      ApiHelper.sendJson(req, res, { status: 'error', message: langHelper.getLang('shared:permission_denied') });
+      return true;
     }
+
+    const isSvg = path.extname(fName).toLowerCase() === '.svg';
+    await FsUtils.writeUploadChunk(
+      filename,
+      data,
+      chunkNumber,
+      totalChunks,
+      isSvg
+        ? {
+            onFinalizeTemp: async (tmp) => {
+              const rawSvg = await fs.readFile(tmp, 'utf8');
+              await fs.writeFile(tmp, sanitizeSvgContent(rawSvg), 'utf8');
+            },
+          }
+        : undefined
+    );
 
     const response = {
       status: 'ok',
       chunkNumber,
       totalChunks,
       message: langHelper.getLang('shared:file_part_updated'),
-      key: adminApiHelper.encryptJson({ ind: chunkNumber + 1, cnt: totalChunks, t: new Date().getTime() }),
+      key: adminApiHelper.encryptJson(createChunkKeyPayload(chunkNumber, totalChunks, fName)),
     };
     ApiHelper.sendJson(req, res, response);
     return true;
@@ -108,7 +161,7 @@ export class AdminResources implements IApiBase {
 
   private chkData(data: any, req: ServerRequest, res: ServerResponse, chkCredential: boolean) {
     if (!data || Array.isArray(data) || typeof data !== 'object') {
-      this.logger.error(`chkData, missing parameters`, data);
+      this.logger.error('chkData, missing parameters');
       const response = {
         status: 'error',
         message: 'Wrong data [missing parameters].', //langHelper.getLang('shared:wrong_data'),
@@ -123,8 +176,9 @@ export class AdminResources implements IApiBase {
     const results: any[] = [];
     const folders = await FsUtils.getDirAndFiles(locPath);
 
+    const relFromRoot = path.relative(this.getWebRoot(), locPath).replace(/\\/g, '/');
     results.push({
-      fullPath: locPath,
+      fullPath: relFromRoot ? '/' + relFromRoot : '/',
     });
     for (let i = 0; i < folders.length; i++) {
       const oneFolder = folders[i];
@@ -165,27 +219,28 @@ export class AdminResources implements IApiBase {
     return results;
   }
 
-  private pathJoin(folder: string, apiPath: string) {
-    return folder !== '/' && folder !== '' && (folder.startsWith('/') || folder.startsWith('\\') || folder[1] === ':')
-      ? path.join(folder)
-      : path.join(apiPath, folder);
-  }
-
   async data(req: ServerRequest, res: ServerResponse) {
     const data = this.chkData(req.locals.json(), req, res, false);
     if (!data) return true;
-    let results: any[] = [];
     if (typeof data.folder === 'string') {
-      const appData = apiCache.getAppData();
-      const locPath = this.pathJoin(data.folder, appData.webPath);
-      results = await this.getFolders(locPath);
+      const locPath = this.resolveWebPath(data.folder, true);
+      if (!locPath) {
+        ApiHelper.sendJson(req, res, { status: 'error', message: 'Invalid path.' });
+        return true;
+      }
+      const results = await this.getFolders(locPath);
+      ApiHelper.sendJson(req, res, {
+        status: 'ok',
+        message: 'OK',
+        results,
+      });
+      return true;
     }
-    const response = {
+    ApiHelper.sendJson(req, res, {
       status: 'ok',
       message: 'OK',
-      results,
-    };
-    ApiHelper.sendJson(req, res, response);
+      results: [],
+    });
     return true;
   }
 
@@ -195,8 +250,8 @@ export class AdminResources implements IApiBase {
     if (!data) return true;
 
     if (typeof data.resource === 'string') {
-      const resPath = path.join(data.resource);
-      if (await FsUtils.pathExist(resPath)) {
+      const resPath = this.resolveWebPath(data.resource, false);
+      if (resPath && (await FsUtils.pathExist(resPath))) {
         ApiHelper.sendFile(req, res, resPath);
         return true;
       }
@@ -213,27 +268,32 @@ export class AdminResources implements IApiBase {
     const data = this.chkData(req.locals.json(), req, res, true);
     if (!data) return true;
 
-    if (typeof data.resource === 'string' && data.oldName && data.newName) {
-      const resPath = path.join(data.resource);
-      const basePath = path.dirname(resPath);
-      const oldPath = path.join(basePath, data.oldName);
-      if (await FsUtils.pathExist(oldPath)) {
-        const newPath = path.join(basePath, data.newName);
-        await FsUtils.rename(oldPath, newPath);
-        if (await FsUtils.pathExist(newPath)) {
-          const response = {
-            status: 'ok',
-            message: 'Resource renamed to ' + newPath,
-          };
-          ApiHelper.sendJson(req, res, response);
-        } else {
-          const response = {
-            status: 'error',
-            message: 'Resource not renamed',
-          };
-          ApiHelper.sendJson(req, res, response);
+    if (
+      typeof data.resource === 'string' &&
+      isSafeFilename(data.oldName) &&
+      isSafeFilename(data.newName)
+    ) {
+      const resPath = this.resolveWebPath(data.resource, false);
+      if (resPath) {
+        const basePath = path.dirname(resPath);
+        const oldPath = resolveSafePath(basePath, data.oldName, { allowRoot: false });
+        const newPath = resolveSafePath(basePath, data.newName, { allowRoot: false });
+        if (oldPath && newPath && (await FsUtils.pathExist(oldPath))) {
+          await FsUtils.rename(oldPath, newPath);
+          if (await FsUtils.pathExist(newPath)) {
+            const relNew = '/' + path.relative(this.getWebRoot(), newPath).replace(/\\/g, '/');
+            ApiHelper.sendJson(req, res, {
+              status: 'ok',
+              message: 'Resource renamed to ' + relNew,
+            });
+          } else {
+            ApiHelper.sendJson(req, res, {
+              status: 'error',
+              message: 'Resource not renamed',
+            });
+          }
+          return true;
         }
-        return true;
       }
     }
     const response = {
@@ -249,8 +309,8 @@ export class AdminResources implements IApiBase {
     if (!data) return true;
 
     if (typeof data.resource === 'string') {
-      const resPath = path.join(data.resource);
-      if (await FsUtils.pathExist(resPath)) {
+      const resPath = this.resolveWebPath(data.resource, false);
+      if (resPath && (await FsUtils.pathExist(resPath))) {
         await FsUtils.unlinkFile(resPath);
         const response = {
           status: 'ok',
@@ -273,8 +333,8 @@ export class AdminResources implements IApiBase {
     if (!data) return true;
 
     if (typeof data.resource === 'string') {
-      const resPath = path.join(data.resource);
-      if (await FsUtils.pathExist(resPath)) {
+      const resPath = this.resolveWebPath(data.resource, false);
+      if (resPath && (await FsUtils.pathExist(resPath))) {
         await FsUtils.unlinkFolderEmpty(resPath);
         const response = {
           status: 'ok',
@@ -296,9 +356,10 @@ export class AdminResources implements IApiBase {
     const data = this.chkData(req.locals.json(), req, res, true);
     if (!data) return true;
 
-    if (typeof data.resource === 'string' && data.newName) {
-      const resPath = path.join(data.resource, data.newName);
-      if (!(await FsUtils.pathExist(resPath))) {
+    if (typeof data.resource === 'string' && isSafeFilename(data.newName)) {
+      const parentPath = this.resolveWebPath(data.resource, true);
+      const resPath = parentPath ? resolveSafePath(parentPath, data.newName, { allowRoot: false }) : null;
+      if (resPath && !(await FsUtils.pathExist(resPath))) {
         await FsUtils.mkdir(resPath);
         const response = {
           status: 'ok',

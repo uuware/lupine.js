@@ -16,6 +16,7 @@ import { asyncLocalStorage } from './async-storage';
 import zlib from 'zlib';
 import { getEnableResponseGzip } from './api-helper';
 import { setSafeCorsHeaders } from '../lib/utils/cors-helper';
+import { encodeHtml } from '../lib/utils/encode-html';
 
 /**
  * Safely serialize a JSON value for embedding inside an HTML <script> tag.
@@ -111,11 +112,25 @@ export const metaTextEnd = '<!--META-ENV-END-->';
 export const containerText = '<div class="lupine-root">'; // '</div>'
 
 export const getHtmlTemplateIndices = (contentWithEnv: string) => {
+  const titleIndex = contentWithEnv.indexOf(titleText);
+  const metaIndexStart = contentWithEnv.indexOf(metaTextStart);
+  const metaIndexEnd = contentWithEnv.indexOf(metaTextEnd);
+  const containerIndex = contentWithEnv.indexOf(containerText);
+  if (
+    titleIndex < 0 ||
+    metaIndexStart < 0 ||
+    metaIndexEnd < metaIndexStart ||
+    containerIndex < 0 ||
+    metaIndexStart < titleIndex + titleText.length ||
+    containerIndex < metaIndexEnd + metaTextEnd.length
+  ) {
+    throw new Error('Invalid HTML template: missing or out-of-order markers');
+  }
   return {
-    titleIndex: contentWithEnv.indexOf(titleText),
-    metaIndexStart: contentWithEnv.indexOf(metaTextStart),
-    metaIndexEnd: contentWithEnv.indexOf(metaTextEnd),
-    containerIndex: contentWithEnv.indexOf(containerText),
+    titleIndex,
+    metaIndexStart,
+    metaIndexEnd,
+    containerIndex,
   };
 };
 
@@ -126,6 +141,19 @@ export const outputHtmlToResponse = (
   page: PageResultProps,
   webSetting: any
 ) => {
+  if (
+    !currentCache ||
+    typeof currentCache.content !== 'string' ||
+    currentCache.titleIndex < 0 ||
+    currentCache.metaIndexStart < 0 ||
+    currentCache.metaIndexEnd < currentCache.metaIndexStart ||
+    currentCache.containerIndex < 0 ||
+    currentCache.metaIndexStart < currentCache.titleIndex + titleText.length ||
+    currentCache.containerIndex < currentCache.metaIndexEnd + metaTextEnd.length
+  ) {
+    throw new Error('Invalid HTML template cache bounds');
+  }
+
   const enableGzip = getEnableResponseGzip();
   const acceptEncoding = typeof req.headers['accept-encoding'] === 'string' ? req.headers['accept-encoding'] : '';
   const shouldGzip = enableGzip && acceptEncoding.includes('gzip');
@@ -134,15 +162,29 @@ export const outputHtmlToResponse = (
 
   const statusCode = page.statusCode || 200;
   if (shouldGzip) {
-    res.writeHead(statusCode, { 'Content-Type': 'text/html', 'Content-Encoding': 'gzip' });
+    res.writeHead(statusCode, {
+      'Content-Type': 'text/html',
+      'Content-Encoding': 'gzip',
+      Vary: 'Accept-Encoding',
+    });
     const z = zlib.createGzip();
+    z.on('error', (err) => {
+      logger.warn('SSR gzip stream error:', err.message);
+      if (!res.destroyed) res.destroy();
+    });
+    res.on('close', () => {
+      if (!z.destroyed) z.destroy();
+    });
     z.pipe(res);
     outputStream = z;
   } else {
-    res.writeHead(statusCode, { 'Content-Type': 'text/html' });
+    res.writeHead(statusCode, { 'Content-Type': 'text/html', Vary: 'Accept-Encoding' });
   }
 
-  outputStream.write(currentCache.content.substring(0, currentCache.titleIndex).replace('<!--META-THEME-->', page.themeName));
+  const safeTheme = encodeHtml(page.themeName || '');
+  outputStream.write(
+    currentCache.content.substring(0, currentCache.titleIndex).replace('<!--META-THEME-->', () => safeTheme)
+  );
   outputStream.write(page.title);
   outputStream.write(currentCache.content.substring(currentCache.titleIndex + titleText.length, currentCache.metaIndexStart));
   outputStream.write(page.metaData);
@@ -202,22 +244,19 @@ export const serverSideRenderPage = async (
             store.webSetting = webSetting;
           }
           const content = await fs.promises.readFile(path.join(nearRoot, 'index.html'));
-          let _lupineJs;
+          let _lupineJs: _LupineJs;
           try {
             const gThis = await RuntimeRequire.loadModuleIsolated(path.join(nearRoot, 'index.js'), {
               _lupineJs: null,
-              __SSR_ALS_PROPS__: asyncLocalStorage
+              __SSR_ALS_PROPS__: asyncLocalStorage,
             });
             if (!gThis || !gThis._lupineJs) {
               throw new Error('_lupineJs is not defined');
             }
             _lupineJs = gThis._lupineJs() as _LupineJs;
           } catch (e: any) {
-            if (e.stack) {
-              logger.error(e.stack);
-            } else {
-              logger.error(e.message);
-            }
+            logger.error(e.stack || e.message);
+            throw e;
           }
 
           const contentWithEnv = content.toString();
@@ -280,7 +319,7 @@ export const serverSideRenderPage = async (
     requestContext
   );
 
-  let page = {
+  let page: any = {
     content: '',
     title: '',
     metaData: '',
@@ -292,6 +331,8 @@ export const serverSideRenderPage = async (
       // Inject Frontend-required data properties onto the unique, per-request backend Store
       const store = asyncLocalStorage.getStore();
       if (store) {
+        store.webEnv = currentCache.webEnv;
+        store.webSetting = webSetting;
         store.renderPageProps = props;
         store.requestContext = clientDelivery.getRequestContext();
       }
@@ -299,6 +340,7 @@ export const serverSideRenderPage = async (
       page = await _lupineJs.generatePage(props, clientDelivery);
     } catch (e: any) {
       logger.error(e.message);
+      page.statusCode = 500;
     }
   }
 

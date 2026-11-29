@@ -90,5 +90,15 @@ describe('use-state Core Engine', () => {
       assert.equal(result.props.ref.referToCssId, 'test-global-css');
       assert.equal(typeof result.props.ref.onLoad, 'function', 'Wrapper added successfully');
     });
+
+    it('should restore currentStore even if component throws synchronously', async () => {
+      const BrokenComp = () => {
+        throw new Error('sync boom');
+      };
+
+      const store = new ComponentStateStore(BrokenComp, {});
+      await assert.rejects(() => evaluateComponentWithStore(store), /sync boom/);
+      assert.equal(getCurrentStore(), null, 'Global store pointer must be cleared after throw');
+    });
   });
 });

@@ -14,3 +14,6 @@ export * from './is-type';
 export * from './load-env';
 export * from './pad';
 export * from './form-data-parser';
+export * from './dev-session';
+export * from './sanitize-svg';
+export * from './safe-path';

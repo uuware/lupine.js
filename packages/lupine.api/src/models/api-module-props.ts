@@ -7,4 +7,5 @@ import { IAppSharedStorage } from './app-shared-storage-props';
 export interface IApiModule {
   processApi(store: AsyncStorageProps, url: string, req: ServerRequest, res: ServerResponse): Promise<boolean>;
   initApi(appConfig: HostToPathProps, appCache: IAppCache, appStorage: IAppSharedStorage): Promise<void>;
+  unloadApi?(): Promise<void>;
 }

@@ -12,6 +12,7 @@ import { PageProps, PageResultProps } from '../models/page-props';
 import { PageRouteResultProps } from '../models/page-router-props';
 import { setRenderPageProps } from './export-lupine';
 import { isFrontEnd } from '../lib/is-frontend';
+import { encodeHtml } from '../lib/encode-html';
 import { WebConfig } from '../lib/web-config';
 import { bindRequestContext } from './use-request-context';
 import { CssProps, VNode } from '../jsx';
@@ -46,7 +47,7 @@ const generatePage = async (props: PageProps, toClientDelivery: IToClientDeliver
   const routeResult = await renderTargetPage(props, false);
   if (routeResult.routeNotFound || !routeResult.vnode || !routeResult.vnode.props) {
     return {
-      content: `Unexpected url: ${props.url}`,
+      content: `Unexpected url: ${encodeHtml(props.url)}`,
       title: '',
       metaData: '',
       globalCss: '',
@@ -63,7 +64,7 @@ const generatePage = async (props: PageProps, toClientDelivery: IToClientDeliver
 
   return {
     content,
-    title: getPageTitle(),
+    title: encodeHtml(getPageTitle()),
     metaData: getMetaDataTags(),
     globalCss: cssText,
     themeName: currentTheme.themeName,
@@ -94,13 +95,21 @@ export const initializePage = async (newUrl?: string) => {
 
   const json = document.querySelector('#web-env')?.textContent;
   if (json) {
-    initWebEnv(JSON.parse(json));
+    try {
+      initWebEnv(JSON.parse(json));
+    } catch (e) {
+      console.warn('web-env parse failed', e);
+    }
   } else {
     console.warn('web-env is not defined');
   }
   const json2 = document.querySelector('#web-setting')?.textContent;
   if (json2) {
-    WebConfig.initFromData(JSON.parse(json2));
+    try {
+      WebConfig.initFromData(JSON.parse(json2));
+    } catch (e) {
+      console.warn('web-setting parse failed', e);
+    }
   } else {
     console.warn('web-setting is not defined');
   }
@@ -108,12 +117,13 @@ export const initializePage = async (newUrl?: string) => {
   const currentPageInitialized = _initSaved.pageInitialized;
   _initSaved.pageInitialized = true;
   console.log('initializePage: ', newUrl);
-  if (newUrl) {
+  if (newUrl && newUrl.startsWith('/') && !newUrl.startsWith('//') && !newUrl.startsWith('/\\')) {
     window.history.pushState({ urlPath: newUrl }, '', newUrl);
     // prevents browser from storing history with each change:
     // window.history.replaceState({ html: '', pageTitle: newUrl }, '', newUrl);
   }
-  const splitUrl = newUrl ? newUrl.split('?') : [];
+  const safeNewUrl = newUrl && newUrl.startsWith('/') && !newUrl.startsWith('//') && !newUrl.startsWith('/\\') ? newUrl : undefined;
+  const splitUrl = safeNewUrl ? safeNewUrl.split('?') : [];
   const url = splitUrl[0] || document.location.pathname;
   const queryString = splitUrl[1] || document.location.search;
 
@@ -136,7 +146,8 @@ export const initializePage = async (newUrl?: string) => {
     return;
   }
   if (routeResult.routeNotFound || !routeResult.vnode || !routeResult.vnode.props) {
-    document.querySelector('.lupine-root')!.innerHTML = `Error happened or unexpected url: ${url}`;
+    const rootEl = document.querySelector('.lupine-root');
+    if (rootEl) rootEl.textContent = `Error happened or unexpected url: ${url}`;
     return;
   }
 
@@ -150,6 +161,15 @@ export const initializePage = async (newUrl?: string) => {
   // meta data?
 };
 _lupineJs.initializePage = initializePage;
+
+export const isSafeRedirectUrl = (redirect: string | null | undefined): string | undefined => {
+  if (!redirect) return undefined;
+  const trimmed = redirect.trim();
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\')) {
+    return trimmed;
+  }
+  return undefined;
+};
 
 // this is called in bindRouter to avoid tree shaking
 export const initializeApp = () => {
@@ -165,7 +185,7 @@ export const initializeApp = () => {
       if (!redirect) {
         redirect = new URLSearchParams(window.location.hash.substring(1)).get('redirect');
       }
-      initializePage(redirect || undefined);
+      initializePage(isSafeRedirectUrl(redirect));
     });
   }
 

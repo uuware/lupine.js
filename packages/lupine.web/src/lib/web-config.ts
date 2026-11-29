@@ -17,6 +17,16 @@ export class WebConfig {
   }
 
   static async init(force?: boolean) {
+    const gThis = globalThis as any;
+    if (gThis.__SSR_ALS_PROPS__) {
+      const store = gThis.__SSR_ALS_PROPS__.getStore();
+      if (store && store.webSetting) {
+        this.cfg = store.webSetting;
+        this.initialized = true;
+        return;
+      }
+    }
+
     if (this.initialized && !force) {
       return;
     }
@@ -26,16 +36,9 @@ export class WebConfig {
     if (typeof document === 'object' && !force) {
       const json = document.querySelector('#web-setting')?.textContent;
       if (json) {
-        this.cfg = JSON.parse(json);
-        return;
-      }
-    }
-
-    const gThis = globalThis as any;
-    if (gThis.__SSR_ALS_PROPS__) {
-      const store = gThis.__SSR_ALS_PROPS__.getStore();
-      if (store && store.webSetting) {
-        this.cfg = store.webSetting;
+        try {
+          this.cfg = JSON.parse(json);
+        } catch {}
         return;
       }
     }
@@ -59,7 +62,10 @@ export class WebConfig {
   static async get(key: string, defaultValue?: any): Promise<any> {
     await WebConfig.init();
 
-    const v = WebConfig.cfg[key];
+    const gThis = globalThis as any;
+    const storeCfg = gThis.__SSR_ALS_PROPS__?.getStore()?.webSetting;
+    const activeCfg = storeCfg || WebConfig.cfg;
+    const v = activeCfg[key];
     if (typeof v === 'undefined') {
       return defaultValue;
     }

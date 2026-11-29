@@ -28,7 +28,7 @@ export class AdminData implements IApiBase {
 
   protected mountDashboard() {
     this.router.use('/export', this.exportData.bind(this));
-    this.router.use('/import', this.importData.bind(this));
+    this.router.post('/import', this.importData.bind(this));
   }
 
   async exportData(req: ServerRequest, res: ServerResponse) {
@@ -56,13 +56,14 @@ export class AdminData implements IApiBase {
   async importData(req: ServerRequest, res: ServerResponse) {
     const db = apiCache.getDb();
     const data = req.locals.json();
-    if (!data || Array.isArray(data) || !data.lines) {
+    if (!data || Array.isArray(data) || !Array.isArray(data.lines)) {
       ApiHelper.sendJson(req, res, { status: 'error', message: 'Invalid payload.' });
       return true;
     }
     try {
       const overwrite = !!data.overwrite;
-      const result = await loadCSV(db, data.lines as string[], overwrite);
+      const allowedTables = Object.values(CONTENT_TABLES);
+      const result = await loadCSV(db, data.lines as string[], overwrite, allowedTables);
       ApiHelper.sendJson(req, res, { status: 'ok', result });
     } catch (error: any) {
       ApiHelper.sendJson(req, res, { status: 'error', message: error.message });

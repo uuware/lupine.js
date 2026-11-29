@@ -10,8 +10,17 @@ export const setUploadChunkSize = (chunkSize: number) => {
 export const getUploadChunkSize = () => {
   return _saveChunkSize.size;
 };
+const appendUploadQuery = (baseUrl: string, params: Record<string, string | number | undefined>) => {
+  const sep = baseUrl.includes('?') ? (baseUrl.endsWith('?') || baseUrl.endsWith('&') ? '' : '&') : '?';
+  const query = Object.entries(params)
+    .filter(([, value]) => value !== undefined && value !== '')
+    .map(([k, value]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(value))}`)
+    .join('&');
+  return query ? `${baseUrl}${sep}${query}` : baseUrl;
+};
+
 export const checkUploadedFileSize = async (uploadUrl: string) => {
-  let url = uploadUrl + (uploadUrl.indexOf('?') === -1 ? '?' : '') + '&check-size=1';
+  const url = appendUploadQuery(uploadUrl, { 'check-size': 1 });
   const json = await getRenderPageProps().renderPageFunctions.fetchData(url);
   return json && json.json.size ? json.json.size : 0;
 };
@@ -26,12 +35,11 @@ export const uploadFileChunk = async (
   retryCount = 3,
   retryMessage = '' // can have ${tryCount}
 ) => {
-  let url = uploadUrl + (uploadUrl.indexOf('?') === -1 ? '?' : '');
-  url += `&chunkNumber=${chunkNumber.toString()}`;
-  url += `&totalChunks=${totalChunks.toString()}`;
-  if (key) {
-    url += `&key=${key}`;
-  }
+  const url = appendUploadQuery(uploadUrl, {
+    chunkNumber,
+    totalChunks,
+    key: key || undefined,
+  });
   let tryCount = 0;
   let json;
   while (tryCount < retryCount) {
@@ -78,7 +86,7 @@ export const uploadFile = async (
       return result;
     }
     if (progressFn) {
-      progressFn(1, 0, len);
+      progressFn(1, 0, 1);
     }
     return true;
   }

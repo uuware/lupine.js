@@ -16,7 +16,7 @@ import {
   uploadFile,
 } from 'lupine.components';
 import { baseUrl } from './service';
-export const isSafeFilename = (s: string): boolean => /^(?!\.)(?!.*\.\.)[A-Za-z0-9_\-#<>.]+$/.test(s);
+export const isSafeFilename = (s: string): boolean => /^(?!\.)(?!.*\.\.)[A-Za-z0-9_\-#.]+$/.test(s);
 
 const fetchImages = async (folder: string) => {
   const result = await getRenderPageProps().renderPageFunctions.fetchData(
@@ -26,31 +26,36 @@ const fetchImages = async (folder: string) => {
 };
 const createSubdir = async (currentDir: string, newDir: string) => {
   const result = await getRenderPageProps().renderPageFunctions.fetchData(
-    '/api/admin/image/new-dir?p=' + encodeURIComponent(currentDir) + '&f=' + encodeURIComponent(newDir)
+    '/api/admin/image/new-dir?p=' + encodeURIComponent(currentDir) + '&f=' + encodeURIComponent(newDir),
+    {}
   );
   return result.json;
 };
 const delDir = async (currentDir: string) => {
   const result = await getRenderPageProps().renderPageFunctions.fetchData(
-    '/api/admin/image/del-dir?p=' + encodeURIComponent(currentDir)
+    '/api/admin/image/del-dir?p=' + encodeURIComponent(currentDir),
+    {}
   );
   return result.json;
 };
 const delImg = async (file_id: string) => {
   const result = await getRenderPageProps().renderPageFunctions.fetchData(
-    '/api/admin/image/delete?f=' + encodeURIComponent(file_id)
+    '/api/admin/image/delete?f=' + encodeURIComponent(file_id),
+    {}
   );
   return result.json;
 };
 const renameFile = async (file_id: string, newName: string) => {
   const result = await getRenderPageProps().renderPageFunctions.fetchData(
-    '/api/admin/image/rename?f=' + encodeURIComponent(file_id) + '&n=' + encodeURIComponent(newName)
+    '/api/admin/image/rename?f=' + encodeURIComponent(file_id) + '&n=' + encodeURIComponent(newName),
+    {}
   );
   return result.json;
 };
 const renameDir = async (currentDir: string, newName: string) => {
   const result = await getRenderPageProps().renderPageFunctions.fetchData(
-    '/api/admin/image/rn-dir?p=' + encodeURIComponent(currentDir) + '&n=' + encodeURIComponent(newName)
+    '/api/admin/image/rn-dir?p=' + encodeURIComponent(currentDir) + '&n=' + encodeURIComponent(newName),
+    {}
   );
   return result.json;
 };
@@ -358,7 +363,7 @@ export const AdminImagesPage = (props: AdminImagesPageProps) => {
       return;
     }
     const ext = fileDom.files[0].name.toLowerCase().split('.').pop();
-    if (!ext || !['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif'].includes(ext)) {
+    if (!ext || !['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'svg', 'tiff', 'ico', 'bmp'].includes(ext)) {
       NotificationMessage.sendMessage('Select a valid image file type.', NotificationColor.Error);
       return;
     }
@@ -510,7 +515,7 @@ export const AdminImagesPage = (props: AdminImagesPageProps) => {
         <div class='a-img-upload-box mb-m'>
           <div class='row-box pb-m'>
             <label class='a-img-label'>Upload:</label>
-            <input class='a-img-file' type='file' accept='.jpg, .jpeg, .png, .webp, .gif, .avif' />
+            <input class='a-img-file' type='file' accept='.jpg, .jpeg, .png, .webp, .gif, .avif, .svg, .tiff, .ico, .bmp' />
           </div>
           <div class='row-box pb-m'>
             <div class='row-box flex-1'>

@@ -1,0 +1,832 @@
+import { describe, it, beforeEach, afterEach } from 'node:test';
+import * as assert from 'node:assert/strict';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { apiCache } from '../api/api-cache';
+import { apiStorage } from '../api/api-shared-storage';
+import { asyncLocalStorage } from '../api/async-storage';
+import { CryptoUtils } from '../lib/utils/crypto';
+import {
+  DEV_ADMIN_CRYPTO_KEY_NAME,
+  DEV_ADMIN_PASS_KEY_NAME,
+  DEV_ADMIN_SESSION_EXPIRE_DAYS_KEY_NAME,
+  DEV_ADMIN_SESSION_NAME,
+  DEV_ADMIN_TYPE,
+  DEV_ADMIN_USER_KEY_NAME,
+} from '../lib/utils/dev-session';
+import { isSafeFilename, isSafeSqlIdentifier, resolveSafePath, validateTargetUrl } from '../lib/utils/safe-path';
+import { SimpleStorage } from '../shared/simple-storage';
+import { adminApiHelper, clearFailedAttempts, isLockedOut, recordFailedAttempt } from './admin-api-helper';
+import { devAdminAuth, devAdminLogout } from './admin-auth';
+import { AdminApi } from './admin-api';
+import { AdminData } from './admin-data';
+import { AdminDb } from './admin-db';
+import { AdminImageApi } from './admin-image-api';
+import { AdminImageAssetApi } from './admin-image-asset-api';
+import { AdminMenu } from './admin-menu';
+import { AdminPage } from './admin-page';
+import { AdminPerformance } from './admin-performance';
+import { AdminProcess } from './admin-process';
+import { AdminRelease } from './admin-release';
+import { AdminResources } from './admin-resources';
+import { writeWebSetting } from './admin-setting-api';
+import { adminTokenHelper } from './admin-token-helper';
+import { AdminTokens } from './admin-tokens';
+
+function createMockReq(opts: {
+  method?: string;
+  jsonBody?: any;
+  rawBody?: Buffer;
+  query?: Record<string, string>;
+  params?: Record<string, string>;
+  cookies?: Record<string, string>;
+  headers?: Record<string, string>;
+  remoteAddress?: string;
+  encrypted?: boolean;
+}) {
+  const cookieJar: Array<{ name: string; value: string; options: any }> = [];
+  const queryParams = new URLSearchParams(opts.query || {});
+  const urlParams = new SimpleStorage(opts.params || {});
+  const cookiesMap = opts.cookies || {};
+  const req: any = {
+    method: opts.method || 'POST',
+    headers: opts.headers || {},
+    socket: {
+      remoteAddress: opts.remoteAddress || '127.0.0.10',
+      encrypted: Boolean(opts.encrypted),
+    },
+    locals: {
+      query: queryParams,
+      urlParameters: urlParams,
+      body: opts.rawBody,
+      json: () => opts.jsonBody,
+      cookies: () => ({
+        get: (name: string, def = '') => (cookiesMap[name] !== undefined ? cookiesMap[name] : def),
+      }),
+      setCookie: (name: string, value: string, options: any) => {
+        cookieJar.push({ name, value, options });
+      },
+    },
+    _cookiesSet: cookieJar,
+  };
+  return req;
+}
+
+function createMockRes() {
+  let body = '';
+  const headers: Record<string, any> = {};
+  const res: any = {
+    statusCode: 200,
+    headersSent: false,
+    writableEnded: false,
+    setHeader: (k: string, v: any) => {
+      headers[k.toLowerCase()] = v;
+    },
+    writeHead: (code: number, hdrs?: Record<string, any>) => {
+      res.statusCode = code;
+      res.headersSent = true;
+      if (hdrs) {
+        for (const [k, v] of Object.entries(hdrs)) {
+          headers[k.toLowerCase()] = v;
+        }
+      }
+    },
+    write: (chunk: any) => {
+      body += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+    },
+    end: (chunk?: any) => {
+      if (chunk) {
+        body += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+      }
+      res.writableEnded = true;
+    },
+    _getStatus: () => res.statusCode,
+    _getBody: () => body,
+    _getJson: () => (body ? JSON.parse(body) : null),
+    _getHeaders: () => headers,
+  };
+  return res;
+}
+
+describe('Admin API Security Hardening Suite', () => {
+  let tmpRoot = '';
+  let prevAppData: any;
+  let prevDb: any;
+  const savedEnv: Record<string, string | undefined> = {};
+  const envKeys = [
+    DEV_ADMIN_USER_KEY_NAME,
+    DEV_ADMIN_PASS_KEY_NAME,
+    DEV_ADMIN_CRYPTO_KEY_NAME,
+    DEV_ADMIN_SESSION_EXPIRE_DAYS_KEY_NAME,
+    'RELEASE_TOKEN_EXPIRE_DAYS',
+    'DEV_ENABLE_SHELL',
+    'DEV_ALLOW_LOCAL_RELEASE',
+    'DEV_RELEASE_ALLOWED_HOSTS',
+  ];
+
+  let storeApiData: Record<string, string> = {};
+  let storeWebData: Record<string, string> = {};
+
+  const withAls = <T>(fn: () => Promise<T>): Promise<T> => {
+    return asyncLocalStorage.run(
+      {
+        uuid: 'sec-test-uuid',
+        appName: 'test-sec',
+        lang: 'en',
+        hostPath: {} as any,
+        locals: {} as any,
+        req: {} as any,
+      },
+      fn
+    );
+  };
+
+  beforeEach(() => {
+    for (const k of envKeys) {
+      savedEnv[k] = process.env[k];
+    }
+    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lupine-admin-sec-'));
+    fs.mkdirSync(path.join(tmpRoot, 'web'), { recursive: true });
+    fs.mkdirSync(path.join(tmpRoot, 'data', 'img_upload'), { recursive: true });
+    fs.mkdirSync(path.join(tmpRoot, 'server', 'server'), { recursive: true });
+    fs.mkdirSync(path.join(tmpRoot, 'log'), { recursive: true });
+
+    prevAppData = apiCache.get(apiCache.KEYS.APP_DATA);
+    prevDb = apiCache.get(apiCache.KEYS.DB);
+
+    apiCache.set(apiCache.KEYS.APP_DATA, {
+      appName: 'test-sec',
+      webPath: path.join(tmpRoot, 'web'),
+      dataPath: path.join(tmpRoot, 'data'),
+      apiPath: path.join(tmpRoot, 'server', 'server'),
+      appRoot: tmpRoot,
+      isDev: true,
+    });
+
+    storeApiData = {};
+    storeWebData = {};
+    apiStorage.setAppSharedStorage({
+      get: async (_app: string, k: string) => storeApiData[k] || '',
+      set: async (_app: string, k: string, v: any) => {
+        storeApiData[k] = String(v);
+      },
+      getWeb: async (_app: string, k: string) => storeWebData[k] || '',
+      setWeb: async (_app: string, k: string, v: any) => {
+        storeWebData[k] = String(v);
+      },
+      getApi: async (_app: string, k: string) => storeApiData[k] || '',
+      setApi: async (_app: string, k: string, v: any) => {
+        storeApiData[k] = String(v);
+      },
+      getWebAll: async () => ({ ...storeWebData }),
+      getApiAll: async () => ({ ...storeApiData }),
+      getWithPrefix: async () => ({}),
+      save: async () => {},
+    } as any);
+  });
+
+  afterEach(() => {
+    for (const k of envKeys) {
+      if (savedEnv[k] === undefined) {
+        delete process.env[k];
+      } else {
+        process.env[k] = savedEnv[k];
+      }
+    }
+    apiCache.set(apiCache.KEYS.APP_DATA, prevAppData);
+    apiCache.set(apiCache.KEYS.DB, prevDb);
+    clearFailedAttempts('127.0.0.10');
+    clearFailedAttempts('127.0.0.1');
+    if (tmpRoot && fs.existsSync(tmpRoot)) {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('resolveSafePath & validateTargetUrl enforce directory confinement and SSRF policy', async () => {
+    const webDir = path.join(tmpRoot, 'web');
+    const outsideDir = path.join(tmpRoot, 'secret');
+    fs.mkdirSync(outsideDir, { recursive: true });
+    fs.writeFileSync(path.join(outsideDir, 'leak.txt'), 'top-secret');
+
+    assert.equal(resolveSafePath(webDir, '../../secret/leak.txt'), null);
+    assert.equal(resolveSafePath(webDir, 'C:\\Windows\\System32'), null);
+    assert.equal(resolveSafePath(webDir, 'sub\0file.txt'), null);
+    assert.equal(isSafeFilename('a<b>.png'), false);
+    assert.equal(isSafeSqlIdentifier('users; DROP TABLE x'), false);
+    assert.equal(isSafeSqlIdentifier('$__s_page'), true);
+
+    // Symlink escape detection
+    const symlinkPath = path.join(webDir, 'escape-link');
+    fs.symlinkSync(outsideDir, symlinkPath);
+    assert.equal(resolveSafePath(webDir, '/escape-link/leak.txt'), null);
+
+    // Valid nested path inside webDir
+    const okSub = path.join(webDir, 'assets');
+    fs.mkdirSync(okSub, { recursive: true });
+    assert.ok(resolveSafePath(webDir, '/assets/logo.png'));
+
+    // SSRF checks
+    delete process.env.DEV_ALLOW_LOCAL_RELEASE;
+    delete process.env.DEV_RELEASE_ALLOWED_HOSTS;
+    assert.equal((await validateTargetUrl('file:///etc/passwd')).valid, false);
+    assert.equal((await validateTargetUrl('http://169.254.169.254/latest/meta-data')).valid, false);
+    assert.equal((await validateTargetUrl('http://metadata.google.internal/computeMetadata')).valid, false);
+    assert.equal((await validateTargetUrl('http://127.0.0.1:8080')).valid, false);
+    assert.equal((await validateTargetUrl('http://10.0.0.5:8080')).valid, false);
+    assert.equal((await validateTargetUrl('https://release.example.com:8443')).valid, true);
+
+    // Explicit opt-in allows loopback/private LAN, while STILL blocking cloud metadata link-local
+    process.env.DEV_ALLOW_LOCAL_RELEASE = 'true';
+    assert.equal((await validateTargetUrl('http://127.0.0.1:8080')).valid, true);
+    assert.equal((await validateTargetUrl('http://169.254.169.254/latest/meta-data')).valid, false);
+
+    // Host allowlist check
+    process.env.DEV_RELEASE_ALLOWED_HOSTS = 'deploy.example.com';
+    assert.equal((await validateTargetUrl('https://evil.example.com')).valid, false);
+    assert.equal((await validateTargetUrl('https://deploy.example.com')).valid, true);
+  });
+
+  it('devAdminAuth requires POST for login, verifies scrypt2 hash, sets 90-day cookie, and clears on POST logout', () => withAls(async () => {
+    process.env[DEV_ADMIN_USER_KEY_NAME] = 'devadmin';
+    process.env[DEV_ADMIN_CRYPTO_KEY_NAME] = 'dev-crypto-key-0123456789abcdef01';
+    process.env[DEV_ADMIN_PASS_KEY_NAME] = CryptoUtils.hashPasswordLayered('DevPass#2026');
+    delete process.env[DEV_ADMIN_SESSION_EXPIRE_DAYS_KEY_NAME];
+
+    // GET request carrying u/p must NOT log in with credentials
+    const getReq = createMockReq({
+      method: 'GET',
+      jsonBody: { u: 'devadmin', p: 'DevPass#2026' },
+    });
+    const getRes = createMockRes();
+    await devAdminAuth(getReq, getRes);
+    assert.equal(getRes._getJson().status, 'error');
+    assert.equal(getReq._cookiesSet.length, 0);
+
+    // POST over plain HTTP sets _token_dev with secure=false and 90-day expiry
+    const postReq = createMockReq({
+      method: 'POST',
+      jsonBody: { u: 'devadmin', p: 'DevPass#2026' },
+    });
+    const postRes = createMockRes();
+    await devAdminAuth(postReq, postRes);
+    assert.equal(postRes._getJson().status, 'ok');
+    assert.equal(postRes._getJson().devLogin, 1);
+    assert.equal(postReq._cookiesSet.length, 1);
+    const issued = postReq._cookiesSet[0];
+    assert.equal(issued.name, DEV_ADMIN_SESSION_NAME);
+    assert.equal(issued.options.expireDays, 90);
+    assert.equal(issued.options.httpOnly, true);
+    assert.equal(issued.options.sameSite, 'strict');
+    assert.equal(issued.options.secure, false);
+
+    // POST over HTTPS sets secure=true
+    const httpsReq = createMockReq({
+      method: 'POST',
+      headers: { 'x-forwarded-proto': 'https' },
+      jsonBody: { u: 'devadmin', p: 'DevPass#2026' },
+    });
+    await devAdminAuth(httpsReq, createMockRes());
+    assert.equal(httpsReq._cookiesSet[0].options.secure, true);
+
+    // Cookie verification succeeds with issued token
+    const verifyReq = createMockReq({
+      cookies: { [DEV_ADMIN_SESSION_NAME]: issued.value },
+    });
+    const session = await adminApiHelper.getDevAdminFromCookie(verifyReq, createMockRes(), false);
+    assert.ok(session && session.u === 'devadmin' && session.t === DEV_ADMIN_TYPE);
+
+    // AdminApi /logout rejects GET and accepts POST
+    const adminApi = new AdminApi();
+    const logoutGetRes = createMockRes();
+    await adminApi.getRouter().handleRequest('/logout', createMockReq({ method: 'GET' }), logoutGetRes);
+    assert.equal(logoutGetRes._getStatus(), 404);
+
+    const logoutReq = createMockReq({ method: 'POST' });
+    const logoutRes = createMockRes();
+    await devAdminLogout(logoutReq, logoutRes);
+    assert.equal(logoutRes._getJson().status, 'ok');
+    assert.equal(logoutReq._cookiesSet[0].options.expireDays, 0);
+
+    // Brute force lockout triggers at 5 failures
+    for (let i = 0; i < 5; i++) {
+      recordFailedAttempt('10.10.10.5');
+    }
+    assert.equal(isLockedOut('10.10.10.5'), true);
+    clearFailedAttempts('10.10.10.5');
+  }));
+
+  it('AdminResources confines paths, hides raw OS webPath, and sanitizes uploaded SVGs', () => withAls(async () => {
+    const resources = new AdminResources();
+
+    const listReq = createMockReq({ jsonBody: { folder: '/' } });
+    const listRes = createMockRes();
+    await resources.data(listReq, listRes);
+    const listJson = listRes._getJson();
+    assert.equal(listJson.status, 'ok');
+    assert.equal(listJson.results[0].fullPath, '/');
+
+    const traversalRes = createMockRes();
+    await resources.data(createMockReq({ jsonBody: { folder: '/../../server' } }), traversalRes);
+    assert.equal(traversalRes._getJson().status, 'error');
+
+    const outsideSecret = path.join(tmpRoot, 'outside.txt');
+    fs.writeFileSync(outsideSecret, 'keep');
+    const rmRes = createMockRes();
+    await resources.remove(createMockReq({ jsonBody: { resource: '/../outside.txt' } }), rmRes);
+    assert.equal(rmRes._getJson().status, 'error');
+    assert.equal(fs.existsSync(outsideSecret), true);
+
+    // SVG upload sanitization
+    const dirtySvg = Buffer.from('<svg onload="alert(1)"><script>evil()</script><circle r="3"/></svg>');
+    const upRes = createMockRes();
+    await resources.upload(
+      createMockReq({
+        method: 'POST',
+        query: { p: '/', n: 'bad.svg', chunkNumber: '0', totalChunks: '1' },
+        rawBody: dirtySvg,
+      }),
+      upRes
+    );
+    assert.equal(upRes._getJson().status, 'ok');
+    const writtenSvg = fs.readFileSync(path.join(tmpRoot, 'web', 'bad.svg'), 'utf8');
+    assert.equal(writtenSvg.includes('<script'), false);
+    assert.equal(writtenSvg.includes('onload='), false);
+    assert.ok(writtenSvg.includes('<circle r="3"/>'));
+  }));
+
+  it('AdminImageApi & AdminImageAssetApi reject <>, path escape, root deletion, and sanitize SVG assets', () => withAls(async () => {
+    const imgApi = new AdminImageApi();
+    assert.equal(imgApi.isSafeFilename('bad<xss>.png'), false);
+    assert.equal(imgApi.isSafeFilename('good-image_1.png'), true);
+
+    const assetApi = new AdminImageAssetApi();
+    assert.equal(assetApi.isSafeFilename('bad<xss>.svg'), false);
+
+    // Root directory deletion blocked
+    const delRootRes = createMockRes();
+    await assetApi.delDir(createMockReq({ query: { p: '/' } }), delRootRes);
+    assert.equal(delRootRes._getJson().status, 'error');
+    assert.equal(fs.existsSync(path.join(tmpRoot, 'web')), true);
+
+    // renameDir traversal blocked
+    const rnTraversalRes = createMockRes();
+    await assetApi.renameDir(createMockReq({ query: { p: '/../data', n: 'pwned' } }), rnTraversalRes);
+    assert.equal(rnTraversalRes._getJson().status, 'error');
+
+    // Uploaded SVG into assets is sanitized cleanly across multi-chunk upload too
+    fs.mkdirSync(path.join(tmpRoot, 'web', 'icons'), { recursive: true });
+    const upRes = createMockRes();
+    await assetApi.upload(
+      createMockReq({
+        method: 'POST',
+        query: { p: '/icons', f: 'icon.svg', chunkNumber: '0', totalChunks: '1' },
+        rawBody: Buffer.from('<svg><script>alert(1)</script><path d="M0 0"/></svg>'),
+      }),
+      upRes
+    );
+    assert.equal(upRes._getJson().status, 'ok');
+    const savedAssetSvg = fs.readFileSync(path.join(tmpRoot, 'web', 'icons', 'icon.svg'), 'utf8');
+    assert.equal(savedAssetSvg.includes('<script'), false);
+    assert.ok(savedAssetSvg.includes('<path d="M0 0"/>'));
+
+    // Multi-chunk new file upload & replay protection
+    process.env[DEV_ADMIN_CRYPTO_KEY_NAME] = 'dev-crypto-key-0123456789abcdef01';
+    const c0Res = createMockRes();
+    await assetApi.upload(
+      createMockReq({
+        method: 'POST',
+        query: { p: '/icons', f: 'multi.svg', chunkNumber: '0', totalChunks: '2' },
+        rawBody: Buffer.from('<svg><script>bad()</script>'),
+      }),
+      c0Res
+    );
+    assert.equal(c0Res._getJson().status, 'ok');
+    const chunkKey = c0Res._getJson().key;
+    assert.ok(chunkKey);
+
+    const c1Res = createMockRes();
+    await assetApi.upload(
+      createMockReq({
+        method: 'POST',
+        query: { p: '/icons', f: 'multi.svg', chunkNumber: '1', totalChunks: '2', key: chunkKey },
+        rawBody: Buffer.from('<rect width="5"/></svg>'),
+      }),
+      c1Res
+    );
+    assert.equal(c1Res._getJson().status, 'ok');
+    const multiSvg = fs.readFileSync(path.join(tmpRoot, 'web', 'icons', 'multi.svg'), 'utf8');
+    assert.equal(multiSvg.includes('<script'), false);
+    assert.ok(multiSvg.includes('<rect width="5"/>'));
+
+    // Replaying the same chunkKey must be rejected
+    const replayRes = createMockRes();
+    await assetApi.upload(
+      createMockReq({
+        method: 'POST',
+        query: { p: '/icons', f: 'multi.svg', chunkNumber: '1', totalChunks: '2', key: chunkKey, force: '1' },
+        rawBody: Buffer.from('<rect width="5"/></svg>'),
+      }),
+      replayRes
+    );
+    assert.equal(replayRes._getJson().status, 'error');
+  }));
+
+  it('AdminRelease gates shell with DEV_ENABLE_SHELL=true, validates scrypt2 accessToken, and blocks path traversal', () => withAls(async () => {
+    const release = new AdminRelease();
+    process.env[DEV_ADMIN_USER_KEY_NAME] = 'devadmin';
+    process.env[DEV_ADMIN_PASS_KEY_NAME] = CryptoUtils.hashPasswordLayered('RelSecret#9');
+
+    delete process.env.DEV_ENABLE_SHELL;
+    const shellRes = createMockRes();
+    await release.shell(createMockReq({ method: 'POST', jsonBody: { isLocal: true, cmd: 'id' } }), shellRes);
+    assert.equal(shellRes._getStatus(), 403);
+    assert.equal(shellRes._getJson().status, 'error');
+
+    const byClientShellRes = createMockRes();
+    await release.byClientShell(
+      createMockReq({
+        method: 'POST',
+        jsonBody: { accessToken: 'devadmin:RelSecret#9', targetUrl: 'https://deploy.example.com', cmd: 'id' },
+      }),
+      byClientShellRes
+    );
+    assert.equal(byClientShellRes._getStatus(), 403);
+
+    // chkData remote credential verification with scrypt2
+    const okChk = await release.chkData(
+      { accessToken: 'devadmin:RelSecret#9', targetUrl: 'https://deploy.example.com' },
+      createMockReq({}),
+      createMockRes(),
+      true
+    );
+    assert.ok(okChk);
+
+    const badChkRes = createMockRes();
+    const badChk = await release.chkData(
+      { accessToken: 'devadmin:wrong', targetUrl: 'https://deploy.example.com' },
+      createMockReq({}),
+      badChkRes,
+      true
+    );
+    assert.equal(badChk, false);
+
+    // SSRF rejection when chkCredential=false
+    delete process.env.DEV_ALLOW_LOCAL_RELEASE;
+    const ssrfRes = createMockRes();
+    const ssrfChk = await release.chkData(
+      { accessToken: 'devadmin:RelSecret#9', targetUrl: 'http://169.254.169.254' },
+      createMockReq({}),
+      ssrfRes,
+      false
+    );
+    assert.equal(ssrfChk, false);
+
+    // Log & update path traversal blocked
+    const logTailErr = await release.readLogTail({ logName: '../../secret.txt' });
+    assert.equal(logTailErr.status, 'error');
+
+    const updateTraversalRes = createMockRes();
+    await release.byClientUpdate(
+      createMockReq({
+        method: 'POST',
+        rawBody: Buffer.from(
+          JSON.stringify({
+            accessToken: 'devadmin:RelSecret#9',
+            targetUrl: 'https://deploy.example.com',
+            toList: '../evil',
+            chkOption: 'api',
+            index: 0,
+            totalChunks: 1,
+          }) + '\n\nhello'
+        ),
+      }),
+      updateTraversalRes
+    );
+    assert.equal(updateTraversalRes._getJson().status, 'error');
+  }));
+
+  it('AdminDb, AdminMenu, AdminPage, AdminData, AdminTokens, and writeWebSetting enforce strict input safety', () => withAls(async () => {
+    let lastSql = '';
+    const mockDb: any = {
+      getAllTableNames: async () => ['$__s_page', '$__s_menu', 'items'],
+      getTableInfo: async () => [{ name: 'pageid', pk: 1 }, { name: 'name', pk: 0 }],
+      escapeId: (id: string) => `"${id}"`,
+      execute: async (sql: string) => {
+        lastSql = sql;
+        return {};
+      },
+      selectOneResult: async () => 0,
+      selectObject: async () => [],
+      select: async (sql: string) => {
+        lastSql = sql;
+        if (sql.includes('count(*)')) return [{ count: 0 }];
+        return [];
+      },
+    };
+    apiCache.set(apiCache.KEYS.DB, mockDb);
+
+    // AdminDb rejects SQLi/unknown table names and handles 0-row pagination without negative index
+    const adminDb = new AdminDb();
+    const dropRes = createMockRes();
+    await adminDb.tableDrop(createMockReq({ params: { tableName: 'items; DROP TABLE x' } }), dropRes);
+    assert.equal(dropRes._getJson().status, 'error');
+    assert.equal(lastSql, '');
+
+    const dataRes = createMockRes();
+    await adminDb.tableData(createMockReq({ params: { tableName: 'items', offset: '2', limit: '20' } }), dataRes);
+    assert.equal(dataRes._getJson().status, 'ok');
+    assert.equal(dataRes._getJson().pageIndex, 0);
+
+    // AdminMenu & AdminPage ignore injected sortKey
+    const adminMenu = new AdminMenu();
+    await adminMenu.list(createMockReq({ jsonBody: { sortKey: 'updatetime; DROP TABLE x', pg_l: -5, pg_i: -2 } }), createMockRes());
+    assert.ok(lastSql.includes('ORDER BY updatetime DESC LIMIT 1 OFFSET 0'));
+
+    const adminPage = new AdminPage();
+    await adminPage.list(createMockReq({ jsonBody: { sortKey: '1=1; --' } }), createMockRes());
+    assert.ok(lastSql.includes('ORDER BY updatetime DESC'));
+
+    // AdminData blocks CSV import into tables outside CONTENT_TABLES
+    const adminData = new AdminData();
+    const importRes = createMockRes();
+    await adminData.importData(
+      createMockReq({ jsonBody: { lines: ['@TABLE,"$__s_user"', '@FIELD,"username"', 'hacker'] } }),
+      importRes
+    );
+    assert.equal(importRes._getJson().status, 'error');
+    assert.match(importRes._getJson().message, /not allowed/i);
+
+    // AdminTokens rejects short tokens and preserves concurrent writes
+    const tokensCtrl = new AdminTokens();
+    const shortRes = createMockRes();
+    await tokensCtrl.add(createMockReq({ method: 'POST', jsonBody: { token: 'too-short', description: 'x' } }), shortRes);
+    assert.equal(shortRes._getJson().status, 'error');
+
+    const t1 = adminTokenHelper.generate();
+    const t2 = adminTokenHelper.generate();
+    await Promise.all([
+      adminTokenHelper.add({ token: t1, description: 'first' }),
+      adminTokenHelper.add({ token: t2, description: 'second' }),
+    ]);
+    assert.equal(await adminTokenHelper.validateToken(t1), true);
+    assert.equal(await adminTokenHelper.validateToken(t2), true);
+    assert.equal(await adminTokenHelper.validateToken('wrong-token-of-sufficient-length'), false);
+
+    // writeWebSetting skips prototype pollution keys
+    const settingRes = createMockRes();
+    const maliciousPayload = JSON.parse('{"theme":"dark","__proto__":{"polluted":true},"constructor":"bad"}');
+    await writeWebSetting(createMockReq({ method: 'POST', jsonBody: maliciousPayload }), settingRes);
+    assert.equal(settingRes._getJson().status, 'ok');
+    assert.equal(storeWebData['theme'], 'dark');
+    assert.equal(Object.hasOwn(storeWebData, '__proto__'), false);
+    assert.equal(Object.hasOwn(storeWebData, 'constructor'), false);
+    assert.equal(({} as any).polluted, undefined);
+
+    // AdminPerformance properly awaits async session verification when called directly
+    const perf = new AdminPerformance();
+    const unauthPerfRes = createMockRes();
+    const perfHandled = await perf.performanceData(createMockReq({}), unauthPerfRes);
+    assert.equal(perfHandled, true);
+    assert.equal(unauthPerfRes._getJson().status, 'error');
+  }));
+
+  it('AdminRelease seals and unseals enc_v1 tokens bound to dev-admin user and TTL', () => withAls(async () => {
+    const release = new AdminRelease();
+    process.env[DEV_ADMIN_USER_KEY_NAME] = 'devadmin';
+    process.env[DEV_ADMIN_CRYPTO_KEY_NAME] = 'dev-crypto-key-0123456789abcdef01';
+    process.env[DEV_ADMIN_PASS_KEY_NAME] = CryptoUtils.hashPasswordLayered('DevPass#2026');
+    process.env.RELEASE_TOKEN_EXPIRE_DAYS = '1';
+
+    // Issue valid dev-admin session cookie
+    const loginReq = createMockReq({ method: 'POST', jsonBody: { u: 'devadmin', p: 'DevPass#2026' } });
+    await devAdminAuth(loginReq, createMockRes());
+    const cookieVal = loginReq._cookiesSet[0].value;
+    const authCookies = { [DEV_ADMIN_SESSION_NAME]: cookieVal };
+
+    // Unauthenticated sealToken returns 401
+    const unauthRes = createMockRes();
+    await release.sealToken(
+      createMockReq({ method: 'POST', jsonBody: { accessToken: 'devadmin:RemoteSecret#1' } }),
+      unauthRes
+    );
+    assert.equal(unauthRes._getStatus(), 401);
+
+    // Missing DEV_CRYPTO_KEY fails closed (cookie verification rejects -> 401)
+    const savedCrypto = process.env[DEV_ADMIN_CRYPTO_KEY_NAME];
+    delete process.env[DEV_ADMIN_CRYPTO_KEY_NAME];
+    const noKeyRes = createMockRes();
+    await release.sealToken(
+      createMockReq({
+        method: 'POST',
+        cookies: authCookies,
+        jsonBody: { accessToken: 'devadmin:RemoteSecret#1' },
+      }),
+      noKeyRes
+    );
+    assert.equal(noKeyRes._getStatus(), 401);
+    process.env[DEV_ADMIN_CRYPTO_KEY_NAME] = savedCrypto;
+
+    // Authenticated sealToken returns opaque enc_v1 payload + masked label + future expiry
+    const sealRes = createMockRes();
+    await release.sealToken(
+      createMockReq({
+        method: 'POST',
+        cookies: authCookies,
+        jsonBody: { accessToken: 'devadmin:RemoteSecret#1' },
+      }),
+      sealRes
+    );
+    const sealed = sealRes._getJson();
+    assert.equal(sealed.status, 'ok');
+    assert.ok(sealed.encToken.startsWith('enc_v1:'));
+    assert.equal(sealed.encToken.includes('RemoteSecret#1'), false);
+    assert.equal(sealed.masked, 'devadmin:••••');
+    assert.ok(sealed.expiresAt > Date.now());
+
+    // Refuses to double-seal an already encrypted token
+    const doubleSealRes = createMockRes();
+    await release.sealToken(
+      createMockReq({
+        method: 'POST',
+        cookies: authCookies,
+        jsonBody: { accessToken: sealed.encToken },
+      }),
+      doubleSealRes
+    );
+    assert.equal(doubleSealRes._getJson().status, 'error');
+
+    // Local chkData (chkCredential=false) unseals enc_v1 for same authenticated dev-admin user
+    const unsealedData = await release.chkData(
+      { targetUrl: 'https://deploy.example.com', accessToken: sealed.encToken },
+      createMockReq({ cookies: authCookies }),
+      createMockRes(),
+      false
+    );
+    assert.ok(unsealedData);
+    assert.equal(unsealedData.accessToken, 'devadmin:RemoteSecret#1');
+
+    // Local chkData rejects enc_v1 without cookie
+    const noCookieRes = createMockRes();
+    assert.equal(
+      await release.chkData(
+        { targetUrl: 'https://deploy.example.com', accessToken: sealed.encToken },
+        createMockReq({}),
+        noCookieRes,
+        false
+      ),
+      false
+    );
+
+    // Local chkData rejects appended trailing bytes (non-canonical base64) and flipped ciphertext/MAC bits
+    const midIdx = sealed.encToken.length - 6;
+    const flippedEnc =
+      sealed.encToken.slice(0, midIdx) +
+      (sealed.encToken[midIdx] === 'A' ? 'B' : 'A') +
+      sealed.encToken.slice(midIdx + 1);
+    for (const badEnc of [sealed.encToken + 'tamper', flippedEnc]) {
+      assert.equal(
+        await release.chkData(
+          { targetUrl: 'https://deploy.example.com', accessToken: badEnc },
+          createMockReq({ cookies: authCookies }),
+          createMockRes(),
+          false
+        ),
+        false
+      );
+    }
+
+    // Local chkData rejects enc_v1 created by a different dev-admin user
+    process.env[DEV_ADMIN_USER_KEY_NAME] = 'otheradmin';
+    process.env[DEV_ADMIN_PASS_KEY_NAME] = CryptoUtils.hashPasswordLayered('OtherPass#2026');
+    const otherLoginReq = createMockReq({ method: 'POST', jsonBody: { u: 'otheradmin', p: 'OtherPass#2026' } });
+    await devAdminAuth(otherLoginReq, createMockRes());
+    const otherCookies = { [DEV_ADMIN_SESSION_NAME]: otherLoginReq._cookiesSet[0].value };
+    assert.equal(
+      await release.chkData(
+        { targetUrl: 'https://deploy.example.com', accessToken: sealed.encToken },
+        createMockReq({ cookies: otherCookies }),
+        createMockRes(),
+        false
+      ),
+      false
+    );
+    process.env[DEV_ADMIN_USER_KEY_NAME] = 'devadmin';
+    process.env[DEV_ADMIN_PASS_KEY_NAME] = CryptoUtils.hashPasswordLayered('DevPass#2026');
+
+    // Local chkData rejects expired enc_v1 token
+    const realNow = Date.now;
+    try {
+      Date.now = () => realNow() + 2 * 24 * 3600 * 1000;
+      assert.equal(
+        await release.chkData(
+          { targetUrl: 'https://deploy.example.com', accessToken: sealed.encToken },
+          createMockReq({ cookies: authCookies }),
+          createMockRes(),
+          false
+        ),
+        false
+      );
+    } finally {
+      Date.now = realNow;
+    }
+
+    // Remote chkData (chkCredential=true) never accepts sealed enc_v1 blobs
+    const remoteRes = createMockRes();
+    assert.equal(
+      await release.chkData(
+        { targetUrl: 'https://deploy.example.com', accessToken: sealed.encToken },
+        createMockReq({ cookies: authCookies }),
+        remoteRes,
+        true
+      ),
+      false
+    );
+  }));
+
+  it('AdminRelease byClient checks enforce brute-force lockout and mask dbConfig.password', () =>
+    withAls(async () => {
+      process.env[DEV_ADMIN_USER_KEY_NAME] = 'devadmin';
+      process.env[DEV_ADMIN_PASS_KEY_NAME] = CryptoUtils.hashPasswordLayered('DevPass#2026');
+      process.env[DEV_ADMIN_CRYPTO_KEY_NAME] = 'test-dev-crypto-key-32-characters';
+
+      const release = new AdminRelease();
+      const prev = apiCache.get(apiCache.KEYS.APP_DATA);
+      apiCache.set(apiCache.KEYS.APP_DATA, {
+        ...prev,
+        dbConfig: { type: 'mysql', host: 'db.local', user: 'root', password: 'super-secret-db-password' },
+      });
+
+      const validToken = 'valid-release-token-secret';
+      await adminTokenHelper.add({ token: validToken, description: 'release-test' });
+      const okRes = createMockRes();
+      await release.byClientCheck(
+        createMockReq({
+          jsonBody: { targetUrl: 'https://deploy.example.com', accessToken: validToken },
+          remoteAddress: '127.0.0.1',
+        }),
+        okRes
+      );
+      const okJson = okRes._getJson();
+      assert.equal(okJson.status, 'ok');
+      assert.equal(okJson.appData?.dbConfig?.password, '******');
+
+      // 5 bad attempts trigger lockout (429 on 6th attempt)
+      for (let i = 0; i < 5; i++) {
+        const failRes = createMockRes();
+        const ok = await release.chkData(
+          { targetUrl: 'https://deploy.example.com', accessToken: 'wrong-token-' + i },
+          createMockReq({ remoteAddress: '127.0.0.10' }),
+          failRes,
+          true
+        );
+        assert.equal(ok, false);
+        assert.notEqual(failRes._getStatus(), 429);
+      }
+
+      const lockedRes = createMockRes();
+      const locked = await release.chkData(
+        { targetUrl: 'https://deploy.example.com', accessToken: validToken },
+        createMockReq({ remoteAddress: '127.0.0.10' }),
+        lockedRes,
+        true
+      );
+      assert.equal(locked, false);
+      assert.equal(lockedRes._getStatus(), 429);
+    }));
+
+  it('AdminProcess list and export block SQL injection in sortKey and ids', () =>
+    withAls(async () => {
+      const queries: string[] = [];
+      apiCache.set(apiCache.KEYS.DB, {
+        select: async (sql: string) => {
+          queries.push(sql);
+          return sql.includes('count(*)') ? [{ count: 0 }] : [];
+        },
+      } as any);
+
+      const proc = new AdminProcess();
+      const listRes = createMockRes();
+      await proc.list(
+        createMockReq({
+          jsonBody: { sortKey: 'name; DROP TABLE $__s_process--', pg_l: 10, pg_i: 0 },
+        }),
+        listRes
+      );
+      assert.equal(listRes._getJson().status, 'ok');
+      assert.ok(queries.some((q) => q.includes('ORDER BY updatetime DESC')));
+      assert.ok(!queries.some((q) => q.includes('DROP TABLE')));
+
+      const exportRes = createMockRes();
+      const prevQueryCount = queries.length;
+      await proc.export(
+        createMockReq({
+          method: 'GET',
+          query: { ids: "valid_id', 'x' OR 1=1" },
+        }),
+        exportRes
+      );
+      assert.equal(exportRes._getJson().status, 'error');
+      assert.equal(queries.length, prevQueryCount);
+    }));
+});

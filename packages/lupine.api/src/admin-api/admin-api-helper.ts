@@ -1,6 +1,16 @@
 import crypto from 'crypto';
 import { ServerResponse } from 'http';
 import { ApiHelper, CryptoUtils, Logger, ServerRequest, apiCache, apiStorage } from 'lupine.api';
+import {
+  DEV_ADMIN_CRYPTO_KEY_NAME,
+  DEV_ADMIN_PASS_KEY_NAME,
+  DEV_ADMIN_SESSION_EXPIRE_DAYS_KEY_NAME,
+  DEV_ADMIN_SESSION_INVALID_BEFORE_KEY_NAME,
+  DEV_ADMIN_SESSION_NAME,
+  DEV_ADMIN_TYPE,
+  DEV_ADMIN_USER_KEY_NAME,
+  verifyDevAdminToken,
+} from '../lib/utils/dev-session';
 
 /*
 dev-admin uses different authentication method from frontend.
@@ -8,9 +18,7 @@ dev-admin only provides fixed username and password authentication, no user main
 saved cookie name: _token_dev
 */
 
-// DEFAULT_ADMIN_PASS is DEFAULT_ADMIN_NAME + ':' + login password hash.
-// Use below command to generate hash:
-// node -e "console.log(require('crypto').createHash('md5').update('admin:F4AZ5O@2fPUjw%f$LmhZpJTQ^DoXnWPkH#hqE', 'utf8').digest('hex'))"
+// DEV_ADMIN_PASS uses layered scrypt2 format; see .env.sample for generation command.
 export type DevAdminSessionProps = {
   u: string; // username
   t: string; // type: admin, user
@@ -96,8 +104,9 @@ adminHelper.setAppAdminHookCheckLogin(appAdminHookCheckLogin);
 
 // Brute force protection: track failed login attempts per IP
 const MAX_FAILED_ATTEMPTS = 5;
+const MAX_FAILED_ATTEMPTS_ENTRIES = 10000;
 const LOCKOUT_DURATION_MS = 10 * 60 * 1000; // 10 minutes
-const failedAttempts = new Map<string, { count: number; lockedUntil: number }>();
+const failedAttempts = new Map<string, { count: number; lockedUntil: number; lastAttempt: number }>();
 
 // Debounced cleanup: triggered on login requests, last one wins
 let cleanupTimer: ReturnType<typeof setTimeout> | null = null;
@@ -107,7 +116,10 @@ export function scheduleCleanup() {
     cleanupTimer = null;
     const now = Date.now();
     for (const [ip, record] of failedAttempts) {
-      if (record.lockedUntil > 0 && record.lockedUntil <= now) {
+      if (
+        (record.lockedUntil > 0 && record.lockedUntil <= now) ||
+        (record.lockedUntil === 0 && now - record.lastAttempt > LOCKOUT_DURATION_MS)
+      ) {
         failedAttempts.delete(ip);
       }
     }
@@ -118,17 +130,37 @@ export function scheduleCleanup() {
 export function isLockedOut(ip: string): boolean {
   const record = failedAttempts.get(ip);
   if (!record) return false;
-  if (record.lockedUntil > Date.now()) return true;
-  // Lockout expired, reset
-  failedAttempts.delete(ip);
+  if (record.lockedUntil > 0) {
+    if (record.lockedUntil > Date.now()) return true;
+    // Lockout expired, reset
+    failedAttempts.delete(ip);
+  }
   return false;
 }
 
 export function recordFailedAttempt(ip: string) {
-  const record = failedAttempts.get(ip) || { count: 0, lockedUntil: 0 };
+  const now = Date.now();
+  if (!failedAttempts.has(ip) && failedAttempts.size >= MAX_FAILED_ATTEMPTS_ENTRIES) {
+    for (const [k, rec] of failedAttempts) {
+      if ((rec.lockedUntil > 0 && rec.lockedUntil <= now) || (rec.lockedUntil === 0 && now - rec.lastAttempt > LOCKOUT_DURATION_MS)) {
+        failedAttempts.delete(k);
+      }
+    }
+    while (failedAttempts.size >= MAX_FAILED_ATTEMPTS_ENTRIES) {
+      const oldestKey = failedAttempts.keys().next().value;
+      if (oldestKey === undefined) break;
+      failedAttempts.delete(oldestKey);
+    }
+  }
+  const existing = failedAttempts.get(ip);
+  const record =
+    existing && now - existing.lastAttempt <= LOCKOUT_DURATION_MS
+      ? existing
+      : { count: 0, lockedUntil: 0, lastAttempt: now };
   record.count++;
+  record.lastAttempt = now;
   if (record.count >= MAX_FAILED_ATTEMPTS) {
-    record.lockedUntil = Date.now() + LOCKOUT_DURATION_MS;
+    record.lockedUntil = now + LOCKOUT_DURATION_MS;
     console.warn(`IP ${ip} locked out for 10 minutes after ${record.count} failed attempts`);
   }
   failedAttempts.set(ip, record);
@@ -161,13 +193,6 @@ export type AppAdminHookCheckLoginProps = (
   sendResponseWhenError: boolean,
 ) => Promise<boolean>;
 export type AppAdminHookLogoutProps = (req: ServerRequest, res: ServerResponse) => Promise<void>;
-
-export const DEV_ADMIN_TYPE = 'dev-admin';
-export const DEV_ADMIN_USER_KEY_NAME = 'DEV_ADMIN_USER';
-export const DEV_ADMIN_PASS_KEY_NAME = 'DEV_ADMIN_PASS';
-export const DEV_ADMIN_CRYPTO_KEY_NAME = 'DEV_CRYPTO_KEY';
-export const DEV_ADMIN_SESSION_INVALID_BEFORE_KEY_NAME = 'DEV_ADMIN_SESSION_INVALID_BEFORE';
-export const DEV_ADMIN_SESSION_NAME = '_token_dev';
 
 export const getDefaultSiteLang = async () => {
   const siteLangs = await apiStorage.getWeb('siteLangs');
@@ -280,8 +305,11 @@ export class AdminApiHelper {
       const cookies = req.locals.cookies();
       const token = cookies.get(DEV_ADMIN_SESSION_NAME, '');
       if (token) {
-        const json = this.decryptJson(token) as DevAdminSessionProps;
-        if (!json || json.t !== DEV_ADMIN_TYPE) {
+        const verified = verifyDevAdminToken(token);
+        if (verified.valid) {
+          return verified.session as DevAdminSessionProps;
+        }
+        if (verified.reason === 'wrong_data') {
           if (sendResponseWhenError) {
             const response = {
               status: 'error',
@@ -291,20 +319,6 @@ export class AdminApiHelper {
           }
           return false;
         }
-
-        // if it's special admin
-        if (json.h && json.u === process.env[DEV_ADMIN_USER_KEY_NAME] && process.env[DEV_ADMIN_PASS_KEY_NAME]) {
-          const invalidBefore = Number(process.env[DEV_ADMIN_SESSION_INVALID_BEFORE_KEY_NAME] || 0);
-          if (invalidBefore > 0 && (!json.l || json.l < invalidBefore)) {
-            return false;
-          }
-
-          const doubleHash = CryptoUtils.sha256(json.h);
-          if (doubleHash === process.env[DEV_ADMIN_PASS_KEY_NAME]) {
-            return json;
-          }
-        }
-        return false;
       }
     } catch (error: any) {
       this.logger.error(error.message);

@@ -17,10 +17,10 @@ export class AdminTokens implements IApiBase {
 
   protected mountDashboard() {
     this.router.use('/list', this.list.bind(this));
-    this.router.use('/add', this.add.bind(this));
-    this.router.use('/generate', this.generateToken.bind(this));
-    this.router.use('/update', this.update.bind(this));
-    this.router.use('/remove', this.remove.bind(this));
+    this.router.post('/add', this.add.bind(this));
+    this.router.post('/generate', this.generateToken.bind(this));
+    this.router.post('/update', this.update.bind(this));
+    this.router.post('/remove', this.remove.bind(this));
   }
 
   async list(req: ServerRequest, res: ServerResponse) {
@@ -44,13 +44,16 @@ export class AdminTokens implements IApiBase {
 
   async add(req: ServerRequest, res: ServerResponse) {
     const data = req.locals.json();
-    if (!data || Array.isArray(data) || !data.token) {
-      ApiHelper.sendJson(req, res, { status: 'error', message: 'Invalid payload: expected { token: string, description: string }.' });
+    if (!data || Array.isArray(data) || typeof data.token !== 'string' || data.token.trim().length < 16) {
+      ApiHelper.sendJson(req, res, {
+        status: 'error',
+        message: 'Invalid payload: token must be at least 16 characters.',
+      });
       return true;
     }
-    const token = data.token as string;
-    const description = data.description as string || '';
-    token && (await adminTokenHelper.add({ token, description }));
+    const token = data.token.trim();
+    const description = typeof data.description === 'string' ? data.description : '';
+    await adminTokenHelper.add({ token, description });
     const response = {
       status: 'ok',
       message: 'Added token.',

@@ -11,6 +11,9 @@ export const readWebSetting = async (req: ServerRequest, res: ServerResponse) =>
   return true;
 };
 
+const FORBIDDEN_SETTING_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const isSafeSettingKey = (key: string): boolean => !FORBIDDEN_SETTING_KEYS.has(key);
+
 export const writeWebSetting = async (req: ServerRequest, res: ServerResponse) => {
   const data = req.locals.json();
   if (!data || Array.isArray(data) || typeof data !== 'object') {
@@ -22,8 +25,10 @@ export const writeWebSetting = async (req: ServerRequest, res: ServerResponse) =
     return true;
   }
 
-  for (const key in data) {
-    apiStorage.setWeb(key, data[key]);
+  for (const key of Object.keys(data)) {
+    if (isSafeSettingKey(key)) {
+      apiStorage.setWeb(key, data[key]);
+    }
   }
   await apiStorage.save();
 
@@ -56,8 +61,10 @@ export const writeApiSetting = async (req: ServerRequest, res: ServerResponse) =
     return true;
   }
 
-  for (const key in data) {
-    apiStorage.setApi(key, data[key]);
+  for (const key of Object.keys(data)) {
+    if (isSafeSettingKey(key)) {
+      apiStorage.setApi(key, data[key]);
+    }
   }
   await apiStorage.save();
 

@@ -104,11 +104,23 @@ export class MiniWebSocket {
           payloadLen = buffer.readUInt16BE(offset);
           offset += 2;
         } else if (payloadLen === 127) {
-          // read 64-bit length: we only take low 32 bits (enough for your scene)
+          // read 64-bit length: reject frames exceeding 32-bit length or MAX_WS_PAYLOAD
           if (buffer.length < offset + 8) return;
-          // ignore high 32
-          payloadLen = buffer.readUInt32BE(offset + 4);
+          const high32 = buffer.readUInt32BE(offset);
+          const low32 = buffer.readUInt32BE(offset + 4);
+          if (high32 !== 0 || low32 > MAX_WS_PAYLOAD) {
+            this.sendClose(socket, 1009); // Message too big
+            cleanup(socket, 'Payload too large');
+            return;
+          }
+          payloadLen = low32;
           offset += 8;
+        }
+
+        if (payloadLen > MAX_WS_PAYLOAD) {
+          this.sendClose(socket, 1009);
+          cleanup(socket, 'Payload too large');
+          return;
         }
 
         const needed = offset + MASK_KEY_BYTES_LENGTH + payloadLen;

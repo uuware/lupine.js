@@ -3,6 +3,9 @@ import { fork, ChildProcess } from 'child_process';
 export class ServerLoader {
   private app: ChildProcess | null = null;
   private mainFile: string = '';
+  private isRestarting: boolean = false;
+  private isShuttingDown: boolean = false;
+  private lastCrashAt: number = 0;
 
   public startApp = (mainFile?: string) => {
     if (mainFile) {
@@ -14,12 +17,13 @@ export class ServerLoader {
     }
 
     console.log('Loader: starting app...', this.mainFile);
-    this.app = fork(this.mainFile, [], {
-      env: { ...process.env, FROM_LOADER: '1' },
+    const child = fork(this.mainFile, [], {
+      env: { ...process.env, FROM_LOADER: '1', ...(this.isRestarting ? { RESTARTING: '1' } : {}) },
     });
+    this.app = child;
 
     // child->parent
-    this.app.on('message', async (msg: any) => {
+    child.on('message', async (msg: any) => {
       if (msg?.id === 'debug' && msg?.message === 'restartApp') {
         console.log('Loader: app requested restart.');
         await this.restartApp();
@@ -27,24 +31,72 @@ export class ServerLoader {
     });
 
     // child exit
-    this.app.on('exit', (code) => {
-      console.log('Loader: app exited with code', code);
+    child.on('exit', (code, signal) => {
+      console.log('Loader: app exited with code', code, 'signal', signal);
+      if (this.app === child) {
+        this.app = null;
+      }
+      if (!this.isRestarting && !this.isShuttingDown && code !== 0) {
+        const now = Date.now();
+        const delayMs = now - this.lastCrashAt < 5000 ? 3000 : 500;
+        this.lastCrashAt = now;
+        console.warn(`Loader: unexpected exit (code=${code}), restarting in ${delayMs}ms...`);
+        setTimeout(() => {
+          if (!this.isRestarting && !this.isShuttingDown && !this.app) {
+            this.startApp();
+          }
+        }, delayMs);
+      }
     });
   };
 
   public restartApp = async () => {
-    if (!this.app) return;
+    if (this.isRestarting) return;
+    if (!this.app) {
+      this.startApp();
+      return;
+    }
 
+    this.isRestarting = true;
+    const child = this.app;
     return new Promise<void>((resolve) => {
-      console.log('Loader: sending shutdown to app...');
-      this.app!.send({ id: 'debug', message: 'shutdown' });
-
-      // wait for app.ts to exit
-      this.app!.once('exit', () => {
+      let settled = false;
+      const finishRestart = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(killTimer);
         console.log('Loader: app fully exited, restarting...');
-        this.startApp();
-        resolve();
-      });
+        try {
+          this.startApp();
+        } finally {
+          this.isRestarting = false;
+          resolve();
+        }
+      };
+
+      const killTimer = setTimeout(() => {
+        if (!settled && child.exitCode === null) {
+          console.warn('Loader: shutdown timed out, sending SIGKILL...');
+          try {
+            child.kill('SIGKILL');
+          } catch {}
+        }
+      }, 5000);
+
+      child.once('exit', finishRestart);
+
+      console.log('Loader: sending shutdown to app...');
+      try {
+        if (child.connected) {
+          child.send({ id: 'debug', message: 'shutdown' });
+        } else {
+          child.kill('SIGTERM');
+        }
+      } catch {
+        try {
+          child.kill('SIGTERM');
+        } catch {}
+      }
     });
   };
 }

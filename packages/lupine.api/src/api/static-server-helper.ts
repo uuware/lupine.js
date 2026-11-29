@@ -4,7 +4,7 @@ import * as path from 'path';
 import { ServerResponse } from 'http';
 import { Logger } from '../lib';
 import { ServerRequest } from '../models/locals-props';
-import { handler200, handler404 } from '../shared/handle-status';
+import { handler404, handler500 } from '../shared/handle-status';
 import { defaultServerContentType } from './server-content-type';
 
 export const serverContentType: Record<string, string> = { ...defaultServerContentType };
@@ -134,6 +134,11 @@ export async function serveStaticFileStream(
   }
   try {
     const stat = await fs.promises.stat(realPath);
+    if (!stat.isFile()) {
+      logger?.warn(`Path is not a file: ${realPath}`);
+      handler404(res, `File not found: ${requestPath}`);
+      return true;
+    }
     // 1. Generate ETag and Last-Modified
     const mtime = stat.mtime;
     const size = stat.size;
@@ -172,6 +177,10 @@ export async function serveStaticFileStream(
 
     const headerContentType = isText && !cType.includes('charset') ? `${cType}; charset=UTF-8` : cType;
     res.setHeader('Content-Type', headerContentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (ext === 'svg' || cType === 'image/svg+xml') {
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    }
     res.setHeader('Cache-Control', cacheControl);
     if (opts.etag) res.setHeader('ETag', etag);
     if (opts.lastModified) res.setHeader('Last-Modified', lastModified);
@@ -280,10 +289,19 @@ export async function serveStaticFileStream(
       res.statusCode = 200;
     }
 
+    if (req.method === 'HEAD') {
+      res.end();
+      return true;
+    }
+
     const fileStream = fs.createReadStream(realPath, isRange ? { start, end } : undefined);
     fileStream.on('error', (error) => {
       logger?.warn(`File stream read error: ${realPath}`);
-      handler404(res);
+      if (!res.headersSent && !res.writableEnded) {
+        handler404(res);
+      } else if (!res.destroyed) {
+        res.destroy();
+      }
       return true;
     });
 
@@ -300,10 +318,10 @@ export async function serveStaticFileStream(
   } catch (err: any) {
     if (err.code === 'ENOENT') {
       logger?.warn(`File not found: ${realPath}`);
-      handler200(res, `File not found: ${requestPath}`);
+      handler404(res, `File not found: ${requestPath}`);
     } else {
       logger?.error(`Error for: ${realPath}`, err);
-      handler200(res, 'Service failed: ' + err.message);
+      handler500(res, 'Internal Server Error');
     }
     return true;
   }

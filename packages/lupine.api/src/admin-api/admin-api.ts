@@ -75,16 +75,16 @@ export class AdminApi implements IApiBase {
     this.router.use('/image-asset', needDevAdminSession, adminImageAssetApi.getRouter());
 
     this.router.use('/settings/read-web', needDevAdminSession, readWebSetting);
-    this.router.use('/settings/write-web', needDevAdminSession, writeWebSetting);
+    this.router.post('/settings/write-web', needDevAdminSession, writeWebSetting);
     this.router.use('/settings/read-api', needDevAdminSession, readApiSetting);
-    this.router.use('/settings/write-api', needDevAdminSession, writeApiSetting);
+    this.router.post('/settings/write-api', needDevAdminSession, writeApiSetting);
 
     this.router.use('/image/:id', serveUploadImage);
 
     this.router.use('/auth', async (req: ServerRequest, res: ServerResponse) => {
       return devAdminAuth(req, res);
     });
-    this.router.use('/logout', async (req: ServerRequest, res: ServerResponse) => {
+    this.router.post('/logout', async (req: ServerRequest, res: ServerResponse) => {
       return devAdminLogout(req, res);
     });
   }

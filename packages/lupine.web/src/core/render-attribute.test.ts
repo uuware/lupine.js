@@ -84,4 +84,37 @@ describe('renderAttribute', () => {
     result = renderAttribute('div', { class: '&-hover' }, null, 'unique-only', undefined);
     assert.ok(result.includes('class="unique-only-hover"'));
   });
+
+  it('should escape special HTML characters in attributes and class names', () => {
+    const props = {
+      title: `a"b'c<d>&e`,
+      class: 'btn " onclick="alert(1)',
+    };
+    const result = renderAttribute('div', props, null);
+    assert.ok(result.includes('title="a&quot;b&#39;c&lt;d&gt;&amp;e"'));
+    assert.ok(result.includes('class="btn &quot; onclick=&quot;alert(1)"'));
+  });
+
+  it('should sanitize dangerous URL protocols while preserving javascript:void(0)', () => {
+    const safeLink = renderAttribute('a', { href: 'javascript:void(0)' }, null);
+    assert.ok(safeLink.includes('href="javascript:void(0)"'));
+
+    const unsafeLink = renderAttribute('a', { href: ' javascript:alert(1)' }, null);
+    assert.ok(unsafeLink.includes('href="#"'));
+
+    const unsafeData = renderAttribute('iframe', { src: 'data:text/html,<script>alert(1)</script>' }, null);
+    assert.ok(unsafeData.includes('src="#"'));
+  });
+
+  it('should preserve non-event props starting with on and normalize readOnly / htmlFor', () => {
+    const result = renderAttribute('label', { once: '1', only: 'yes', htmlFor: 'input-1', readOnly: false }, null);
+    assert.ok(result.includes('once="1"'));
+    assert.ok(result.includes('only="yes"'));
+    assert.ok(result.includes('for="input-1"'));
+    assert.ok(!result.includes('readonly'));
+    assert.ok(!result.includes('readOnly'));
+
+    const roTrue = renderAttribute('input', { readOnly: true }, null);
+    assert.ok(roTrue.includes('readonly="true"'));
+  });
 });

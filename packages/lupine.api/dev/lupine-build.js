@@ -198,10 +198,18 @@ class BuildCoordinator {
 
   async restartServer() {
     if (!this.httpPort) return;
-    const token = sha256(process.env['DEV_TOKEN'] || '');
-    const url = `http://127.0.0.1:${this.httpPort}/debug/shutdown?t=${token}`;
-    console.log('[dev-server] Shutting down old server: ', url);
-    await sendRequest(url, this.isDev ? 2 : 0);
+    const rawToken = process.env['DEV_TOKEN'] || '';
+    if (!rawToken) {
+      console.warn('[dev-server] DEV_TOKEN is not set; skipping /debug/shutdown request.');
+    } else {
+      const token = sha256(rawToken);
+      const url = `http://127.0.0.1:${this.httpPort}/debug/shutdown`;
+      console.log('[dev-server] Shutting down old server: ', url);
+      await sendRequest(url, this.isDev ? 2 : 0, {
+        method: 'POST',
+        headers: { 'x-dev-token': token },
+      });
+    }
 
     await this.waitPortClosed(this.httpPort, 3000);
 
@@ -213,10 +221,18 @@ class BuildCoordinator {
 
   async refreshServer() {
     if (!this.httpPort) return;
-    const token = sha256(process.env['DEV_TOKEN'] || '');
-    const url = `http://127.0.0.1:${this.httpPort}/debug/refresh?t=${token}`;
+    const rawToken = process.env['DEV_TOKEN'] || '';
+    if (!rawToken) {
+      console.warn('[dev-server] DEV_TOKEN is not set; skipping /debug/refresh request.');
+      return;
+    }
+    const token = sha256(rawToken);
+    const url = `http://127.0.0.1:${this.httpPort}/debug/refresh`;
     console.log('[dev-server] Refresh Server: ', url);
-    await sendRequest(url, this.isDev ? 2 : 0);
+    await sendRequest(url, this.isDev ? 2 : 0, {
+      method: 'POST',
+      headers: { 'x-dev-token': token },
+    });
   }
 
   async startInitialServer() {

@@ -5,6 +5,10 @@ import { camelToHyphens } from './camel-to-hyphens';
 // import { bindPageResetEvent } from './page-reset-events';
 import { bindDomLoadedEvent } from './page-loaded-event';
 
+const sanitizeCssText = (cssText: string): string => {
+  return cssText.replace(/<\/style/gi, '\\3c /style');
+};
+
 const wrapCss = (className: string, cssText: string, mediaQuery?: string) => {
   // if (!className) {
   //   console.warn(`No class name is provided for ${cssText}`);
@@ -113,7 +117,7 @@ const processStyleSub = (
 };
 // topUniqueClassName is used to replace '&' in className, and '.' + topUniqueClassName is used as selector in styles ".xxx {}"
 export const processStyle = (topUniqueClassName: string, style: CssProps, noTopClassName = false): string[] => {
-  return processStyleSub(topUniqueClassName, !noTopClassName && topUniqueClassName ? `.${topUniqueClassName}` : '', style);
+  return processStyleSub(topUniqueClassName, !noTopClassName && topUniqueClassName ? `.${topUniqueClassName}` : '', style).map(sanitizeCssText);
 };
 
 // mount-components has the same name `sty-`
@@ -123,10 +127,10 @@ export const updateStyles = (topUniqueClassName: string, style: CssProps) => {
     const cssText = processStyle(topUniqueClassName, style).join('');
     // if the first child is style, then update it
     if (el.firstChild && el.firstChild.nodeName === 'STYLE') {
-      (el.firstChild as any).innerHTML = cssText;
+      (el.firstChild as any).textContent = cssText;
     } else {
       const style = document.createElement('style');
-      style.innerHTML = cssText;
+      style.textContent = cssText;
       // style.id = `sty-${selector}`; // sty means style, this is different from mount-components.renderComponent
       el.prepend(style);
     }
@@ -224,9 +228,10 @@ const generateThemeStyles = () => {
   const themeCss = [];
   for (let themeName in currentTheme.themes) {
     // i is for case-insensitive
+    const safeTheme = themeName.replace(/["\\]/g, '\\$&');
     themeCss.push(
       ...processStyle('', {
-        [`[data-theme="${themeName}" i]`]: currentTheme.themes[themeName],
+        [`[data-theme="${safeTheme}" i]`]: currentTheme.themes[themeName],
       })
     );
   }

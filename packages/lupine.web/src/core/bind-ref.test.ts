@@ -1,7 +1,7 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { bindRef } from './bind-ref';
-import { RefProps } from '../models';
+import { RefProps } from '../jsx';
 
 describe('bindRef - RefProps and Scoped Query Selector ref.$ / ref.$all', () => {
   let mockEl: any;
@@ -72,7 +72,7 @@ describe('bindRef - RefProps and Scoped Query Selector ref.$ / ref.$all', () => 
   it('should invoke onLoad callback deferred in next tick', async () => {
     let loadedEl: any = null;
     const ref: RefProps = {
-      onLoad: (el) => {
+      onLoad: async (el) => {
         loadedEl = el;
       },
     };
@@ -94,5 +94,24 @@ describe('bindRef - RefProps and Scoped Query Selector ref.$ / ref.$all', () => 
 
     assert.equal(ref.$!('.&-btn'), null);
     assert.deepEqual(ref.$all!('.&-btn'), []);
+  });
+
+  it('should invoke onUnload before removing element when ref.remove() is called', async () => {
+    let unloaded = false;
+    let removed = false;
+    mockEl.remove = () => {
+      removed = true;
+    };
+    const ref: RefProps = {
+      onUnload: async () => {
+        unloaded = true;
+      },
+    };
+    const newProps = { _id: 'd_rm', ref };
+    bindRef('div', newProps, mockEl, {} as any);
+
+    await ref.remove!();
+    assert.equal(unloaded, true);
+    assert.equal(removed, true);
   });
 });

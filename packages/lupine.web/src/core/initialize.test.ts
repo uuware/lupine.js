@@ -5,7 +5,7 @@ import { IToClientDelivery, IRequestContextProps, JsonObject } from '../models';
 import { VNode } from '../jsx';
 import { PageProps } from '../models/page-props';
 
-import './initialize'; 
+import { isSafeRedirectUrl } from './initialize';
 import { getRenderPageProps } from './export-lupine';
 
 describe('Server Side Component Engine (SSR) - generatePage', () => {
@@ -104,5 +104,50 @@ describe('Server Side Component Engine (SSR) - generatePage', () => {
     assert.ok(pageResult.content.includes('Unexpected url: /404'), 'Should render fallback error cleanly to raw HTML segment');
     assert.equal(pageResult.title, '', 'Title should reset for empty shells');
     assert.equal(pageResult.statusCode, 404, 'Status code should be 404 for unresolved route');
+  });
+
+  it('should encode HTML in 404 fallback URL and validate safe redirect targets', async () => {
+    const dummyProps: PageProps = {
+      url: '/<img src=x onerror=alert(1)>',
+      query: {},
+      urlParameters: {},
+      renderPageFunctions: {} as any,
+    };
+
+    _lupineJs.router = async () => ({ routeNotFound: true, vnode: null });
+    const pageResult = await _lupineJs.generatePage(dummyProps, mockClientDelivery);
+    assert.ok(!pageResult.content.includes('<img'), '404 content must escape HTML characters');
+    assert.ok(pageResult.content.includes('&lt;img'));
+
+    assert.equal(isSafeRedirectUrl('/admin_dev/menu?x=1'), '/admin_dev/menu?x=1');
+    assert.equal(isSafeRedirectUrl('https://evil.com'), undefined);
+    assert.equal(isSafeRedirectUrl('//evil.com/phish'), undefined);
+    assert.equal(isSafeRedirectUrl('/\\evil.com'), undefined);
+  });
+
+  it('should HTML-escape page title in SSR generatePage output', async () => {
+    const dummyProps: PageProps = {
+      url: '/xss-title',
+      query: {},
+      urlParameters: {},
+      renderPageFunctions: {} as any,
+    };
+    const maliciousDelivery = {
+      ...mockClientDelivery,
+      getRequestContext: () => ({
+        ...mockClientDelivery.getRequestContext(),
+        pageTitle: 'Test </title><script>alert(1)</script>',
+      }),
+    };
+    const store = {
+      requestContext: maliciousDelivery.getRequestContext(),
+    };
+    (globalThis as any).__SSR_ALS_PROPS__ = { getStore: () => store };
+    _lupineJs.router = async () => ({
+      vnode: mockVNode('div', { id: 'root', _html: [] }, ['ok']),
+    });
+    const pageResult = await _lupineJs.generatePage(dummyProps, maliciousDelivery);
+    assert.ok(!pageResult.title.includes('<script>'), 'SSR title must escape HTML tags');
+    assert.ok(pageResult.title.includes('&lt;/title&gt;&lt;script&gt;'));
   });
 });

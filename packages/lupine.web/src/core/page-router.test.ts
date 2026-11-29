@@ -169,4 +169,26 @@ describe('PageRouter Engine', () => {
       (globalThis as any).document = originalDocument;
     }
   });
+
+  it('should enforce subDir boundary, decode urlParameters, and invoke errorHandler', async () => {
+    const router = new PageRouter();
+    router.setSubDir('/admin');
+    router.setErrorHandler(async (err) => mockVNode('div', { id: 'err', msg: err.message }));
+
+    router.use('/users/:name', async (props) => mockVNode('div', { name: props.urlParameters.name }));
+    router.use('/boom', async () => {
+      throw new Error('explode');
+    });
+
+    const decoded = await router.handleRoute('/admin/users/hello%20world', createDummyProps('/admin/users/hello%20world'), false);
+    assert.equal(decoded.vnode?.props.name, 'hello world');
+
+    // '/admin2/users/abc' must NOT match subDir '/admin'
+    const nonBoundary = await router.handleRoute('/admin2/users/abc', createDummyProps('/admin2/users/abc'), false);
+    assert.equal(nonBoundary.routeNotFound, true);
+
+    const errored = await router.handleRoute('/admin/boom', createDummyProps('/admin/boom'), false);
+    assert.equal(errored.vnode?.props.id, 'err');
+    assert.equal(errored.vnode?.props.msg, 'explode');
+  });
 });

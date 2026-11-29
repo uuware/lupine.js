@@ -122,5 +122,13 @@ describe('cookie-util - RFC 6265bis Cookie Suite', () => {
       assert.ok(headers[0].startsWith('token=;'));
       assert.ok(headers[0].includes('; Path=/'));
     });
+
+    it('parseCookies skips prototype-polluting cookie names (__proto__, constructor, prototype)', () => {
+      const parsed = parseCookies('__proto__=evil; constructor=bad; prototype=bad; session=ok');
+      assert.equal(Object.prototype.hasOwnProperty.call(parsed, '__proto__'), false);
+      assert.equal(Object.prototype.hasOwnProperty.call(parsed, 'constructor'), false);
+      assert.equal(Object.prototype.hasOwnProperty.call(parsed, 'prototype'), false);
+      assert.equal(parsed['session'], 'ok');
+    });
   });
 });

@@ -38,9 +38,9 @@ export class AdminPerformance implements IApiBase {
   }
 
   async performanceData(req: ServerRequest, res: ServerResponse) {
-    const json = adminApiHelper.getDevAdminFromCookie(req, res, true);
+    const json = await adminApiHelper.getDevAdminFromCookie(req, res, true);
     if (!json) {
-      return false;
+      return true;
     }
     const response: JsonObject = {
       status: 'ok',

@@ -20,15 +20,27 @@ export class RuntimeRequire {
   //   return eval('require')(p);
   // }
 
-  static async loadModuleIsolated(path: string, globalThis?: any): Promise<any> {
+  static async loadModuleIsolated(path: string, globalThisObj?: any): Promise<any> {
     const code = await fs.readFile(path, 'utf-8');
+    const resolvedGlobalThis = globalThisObj || {};
     const context = {
-      globalThis: globalThis || {},
+      globalThis: resolvedGlobalThis,
       console,
       setTimeout,
       clearTimeout,
+      setInterval,
+      clearInterval,
+      queueMicrotask,
       URL,
       URLSearchParams,
+      TextEncoder,
+      TextDecoder,
+      atob,
+      btoa,
+      AbortController,
+      AbortSignal,
+      structuredClone,
+      crypto: resolvedGlobalThis.crypto ?? (typeof globalThis !== 'undefined' ? (globalThis as any).crypto : undefined),
     };
     vm.createContext(context);
     // for debug in Javascript Debug Terminal

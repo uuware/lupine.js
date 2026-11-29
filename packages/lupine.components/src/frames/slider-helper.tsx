@@ -189,6 +189,7 @@ export class SliderHelper {
       </div>
     );
 
+    base.className = 'slider-helper-root';
     base.style.position = 'fixed';
     base.style.inset = '0';
     base.style.zIndex = zIndex || 'var(--layer-slider)';

@@ -1,6 +1,6 @@
 import { ServerRequest } from '../../models';
 import { ServerResponse } from 'http';
-import { extractHostFromOrigin, isHostTrusted } from '../../lib/utils/cors-helper';
+import { extractHostFromOrigin, isHostExplicitlyTrusted } from '../../lib/utils/cors-helper';
 
 let accessControlAllowHosts: string[] = [];
 export const setAccessControlAllowHost = (allowHosts: string[]) => {
@@ -19,15 +19,19 @@ export const corsMiddleware = async (req: ServerRequest, res: ServerResponse, ne
     ? accessControlAllowHosts
     : req.locals?.hostPath?.hosts || [];
 
-  const isTrusted = originHost ? isHostTrusted(originHost, trustedHosts) : false;
+  const isExplicitlyTrusted = originHost ? isHostExplicitlyTrusted(originHost, trustedHosts) : false;
+  const hasWildcard = trustedHosts.some((h) => h.trim() === '*');
 
-  if (origin && isTrusted) {
+  if (origin && isExplicitlyTrusted) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Vary', 'Origin');
-  } else if (!origin) {
-    // Non-credentialed fallback for requests without an Origin header
+  } else if (!origin || hasWildcard) {
+    // Never reflect arbitrary Origin with Allow-Credentials: true for wildcard '*'
     res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Vary', 'Origin');
+  } else {
+    res.setHeader('Vary', 'Origin');
   }
 
   // Handle OPTIONS Preflight
@@ -35,7 +39,7 @@ export const corsMiddleware = async (req: ServerRequest, res: ServerResponse, ne
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, PUT, PATCH, POST, DELETE, OPTIONS');
 
     const reqHeaders = req.headers['access-control-request-headers'];
-    if (reqHeaders) {
+    if (typeof reqHeaders === 'string' && /^[a-zA-Z0-9_,\s-]+$/.test(reqHeaders)) {
       res.setHeader('Access-Control-Allow-Headers', reqHeaders);
     }
 

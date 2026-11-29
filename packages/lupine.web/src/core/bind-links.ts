@@ -16,20 +16,24 @@ export function bindLinks(el: Element | Document) {
       continue;
     if (originalHref.startsWith('#')) {
       links[i].onclick = () => {
-        const id = decodeURIComponent(originalHref!.substring(1));
-        document.getElementById(id)?.scrollIntoView(true);
+        try {
+          const id = decodeURIComponent(originalHref!.substring(1));
+          document.getElementById(id)?.scrollIntoView(true);
+        } catch {}
         return false;
       };
       continue;
     }
-    let href = new URL(links[i].href, document.baseURI).href;
-    if (links[i].target !== '_blank' && href.startsWith(document.location.origin)) {
-      href = href.substring(document.location.origin.length);
-      // console.log(`====${href}, javascript:init('${document.links[i].href}')`);
-      links[i].onclick = () => {
-        _lupineJs.initializePage(href);
-        return false;
-      };
-    }
+    try {
+      let href = new URL(links[i].href, document.baseURI).href;
+      if (links[i].target !== '_blank' && href.startsWith(document.location.origin)) {
+        href = href.substring(document.location.origin.length);
+        // console.log(`====${href}, javascript:init('${document.links[i].href}')`);
+        links[i].onclick = () => {
+          _lupineJs.initializePage(href);
+          return false;
+        };
+      }
+    } catch {}
   }
 }

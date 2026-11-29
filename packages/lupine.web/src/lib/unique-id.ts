@@ -36,9 +36,9 @@ export function uniqueIdGenerator(preKey: string) {
     }
     // for test to mock Date.now()
     if (baseTime === 0) {
-      baseTime = Math.round(Date.now() / 1000);
+      baseTime = Math.floor(Date.now() / 1000);
     }
-    const key = Math.round(Date.now() / 1000 - baseTime).toString(36);
+    const key = Math.max(0, Math.floor(Date.now() / 1000 - baseTime)).toString(36);
     if (key !== lastKey) {
       count = 0;
       lastKey = key;

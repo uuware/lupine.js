@@ -73,7 +73,8 @@ export class FsUtils {
     fileFullPath: string,
     data: Buffer | string,
     chunkNumber: number,
-    totalChunks: number
+    totalChunks: number,
+    options?: { onFinalizeTemp?: (tempPath: string) => Promise<void> }
   ) => {
     const tempPath = `${fileFullPath}.uploading`;
     await this.withFileLock(fileFullPath, async () => {
@@ -85,6 +86,10 @@ export class FsUtils {
 
       if (chunkNumber !== totalChunks - 1) {
         return;
+      }
+
+      if (options?.onFinalizeTemp) {
+        await options.onFinalizeTemp(tempPath);
       }
 
       await this.retryFsOperation('remove old upload target', fileFullPath, async () => {

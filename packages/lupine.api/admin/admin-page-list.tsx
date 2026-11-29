@@ -15,6 +15,7 @@ import {
 } from 'lupine.components';
 import { adminFrameHelper } from './admin-frame-helper';
 import { AdminPageEditPage } from './admin-page-edit';
+import { baseUrl } from './service/fetch-data';
 
 const tableName = '$__s_page';
 
@@ -36,7 +37,10 @@ export const getPageList = async (
 };
 
 const fetchTableDelete = async (tableName: string, id: string) => {
-  const data = await getRenderPageProps().renderPageFunctions.fetchData(`/api/admin/page/delete/${id}`);
+  const data = await getRenderPageProps().renderPageFunctions.fetchData(
+    `/api/admin/page/delete/${encodeURIComponent(id)}`,
+    {}
+  );
   return data.json;
 };
 
@@ -366,7 +370,7 @@ export const AdminPageListPage = (props: AdminPageListPageProps) => {
       return;
     }
     const idsParam = encodeURIComponent(ids.join(','));
-    const url = `/api/admin/page/export?ids=${idsParam}`;
+    const url = baseUrl(`/api/admin/page/export?ids=${idsParam}`);
     const a = document.createElement('a');
     a.href = url;
     a.download = '';

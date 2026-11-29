@@ -1,6 +1,6 @@
 <h3 id="架构与工作流-architecture-workflow"><a class="header-anchor" href="#架构与工作流-architecture-workflow">#</a>🏗️ 架构与工作流 (Architecture &amp; Workflow)</h3><p>Lupine.js 运行一个单例服务器实例，可以同时服务多个域名和应用程序。</p>
 <p><strong>1. 应用定义 (App Definition)</strong>
-应用在 <code>.env</code> 文件中通过 <code>APPS</code> 变量定义（例如 <code>APPS=doc,demo.app</code>）。域名映射也在 <code>.env</code> 中配置（例如 <code>DOMAINS@demo.app=example.com</code>）。</p>
+应用在 <code>.env</code> 文件中通过 <code>APPS</code> 变量定义（例如 <code>APPS=doc,demo</code>）。域名映射也在 <code>.env</code> 中配置（例如 <code>DOMAINS@demo=example.com</code>）。</p>
 <p><strong>2. 编译 (Compilation)</strong>
 在构建/开发期间，<code>dev-watch.js</code> 读取每个应用目录下的 <code>lupine.json</code> 以找到 <code>webEntryPoints</code> 并进行编译。</p>
 <p><strong>3. 请求流程 (Request Flow)</strong>

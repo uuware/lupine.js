@@ -139,10 +139,10 @@ export class AdminPage implements IApiBase {
 
   protected mountDashboard() {
     this.router.use('/list', this.list.bind(this));
-    this.router.use('/add', this.add.bind(this));
-    this.router.use('/save', this.save.bind(this));
+    this.router.post('/add', this.add.bind(this));
+    this.router.post('/save', this.save.bind(this));
     this.router.use('/get/:id', this.getRecord.bind(this));
-    this.router.use('/delete/:id', this.delete.bind(this));
+    this.router.post('/delete/:id', this.delete.bind(this));
     this.router.use('/export', this.export.bind(this));
   }
 
@@ -166,11 +166,21 @@ export class AdminPage implements IApiBase {
       data = {};
     }
 
-    const pageLimit = (data.pg_l as number) || 50;
-    let pageIndex = (data.pg_i as number) || 0;
+    const rawLimit = Number.parseInt(String(data.pg_l ?? 50), 10);
+    const pageLimit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(500, rawLimit)) : 50;
+    const rawOffset = Number.parseInt(String(data.pg_i ?? 0), 10);
+    let pageIndex = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
     const searchValue = ((data.searchValue as string) || '').split(' ').filter(Boolean);
     const searchQuery = this.buildQuery(searchValue, ['pageid', 'name', 'remark', 'package']);
-    const sortKey = (data.sortKey as string) || 'updatetime';
+    const SORT_COLUMNS: Record<string, string> = {
+      updatetime: 'updatetime',
+      name: 'name',
+      pageid: 'pageid',
+      package: 'package',
+      accesslevel: 'accesslevel',
+      is_component: 'is_component',
+    };
+    const sortKey = SORT_COLUMNS[String(data.sortKey || '')] || 'updatetime';
 
     const conditions = [];
     const params = [];
@@ -206,13 +216,17 @@ export class AdminPage implements IApiBase {
       if (count % pageLimit !== 0) {
         pageMax++;
       }
-      if (pageIndex > pageMax) {
+      if (pageMax === 0) {
+        pageIndex = 0;
+      } else if (pageIndex >= pageMax) {
         pageIndex = pageMax - 1;
       }
     }
-    
+
     // updatetime is integer from DB
-    query += ` ORDER BY ${sortKey} DESC LIMIT ${pageLimit} OFFSET ` + pageIndex * pageLimit;
+    const safeOffset = Math.trunc(pageIndex * pageLimit);
+    const safeLimit = Math.trunc(pageLimit);
+    query += ` ORDER BY ${sortKey} DESC LIMIT ${safeLimit} OFFSET ${safeOffset}`;
     const results = await db.select(query, params);
     
     const response = {

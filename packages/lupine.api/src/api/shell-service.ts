@@ -29,6 +29,11 @@ export class ShellService {
     this._shell.stderr.on('data', (data) => {
       this._miniWebSocket.sendMessage(this._socket!, data.toString());
     });
+    this._shell.on('error', (error) => {
+      console.error('Shell process error:', error);
+      this._miniWebSocket.sendMessage(this._socket!, `Shell process error: ${error.message}`);
+      this._shell = undefined;
+    });
     this._shell.on('exit', (code, signal) => {
       this._miniWebSocket.sendMessage(this._socket!, `Shell exited with code ${code}, signal ${signal}`);
       this._shell = undefined;
@@ -66,7 +71,11 @@ export class ShellService {
 
   public static async directCmd(cmd: string): Promise<string> {
     return new Promise((resolve) => {
-      exec(cmd, { shell: this.getDefaultShell() }, (error, stdout, stderr) => {
+      exec(cmd, { shell: this.getDefaultShell(), timeout: 30000, maxBuffer: 2 * 1024 * 1024 }, (error, stdout, stderr) => {
+        if (error && !stdout && !stderr) {
+          resolve(error.message);
+          return;
+        }
         resolve(stdout + stderr);
       });
     });

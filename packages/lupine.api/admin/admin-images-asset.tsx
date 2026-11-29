@@ -15,7 +15,7 @@ import {
   RefProps,
   uploadFile,
 } from 'lupine.components';
-export const isSafeFilename = (s: string): boolean => /^(?!\.)(?!.*\.\.)[A-Za-z0-9_\-#<>.]+$/.test(s);
+export const isSafeFilename = (s: string): boolean => /^(?!\.)(?!.*\.\.)[A-Za-z0-9_\-#.]+$/.test(s);
 
 const fetchImages = async (folder: string) => {
   const result = await getRenderPageProps().renderPageFunctions.fetchData(
@@ -25,13 +25,15 @@ const fetchImages = async (folder: string) => {
 };
 const createSubdir = async (currentDir: string, newDir: string) => {
   const result = await getRenderPageProps().renderPageFunctions.fetchData(
-    '/api/admin/image-asset/new-dir?p=' + encodeURIComponent(currentDir) + '&f=' + encodeURIComponent(newDir)
+    '/api/admin/image-asset/new-dir?p=' + encodeURIComponent(currentDir) + '&f=' + encodeURIComponent(newDir),
+    {}
   );
   return result.json;
 };
 const delDir = async (currentDir: string) => {
   const result = await getRenderPageProps().renderPageFunctions.fetchData(
-    '/api/admin/image-asset/del-dir?p=' + encodeURIComponent(currentDir)
+    '/api/admin/image-asset/del-dir?p=' + encodeURIComponent(currentDir),
+    {}
   );
   return result.json;
 };
@@ -42,13 +44,15 @@ const renameFile = async (currentDir: string, filename: string, newName: string)
       '&f=' +
       encodeURIComponent(filename) +
       '&n=' +
-      encodeURIComponent(newName)
+      encodeURIComponent(newName),
+    {}
   );
   return result.json;
 };
 const renameDir = async (currentDir: string, newName: string) => {
   const result = await getRenderPageProps().renderPageFunctions.fetchData(
-    '/api/admin/image-asset/rn-dir?p=' + encodeURIComponent(currentDir) + '&n=' + encodeURIComponent(newName)
+    '/api/admin/image-asset/rn-dir?p=' + encodeURIComponent(currentDir) + '&n=' + encodeURIComponent(newName),
+    {}
   );
   return result.json;
 };
@@ -163,7 +167,8 @@ export const AdminImagesAssetPage = (props: AdminImagesAssetPageProps) => {
         close();
         if (index === 0) {
           const result = await getRenderPageProps().renderPageFunctions.fetchData(
-            '/api/admin/image-asset/delete?p=' + encodeURIComponent(currentPath) + '&f=' + encodeURIComponent(filename)
+            '/api/admin/image-asset/delete?p=' + encodeURIComponent(currentPath) + '&f=' + encodeURIComponent(filename),
+            {}
           );
           const ok = result.json.status === 'ok';
           NotificationMessage.sendMessage(
@@ -330,8 +335,8 @@ export const AdminImagesAssetPage = (props: AdminImagesAssetPageProps) => {
       NotificationMessage.sendMessage('Please select an image file first', NotificationColor.Error);
       return;
     }
-    const ext = fileDom.files[0].name.split('.').pop();
-    if (!ext || !['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif'].includes(ext)) {
+    const ext = fileDom.files[0].name.toLowerCase().split('.').pop();
+    if (!ext || !['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'svg', 'tiff', 'ico', 'bmp'].includes(ext)) {
       NotificationMessage.sendMessage('Please select a valid image type', NotificationColor.Error);
       return;
     }
@@ -474,7 +479,7 @@ export const AdminImagesAssetPage = (props: AdminImagesAssetPageProps) => {
         <div class='a-img-upload-box mb-m'>
           <div class='row-box pb-m'>
             <label class='a-img-label'>Upload:</label>
-            <input class='a-img-file' type='file' accept='.jpg, .jpeg, .png, .webp, .gif, .avif' />
+            <input class='a-img-file' type='file' accept='.jpg, .jpeg, .png, .webp, .gif, .avif, .svg, .tiff, .ico, .bmp' />
           </div>
           <div class='row-box pb-m'>
             <div class='row-box flex-1'>

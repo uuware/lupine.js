@@ -3,9 +3,41 @@ import { camelToHyphens } from './camel-to-hyphens';
 
 export const domUniqueId = uniqueIdGenerator('l'); // l means label
 
+const htmlAttrEscapes: Record<string, string> = {
+  '&': '&amp;',
+  '"': '&quot;',
+  "'": '&#39;',
+  '<': '&lt;',
+  '>': '&gt;',
+};
+
 const escapeAttr = (val: any) => {
   if (typeof val === 'string') {
-    return val.replace(/"/g, '&quot;');
+    return val.replace(/[&"'<>]/g, (ch) => htmlAttrEscapes[ch]);
+  }
+  return val;
+};
+
+const SAFE_ATTR_NAME_RE = /^[a-zA-Z_:][a-zA-Z0-9_.:-]*$/;
+const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlinkhref', 'xlink:href']);
+const SAFE_JS_NOOP_RE = /^javascript:void\((?:0)?\);?$/i;
+
+export const isEventProp = (propName: string): boolean => {
+  return /^on(?:[A-Z]|focusin|focusout)/.test(propName);
+};
+
+export const sanitizeUrlAttr = (val: any): string | any => {
+  if (typeof val !== 'string') return val;
+  const normalized = val.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+  if (normalized.startsWith('javascript:') && !SAFE_JS_NOOP_RE.test(normalized)) {
+    return '#';
+  }
+  if (
+    normalized.startsWith('vbscript:') ||
+    normalized.startsWith('data:text/html') ||
+    normalized.startsWith('data:application/xhtml+xml')
+  ) {
+    return '#';
   }
   return val;
 };
@@ -66,18 +98,18 @@ export const renderAttribute = (
         // css is a <style> tag, and is the first element in html
         genUniqueId(props);
         // props._lb = props._id;
-      } else if (i[0] === 'o' && i[1] === 'n') {
+      } else if (isEventProp(i) && (typeof props[i] === 'function' || typeof props[i] === 'undefined')) {
         genUniqueId(props);
       } else if (i === 'defaultChecked') {
         if (props[i] === true || props[i] === 'checked') {
           html.push(`checked="true"`);
         }
-      } else if (i === 'readonly' || i === 'disabled' || i === 'selected' || i === 'checked') {
+      } else if (i === 'readonly' || i === 'readOnly' || i === 'disabled' || i === 'selected' || i === 'checked') {
         if (props[i] !== undefined && props[i] !== false && props[i] !== 'false') {
-          html.push(`${i}="${escapeAttr(props[i])}"`);
+          html.push(`${i.toLowerCase()}="${escapeAttr(props[i])}"`);
         }
       } else if (i === 'class') {
-        let classNameList = props[i].split(' ').filter((item: string) => item && item !== '');
+        let classNameList = String(props[i] || '').split(' ').filter((item: string) => item && item !== '');
         if (referToCssId && uniqueClassName && referToCssId !== uniqueClassName) {
           // &xx -> bindId + xx and uniqueClassName + xx
           classNameList = classNameList.flatMap((item: string) => {
@@ -97,9 +129,13 @@ export const renderAttribute = (
           // add as the first
           classNameList.unshift(props._id);
         }
-        html.push(`class="${classNameList.join(' ')}"`);
+        html.push(`class="${escapeAttr(classNameList.join(' '))}"`);
       } else if (i !== 'dangerouslySetInnerHTML') {
-        html.push(`${i}="${escapeAttr(props[i])}"`);
+        const attrName = i === 'htmlFor' ? 'for' : i;
+        if (SAFE_ATTR_NAME_RE.test(attrName)) {
+          const val = URL_ATTRS.has(attrName.toLowerCase()) ? sanitizeUrlAttr(props[i]) : props[i];
+          html.push(`${attrName}="${escapeAttr(val)}"`);
+        }
       }
     }
   }

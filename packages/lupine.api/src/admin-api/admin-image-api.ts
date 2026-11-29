@@ -10,6 +10,13 @@ import {
   langHelper,
   CryptoUtils,
 } from 'lupine.api';
+import {
+  checkCumulativeUploadSize,
+  createChunkKeyPayload,
+  resolveSafePath,
+  sanitizeSvgContent,
+  validateAndConsumeChunkKey,
+} from '../lib/utils';
 import path from 'path';
 import { adminApiHelper } from './admin-api-helper';
 import * as fs from 'fs/promises';
@@ -33,17 +40,17 @@ export class AdminImageApi implements IApiBase {
 
   protected mountDashboard() {
     this.router.use('/list', this.list.bind(this));
-    this.router.use('/new-dir', this.newDir.bind(this));
-    this.router.use('/upload', this.upload.bind(this));
-    this.router.use('/delete', this.delete.bind(this));
-    this.router.use('/del-dir', this.delDir.bind(this));
-    this.router.use('/rn-dir', this.renameDir.bind(this));
-    this.router.use('/rename', this.rename.bind(this));
+    this.router.post('/new-dir', this.newDir.bind(this));
+    this.router.post('/upload', this.upload.bind(this));
+    this.router.post('/delete', this.delete.bind(this));
+    this.router.post('/del-dir', this.delDir.bind(this));
+    this.router.post('/rn-dir', this.renameDir.bind(this));
+    this.router.post('/rename', this.rename.bind(this));
   }
 
   public static async serverImage(req: ServerRequest, res: ServerResponse) {
     const file_id = req.locals.urlParameters.get('id', '');
-    if (!file_id || file_id.indexOf('.') < 0) {
+    if (!file_id || file_id.indexOf('.') < 0 || !/^(?!\.)(?!.*\.\.)[A-Za-z0-9_\-#.]+$/.test(file_id)) {
       const response = {
         status: 'error',
         message: langHelper.getLang('shared:wrong_data'),
@@ -66,8 +73,11 @@ export class AdminImageApi implements IApiBase {
     }
 
     const appData = apiCache.getAppData();
-    const dataPath = path.join(appData.dataPath, IMG_ROOT_FOLDER, records[0].parent_full_path, records[0].file_id);
-    if (!(await FsUtils.pathExist(dataPath))) {
+    const imgRoot = path.join(appData.dataPath, IMG_ROOT_FOLDER);
+    const dataPath = resolveSafePath(imgRoot, path.join(String(records[0].parent_full_path || ''), String(records[0].file_id)), {
+      allowRoot: false,
+    });
+    if (!dataPath || !(await FsUtils.pathExist(dataPath))) {
       const response = {
         status: 'error',
         message: langHelper.getLang('shared:file_not_found'),
@@ -80,15 +90,21 @@ export class AdminImageApi implements IApiBase {
     return true;
   }
 
-  // isSafeFilename(s: string): boolean {
-  //   return /^(?!\.)(?!.*\.\.)[A-Za-z0-9_\-#<>.]+$/.test(s);
-  // }
   checkCurrentDir(currentDir: string): boolean {
-    return !!currentDir && currentDir[0] === '/' && !currentDir.includes('..') && !currentDir.includes('\\');
+    if (!currentDir || currentDir[0] !== '/' || currentDir.includes('..') || currentDir.includes('\\')) {
+      return false;
+    }
+    if (currentDir === '/') return true;
+    const segments = currentDir.split('/').filter(Boolean);
+    return segments.every((seg) => /^(?!\.)(?!.*\.\.)[A-Za-z0-9_\-#.]+$/.test(seg));
   }
 
   isSafeFilename(s: string): boolean {
-    return /^(?!\.)(?!.*\.\.)[A-Za-z0-9_\-#<>.]+$/.test(s);
+    return /^(?!\.)(?!.*\.\.)[A-Za-z0-9_\-#.]+$/.test(s);
+  }
+
+  isSafeFolderLabel(s: string): boolean {
+    return Boolean(s && s.length <= 40 && !s.includes('..') && !/[<>:"/\\|?*\x00-\x1f]/.test(s));
   }
 
   async listImageFiles(folder: string, subPath: string) {
@@ -110,14 +126,8 @@ export class AdminImageApi implements IApiBase {
 
   async list(req: ServerRequest, res: ServerResponse) {
     // subPath is id path
-    let currentDir = decodeURIComponent((req.locals.query.get('p') as string) || '');
+    let currentDir = req.locals.query.get('p') || '';
     if (!this.checkCurrentDir(currentDir)) {
-      // const response = {
-      //   status: 'error',
-      //   message: 'Wrong data.',
-      // };
-      // ApiHelper.sendJson(req, res, response);
-      // return true;
       currentDir = '/';
     }
 
@@ -199,13 +209,11 @@ export class AdminImageApi implements IApiBase {
 
   async newDir(req: ServerRequest, res: ServerResponse) {
     // currentDir is id path
-    let currentDir = decodeURIComponent(req.locals.query.get('p') || '');
-    const newDir = decodeURIComponent(req.locals.query.get('f') || '');
+    let currentDir = req.locals.query.get('p') || '';
+    const newDir = req.locals.query.get('f') || '';
     if (
       !this.checkCurrentDir(currentDir) ||
-      !newDir ||
-      newDir.indexOf('/') !== -1 ||
-      newDir.indexOf('\\') !== -1 ||
+      !this.isSafeFolderLabel(newDir) ||
       newDir.length > 40 ||
       currentDir.length + newDir.length > 250 ||
       currentDir.split('/').length > 4
@@ -280,10 +288,10 @@ export class AdminImageApi implements IApiBase {
 
   async upload(req: ServerRequest, res: ServerResponse) {
     const data = req.locals.body;
-    let currentDir = decodeURIComponent(req.locals.query.get('p') || '');
-    const filename = decodeURIComponent(req.locals.query.get('f') || '').replace(/\s+/g, '_');
-    let newName = decodeURIComponent(req.locals.query.get('n') || '').replace(/\s+/g, '_');
-    const force = decodeURIComponent(req.locals.query.get('force') || '');
+    let currentDir = req.locals.query.get('p') || '';
+    const filename = (req.locals.query.get('f') || '').replace(/\s+/g, '_');
+    let newName = (req.locals.query.get('n') || '').replace(/\s+/g, '_');
+    const force = req.locals.query.get('force') || '';
     if (!data || data.length < 1 || !this.checkCurrentDir(currentDir) || !filename) {
       const response = {
         status: 'error',
@@ -361,13 +369,19 @@ export class AdminImageApi implements IApiBase {
 
     const key = req.locals.query.get('key') as string;
     const chunkNumberStr = req.locals.query.get('chunkNumber') as string;
-    const chunkNumber = parseInt(chunkNumberStr);
-    const totalChunks = parseInt(req.locals.query.get('totalChunks') as string);
+    const chunkNumber = Number(chunkNumberStr);
+    const totalChunks = Number(req.locals.query.get('totalChunks') as string);
     const decryptedKey = key && adminApiHelper.decryptJson(key.replace(/ /g, '+'));
+    const validKeyTime = decryptedKey && typeof decryptedKey.t === 'number' && Date.now() - decryptedKey.t <= 3600000;
     const keyNG =
       !chunkNumberStr ||
-      !totalChunks ||
-      (chunkNumber !== 0 && (!decryptedKey || decryptedKey.ind !== chunkNumber || decryptedKey.cnt !== totalChunks));
+      !Number.isInteger(chunkNumber) ||
+      !Number.isInteger(totalChunks) ||
+      chunkNumber < 0 ||
+      totalChunks <= 0 ||
+      chunkNumber >= totalChunks ||
+      (chunkNumber !== 0 &&
+        (!decryptedKey || !validKeyTime || decryptedKey.ind !== chunkNumber || decryptedKey.cnt !== totalChunks || decryptedKey.fn !== newName));
 
     if (keyNG) {
       const response = {
@@ -378,14 +392,6 @@ export class AdminImageApi implements IApiBase {
       return true;
     }
     const MAX_FILE_SIZE = 1024 * 1024 * 10; // MB
-    if (totalChunks * data.length > MAX_FILE_SIZE) {
-      const response = {
-        status: 'error',
-        message: langHelper.getLang('shared:file_too_large'),
-      };
-      ApiHelper.sendJson(req, res, response);
-      return true;
-    }
 
     const db = apiCache.getDb();
     const hasRecord = await db.selectObject('$__image_folder', ['*'], { full_path: currentDir });
@@ -403,7 +409,6 @@ export class AdminImageApi implements IApiBase {
       parent_full_path: currentDir,
       display_name: newName,
     });
-    // At the beginning of file upload, if not overwriting, check for existence. If overwriting and a record exists, use the previous id, otherwise generate a new id
     if (chunkNumber === 0) {
       if (force !== '1' && imgRecords.length > 0) {
         const response = {
@@ -414,7 +419,6 @@ export class AdminImageApi implements IApiBase {
         return true;
       }
       if (!imgRecords || imgRecords.length !== 1) {
-        // Generate a random string as the actual directory name, globally unique
         file_id = CryptoUtils.randomCharNumberString(12) + nowExt;
         while (true) {
           const records = await db.selectObject('$__image', ['count(*) as cnt'], {
@@ -427,8 +431,6 @@ export class AdminImageApi implements IApiBase {
         }
       } else {
         file_id = imgRecords[0].file_id;
-        // update version
-        await db.updateObject('$__image', { version: imgRecords[0].version + 1, updatetime: Date.now() }, { file_id });
       }
     } else {
       if (!imgRecords || imgRecords.length !== 1) {
@@ -444,9 +446,10 @@ export class AdminImageApi implements IApiBase {
     }
 
     const appData = apiCache.getAppData();
-    const dataPath = path.join(appData.dataPath, IMG_ROOT_FOLDER, currentDir);
+    const imgRoot = path.join(appData.dataPath, IMG_ROOT_FOLDER);
+    const dataPath = resolveSafePath(imgRoot, currentDir, { allowRoot: false });
 
-    if (!(await FsUtils.pathExist(dataPath))) {
+    if (!dataPath || !(await FsUtils.pathExist(dataPath))) {
       const response = {
         status: 'error',
         message: 'Current directory not found.',
@@ -454,9 +457,39 @@ export class AdminImageApi implements IApiBase {
       ApiHelper.sendJson(req, res, response);
       return true;
     }
-    const fullpath = path.join(dataPath, file_id);
-    await FsUtils.writeUploadChunk(fullpath, data, chunkNumber, totalChunks);
-    // write data to a file
+    const fullpath = resolveSafePath(dataPath, file_id, { allowRoot: false });
+    if (!fullpath) {
+      ApiHelper.sendJson(req, res, { status: 'error', message: 'Wrong data.' });
+      return true;
+    }
+    if (!(await checkCumulativeUploadSize(`${fullpath}.uploading`, data, chunkNumber, totalChunks, MAX_FILE_SIZE))) {
+      const response = {
+        status: 'error',
+        message: langHelper.getLang('shared:file_too_large'),
+      };
+      ApiHelper.sendJson(req, res, response);
+      return true;
+    }
+    if (!validateAndConsumeChunkKey(decryptedKey, { chunkNumber, totalChunks, targetKey: newName })) {
+      ApiHelper.sendJson(req, res, { status: 'error', message: 'Permission denied' });
+      return true;
+    }
+
+    await FsUtils.writeUploadChunk(
+      fullpath,
+      data,
+      chunkNumber,
+      totalChunks,
+      nowExt === '.svg'
+        ? {
+            onFinalizeTemp: async (tmp) => {
+              const rawSvg = await fs.readFile(tmp, 'utf8');
+              await fs.writeFile(tmp, sanitizeSvgContent(rawSvg), 'utf8');
+            },
+          }
+        : undefined
+    );
+
     if (chunkNumber === 0 && (!imgRecords || imgRecords.length !== 1)) {
       await db.insertObject('$__image', {
         file_id,
@@ -465,6 +498,8 @@ export class AdminImageApi implements IApiBase {
         version: 1,
         updatetime: Date.now(),
       });
+    } else if (chunkNumber === totalChunks - 1 && imgRecords && imgRecords.length === 1) {
+      await db.updateObject('$__image', { version: imgRecords[0].version + 1, updatetime: Date.now() }, { file_id });
     }
 
     const response = {
@@ -472,15 +507,15 @@ export class AdminImageApi implements IApiBase {
       chunkNumber,
       totalChunks,
       message: langHelper.getLang('shared:file_part_updated'),
-      key: adminApiHelper.encryptJson({ ind: chunkNumber + 1, cnt: totalChunks, t: new Date().getTime() }),
+      key: adminApiHelper.encryptJson(createChunkKeyPayload(chunkNumber, totalChunks, newName)),
     };
     ApiHelper.sendJson(req, res, response);
     return true;
   }
 
   async delete(req: ServerRequest, res: ServerResponse) {
-    const file_id = decodeURIComponent(req.locals.query.get('f') || '');
-    if (!file_id) {
+    const file_id = req.locals.query.get('f') || '';
+    if (!file_id || !this.isSafeFilename(file_id)) {
       const response = {
         status: 'error',
         message: 'Wrong data.',
@@ -503,8 +538,9 @@ export class AdminImageApi implements IApiBase {
     }
 
     const appData = apiCache.getAppData();
-    const dataPath = path.join(appData.dataPath, IMG_ROOT_FOLDER, records[0].parent_full_path);
-    if (!(await FsUtils.pathExist(dataPath))) {
+    const imgRoot = path.join(appData.dataPath, IMG_ROOT_FOLDER);
+    const dataPath = resolveSafePath(imgRoot, records[0].parent_full_path || '', { allowRoot: true });
+    if (!dataPath || !(await FsUtils.pathExist(dataPath))) {
       const response = {
         status: 'error',
         message: 'Current directory not found.',
@@ -512,8 +548,10 @@ export class AdminImageApi implements IApiBase {
       ApiHelper.sendJson(req, res, response);
       return true;
     }
-    const fullpath = path.join(dataPath, records[0].file_id);
-    await FsUtils.unlinkFile(fullpath);
+    const fullpath = resolveSafePath(dataPath, records[0].file_id, { allowRoot: false });
+    if (fullpath) {
+      await FsUtils.unlinkFile(fullpath);
+    }
     await db.deleteObject('$__image', { file_id });
 
     const response = {
@@ -525,7 +563,7 @@ export class AdminImageApi implements IApiBase {
   }
 
   async delDir(req: ServerRequest, res: ServerResponse) {
-    let currentDir = decodeURIComponent(req.locals.query.get('p') || '');
+    let currentDir = req.locals.query.get('p') || '';
     if (!this.checkCurrentDir(currentDir)) {
       const response = {
         status: 'error',
@@ -580,7 +618,12 @@ export class AdminImageApi implements IApiBase {
     }
 
     const appData = apiCache.getAppData();
-    const dataPath = path.join(appData.dataPath, IMG_ROOT_FOLDER, currentDir);
+    const imgRoot = path.join(appData.dataPath, IMG_ROOT_FOLDER);
+    const dataPath = resolveSafePath(imgRoot, currentDir, { allowRoot: false });
+    if (!dataPath) {
+      ApiHelper.sendJson(req, res, { status: 'error', message: 'Wrong data.' });
+      return true;
+    }
 
     let result = await FsUtils.unlinkFolderEmpty(dataPath);
     if (!result && !(await FsUtils.pathExist(dataPath))) {
@@ -598,9 +641,9 @@ export class AdminImageApi implements IApiBase {
   }
 
   async rename(req: ServerRequest, res: ServerResponse) {
-    const file_id = decodeURIComponent(req.locals.query.get('f') || '');
-    let newName = decodeURIComponent(req.locals.query.get('n') || '');
-    if (!file_id || !newName || !this.isSafeFilename(newName)) {
+    const file_id = req.locals.query.get('f') || '';
+    let newName = req.locals.query.get('n') || '';
+    if (!file_id || !this.isSafeFilename(file_id) || !newName || !this.isSafeFilename(newName)) {
       const response = {
         status: 'error',
         message: 'Wrong data.',
@@ -640,9 +683,9 @@ export class AdminImageApi implements IApiBase {
   }
 
   async renameDir(req: ServerRequest, res: ServerResponse) {
-    const currentDir = decodeURIComponent(req.locals.query.get('p') || '');
-    let newName = decodeURIComponent(req.locals.query.get('n') || '');
-    if (!currentDir || !newName || !this.isSafeFilename(newName)) {
+    const currentDir = req.locals.query.get('p') || '';
+    let newName = req.locals.query.get('n') || '';
+    if (!this.checkCurrentDir(currentDir) || !this.isSafeFolderLabel(newName)) {
       const response = {
         status: 'error',
         message: 'Wrong data.',

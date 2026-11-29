@@ -4,16 +4,21 @@ import {
   adminApiHelper,
   checkEnvNotSet,
   clearFailedAttempts,
-  DEV_ADMIN_CRYPTO_KEY_NAME,
-  DEV_ADMIN_PASS_KEY_NAME,
-  DEV_ADMIN_SESSION_NAME,
-  DEV_ADMIN_TYPE,
-  DEV_ADMIN_USER_KEY_NAME,
   DevAdminSessionProps,
   isLockedOut,
   recordFailedAttempt,
   scheduleCleanup,
 } from './admin-api-helper';
+import {
+  DEV_ADMIN_CRYPTO_KEY_NAME,
+  DEV_ADMIN_PASS_KEY_NAME,
+  DEV_ADMIN_SESSION_EXPIRE_DAYS_KEY_NAME,
+  DEV_ADMIN_SESSION_NAME,
+  DEV_ADMIN_TYPE,
+  DEV_ADMIN_USER_KEY_NAME,
+  getSessionExpireDays,
+  isHttpsRequest,
+} from '../lib/utils/dev-session';
 
 const logger = new Logger('admin-auth');
 
@@ -56,7 +61,7 @@ export const devAdminAuth = async (req: ServerRequest, res: ServerResponse) => {
   // secure, httpOnly, and sameSite=strict cookie attributes are now set in setCookie() calls below
   const cryptoKey = process.env[DEV_ADMIN_CRYPTO_KEY_NAME] as string;
   const data = req.locals.json();
-  if (!data || Array.isArray(data) || !data.u || !data.p) {
+  if (req.method !== 'POST' || !data || Array.isArray(data) || !data.u || !data.p) {
     // if session already exists, use session data login
     const loginLevel = await adminApiHelper.getLoginLevel(req, res);
     if (!loginLevel.isLogin) {
@@ -72,7 +77,12 @@ export const devAdminAuth = async (req: ServerRequest, res: ServerResponse) => {
     if (loginLevel.isDevAdmin && loginLevel.devAdminSession) {
       const appAdminHookSetCookie = adminApiHelper.getAppAdminHookSetCookie();
       if (appAdminHookSetCookie) {
-        addLoginResponse = await appAdminHookSetCookie(req, res);
+        addLoginResponse = await appAdminHookSetCookie(
+          req,
+          res,
+          loginLevel.devAdminSession.u,
+          'dev:' + loginLevel.devAdminSession.h
+        );
       }
     }
 
@@ -91,11 +101,17 @@ export const devAdminAuth = async (req: ServerRequest, res: ServerResponse) => {
 
   const envUser = process.env[DEV_ADMIN_USER_KEY_NAME] || '';
   const envPass = process.env[DEV_ADMIN_PASS_KEY_NAME] || '';
-  const singleHash = CryptoUtils.sha256(data.p as string);
-  const doubleHash = CryptoUtils.sha256(singleHash);
+  const username = typeof data.u === 'string' ? data.u : '';
+  const password = typeof data.p === 'string' && data.p.length <= 256 ? data.p : '';
+  const pwCheck =
+    username && password && envUser && envPass
+      ? CryptoUtils.verifyPasswordLayered(password, envPass)
+      : { valid: false as const };
   if (
-    adminApiHelper.timingSafeEqual(data.u as string, envUser) &&
-    adminApiHelper.timingSafeEqual(doubleHash, envPass)
+    envUser &&
+    adminApiHelper.timingSafeEqual(username, envUser) &&
+    pwCheck.valid &&
+    pwCheck.keyHex
   ) {
     clearFailedAttempts(clientIp);
     logger.info('dev admin logged in');
@@ -103,7 +119,7 @@ export const devAdminAuth = async (req: ServerRequest, res: ServerResponse) => {
       u: envUser,
       t: DEV_ADMIN_TYPE,
       ip: clientIp,
-      h: singleHash,
+      h: pwCheck.keyHex,
       l: Date.now(),
     };
     const token = JSON.stringify(devSession);
@@ -112,7 +128,7 @@ export const devAdminAuth = async (req: ServerRequest, res: ServerResponse) => {
     let addLoginResponse = {};
     const appAdminHookSetCookie = adminApiHelper.getAppAdminHookSetCookie();
     if (appAdminHookSetCookie) {
-      addLoginResponse = await appAdminHookSetCookie(req, res);
+      addLoginResponse = await appAdminHookSetCookie(req, res, envUser, 'dev:' + pwCheck.keyHex);
     }
     const response = {
       ...addLoginResponse,
@@ -123,10 +139,10 @@ export const devAdminAuth = async (req: ServerRequest, res: ServerResponse) => {
       // devLogin: tokenCookie,
     };
     req.locals.setCookie(DEV_ADMIN_SESSION_NAME, tokenCookie, {
-      expireDays: 360,
+      expireDays: getSessionExpireDays(DEV_ADMIN_SESSION_EXPIRE_DAYS_KEY_NAME),
       path: '/',
       httpOnly: true,
-      secure: true,
+      secure: isHttpsRequest(req),
       sameSite: 'strict',
     });
     ApiHelper.sendJson(req, res, response);
@@ -136,14 +152,14 @@ export const devAdminAuth = async (req: ServerRequest, res: ServerResponse) => {
   // check is app admin
   const appAdminHookCheckLogin = adminApiHelper.getAppAdminHookCheckLogin();
   if (appAdminHookCheckLogin) {
-    if (await appAdminHookCheckLogin(req, res, data.u as string, data.p as string, true)) {
+    if (await appAdminHookCheckLogin(req, res, username, password, true)) {
       clearFailedAttempts(clientIp);
       return true;
     }
   }
 
   recordFailedAttempt(clientIp);
-  logger.info(`dev admin login failed: ${((data.u as string) || '').substring(0, 30)}`);
+  logger.info(`dev admin login failed: ${username.substring(0, 30)}`);
   const response = {
     status: 'error',
     message: langHelper.getLang('shared:login_failed'),
@@ -157,7 +173,7 @@ export const devAdminLogout = async (req: ServerRequest, res: ServerResponse) =>
     expireDays: 0,
     path: '/',
     httpOnly: true,
-    secure: true,
+    secure: isHttpsRequest(req),
     sameSite: 'strict',
   });
   await adminApiHelper.getAppAdminHookLogout()?.(req, res);

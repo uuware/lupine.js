@@ -56,10 +56,11 @@ const initAndStartServer = async () => {
   const sslKeyPath = process.env[ServerEnvKeys.SSL_KEY_PATH] || '';
   const sslCrtPath = process.env[ServerEnvKeys.SSL_CRT_PATH] || '';
 
+  const rawDevToken = process.env['DEV_TOKEN'] || '';
   // Can't use log until initApp is called (after AppStart.start)
   await appStart.start({
     debug: process.env[ServerEnvKeys.NODE_ENV] === 'development',
-    devToken: CryptoUtils.sha256(process.env['DEV_TOKEN'] || ''),
+    devToken: rawDevToken ? CryptoUtils.sha256(rawDevToken) : '',
     appEnvFile: envFile,
     apiConfig: {
       serverRoot: `${serverRootPath}`,

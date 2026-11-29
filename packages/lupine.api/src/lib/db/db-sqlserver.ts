@@ -146,7 +146,7 @@ export class DbSqlServer extends Db {
         await this.pool.connect();
       }
     } catch (error: any) {
-      logger.error('Failed to connect to SQL Server:', error);
+      logger.error('Failed to connect to SQL Server:', error?.message || String(error));
       throw error;
     }
   }
