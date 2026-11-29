@@ -42,7 +42,7 @@ export const UserInfo = (props?: any) => {
     // DomUtils.clearCookie(tokenCookieName, '/');
     clearCookie(userCookieName, '/');
     // call server to clear cookie
-    await getRenderPageProps().renderPageFunctions.fetchData('/api/logout');
+    await getRenderPageProps().renderPageFunctions.fetchData('/api/logout', {});
     // window.location.href = '/';
   };
   const dom = new HtmlVar('');

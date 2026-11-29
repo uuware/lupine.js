@@ -13,6 +13,12 @@ import {
   AppAdminHookCheckLoginProps,
   AppAdminHookLogoutProps,
   adminApiHelper,
+  getSessionExpireDays,
+  isSessionExpired,
+  isHttpsRequest,
+  DEV_ADMIN_USER_KEY_NAME,
+  DEV_ADMIN_PASS_KEY_NAME,
+  DEV_ADMIN_SESSION_INVALID_BEFORE_KEY_NAME,
 } from 'lupine.api';
 import { sendEmail, sendSiteEmail } from './send-email';
 
@@ -31,26 +37,26 @@ export type LoginJsonProps = {
 };
 
 const ADMIN_SESSION_INVALID_BEFORE_KEY_NAME = 'ADMIN_SESSION_INVALID_BEFORE';
+const ADMIN_SESSION_EXPIRE_DAYS_KEY_NAME = 'ADMIN_SESSION_EXPIRE_DAYS';
 
 export const appAdminHookSetCookie: AppAdminHookSetCookieProps = async (
   req: ServerRequest,
   res: ServerResponse,
   username?: string,
-  singleHash?: string
+  adminKeyHex?: string
 ) => {
   const cryptoKey = process.env['CRYPTO_KEY'];
   const u = username || process.env['ADMIN_USER'];
-  if (!cryptoKey || !u || !process.env['ADMIN_PASS']) {
+  if (!cryptoKey || !u || !adminKeyHex) {
     return false;
   }
 
-  singleHash = singleHash || CryptoUtils.sha256(process.env['ADMIN_PASS']);
   const loginJson: LoginJsonProps = {
     ip: '',
     id: 0,
     u: u,
     t: 'admin',
-    h: singleHash,
+    h: adminKeyHex,
     l: Date.now(),
   };
 
@@ -71,10 +77,10 @@ export const appAdminHookSetCookie: AppAdminHookSetCookieProps = async (
 
   // sameSite: 'none' needs secure=true
   req.locals.setCookie('_token', tokenCookie, {
-    expireDays: 360,
+    expireDays: getSessionExpireDays(ADMIN_SESSION_EXPIRE_DAYS_KEY_NAME),
     path: '/',
     httpOnly: true,
-    secure: true,
+    secure: isHttpsRequest(req),
     sameSite: 'lax',
   });
   return response;
@@ -108,12 +114,19 @@ export const appAdminHookCheckLogin: AppAdminHookCheckLoginProps = async (
     return false;
   }
 
-  const singleHash = CryptoUtils.sha256(password);
-  const doubleHash = CryptoUtils.sha256(singleHash);
-  if (process.env['ADMIN_PASS'] && process.env['ADMIN_USER']
-    && adminApiHelper.timingSafeEqual(username, process.env['ADMIN_USER'])
-    && adminApiHelper.timingSafeEqual(doubleHash, process.env['ADMIN_PASS'])) {
-    const appAdminResponse = await appAdminHookSetCookie(req, res, username, singleHash);
+  const adminUser = process.env['ADMIN_USER'] || '';
+  const adminPass = process.env['ADMIN_PASS'] || '';
+  const pwCheck =
+    username && password && password.length <= 256 && adminUser && adminPass
+      ? CryptoUtils.verifyPasswordLayered(password, adminPass)
+      : { valid: false as const };
+  if (
+    adminUser &&
+    adminApiHelper.timingSafeEqual(username, adminUser) &&
+    pwCheck.valid &&
+    pwCheck.keyHex
+  ) {
+    const appAdminResponse = await appAdminHookSetCookie(req, res, username, pwCheck.keyHex);
     sendResponseWhenError && ApiHelper.sendJson(req, res, appAdminResponse);
     return true;
   }
@@ -125,9 +138,26 @@ export const appAdminHookLogout: AppAdminHookLogoutProps = async (req: ServerReq
     expireDays: 0,
     path: '/',
     httpOnly: true,
-    secure: true,
+    secure: isHttpsRequest(req),
     sameSite: 'lax',
   });
+};
+
+const computeUserSessionHash = (username: string, storedPassword: string): string => {
+  if (storedPassword.startsWith('scrypt$')) {
+    return CryptoUtils.sha256(`${username}:${storedPassword}`);
+  }
+  return CryptoUtils.hash(`${username}:${storedPassword}`);
+};
+
+const verifyUserPassword = (plainPassword: string, storedPassword: string): boolean => {
+  if (!plainPassword || plainPassword.length > 256 || !storedPassword) {
+    return false;
+  }
+  if (storedPassword.startsWith('scrypt$')) {
+    return CryptoUtils.verifyPassword(plainPassword, storedPassword);
+  }
+  return CryptoUtils.timingSafeEqual(CryptoUtils.hash(plainPassword), storedPassword);
 };
 
 export const getUserFromCookie = async (
@@ -150,15 +180,39 @@ export const getUserFromCookie = async (
         }
         return false;
       }
-      // if it's special admin
-      if (json.h && process.env['ADMIN_USER'] && process.env['ADMIN_PASS'] && adminApiHelper.timingSafeEqual(json.u, process.env['ADMIN_USER'])) {
-        const invalidBefore = Number(process.env[ADMIN_SESSION_INVALID_BEFORE_KEY_NAME] || 0);
-        if (invalidBefore > 0 && (!json.l || json.l < invalidBefore)) {
-          return false;
+      // if it's special admin or dev-admin delegated session
+      const expireDays = getSessionExpireDays(ADMIN_SESSION_EXPIRE_DAYS_KEY_NAME);
+      if (json.h && !isSessionExpired(json.l, expireDays)) {
+        const hashStr = String(json.h);
+        let validAdmin = false;
+        if (hashStr.startsWith('dev:')) {
+          const devUser = process.env[DEV_ADMIN_USER_KEY_NAME] || '';
+          const devPass = process.env[DEV_ADMIN_PASS_KEY_NAME] || '';
+          const devInvalidBefore = Number(process.env[DEV_ADMIN_SESSION_INVALID_BEFORE_KEY_NAME] || 0);
+          if (
+            devUser &&
+            devPass &&
+            (devInvalidBefore <= 0 || (json.l && json.l >= devInvalidBefore)) &&
+            adminApiHelper.timingSafeEqual(String(json.u), devUser) &&
+            CryptoUtils.verifyPasswordLayeredKey(hashStr.slice(4), devPass)
+          ) {
+            validAdmin = true;
+          }
+        } else {
+          const adminUser = process.env['ADMIN_USER'] || '';
+          const adminPass = process.env['ADMIN_PASS'] || '';
+          const invalidBefore = Number(process.env[ADMIN_SESSION_INVALID_BEFORE_KEY_NAME] || 0);
+          if (
+            adminUser &&
+            adminPass &&
+            (invalidBefore <= 0 || (json.l && json.l >= invalidBefore)) &&
+            adminApiHelper.timingSafeEqual(String(json.u), adminUser) &&
+            CryptoUtils.verifyPasswordLayeredKey(hashStr, adminPass)
+          ) {
+            validAdmin = true;
+          }
         }
-
-        const doubleHash = CryptoUtils.sha256(json.h);
-        if (adminApiHelper.timingSafeEqual(doubleHash, process.env['ADMIN_PASS'])) {
+        if (validAdmin) {
           json.r = {
             id: 0,
             email: json.u,
@@ -191,8 +245,14 @@ export const getUserFromCookie = async (
       }
 
       // when user changes password, the cookie info will be invalid
-      const nameAndPassHash = CryptoUtils.hash(((record[0].username as string) + ':' + record[0].password) as string);
-      if (json.h !== nameAndPassHash) {
+      const expectedShaHash = CryptoUtils.sha256(`${record[0].username}:${record[0].password}`);
+      const expectedLegacyHash = computeUserSessionHash(String(record[0].username), String(record[0].password));
+      const providedHash = String(json.h || '');
+      const hashMatches =
+        CryptoUtils.timingSafeEqual(providedHash, expectedShaHash) ||
+        (!String(record[0].password || '').startsWith('scrypt$') &&
+          CryptoUtils.timingSafeEqual(providedHash, expectedLegacyHash));
+      if (!hashMatches) {
         if (sendResponseWhenError) {
           const response = {
             status: 'error',
@@ -259,7 +319,11 @@ export const getUserList = async (req: ServerRequest, res: ServerResponse) => {
     return true;
   }
 
-  const users = await db.selectObject('$__s_user', undefined, undefined);
+  const users = await db.selectObject(
+    '$__s_user',
+    ['id', 'username', 'nickname', 'email', 'usertype', 'level', 'activated', 'block', 'registerdate', 'lastvisitdate'],
+    undefined
+  );
   const response = {
     status: 'ok',
     results: users,
@@ -342,15 +406,23 @@ export const userLogin = async (req: ServerRequest, res: ServerResponse) => {
     return true;
   }
 
-  const singleHash = CryptoUtils.sha256(data.p as string);
-  const doubleHash = CryptoUtils.sha256(singleHash);
-  if (process.env['ADMIN_PASS'] && data.u === process.env['ADMIN_USER'] && adminApiHelper.timingSafeEqual(doubleHash, process.env['ADMIN_PASS'])) {
+  const adminUser = process.env['ADMIN_USER'] || '';
+  const adminPass = process.env['ADMIN_PASS'] || '';
+  const adminPwCheck =
+    typeof data.u === 'string' &&
+    typeof data.p === 'string' &&
+    data.p.length <= 256 &&
+    adminUser &&
+    adminPass
+      ? CryptoUtils.verifyPasswordLayered(data.p, adminPass)
+      : { valid: false as const };
+  if (adminUser && adminApiHelper.timingSafeEqual(String(data.u || ''), adminUser) && adminPwCheck.valid && adminPwCheck.keyHex) {
     const loginJson: LoginJsonProps = {
       ip: req.socket.remoteAddress as string,
       id: 0,
       u: data.u as string,
       t: 'admin',
-      h: singleHash,
+      h: adminPwCheck.keyHex,
       l: Date.now(),
     };
 
@@ -370,10 +442,10 @@ export const userLogin = async (req: ServerRequest, res: ServerResponse) => {
 
     // sameSite: 'none' needs secure=true
     req.locals.setCookie('_token', tokenCookie, {
-      expireDays: 360,
+      expireDays: getSessionExpireDays(ADMIN_SESSION_EXPIRE_DAYS_KEY_NAME),
       path: '/',
       httpOnly: true,
-      secure: true,
+      secure: isHttpsRequest(req),
       sameSite: 'lax',
     });
     ApiHelper.sendJson(req, res, response);
@@ -396,6 +468,42 @@ export const userLogin = async (req: ServerRequest, res: ServerResponse) => {
       return true;
     }
 
+    const checkRetryLockout = async (): Promise<boolean> => {
+      if (result[0].pwretry > PW_RETRY_MAX) {
+        const lastvisitdate = DateUtils.fromJSONString(result[0].lastvisitdate);
+        if (lastvisitdate && Date.now() - lastvisitdate.getTime() < 1000 * 60 * PW_RETRY_RESET_MINUTES) {
+          const response = {
+            status: 'error',
+            action: 'pwretry',
+            message: langHelper.getLang('shared:login_failed_too_many_times', {
+              minutes: PW_RETRY_RESET_MINUTES,
+            }),
+          };
+          ApiHelper.sendJson(req, res, response);
+          return true;
+        }
+        // reset pwretry and lastvisitdate time
+        result[0].pwretry = 0;
+        await db.updateObject(
+          '$__s_user',
+          { pwretry: 0, lastvisitdate: DateUtils.toJSONString(new Date()) },
+          { username: data.u as string }
+        );
+      }
+      return false;
+    };
+
+    const recordUserRetry = async () => {
+      await db.updateObject(
+        '$__s_user',
+        {
+          pwretry: (Number(result[0].pwretry) || 0) + 1,
+          lastvisitdate: DateUtils.toJSONString(new Date()),
+        },
+        { username: data.u as string }
+      );
+    };
+
     let loginOk = false;
     if (result[0].activated !== '1') {
       if (!data.c) {
@@ -407,7 +515,13 @@ export const userLogin = async (req: ServerRequest, res: ServerResponse) => {
         ApiHelper.sendJson(req, res, response);
         return true;
       }
-      if (result[0].activation.length < 6 || result[0].activation !== data.c) {
+      if (await checkRetryLockout()) {
+        return true;
+      }
+      const providedCode = String(data.c || '');
+      const storedCode = String(result[0].activation || '');
+      if (storedCode.length < 6 || !CryptoUtils.timingSafeEqual(storedCode, providedCode)) {
+        await recordUserRetry();
         const response = {
           status: 'error',
           message: langHelper.getLang('shared:wrong_activation'),
@@ -416,8 +530,16 @@ export const userLogin = async (req: ServerRequest, res: ServerResponse) => {
         return true;
       }
       loginOk = true;
-    } else {
-      if (data.c && (result[0].activation.length < 6 || result[0].activation !== data.c)) {
+    } else if (data.c) {
+      if (await checkRetryLockout()) {
+        return true;
+      }
+      const providedCode = String(data.c || '');
+      const storedCode = String(result[0].activation || '');
+      const codeIssuedAt = DateUtils.fromJSONString(result[0].lastvisitdate);
+      const isCodeExpired = !codeIssuedAt || Date.now() - codeIssuedAt.getTime() > 30 * 60 * 1000;
+      if (storedCode.length < 6 || isCodeExpired || !CryptoUtils.timingSafeEqual(storedCode, providedCode)) {
+        await recordUserRetry();
         const response = {
           status: 'error',
           message: langHelper.getLang('shared:wrong_activation'),
@@ -429,37 +551,12 @@ export const userLogin = async (req: ServerRequest, res: ServerResponse) => {
     }
 
     // if retries exceed, don't allow login
-    if (!loginOk && result[0].pwretry > PW_RETRY_MAX) {
-      const lastvisitdate = DateUtils.fromJSONString(result[0].lastvisitdate);
-      if (lastvisitdate && Date.now() - lastvisitdate.getTime() < 1000 * 60 * PW_RETRY_RESET_MINUTES) {
-        const response = {
-          status: 'error',
-          action: 'pwretry',
-          message: langHelper.getLang('shared:login_failed_too_many_times', {
-            minutes: PW_RETRY_RESET_MINUTES,
-          }),
-        };
-        ApiHelper.sendJson(req, res, response);
-        return true;
-      }
-      // reset pwretry and lastvisitdate time
-      result[0].pwretry = 0;
-      await db.updateObject(
-        '$__s_user',
-        { pwretry: 0, lastvisitdate: DateUtils.toJSONString(new Date()) },
-        { username: data.u as string }
-      );
+    if (!loginOk && (await checkRetryLockout())) {
+      return true;
     }
 
-    if (!loginOk && result[0].password !== CryptoUtils.hash(data.p as string)) {
-      await db.updateObject(
-        '$__s_user',
-        {
-          pwretry: result[0].pwretry + 1,
-          lastvisitdate: DateUtils.toJSONString(new Date()),
-        },
-        { username: data.u as string }
-      );
+    if (!loginOk && !verifyUserPassword(String(data.p || ''), String(result[0].password || ''))) {
+      await recordUserRetry();
       const response = {
         status: 'error',
         message: langHelper.getLang('shared:login_failed'),
@@ -468,12 +565,20 @@ export const userLogin = async (req: ServerRequest, res: ServerResponse) => {
       return true;
     }
 
-    await db.updateObject(
-      '$__s_user',
-      { pwretry: 0, activation: '', activated: '1', lastvisitdate: DateUtils.toJSONString(new Date()) },
-      { username: data.u as string }
-    );
-    const nameAndPassHash = CryptoUtils.hash(((result[0].username as string) + ':' + result[0].password) as string);
+    let activePasswordHash = String(result[0].password || '');
+    const updateLoginObj: any = {
+      pwretry: 0,
+      activation: '',
+      activated: '1',
+      lastvisitdate: DateUtils.toJSONString(new Date()),
+    };
+    if (!loginOk && typeof data.p === 'string' && activePasswordHash && !activePasswordHash.startsWith('scrypt$')) {
+      activePasswordHash = CryptoUtils.hashPassword(data.p);
+      updateLoginObj.password = activePasswordHash;
+    }
+
+    await db.updateObject('$__s_user', updateLoginObj, { username: data.u as string });
+    const nameAndPassHash = CryptoUtils.sha256(`${result[0].username}:${activePasswordHash}`);
     const loginJson: LoginJsonProps = {
       ip: req.socket.remoteAddress as string,
       id: result[0].id,
@@ -496,10 +601,10 @@ export const userLogin = async (req: ServerRequest, res: ServerResponse) => {
       },
     };
     req.locals.setCookie('_token', tokenCookie, {
-      expireDays: 360,
+      expireDays: getSessionExpireDays(ADMIN_SESSION_EXPIRE_DAYS_KEY_NAME, 90),
       path: '/',
       httpOnly: true,
-      secure: true,
+      secure: isHttpsRequest(req),
       sameSite: 'lax',
     });
     ApiHelper.sendJson(req, res, response);
@@ -515,7 +620,13 @@ export const userLogin = async (req: ServerRequest, res: ServerResponse) => {
 };
 
 export const userLogout = async (req: ServerRequest, res: ServerResponse) => {
-  req.locals.setCookie('_token', '', { expireDays: 360, path: '/', httpOnly: true, secure: true, sameSite: 'lax' });
+  req.locals.setCookie('_token', '', {
+    expireDays: -1,
+    path: '/',
+    httpOnly: true,
+    secure: isHttpsRequest(req),
+    sameSite: 'lax',
+  });
   ApiHelper.sendJson(req, res, { status: 'ok', message: 'Logged out.' });
   return true;
 };
@@ -575,13 +686,21 @@ export const userReg = async (req: ServerRequest, res: ServerResponse) => {
     return true;
   }
 
+  if (typeof data.p !== 'string' || data.p.length < 6 || data.p.length > 256) {
+    ApiHelper.sendJson(req, res, {
+      status: 'error',
+      message: langHelper.getLang('shared:password_length_wrong', { len: 6 }),
+    });
+    return true;
+  }
+
   const lastvisitdate = DateUtils.toJSONString(new Date());
   // const random = CryptoUtils.randomString(16);
   const result2 = await db.insertObject('$__s_user', {
     nickname: data.preferredName as string,
     username: data.u as string,
     email: data.u as string,
-    password: CryptoUtils.hash(data.p as string),
+    password: CryptoUtils.hashPassword(data.p),
     gender: data.sex as string,
     usertype: 'user',
     registerdate: lastvisitdate,
@@ -691,7 +810,7 @@ export const userResetPw = async (req: ServerRequest, res: ServerResponse) => {
   const userEmail = json.u as string;
   const pass = json.p as string;
   const activation = json.a as string;
-  if (!userEmail || !activation || activation.length !== 32 || !pass || pass.length < 6) {
+  if (!userEmail || !activation || activation.length < 6 || !pass || pass.length < 6 || pass.length > 256) {
     const response = {
       status: 'error',
       message: langHelper.getLang('shared:wrong_data'),
@@ -701,7 +820,7 @@ export const userResetPw = async (req: ServerRequest, res: ServerResponse) => {
   }
 
   const db = apiCache.getDb();
-  const result = await db.selectObject('$__s_user', ['id', 'activation'], {
+  const result = await db.selectObject('$__s_user', ['id', 'activation', 'pwretry', 'lastvisitdate'], {
     username: userEmail,
   });
   if (!result || result.length !== 1) {
@@ -713,7 +832,29 @@ export const userResetPw = async (req: ServerRequest, res: ServerResponse) => {
     return true;
   }
 
-  if (result[0].activation !== activation) {
+  if (result[0].pwretry > PW_RETRY_MAX) {
+    const lastvisitdate = DateUtils.fromJSONString(result[0].lastvisitdate);
+    if (lastvisitdate && Date.now() - lastvisitdate.getTime() < 1000 * 60 * PW_RETRY_RESET_MINUTES) {
+      ApiHelper.sendJson(req, res, {
+        status: 'error',
+        action: 'pwretry',
+        message: langHelper.getLang('shared:login_failed_too_many_times', {
+          minutes: PW_RETRY_RESET_MINUTES,
+        }),
+      });
+      return true;
+    }
+  }
+
+  const storedCode = String(result[0].activation || '');
+  const codeIssuedAt = DateUtils.fromJSONString(result[0].lastvisitdate);
+  const isCodeExpired = !codeIssuedAt || Date.now() - codeIssuedAt.getTime() > 30 * 60 * 1000;
+  if (storedCode.length < 6 || isCodeExpired || !CryptoUtils.timingSafeEqual(storedCode, String(activation))) {
+    await db.updateObject(
+      '$__s_user',
+      { pwretry: (Number(result[0].pwretry) || 0) + 1, lastvisitdate: DateUtils.toJSONString(new Date()) },
+      { username: userEmail }
+    );
     const response = {
       status: 'error',
       message: langHelper.getLang('shared:wrong_activation'),
@@ -721,7 +862,11 @@ export const userResetPw = async (req: ServerRequest, res: ServerResponse) => {
     ApiHelper.sendJson(req, res, response);
     return true;
   }
-  await db.updateObject('$__s_user', { activation: '', password: CryptoUtils.hash(pass) }, { username: userEmail });
+  await db.updateObject(
+    '$__s_user',
+    { activation: '', pwretry: 0, password: CryptoUtils.hashPassword(pass) },
+    { username: userEmail }
+  );
   const response = {
     status: 'ok',
     message: langHelper.getLang('shared:password_reset_success'),
@@ -757,7 +902,7 @@ export const updateUser = async (req: ServerRequest, res: ServerResponse) => {
 
   const updateObj: any = { usertype: usertype };
   if (password) {
-    updateObj['password'] = CryptoUtils.hash(password);
+    updateObj['password'] = CryptoUtils.hashPassword(password);
   }
   // clear activation, only admin can update
   updateObj['activation'] = '';
@@ -808,7 +953,7 @@ export const updateProfile = async (req: ServerRequest, res: ServerResponse) => 
 
   const updateObj: any = { nickname };
   if (password) {
-    if (password.length < 6) {
+    if (password.length < 6 || password.length > 256) {
       const response = {
         status: 'error',
         message: langHelper.getLang('shared:password_length_wrong', { len: 6 }),
@@ -816,7 +961,7 @@ export const updateProfile = async (req: ServerRequest, res: ServerResponse) => 
       ApiHelper.sendJson(req, res, response);
       return true;
     }
-    updateObj['password'] = CryptoUtils.hash(password);
+    updateObj['password'] = CryptoUtils.hashPassword(password);
   }
   const result = await db.updateObject('$__s_user', updateObj, {
     id: loginJson.id,

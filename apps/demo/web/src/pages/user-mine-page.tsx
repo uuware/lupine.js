@@ -26,7 +26,7 @@ export const UserMinePage = async (props: PageProps) => {
     // DomUtils.clearCookie(tokenCookieName, '/');
     clearCookie(userCookieName, '/');
     // call server to clear cookie
-    await getRenderPageProps().renderPageFunctions.fetchData('/api/logout');
+    await getRenderPageProps().renderPageFunctions.fetchData('/api/logout', {});
     await refreshPage('/');
   };
   const userCookie = getCookieUser();

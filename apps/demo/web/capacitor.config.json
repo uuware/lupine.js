@@ -3,7 +3,7 @@
   "appName": "lupine.dev",
   "bundledWebRuntime": false,
   "npmClient": "npm",
-  "webDir": "../../dist/server_root/demo.app_web",
+  "webDir": "../../dist/server_root/demo_web",
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 0

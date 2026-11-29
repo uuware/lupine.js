@@ -1,5 +1,5 @@
 {
-  "name": "demo.app",
+  "name": "demo",
   "webEntryPoints": [
     {
       "index": "web/src/index.tsx",

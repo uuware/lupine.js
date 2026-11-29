@@ -64,7 +64,8 @@ export const AdminUserPage = async (props: PageProps) => {
       return;
     }
     const result = await getRenderPageProps().renderPageFunctions.fetchData(
-      '/api/user-block?id=' + user.id + '&block=' + block
+      '/api/user-block?id=' + encodeURIComponent(String(user.id)) + '&block=' + encodeURIComponent(block),
+      {}
     );
     if (result.json.status !== 'ok') {
       NotificationMessage.sendMessage(result.json.message, NotificationColor.Error);

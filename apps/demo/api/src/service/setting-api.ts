@@ -5,6 +5,8 @@ import { apiStorage } from 'lupine.api';
 
 // const logger = new Logger('cfg-api');
 
+const FORBIDDEN_SETTING_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export const readSetting = async (req: ServerRequest, res: ServerResponse) => {
   const data = req.locals.json();
   const loginJson = await getUserFromCookie(req, res, true);
@@ -17,13 +19,9 @@ export const readSetting = async (req: ServerRequest, res: ServerResponse) => {
     return true;
   }
 
-  // overwrite all webSettings
-  // const currentSettings = AppConfig.get(AppConfig.WEB_SETTINGS_KEY);
-  // const newSettings = deepMerge(currentSettings, data);
-  // AppConfig.set(AppConfig.WEB_SETTINGS_KEY, newSettings);
-  // AppConfig.save();
-  for (const key in data) {
-    await apiStorage.setWeb(key, data[key]);
+  for (const key of Object.keys(data)) {
+    if (FORBIDDEN_SETTING_KEYS.has(key)) continue;
+    await apiStorage.setWeb(key, (data as any)[key]);
   }
   await apiStorage.save();
 
@@ -47,13 +45,9 @@ export const writeSetting = async (req: ServerRequest, res: ServerResponse) => {
     return true;
   }
 
-  // overwrite all webSettings
-  // const currentSettings = AppConfig.get(AppConfig.WEB_SETTINGS_KEY);
-  // const newSettings = deepMerge(currentSettings, data);
-  // AppConfig.set(AppConfig.WEB_SETTINGS_KEY, newSettings);
-  // AppConfig.save();
-  for (const key in data) {
-    await apiStorage.setWeb(key, data[key]);
+  for (const key of Object.keys(data)) {
+    if (FORBIDDEN_SETTING_KEYS.has(key)) continue;
+    await apiStorage.setWeb(key, (data as any)[key]);
   }
   await apiStorage.save();
 

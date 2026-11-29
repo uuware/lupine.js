@@ -5,8 +5,8 @@ const utils = require('./utils');
 
 app.commandLine.appendSwitch('no-proxy-server');
 const resourcesPath = app.isPackaged
-  ? 'resources/app.asar/dist/server_root/demo.app_web/'
-  : 'dist/server_root/demo.app_web/';
+  ? 'resources/app.asar/dist/server_root/demo_web/'
+  : 'dist/server_root/demo_web/';
 utils.startLocalServer(resourcesPath);
 app.on('certificate-error', (event, webContents, url, error, certificate, callback) => {
   event.preventDefault();
