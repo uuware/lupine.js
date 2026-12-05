@@ -1,5 +1,4 @@
-<h1 id="数据"><a class="header-anchor" href="#数据">#</a>数据</h1><p>长列表、分组、下拉刷新、排序见 <a href="javascript:lpPressLoad('/zh/native/lists')">列表</a>。</p>
-<h2 id="数据表"><a class="header-anchor" href="#数据表">#</a>数据表</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+<h1 id="数据"><a class="header-anchor" href="#数据">#</a>数据</h1><h2 id="数据表格"><a class="header-anchor" href="#数据表格">#</a>数据表格</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { Button } from &#39;lupine.native.components&#39;;
 import { Column, DataTable } from &#39;lupine.native.components/table&#39;;
 
@@ -10,74 +9,232 @@ interface User {
   age: number;
 }
 const columns: Column&lt;User&gt;[] = [
-  { key: &#39;name&#39;, title: &#39;名字&#39;, sortable: true, flex: 2 },
+  { key: &#39;name&#39;, title: &#39;姓名&#39;, sortable: true, flex: 2 },
   { key: &#39;role&#39;, title: &#39;角色&#39;, filter: true },
-  { key: &#39;age&#39;, title: &#39;年龄&#39;, align: &#39;right&#39;, sortable: true, format: (v) =&gt; `${v}` },
+  { key: &#39;age&#39;, title: &#39;年龄&#39;, align: &#39;right&#39;, sortable: true, format: (v) =&gt; `${v} 岁` },
   { key: &#39;id&#39;, title: &#39;&#39;, width: 90, render: (u) =&gt; &lt;Button title=&#39;编辑&#39; size=&#39;small&#39; onPress={() =&gt; console.log(u.id)} /&gt; },
 ];
-const Users = () =&gt; {
-  const [users] = createSignal&lt;User[]&gt;([{ id: 1, name: &#39;Ada&#39;, role: &#39;admin&#39;, age: 36 }]);
+
+export const Users = () =&gt; {
+  const [users] = createSignal&lt;User[]&gt;([{ id: 1, name: &#39;Ada&#39;, role: &#39;admin&#39;, age: 36 }, { id: 2, name: &#39;Alan&#39;, role: &#39;user&#39;, age: 41 }]);
   const [selected, setSelected] = createSignal&lt;ReadonlySet&lt;string | number&gt;&gt;(new Set());
   return &lt;DataTable columns={columns} rows={users} rowKey={(u) =&gt; u.id} search pageSize={20} selection=&#39;multi&#39; selected={selected} onSelect={setSelected} striped /&gt;;
 };
 </code></pre>
-<p><code>remote</code> 由服务器分页（<code>onChange</code> 给出页、排序、搜索和筛选）；<code>height</code> 让行在表头下滚动，只创建可见的行；<code>resizable</code> 可以调列宽。</p>
-<h2 id="分页-统计-说明"><a class="header-anchor" href="#分页-统计-说明">#</a>分页、统计、说明</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+<table>
+<thead>
+<tr>
+<th><code>Column</code></th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>key</code> <code>title</code></td>
+<td>行里的字段和列标题</td>
+</tr>
+<tr>
+<td><code>width</code> / <code>flex</code> / <code>minWidth</code></td>
+<td>固定宽度，或按比例分剩余宽度（默认 1）</td>
+</tr>
+<tr>
+<td><code>align</code></td>
+<td><code>&#39;left&#39;</code>、<code>&#39;center&#39;</code>、<code>&#39;right&#39;</code></td>
+</tr>
+<tr>
+<td><code>sortable</code></td>
+<td>点列标题排序：升序、降序、取消</td>
+</tr>
+<tr>
+<td><code>filter</code></td>
+<td>表格上方的筛选：<code>true</code>（出现过的值）或一个列表</td>
+</tr>
+<tr>
+<td><code>format(value, row)</code> / <code>render(row)</code></td>
+<td>单元格的文字 / 任意内容</td>
+</tr>
+<tr>
+<td><code>value(row)</code> <code>compare(a, b)</code> <code>searchable</code></td>
+<td>排序和搜索用的值，不用 <code>row[key]</code> 时</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th><code>DataTable</code> 属性</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>columns</code> <code>rows</code> <code>rowKey</code></td>
+<td>列、行（可以是 signal）、行的键（默认 <code>row.id</code>）</td>
+</tr>
+<tr>
+<td><code>search</code></td>
+<td>表格上方的搜索框</td>
+</tr>
+<tr>
+<td><code>pageSize</code></td>
+<td>每页行数，下方显示分页；0 表示全部</td>
+</tr>
+<tr>
+<td><code>sort</code></td>
+<td>初始排序：<code>{ key, dir: &#39;asc&#39; | &#39;desc&#39; }</code></td>
+</tr>
+<tr>
+<td><code>selection</code> <code>selected</code> <code>onSelect</code></td>
+<td><code>&#39;single&#39;</code> 或带复选框的 <code>&#39;multi&#39;</code></td>
+</tr>
+<tr>
+<td><code>onRowPress</code></td>
+<td>点击某一行</td>
+</tr>
+<tr>
+<td><code>remote</code></td>
+<td><code>{ total, onChange(state) }</code>：行是服务器返回的那一页；<code>onChange</code> 收到 <code>page</code>、<code>sort</code>、<code>query</code> 和 <code>filters</code></td>
+</tr>
+<tr>
+<td><code>height</code></td>
+<td>行在表头下方滚动，只有可见的行存在（适合几千行）</td>
+</tr>
+<tr>
+<td><code>resizable</code></td>
+<td>可以拖动调整列宽</td>
+</tr>
+<tr>
+<td><code>loading</code> <code>empty</code> <code>striped</code> <code>dense</code> <code>toolbar</code></td>
+<td>加载圈、没有数据时的文字、斑马纹、更矮的行、搜索框旁的内容</td>
+</tr>
+</tbody></table>
+<p>这个入口还导出不带界面的逻辑：<code>sortRows</code>、<code>filterRows</code>、<code>pageOf</code>、<code>nextSort</code>、<code>compareText</code>（a2 排在 a10 前面）、<code>cellValue</code>、<code>cellText</code>、<code>columnWidths</code>。</p>
+<img src="/lupine.js/assets/doc/demo/long.png" width="320" alt="DataTable">
+
+<h2 id="分页-数字-描述列表"><a class="header-anchor" href="#分页-数字-描述列表">#</a>分页、数字、描述列表</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { Descriptions, Paging, Statistic } from &#39;lupine.native.components&#39;;
 
-const Show = () =&gt; {
+export const Report = () =&gt; {
   const [page, setPage] = createSignal(1);
   const [size, setSize] = createSignal(20);
   const total = 480;
-  const [sales] = createSignal(12345.6);
   return (
     &lt;&gt;
-      &lt;Paging page={page} pages={() =&gt; 20} onChange={setPage} /&gt;
       &lt;Paging page={page} pages={() =&gt; Math.ceil(total / size())} onChange={setPage} size={size} sizes={[10, 20, 50]} onSize={(n) =&gt; (setSize(n), setPage(1))} /&gt;
-      &lt;Statistic title=&#39;销售额&#39; value={sales} decimals={1} prefix=&#39;€ &#39; trend={12.5} animate={600} /&gt;
-      &lt;Descriptions title=&#39;订单&#39; columns={2} items={[{ label: &#39;编号&#39;, value: &#39;A-17&#39; }, { label: &#39;状态&#39;, value: &#39;已发货&#39; }]} /&gt;
+      &lt;Statistic title=&#39;销售额&#39; value={12345.6} decimals={1} prefix=&#39;¥ &#39; trend={12.5} animate={600} /&gt;
+      &lt;Descriptions title=&#39;订单&#39; columns={2} bordered items={[{ label: &#39;编号&#39;, value: &#39;A-17&#39; }, { label: &#39;状态&#39;, value: &#39;已发货&#39; }, { label: &#39;备注&#39;, value: &#39;放门口&#39;, span: 2 }]} /&gt;
     &lt;/&gt;
   );
 };
 </code></pre>
-<p>给了 <code>size</code>、<code>sizes</code> 和 <code>onSize</code>，就可以选每页多少条（<code>20 条/页</code>，点开是一张选项表）。</p>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Paging</code></td>
+<td><code>page</code>、<code>pages</code>（函数）、<code>onChange</code>；<code>compact</code> 显示为 <code>3 / 20</code>；<code>size</code>、<code>sizes</code> 和 <code>onSize</code> 增加每页行数的选择</td>
+</tr>
+<tr>
+<td><code>Statistic</code></td>
+<td><code>title</code>、<code>value</code>、<code>decimals</code>、<code>prefix</code>、<code>suffix</code>、<code>trend</code>（百分比，上升为绿色、下降为红色）、<code>icon</code>、<code>color</code>、<code>animate</code>（数到新值用的毫秒数）</td>
+</tr>
+<tr>
+<td><code>Descriptions</code></td>
+<td><code>items</code>（<code>label</code>，<code>value</code>：文字或任意内容，<code>span</code>）、<code>columns</code>、<code>title</code>、<code>labelWidth</code>（110）、<code>bordered</code></td>
+</tr>
+</tbody></table>
 <h2 id="树"><a class="header-anchor" href="#树">#</a>树</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
-import { Tree } from &#39;lupine.native.components&#39;;
+import { Tree, TreeNode } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
-const Files = () =&gt; {
+const files: TreeNode[] = [{ key: &#39;src&#39;, label: &#39;src&#39;, icon: icons.folder, items: [{ key: &#39;app&#39;, label: &#39;app.tsx&#39; }, { key: &#39;main&#39;, label: &#39;main.ts&#39; }] }];
+
+export const Files = () =&gt; {
   const [checked, setChecked] = createSignal&lt;ReadonlySet&lt;string&gt;&gt;(new Set());
-  return (
-    &lt;Tree
-      items={[{ key: &#39;src&#39;, label: &#39;src&#39;, icon: icons.folder, items: [{ key: &#39;app&#39;, label: &#39;app.tsx&#39; }] }]}
-      open={[&#39;src&#39;]}
-      checked={checked}
-      onCheck={setChecked}
-      onSelect={(node) =&gt; console.log(node.key)}
-    /&gt;
-  );
+  return &lt;Tree items={files} open={[&#39;src&#39;]} checked={checked} onCheck={setChecked} onSelect={(node) =&gt; console.log(node.key)} /&gt;;
 };
 </code></pre>
-<h2 id="时间轴与折叠"><a class="header-anchor" href="#时间轴与折叠">#</a>时间轴与折叠</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
-import { Accordion, Button, Carousel, Collapse, T, Timeline } from &#39;lupine.native.components&#39;;
+<p><code>Tree</code> 的节点可以展开、收起和选中（<code>selected</code>、<code>onSelect</code>）。给了 <code>checked</code> 和 <code>onCheck</code> 就带复选框：<code>checked</code> 保存叶子节点的键，分组显示为全选、未选或部分选中。<code>load(node)</code> 返回还没有子节点的节点的子节点（<code>canLoad(node)</code> 说明哪些可能有）。<code>CheckMark</code> 是单独的复选框（<code>state</code>：<code>&#39;on&#39;</code>、<code>&#39;off&#39;</code>、<code>&#39;part&#39;</code>；<code>round</code>）。</p>
+<h2 id="时间线"><a class="header-anchor" href="#时间线">#</a>时间线</h2><pre><code class="language-tsx">import { Timeline } from &#39;lupine.native.components&#39;;
 
-const Show = () =&gt; {
+export const Delivery = () =&gt; (
+  &lt;&gt;
+    &lt;Timeline items={[{ title: &#39;已下单&#39;, time: &#39;9:00&#39; }, { title: &#39;已发货&#39;, status: &#39;active&#39;, text: &#39;运输中&#39; }, { title: &#39;送达&#39;, status: &#39;pending&#39; }]} /&gt;
+    &lt;Timeline horizontal numbers items={[{ title: &#39;购物车&#39; }, { title: &#39;支付&#39;, status: &#39;active&#39; }, { title: &#39;完成&#39;, status: &#39;pending&#39; }]} /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p>每项：<code>title</code>、<code>time</code>、<code>text</code>、<code>status</code>（默认 <code>&#39;done&#39;</code>，还有 <code>&#39;active&#39;</code>、<code>&#39;pending&#39;</code>、<code>&#39;error&#39;</code>）、<code>color</code>、<code>icon</code>、<code>content</code>，以及横向时用于定位的 <code>percent</code>。<code>numbers</code> 在圆点里显示序号，<code>timeWidth</code> 在左边留出一列显示时间。</p>
+<h2 id="折叠和轮播"><a class="header-anchor" href="#折叠和轮播">#</a>折叠和轮播</h2><pre><code class="language-tsx">import { createSignal, Image } from &#39;lupine.native.core&#39;;
+import { Accordion, Button, Carousel, Collapse, T } from &#39;lupine.native.components&#39;;
+
+const slides = [{ pic: &#39;https://example.com/1.jpg&#39; }, { pic: &#39;https://example.com/2.jpg&#39; }];
+
+export const More = () =&gt; {
   const [open, setOpen] = createSignal(false);
   return (
     &lt;&gt;
-      &lt;Timeline items={[{ title: &#39;下单&#39;, time: &#39;9:00&#39; }, { title: &#39;发货&#39;, status: &#39;active&#39; }, { title: &#39;送达&#39;, status: &#39;pending&#39; }]} /&gt;
-      &lt;Accordion items={[{ title: &#39;问题&#39;, content: () =&gt; &lt;T&gt;回答&lt;/T&gt; }]} /&gt;
+      &lt;Accordion items={[{ title: &#39;问题&#39;, content: () =&gt; &lt;T&gt;回答&lt;/T&gt; }, { title: &#39;另一个&#39;, content: () =&gt; &lt;T&gt;...&lt;/T&gt; }]} /&gt;
       &lt;Button title=&#39;更多&#39; onPress={() =&gt; setOpen(!open())} /&gt;
-      &lt;Collapse open={open}&gt;&lt;T&gt;...&lt;/T&gt;&lt;/Collapse&gt;
-      &lt;Carousel slides={[&lt;T&gt;1&lt;/T&gt;, &lt;T&gt;2&lt;/T&gt;]} height={120} autoplay loop dots /&gt;
+      &lt;Collapse open={open}&gt;&lt;T&gt;展开的内容&lt;/T&gt;&lt;/Collapse&gt;
+      &lt;Carousel data={slides} renderItem={(s) =&gt; &lt;Image src={s.pic} style={{ width: &#39;100%&#39;, height: &#39;100%&#39; }} /&gt;} height={160} gap={8} autoplay loop dots /&gt;
     &lt;/&gt;
   );
 };
 </code></pre>
-<p><code>Carousel</code> 也可以用 <code>data</code> 加 <code>renderItem</code>（数据可以变）。像横幅那样，页与页之间可以有间隔，点可以用自己的颜色，signal 为真时自动播放会等着：</p>
-<pre><code class="language-tsx">&lt;Carousel
-  data={slides} renderItem={(s) =&gt; &lt;Image src={s.pic} style={{ height: 150, borderRadius: 8 }} /&gt;}
-  height={160} gap={8} autoplay interval={4000} paused={editing} dotColor={col(&#39;error&#39;)} arrows={false} style={{ borderRadius: 8 }}
-  index={page} onChange={setPage}
-/&gt;
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Accordion</code></td>
+<td><code>items</code>（<code>title</code>、<code>content</code>）、<code>multiple</code>、<code>open</code>（序号）、<code>onChange</code></td>
+</tr>
+<tr>
+<td><code>Collapse</code></td>
+<td><code>open</code>；子元素在第一次显示时创建</td>
+</tr>
+<tr>
+<td><code>Carousel</code></td>
+<td><code>slides</code>（子元素）或 <code>data</code> 加 <code>renderItem</code>；<code>height</code> 或 <code>aspectRatio</code>、<code>gap</code>、<code>autoplay</code>、<code>interval</code>、<code>paused</code>、<code>loop</code>、<code>dots</code>、<code>dotColor</code>、<code>arrows</code>、<code>index</code>、<code>onChange</code>、<code>scrollEnabled</code></td>
+</tr>
+<tr>
+<td><code>Pager</code></td>
+<td><code>pages</code>（子元素）和 <code>height</code>：可以滑动的页，带圆点</td>
+</tr>
+</tbody></table>
+<p><img src="/lupine.js/assets/doc/demo/carousel-demo.png" width="300" alt="Carousel"> <img src="/lupine.js/assets/doc/demo/folding.png" width="300" alt="Accordion, Collapse"></p>
+<h2 id="长列表"><a class="header-anchor" href="#长列表">#</a>长列表</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { InfiniteList, SortList, Swipeable, T, VirtualList } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const rows = Array.from({ length: 5000 }, (_, i) =&gt; ({ id: i, text: `第 ${i} 行` }));
+const load = async (page: number) =&gt; rows.slice(page * 20, page * 20 + 20);
+
+export const Lists = () =&gt; (
+  &lt;&gt;
+    &lt;VirtualList items={rows} estimatedHeight={44} style={{ height: 300 }}&gt;
+      {(row) =&gt; &lt;T style={{ padding: 12 }}&gt;{row.text}&lt;/T&gt;}
+    &lt;/VirtualList&gt;
+    &lt;InfiniteList load={load} pageSize={20} pullToRefresh style={{ height: 300 }}&gt;
+      {(row) =&gt; &lt;T style={{ padding: 12 }}&gt;{row.text}&lt;/T&gt;}
+    &lt;/InfiniteList&gt;
+    &lt;Swipeable right={[{ label: &#39;删除&#39;, icon: icons.trash, color: &#39;#ff3b30&#39;, onPress: () =&gt; {} }]}&gt;
+      &lt;T style={{ padding: 12 }}&gt;向左滑动&lt;/T&gt;
+    &lt;/Swipeable&gt;
+    &lt;SortList items={[&#39;A&#39;, &#39;B&#39;, &#39;C&#39;]} onChange={(list) =&gt; console.log(list)} itemHeight={44}&gt;
+      {(item, handle) =&gt; (
+        &lt;View style={{ flex: 1, flexDirection: &#39;row&#39;, alignItems: &#39;center&#39;, paddingLeft: 12 }}&gt;
+          &lt;T style={{ flex: 1 }}&gt;{item}&lt;/T&gt;
+          {handle}
+        &lt;/View&gt;
+      )}
+    &lt;/SortList&gt;
+  &lt;/&gt;
+);
 </code></pre>
+<p><code>VirtualList</code>（任意高度的行，只有屏幕附近的行存在；<code>sticky</code> 行、<code>onEnd</code>、<code>scrollToIndex</code>）、<code>SectionList</code>（标题吸顶的分组）、<code>InfiniteList</code>（接近末尾时加载下一页）、<code>Swipeable</code>（行的 <code>left</code> 和 <code>right</code> 两侧的操作）和 <code>SortList</code>（用拖动把手排序的行）的详细说明见<a href="javascript:lpPressLoad('/zh/native/lists')">列表</a>。</p>

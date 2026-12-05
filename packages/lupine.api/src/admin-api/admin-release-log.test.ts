@@ -11,6 +11,9 @@ test('AdminRelease Log Tailing & Rotation Recovery', async (t) => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lupine-log-test-'));
   const logDir = path.join(tmpDir, 'log');
   await fs.mkdir(logDir, { recursive: true });
+  // the folder of the logger
+  const savedLogFolder = process.env.LOG_FOLDER;
+  process.env.LOG_FOLDER = logDir;
 
   // Mock appData so apiCache.getAppData().apiPath points to tmpDir/server/server
   const fakeApiPath = path.join(tmpDir, 'server/server');
@@ -114,5 +117,7 @@ test('AdminRelease Log Tailing & Rotation Recovery', async (t) => {
   });
 
   // Cleanup tmp dir
+  if (savedLogFolder === undefined) delete process.env.LOG_FOLDER;
+  else process.env.LOG_FOLDER = savedLogFolder;
   await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
 });

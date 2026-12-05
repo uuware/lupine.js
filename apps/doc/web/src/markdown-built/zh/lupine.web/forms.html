@@ -1,0 +1,151 @@
+<h1 id="表单"><a class="header-anchor" href="#表单">#</a>表单</h1><p>把每个输入框绑定到一个 signal，用基于这些 signal 的函数检查数据，再提交给 API。</p>
+<pre><code class="language-tsx">import { createField, createSignal, Show } from &#39;lupine.web&#39;;
+
+export const SignUp = () =&gt; {
+  const email = createField(&#39;&#39;);
+  const plan = createField(&#39;free&#39;);
+  const agree = createField(false);
+  const [tried, setTried] = createSignal(false);
+  const [message, setMessage] = createSignal(&#39;&#39;);
+
+  const emailError = () =&gt; (!/^\S+@\S+\.\S+$/.test(email()) ? &#39;请输入邮箱地址&#39; : &#39;&#39;);
+  const valid = () =&gt; !emailError() &amp;&amp; agree();
+
+  const submit = async (e: Event) =&gt; {
+    e.preventDefault();
+    setTried(true);
+    if (!valid()) return;
+    const response = await fetch(&#39;/api/sign-up&#39;, {
+      method: &#39;POST&#39;,
+      body: JSON.stringify({ email: email(), plan: plan() }),
+    });
+    const json = await response.json();
+    setMessage(json.status === &#39;ok&#39; ? &#39;谢谢&#39; : json.message || &#39;保存失败&#39;);
+  };
+
+  return (
+    &lt;form onSubmit={submit}&gt;
+      &lt;input type=&#39;email&#39; placeholder=&#39;邮箱&#39; {...email.input} /&gt;
+      &lt;Show when={() =&gt; tried() &amp;&amp; emailError()}&gt;
+        &lt;p class=&#39;error&#39;&gt;{emailError}&lt;/p&gt;
+      &lt;/Show&gt;
+      &lt;select {...plan.input}&gt;
+        &lt;option value=&#39;free&#39;&gt;免费版&lt;/option&gt;
+        &lt;option value=&#39;pro&#39;&gt;专业版&lt;/option&gt;
+      &lt;/select&gt;
+      &lt;label&gt;
+        &lt;input type=&#39;checkbox&#39; {...agree.check} /&gt; 我同意
+      &lt;/label&gt;
+      &lt;button type=&#39;submit&#39;&gt;注册&lt;/button&gt;
+      &lt;p&gt;{message}&lt;/p&gt;
+    &lt;/form&gt;
+  );
+};
+</code></pre>
+<h2 id="绑定-signal-的输入框"><a class="header-anchor" href="#绑定-signal-的输入框">#</a>绑定 signal 的输入框</h2><p>把 signal（或函数）交给 <code>value</code>，在 <code>onInput</code> 中写回：</p>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.web&#39;;
+
+const Name = () =&gt; {
+  const [name, setName] = createSignal(&#39;&#39;);
+  return (
+    &lt;div&gt;
+      &lt;input value={name} onInput={(e) =&gt; setName(e.currentTarget.value)} /&gt;
+      &lt;p&gt;{() =&gt; `你好，${name()}`}&lt;/p&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p>渲染器只在值不同时才写入输入框；输入法（中文、日文 ...）正在组字时不写入；光标位置保持不变。所以可以在用户输入时修改文字，例如 <code>setName(value.toUpperCase())</code>。</p>
+<h2 id="createfield"><a class="header-anchor" href="#createfield">#</a>createField</h2><p><code>createField(initial)</code> 是一个 signal，附带绑定它所需的属性：</p>
+<table>
+<thead>
+<tr>
+<th>成员</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>field()</code></td>
+<td>当前值</td>
+</tr>
+<tr>
+<td><code>field.set(value)</code></td>
+<td>写入（也可以 <code>field.set((old) =&gt; ...)</code>）</td>
+</tr>
+<tr>
+<td><code>{...field.input}</code></td>
+<td><code>value</code> 和 <code>onInput</code>，用于 <code>&lt;input&gt;</code>、<code>&lt;textarea&gt;</code>、<code>&lt;select&gt;</code></td>
+</tr>
+<tr>
+<td><code>{...field.check}</code></td>
+<td><code>checked</code> 和 <code>onChange</code>，用于 <code>&lt;input type=&#39;checkbox&#39;&gt;</code></td>
+</tr>
+</tbody></table>
+<ul>
+<li>输入框的值是字符串，使用时再转换：<code>Number(age())</code>。</li>
+<li>单选按钮：<code>checked={() =&gt; size() === &#39;m&#39;}</code> 加 <code>onChange={() =&gt; size.set(&#39;m&#39;)}</code>。</li>
+<li>字段较多时，放进一个对象，再从对象生成数据。</li>
+</ul>
+<pre><code class="language-tsx">import { createField } from &#39;lupine.web&#39;;
+
+const Profile = (props: { user: { name: string; city: string } }) =&gt; {
+  const fields = { name: createField(props.user.name), city: createField(props.user.city) };
+  const values = () =&gt; ({ name: fields.name(), city: fields.city() });
+  const changed = () =&gt; JSON.stringify(values()) !== JSON.stringify(props.user);
+  return (
+    &lt;div&gt;
+      {Object.entries(fields).map(([label, field]) =&gt; (
+        &lt;label&gt;
+          {label} &lt;input {...field.input} /&gt;
+        &lt;/label&gt;
+      ))}
+      &lt;button disabled={() =&gt; !changed()}&gt;保存&lt;/button&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<h2 id="校验"><a class="header-anchor" href="#校验">#</a>校验</h2><p>一条规则就是一个返回错误文字（或 <code>&#39;&#39;</code>）的函数。它跟随所读取的字段，所以用户输入时，提示和按钮会随之更新：</p>
+<pre><code class="language-tsx">const password = createField(&#39;&#39;);
+const repeat = createField(&#39;&#39;);
+const passwordError = () =&gt; (password().length &lt; 8 ? &#39;至少 8 个字符&#39; : &#39;&#39;);
+const repeatError = () =&gt; (repeat() !== password() ? &#39;两次输入的密码不一致&#39; : &#39;&#39;);
+
+&lt;button disabled={() =&gt; !!passwordError() || !!repeatError()}&gt;保存&lt;/button&gt;;
+</code></pre>
+<ul>
+<li>等用户操作之后再显示错误：提交时设置一个 <code>tried</code> signal（如上例），或者每个字段在 <code>onBlur</code> 时设置一个。</li>
+<li>HTML 自带的属性（<code>required</code>、<code>type=&#39;email&#39;</code>、<code>minLength</code>）同样有效，浏览器在提交时检查。</li>
+<li>服务器必须重新检查每个值：请求可以发送任何内容。</li>
+</ul>
+<h2 id="提交给-api"><a class="header-anchor" href="#提交给-api">#</a>提交给 API</h2><p>用 <code>fetch</code> 发送 JSON，或者用页面的 <code>fetchData</code>，它在服务器渲染时也能用（<a href="javascript:lpPressLoad('/zh/lupine.web/ssr')">服务器端渲染</a>）：</p>
+<pre><code class="language-tsx">import { getRenderPageProps } from &#39;lupine.web&#39;;
+
+const save = async (data: { title: string; body: string }) =&gt; {
+  const result = await getRenderPageProps().renderPageFunctions.fetchData(&#39;/api/notes/save&#39;, data);
+  return result?.json?.status === &#39;ok&#39;;
+};
+</code></pre>
+<p>对象类型的 body 会以 JSON 发送，API 路由从请求中读取它（<a href="javascript:lpPressLoad('/zh/lupine.api/routes')">路由</a>）。发送期间用一个 <code>busy</code> signal 禁用按钮，避免重复提交。</p>
+<h2 id="文件"><a class="header-anchor" href="#文件">#</a>文件</h2><p>代码无法给文件输入框赋值，要在 <code>onChange</code> 中读取。lupine.core 的 <code>uploadFile</code> 分块发送文件并报告进度：</p>
+<pre><code class="language-tsx">import { createSignal, uploadFile } from &#39;lupine.web&#39;;
+
+const Upload = () =&gt; {
+  const [state, setState] = createSignal(&#39;&#39;);
+  const send = async (e: Event) =&gt; {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    const result = await uploadFile(file, `/api/upload?name=${encodeURIComponent(file.name)}`, {
+      onProgress: (fraction) =&gt; setState(`${Math.round(fraction * 100)}%`),
+    });
+    setState(result === true ? &#39;完成&#39; : &#39;失败&#39;);
+  };
+  return (
+    &lt;div&gt;
+      &lt;input type=&#39;file&#39; onChange={send} /&gt; {state}
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p><code>uploadFile</code> 返回 <code>true</code>；服务器的回答不是 ok 时返回那个回答；没有回答时返回 <code>undefined</code>。选项：<code>chunkSize</code>（200 KB）、<code>retries</code>（3）、<code>onRetry</code>、<code>fetch</code>。见 <a href="javascript:lpPressLoad('/zh/lupine.web.components/utilities')">工具</a>。</p>
+<h2 id="表单组件"><a class="header-anchor" href="#表单组件">#</a>表单组件</h2><p>需要带标签和错误提示的输入框、选择器、开关、滑块，以及带规则的表单对象时，在页面中使用 lupine.native.components 的组件：<code>createForm</code>、<code>rules</code>、<code>TextField</code>、<code>Select</code>、<code>DatePicker</code>、<code>Checkbox</code> ...（<a href="javascript:lpPressLoad('/zh/native-components/forms')">表单</a>、<a href="javascript:lpPressLoad('/zh/native-components/pickers')">选择器</a>）。它们在原生应用中外观相同。</p>
+<p>另见：<a href="javascript:lpPressLoad('/zh/essentials/signals')">Signal</a>、<a href="javascript:lpPressLoad('/zh/lupine.web/ssr')">服务器端渲染</a>。</p>

@@ -1,0 +1,317 @@
+<h1 id="编写页面"><a class="header-anchor" href="#编写页面">#</a>编写页面</h1><p>一个站点就是一个目录的 Markdown 文件，每个文件带 YAML front matter。构建（<code>lupine-build</code>，应用则是 <code>lupine-native</code>）把它们变成 HTML 和一个数据文件 <code>markdown-config.ts</code>，由 <code>PressApp</code> 和 <code>PressPage</code> 显示。</p>
+<pre><code class="language-text">app/markdown/                 markdownEntryPoints 的 &quot;indir&quot;
+  index.md                    语言列表
+  en/
+    index.md                  该语言的首页：title、nav、sidebar、首页内容
+    guide/
+      started.md              /en/guide/started
+      install.md              /en/guide/install
+    reference/
+      index.md                这一节的侧边栏（配合 submenu 使用）
+      api.md                  /en/reference/api
+  zh/
+    index.md
+    ...
+</code></pre>
+<p>页面的地址就是去掉 <code>.md</code> 的路径。<code>en/index.md</code> 是 <code>/en/index</code>，<code>/en</code> 和 <code>/en/</code> 也会打开它。</p>
+<h2 id="语言-index-md"><a class="header-anchor" href="#语言-index-md">#</a>语言：index.md</h2><p>最上层的 <code>index.md</code> 列出语言，第一个是默认语言。</p>
+<pre><code class="language-yaml">---
+lang:
+  - title: English
+    id: en
+  - title: 简体中文
+    id: zh
+---
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>键</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lang</code></td>
+<td>语言列表：<code>title</code> 显示在语言菜单里，<code>id</code> 是目录名</td>
+</tr>
+</tbody></table>
+<p>每种语言一个目录，里面有一个 <code>index.md</code>。各语言的页面路径相同（<code>/en/guide/started</code>、<code>/zh/guide/started</code>），切换语言时才能打开同一页面。</p>
+<h2 id="语言首页-zh-index-md"><a class="header-anchor" href="#语言首页-zh-index-md">#</a>语言首页：zh/index.md</h2><p>对整个站点（某一种语言）有效的设置都写在 <code>&lt;lang&gt;/index.md</code> 的 front matter 里：</p>
+<pre><code class="language-yaml">---
+layout: home
+title: 我的文档
+sidemenu-width: 260px
+github-title: 在 GitHub 上查看
+github-link: https://github.com/me/my-docs
+
+hero:
+  name: 我的文档
+  text: 用 Markdown 写文档
+  tagline: 网页、iOS、Android、macOS 和 Windows。
+  actions:
+    - theme: brand
+      text: 开始
+      link: /zh/guide/started
+    - theme: alt
+      text: GitHub
+      link: https://github.com/me/my-docs
+
+features:
+  - title: Markdown
+    details: 每个页面都是一个 Markdown 文件。
+  - title: 多语言
+    details: 每种语言一个目录。
+
+nav:
+  - text: 指南
+    link: /zh/guide/started
+  - text: 参考
+    link: /zh/reference/api
+
+sidebar:
+  - text: 指南
+    items:
+      - /zh/guide/started
+      - /zh/guide/install
+  - submenu: /zh/reference
+
+styles:
+  &#39;:root&#39;: { &#39;--primary-accent-color&#39;: &#39;#0ac92a&#39; }
+---
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>键</th>
+<th>使用者</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>title</code></td>
+<td>两者</td>
+<td>顶栏里的站点名称；应用里也用于窗口标题</td>
+</tr>
+<tr>
+<td><code>nav</code></td>
+<td>两者</td>
+<td>顶栏链接：<code>text</code>、<code>link</code>，以及 <code>target</code>（网页，例如 <code>_blank</code>）。没有 <code>text</code> 时使用目标页面的 <code>title</code></td>
+</tr>
+<tr>
+<td><code>sidebar</code></td>
+<td>两者</td>
+<td>该语言所有页面的侧边栏，见下文</td>
+</tr>
+<tr>
+<td><code>lang</code></td>
+<td>网页</td>
+<td><code>title</code>：语言菜单里这个语言的名字，代替顶层 <code>index.md</code> 里的名字</td>
+</tr>
+<tr>
+<td><code>github-link</code></td>
+<td>两者</td>
+<td>顶栏里的 GitHub 按钮</td>
+</tr>
+<tr>
+<td><code>github-title</code></td>
+<td>网页</td>
+<td>GitHub 按钮的提示文字</td>
+</tr>
+<tr>
+<td><code>sidemenu-width</code></td>
+<td>两者</td>
+<td>侧边栏宽度，默认 <code>260px</code>（网页）和 270（应用）</td>
+</tr>
+<tr>
+<td><code>styles</code></td>
+<td>网页</td>
+<td>全局 CSS：选择器及其属性</td>
+</tr>
+<tr>
+<td><code>layout</code>、<code>hero</code>、<code>features</code></td>
+<td>两者</td>
+<td>首页，见下文</td>
+</tr>
+</tbody></table>
+<p><code>PressPage</code> 的主题菜单列出 <code>bindTheme</code> 的主题；<code>PressApp</code> 有一个浅色/深色按钮。两者都不需要额外的键。</p>
+<h2 id="首页"><a class="header-anchor" href="#首页">#</a>首页</h2><p><code>layout: home</code> 让一个页面成为首页。通常是 <code>&lt;lang&gt;/index.md</code>，但任何页面都可以用。</p>
+<table>
+<thead>
+<tr>
+<th>键</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>layout</code></td>
+<td><code>home</code></td>
+</tr>
+<tr>
+<td><code>hero.name</code></td>
+<td>大号名称</td>
+</tr>
+<tr>
+<td><code>hero.text</code></td>
+<td>名称下面的一行</td>
+</tr>
+<tr>
+<td><code>hero.tagline</code></td>
+<td>再下面的一句话</td>
+</tr>
+<tr>
+<td><code>hero.actions</code></td>
+<td>按钮：<code>text</code>、<code>link</code>、<code>theme</code>（<code>brand</code> 是主按钮，<code>alt</code> 是普通按钮）</td>
+</tr>
+<tr>
+<td><code>features</code></td>
+<td>卡片：<code>title</code>、<code>details</code></td>
+</tr>
+</tbody></table>
+<p>在网页上，首页没有侧边栏，只显示 <code>hero</code> 和 <code>features</code>，所以一定要写 <code>hero</code>。在应用里，卡片下面还会显示该页面的 Markdown 正文。<code>cv-starter</code> 的简历没有 <code>layout</code>：它的 <code>zh/index.md</code> 是带侧边栏的普通页面。</p>
+<h2 id="侧边栏"><a class="header-anchor" href="#侧边栏">#</a>侧边栏</h2><p><code>sidebar</code> 是一个列表，每一项是下面之一：</p>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>/zh/guide/started</code></td>
+<td>指向一个页面，文字是该页面的 <code>title</code></td>
+</tr>
+<tr>
+<td><code>{ text, link }</code></td>
+<td>自定义文字的链接</td>
+</tr>
+<tr>
+<td><code>{ text, items }</code></td>
+<td>分组：一个小标题和它下面的项（分组可以嵌套）</td>
+</tr>
+<tr>
+<td><code>{ items }</code></td>
+<td>不带小标题的若干项</td>
+</tr>
+<tr>
+<td><code>{ submenu: /zh/reference }</code></td>
+<td>把 <code>/zh/reference/index.md</code> 的 <code>sidebar</code> 放在这里；那个文件有 <code>title</code> 时，它成为以该 title 为小标题的分组</td>
+</tr>
+</tbody></table>
+<p>页面要写完整路径，以语言开头。<code>index.md</code> 要写成 <code>/zh/reference/index</code>，不要只写目录。</p>
+<p>一节内容可以在自己的 <code>index.md</code> 里维护列表，语言首页就能保持简短：</p>
+<pre><code class="language-yaml">---
+title: 参考
+sidebar:
+  - items:
+      - /zh/reference/api
+      - /zh/reference/config
+---
+
+# 参考
+
+有人打开 /zh/reference 时显示的正文。
+</code></pre>
+<p><strong>只有侧边栏里出现的页面才会被构建</strong>，再加上 <code>index.md</code> 和 <code>&lt;lang&gt;/index.md</code>。没有被任何侧边栏（或 submenu）引用的文件不在站点里，指向它的 <code>nav</code> 链接会显示“找不到”。</p>
+<h2 id="页面"><a class="header-anchor" href="#页面">#</a>页面</h2><pre><code class="language-markdown">---
+title: 快速开始
+---
+
+# 快速开始
+
+正文……
+
+## 安装
+
+……
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>键</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>title</code></td>
+<td>页面在侧边栏和 <code>nav</code> 里的文字；应用里也用于窗口标题（页面标题在前，站点标题在后）。页面的 <code>#</code> 标题可以和它不同</td>
+</tr>
+<tr>
+<td><code>layout</code></td>
+<td><code>home</code> 表示首页，见上文</td>
+</tr>
+</tbody></table>
+<p><code>##</code> 和 <code>###</code> 标题组成 <code>PressPage</code> 的页内目录（“On this page”）。每个标题根据文字生成 id：转成小写，字母、数字、<code>_</code> 和汉字以外的连续字符变成 <code>-</code>。<code>## 安装 App</code> 的 id 是 <code>#安装-app</code>。</p>
+<p>front matter 里可以写其他键，它们会保留在数据里，但 <code>PressApp</code> 和 <code>PressPage</code> 都不使用。</p>
+<h2 id="链接"><a class="header-anchor" href="#链接">#</a>链接</h2><pre><code class="language-markdown">[安装](install)                     同一目录下的 install 页面
+[列表](../essentials/list)          另一个目录里的页面
+[列表](/zh/essentials/list)         同上，从根路径写
+[GitHub](https://github.com/me)     其他网站
+</code></pre>
+<ul>
+<li>链接不要带 <code>.md</code>。相对链接相对于当前页面所在的目录。</li>
+<li>构建会把指向站内页面的链接改成 <code>javascript:lpPressLoad(&#39;/zh/essentials/list&#39;)</code>：网站不重新加载整个文档就能打开页面，应用则把它作为新的一屏打开。</li>
+<li>以 <code>http</code>、<code>#</code> 或 <code>javascript:</code> 开头的链接保持不变。在应用里，<code>http(s):</code>、<code>mailto:</code> 和 <code>tel:</code> 链接会打开浏览器或对应的程序。</li>
+</ul>
+<h2 id="图片"><a class="header-anchor" href="#图片">#</a>图片</h2><pre><code class="language-markdown">![首页](/assets/home.png)
+
+&lt;img src=&quot;/assets/phone.png&quot; width=&quot;240&quot; alt=&quot;手机上&quot;&gt;
+</code></pre>
+<ul>
+<li>地址原样使用。把图片放在 <code>lupine.json</code> 的 <code>copyFiles</code> 会复制到站点里的目录，例如 <code>web/assets</code>（地址是 <code>/assets/...</code>）。</li>
+<li>放在子目录里的站点（GitHub Pages）需要在路径里带上目录名。本站把图片放在 <code>web/src/lupine.js/assets</code>，复制到 <code>/lupine.js/assets</code>，所有地方都写 <code>/lupine.js/assets/...</code>，这样同一个地址在服务器和 GitHub Pages 上都能用。</li>
+<li>iOS、Android、macOS 和 Windows 应用只能加载完整地址（<code>https://...</code>）的图片。站点路径在设备上不存在，应用会改为显示 <code>alt</code> 文字。</li>
+<li><code>&lt;img&gt;</code> 的 <code>width</code> 在网页上有效；应用会让图片适应正文宽度。</li>
+</ul>
+<h2 id="代码"><a class="header-anchor" href="#代码">#</a>代码</h2><p>带语言名的代码块：</p>
+<pre><code class="language-markdown">```tsx
+import { PressApp } from &#39;lupine.press/native&#39;;
+```
+</code></pre>
+<p>代码显示在一个等宽字体的框里，没有语法着色。在应用里，过长的行可以横向滚动。</p>
+<h2 id="支持的-markdown"><a class="header-anchor" href="#支持的-markdown">#</a>支持的 Markdown</h2><p>HTML 由 <a href="https://marked.js.org">marked</a> 按 GitHub Flavored Markdown 生成：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>标题、段落、<strong>粗体</strong>、<em>斜体</em>、<code>代码</code></td>
+<td>支持</td>
+</tr>
+<tr>
+<td>列表、编号列表、任务列表（<code>- [x]</code>）</td>
+<td>支持</td>
+</tr>
+<tr>
+<td>表格（含对齐）</td>
+<td>支持</td>
+</tr>
+<tr>
+<td><del>删除线</del>、自动链接</td>
+<td>支持</td>
+</tr>
+<tr>
+<td>引用、分隔线</td>
+<td>支持</td>
+</tr>
+<tr>
+<td>内嵌 HTML（<code>&lt;img&gt;</code>、<code>&lt;table&gt;</code>、<code>&lt;br&gt;</code>）</td>
+<td>网页上支持；应用显示其中的文字、图片、表格和列表，忽略样式和脚本</td>
+</tr>
+<tr>
+<td>GitHub 提示块（<code>&gt; [!NOTE]</code>）、mermaid、数学公式、<code>:::</code> 容器</td>
+<td>不支持：提示块只是普通引用，文字里带着 <code>[!NOTE]</code></td>
+</tr>
+</tbody></table>
+<h2 id="构建过程"><a class="header-anchor" href="#构建过程">#</a>构建过程</h2><p><code>lupine.json</code> 的 <code>markdownEntryPoints</code> 指定目录：</p>
+<pre><code class="language-json">&quot;markdownEntryPoints&quot;: { &quot;indir&quot;: &quot;app/markdown&quot;, &quot;outdir&quot;: &quot;app/src/markdown-built&quot; }
+</code></pre>
+<ol>
+<li>先读 <code>index.md</code>（语言），再读每种语言的 <code>&lt;lang&gt;/index.md</code>，然后是它们侧边栏里的每个页面和 <code>submenu</code>。</li>
+<li>每个页面在 <code>outdir</code> 里生成一个 <code>.html</code> 文件，只有 Markdown 更新过才重新写入。</li>
+<li><code>markdown-config.ts</code> 按地址保存 HTML、front matter（侧边栏已展开并填上各页面的标题）和标题列表。</li>
+</ol>
+<p><code>npm run dev</code> 在打包前先构建 Markdown，<code>watchFiles</code> 里的文件变化时再次构建；<code>lupine-native</code> 在每次打包应用前构建。不要手改 <code>outdir</code>，也可以不把它提交到 Git：它随时会重新生成。</p>
+<p>另见：<a href="javascript:lpPressLoad('/zh/lupine.press/overview')">概览</a>、<a href="javascript:lpPressLoad('/zh/guide/templates')">模板</a>。</p>

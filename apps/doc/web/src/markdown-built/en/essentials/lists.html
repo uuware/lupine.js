@@ -1,0 +1,160 @@
+<h1 id="lists"><a class="header-anchor" href="#lists">#</a>Lists</h1><p><code>For</code> makes a row for each item and calls the row function once per item. It is the same on the web and in apps.</p>
+<pre><code class="language-tsx">import { createSignal, For } from &#39;lupine.web&#39;;
+
+interface Book {
+  id: number;
+  name: string;
+}
+const [books, setBooks] = createSignal&lt;Book[]&gt;([
+  { id: 1, name: &#39;Dune&#39; },
+  { id: 2, name: &#39;Emma&#39; },
+]);
+
+const add = (name: string) =&gt; setBooks([...books(), { id: Date.now(), name }]);
+const remove = (book: Book) =&gt; setBooks(books().filter((b) =&gt; b !== book));
+const sort = () =&gt; setBooks([...books()].sort((a, b) =&gt; a.name.localeCompare(b.name)));
+
+const BookList = () =&gt; (
+  &lt;div&gt;
+    &lt;button onClick={sort}&gt;Sort&lt;/button&gt;
+    &lt;For each={books} fallback={&lt;p&gt;No books&lt;/p&gt;}&gt;
+      {(book) =&gt; (
+        &lt;div class=&#39;row-box&#39;&gt;
+          &lt;span&gt;{book.name}&lt;/span&gt;
+          &lt;button onClick={() =&gt; remove(book)}&gt;Remove&lt;/button&gt;
+        &lt;/div&gt;
+      )}
+    &lt;/For&gt;
+  &lt;/div&gt;
+);
+</code></pre>
+<p>In an app:</p>
+<pre><code class="language-tsx">import { For, ScrollView, Text, View } from &#39;lupine.native.core&#39;;
+
+const BookList = () =&gt; (
+  &lt;ScrollView style={{ flex: 1 }}&gt;
+    &lt;For each={books} fallback={&lt;Text&gt;No books&lt;/Text&gt;}&gt;
+      {(book) =&gt; (
+        &lt;View style={{ flexDirection: &#39;row&#39;, padding: 12 }} onPress={() =&gt; remove(book)}&gt;
+          &lt;Text style={{ flex: 1 }}&gt;{book.name}&lt;/Text&gt;
+        &lt;/View&gt;
+      )}
+    &lt;/For&gt;
+  &lt;/ScrollView&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Prop</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>each</code></td>
+<td>the items: an array, or a function (a signal) that returns one</td>
+</tr>
+<tr>
+<td><code>children</code></td>
+<td><code>(item, index) =&gt; row</code>; <code>index</code> is a function</td>
+</tr>
+<tr>
+<td><code>fallback</code></td>
+<td>shown when there are no items</td>
+</tr>
+</tbody></table>
+<h2 id="rows-are-kept-by-identity"><a class="header-anchor" href="#rows-are-kept-by-identity">#</a>Rows are kept by identity</h2><p>When the list changes, the rows of objects that are still there are kept and moved; only new ones are created and missing ones removed. No trees are compared, so what a change costs doesn&#39;t depend on the length of the list, and focus and typed text in the kept rows survive.</p>
+<blockquote>
+<p>If each change makes new objects (<code>each={() =&gt; books().map((b) =&gt; ({ ...b }))}</code>), every row is recreated. Derive lists with <code>filter</code>, <code>slice</code> or a sorted copy: they keep the objects.</p>
+</blockquote>
+<h2 id="changing-one-row"><a class="header-anchor" href="#changing-one-row">#</a>Changing one row</h2><p>If the data lives in the list, replace that one item by a new object; only its row is recreated:</p>
+<pre><code class="language-tsx">const rename = (book: Book, name: string) =&gt; setBooks(books().map((b) =&gt; (b === book ? { ...b, name } : b)));
+</code></pre>
+<p>Fields that change often (selected, progress) can be signals inside the items; then only that place is updated and the row stays:</p>
+<pre><code class="language-tsx">const newTask = (name: string) =&gt; {
+  const [progress, setProgress] = createSignal(0);
+  return { name, progress, setProgress };
+};
+const tasks = [newTask(&#39;a.zip&#39;), newTask(&#39;b.zip&#39;)];
+const Tasks = () =&gt; &lt;For each={tasks}&gt;{(t) =&gt; &lt;p&gt;{() =&gt; `${t.name}: ${t.progress()}%`}&lt;/p&gt;}&lt;/For&gt;;
+
+tasks[0].setProgress(50); // updates this one text
+</code></pre>
+<p>A row with its own state (editing or not) is a component with signals of its own:</p>
+<pre><code class="language-tsx">import { createSignal, Show } from &#39;lupine.web&#39;;
+
+const EditableRow = (props: { book: Book; onSave: (name: string) =&gt; void }) =&gt; {
+  const [editing, setEditing] = createSignal(false);
+  const [name, setName] = createSignal(props.book.name);
+  return (
+    &lt;div class=&#39;row-box&#39;&gt;
+      &lt;Show when={editing} fallback={&lt;span onClick={() =&gt; setEditing(true)}&gt;{name}&lt;/span&gt;}&gt;
+        &lt;input value={name} onInput={(e: any) =&gt; setName(e.target.value)} /&gt;
+        &lt;button onClick={() =&gt; (setEditing(false), props.onSave(name()))}&gt;Save&lt;/button&gt;
+      &lt;/Show&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<h2 id="searching-and-paging"><a class="header-anchor" href="#searching-and-paging">#</a>Searching and paging</h2><p>Derive what is shown with memos; the rows of the items that stay are kept:</p>
+<pre><code class="language-tsx">import { createMemo, createSignal, For } from &#39;lupine.web&#39;;
+import { Paging } from &#39;lupine.native.components&#39;;
+
+const pageSize = 20;
+
+const Users = (props: { users: () =&gt; { id: number; name: string }[] }) =&gt; {
+  const [query, setQuery] = createSignal(&#39;&#39;);
+  const [page, setPage] = createSignal(0);
+  const found = createMemo(() =&gt; props.users().filter((u) =&gt; u.name.includes(query())));
+  const shown = createMemo(() =&gt; found().slice(page() * pageSize, (page() + 1) * pageSize));
+  return (
+    &lt;div&gt;
+      &lt;input value={query} onInput={(e: any) =&gt; (setQuery(e.target.value), setPage(0))} placeholder=&#39;Search&#39; /&gt;
+      &lt;For each={shown} fallback={&lt;p&gt;Nothing found&lt;/p&gt;}&gt;
+        {(u) =&gt; &lt;p&gt;{u.name}&lt;/p&gt;}
+      &lt;/For&gt;
+      &lt;Paging page={() =&gt; page() + 1} pages={() =&gt; Math.max(1, Math.ceil(found().length / pageSize))} onChange={(p) =&gt; setPage(p - 1)} /&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p><code>Paging</code> comes from <code>lupine.native.components</code>, whose components also work in web pages.</p>
+<h2 id="long-lists-in-apps"><a class="header-anchor" href="#long-lists-in-apps">#</a>Long lists in apps</h2><p><code>For</code> creates a row for every item. For thousands of rows, use a list that creates only the visible ones:</p>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Package</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>List</code></td>
+<td><code>lupine.native.core</code></td>
+<td>rows of one height (<code>itemHeight</code>)</td>
+</tr>
+<tr>
+<td><code>VirtualList</code></td>
+<td><code>lupine.native.components</code></td>
+<td>rows of any height, measured; sticky rows, <code>onEnd</code></td>
+</tr>
+<tr>
+<td><code>InfiniteList</code></td>
+<td><code>lupine.native.components</code></td>
+<td>loads page after page (<code>load(page)</code>, <code>pageSize</code>), pull to refresh</td>
+</tr>
+<tr>
+<td><code>SectionList</code></td>
+<td><code>lupine.native.components</code></td>
+<td>groups with headers</td>
+</tr>
+</tbody></table>
+<pre><code class="language-tsx">import { List, Text } from &#39;lupine.native.core&#39;;
+
+const Contacts = (props: { contacts: () =&gt; { id: number; name: string }[] }) =&gt; (
+  &lt;List items={props.contacts} itemHeight={48} style={{ flex: 1 }} empty={&lt;Text&gt;No contacts&lt;/Text&gt;}&gt;
+    {(c) =&gt; &lt;Text style={{ padding: 12 }}&gt;{c.name}&lt;/Text&gt;}
+  &lt;/List&gt;
+);
+</code></pre>
+<p>See <a href="javascript:lpPressLoad('/en/native/lists')">Native: lists</a> and <a href="javascript:lpPressLoad('/en/native-components/data')">Native components: data</a>.</p>

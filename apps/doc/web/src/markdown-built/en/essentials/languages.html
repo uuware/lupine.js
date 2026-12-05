@@ -1,0 +1,154 @@
+<h1 id="languages"><a class="header-anchor" href="#languages">#</a>Languages</h1><p>Texts in several languages are part of <code>lupine.core</code>, the same for web pages and apps. The English text is in the code; the other languages are added.</p>
+<pre><code class="language-tsx">// texts.ts: imported once, before anything is shown
+import { addTexts, setLanguages } from &#39;lupine.web&#39;; // in apps: &#39;lupine.native.components&#39;
+
+addTexts(&#39;zh-CN&#39;, {
+  home: { title: &#39;首页&#39;, hello: &#39;你好，{name}&#39; },
+});
+setLanguages([
+  { code: &#39;en&#39;, name: &#39;English&#39; },
+  { code: &#39;zh-CN&#39;, name: &#39;简体中文&#39; },
+]);
+</code></pre>
+<pre><code class="language-tsx">import { t, tr } from &#39;lupine.web&#39;;
+
+const Home = (props: { name: string }) =&gt; (
+  &lt;section&gt;
+    &lt;h1&gt;{tr(&#39;home.title&#39;, &#39;Home&#39;)}&lt;/h1&gt;
+    &lt;p&gt;{tr(&#39;home.hello&#39;, &#39;Hello, {name}&#39;, { name: props.name })}&lt;/p&gt;
+  &lt;/section&gt;
+);
+
+console.log(t(&#39;home.title&#39;, &#39;Home&#39;)); // the text now: &quot;Home&quot; or &quot;首页&quot;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>t(key, english, params?)</code></td>
+<td>the text now, in the current language; <code>{name}</code> is replaced by <code>params.name</code></td>
+</tr>
+<tr>
+<td><code>tr(key, english, params?)</code></td>
+<td>the same as a function, for JSX and props: it follows the language</td>
+</tr>
+<tr>
+<td><code>addTexts(code, texts)</code></td>
+<td>texts of a language: groups (<code>{ home: { title: &#39;...&#39; } }</code>), deeper groups, or keys with dots (<code>{ &#39;home.title&#39;: &#39;...&#39; }</code>). More calls add to them; the same key again replaces the text</td>
+</tr>
+<tr>
+<td><code>setLanguages(list)</code></td>
+<td>the languages to choose from: codes (<code>&#39;en&#39;</code>) or <code>{ code, name }</code>. The first one is the fallback. Call it once, before anything is shown</td>
+</tr>
+<tr>
+<td><code>lang()</code></td>
+<td>the current language, one of <code>setLanguages</code> (a signal)</td>
+</tr>
+<tr>
+<td><code>setLang(code)</code></td>
+<td>the user&#39;s choice: kept, and every <code>tr</code> follows</td>
+</tr>
+<tr>
+<td><code>languages</code></td>
+<td><code>[{ code, name }]</code> of <code>setLanguages</code>, for a picker</td>
+</tr>
+<tr>
+<td><code>hasText(key, code?)</code></td>
+<td>is there a text for the key in this language</td>
+</tr>
+<tr>
+<td><code>languageNames</code>, <code>languageName(code)</code></td>
+<td>names of languages in their own language: <code>&#39;简体中文&#39;</code>, <code>&#39;日本語&#39;</code> ...</td>
+</tr>
+<tr>
+<td><code>matchLanguage(tag, codes)</code></td>
+<td>the best of <code>codes</code> for a tag such as <code>zh-TW</code> or <code>pt</code></td>
+</tr>
+</tbody></table>
+<p>A text is looked up in the current language, then its base language (<code>pt</code> for <code>pt-BR</code>), then the first language of <code>setLanguages</code>, then <code>addTexts(&#39;en&#39;, ...)</code>, and at last the English text in the code. <code>zh-CN</code>, <code>zh-SG</code> and <code>zh-Hans</code> are the same language; <code>zh-TW</code>, <code>zh-HK</code> and <code>zh-Hant</code> are the other one.</p>
+<p>Use <code>tr</code> in JSX: <code>{t(...)}</code> is read once and doesn&#39;t change with the language (see <a href="javascript:lpPressLoad('/en/essentials/signals')">Signals</a>).</p>
+<h2 id="how-the-language-is-chosen"><a class="header-anchor" href="#how-the-language-is-chosen">#</a>How the language is chosen</h2><ol>
+<li>What the user chose with <code>setLang</code>.</li>
+<li>Otherwise the language of the system: the browser&#39;s <code>navigator.language</code> on the web, the setting of the device in apps.</li>
+<li>The best match among the codes of <code>setLanguages</code>; if none fits, the first one.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Where the choice is kept</th>
+<th>The system&#39;s language</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>web page (<code>lupine.web</code>)</td>
+<td>the cookie <code>lang</code></td>
+<td><code>navigator.language</code></td>
+</tr>
+<tr>
+<td>app (<code>lupine.native.components</code>)</td>
+<td><code>storage</code> (on the web: the same cookie)</td>
+<td><code>language()</code> of <code>lupine.native.core</code></td>
+</tr>
+<tr>
+<td>page rendered on the server</td>
+<td>the cookie <code>lang</code> of the request</td>
+<td>the <code>Accept-Language</code> header</td>
+</tr>
+</tbody></table>
+<p>The server renders each page in the language of its request, so the HTML that arrives is already right. In apps, import the texts functions from <code>lupine.native.components</code>: it tells <code>lupine.core</code> where an app keeps the choice.</p>
+<h2 id="a-language-picker"><a class="header-anchor" href="#a-language-picker">#</a>A language picker</h2><p>On the web:</p>
+<pre><code class="language-tsx">import { lang, languages, setLang } from &#39;lupine.web&#39;;
+
+const LanguageSelect = () =&gt; (
+  &lt;select onChange={(e: any) =&gt; setLang(e.target.value)}&gt;
+    {languages.map((l) =&gt; (
+      &lt;option value={l.code} selected={() =&gt; lang() === l.code}&gt;
+        {l.name}
+      &lt;/option&gt;
+    ))}
+  &lt;/select&gt;
+);
+</code></pre>
+<p>In an app, with an action sheet:</p>
+<pre><code class="language-tsx">import { ActionSheet, lang, languages, Row, setLang, t, tr } from &#39;lupine.native.components&#39;;
+
+const pickLang = async () =&gt; {
+  const v = await ActionSheet.select({ title: t(&#39;settings.language&#39;, &#39;Language&#39;), selected: lang(), options: languages.map((l) =&gt; ({ label: l.name, value: l.code })) });
+  if (v) setLang(v);
+};
+
+const LanguageRow = () =&gt; (
+  &lt;Row label={tr(&#39;settings.language&#39;, &#39;Language&#39;)} value={() =&gt; languages.find((l) =&gt; l.code === lang())!.name} onPress={pickLang} /&gt;
+);
+</code></pre>
+<h2 id="the-texts-of-the-components"><a class="header-anchor" href="#the-texts-of-the-components">#</a>The texts of the components</h2><p>The components of <code>lupine.native.components</code> have their texts (OK, Cancel, Search, the months ...) in the group <code>ln</code>, with English in the code. Chinese and Japanese come with the package; add them when your app offers those languages:</p>
+<pre><code class="language-ts">import { addLnTexts, lnJa, lnZhHans } from &#39;lupine.native.components&#39;;
+
+addLnTexts({ &#39;zh-Hans&#39;: lnZhHans, ja: lnJa });
+</code></pre>
+<p>Other languages: <code>addTexts(&#39;de&#39;, { ln: { ok: &#39;OK&#39;, cancel: &#39;Abbrechen&#39; } })</code>, with the keys of <code>lnZhHans</code>.</p>
+<h2 id="keeping-texts-in-files"><a class="header-anchor" href="#keeping-texts-in-files">#</a>Keeping texts in files</h2><p>The templates keep one file per language and add them in <code>app/src/shell/texts.ts</code>:</p>
+<pre><code class="language-ts">// app/src/shell/locales/zh-CN.ts
+export const zhCN = {
+  nav: { notes: &#39;笔记&#39;, settings: &#39;设置&#39; },
+  notes: { empty: &#39;还没有笔记&#39; },
+};
+</code></pre>
+<pre><code class="language-ts">// app/src/shell/texts.ts, imported first in app.tsx
+import { addLnTexts, addTexts, lnZhHans, setLanguages } from &#39;lupine.native.components&#39;;
+import { zhCN } from &#39;./locales/zh-CN&#39;;
+
+addTexts(&#39;zh-CN&#39;, zhCN);
+addLnTexts({ &#39;zh-Hans&#39;: lnZhHans });
+setLanguages([
+  { code: &#39;en&#39;, name: &#39;English&#39; },
+  { code: &#39;zh-CN&#39;, name: &#39;简体中文&#39; },
+]);
+</code></pre>
+<p>There is no English file: English is in the code (<code>t(&#39;notes.empty&#39;, &#39;No notes yet&#39;)</code>).</p>
+<p><code>isRtlLanguage(code)</code> tells whether a language is written from right to left (Arabic, Hebrew, Persian, Urdu).</p>

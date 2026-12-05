@@ -32,15 +32,29 @@ const Names = () => {
 };
 ```
 
-只有可见的行存在。`ScrollView` 的 `onScroll`、`refreshing` 等也可以用。
+只有看得见的行才存在。
+
+| 属性 | 默认值 | 含义 |
+| --- | --- | --- |
+| `items` | | 数组，或返回数组的 signal |
+| `itemHeight` | | 每一行的高度 |
+| `overscan` | 6 | 在可见区域上下各多保留几行 |
+| `header` `footer` `empty` | | 行的上方、下方、没有任何行时显示的内容 |
+| `children` | | `(item, index) => 行`；`index` 是 signal |
+
+`ScrollView` 的属性同样可用（`onScroll`、`refreshing`、`onRefresh` 等）。
 
 ## VirtualList
 
 ```tsx
-import { Text, View } from 'lupine.native.core';
+import { createSignal, Text, View } from 'lupine.native.core';
 import { VirtualList, VirtualListHandle } from 'lupine.native.components';
 
+interface Message { id: number; text: string; date?: string }
+
 const Chat = () => {
+  const [messages, setMessages] = createSignal<Message[]>([{ id: 1, text: '今天', date: '2026-12-06' }, { id: 2, text: '你好' }]);
+  const loadOlder = () => setMessages([...messages(), { id: messages().length + 1, text: '更早的' }]); // 快到末尾时
   let list: VirtualListHandle;
   return (
     <VirtualList items={messages} keyOf={(m) => m.id} estimatedHeight={60} sticky={(m) => !!m.date} onEnd={loadOlder} ref={(h) => (list = h)} style={{ flex: 1 }}>
@@ -77,6 +91,7 @@ const Contacts = () => (
 import { Text } from 'lupine.native.core';
 import { InfiniteList } from 'lupine.native.components';
 
+interface Post { title: string }
 const load = async (page: number): Promise<Post[]> => (await fetch(`https://example.com/posts?page=${page}`)).json();
 const Posts = () => (
   <InfiniteList load={load} pageSize={20} pullToRefresh style={{ flex: 1 }}>
@@ -108,3 +123,5 @@ const Tasks = () => {
   );
 };
 ```
+
+更多列表组件及其属性见 [数据组件](../native-components/data)。

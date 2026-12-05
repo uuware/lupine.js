@@ -1,0 +1,235 @@
+<h1 id="模板"><a class="header-anchor" href="#模板">#</a>模板</h1><p><code>npx create-lupine@latest my-app</code> 从五个模板之一新建项目。每个模板都是用一份代码写成的网页、iOS、Android、macOS 和 Windows 应用（lupine.native），加上提供应用网页版的网站（lupine.web）和服务器（lupine.api）。</p>
+<table>
+<thead>
+<tr>
+<th>模板</th>
+<th><code>--template=</code></th>
+<th>是什么</th>
+<th>API</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="#doc-starter">Doc Starter</a></td>
+<td><code>doc-starter</code></td>
+<td>用 Markdown 写的文档站点</td>
+<td>默认</td>
+</tr>
+<tr>
+<td><a href="#cv-starter">CV Starter</a></td>
+<td><code>cv-starter</code></td>
+<td>用 Markdown 写的简历</td>
+<td>默认</td>
+</tr>
+<tr>
+<td><a href="#responsive-starter">Responsive Starter</a></td>
+<td><code>responsive-starter-tabs</code>、<code>responsive-starter-sidemenu</code></td>
+<td>带标签栏或侧边菜单的应用，数据存在设备上</td>
+<td>默认</td>
+</tr>
+<tr>
+<td><a href="#full-stack-notes">Full-stack Notes</a></td>
+<td><code>fullstack-note</code></td>
+<td>带账号的应用，笔记存在服务器上</td>
+<td><code>api/</code></td>
+</tr>
+<tr>
+<td><a href="#full-stack-starter">Full-stack Starter</a></td>
+<td><code>fullstack-starter</code></td>
+<td>带账号、API、管理页面和数据库的应用</td>
+<td><code>api/</code></td>
+</tr>
+</tbody></table>
+<p>“默认”表示模板没有 <code>api/</code> 文件夹：服务器用的是 lupine-build 自带的默认 API，它提供网页文件并在服务器上渲染页面。需要自己的路由时，加上 <code>api/src/index.ts</code>，并在 <code>lupine.json</code> 里写上 <code>&quot;apiEntryPoint&quot;</code>（见<a href="javascript:lpPressLoad('/zh/guide/project')">项目结构</a>）。</p>
+<h2 id="每个模板都有的部分"><a class="header-anchor" href="#每个模板都有的部分">#</a>每个模板都有的部分</h2><pre><code class="language-text">apps/my-app/
+  app/             应用（lupine.native）：package.json 里有 &quot;lupineNative&quot;，以及 src/
+  web/             网站的页面：web/src/index.tsx 导入应用的网页版
+  web/src/github-pj-name/   用于 GitHub Pages 的应用副本
+  api/             API（只有全栈模板有）
+  lupine.json      lupine-build 要构建的内容
+</code></pre>
+<ul>
+<li>网站：<code>npm run dev</code>。服务器按 cookie 里的主题和语言渲染当前地址的页面；之后应用在浏览器里启动，地址栏跟随应用的页面变化。</li>
+<li>应用：<code>npm run run-mac</code>、<code>run-ios</code>、<code>run-android</code>、<code>run-exe</code>，或 <code>npm run native -- &lt;平台&gt; --app=my-app --run</code>。构建结果在 <code>dist/native/&lt;app/package.json 的 name&gt;/&lt;平台&gt;</code>。</li>
+<li>不带服务器、只有应用本身的静态网页：<code>npm run native -- web --app=my-app --watch</code>。</li>
+<li>在真实应用里运行的测试：<code>npm run native -- test macos --app=my-app</code>（<code>app/src/index.test.tsx</code>）。</li>
+<li>应用的名字和 id：<code>app/package.json</code> 里的 <code>lupineNative</code>。create-lupine 设为 <code>com.example.&lt;名字&gt;</code>，请改成你自己的。</li>
+</ul>
+<h3 id="github-pages"><a class="header-anchor" href="#github-pages">#</a>GitHub Pages</h3><p>五个模板在 <code>web/src/github-pj-name</code> 里都有一份用于 GitHub Pages 的副本：只有应用本身的静态网页。全栈模板在那里没有服务器，登录以及需要 API 的笔记、故事只会提示没有服务器。</p>
+<pre><code class="language-bash">npm run build
+npm run cp-docs      # 把 dist/server_root/my-app_web/github-pj-name 复制到 docs/
+</code></pre>
+<p>在仓库的设置里选择从 <code>docs</code> 文件夹发布 Pages。<code>github-pj-name</code> 是地址里的仓库名（<code>https://&lt;用户&gt;.github.io/&lt;仓库&gt;/</code>）：把这个文件夹以及它的 <code>index.tsx</code>、<code>index.html</code>、<code>404.html</code> 和 <code>lupine.json</code> 里的路径都改成你的仓库名。<code>404.html</code> 会把 GitHub 不认识的地址送回应用，由应用打开对应的页面。</p>
+<h2 id="doc-starter"><a class="header-anchor" href="#doc-starter">#</a>Doc Starter</h2><p>用 Markdown 文件做的文档站点：首页、按文件夹生成的侧边栏、多语言（<code>app/markdown/en</code>、<code>app/markdown/zh</code>）、浅色和深色主题。每个页面都由服务器渲染，搜索引擎能看到正文。<a href="https://uuware.github.io/lupine-template-doc-starter/">演示</a></p>
+<table>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/doc-starter-macos-1-home.png" width="360" alt="macOS 上的 Doc Starter：首页"><br><sub>macOS</sub><br><img src="/lupine.js/assets/doc/templates/doc-starter-web-1.png" width="360" alt="浏览器里的 Doc Starter"><br><sub>网页</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/doc-starter-ios-3-sidebar.png" width="200" alt="iOS 上的 Doc Starter：侧边栏"><br><sub>iOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/doc-starter-android-5-dark.png" width="200" alt="Android 上的 Doc Starter，深色主题"><br><sub>Android</sub></td>
+  </tr>
+</table>
+
+<table>
+<thead>
+<tr>
+<th>文件夹</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>app/markdown</code></td>
+<td>页面。<code>index.md</code> 列出语言；<code>&lt;语言&gt;/index.md</code> 里有标题、<code>nav</code>、<code>sidebar</code>、<code>github-link</code> 和首页（<code>layout: home</code>、<code>hero</code>、<code>features</code>）</td>
+</tr>
+<tr>
+<td><code>app/src/app.tsx</code></td>
+<td><code>lupine.press/native</code> 的 <code>PressApp</code>，加上构建时由 Markdown 生成的页面（<code>app/src/markdown-built</code>，自动生成，不要手改）</td>
+</tr>
+<tr>
+<td><code>web/src/index.tsx</code></td>
+<td>网站的页面，里面是这个应用</td>
+</tr>
+</tbody></table>
+<p><code>lupine.json</code> 里的 <code>&quot;markdownEntryPoints&quot;</code> 负责把 Markdown 变成页面；<code>npm run dev</code> 运行时，<code>.md</code> 文件一改就会重新生成。详见 <a href="javascript:lpPressLoad('/zh/lupine.press/overview')">lupine.press</a>。</p>
+<h2 id="cv-starter"><a class="header-anchor" href="#cv-starter">#</a>CV Starter</h2><p>用 Markdown 写的简历：多语言、浅色和深色主题，各部分列在侧边栏里。构造和 Doc Starter 相同。<a href="https://uuware.github.io/lupine-template-cv-starter/">演示</a></p>
+<table>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/cv-starter-macos-1-cv.png" width="360" alt="macOS 上的 CV Starter"><br><sub>macOS</sub><br><img src="/lupine.js/assets/doc/templates/cv-starter-windows-2-experience.png" width="360" alt="Windows 上的 CV Starter：工作经历"><br><sub>Windows</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/cv-starter-ios-3-chinese.png" width="200" alt="iOS 上的 CV Starter，中文"><br><sub>iOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/cv-starter-android-4-dark.png" width="200" alt="Android 上的 CV Starter，深色主题"><br><sub>Android</sub></td>
+  </tr>
+</table>
+
+<table>
+<thead>
+<tr>
+<th>文件夹</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>app/markdown</code></td>
+<td>简历。<code>index.md</code> 列出语言；<code>&lt;语言&gt;/index.md</code> 是第一页，里面有标题和其他部分的 <code>sidebar</code>（<code>01-experience</code>、<code>02-projects</code> …）</td>
+</tr>
+<tr>
+<td><code>app/src/app.tsx</code></td>
+<td><code>lupine.press/native</code> 的 <code>PressApp</code>，加上生成的页面</td>
+</tr>
+<tr>
+<td><code>web/src/index.tsx</code></td>
+<td>网站的页面，里面是这个应用</td>
+</tr>
+</tbody></table>
+<h2 id="responsive-starter"><a class="header-anchor" href="#responsive-starter">#</a>Responsive Starter</h2><p>像手机应用一样好用、在宽窗口里也合适的应用：存在设备上的笔记（搜索、编辑、颜色、拖动排序）、财务、工具、带设置（主题、语言、菜单）的“我的”页面、关于和高级版页面。<a href="https://uuware.github.io/lupine-template-responsive-starter/">演示</a></p>
+<table>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-windows-8-finance.png" width="360" alt="Windows 上的 Responsive Starter：财务"><br><sub>Windows</sub><br><img src="/lupine.js/assets/doc/templates/responsive-starter-macos-3-notes.png" width="360" alt="macOS 上的 Responsive Starter：笔记"><br><sub>macOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-ios-14-drawer.png" width="200" alt="iOS 上的 Responsive Starter：侧边菜单"><br><sub>iOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-android-8-finance.png" width="200" alt="Android 上的 Responsive Starter：财务"><br><sub>Android</sub></td>
+  </tr>
+</table>
+
+<p>两种布局由模板名决定（<code>responsive-starter-tabs</code> 或 <code>responsive-starter-sidemenu</code>）：它会在 <code>app/src/app.tsx</code> 里设置 <code>const DEFAULT_LAYOUT = &#39;tabs&#39;;</code>。用户可以在“设置 &gt; 菜单”里切换。</p>
+<ul>
+<li><code>tabs</code>：手机上底部是标签栏，宽窗口里左侧是一列菜单。</li>
+<li><code>sidemenu</code>：手机上标题栏有菜单按钮，点开是抽屉；宽窗口里同样的菜单作为左侧一列。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>文件夹</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>app/src/app.tsx</code></td>
+<td>框架和路由</td>
+</tr>
+<tr>
+<td><code>app/src/pages</code></td>
+<td>页面：笔记、笔记详情、编辑、搜索、财务、工具、我的、设置、关于</td>
+</tr>
+<tr>
+<td><code>app/src/shell</code></td>
+<td>菜单、设备上的数据（<code>store.ts</code>）、文字（<code>texts.ts</code>、<code>locales/</code>）、应用自己的图标（<code>icons.ts</code>）</td>
+</tr>
+<tr>
+<td><code>web/src/index.tsx</code></td>
+<td>网站的页面，里面是这个应用</td>
+</tr>
+</tbody></table>
+<p>在网页上，笔记保存在浏览器里，所以要等应用在浏览器里启动后才会出现。</p>
+<h2 id="full-stack-notes"><a class="header-anchor" href="#full-stack-notes">#</a>Full-stack Notes</h2><p>带账号的应用，笔记保存在服务器的数据库里：标签栏、侧边菜单、列表、用户的笔记、登录和注册、设置（主题、语言、服务器地址）、组件展示页。<a href="https://uuware.github.io/lupine-template-fullstack-note/">演示</a>（静态，没有服务器）</p>
+<table>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-note-macos-1-home.png" width="360" alt="macOS 上的 Full-stack Notes：首页"><br><sub>macOS</sub><br><img src="/lupine.js/assets/doc/templates/fullstack-note-windows-17-notes.png" width="360" alt="Windows 上的 Full-stack Notes：笔记"><br><sub>Windows</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-note-ios-22-home-dark.png" width="200" alt="iOS 上的 Full-stack Notes，深色主题"><br><sub>iOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-note-android-4-chinese.png" width="200" alt="Android 上的 Full-stack Notes，中文"><br><sub>Android</sub></td>
+  </tr>
+</table>
+
+<table>
+<thead>
+<tr>
+<th>文件夹</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>app/</code></td>
+<td>应用；API 客户端在 <code>app/src/shell/api.ts</code>，中文和日文文字在 <code>app/src/shell/locales</code></td>
+</tr>
+<tr>
+<td><code>web/src/index.tsx</code></td>
+<td>网站：应用的网页版放在网站路由的框架里；网站自己的页面也加到这个路由里</td>
+</tr>
+<tr>
+<td><code>api/src/service</code></td>
+<td>API：路由在 <code>api.ts</code>，账号和会话在 <code>user-api.ts</code>，笔记在 <code>notes-api.ts</code>，数据表在 <code>db.ts</code></td>
+</tr>
+<tr>
+<td><code>api/resources</code></td>
+<td>数据表的 SQL（<code>install.sqlite.sql</code>、<code>install.mysql.sql</code>），会复制到构建结果的 <code>data/resources</code></td>
+</tr>
+</tbody></table>
+<p>开始使用：<code>.env</code> 里要有 <code>CRYPTO_KEY</code>（create-lupine 已填入随机值），然后 <code>npm run dev</code>，打开网站，“我 &gt; 登录 &gt; 创建新账号”。API 在第一次需要时自动建表（默认 sqlite，位于 <code>dist/server_root/my-app_data</code>）。</p>
+<p>原生应用调用的是构建时所用环境文件里的 <code>WEB.API_BASE_URL</code>。发布到应用商店的版本，把你的服务器地址写进 <code>.env.mobile</code>，并用 <code>--release --env=.env.mobile</code> 构建。不设置时，应用会调用同一台电脑上 <code>npm run dev</code> 的服务器。在浏览器里，应用总是调用它所在的那个网站。</p>
+<h2 id="full-stack-starter"><a class="header-anchor" href="#full-stack-starter">#</a>Full-stack Starter</h2><p>带账号和数据库 API 的应用，网站上还有管理页面：故事（列表、搜索、详情）、用密码或邮件验证码登录、注册、重设密码、用户页面（我的、收藏、资料、联系）、设置、关于。<a href="https://uuware.github.io/lupine-template-fullstack-starter/">演示</a>（静态，没有服务器和管理页面）</p>
+<table>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-starter-web-1.png" width="360" alt="浏览器里的 Full-stack Starter：故事"><br><sub>网页</sub><br><img src="/lupine.js/assets/doc/templates/fullstack-starter-windows-13-signed-in.png" width="360" alt="Windows 上的 Full-stack Starter，已登录"><br><sub>Windows</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-starter-ios-1-home.png" width="200" alt="iOS 上的 Full-stack Starter：首页"><br><sub>iOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-starter-android-11-dark.png" width="200" alt="Android 上的 Full-stack Starter，深色主题"><br><sub>Android</sub></td>
+  </tr>
+</table>
+
+<table>
+<thead>
+<tr>
+<th>文件夹</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>app/</code></td>
+<td>应用；中文文字在 <code>app/src/shell/texts.ts</code>，示例故事在 <code>app/src/shell/stories.ts</code></td>
+</tr>
+<tr>
+<td><code>web/src/index.tsx</code></td>
+<td>网站：每个地址都是应用的网页版，由服务器渲染</td>
+</tr>
+<tr>
+<td><code>web/src/admin</code></td>
+<td><code>/admin</code> 下的管理页面，在 <code>lupine.json</code> 里是一个单独的入口（使用 <code>lupine.api/admin</code>）</td>
+</tr>
+<tr>
+<td><code>api/src/service</code></td>
+<td>API：路由在 <code>api.ts</code>；登录、验证码和资料在 <code>user-api.ts</code>；还有 <code>admin-api.ts</code>、<code>contact-api.ts</code></td>
+</tr>
+</tbody></table>
+<p>开始使用：</p>
+<ol>
+<li>在 <code>.env</code> 里设置 <code>CRYPTO_KEY</code>、<code>ADMIN_USER</code> / <code>ADMIN_PASS</code>、<code>DEV_ADMIN_USER</code> / <code>DEV_ADMIN_PASS</code>，发邮件需要 <code>SEND_EMAIL_USER</code> / <code>SEND_EMAIL_PASS</code>。密码要写哈希：用上方注释里的命令生成你自己密码的哈希。</li>
+<li><code>npm run dev</code>，打开 <code>/admin</code>，以 <code>DEV_ADMIN_USER</code> 登录，用 <code>api/resources/install.sqlite.sql</code>（或 <code>install.mysql.sql</code>）建表。</li>
+<li>在 <code>/login</code> 以 <code>ADMIN_USER</code> 登录：“我的”页面会出现“管理页面”。</li>
+</ol>
+<p>管理页面只在网页上提供；在手机上，“管理页面”会在浏览器里打开网站。见<a href="javascript:lpPressLoad('/zh/lupine.api/admin')">管理后台</a>。</p>
+<h2 id="一个项目里放多个应用"><a class="header-anchor" href="#一个项目里放多个应用">#</a>一个项目里放多个应用</h2><p><code>npx create-lupine --add-app other-app</code> 会从模板再加一个应用到现有项目里，见<a href="javascript:lpPressLoad('/zh/guide/dev-build')">开发与构建</a>。</p>

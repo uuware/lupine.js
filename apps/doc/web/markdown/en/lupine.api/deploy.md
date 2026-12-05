@@ -1,0 +1,173 @@
+---
+title: Deploy
+---
+
+# Deploy
+
+```bash
+npm run release     # a folder with what the server needs: dist/release/<project>
+# copy it to the server, then there:
+npm install --omit=dev
+npm run start-production
+```
+
+Later updates go to the running server through its admin console, or with `lupine-build --deploy`.
+
+## Building
+
+`npm run build` is `lupine-build --env=.env.production --dev=0 --obfuscate=0`: it builds all apps of `APPS` into `SERVER_ROOT_PATH` (`dist/server_root`). The web and API folders are emptied first; `<app>_data` is never touched.
+
+| Option of `lupine-build` | |
+| --- | --- |
+| `--env=<file>` | the env file (`.env.production`) |
+| `--dev=1` | development: watch, rebuild, restart the server (`npm run dev`) |
+| `--cmd=<script>` | the npm script that starts the server in development (`start-dev`) |
+| `--apps=a,b` | only these apps, instead of `APPS` |
+| `--obfuscate=1`, `--jsmap=1` | obfuscated bundles, source maps |
+| `--mobile=1` | the entries for mobile (`env` of the entries in `lupine.json`) |
+| `--release=<folder>` | build into a folder for a server (below) |
+| `--deploy=<url>` | send what is built to a server (below) |
+
+## A release folder
+
+`npm run release` (in a project of create-lupine: `lupine-build --env=.env.production --dev=0 --obfuscate=0 --release=dist/release/<project>`) builds the apps into the folder and adds what the server needs to run them:
+
+```text
+dist/release/my-app/
+  dist/server_root/    server, <app>_web, <app>_api, <app>_data
+  dist/log/            for the log files
+  .env, .env.development, .env.production    copied when they are not there yet, mode 0600
+  the certificates of SSL_KEY_PATH / SSL_CRT_PATH (relative paths), the key with mode 0600
+  package.json         "start-production", and the packages that the bundles load
+```
+
+- Files that the folder already has (the env files, certificates, `<app>_data`, scripts of `package.json`) are kept, so you can build into the same folder again.
+- `package.json` gets only the database driver of `DB_TYPE` (`better-sqlite3` for SQLite).
+- `--set=KEY=VALUE` (more than once) changes lines of the folder's `.env`, for example for a test on the same computer: `--set=HTTP_PORT=11085 --set=BIND_IP=127.0.0.1`.
+- A certificate with an absolute path is not copied: put it there on the server.
+
+Copy the folder to the server (rsync, scp, an archive), then run `npm install --omit=dev` there. Check `.env` on the server: domains, ports, passwords.
+
+## Running it
+
+Run the server through the loader: it restarts the server when the admin console asks or after a crash, and stops it cleanly. Start it in the release folder.
+
+```bash
+npm run start-production    # node dist/server_root/server/server-loader.js --env=.env.production
+```
+
+With systemd (`/etc/systemd/system/my-app.service`):
+
+```ini
+[Unit]
+Description=my-app
+After=network.target
+
+[Service]
+User=app
+WorkingDirectory=/srv/my-app
+ExecStart=/usr/bin/node dist/server_root/server/server-loader.js --env=.env.production
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`User` must be the owner of the folder: the env files are readable by their owner only. `systemctl stop` sends SIGTERM: the server saves the settings of the apps and ends (after 5 s it is killed).
+
+Other ways:
+
+```bash
+pm2 start dist/server_root/server/server-loader.js --name my-app -- --env=.env.production
+nohup npm run start-production > server.out 2>&1 &
+```
+
+## nginx in front
+
+nginx takes ports 80 and 443 and the certificates; the server listens on `127.0.0.1` only (`BIND_IP=127.0.0.1`, `HTTPS_PORT=0`).
+
+```nginx
+# in the http block
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  ''      close;
+}
+
+server {
+  listen 443 ssl;
+  server_name shop.example.com;
+  ssl_certificate     /etc/letsencrypt/live/shop.example.com/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/shop.example.com/privkey.pem;
+  client_max_body_size 5m;
+
+  location / {
+    proxy_pass http://127.0.0.1:11080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;                       # the server selects the app by the host
+    proxy_set_header X-Real-IP $remote_addr;           # the address of the client (login guard, logs)
+    proxy_set_header X-Forwarded-Proto $scheme;        # Secure cookies behind the proxy
+    proxy_set_header Upgrade $http_upgrade;            # WebSockets
+    proxy_set_header Connection $connection_upgrade;
+  }
+}
+```
+
+- Without `Host $host` nginx sends `127.0.0.1:11080` as the host, and every request goes to the app of `127.0.0.1`, the app for all hosts, or gets 404.
+- Without `X-Real-IP` all clients have the address of nginx, and one lockout of the [login guard](security) locks out everybody. The header must be set (overwritten) by nginx, as here.
+- Limit the sign-in routes in front of the server too (`limit_req`), as the templates suggest.
+
+## Updates
+
+### From the admin console
+
+Access > Release in the [admin console](admin) of your computer (`npm run dev`, `/admin`) sends a build to a server:
+
+1. Target URL: the address of the app on the server (`https://shop.example.com`); access token: a token of the server's Access > Tokens page, or `<DEV_ADMIN_USER>:<password>` of the server.
+2. Check: the apps and folders on both sides.
+3. Choose what to send: web folders, the API, the server, the env files; with or without a backup of each replaced file (`<file>.bak-<time>`, never in the web folder).
+4. Then "refresh cache" (new web files and APIs) or "restart" (a new server bundle). The server keeps running the old code until then.
+
+- The token can be saved in the page, encrypted; it expires after `RELEASE_TOKEN_EXPIRE_DAYS` (30).
+- Targets in private networks or on this computer are refused unless `DEV_ALLOW_LOCAL_RELEASE=true`; `DEV_RELEASE_ALLOWED_HOSTS=a.com,b.com` allows only these hosts.
+- Wrong tokens count in the login guard of the server.
+- Env files are written with mode 0600 into the release folder of the server.
+
+### From the command line
+
+`lupine-build --deploy` uses the same endpoints of the server (`/api/admin/release/byClient...`):
+
+```bash
+# the key: RELEASE_TOKEN in .env or in the environment, or --token-file=<file>
+lupine-build --env=.env.production --deploy=https://shop.example.com --app=shop --parts=web,api --backup
+lupine-build --env=.env.production --deploy=https://shop.example.com --put=./logo.png --to=web:/assets/logo.png --overwrite
+```
+
+| Option | |
+| --- | --- |
+| `--app=<app>`, `--to=<app>` | the app here, and its name on the server when it differs |
+| `--parts=` | `web` (all files of `<app>_web`), `api`, `server` (`index.js`, `server-loader.js`), `env` (replaces the env files of the server); default `web,api` |
+| `--env-dir=`, `--env-files=` | where the env files to send are, and which (`.env,.env.production`) |
+| `--release=<folder>` | send what `--release` built there |
+| `--backup` | the server keeps a copy of each replaced file |
+| `--put=<file> --to=<root>:<path>` | one file into `web`, `data`, `log` (`server`, `project` with `DEV_ENABLE_FILES=true`); `--overwrite` |
+| `--token-file=<file>` | the key in the first line of a file (keep it out of git) |
+| `--insecure` | allow `http://` to another machine |
+
+The key is `RELEASE_TOKEN` (in the environment, or in `.env`, never in `.env.production`) or `--token-file`. It goes with every request, so only over https with a checked certificate; `http://` only to `localhost`. Nothing is restarted: refresh or restart on the Release page when you have checked the result.
+
+## Restarts
+
+| | What happens |
+| --- | --- |
+| refresh cache (Release page) | every worker loads the API bundles again and forgets the cached pages; WebSocket rooms are closed (1012) |
+| restart (Release page) | the loader stops the server and starts it again |
+| reload certs (Release page) | new certificate files, without a restart |
+| a crash | the loader starts the server again after 0.5 s (3 s when it crashed again within 5 s) |
+| a worker dies | the primary process starts a new one |
+
+## Logs
+
+- The log files are in `LOG_FOLDER` (`dist/log`): Server Info > Logs of the admin console, and "view log" on the Release page for a target server.
+- What the loader prints (starts, restarts, crashes) goes to its output: `journalctl -u my-app` with systemd, `pm2 logs`, or the file of `nohup`.
+
+See also: [The server](app), [Admin console](admin), [Security](security).

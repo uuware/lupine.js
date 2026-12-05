@@ -1,17 +1,82 @@
-<h1 id="icons"><a class="header-anchor" href="#icons">#</a>Icons</h1><p><code>Icon</code> of lupine.web shows an icon of <code>lupine.core/icons</code> (24 × 24, strokes), the same icons as in native apps. A page has only the icons that it imports:</p>
+<h1 id="icons"><a class="header-anchor" href="#icons">#</a>Icons</h1><p><code>lupine.core/icons</code> has the icons of lupine.js: 24 × 24, drawn with strokes, the same on the web and in apps. Each icon is an export of its own, so a page or an app contains only the icons it imports.</p>
+<p>On the web, <code>Icon</code> of <code>lupine.web</code>:</p>
 <pre><code class="language-tsx">import { Icon } from &#39;lupine.web&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
-&lt;Icon name={icons.close} onClick={close} /&gt;   // 1em, the color of the text
-&lt;Icon name={icons.star} size={20} fill /&gt;
-const mine = { mine: &#39;M4 4L20 20&#39; };          // an icon of your own: path data
-&lt;Icon name={mine} class=&#39;big&#39; /&gt;
+const Toolbar = (props: { onClose: () =&gt; void }) =&gt; (
+  &lt;div&gt;
+    &lt;Icon name={icons.close} onClick={props.onClose} /&gt; {/* 1em, the color of the text */}
+    &lt;Icon name={icons.star} size={20} fill /&gt;
+  &lt;/div&gt;
+);
 </code></pre>
-<p>An icon font works as well, by class names: <code>&lt;i class=&#39;ifc-icon ma-close&#39;&gt;&lt;/i&gt;</code>. <a href="https://github.com/uuware/icons-font-customization">Icons Font Customization</a> makes one: pick what you need from more than 78,000 free icons and get a font (woff2, woff, ttf) and CSS with nothing else in it.</p>
-<p>An SVG file is imported as text; <code>sanitizeSvgContent</code> leaves out scripts and event handlers:</p>
+<p>In apps, <code>Icon</code> of <code>lupine.native.components</code>:</p>
+<pre><code class="language-tsx">import { Icon, col } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const Rating = () =&gt; &lt;Icon name={icons.star} size={20} color={col(&#39;warning&#39;)} fill /&gt;;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Prop</th>
+<th>Web (<code>lupine.web</code>)</th>
+<th>Apps (<code>lupine.native.components</code>)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>name</code></td>
+<td>an icon (<code>icons.home</code>)</td>
+<td>an icon, or a name given to <code>addIcons</code></td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td>number (px) or CSS size; default <code>1em</code></td>
+<td>number; default 22</td>
+</tr>
+<tr>
+<td>color</td>
+<td><code>currentColor</code>: the color of the text, set it with CSS</td>
+<td><code>color</code>; default <code>col(&#39;text&#39;)</code></td>
+</tr>
+<tr>
+<td><code>fill</code></td>
+<td>fill the shape</td>
+<td>fill the shape</td>
+</tr>
+<tr>
+<td>others</td>
+<td><code>class</code>, <code>style</code>, <code>onClick</code>, <code>title</code> and other SVG attributes</td>
+<td><code>style</code></td>
+</tr>
+</tbody></table>
+<p>Components that take an icon (<code>NavBar</code> items, <code>Row</code>, buttons ...) take the same objects: <code>icon={icons.home}</code>.</p>
+<h2 id="the-icons"><a class="header-anchor" href="#the-icons">#</a>The icons</h2><pre><code class="language-text">alignCenter alignJustify alignLeft alignRight back bell bold calendar camera chat check chevronDown chevronLeft
+chevronRight chevronUp circle clearFormat clock close code contrast copy crop download edit eraser error external
+eyeOff eye file filter flipHorizontal flipVertical folder frame grid grip heart help highlight hint home image indent
+info italic language layerDown layerUp layers link listOrdered list lock logo mail menu merge minus moon more mosaic
+move music outdent palette pause paw play plus redo refresh resize restart rotate roundedCorner search select settings
+share shield sliders smile sort star strikethrough success sun tag textColor text tone trash trophy underline undo
+unlink upload user vibrate volume warning zoomIn zoomOut
+</code></pre>
+<img src="/lupine.js/assets/doc/demo/icons.png" width="620" alt="All icons of lupine.core/icons">
+
+<h2 id="icons-of-your-own"><a class="header-anchor" href="#icons-of-your-own">#</a>Icons of your own</h2><p>An icon is an object <code>{ name: path data }</code> for a 24 × 24 box:</p>
+<pre><code class="language-tsx">const mine = { mine: &#39;M4 4L20 20M20 4L4 20&#39; };
+
+&lt;Icon name={mine} /&gt;;
+</code></pre>
+<p><code>svgToPath(svgText)</code> of <code>lupine.native.core</code> turns the shapes of an SVG file (path, circle, rect, line, polygon ...) into one path. Responsive Starter keeps its own icons in <code>app/src/shell/icons.ts</code>.</p>
+<p>In apps, <code>addIcons</code> puts an icon in place of one of the same name, also inside the components:</p>
+<pre><code class="language-ts">import { addIcons } from &#39;lupine.native.components&#39;;
+
+addIcons({ check: &#39;M4 12L10 18L20 6&#39; }); // every check mark of the app, also in checkboxes and menus
+</code></pre>
+<p>A name alone (<code>&lt;Icon name=&#39;home&#39; /&gt;</code>) is one that <code>addIcons</code> has; an unknown name shows nothing and warns once.</p>
+<h2 id="svg-files-and-icon-fonts-on-the-web"><a class="header-anchor" href="#svg-files-and-icon-fonts-on-the-web">#</a>SVG files and icon fonts on the web</h2><p>An SVG file is imported as text; <code>sanitizeSvgContent</code> removes scripts and event handlers from it:</p>
 <pre><code class="language-tsx">import { sanitizeSvgContent } from &#39;lupine.web&#39;;
 import logo from &#39;./logo.svg&#39;;
 
 const Logo = () =&gt; &lt;span class=&#39;logo&#39; dangerouslySetInnerHTML={sanitizeSvgContent(logo)}&gt;&lt;/span&gt;;
 </code></pre>
-<p>In native apps see <a href="javascript:lpPressLoad('/en/native/canvas')">Icons</a>.</p>
+<p>An icon font works as well, by class names: <code>&lt;i class=&#39;ifc-icon ma-close&#39;&gt;&lt;/i&gt;</code>. <a href="https://github.com/uuware/icons-font-customization">Icons Font Customization</a> makes one from the icons you pick (woff2, woff, ttf, and the CSS). The admin pages of <code>lupine.api</code> use such a font.</p>

@@ -2,35 +2,69 @@
 import { IconButton, router, Row, Screen, Section } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
-const Settings = () =&gt; {
+export const Settings = () =&gt; {
   const [push, setPush] = createSignal(true);
   return (
-    &lt;Screen title=&#39;设置&#39; onBack={router.back} grouped right={&lt;IconButton name={icons.help} onPress={() =&gt; {}} /&gt;}&gt;
+    &lt;Screen title=&#39;设置&#39; onBack={router.back} grouped right={&lt;IconButton name={icons.help} onPress={() =&gt; router.push(&#39;/help&#39;)} /&gt;}&gt;
       &lt;Section title=&#39;通用&#39;&gt;
-        &lt;Row label=&#39;语言&#39; value=&#39;English&#39; icon={icons.language} onPress={() =&gt; router.push(&#39;/language&#39;)} /&gt;
+        &lt;Row label=&#39;语言&#39; value=&#39;简体中文&#39; icon={icons.language} onPress={() =&gt; router.push(&#39;/language&#39;)} /&gt;
         &lt;Row label=&#39;通知&#39; icon={icons.bell} iconColor=&#39;#e5383b&#39; right={&lt;Switch value={push} onValueChange={setPush} /&gt;} /&gt;
+        &lt;Row label=&#39;网站&#39; href=&#39;https://example.com&#39; /&gt;
       &lt;/Section&gt;
       &lt;Section&gt;
-        &lt;Row label=&#39;退出登录&#39; destructive onPress={() =&gt; {}} /&gt;
+        &lt;Row label=&#39;退出登录&#39; destructive onPress={() =&gt; router.navigate(&#39;/&#39;)} /&gt;
       &lt;/Section&gt;
     &lt;/Screen&gt;
   );
 };
 </code></pre>
-<p><code>Screen</code> 有标题栏和可以滚动的内容，宽窗口里内容居中，键盘出现时滚动到输入框。<code>padded</code> 加边距，<code>grouped</code> 是分组列表的背景，<code>onRefresh</code> 下拉刷新。</p>
-<h2 id="宽与窄"><a class="header-anchor" href="#宽与窄">#</a>宽与窄</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
-import { Card, Columns, Grid, isWide, screenSize, ShowWhen, T } from &#39;lupine.native.components&#39;;
+<p><code>Screen</code> 是一个页面：上面是标题栏，下面是可滚动的内容。宽窗口里内容是居中的一列，最宽 960 px；键盘弹出时，有焦点的输入框会滚到可见处。</p>
+<table>
+<thead>
+<tr>
+<th><code>Screen</code> 属性</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>title</code> <code>onBack</code> <code>right</code></td>
+<td>标题栏：文字、返回按钮、右侧内容</td>
+</tr>
+<tr>
+<td><code>header</code></td>
+<td>用自己的头部代替标题栏</td>
+</tr>
+<tr>
+<td><code>padded</code></td>
+<td>内容四周留 16 px</td>
+</tr>
+<tr>
+<td><code>grouped</code></td>
+<td>适合 <code>Section</code> 的灰色背景</td>
+</tr>
+<tr>
+<td><code>onRefresh</code> <code>refreshing</code></td>
+<td>下拉刷新</td>
+</tr>
+</tbody></table>
+<p><code>Header</code> 是单独的标题栏（<code>title</code>、<code>onBack</code>、<code>left</code>、<code>right</code>）。<code>Section</code> 把若干行放在一张卡片上（<code>title</code> 在上方），行之间有分隔线。<code>Row</code> 的属性：<code>label</code>、<code>value</code>（右侧的灰色文字）、<code>icon</code> 和 <code>iconColor</code>、<code>right</code>（开关、徽标）、<code>onPress</code>、<code>href</code>、<code>chevron</code>（可点击时默认显示）、<code>destructive</code>，子元素显示在标签下方（例如滑块）。<code>Line</code> 是分隔线。</p>
+<p><code>href</code> 让一行变成链接：应用内的路径打开对应页面（<code>router.push</code>），带协议的地址（<code>https:</code>、<code>mailto:</code>）在外部打开；网页上它是 <code>&lt;a href&gt;</code>，中键点击会打开新标签页。<code>T</code> 和 <code>Button</code> 也支持 <code>href</code>。</p>
+<img src="/lupine.js/assets/doc/demo/screen-rows.png" width="240" alt="Screen, Section, Row">
 
-const Page = () =&gt; (
+<h2 id="宽窗口和窄窗口"><a class="header-anchor" href="#宽窗口和窄窗口">#</a>宽窗口和窄窗口</h2><pre><code class="language-tsx">import { Card, Columns, Grid, isWide, screenSize, ShowWhen, T } from &#39;lupine.native.components&#39;;
+
+export const Dashboard = () =&gt; (
   &lt;&gt;
     &lt;Grid minWidth={160} gap={12}&gt;
-      {[&#39;A&#39;, &#39;B&#39;, &#39;C&#39;].map((name) =&gt; &lt;Card&gt;&lt;T&gt;{name}&lt;/T&gt;&lt;/Card&gt;)}
+      {[&#39;销售额&#39;, &#39;订单&#39;, &#39;访问&#39;].map((name) =&gt; &lt;Card&gt;&lt;T&gt;{name}&lt;/T&gt;&lt;/Card&gt;)}
     &lt;/Grid&gt;
     &lt;Columns flex={[2, 1]} gap={16}&gt;
-      &lt;Card&gt;&lt;T&gt;主要&lt;/T&gt;&lt;/Card&gt;
-      &lt;Card&gt;&lt;T&gt;旁边，窄窗口里在下面&lt;/T&gt;&lt;/Card&gt;
+      &lt;Card&gt;&lt;T&gt;主要内容&lt;/T&gt;&lt;/Card&gt;
+      &lt;Card&gt;&lt;T&gt;宽窗口在旁边，手机上在下面&lt;/T&gt;&lt;/Card&gt;
     &lt;/Columns&gt;
-    &lt;ShowWhen wide fallback={&lt;T&gt;窄&lt;/T&gt;}&gt;&lt;T&gt;宽&lt;/T&gt;&lt;/ShowWhen&gt;
+    &lt;ShowWhen wide fallback={&lt;T&gt;窄&lt;/T&gt;}&gt;
+      &lt;T&gt;宽&lt;/T&gt;
+    &lt;/ShowWhen&gt;
     &lt;T&gt;{() =&gt; `${screenSize()} ${isWide()}`}&lt;/T&gt;
   &lt;/&gt;
 );
@@ -38,43 +72,77 @@ const Page = () =&gt; (
 <table>
 <thead>
 <tr>
-<th></th>
-<th></th>
+<th>名称</th>
+<th>说明</th>
 </tr>
 </thead>
 <tbody><tr>
 <td><code>Grid</code></td>
-<td>等宽的格子：能放几列放几列（<code>minWidth</code>），或固定 <code>columns</code></td>
+<td>等宽的格子：按 <code>minWidth</code>（默认 160）能放几列就放几列，或固定 <code>columns</code>；<code>gap</code></td>
 </tr>
 <tr>
 <td><code>Columns</code></td>
-<td>宽窗口里并排，否则上下</td>
+<td>宽窗口里并排，手机上上下排；<code>flex</code> 是各自所占的比例，<code>gap</code>，<code>wide</code>（用自己的函数代替 CSS 断点）</td>
+</tr>
+<tr>
+<td><code>ShowWhen</code></td>
+<td><code>wide</code>、<code>narrow</code> 或宽度在 <code>from</code> 和 <code>to</code> 之间时显示子元素，否则显示 <code>fallback</code></td>
 </tr>
 <tr>
 <td><code>screenSize()</code></td>
-<td><code>phone</code>（≤ 767）<code>tablet</code>（≤ 991）<code>desktop</code>：lupine.core 的 <code>MediaQueryMaxWidth</code>，和网页的断点一样</td>
+<td><code>&#39;phone&#39;</code>（≤ 767 px）、<code>&#39;tablet&#39;</code>（≤ 991 px）或 <code>&#39;desktop&#39;</code>：和 lupine.web 页面相同的断点</td>
 </tr>
 <tr>
 <td><code>isWide()</code></td>
-<td>宽于 767（<code>MediaQueryMaxWidth.MobileMax</code>）</td>
-</tr>
-<tr>
-<td><code>Splitter</code> <code>DrawerLayout</code></td>
-<td><a href="javascript:lpPressLoad('/zh/native-components/navigation')">导航组件</a></td>
+<td>宽于 767 px</td>
 </tr>
 </tbody></table>
-<h2 id="会动的标题"><a class="header-anchor" href="#会动的标题">#</a>会动的标题</h2><pre><code class="language-tsx">import { Image, Text, View } from &#39;lupine.native.core&#39;;
+<p>在网页上，<code>Columns</code>（以及 <code>NavBar</code>、<code>Pages side</code>）靠 CSS 媒体查询来区分，所以服务器渲染的页面一开始就是对的。<code>isWide()</code>、<code>screenSize()</code> 和 <code>ShowWhen</code> 读取的是窗口大小。</p>
+<h2 id="两栏"><a class="header-anchor" href="#两栏">#</a>两栏</h2><pre><code class="language-tsx">import { Splitter, T } from &#39;lupine.native.components&#39;;
+
+export const Mail = () =&gt; (
+  &lt;Splitter size=&#39;30%&#39; min={160} minOther={240} onChange={(size) =&gt; console.log(size)} first={&lt;T&gt;文件夹&lt;/T&gt;} second={&lt;T&gt;邮件&lt;/T&gt;} style={{ flex: 1 }} /&gt;
+);
+</code></pre>
+<p>拖动两栏之间的分隔条即可调整。<code>size</code> 是第一栏的大小，像素或百分比（默认 <code>&#39;50%&#39;</code>）；<code>vertical</code> 改为上下排列；<code>min</code>、<code>max</code>、<code>minOther</code> 限制范围；<code>onChange</code> 在拖动结束后得到大小，单位与 <code>size</code> 相同。</p>
+<h2 id="抽屉"><a class="header-anchor" href="#抽屉">#</a>抽屉</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Button, DrawerLayout, T } from &#39;lupine.native.components&#39;;
+
+export const WithDrawer = () =&gt; {
+  const [open, setOpen] = createSignal(false);
+  return (
+    &lt;DrawerLayout open={open} onChange={setOpen} kind=&#39;push&#39; width={280} drawer={&lt;T&gt;菜单&lt;/T&gt;}&gt;
+      &lt;Button title=&#39;菜单&#39; onPress={() =&gt; setOpen(true)} /&gt;
+    &lt;/DrawerLayout&gt;
+  );
+};
+</code></pre>
+<p>宽窗口里抽屉一直显示在页面旁边（<code>permanent</code>，默认 <code>isWide</code>）；手机上它滑出盖在页面上（<code>kind=&#39;over&#39;</code>，默认）或把页面推开（<code>&#39;push&#39;</code>）。可以从边缘拖出来，点一下变暗的页面或按返回键会关上。<code>side=&#39;right&#39;</code> 放在右边。</p>
+<img src="/lupine.js/assets/doc/templates/responsive-starter-ios-14-drawer.png" width="220" alt="responsive-starter 模板里的抽屉">
+
+<h2 id="会动的头部"><a class="header-anchor" href="#会动的头部">#</a>会动的头部</h2><pre><code class="language-tsx">import { Image, View } from &#39;lupine.native.core&#39;;
 import { Header, ParallaxHeader, router, ScrollHideHeader, T } from &#39;lupine.native.components&#39;;
 
-const Article = () =&gt; (
-  &lt;ParallaxHeader title=&#39;Hello&#39; height={240} onBack={router.back} background={&lt;Image src=&#39;https://example.com/cover.jpg&#39; style={{ width: &#39;100%&#39;, height: &#39;100%&#39; }} /&gt;}&gt;
+export const Article = () =&gt; (
+  &lt;ParallaxHeader title=&#39;你好&#39; height={240} onBack={router.back} background={&lt;Image src=&#39;https://example.com/cover.jpg&#39; style={{ width: &#39;100%&#39;, height: &#39;100%&#39; }} /&gt;}&gt;
     &lt;T style={{ padding: 16 }}&gt;...&lt;/T&gt;
   &lt;/ParallaxHeader&gt;
 );
-const Feed = () =&gt; (
-  &lt;ScrollHideHeader header={&lt;Header title=&#39;Feed&#39; /&gt;}&gt;
-    &lt;View style={{ height: 2000 }}&gt;&lt;Text&gt;...&lt;/Text&gt;&lt;/View&gt;
+
+export const Feed = () =&gt; (
+  &lt;ScrollHideHeader header={&lt;Header title=&#39;动态&#39; /&gt;}&gt;
+    &lt;View style={{ height: 2000 }} /&gt;
   &lt;/ScrollHideHeader&gt;
 );
 </code></pre>
-<p><code>ParallaxHeader</code>：图片滚动得慢，下拉放大，收成标题栏。<code>ScrollHideHeader</code>：向下滚动时收起，向上滚动时出现。</p>
+<p><code>ParallaxHeader</code>（<code>background</code>、<code>height</code> 默认 240、<code>title</code>、<code>onBack</code>、<code>right</code>、<code>foreground</code>）：图片比页面滚得慢，下拉时放大，滚走后变成标题栏。<code>ScrollHideHeader</code>（<code>header</code>、<code>headerHeight</code>，以及 <code>ScrollView</code> 的属性）向下滚时隐藏头部，向上滚时再显示。</p>
+<h2 id="键盘"><a class="header-anchor" href="#键盘">#</a>键盘</h2><p><code>Screen</code> 会把有焦点的输入框滚到键盘上方。自己做的页面可以用 <code>KeyboardScrollView</code>，它是做同样事情的 <code>ScrollView</code>。</p>
+<pre><code class="language-tsx">import { KeyboardScrollView, TextField } from &#39;lupine.native.components&#39;;
+
+export const Notes = () =&gt; (
+  &lt;KeyboardScrollView style={{ flex: 1 }}&gt;
+    &lt;TextField label=&#39;笔记&#39; multiline /&gt;
+  &lt;/KeyboardScrollView&gt;
+);
+</code></pre>
+<p>另见：标签页和路由见<a href="javascript:lpPressLoad('/zh/native-components/navigation')">导航</a>，<code>media()</code> 和 flexbox 见<a href="javascript:lpPressLoad('/zh/native/style')">样式</a>。</p>

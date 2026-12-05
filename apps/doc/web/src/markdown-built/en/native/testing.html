@@ -1,11 +1,21 @@
-<h1 id="testing"><a class="header-anchor" href="#testing">#</a>Testing</h1><h2 id="on-real-controls"><a class="header-anchor" href="#on-real-controls">#</a>On real controls</h2><p><code>--test</code> uses <code>entry.test</code> and opens <code>__lupine.test(testID, action, argument)</code> in the app: it drives real controls and reads them back.</p>
+<h1 id="testing"><a class="header-anchor" href="#testing">#</a>Testing</h1><h2 id="tests-on-the-real-controls"><a class="header-anchor" href="#tests-on-the-real-controls">#</a>Tests on the real controls</h2><p>The <code>test</code> entry of an app (<code>lupineNative.entry.test</code>) starts the app and drives it through <code>__lupine.test(testID, action, argument)</code>: it presses the real views, types into the real fields and reads them back. Every template has one (<code>app/src/index.test.tsx</code>).</p>
 <pre><code class="language-tsx">// src/index.test.tsx
+import { Platform } from &#39;lupine.native.core&#39;;
 import { runApp } from &#39;lupine.native.core/native&#39;;
 import { App } from &#39;./app&#39;;
 
 const act = (id: string, action: string, arg?: unknown) =&gt; __lupine.test!(id, action, arg);
 const sleep = (ms: number) =&gt; new Promise&lt;void&gt;((done) =&gt; setTimeout(done, ms));
-const check = (name: string, ok: boolean) =&gt; console.log(`TEST ${ok ? &#39;ok  &#39; : &#39;FAIL&#39;} ${name}`);
+let failed = 0;
+const check = (name: string, ok: boolean) =&gt; {
+  if (!ok) failed++;
+  console.log(`TEST ${ok ? &#39;ok  &#39; : &#39;FAIL&#39;} ${name}`);
+};
+const shot = async (name: string) =&gt; {
+  if (Platform.OS === &#39;macos&#39; || Platform.OS === &#39;windows&#39;) act(&#39;&#39;, &#39;screenshot&#39;, `shot-${name}.png`); // desktops take it themselves
+  console.log(`SHOT ${name}`); // on phones the runner takes it
+  await sleep(Platform.OS === &#39;macos&#39; || Platform.OS === &#39;windows&#39; ? 50 : 2500);
+};
 
 runApp(App);
 
@@ -17,12 +27,50 @@ runApp(App);
   act(&#39;save&#39;, &#39;click&#39;);
   await sleep(300);
   check(&#39;saved&#39;, act(&#39;message&#39;, &#39;text&#39;) === &#39;Saved&#39;);
-  act(&#39;&#39;, &#39;screenshot&#39;, &#39;/tmp/app.png&#39;); // desktops
+  await shot(&#39;saved&#39;);
+  console.log(`TEST RESULT ${failed ? &#39;FAILED&#39; : &#39;PASSED&#39;}`);
 })();
 </code></pre>
-<pre><code class="language-bash">npx lupine-native macos --app=apps/my-app --test --run
+<pre><code class="language-bash">npx lupine-native test macos   --app=my-app
+npx lupine-native test ios     --app=my-app                       # the booted simulator; --serial=&lt;udid&gt;
+npx lupine-native test ios     --app=my-app --device --serial=&lt;device&gt; --team=&lt;team&gt;
+npx lupine-native test android --app=my-app --serial=&lt;adb device&gt;
+npx lupine-native test windows --app=my-app                       # in Wine on a Mac or Linux
+npx lupine-native test windows --app=my-app --vm=&quot;Windows 11&quot;      # in Parallels, see below
 </code></pre>
+<p><code>lupine-native test</code> builds the app with its test entry, installs and starts it, collects what it writes and ends with exit code 1 if something failed. The app writes these lines:</p>
 <table>
+<thead>
+<tr>
+<th>Line</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>TEST ok &lt;name&gt;</code>, <code>TEST FAIL &lt;name&gt;</code></td>
+<td>a check</td>
+</tr>
+<tr>
+<td><code>TEST RESULT PASSED ...</code>, <code>TEST RESULT FAILED ...</code></td>
+<td>the end; without it the run fails after <code>--seconds</code></td>
+</tr>
+<tr>
+<td><code>SHOT &lt;name&gt;</code></td>
+<td>a picture: the runner takes it on phones and simulators (<code>shot-&lt;name&gt;.png</code>)</td>
+</tr>
+<tr>
+<td><code>TEST RESTART</code></td>
+<td>the app is started once more, to test what it has stored</td>
+</tr>
+</tbody></table>
+<ul>
+<li>The log (<code>log.txt</code>) and the pictures are in <code>test-run</code> in the output folder of the app.</li>
+<li>The app id gets <code>.test</code>, so the released app and its data are never touched; on phones and simulators the test app&#39;s data is removed before each run. <code>--id</code> sets another id (never the released one).</li>
+<li><code>--fast</code>: the native part is built once, then only the scripts and files of the app change (for apps with the same plugins and permissions).</li>
+<li><code>--seconds=300</code>: how long it waits for <code>TEST RESULT</code>. <code>--size=414x896</code>: the size of the window on macOS and Windows. <code>--slow-shots</code>: the app sees <code>__SLOW_SHOTS__</code> and waits after a picture as long as on phones.</li>
+<li><code>--define=SUITE=components</code> gives the test entry a constant, as <code>native-demo</code> does to choose a part.</li>
+</ul>
+<h3 id="actions"><a class="header-anchor" href="#actions">#</a>Actions</h3><table>
 <thead>
 <tr>
 <th>Action</th>
@@ -30,8 +78,8 @@ runApp(App);
 </tr>
 </thead>
 <tbody><tr>
-<td><code>click</code> <code>toggle</code> <code>focus</code> <code>type</code> <code>caret</code></td>
-<td>do</td>
+<td><code>click</code> <code>toggle</code> <code>focus</code> <code>type</code> (text) <code>caret</code></td>
+<td>do something</td>
 </tr>
 <tr>
 <td><code>touch</code></td>
@@ -46,42 +94,25 @@ runApp(App);
 <td>place and size</td>
 </tr>
 <tr>
-<td><code>screenshot</code></td>
-<td>desktops: a PNG file</td>
+<td><code>screenshot</code> (file)</td>
+<td>macOS, Windows: a PNG of the window</td>
 </tr>
 </tbody></table>
-<p>A name that isn&#39;t there gives <code>&#39;&lt;missing&gt;&#39;</code>. Give <code>testID</code> to what you want to test.</p>
-<h2 id="tests-with-one-command"><a class="header-anchor" href="#tests-with-one-command">#</a>Tests with one command</h2><p><code>lupine-native test</code> builds the test entry, runs it and shows the result; its exit code is 1 if something failed:</p>
-<pre><code class="language-bash">npx lupine-native test macos   --app=apps/my-app
-npx lupine-native test ios     --app=apps/my-app                     # the booted simulator; --serial=&lt;udid&gt;
-npx lupine-native test ios     --app=apps/my-app --device --serial=&lt;device&gt; --team=&lt;team&gt; --id=&lt;an app id that may be signed&gt;
-npx lupine-native test android --app=apps/my-app --serial=&lt;adb device&gt;
-npx lupine-native test windows --app=apps/my-app                     # in Wine
-npx lupine-native test windows --app=apps/my-app --vm=&quot;Windows 11&quot;    # in Parallels
-</code></pre>
-<ul>
-<li>The app writes these lines: <code>TEST ok name</code>, <code>TEST FAIL name</code>, <code>TEST RESULT PASSED 10 ok</code>, <code>SHOT name</code> (a picture), <code>TEST RESTART</code> (it is started once more, to test what was saved).</li>
-<li>The log and the pictures are in <code>test-run</code> in the output folder of the app.</li>
-<li>The app id gets <code>.test</code>, so the data of the released app isn&#39;t touched; <code>--id</code> sets another one.</li>
-<li><code>--fast</code>: the native part is built once, then only scripts and files change (for apps with the same plugins). <code>--size=414x896</code>: the size of a phone on a desktop. <code>--seconds=300</code>: how long it waits.</li>
-</ul>
+<p>The id is a <code>testID</code>; when several views have it, the newest one counts. A name that isn&#39;t there gives <code>&#39;&lt;missing&gt;&#39;</code>. <code>testID</code> <code>&#39;&#39;</code> is the root.</p>
 <h2 id="windows-in-parallels-on-a-mac"><a class="header-anchor" href="#windows-in-parallels-on-a-mac">#</a>Windows in Parallels on a Mac</h2><p>Wine has no Direct2D, and web views and videos don&#39;t work there, so the Windows version needs a real Windows in the end. With Parallels Desktop (an edition with <code>prlctl</code>) that works from the Mac:</p>
 <ol>
-<li>The virtual machine is running, somebody is logged in, Parallels Tools are installed, and the home folder of the Mac is shared with it (Options, Sharing; that is the default). The project is in the home folder.</li>
+<li>The virtual machine is running, somebody is logged in, Parallels Tools are installed, and the home folder of the Mac is shared with it (the default). The project is in the home folder.</li>
 <li><code>prlctl list -a</code> shows the name of the virtual machine, for <code>--vm</code>.</li>
 <li>Nothing has to be installed in Windows: the Mac builds with llvm-mingw, the program is copied to <code>%TEMP%\lupine-test</code> and runs there, the log and the pictures come back.</li>
 </ol>
-<p>Only the window of the app appears on the desktop of Windows, and closes at the end. A virtual machine that has just been started is slow: wait until it is quiet before you measure.</p>
-<p>By hand:</p>
 <pre><code class="language-bash">prlctl list -a                                        # virtual machines
-prlctl capture &quot;Windows 11&quot; --file windows.png        # the whole screen
-npx lupine-native vm --vm=&quot;Windows 11&quot; &quot;tasklist&quot;     # a command and its output
+npx lupine-native vm --vm=&quot;Windows 11&quot; &quot;tasklist&quot;     # a command in Windows, and its output
 npx lupine-native vm --vm=&quot;Windows 11&quot; &quot;taskkill /IM MyApp.exe /F&quot;
 </code></pre>
-<p>Don&#39;t use <code>prlctl exec … cmd</code>: each command opens a window of Windows Terminal, which doesn&#39;t always close. <code>lupine-native vm</code> runs it hidden; the output comes back through the shared folder (<code>dist/native/vm</code>). The home folder of the Mac is <code>\\Mac\Home</code> in Windows.</p>
-<p>The environment variable <code>LUPINE_RENDERER=software</code> makes the program draw without the graphics card, to compare both:</p>
+<p><code>lupine-native vm</code> runs the command hidden (each <code>prlctl exec … cmd</code> would open a window of Windows Terminal) and brings the output back through the shared folder <code>dist/native/vm</code>. The variable <code>LUPINE_RENDERER=software</code> makes the program draw without the graphics card, to compare both:</p>
 <pre><code class="language-bash">npx lupine-native vm --vm=&quot;Windows 11&quot; &quot;set LUPINE_RENDERER=software&amp; cd /d %TEMP%\lupine-test\MyApp &amp;&amp; MyApp.exe&quot;
 </code></pre>
+<h2 id="in-a-browser"><a class="header-anchor" href="#in-a-browser">#</a>In a browser</h2><p>On the web <code>testID</code> becomes <code>data-testid</code>, so Playwright and the like find the views. <code>webTest(id, action, arg)</code> of <code>lupine.native.core/web</code> has the actions above in a browser, so the same test steps can run in a page.</p>
 <h2 id="logic"><a class="header-anchor" href="#logic">#</a>Logic</h2><p>Signals and plain functions can be tested in Node.js:</p>
 <pre><code class="language-ts">import test from &#39;node:test&#39;;
 import assert from &#39;node:assert&#39;;
@@ -94,4 +125,3 @@ test(&#39;total&#39;, () =&gt; {
   assert.equal(total(), 6);
 });
 </code></pre>
-<h2 id="the-web-build"><a class="header-anchor" href="#the-web-build">#</a>The web build</h2><p><code>testID</code> becomes <code>data-testid</code>, so Playwright and the like work.</p>

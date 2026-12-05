@@ -1,4 +1,4 @@
-<h1 id="lupine-native"><a class="header-anchor" href="#lupine-native">#</a>lupine.native</h1><p>iOS, Android, macOS, Windows and web apps from the same TSX. State is <a href="javascript:lpPressLoad('/en/essentials/signals')">signals</a>, the user interface is made of the controls of each platform.</p>
+<h1 id="lupine-native"><a class="header-anchor" href="#lupine-native">#</a>lupine.native</h1><p>iOS, Android, macOS, Windows and web apps from the same TSX. State is <a href="javascript:lpPressLoad('/en/essentials/signals')">signals</a>; the user interface is made of the controls of each platform (UIKit, AppKit, Android views, Direct2D and DirectWrite on Windows, the DOM on the web). There is no web view and no virtual DOM.</p>
 <pre><code class="language-tsx">import { createSignal, insets, Text, TextInput, View } from &#39;lupine.native.core&#39;;
 import { Button } from &#39;lupine.native.components&#39;;
 
@@ -14,29 +14,50 @@ export const App = () =&gt; {
   );
 };
 </code></pre>
+<p>The template <code>fullstack-note</code> (<code>npx create-lupine</code>) on the five platforms, built from one <code>app/src</code>:</p>
+<table>
+  <tr><th>macOS</th><th>Windows</th><th>Web</th></tr>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-note-macos-1-home.png" width="100%" alt="macOS"></td>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-note-windows-17-notes.png" width="100%" alt="Windows"></td>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-note-web-1.png" width="100%" alt="Web"></td>
+  </tr>
+</table>
+<table>
+  <tr><th colspan="2">iOS</th><th colspan="2">Android</th></tr>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-note-ios-1-home.png" width="200" alt="iOS"></td>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-note-ios-22-home-dark.png" width="200" alt="iOS, dark"></td>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-note-android-4-chinese.png" width="200" alt="Android, Chinese"></td>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-note-android-8-components.png" width="200" alt="Android, components"></td>
+  </tr>
+</table>
+
 <h2 id="what-is-special"><a class="header-anchor" href="#what-is-special">#</a>What is special</h2><ul>
-<li><strong>No virtual DOM</strong>: a component function runs once and connects signals with properties of controls. An update writes a new value to that one control.</li>
-<li><strong>No compiler of its own</strong>: plain TSX, bundled by esbuild. That is why you write <code>{count}</code> and not <code>{count()}</code>.</li>
-<li><strong>Small</strong>: Hermes (the JavaScript engine) and Yoga (flexbox layout) are the only foreign parts.</li>
-<li><strong>Synchronous</strong>: JS runs on the UI thread; all changes of an event are one layout, so fields and gestures are never a step behind.</li>
+<li><strong>No virtual DOM</strong>: a component function runs once and connects signals with properties of controls. An update writes the new value to that one control.</li>
+<li><strong>No compiler of its own</strong>: plain TSX, bundled by esbuild. A signal is passed as a function: <code>{count}</code> or <code>{() =&gt; count() * 2}</code>, not <code>{count()}</code>.</li>
+<li><strong>The engine is part of the program</strong>: Hermes is built from source and linked in, and the app is bytecode. A release build is 4 to 6 MB. QuickJS can take its place on iOS, macOS and Windows (<code>--engine=quickjs</code>).</li>
+<li><strong>Synchronous</strong>: JavaScript runs on the UI thread; an event, what it changes and one layout are one step, so fields and gestures are never a step behind.</li>
 <li><strong>The same everywhere</strong>: components, styles, gestures, canvas and audio behave alike on five platforms; what differs is in <a href="javascript:lpPressLoad('/en/native/platforms')">Platforms</a>.</li>
 </ul>
-<h2 id="parts"><a class="header-anchor" href="#parts">#</a>Parts</h2><pre><code class="language-text">TSX --esbuild--&gt; app.js (+ assets)
-  lupine.native.components   themes, texts, router, overlays, forms, charts, games
-  lupine.core                signal
-  lupine.native.core         renderer, standard components, platform functions
-    shells/ios         UIKit
-    shells/macos       AppKit
-    shells/android     Android widgets
-    shells/windows     one window, painted by itself
-    shells/web      DOM, SSR
+<h2 id="parts"><a class="header-anchor" href="#parts">#</a>Parts</h2><pre><code class="language-text">app/src (TSX) --esbuild--&gt; app.js / app.hbc (+ assets)
+  lupine.native.components   theme, texts, router, Screen, forms, overlays, lists, charts, games
+  lupine.native.plugins      admob, alipay, apple-signin, google-signin, onnx, pdf, purchases, wechat
+  lupine.native.core         primitives, platform functions, the lupine-native command
+    shells/ios               UIKit
+    shells/android           Android views (Kotlin)
+    shells/macos             AppKit
+    shells/windows           one window, painted with Direct2D and DirectWrite
+    shells/web               the DOM; the page that a server renders (SSR)
+  lupine.core                signals, the renderer, themes, texts and languages (also used by lupine.web)
 </code></pre>
 <ul>
-<li>iOS, macOS, Android and Windows run the same Hermes bytecode; the engine is linked into the program.</li>
+<li>iOS, macOS, Android and Windows run the same bytecode; layout is flexbox (Yoga) on them and CSS on the web.</li>
 <li>The code of an app has no DOM: <code>document</code>, <code>window</code>, <code>lupine.web</code> and <code>lupine.web.components</code> are errors in a native bundle. Only the entry file for the web may use the DOM.</li>
-<li>Signals are imported from <code>lupine.native.core</code>; they are the same as on the web.</li>
+<li>Signals and everything else of lupine.core are imported from <code>lupine.native.core</code>; they are the same as on the web.</li>
+<li>Native components also work in pages of <a href="javascript:lpPressLoad('/en/lupine.web/overview')">lupine.web</a>, see <a href="javascript:lpPressLoad('/en/native/web-target')">The web and SSR</a>.</li>
 </ul>
-<h2 id="examples"><a class="header-anchor" href="#examples">#</a>Examples</h2><p>In <code>apps</code> of the repository; the starter and the demo run on iOS, Android, macOS, Windows and the web:</p>
+<h2 id="examples"><a class="header-anchor" href="#examples">#</a>Examples</h2><p>In <code>apps/</code> of the repository; all of them run on iOS, Android, macOS, Windows and the web:</p>
 <table>
 <thead>
 <tr>
@@ -45,15 +66,16 @@ export const App = () =&gt; {
 </tr>
 </thead>
 <tbody><tr>
-<td><code>lupine-template-fullstack-note</code></td>
-<td>tabs, a side menu, pages, themes, languages, sign-in and notes on the server: a template of create-lupine (<code>fullstack-note</code>)</td>
+<td><code>lupine-template-*</code></td>
+<td>the five templates of <code>npx create-lupine</code>: <code>fullstack-note</code> (tabs, side menu, sign-in, notes on the server), <code>fullstack-starter</code>, <code>responsive-starter</code>, <code>doc-starter</code> (a lupine.press site as an app), <code>cv-starter</code>. See <a href="javascript:lpPressLoad('/en/guide/templates')">Templates</a></td>
 </tr>
 <tr>
 <td><code>native-demo</code></td>
-<td>everything, chosen in a menu: basics, all of <code>lupine.native.components</code>, each platform function, three.js, the plugins (<code>--variant=plugins</code>). The tests of a part: <code>test &lt;platform&gt; --app=apps/native-demo --define=SUITE=components</code> (basics, components, gallery (the default), three, plugins)</td>
+<td>everything, chosen in a menu: basics, all of <code>lupine.native.components</code>, each platform function, three.js, notes and a whiteboard on the server, the plugins (<code>--variant=plugins</code>). The tests of one part: <code>test &lt;platform&gt; --app=native-demo --define=SUITE=components</code> (<code>basics</code>, <code>components</code>, <code>gallery</code> (the default), <code>three</code>, <code>notes</code>, <code>board</code>, <code>plugins</code>)</td>
 </tr>
 <tr>
 <td><code>native-bench</code></td>
 <td>measures engines, the framework and drawing on every platform, see its README</td>
 </tr>
 </tbody></table>
+<p>Next: <a href="javascript:lpPressLoad('/en/native/started')">Getting started</a>.</p>

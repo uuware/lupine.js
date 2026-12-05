@@ -1,29 +1,61 @@
-<h1 id="选择器"><a class="header-anchor" href="#选择器">#</a>选择器</h1><h2 id="日期与时间"><a class="header-anchor" href="#日期与时间">#</a>日期与时间</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+<h1 id="选择器"><a class="header-anchor" href="#选择器">#</a>选择器</h1><p>选择器是一个字段，点击后从底部弹出面板。它们都接受 <code>label</code>、<code>error</code>、<code>hint</code>、<code>placeholder</code>、<code>title</code>（面板标题，默认用标签）、<code>disabled</code> 和 <code>testID</code>，和<a href="javascript:lpPressLoad('/zh/native-components/forms')">表单</a>里的字段一样。</p>
+<h2 id="日期和时间"><a class="header-anchor" href="#日期和时间">#</a>日期和时间</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { Calendar, DatePicker, DateTimePicker, formatDate, pickDate, T, TimePicker } from &#39;lupine.native.components&#39;;
 
-const When = () =&gt; {
+export const When = () =&gt; {
   const [day, setDay] = createSignal&lt;Date | null&gt;(null);
   return (
     &lt;&gt;
       &lt;DatePicker label=&#39;日期&#39; value={day} onChange={setDay} min={new Date(2000, 0, 1)} /&gt;
       &lt;TimePicker label=&#39;时间&#39; value={day} onChange={setDay} minuteStep={5} /&gt;
-      &lt;DateTimePicker value={day} onChange={setDay} /&gt;
+      &lt;DateTimePicker label=&#39;开始&#39; value={day} onChange={setDay} /&gt;
       &lt;Calendar value={day} onChange={setDay} weekStart={1} marked={(d) =&gt; d.getDate() === 1} /&gt;
       &lt;T&gt;{() =&gt; (day() ? formatDate(day()!, &#39;datetime&#39;) : &#39;&#39;)}&lt;/T&gt;
     &lt;/&gt;
   );
 };
 
-const ask = async () =&gt; {
-  const date = await pickDate({ mode: &#39;datetime&#39;, title: &#39;开始&#39; }); // 取消时是 null
-  console.log(date);
+export const ask = async () =&gt; {
+  const date = await pickDate({ mode: &#39;datetime&#39;, title: &#39;开始&#39;, minuteStep: 15 }); // 取消时为 null
+  if (date) console.log(formatDate(date, &#39;datetime&#39;));
 };
 </code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>DatePicker</code> <code>TimePicker</code> <code>DateTimePicker</code></td>
+<td>字段：<code>value</code>（<code>Date | null</code>）、<code>onChange</code>、<code>min</code>、<code>max</code>、<code>minuteStep</code></td>
+</tr>
+<tr>
+<td><code>pickDate({ value?, mode?, title?, min?, max?, minuteStep? })</code></td>
+<td>只弹出面板；返回 <code>Date</code> 或 <code>null</code></td>
+</tr>
+<tr>
+<td><code>DateWheels</code></td>
+<td>放在页面里的滚轮：<code>value</code>、<code>onChange</code>、<code>mode</code>（<code>&#39;date&#39;</code>、<code>&#39;time&#39;</code>、<code>&#39;datetime&#39;</code>）、<code>min</code>、<code>max</code>、<code>minuteStep</code></td>
+</tr>
+<tr>
+<td><code>Calendar</code></td>
+<td>一个月：<code>value</code>、<code>onChange</code>、<code>min</code>、<code>max</code>、<code>weekStart</code>（0 周日，1 周一）、<code>marked</code>（日期下面的小圆点）</td>
+</tr>
+<tr>
+<td><code>formatDate(date, mode?)</code></td>
+<td>按当前语言、以选择器的格式写出日期</td>
+</tr>
+</tbody></table>
+<p>年、月、日的顺序和月份名称跟随语言（控件的文字，见<a href="javascript:lpPressLoad('/zh/native-components/overview')">概览</a>）。</p>
+<p><img src="/lupine.js/assets/doc/demo/datewheels.png" width="300" alt="DateWheels"> <img src="/lupine.js/assets/doc/demo/calendar.png" width="300" alt="Calendar"></p>
 <h2 id="滚轮"><a class="header-anchor" href="#滚轮">#</a>滚轮</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { Picker, Wheel, Wheels } from &#39;lupine.native.components&#39;;
 
 const sizes = [&#39;S&#39;, &#39;M&#39;, &#39;L&#39;];
-const Size = () =&gt; {
+
+export const Size = () =&gt; {
   const [size, setSize] = createSignal(&#39;M&#39;);
   const [both, setBoth] = createSignal&lt;readonly string[]&gt;([&#39;M&#39;, &#39;red&#39;]);
   return (
@@ -31,55 +63,70 @@ const Size = () =&gt; {
       &lt;Wheels&gt;
         &lt;Wheel options={sizes} value={size} onChange={setSize} /&gt;
       &lt;/Wheels&gt;
-      &lt;Picker label=&#39;尺寸与颜色&#39; columns={[sizes, (values) =&gt; (values[0] === &#39;S&#39; ? [&#39;red&#39;] : [&#39;red&#39;, &#39;blue&#39;])]} value={both} onChange={setBoth} /&gt;
+      &lt;Picker label=&#39;尺码和颜色&#39; columns={[sizes, (values) =&gt; (values[0] === &#39;S&#39; ? [&#39;red&#39;] : [&#39;red&#39;, &#39;blue&#39;])]} value={both} onChange={setBoth} /&gt;
     &lt;/&gt;
   );
 };
 </code></pre>
-<h2 id="级联"><a class="header-anchor" href="#级联">#</a>级联</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
-import { Cascader } from &#39;lupine.native.components&#39;;
+<p><code>Wheel</code> 是一列可以转动的选项（<code>options</code>、<code>value</code>、<code>onChange</code>、<code>width</code>）；把一个或几个放进 <code>Wheels</code>，它提供后面的高亮条。<code>Picker</code> 是面板里有多个滚轮的字段：<code>columns</code> 是选项列表，或者是接收前面已选值的函数（依赖前一列的列）；<code>separator</code> 用来连接字段里显示的文字（默认空格）。</p>
+<h2 id="多级选择"><a class="header-anchor" href="#多级选择">#</a>多级选择</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Cascader, CascaderOption } from &#39;lupine.native.components&#39;;
 
-const Place = () =&gt; {
+const places: CascaderOption&lt;string&gt;[] = [
+  { label: &#39;广东&#39;, value: &#39;gd&#39;, children: [{ label: &#39;广州&#39;, value: &#39;gz&#39; }, { label: &#39;深圳&#39;, value: &#39;sz&#39; }] },
+  { label: &#39;北京&#39;, value: &#39;bj&#39; },
+];
+
+export const Place = () =&gt; {
   const [path, setPath] = createSignal&lt;readonly string[]&gt;([]);
   return (
     &lt;Cascader
       label=&#39;地区&#39;
-      options={[{ label: &#39;Germany&#39;, value: &#39;de&#39;, children: [{ label: &#39;Berlin&#39;, value: &#39;b&#39; }] }, { label: &#39;Japan&#39;, value: &#39;jp&#39; }]}
+      options={places}
       value={path}
       onChange={setPath}
-      load={async (path) =&gt; [{ label: `${path.join(&#39;/&#39;)} 1`, value: &#39;1&#39;, children: [] }]}
+      load={async (path) =&gt; (path[0] === &#39;bj&#39; ? [{ label: &#39;海淀区&#39;, value: &#39;hd&#39; }] : [])}
     /&gt;
   );
 };
 </code></pre>
+<p>用于有层级的值，例如省、市、区。面板里每一级是一个标签。没有 <code>children</code> 的选项就是终点，除非给了 <code>load</code>：它返回该路径下的子选项（返回 <code>[]</code> 表示结束）。<code>separator</code> 连接字段里显示的文字（默认 <code>&#39; / &#39;</code>）。</p>
 <h2 id="颜色"><a class="header-anchor" href="#颜色">#</a>颜色</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
-import { ColorField, ColorGrid, pickColor } from &#39;lupine.native.components&#39;;
+import { ColorField, ColorGrid, ColorPicker, pickColor } from &#39;lupine.native.components&#39;;
 
-const Paint = () =&gt; {
+export const Paint = () =&gt; {
   const [color, setColor] = createSignal(&#39;#1677ff&#39;);
   return (
     &lt;&gt;
       &lt;ColorField label=&#39;颜色&#39; value={color} onChange={setColor} alpha /&gt;
       &lt;ColorGrid value={color} onChange={setColor} size={32} /&gt;
+      &lt;ColorPicker value={color} onChange={setColor} /&gt;
     &lt;/&gt;
   );
 };
-const ask = () =&gt; pickColor({ value: &#39;#ff0000&#39;, title: &#39;颜色&#39; });
+
+export const ask = async () =&gt; {
+  const color = await pickColor({ value: &#39;#ff0000&#39;, title: &#39;颜色&#39; }); // 取消时为 null
+  console.log(color);
+};
 </code></pre>
-<h2 id="自己的选择"><a class="header-anchor" href="#自己的选择">#</a>自己的选择</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+<p><code>ColorGrid</code> 是一格格的色块（<code>colors</code>，默认 <code>swatches</code>；<code>size</code>）。<code>ColorPicker</code> 是色块加上色相、饱和度、亮度滑块，加 <code>alpha</code> 还有透明度，以及一个输入十六进制颜色的框。<code>ColorField</code> 显示颜色，点击后在面板里打开取色器；<code>pickColor</code> 只打开面板。<code>hexToHsl</code> 和 <code>hslToHex</code> 用于颜色换算。</p>
+<h2 id="自己做选择器"><a class="header-anchor" href="#自己做选择器">#</a>自己做选择器</h2><p><code>openSheet</code> 打开一个面板，带标题、“取消”，给了 <code>done</code> 时还有“完成”按钮。它返回所选的值，关闭时返回 <code>null</code>：</p>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { openSheet, Stepper, T } from &#39;lupine.native.components&#39;;
 
-const askCount = () =&gt; {
+export const askCount = () =&gt; {
   const [count, setCount] = createSignal(1);
   return openSheet({
     title: &#39;数量&#39;,
-    done: count,
+    done: count, // “完成”返回 count()
     render: () =&gt; (
       &lt;&gt;
-        &lt;T kind=&#39;caption&#39;&gt;选择数量&lt;/T&gt;
+        &lt;T kind=&#39;caption&#39; style={{ textAlign: &#39;center&#39; }}&gt;要几个？&lt;/T&gt;
         &lt;Stepper value={count} onChange={setCount} min={1} /&gt;
       &lt;/&gt;
     ),
   }); // Promise&lt;number | null&gt;
 };
 </code></pre>
+<p><code>openSheet</code> 的选项：<code>title</code>、<code>done</code>、<code>doneText</code>、<code>scroll</code>（内容可以比窗口高）、<code>testID</code>，以及 <code>render(close)</code>；在里面调用 <code>close(value)</code> 就会返回这个值，就像点了一个选项。把字段做成 <code>SelectBox</code>（见<a href="javascript:lpPressLoad('/zh/native-components/forms')">表单</a>），外观就和其他选择器一致。</p>

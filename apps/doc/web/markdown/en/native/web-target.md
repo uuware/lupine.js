@@ -8,13 +8,17 @@ title: The web and SSR
 
 The web version of an app is normally the site of lupine.api (`npm run dev`): the page imports the app, renders it on the server and starts it in the browser, see "The app as the page of a site" below.
 
+<img src="/lupine.js/assets/doc/templates/responsive-starter-web-1.png" width="560" alt="The template responsive-starter in a browser">
+
+The template `responsive-starter` in a browser: in a wide window the tabs are a side menu, as on desktops.
+
 `lupine-native web` makes a static page without a server, for a site that is only files and for measurements:
 
 ```bash
 npx lupine-native web --app=apps/my-app --release
 ```
 
-`dist/native/<app>/web` has `index.html` (made by it: the title of the app, its icons and a manifest), `app.js` and `assets`, ready for any static server or as a file. `--watch` bundles again while you work.
+`<nativeOut>/<name of package.json>/web` has `index.html` (made by it, with the title of the app; with `lupineNative.icon` also icons and a manifest), `app.js` and `assets`, ready for any static server or as a file. `--watch` bundles again while you work.
 
 - Layout is CSS flexbox and components are DOM elements; text can be selected, inputs are native.
 - `runApp(App, element)` puts the app into a part of a page; the function that it returns removes it.
@@ -128,7 +132,8 @@ On the server the app is rendered for the request (see SSR above):
 | the page (a tab, pages over it) | the address; one that the app doesn't know: `notFound`, status 404 |
 | the theme | the cookie `theme` (`AppKeys.theme` of lupine.core); `system` by the cookie `color-scheme`, which the browser writes; otherwise light |
 | the language | the cookie `lang` (`AppKeys.lang`), else what the browser asks for (`Accept-Language`), else the first of `setLanguages` |
-| the title, meta tags | `setTitle('...')`, `setMeta('og:title', '...')` of lupine.native.core; in the browser they change `document.title` and the meta tags; `setTitle` on macOS and Windows: the title of the window |
+| the title, meta tags | `setTitle('...')`, `setMeta('og:title', '...')` of lupine.native.core (or `title` of a route); in the browser they change `document.title` and the meta tags; `setTitle` on macOS and Windows: the title of the window |
+| the status code | `setStatus(404)` of lupine.native.core; the router does it for `notFound` |
 
 On the web `storage` keeps `AppKeys` in cookies, with the names that lupine.web uses, so the server knows them. The browser renders the page, and the app in it, again. All templates and `apps/native-demo` (with `/note/:id`) have the app with `keep`.
 

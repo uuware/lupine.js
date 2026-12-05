@@ -47,11 +47,50 @@ const Names = () =&gt; {
   );
 };
 </code></pre>
-<p>Only the visible rows exist. <code>onScroll</code>, <code>refreshing</code> and the like of <code>ScrollView</code> work, too.</p>
-<h2 id="virtuallist"><a class="header-anchor" href="#virtuallist">#</a>VirtualList</h2><pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
+<p>Only the visible rows exist.</p>
+<table>
+<thead>
+<tr>
+<th>Prop</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>items</code></td>
+<td></td>
+<td>an array or a signal of one</td>
+</tr>
+<tr>
+<td><code>itemHeight</code></td>
+<td></td>
+<td>height of every row</td>
+</tr>
+<tr>
+<td><code>overscan</code></td>
+<td>6</td>
+<td>rows kept above and below what is visible</td>
+</tr>
+<tr>
+<td><code>header</code> <code>footer</code> <code>empty</code></td>
+<td></td>
+<td>above the rows, below them, instead of them when there are none</td>
+</tr>
+<tr>
+<td><code>children</code></td>
+<td></td>
+<td><code>(item, index) =&gt; row</code>; <code>index</code> is a signal</td>
+</tr>
+</tbody></table>
+<p>The props of <code>ScrollView</code> work, too (<code>onScroll</code>, <code>refreshing</code>, <code>onRefresh</code> ...).</p>
+<h2 id="virtuallist"><a class="header-anchor" href="#virtuallist">#</a>VirtualList</h2><pre><code class="language-tsx">import { createSignal, Text, View } from &#39;lupine.native.core&#39;;
 import { VirtualList, VirtualListHandle } from &#39;lupine.native.components&#39;;
 
+interface Message { id: number; text: string; date?: string }
+
 const Chat = () =&gt; {
+  const [messages, setMessages] = createSignal&lt;Message[]&gt;([{ id: 1, text: &#39;Today&#39;, date: &#39;2026-12-06&#39; }, { id: 2, text: &#39;Hello&#39; }]);
+  const loadOlder = () =&gt; setMessages([...messages(), { id: messages().length + 1, text: &#39;older&#39; }]); // near the end
   let list: VirtualListHandle;
   return (
     &lt;VirtualList items={messages} keyOf={(m) =&gt; m.id} estimatedHeight={60} sticky={(m) =&gt; !!m.date} onEnd={loadOlder} ref={(h) =&gt; (list = h)} style={{ flex: 1 }}&gt;
@@ -80,6 +119,7 @@ const Contacts = () =&gt; (
 <h2 id="infinitelist"><a class="header-anchor" href="#infinitelist">#</a>InfiniteList</h2><pre><code class="language-tsx">import { Text } from &#39;lupine.native.core&#39;;
 import { InfiniteList } from &#39;lupine.native.components&#39;;
 
+interface Post { title: string }
 const load = async (page: number): Promise&lt;Post[]&gt; =&gt; (await fetch(`https://example.com/posts?page=${page}`)).json();
 const Posts = () =&gt; (
   &lt;InfiniteList load={load} pageSize={20} pullToRefresh style={{ flex: 1 }}&gt;
@@ -107,3 +147,4 @@ const Tasks = () =&gt; {
   );
 };
 </code></pre>
+<p>More list components and their props: <a href="javascript:lpPressLoad('/en/native-components/data')">Data components</a>.</p>

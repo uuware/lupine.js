@@ -47,7 +47,7 @@ const Login = () => {
 ```
 
 - Controlled: `value` is a signal and `onChangeText` writes it back. The text may be changed while it is typed (upper case, say); the caret stays, and input methods aren't disturbed.
-- `keyboardType`: `default number email`; `returnKey`: `done search send next go`.
+- `keyboardType`: `default`, `number` (digits), `decimal` (also a sign and a point), `email`; `returnKey`: `done search send next go`.
 - `autoFocus`, `editable`, `onFocus`, `onBlur`, `placeholderColor`.
 - `bare`: without frame and background, for a look of your own.
 - A tap beside a field closes the keyboard. What the keyboard covers is part of `insets().bottom`; `KeyboardScrollView` (`lupine.native.components`) scrolls the focused field out from under it.
@@ -60,9 +60,11 @@ Each weight is a file with a name of its own:
 
 ```tsx
 import { loadFont, Text } from 'lupine.native.core';
+import regular from './Inter-Regular.ttf';
+import bold from './Inter-Bold.ttf';
 
-// import regular from './Inter-Regular.ttf'; import bold from './Inter-Bold.ttf';
-await Promise.all([loadFont('Inter', regular), loadFont('Inter-Bold', bold)]);
+// before runApp, or anywhere: texts that are shown already are laid out again
+Promise.all([loadFont('Inter', regular), loadFont('Inter-Bold', bold)]);
 
 const Title = () => <Text style={{ fontFamily: 'Inter-Bold', fontSize: 24 }}>Hello</Text>;
 ```

@@ -1,13 +1,62 @@
-<h1 id="开始"><a class="header-anchor" href="#开始">#</a>开始</h1><h2 id="每个平台需要什么"><a class="header-anchor" href="#每个平台需要什么">#</a>每个平台需要什么</h2><p>先问问这台电脑缺什么、怎么装：</p>
-<pre><code class="language-bash">npx lupine-native doctor            # 所有平台
-npx lupine-native doctor android    # 只看一个
+<h1 id="快速上手"><a class="header-anchor" href="#快速上手">#</a>快速上手</h1><h2 id="创建应用"><a class="header-anchor" href="#创建应用">#</a>创建应用</h2><p><code>create-lupine</code> 的每个模板都是一个可以在 iOS、Android、macOS、Windows 和网页上运行的应用，并带有它的网站：</p>
+<pre><code class="language-bash">npx create-lupine@latest my-app     # 选择模板：fullstack-note、responsive-starter、fullstack-starter、doc-starter、cv-starter
+cd my-app
+npm install
+npx lupine-native doctor            # 这台电脑还缺什么，以及怎么安装
+npm run run-mac                     # 在这台 Mac 上运行应用；还有 run-ios、run-android、run-exe
+npm run dev                         # 带有应用的网站
 </code></pre>
-<p>构建前也会自动检查，缺什么就列出来。不用手动设路径：Android SDK、Android Studio 自带的 JDK、Visual Studio 装在哪里都会自动找到。</p>
+<p>项目里为应用准备了这些脚本（<code>--app=my-app</code> 会找到 <code>apps/my-app/app</code>）：</p>
 <table>
 <thead>
 <tr>
-<th></th>
-<th></th>
+<th>脚本</th>
+<th>命令</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>run-mac</code></td>
+<td><code>lupine-native macos --run --app=my-app</code></td>
+</tr>
+<tr>
+<td><code>run-exe</code></td>
+<td><code>lupine-native windows --run --app=my-app</code>（在 Mac 或 Linux 上用 Wine 运行）</td>
+</tr>
+<tr>
+<td><code>run-ios</code></td>
+<td><code>lupine-native ios --install --run --app=my-app</code>：安装到连接的 iPhone</td>
+</tr>
+<tr>
+<td><code>run-android</code></td>
+<td><code>lupine-native android --install --run --app=my-app</code>：安装到连接的手机或正在运行的模拟器</td>
+</tr>
+<tr>
+<td><code>build-android</code></td>
+<td><code>lupine-native android --release --app=my-app</code></td>
+</tr>
+<tr>
+<td><code>bump</code></td>
+<td><code>lupine-native bump --app=my-app</code>：下一个版本号，见 <a href="javascript:lpPressLoad('/zh/native/release')">发布</a></td>
+</tr>
+<tr>
+<td><code>icons</code></td>
+<td><code>lupine-native icons --app=my-app</code>：用应用图标生成网站的图标</td>
+</tr>
+<tr>
+<td><code>native</code></td>
+<td><code>lupine-native</code> 本身：<code>npm run native -- ios --app=my-app --run</code>（模拟器）</td>
+</tr>
+</tbody></table>
+<p>在 lupine.js 仓库里，对应的写法是 <code>npm run native -- &lt;平台&gt; --app=&lt;apps/ 下的名字&gt; ...</code>，例如 <code>npm run native -- macos --app=native-demo --run</code>。</p>
+<h2 id="各平台需要什么"><a class="header-anchor" href="#各平台需要什么">#</a>各平台需要什么</h2><pre><code class="language-bash">npx lupine-native doctor            # 所有平台
+npx lupine-native doctor android    # 只看一个平台
+</code></pre>
+<p>构建开始前也会先检查，并说明缺少什么。不需要手动设置 PATH：Android SDK、Android Studio 自带的 JDK 和 Visual Studio 都会在它们的安装位置被找到。</p>
+<table>
+<thead>
+<tr>
+<th>平台</th>
+<th>需要</th>
 </tr>
 </thead>
 <tbody><tr>
@@ -16,76 +65,43 @@ npx lupine-native doctor android    # 只看一个
 </tr>
 <tr>
 <td>macOS</td>
-<td>Mac，Xcode 命令行工具，CMake 3.22+，git</td>
+<td>Mac、Xcode 命令行工具、CMake 3.22+、git</td>
 </tr>
 <tr>
 <td>iOS</td>
-<td>Mac，Xcode，CMake 3.22+，git</td>
+<td>Mac、Xcode（带 iOS 模拟器）、CMake 3.22+、git</td>
 </tr>
 <tr>
 <td>Android（任何电脑）</td>
-<td>Android SDK 和 NDK 27.1.12297006，JDK 17+，git；CMake 和 Ninja 用 SDK 自带的就够</td>
+<td>带 NDK 27.1.12297006 的 Android SDK、JDK 17+（Android Studio 自带）、git。SDK 里的 CMake 和 Ninja 就够了</td>
 </tr>
 <tr>
-<td>Windows 程序，在 Mac 或 Linux 上</td>
-<td>CMake 3.22+，git；编译器（llvm-mingw，本机程序）第一次构建时自动下载。在 Mac 上这是最方便的方式：不用虚拟机，也不用 Docker；<code>--run</code> 用 Wine 直接打开 <code>.exe</code></td>
+<td>Windows，在 Mac 或 Linux 上</td>
+<td>CMake 3.22+、git；编译器（llvm-mingw）在第一次构建时自动下载。<code>--run</code> 用 Wine 打开 <code>.exe</code>（<code>brew install --cask wine-stable</code>、<code>sudo apt install wine</code>）</td>
+</tr>
+<tr>
+<td>Windows，在 Windows 上</td>
+<td>带“使用 C++ 的桌面开发”的 Visual Studio（Build Tools 即可）、CMake 3.22+、git</td>
 </tr>
 <tr>
 <td>Android 和 Windows，用 Docker</td>
-<td>只要 Node.js 和 Docker（<a href="https://www.docker.com/products/docker-desktop">Docker Desktop</a>，或 OrbStack、Colima 等兼容的）：<code>npx lupine-native docker android --app=...</code>（或 <code>windows</code>）在容器里编译，SDK、NDK、JDK、CMake 都在容器里。镜像只做一次（约 4 GB），编好的引擎留在卷 <code>lupine-native-cache</code> 里：第一次约 20 分钟，以后和不用 Docker 差不多（一个应用 20 秒）。容器没有屏幕：apk 用 <code>adb install</code> 安装，<code>.exe</code> 用 Wine 打开</td>
-</tr>
-<tr>
-<td>Windows 程序，在 Windows 上</td>
-<td>Visual Studio 的 C++（只装 Build Tools 也行），CMake 3.22+，git</td>
+<td>只需要 Node.js 和 Docker：<code>npx lupine-native docker android --app=my-app</code>（或 <code>windows</code>、<code>web</code>）在一个装有 SDK、NDK、JDK 和 CMake 的容器里构建。镜像只做一次（约 4 GB）；构建产物保存在卷 <code>lupine-native-cache</code> 里。容器没有屏幕：用 <code>adb install</code> 安装 apk，用 Wine 打开 <code>.exe</code></td>
 </tr>
 </tbody></table>
-<p>实测过：Mac 上五个平台都能编；Windows 11 上从零安装 Node、git、CMake、Visual Studio Build Tools 2022、JDK 17 和 Android SDK 后，能编 Windows 版和 Android 版。Linux（Docker、Debian 12）上能编 Android 和 Windows。不需要 Python。</p>
-<h2 id="创建应用"><a class="header-anchor" href="#创建应用">#</a>创建应用</h2><p><code>create-lupine</code> 用模板创建项目。每个模板都是 iOS、Android、macOS、Windows 和 web 的应用，并带着它的网站：</p>
-<pre><code class="language-bash">npx create-lupine@latest my-app     # fullstack-note、responsive-starter、fullstack-starter、doc-starter 或 cv-starter
-cd my-app
-npm install
-npx lupine-native doctor            # 缺什么、怎么装
-npm run native -- macos --app=my-app --run
+<p>不需要 Python。iOS 和 macOS 只能在 Mac 上构建。</p>
+<h2 id="项目结构"><a class="header-anchor" href="#项目结构">#</a>项目结构</h2><pre><code class="language-text">apps/my-app/
+  app/            应用：package.json（含 &quot;lupineNative&quot;）、tsconfig.json、src/
+  web/            网站：web/src/index.tsx 导入应用的网页版（同一个 bundle）
+  api/            服务器的 API（/api 下的路由）；只有 fullstack 模板才有
+  lupine.json     lupine-build 构建什么；&quot;nativeApp&quot;: &quot;app&quot; 和 &quot;nativeOut&quot;: &quot;dist/native&quot; 供 lupine-native 使用
 </code></pre>
-<p>或者在仓库里复制一个模板（其他所有功能见 <code>apps/native-demo</code>）：</p>
-<pre><code class="language-bash">git clone https://github.com/uuware/lupine.js.git
-cd lupine.js
-npm install
-cp -R apps/lupine-template-fullstack-note apps/my-app     # 或者没有后端的 apps/lupine-template-responsive-starter
-</code></pre>
-<p>项目和仓库里的其他应用一样，应用本身在 <code>app/</code>，服务器需要的部分在它旁边：</p>
-<table>
-<thead>
-<tr>
-<th>文件夹</th>
-<th></th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>app/</code></td>
-<td>应用：带 <code>lupineNative</code> 的 <code>package.json</code>、<code>src/</code>、<code>tsconfig.json</code></td>
-</tr>
-<tr>
-<td><code>web/</code></td>
-<td>网站的页面；<code>web/src/index.tsx</code> import 应用的 web 版，两者编译成一个 bundle</td>
-</tr>
-<tr>
-<td><code>api/</code></td>
-<td>应用在服务器上的 API（路由在 <code>/api</code> 下）；没有它时用 lupine-build 默认的服务器（网站文件和服务器渲染的页面）</td>
-</tr>
-<tr>
-<td><code>lupine.json</code></td>
-<td><code>npm run dev</code> 编译的内容：带应用的页面、API。<code>&quot;nativeApp&quot;: &quot;app&quot;</code> 让编译用上 lupine.native 需要的设置：<code>.web.tsx</code> 优先、文件的 loader、常量</td>
-</tr>
-</tbody></table>
-<p>复制的话，修改 <code>lupine.json</code> 里的名字（<code>&quot;name&quot;</code>）以及 <code>apps/my-app/app/package.json</code>（create-lupine 会自己改；全部设置见 <a href="javascript:lpPressLoad('/zh/native/config')">配置</a>）：</p>
+<p><code>app/package.json</code>（全部设置见 <a href="javascript:lpPressLoad('/zh/native/config')">配置参考</a>）：</p>
 <pre><code class="language-json">{
-  &quot;name&quot;: &quot;my-app&quot;,
-  &quot;version&quot;: &quot;1.0.0&quot;,
+  &quot;name&quot;: &quot;my-app-app&quot;,
+  &quot;version&quot;: &quot;0.1.0&quot;,
   &quot;private&quot;: true,
   &quot;lupineNative&quot;: {
     &quot;name&quot;: &quot;MyApp&quot;,
-    &quot;title&quot;: &quot;My App&quot;,
     &quot;id&quot;: &quot;com.example.myapp&quot;,
     &quot;entry&quot;: {
       &quot;native&quot;: &quot;src/index.native.tsx&quot;,
@@ -94,25 +110,27 @@ cp -R apps/lupine-template-fullstack-note apps/my-app     # 或者没有后端�
     }
   },
   &quot;dependencies&quot;: {
-    &quot;lupine.native.components&quot;: &quot;^1.0.0&quot;,
-    &quot;lupine.native.core&quot;: &quot;^1.0.0&quot;
+    &quot;lupine.native.components&quot;: &quot;^1.1.0&quot;,
+    &quot;lupine.native.core&quot;: &quot;^1.1.0&quot;
   }
 }
 </code></pre>
-<p>应用本身在 <code>app/src/app.tsx</code>，入口负责启动它：</p>
-<pre><code class="language-tsx">// src/index.native.tsx
+<p>create-lupine 会设置 <code>name</code> 和 <code>id</code>（<code>com.example.&lt;项目名&gt;</code>）；第一次发布前把 id 改成你自己的。</p>
+<p>应用本身在 <code>app/src/app.tsx</code>；入口文件负责启动它：</p>
+<pre><code class="language-tsx">// src/index.native.tsx：iOS、Android、macOS、Windows
 import { runApp } from &#39;lupine.native.core/native&#39;;
 import { App } from &#39;./app&#39;;
 
 runApp(App);
 </code></pre>
-<pre><code class="language-tsx">// src/index.web.tsx：AppPage 是网站的页面（web/src/index.tsx）；lupine-native web 调用 start
+<pre><code class="language-tsx">// src/index.web.tsx：AppPage 是网站的页面（web/src/index.tsx）；start 供 `lupine-native web` 使用
 import { onCleanup, serverRequest, View } from &#39;lupine.native.core&#39;;
 import { router } from &#39;lupine.native.components&#39;;
 import { runApp } from &#39;lupine.native.core/web&#39;;
 import { App } from &#39;./app&#39;;
 
-export const followAddress = () =&gt; router.followUrl(); // 地址栏跟着应用的页面走
+// 地址栏显示应用当前的页面（/me），浏览器的前进后退在应用里移动
+export const followAddress = () =&gt; router.followUrl();
 
 export const AppPage = () =&gt; {
   if (!serverRequest()) onCleanup(followAddress());
@@ -123,13 +141,10 @@ export const AppPage = () =&gt; {
   );
 };
 
-export const start = (container: HTMLElement) =&gt; {
-  const stop = followAddress();
-  const dispose = runApp(App, container);
-  return () =&gt; (dispose(), stop());
-};
+// 不带网站的应用：lupine-native web 把它放进 document.body
+export const start = (container: HTMLElement) =&gt; runApp(AppPage, container);
 </code></pre>
-<p><code>tsconfig.json</code> 里没有 <code>dom</code>，误用浏览器接口时编辑器就会提示：</p>
+<p><code>tsconfig.json</code> 里没有 <code>dom</code>，所以编辑器会把浏览器函数标为错误；只有网页入口可以使用它们：</p>
 <pre><code class="language-json">{
   &quot;compilerOptions&quot;: {
     &quot;target&quot;: &quot;es2020&quot;,
@@ -147,63 +162,37 @@ export const start = (container: HTMLElement) =&gt; {
   &quot;exclude&quot;: [&quot;src/index.web.tsx&quot;]
 }
 </code></pre>
-<h2 id="运行"><a class="header-anchor" href="#运行">#</a>运行</h2><p>在仓库根目录用 <code>npm run native -- ...</code>，在自己的项目里用 <code>npx lupine-native ...</code>，参数相同：</p>
-<pre><code class="language-bash">npm run native -- web     --app=apps/my-app --watch
-npm run native -- macos   --app=apps/my-app --run
-npm run native -- ios     --app=apps/my-app --run
-npm run native -- android --app=apps/my-app --run
-npm run native -- windows --app=apps/my-app --run
+<h2 id="运行"><a class="header-anchor" href="#运行">#</a>运行</h2><pre><code class="language-bash">npx lupine-native macos   --app=my-app --run
+npx lupine-native windows --app=my-app --run
+npx lupine-native ios     --app=my-app --run       # 已启动的模拟器（没有就启动一个）；--simulator=&lt;名字&gt;
+npx lupine-native android --app=my-app --run       # 连接的手机或模拟器；有多个时用 --serial=&lt;id&gt;
+npx lupine-native web     --app=my-app --watch     # 只有应用的静态页面
 </code></pre>
-<p>结果在 <code>dist/native/&lt;应用&gt;/&lt;平台&gt;</code>。</p>
-<p>网站和应用一起（页面、API）：在 <code>.env</code> 的 <code>APPS</code> 里加上 <code>my-app</code>，写上 <code>DOMAINS:my-app=my-app.app.localhost</code>，然后 <code>npm run dev</code>，打开 <a href="http://my-app.app.localhost:11080/%E3%80%82%E5%9C%B0%E5%9D%80%E6%A0%8F%E8%B7%9F%E7%9D%80%E5%BA%94%E7%94%A8%E7%9A%84%E9%A1%B5%E9%9D%A2%E8%B5%B0%EF%BC%88%60/me%60%EF%BC%89%EF%BC%8C%E6%9C%8D%E5%8A%A1%E5%99%A8%E6%B8%B2%E6%9F%93">http://my-app.app.localhost:11080/。地址栏跟着应用的页面走（`/me`），服务器渲染</a> <code>web/src/index.tsx</code> 里的页面。上面的 <code>web</code> 只生成应用自己的静态页面，地址栏不跟着变。</p>
-<h3 id="js-引擎"><a class="header-anchor" href="#js-引擎">#</a>JS 引擎</h3><p>第一次构建某个平台时，会从源码编译 Hermes（四核电脑约 10 分钟，小虚拟机里要半小时，只有这一次，需要的就是上面列的那些），当前用户的所有项目共用：Mac 在 <code>~/Library/Caches/lupine-native</code>，Windows 在 <code>%LOCALAPPDATA%\lupine-native</code>，Linux 在 <code>~/.cache/lupine-native</code>（<code>LUPINE_DEPS</code> 可以换目录；在本仓库里是 <code>lupine.native.core/.deps</code>）。它静态链接在程序里，以后打包只要链接，几秒钟。程序里没有脚本编译器，只运行字节码，所以调试版也先编成字节码；没有 <code>eval</code> 和 <code>Intl</code>（日期、排序、大小写按系统的语言）。</p>
-<p><code>--hermes=prebuilt</code> 用 Meta 和微软编好的动态库，不用等，程序大一些。</p>
-<p>编译器 <code>hermesc</code> 和引擎必须是同一个版本，所以它们一起选定：新环境用<strong>最新的稳定版</strong>（所有平台都有的 <code>hermes-v…</code> 标签，不是分支），记在上面目录的 <code>hermes.json</code>，以后不会自己变。构建时会显示现在是哪个版本、这里完整测试过的是哪个。别人用什么版本没有关系，字节码和引擎在同一个程序里。</p>
-<pre><code class="language-bash">npx lupine-native hermes                           # 现在的、测试过的、最新的版本
-npx lupine-native hermes --update                  # 换成最新的稳定版
-npx lupine-native hermes --update=tested           # 换成测试过的：最新的编译不过时用
-npx lupine-native hermes --update=260318099.0.9    # 换成指定的；团队统一版本可以用环境变量 LUPINE_HERMES
+<p>结果在 <code>&lt;nativeOut&gt;/&lt;app/package.json 的 name&gt;/&lt;平台&gt;</code>，例如 <code>dist/native/my-app-app/macos</code>。<code>console.log</code> 的输出显示在终端里（Android 上也可以用 <code>adb logcat -s lupine</code>）。</p>
+<p>带有应用的网站（服务器渲染的页面和 API）用 <code>npm run dev</code>，见 <a href="javascript:lpPressLoad('/zh/native/web-target')">网页与 SSR</a>。</p>
+<h2 id="在真机上"><a class="header-anchor" href="#在真机上">#</a>在真机上</h2><pre><code class="language-bash">npx lupine-native devices                                    # 连接的手机和平板，带 id 和名字
+npx lupine-native android --app=my-app --install --run       # 构建（或使用上次的构建）并安装
+npx lupine-native ios --app=my-app --install --run --team=ABCDE12345
+npx lupine-native ios --app=my-app --device --team=ABCDE12345 --provision   # 第一次：让 Xcode 登记应用 id 和设备
 </code></pre>
-<table>
-<thead>
-<tr>
-<th>用于</th>
-<th>来源</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>源码（四个平台）</td>
-<td>GitHub <code>facebook/hermes</code> 的标签 <code>hermes-v…</code>，按提交的哈希核对</td>
-</tr>
-<tr>
-<td><code>hermesc</code>（macOS、Linux、Windows）</td>
-<td>npm <code>hermes-compiler</code>，sha512</td>
-</tr>
-<tr>
-<td>llvm-mingw（在 Mac 或 Linux 上编译 Windows 程序）</td>
-<td>GitHub <code>mstorsjo/llvm-mingw</code>，sha256</td>
-</tr>
-<tr>
-<td><code>prebuilt</code>：iOS、macOS / Android</td>
-<td>Maven <code>hermes-ios</code>，sha256 / <code>hermes-android</code></td>
-</tr>
-<tr>
-<td><code>prebuilt</code>：Windows</td>
-<td>NuGet <code>Microsoft.JavaScript.Hermes</code>：微软的版本号不同，按字节码的版本挑选，见 <code>bin/deps.js</code></td>
-</tr>
-</tbody></table>
-<h2 id="用-wine-运行-windows-程序"><a class="header-anchor" href="#用-wine-运行-windows-程序">#</a>用 Wine 运行 Windows 程序</h2><p>在 Mac 或 Linux 上，<code>--run</code> 会用 Wine 启动。第一次会建一个单独的环境 <code>~/.wine-lupine</code>，并把 Windows 的字体（Segoe UI、微软雅黑）换成本机有的字体，所以中文能正常显示；设了 <code>WINEPREFIX</code> 就用你指定的。在真 Windows 上不需要这些。</p>
-<h2 id="真机"><a class="header-anchor" href="#真机">#</a>真机</h2><pre><code class="language-bash"># iPhone: 设备的 udid 或名字，Apple 开发团队
-npm run native -- ios --app=apps/my-app --run --device --team=ABCDE12345 --serial=&lt;udid&gt;
-# 第一次：让 Xcode 登记应用 id 和设备
-npm run native -- ios --app=apps/my-app --device --team=ABCDE12345 --provision
-# Android: adb devices 里的名字
-npm run native -- android --app=apps/my-app --run --serial=&lt;id&gt; --abis=arm64-v8a
-</code></pre>
-<p><code>console.log</code> 的输出在终端里（Android 用 <code>adb logcat -s lupine</code>）。</p>
-<h2 id="平台专用的文件"><a class="header-anchor" href="#平台专用的文件">#</a>平台专用的文件</h2><p><code>name.ios.tsx</code> 优先于 <code>name.native.tsx</code>，再优先于 <code>name.tsx</code>；网页是 <code>name.web.tsx</code>。少量差异用 <code>Platform</code>：</p>
+<ul>
+<li><code>--install</code> 在构建之前选择设备：只有一台就用它，或用 <code>--serial=&lt;id 或名字的一部分&gt;</code> 指定，否则会询问。已有构建时会问是否直接使用（源码更新过会提示）；<code>--rebuild</code> 和 <code>--no-build</code> 可以事先回答。</li>
+<li>iOS 用这台 Mac 上已有的证书和描述文件签名（<code>--team</code>）；不带 <code>--team</code> 时，真机构建不签名。</li>
+<li>Android：<code>--abis=arm64-v8a</code> 只为手机构建（默认 <code>arm64-v8a,x86_64</code>，后者用于模拟器）。如果安装时报 <code>INSTALL_FAILED_UPDATE_INCOMPATIBLE</code>，说明手机上的应用用了另一个密钥签名：先卸载它。</li>
+</ul>
+<h2 id="只给某个平台的文件"><a class="header-anchor" href="#只给某个平台的文件">#</a>只给某个平台的文件</h2><p><code>name.ios.tsx</code> 优先于 <code>name.native.tsx</code>（四个原生平台共用），后者又优先于 <code>name.tsx</code>；网页用 <code>name.web.tsx</code>。小的差别用 <code>Platform</code>：</p>
 <pre><code class="language-tsx">import { Platform } from &#39;lupine.native.core&#39;;
 
-const padding = Platform.OS === &#39;web&#39; ? 0 : 8;
+const padding = Platform.OS === &#39;web&#39; ? 0 : 8; // &#39;ios&#39; | &#39;android&#39; | &#39;macos&#39; | &#39;windows&#39; | &#39;web&#39;
 const text = Platform.select({ ios: &#39;iPhone&#39;, android: &#39;Android&#39;, default: &#39;其他&#39; });
 </code></pre>
+<h2 id="javascript-引擎"><a class="header-anchor" href="#javascript-引擎">#</a>JavaScript 引擎</h2><p>每个平台的第一次构建会从源码编译 Hermes：在四个快核上大约 10 分钟，只需一次。编译结果供这个用户的所有项目共用，Mac 上在 <code>~/Library/Caches/lupine-native</code>，Windows 上在 <code>%LOCALAPPDATA%\lupine-native</code>，Linux 上在 <code>~/.cache/lupine-native</code>（环境变量 <code>LUPINE_DEPS</code> 可以指定别的文件夹）。之后的构建只做链接，几秒钟就好。程序只运行字节码，所以调试版也会编译成字节码；没有 <code>eval</code>，也没有 <code>Intl</code>（日期、排序和大小写跟随系统语言）。</p>
+<p><code>--hermes=prebuilt</code>（或在 <code>lupineNative</code> 里写 <code>&quot;hermes&quot;: &quot;prebuilt&quot;</code>）改用 Meta 和 Microsoft 预编译的库：不用等待，但程序更大。</p>
+<p>编译器 <code>hermesc</code> 和引擎必须是同一个版本，所以它们一起选定：新环境会选用所有平台都有的最新稳定版本，并写进那个文件夹里的 <code>hermes.json</code>；之后不会自己改变。</p>
+<pre><code class="language-bash">npx lupine-native hermes                           # 当前版本、测试过的版本和最新版本
+npx lupine-native hermes --update                  # 最新的稳定版本
+npx lupine-native hermes --update=tested           # 在所有平台上通过了测试的版本
+npx lupine-native hermes --update=260318099.0.9    # 指定版本；团队里也可以用环境变量 LUPINE_HERMES
+</code></pre>
+<p>所有下载都会校验哈希：Hermes 来自 GitHub（<code>facebook/hermes</code>），<code>hermesc</code> 来自 npm（<code>hermes-compiler</code>），llvm-mingw 来自 GitHub（<code>mstorsjo/llvm-mingw</code>），预编译库来自 Maven 和 NuGet（见 <code>bin/deps.js</code>）。</p>
+<h2 id="用-wine-运行-windows-程序"><a class="header-anchor" href="#用-wine-运行-windows-程序">#</a>用 Wine 运行 Windows 程序</h2><p>在 Mac 或 Linux 上，<code>--run</code> 用 Wine 启动 <code>.exe</code>。第一次会建立一个专用环境 <code>~/.wine-lupine</code>，并用这台电脑上的字体代替 Windows 的字体（Segoe UI、Microsoft YaHei），这样中文才能正常显示；<code>WINEPREFIX</code> 可以指定别的环境。Wine 没有 Direct2D，WebView 和视频也不能用：发布前请在真正的 Windows 上试一试（见 <a href="javascript:lpPressLoad('/zh/native/testing')">测试</a>）。</p>

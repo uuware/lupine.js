@@ -1,0 +1,154 @@
+<h1 id="多语言"><a class="header-anchor" href="#多语言">#</a>多语言</h1><p>多语言文字是 <code>lupine.core</code> 的一部分，网页和应用用法相同。英文写在代码里，其他语言另外添加。</p>
+<pre><code class="language-tsx">// texts.ts：在显示任何内容之前导入一次
+import { addTexts, setLanguages } from &#39;lupine.web&#39;; // 应用里：&#39;lupine.native.components&#39;
+
+addTexts(&#39;zh-CN&#39;, {
+  home: { title: &#39;首页&#39;, hello: &#39;你好，{name}&#39; },
+});
+setLanguages([
+  { code: &#39;en&#39;, name: &#39;English&#39; },
+  { code: &#39;zh-CN&#39;, name: &#39;简体中文&#39; },
+]);
+</code></pre>
+<pre><code class="language-tsx">import { t, tr } from &#39;lupine.web&#39;;
+
+const Home = (props: { name: string }) =&gt; (
+  &lt;section&gt;
+    &lt;h1&gt;{tr(&#39;home.title&#39;, &#39;Home&#39;)}&lt;/h1&gt;
+    &lt;p&gt;{tr(&#39;home.hello&#39;, &#39;Hello, {name}&#39;, { name: props.name })}&lt;/p&gt;
+  &lt;/section&gt;
+);
+
+console.log(t(&#39;home.title&#39;, &#39;Home&#39;)); // 当前的文字：&quot;Home&quot; 或 &quot;首页&quot;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>t(key, english, params?)</code></td>
+<td>当前语言下的文字；<code>{name}</code> 替换为 <code>params.name</code></td>
+</tr>
+<tr>
+<td><code>tr(key, english, params?)</code></td>
+<td>同上，但返回函数，用于 JSX 和 props：跟着语言变化</td>
+</tr>
+<tr>
+<td><code>addTexts(code, texts)</code></td>
+<td>某种语言的文字：分组（<code>{ home: { title: &#39;...&#39; } }</code>）、更深的分组，或带点的键（<code>{ &#39;home.title&#39;: &#39;...&#39; }</code>）。多次调用会累加；同一个键再写一次会替换</td>
+</tr>
+<tr>
+<td><code>setLanguages(list)</code></td>
+<td>可选的语言：代码（<code>&#39;en&#39;</code>）或 <code>{ code, name }</code>。第一个是后备语言。在显示任何内容之前调用一次</td>
+</tr>
+<tr>
+<td><code>lang()</code></td>
+<td>当前语言，<code>setLanguages</code> 中的一个（是 signal）</td>
+</tr>
+<tr>
+<td><code>setLang(code)</code></td>
+<td>用户的选择：会被保存，所有 <code>tr</code> 都跟着变</td>
+</tr>
+<tr>
+<td><code>languages</code></td>
+<td><code>setLanguages</code> 给出的 <code>[{ code, name }]</code>，用于语言选择</td>
+</tr>
+<tr>
+<td><code>hasText(key, code?)</code></td>
+<td>这种语言里有没有这个键的文字</td>
+</tr>
+<tr>
+<td><code>languageNames</code>、<code>languageName(code)</code></td>
+<td>各语言用自己的文字写的名字：<code>&#39;简体中文&#39;</code>、<code>&#39;日本語&#39;</code> …</td>
+</tr>
+<tr>
+<td><code>matchLanguage(tag, codes)</code></td>
+<td>从 <code>codes</code> 里为 <code>zh-TW</code>、<code>pt</code> 这样的标签找出最合适的一个</td>
+</tr>
+</tbody></table>
+<p>查找文字的顺序：当前语言，然后它的基础语言（<code>pt-BR</code> 的 <code>pt</code>），然后 <code>setLanguages</code> 的第一个语言，然后 <code>addTexts(&#39;en&#39;, ...)</code>，最后是代码里的英文。<code>zh-CN</code>、<code>zh-SG</code> 和 <code>zh-Hans</code> 是同一种语言；<code>zh-TW</code>、<code>zh-HK</code> 和 <code>zh-Hant</code> 是另一种。</p>
+<p>JSX 里要用 <code>tr</code>：<code>{t(...)}</code> 只读一次，不会随语言变化（见 <a href="javascript:lpPressLoad('/zh/essentials/signals')">Signal</a>）。</p>
+<h2 id="怎样决定语言"><a class="header-anchor" href="#怎样决定语言">#</a>怎样决定语言</h2><ol>
+<li>用户用 <code>setLang</code> 选过的语言。</li>
+<li>否则用系统语言：网页上是浏览器的 <code>navigator.language</code>，应用里是设备的设置。</li>
+<li>在 <code>setLanguages</code> 的代码里找最匹配的；都不匹配时用第一个。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>用户的选择保存在</th>
+<th>系统语言</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>网页（<code>lupine.web</code>）</td>
+<td>cookie <code>lang</code></td>
+<td><code>navigator.language</code></td>
+</tr>
+<tr>
+<td>应用（<code>lupine.native.components</code>）</td>
+<td><code>storage</code>（网页上就是同一个 cookie）</td>
+<td><code>lupine.native.core</code> 的 <code>language()</code></td>
+</tr>
+<tr>
+<td>服务器渲染的页面</td>
+<td>请求里的 cookie <code>lang</code></td>
+<td>请求头 <code>Accept-Language</code></td>
+</tr>
+</tbody></table>
+<p>服务器按每个请求的语言渲染页面，所以送到浏览器的 HTML 已经是正确的语言。应用里要从 <code>lupine.native.components</code> 导入这些文字函数：它会告诉 <code>lupine.core</code> 应用把选择保存在哪里。</p>
+<h2 id="语言选择"><a class="header-anchor" href="#语言选择">#</a>语言选择</h2><p>网页：</p>
+<pre><code class="language-tsx">import { lang, languages, setLang } from &#39;lupine.web&#39;;
+
+const LanguageSelect = () =&gt; (
+  &lt;select onChange={(e: any) =&gt; setLang(e.target.value)}&gt;
+    {languages.map((l) =&gt; (
+      &lt;option value={l.code} selected={() =&gt; lang() === l.code}&gt;
+        {l.name}
+      &lt;/option&gt;
+    ))}
+  &lt;/select&gt;
+);
+</code></pre>
+<p>应用里，用操作菜单：</p>
+<pre><code class="language-tsx">import { ActionSheet, lang, languages, Row, setLang, t, tr } from &#39;lupine.native.components&#39;;
+
+const pickLang = async () =&gt; {
+  const v = await ActionSheet.select({ title: t(&#39;settings.language&#39;, &#39;Language&#39;), selected: lang(), options: languages.map((l) =&gt; ({ label: l.name, value: l.code })) });
+  if (v) setLang(v);
+};
+
+const LanguageRow = () =&gt; (
+  &lt;Row label={tr(&#39;settings.language&#39;, &#39;Language&#39;)} value={() =&gt; languages.find((l) =&gt; l.code === lang())!.name} onPress={pickLang} /&gt;
+);
+</code></pre>
+<h2 id="组件自带的文字"><a class="header-anchor" href="#组件自带的文字">#</a>组件自带的文字</h2><p><code>lupine.native.components</code> 的组件把自己的文字（确定、取消、搜索、月份 …）放在 <code>ln</code> 分组里，英文写在代码中。包里带有中文和日文；应用提供这些语言时把它们加上：</p>
+<pre><code class="language-ts">import { addLnTexts, lnJa, lnZhHans } from &#39;lupine.native.components&#39;;
+
+addLnTexts({ &#39;zh-Hans&#39;: lnZhHans, ja: lnJa });
+</code></pre>
+<p>其他语言：<code>addTexts(&#39;de&#39;, { ln: { ok: &#39;OK&#39;, cancel: &#39;Abbrechen&#39; } })</code>，键名参照 <code>lnZhHans</code>。</p>
+<h2 id="把文字放在文件里"><a class="header-anchor" href="#把文字放在文件里">#</a>把文字放在文件里</h2><p>模板为每种语言准备一个文件，并在 <code>app/src/shell/texts.ts</code> 里添加：</p>
+<pre><code class="language-ts">// app/src/shell/locales/zh-CN.ts
+export const zhCN = {
+  nav: { notes: &#39;笔记&#39;, settings: &#39;设置&#39; },
+  notes: { empty: &#39;还没有笔记&#39; },
+};
+</code></pre>
+<pre><code class="language-ts">// app/src/shell/texts.ts，在 app.tsx 里最先导入
+import { addLnTexts, addTexts, lnZhHans, setLanguages } from &#39;lupine.native.components&#39;;
+import { zhCN } from &#39;./locales/zh-CN&#39;;
+
+addTexts(&#39;zh-CN&#39;, zhCN);
+addLnTexts({ &#39;zh-Hans&#39;: lnZhHans });
+setLanguages([
+  { code: &#39;en&#39;, name: &#39;English&#39; },
+  { code: &#39;zh-CN&#39;, name: &#39;简体中文&#39; },
+]);
+</code></pre>
+<p>没有英文文件：英文就在代码里（<code>t(&#39;notes.empty&#39;, &#39;No notes yet&#39;)</code>）。</p>
+<p><code>isRtlLanguage(code)</code> 判断一种语言是否从右往左书写（阿拉伯语、希伯来语、波斯语、乌尔都语）。</p>

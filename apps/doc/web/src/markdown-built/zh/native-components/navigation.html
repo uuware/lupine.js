@@ -1,9 +1,178 @@
-<h1 id="导航组件"><a class="header-anchor" href="#导航组件">#</a>导航组件</h1><p>页面、标签栏、侧边栏和返回见 <a href="javascript:lpPressLoad('/zh/native/navigation')">导航</a>。</p>
-<h2 id="标签"><a class="header-anchor" href="#标签">#</a>标签</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+<h1 id="导航"><a class="header-anchor" href="#导航">#</a>导航</h1><h2 id="路由"><a class="header-anchor" href="#路由">#</a>路由</h2><p><code>Pages</code> 是一组标签页，上面可以压一叠页面。在手机上，推入的页面从右边滑进来，可以从左边缘拖回去；在宽窗口里页面直接切换，没有动画。</p>
+<pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
+import { col, NavBar, NavItem, OverlayHost, Pages, Route, router, Row, Screen, Section } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const items: NavItem[] = [
+  { key: &#39;/&#39;, label: &#39;首页&#39;, icon: icons.home, testID: &#39;tab-home&#39; },
+  { key: &#39;/inbox&#39;, label: &#39;消息&#39;, icon: icons.bell, badge: () =&gt; 3, testID: &#39;tab-inbox&#39; },
+  { key: &#39;/me&#39;, label: &#39;我的&#39;, icon: icons.user, testID: &#39;tab-me&#39; },
+];
+
+const Home = () =&gt; (
+  &lt;Screen title=&#39;首页&#39; grouped&gt;
+    &lt;Section&gt;
+      &lt;Row label=&#39;第一条&#39; onPress={() =&gt; router.push(&#39;/item/1&#39;, { from: &#39;home&#39; })} /&gt;
+    &lt;/Section&gt;
+  &lt;/Screen&gt;
+);
+const Item = (p: { id: string; from?: string }) =&gt; (
+  &lt;Screen title={`#${p.id}`} onBack={router.back} padded&gt;
+    &lt;Text&gt;{p.from}&lt;/Text&gt;
+  &lt;/Screen&gt;
+);
+const routes: Route[] = [
+  { path: &#39;/item/:id&#39;, page: (p) =&gt; &lt;Item id={p.id} from={p.from} /&gt;, title: (p) =&gt; `第 ${p.id} 条` },
+  { path: &#39;/settings&#39;, page: () =&gt; &lt;Screen title=&#39;设置&#39; onBack={router.back} /&gt; },
+];
+
+export const App = () =&gt; (
+  &lt;View style={{ flex: 1, backgroundColor: col(&#39;bg&#39;) }}&gt;
+    &lt;Pages
+      side={240}
+      title=&#39;我的应用&#39;
+      tabs={[
+        { path: &#39;/&#39;, page: Home },
+        { path: &#39;/inbox&#39;, page: () =&gt; &lt;Screen title=&#39;消息&#39; /&gt;, title: &#39;消息&#39; },
+        { path: &#39;/me&#39;, page: () =&gt; &lt;Screen title=&#39;我的&#39; /&gt; },
+      ]}
+      routes={routes}
+      notFound={() =&gt; &lt;Screen title=&#39;找不到页面&#39; onBack={router.back} /&gt;}
+    &gt;
+      &lt;NavBar items={items} active={router.tab} onPress={router.navigate} width={240} /&gt;
+    &lt;/Pages&gt;
+    &lt;OverlayHost /&gt;
+  &lt;/View&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th><code>Pages</code> 属性</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>tabs</code></td>
+<td><code>{ path, page, title? }[]</code>：标签页；第一次访问时创建，之后一直保留</td>
+</tr>
+<tr>
+<td><code>routes</code></td>
+<td><code>{ path, page(params), title?, swipe? }[]</code>：推到标签页上面的页面</td>
+</tr>
+<tr>
+<td><code>notFound</code></td>
+<td>没有路由匹配时显示的页面</td>
+</tr>
+<tr>
+<td><code>children</code></td>
+<td>显示在页面下方、会被推入的页面盖住：标签栏</td>
+</tr>
+<tr>
+<td><code>side</code></td>
+<td>宽窗口里，children 变成左侧这个宽度的一列，和页面并排</td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>页面或标签页没有标题时用的标题</td>
+</tr>
+</tbody></table>
+<p>路由路径可以带参数（<code>&#39;/item/:id&#39;</code>）；<code>&#39;*&#39;</code> 匹配任何路径（放在最后；<code>params.path</code> 是路径）。推入路径的查询参数也会变成参数：<code>router.push(&#39;/item/1&#39;, { from: &#39;home&#39; })</code> 打开 <code>/item/1?from=home</code>，页面收到 <code>{ id: &#39;1&#39;, from: &#39;home&#39; }</code>。某个路由设 <code>swipe: false</code> 可以关闭从边缘拖回。</p>
+<p>当前显示的页面的 <code>title</code>（没有就用 <code>Pages</code> 的）通过 <code>setTitle</code> 设置：浏览器标签页、服务器渲染的页面，以及 macOS 和 Windows 的窗口标题。没有 <code>title</code> 的页面可以自己调用 <code>setTitle</code>。</p>
+<table>
+<thead>
+<tr>
+<th><code>router.</code></th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>push(path, params?)</code></td>
+<td>在当前页面上打开一个页面；如果是标签页的路径，就切换到那个标签页</td>
+</tr>
+<tr>
+<td><code>replace(path, params?)</code></td>
+<td>替换最上面的页面</td>
+</tr>
+<tr>
+<td><code>back()</code></td>
+<td>关闭最上面的页面；没有页面时返回 <code>false</code></td>
+</tr>
+<tr>
+<td><code>navigate(path)</code></td>
+<td>切换到某个标签页并关闭所有页面</td>
+</tr>
+<tr>
+<td><code>path()</code> <code>tab()</code></td>
+<td>当前显示的路径和当前标签页（signal）</td>
+</tr>
+<tr>
+<td><code>canGoBack()</code></td>
+<td>是否有可以返回的页面</td>
+</tr>
+<tr>
+<td><code>followUrl(options?)</code></td>
+<td>让浏览器地址栏跟随应用，见下文</td>
+</tr>
+</tbody></table>
+<p>Android 的返回键会调用 <code>router.back()</code>；没有页面可关时，由应用自己的 <code>onBack</code> 处理（见<a href="javascript:lpPressLoad('/zh/native/navigation')">导航</a>）。返回时推入的页面会被移除，它的 <code>onCleanup</code> 会运行。</p>
+<pre><code class="language-tsx">import { createEffect, setTitle } from &#39;lupine.native.core&#39;;
+import { Screen, useShown } from &#39;lupine.native.components&#39;;
+
+export const Inbox = () =&gt; {
+  const shown = useShown(); // 在页面创建时调用
+  createEffect(() =&gt; shown() &amp;&amp; setTitle(&#39;消息&#39;));
+  return &lt;Screen title=&#39;消息&#39; /&gt;;
+};
+</code></pre>
+<p><code>useShown()</code> 表示这个页面（或标签页）是否正显示在屏幕上；标签页会被保留，所以每次回到它时上面的代码都会再次运行。<code>useFocused()</code> 作用相同，但只用于推入的页面。<code>openLink(href)</code> 在路由里打开路径，或在外部打开地址，和 <code>Row</code>、<code>T</code>、<code>Button</code> 的 <code>href</code> 一样；<code>webHref(href)</code> 只在网页上传出 <code>href</code>，供自己的组件生成 <code>&lt;a href&gt;</code>。</p>
+<h2 id="网页上的地址"><a class="header-anchor" href="#网页上的地址">#</a>网页上的地址</h2><p>在网页上，<code>router.followUrl()</code> 把路由和地址栏连起来：地址栏显示页面的路径（<code>/item/1</code>），浏览器的后退、前进按钮在应用里移动，打开某个地址就显示它的页面。调用一次即可，它返回一个停止的函数。</p>
+<pre><code class="language-tsx">import { router } from &#39;lupine.native.components&#39;;
+
+router.followUrl(); // lupine.api 网站的页面：服务器对每个路径都返回这个页面
+router.followUrl({ paths: true, base: &#39;/my-project&#39; }); // 静态页面，例如 GitHub Pages 上的 /my-project
+</code></pre>
+<p>在其他平台上它什么也不做。在没有服务器、服务器也不认识这些路径的静态页面上，需要 <code>paths: true</code>；<code>base</code> 是页面在网站上所在的文件夹（应用里的路径不带它），404 页面带来的 <code>?redirect=</code> 也会被打开。在 lupine.web 保留的页面里（<code>pageRouter.use(&#39;*&#39;, AppPage, { keep: true })</code>），它也会跟随网站上指向应用的链接。模板的完整写法见<a href="javascript:lpPressLoad('/zh/native-components/overview')">概览</a>。</p>
+<h2 id="标签栏和侧边栏"><a class="header-anchor" href="#标签栏和侧边栏">#</a>标签栏和侧边栏</h2><p><code>NavBar</code> 是适用于各种宽度的标签菜单：手机上是底部标签栏，宽窗口里是左侧带名称的一列。像上面那样把它放进 <code>Pages side={width}</code>，<code>width</code> 相同（默认 240）。</p>
+<table>
+<thead>
+<tr>
+<th><code>NavItem</code></th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>key</code></td>
+<td>标签页的路径</td>
+</tr>
+<tr>
+<td><code>label</code> <code>icon</code></td>
+<td>名称和图标</td>
+</tr>
+<tr>
+<td><code>badge</code></td>
+<td>返回数字的函数；0 时不显示</td>
+</tr>
+<tr>
+<td><code>raised</code></td>
+<td>突出于标签栏的圆形按钮（新建、扫码）</td>
+</tr>
+<tr>
+<td><code>testID</code></td>
+<td>必填：测试用的名字</td>
+</tr>
+</tbody></table>
+<p><code>NavBar</code> 的属性：<code>items</code>、<code>active</code>（通常是 <code>router.tab</code>）、<code>onPress</code>（通常是 <code>router.navigate</code>）、<code>header</code>（宽窗口里显示在菜单项上方）、<code>width</code>。<code>BottomTabBar</code> 和 <code>Sidebar</code> 是它的两半，属性相同，供自定义布局使用。</p>
+<table><tr>
+<td><img src="/lupine.js/assets/doc/templates/fullstack-note-ios-1-home.png" width="220" alt="手机上带凸起按钮的标签栏"></td>
+<td><img src="/lupine.js/assets/doc/templates/fullstack-note-macos-1-home.png" width="480" alt="宽窗口里作为侧边栏的 NavBar"></td>
+</tr></table>
+
+<h2 id="页面里的标签"><a class="header-anchor" href="#页面里的标签">#</a>页面里的标签</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { SlideTabs, T, Tabs } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
-const Page = () =&gt; {
+export const News = () =&gt; {
   const [active, setActive] = createSignal(&#39;new&#39;);
   return (
     &lt;&gt;
@@ -12,64 +181,116 @@ const Page = () =&gt; {
         onChange={setActive}
         tabs={[
           { key: &#39;new&#39;, title: &#39;最新&#39;, icon: icons.clock, content: () =&gt; &lt;T&gt;...&lt;/T&gt; },
-          { key: &#39;best&#39;, title: &#39;热门&#39;, badge: () =&gt; 3, content: () =&gt; &lt;T&gt;...&lt;/T&gt; },
+          { key: &#39;best&#39;, title: &#39;最热&#39;, badge: () =&gt; 3, content: () =&gt; &lt;T&gt;...&lt;/T&gt; },
         ]}
       /&gt;
       &lt;SlideTabs
         style={{ flex: 1 }}
         tabs={[
-          { key: &#39;a&#39;, title: &#39;A&#39;, content: () =&gt; &lt;T&gt;左右滑动&lt;/T&gt; },
-          { key: &#39;b&#39;, title: &#39;B&#39;, content: () =&gt; &lt;T&gt;...&lt;/T&gt; },
+          { key: &#39;a&#39;, title: &#39;滑动&#39;, content: () =&gt; &lt;T&gt;A&lt;/T&gt; },
+          { key: &#39;b&#39;, title: &#39;我&#39;, content: () =&gt; &lt;T&gt;B&lt;/T&gt; },
         ]}
       /&gt;
     &lt;/&gt;
   );
 };
 </code></pre>
-<p>内容在第一次显示时创建，之后保留。可以增加、关闭、改名、拖动的标签（编辑器）是 <code>EditableTabs</code>。</p>
+<p><code>Tabs</code>：一排标签（<code>key</code>、<code>title</code>、<code>icon</code>、<code>badge</code>），下面是它们的 <code>content</code>；<code>active</code> 和 <code>onChange</code> 可选（不给时它自己记住）。<code>SlideTabs</code> 的页面可以左右滑动；它需要有限的高度，比如 <code>flex: 1</code>。标签的内容在第一次显示时创建，之后保留。</p>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { EditableTab, EditableTabs, T } from &#39;lupine.native.components&#39;;
+
+export const Editor = () =&gt; {
+  const [tabs, setTabs] = createSignal&lt;EditableTab[]&gt;([{ key: &#39;1&#39;, title: &#39;notes.md&#39; }, { key: &#39;2&#39;, title: &#39;todo.md&#39;, dirty: true }]);
+  const [active, setActive] = createSignal&lt;string | null&gt;(&#39;1&#39;);
+  let next = 3;
+  return (
+    &lt;EditableTabs
+      tabs={tabs}
+      active={active}
+      onChange={(list, key) =&gt; (setTabs(list), setActive(key))}
+      onAdd={() =&gt; (setTabs([...tabs(), { key: String(next), title: `新文件 ${next}` }]), setActive(String(next++)))}
+      content={(tab) =&gt; &lt;T&gt;{tab.title}&lt;/T&gt;}
+      style={{ flex: 1 }}
+    /&gt;
+  );
+};
+</code></pre>
+<p><code>EditableTabs</code> 是编辑器那样的标签：双击改名，拖动换位置（手机上要先长按），× 关闭。列表由你持有：<code>onChange(tabs, active)</code> 收到新的列表。另有 <code>onClose(key)</code>、<code>rename={false}</code>、<code>right</code>，每个标签还可以有 <code>icon</code>、<code>dirty</code>（一个小圆点）和 <code>closable</code>。</p>
+<p><img src="/lupine.js/assets/doc/demo/tabs.png" width="280" alt="Tabs"> <img src="/lupine.js/assets/doc/demo/slide.png" width="280" alt="SlideTabs"> <img src="/lupine.js/assets/doc/demo/editable.png" width="280" alt="EditableTabs"></p>
 <h2 id="菜单"><a class="header-anchor" href="#菜单">#</a>菜单</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
 import { Breadcrumb, MenuBar, MenuItem, NavTree, onShortcut } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
+const open = () =&gt; console.log(&#39;open&#39;);
 const items: MenuItem[] = [
-  { key: &#39;file&#39;, label: &#39;文件&#39;, items: [{ key: &#39;open&#39;, label: &#39;打开&#39;, icon: icons.folder, shortcut: &#39;mod+o&#39;, onPress: () =&gt; console.log(&#39;open&#39;) }, { key: &#39;line&#39;, label: &#39;&#39;, divider: true }, { key: &#39;quit&#39;, label: &#39;退出&#39; }] },
-  { key: &#39;help&#39;, label: &#39;帮助&#39; },
+  {
+    key: &#39;file&#39;,
+    label: &#39;文件&#39;,
+    items: [
+      { key: &#39;open&#39;, label: &#39;打开&#39;, icon: icons.folder, shortcut: &#39;mod+o&#39;, onPress: open },
+      { key: &#39;line&#39;, label: &#39;&#39;, divider: true },
+      { key: &#39;quit&#39;, label: &#39;退出&#39; },
+    ],
+  },
+  { key: &#39;help&#39;, label: &#39;帮助&#39;, icon: icons.help },
 ];
-const Desktop = () =&gt; {
-  const [active, setActive] = createSignal(&#39;open&#39;);
-  onShortcut({ &#39;mod+o&#39;: () =&gt; console.log(&#39;open&#39;) });
+
+export const Desktop = () =&gt; {
+  const [active, setActive] = createSignal&lt;string | null&gt;(&#39;open&#39;);
+  onShortcut({ &#39;mod+o&#39;: open });
   return (
     &lt;View&gt;
       &lt;MenuBar items={items} onSelect={(item) =&gt; console.log(item.key)} /&gt;
       &lt;NavTree items={items} active={active} onSelect={(item) =&gt; setActive(item.key)} open=&#39;all&#39; /&gt;
-      &lt;Breadcrumb items={[{ label: &#39;首页&#39; }, { label: &#39;文章&#39; }, { label: &#39;Hello&#39; }]} onSelect={(index) =&gt; console.log(index)} max={4} /&gt;
+      &lt;Breadcrumb items={[{ label: &#39;首页&#39; }, { label: &#39;文章&#39; }, { label: &#39;你好&#39; }]} onSelect={(index) =&gt; console.log(index)} max={4} /&gt;
     &lt;/View&gt;
   );
 };
 </code></pre>
-<h2 id="抽屉与分栏"><a class="header-anchor" href="#抽屉与分栏">#</a>抽屉与分栏</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
-import { Button, DrawerLayout, Splitter, T } from &#39;lupine.native.components&#39;;
-
-const Layout = () =&gt; {
-  const [open, setOpen] = createSignal(false);
-  return (
-    &lt;DrawerLayout open={open} onChange={setOpen} kind=&#39;push&#39; width={280} drawer={&lt;T&gt;菜单&lt;/T&gt;}&gt;
-      &lt;Button title=&#39;菜单&#39; onPress={() =&gt; setOpen(true)} /&gt;
-      &lt;Splitter size=&#39;30%&#39; min={120} first={&lt;T&gt;左&lt;/T&gt;} second={&lt;T&gt;右&lt;/T&gt;} style={{ flex: 1 }} /&gt;
-    &lt;/DrawerLayout&gt;
-  );
-};
-</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>MenuItem</code></td>
+<td><code>key</code>、<code>label</code>、<code>icon</code>、<code>onPress</code>、<code>items</code>（子菜单或分组）、<code>disabled</code>、<code>hidden</code>、<code>divider</code>、<code>badge</code>、<code>shortcut</code></td>
+</tr>
+<tr>
+<td><code>MenuBar</code></td>
+<td>桌面的菜单栏；方向键、回车和 Esc 都能用。窄窗口里变成一个菜单按钮，用树形打开同样的菜单项（<code>collapse=&#39;never&#39;</code> 保持菜单栏）。属性：<code>items</code>、<code>onSelect</code>、<code>active</code>、<code>left</code>、<code>right</code></td>
+</tr>
+<tr>
+<td><code>NavTree</code></td>
+<td>多级菜单；分组可以展开和收起，<code>active</code> 项所在的分组是展开的。属性：<code>items</code>、<code>active</code>、<code>onSelect</code>、<code>open</code>（键的列表或 <code>&#39;all&#39;</code>）、<code>accordion</code>（一次只展开一组）、<code>indent</code></td>
+</tr>
+<tr>
+<td><code>Breadcrumb</code></td>
+<td><code>items</code>（<code>label</code>、<code>icon</code>、<code>onPress</code>）、<code>onSelect(index)</code>、<code>separator</code>（<code>&#39;chevron&#39;</code> 或 <code>&#39;slash&#39;</code>）、<code>max</code>、<code>narrowMax</code>（3）：中间部分变成“…”</td>
+</tr>
+</tbody></table>
+<h3 id="快捷键"><a class="header-anchor" href="#快捷键">#</a>快捷键</h3><p><code>onShortcut({ &#39;mod+s&#39;: save, escape: close })</code> 在组件存在期间有效；<code>mod</code> 在苹果系统上是 ⌘，其他系统上是 Ctrl。<code>onKey(fn)</code> 收到实体键盘的每个按键（<code>key</code>、<code>ctrl</code>、<code>meta</code>、<code>alt</code>、<code>shift</code>），不包括输入框里打的字。<code>shortcutText(&#39;mod+shift+s&#39;)</code> 是菜单里的写法（⇧⌘S 或 Ctrl+Shift+S），<code>matchShortcut(shortcut, key)</code> 用来判断是否匹配。</p>
 <h2 id="步骤"><a class="header-anchor" href="#步骤">#</a>步骤</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
-import { Steps, T, Wizard } from &#39;lupine.native.components&#39;;
+import { Steps, T, TextField, Wizard } from &#39;lupine.native.components&#39;;
 
-const Order = () =&gt; {
-  const [step, setStep] = createSignal(1);
+export const Order = () =&gt; {
+  const [step, setStep] = createSignal(1); // 从 0 开始
+  const [name, setName] = createSignal(&#39;&#39;);
   return (
     &lt;&gt;
-      &lt;Steps titles={[&#39;地址&#39;, &#39;付款&#39;, &#39;完成&#39;]} step={step} onPress={setStep} /&gt;
-      &lt;Wizard steps={[{ title: &#39;1&#39;, content: () =&gt; &lt;T&gt;...&lt;/T&gt;, valid: () =&gt; true }, { title: &#39;2&#39;, content: () =&gt; &lt;T&gt;...&lt;/T&gt; }]} onDone={() =&gt; console.log(&#39;done&#39;)} /&gt;
+      &lt;Steps titles={[&#39;地址&#39;, &#39;支付&#39;, &#39;完成&#39;]} step={step} onPress={setStep} /&gt;
+      &lt;Wizard
+        steps={[
+          { title: &#39;姓名&#39;, content: () =&gt; &lt;TextField label=&#39;姓名&#39; value={name} onChangeText={setName} /&gt;, valid: () =&gt; !!name() },
+          { title: &#39;确认&#39;, content: () =&gt; &lt;T&gt;{name}&lt;/T&gt; },
+        ]}
+        onDone={() =&gt; console.log(&#39;done&#39;)}
+      /&gt;
     &lt;/&gt;
   );
 };
 </code></pre>
+<p><code>Steps</code> 显示进行到哪一步（<code>titles</code>、<code>step</code> 从 0 开始、<code>error</code>）；已完成的步骤可以点击（<code>onPress</code>）。<code>Wizard</code> 再加上当前步骤的内容和“上一步”“下一步”按钮；“下一步”要等 <code>valid</code> 为真，最后一步的按钮是 <code>doneText</code>（默认“完成”），点击调用 <code>onDone</code>。</p>
+<h2 id="底层部件"><a class="header-anchor" href="#底层部件">#</a>底层部件</h2><p><code>createSwipeBack({ back })</code> 是 <code>Pages</code> 用的从左边缘拖回，供自己的页面栈使用：它返回 <code>x()</code>（拖动的距离，没有手指时为 <code>null</code>）和一个 <code>Edge</code> 组件。<code>latch(fn)</code> 是一个 memo，<code>fn</code> 一旦为真就一直为真（用于第一次访问时才创建内容）。</p>

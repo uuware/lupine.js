@@ -1,41 +1,217 @@
-<h1 id="编辑器"><a class="header-anchor" href="#编辑器">#</a>编辑器</h1><p>三个完整的编辑器，可以直接放进应用：</p>
-<ul>
-<li><strong>HEditor</strong>：富文本（HTML）编辑器。</li>
-<li><strong>IEditor</strong>：图片编辑器——裁剪、旋转、画笔、形状、文字、贴纸。</li>
-<li><strong>PEditor</strong>：PDF 编辑器——画笔、形状、文字、增删页面。</li>
-</ul>
-<p>也有完整的应用：<a href="javascript:lpPressLoad('/zh/articles/lupine-image-editor')">图片编辑器</a>、<a href="javascript:lpPressLoad('/zh/articles/lupine-pdf-editor')">PDF 编辑器</a>。</p>
-<p>它们放进一个有尺寸的元素。PEditor 第一次使用时从 CDN 加载 pdf.js 4.10（cdnjs）和 pdf-lib（unpkg），并用 SRI 哈希校验；页面设置了 Content-Security-Policy 时，script-src 要允许这两个域名，worker-src 要允许 blob:（pdf.js 的 worker）：</p>
+<h1 id="编辑器"><a class="header-anchor" href="#编辑器">#</a>编辑器</h1><p>三个编辑器和一个查看器。每个编辑器都会填满一个有尺寸的元素；要在 <code>onMount</code> 中创建，此时元素已经在页面里（不会在服务器上运行）。</p>
 <pre><code class="language-tsx">import { onCleanup, onMount } from &#39;lupine.web&#39;;
 import { HEditor, IEditor, PEditor } from &#39;lupine.web.components&#39;;
 
-const TextEditor = () =&gt; {
-  let box: HTMLDivElement;
+export const TextEditor = (props: { html: string; onSave: (html: string) =&gt; void }) =&gt; {
+  let box!: HTMLDivElement;
   let editor: HEditor | undefined;
-  onMount(() =&gt; void (editor = HEditor.getEditor(box, &#39;&lt;p&gt;Hello&lt;/p&gt;&#39;)));
+  onMount(() =&gt; (editor = HEditor.getEditor(box, props.html)));
   return (
     &lt;div&gt;
-      &lt;div style=&#39;height: 500px&#39; ref={(el) =&gt; (box = el)}&gt;&lt;/div&gt;
-      &lt;button class=&#39;button-base&#39; onClick={() =&gt; console.log(editor?.getHtml())}&gt;
-        保存
-      &lt;/button&gt;
+      &lt;div style={{ height: &#39;400px&#39; }} ref={(el) =&gt; (box = el)}&gt;&lt;/div&gt;
+      &lt;button onClick={() =&gt; editor &amp;&amp; props.onSave(editor.getHtml())}&gt;保存&lt;/button&gt;
     &lt;/div&gt;
   );
 };
 
-const ImageEditor = () =&gt; {
-  let box: HTMLDivElement;
-  onMount(() =&gt; void IEditor.getEditor(box));
-  return &lt;div style=&#39;height: 600px&#39; ref={(el) =&gt; (box = el)}&gt;&lt;/div&gt;;
+export const ImageEditor = () =&gt; {
+  let box!: HTMLDivElement;
+  onMount(() =&gt; IEditor.getEditor(box, { imageSrc: &#39;/photos/cat.jpg&#39; }));
+  return &lt;div style={{ height: &#39;600px&#39; }} ref={(el) =&gt; (box = el)}&gt;&lt;/div&gt;;
 };
 
-const PdfEditor = () =&gt; {
-  let box: HTMLDivElement;
+export const PdfEditor = () =&gt; {
+  let box!: HTMLDivElement;
   onMount(() =&gt; {
     const editor = new PEditor(box, { pdfUrl: &#39;/manual.pdf&#39; });
     onCleanup(() =&gt; editor.destroy());
   });
-  return &lt;div style=&#39;height: 600px&#39; ref={(el) =&gt; (box = el)}&gt;&lt;/div&gt;;
+  return &lt;div style={{ height: &#39;600px&#39; }} ref={(el) =&gt; (box = el)}&gt;&lt;/div&gt;;
 };
 </code></pre>
-<p>HEditor 显示和编辑的 HTML 不含能运行的内容：<code>getEditor</code>、<code>setHtml</code>、<code>pasteHTML</code> 会去掉脚本、frame、表单、svg、<code>on*</code> 属性和 <code>javascript:</code> 链接（<code>cleanEditorHtml</code>），编辑区的 frame 也是沙盒，所以别人保存的文本在编辑者这里不会运行任何东西。链接对话框不接受 <code>javascript:</code> 链接。这只保护编辑器本身：显示已保存文本的页面仍要先清理，保存它的服务器也要清理，因为请求可以发送任意 HTML。</p>
+<p>它们都在 <a href="javascript:lpPressLoad('/lupine.js/demo')">/demo</a> 页面的“Web pages only”分组中。</p>
+<h2 id="heditor-富文本"><a class="header-anchor" href="#heditor-富文本">#</a>HEditor：富文本</h2><img src="/lupine.js/assets/doc/demo/heditor.png" width="560" alt="HEditor 和它的工具栏">
+
+<p><code>HEditor.getEditor(element, html?, buttons?, lang?)</code> 在元素（或选择器）中创建编辑器；元素里已有编辑器时直接返回它。文字在一个沙箱 iframe 中编辑。</p>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>getHtml()</code></td>
+<td>文字的 HTML</td>
+</tr>
+<tr>
+<td><code>setHtml(html)</code></td>
+<td>替换文字</td>
+</tr>
+<tr>
+<td><code>pasteHTML(html)</code></td>
+<td>在光标处插入 HTML</td>
+</tr>
+<tr>
+<td><code>reset(html?)</code></td>
+<td>用这段文字重新开始</td>
+</tr>
+<tr>
+<td><code>execCommand(command, args?)</code></td>
+<td>浏览器的编辑命令（<code>bold</code>、<code>insertImage</code> ...）</td>
+</tr>
+<tr>
+<td><code>HEditor.getEditorById(id)</code></td>
+<td>按元素的 <code>_eid</code> 属性取得编辑器</td>
+</tr>
+</tbody></table>
+<p>工具栏有以下按钮；把按钮 id 作为 <code>buttons</code> 传入，可以只显示其中一部分，并按传入的顺序排列：</p>
+<table>
+<thead>
+<tr>
+<th>分组</th>
+<th>按钮 id</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>font</td>
+<td><code>fontsize</code></td>
+</tr>
+<tr>
+<td>basic</td>
+<td><code>bold</code> <code>italic</code> <code>underline</code> <code>strikethrough</code> <code>left</code> <code>center</code> <code>right</code> <code>justify</code> <code>ol</code> <code>ul</code> <code>indent</code> <code>outdent</code> <code>removeformat</code></td>
+</tr>
+<tr>
+<td>color</td>
+<td><code>textColor</code> <code>backColor</code></td>
+</tr>
+<tr>
+<td>image</td>
+<td><code>image</code></td>
+</tr>
+<tr>
+<td>link</td>
+<td><code>link</code> <code>unlink</code></td>
+</tr>
+<tr>
+<td>html</td>
+<td><code>html</code>（编辑源码）</td>
+</tr>
+<tr>
+<td>undo</td>
+<td><code>undo</code> <code>redo</code></td>
+</tr>
+</tbody></table>
+<pre><code class="language-tsx">HEditor.getEditor(box, &#39;&lt;p&gt;简短的笔记&lt;/p&gt;&#39;, [&#39;bold&#39;, &#39;italic&#39;, &#39;ul&#39;, &#39;link&#39;, &#39;undo&#39;, &#39;redo&#39;]);
+</code></pre>
+<p>对所有编辑器生效的设置，在创建编辑器之前调用一次：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HEditor.setLang(HEditorLangCn)</code></td>
+<td>工具栏的文字（默认 <code>HEditorLangEn</code>），也可以传自己的 <code>{ key: text }</code></td>
+</tr>
+<tr>
+<td><code>HEditor.setIconColor(color)</code></td>
+<td>工具栏图标的颜色</td>
+</tr>
+<tr>
+<td><code>HEditor.setPickupImageHook(hook)</code></td>
+<td>图片按钮的行为：<code>hook(callback)</code> 选择或上传图片，然后调用 <code>callback(url)</code></td>
+</tr>
+<tr>
+<td><code>HEditor.addPlugin(name, plugin)</code></td>
+<td>添加一组自己的按钮（<code>HEditorPluginProps</code>）</td>
+</tr>
+</tbody></table>
+<pre><code class="language-tsx">import { uploadFile } from &#39;lupine.web&#39;;
+import { HEditor } from &#39;lupine.web.components&#39;;
+
+HEditor.setPickupImageHook((done) =&gt; {
+  const input = document.createElement(&#39;input&#39;);
+  input.type = &#39;file&#39;;
+  input.accept = &#39;image/*&#39;;
+  input.onchange = async () =&gt; {
+    const file = input.files?.[0];
+    if (file &amp;&amp; (await uploadFile(file, `/api/images?name=${encodeURIComponent(file.name)}`)) === true) done(`/images/${file.name}`);
+  };
+  input.click();
+});
+</code></pre>
+<p>没有设置 hook 时，图片按钮只会弹出一条提示。</p>
+<p><strong>安全。</strong> <code>getEditor</code>、<code>setHtml</code>、<code>reset</code> 和 <code>pasteHTML</code> 会去掉脚本、iframe、表单、SVG、<code>on...</code> 属性和 <code>javascript:</code> 链接（<code>cleanEditorHtml(html)</code>），而且编辑用的 iframe 不运行脚本。别人保存的文字，在编辑它的人这里什么也不会执行。这只保护编辑器本身：显示已保存 HTML 的页面也要先清理，保存它的服务器同样要清理，因为请求可以发送任意 HTML。<code>isSafeEditorUrl(url)</code> 是检查链接用的函数。</p>
+<h2 id="ieditor-图片"><a class="header-anchor" href="#ieditor-图片">#</a>IEditor：图片</h2><img src="/lupine.js/assets/ieditor-text.png" width="560" alt="IEditor：添加文字气泡">
+
+<p><code>IEditor.getEditor(element, { imageSrc? })</code> 创建一个填满元素的图片编辑器。没有 <code>imageSrc</code> 时从空白画布开始；用户可以用上传按钮打开文件，也可以粘贴图片。</p>
+<p>工具栏：撤销/重做、打开图片、下载（PNG、JPEG 或 WebP）、缩放、旋转和翻转、调整尺寸、平移、选择并复制一块区域、裁剪、画笔、马赛克、橡皮擦、文字、贴纸、颜色调整、圆角、相框。</p>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>loadImageFromUrl(src)</code></td>
+<td>打开一张图片</td>
+</tr>
+<tr>
+<td><code>undo()</code> <code>redo()</code></td>
+<td></td>
+</tr>
+</tbody></table>
+<p>编辑结果通过下载按钮保存。部分选项用 lupine.native.components 的 <code>ActionSheet</code> 显示，所以页面要导入 <code>lupine.native.core/web</code>。</p>
+<h2 id="peditor-pdf"><a class="header-anchor" href="#peditor-pdf">#</a>PEditor：PDF</h2><img src="/lupine.js/assets/peditor-text.png" width="560" alt="PEditor：页面缩略图和文字气泡">
+
+<p><code>new PEditor(element, { pdfUrl?, pdfArrayBuffer? })</code> 打开一个 PDF；不传时新建一页 A4。页面离开时调用 <code>destroy()</code>（放在 <code>onCleanup</code> 里）。</p>
+<ul>
+<li>画笔（铅笔、直线、圆、矩形、三角形、星形、箭头）、文字和气泡、贴纸、颜色。</li>
+<li>页面：侧边的缩略图；跳转、移动、插入空白页、删除；打开另一个 PDF。</li>
+<li><code>undo()</code> / <code>redo()</code>（也可以按 Ctrl+Z / Ctrl+Y）；下载按钮保存为 <code>edited.pdf</code>。</li>
+</ul>
+<p>PEditor 第一次使用时加载 pdf.js 4.10（cdnjs）和 pdf-lib 1.17（unpkg），并用 SRI 哈希校验。设置了 Content-Security-Policy 的页面要在 <code>script-src</code> 中允许这两个域名，在 <code>worker-src</code> 中允许 <code>blob:</code>。<code>loadPdfScripts()</code> 可以提前加载它们。</p>
+<h2 id="pdfviewer"><a class="header-anchor" href="#pdfviewer">#</a>PdfViewer</h2><pre><code class="language-tsx">import { PdfViewer } from &#39;lupine.web.components&#39;;
+
+export const Manual = () =&gt; &lt;PdfViewer src=&#39;/manual.pdf&#39; height=&#39;600px&#39; /&gt;;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>默认值</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>src</code></td>
+<td></td>
+<td>地址或 <code>File</code>；文件总是按 PDF 显示</td>
+</tr>
+<tr>
+<td><code>width</code></td>
+<td><code>&#39;100%&#39;</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>height</code></td>
+<td><code>&#39;600px&#39;</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>class</code></td>
+<td><code>&#39;pdf-viewer&#39;</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>style</code></td>
+<td></td>
+<td></td>
+</tr>
+</tbody></table>
+<p>它在 iframe 中用浏览器自带的查看器显示 PDF。没有 <code>src</code> 时显示一个空框。</p>
+<p>另见：<a href="javascript:lpPressLoad('/zh/lupine.web.components/utilities')">工具</a>、<a href="javascript:lpPressLoad('/zh/lupine.web.components/overview')">概览</a>。</p>

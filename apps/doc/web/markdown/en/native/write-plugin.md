@@ -44,12 +44,20 @@ export const Battery = {
 }
 ```
 
-| | |
+| Key | Contents |
 | --- | --- |
-| `android` | `sources`, `res`, `manifest` (merged), `modules` (classes), `dependencies` (Maven) |
-| `ios` `macos` | `sources`, `frameworks`, `libraries`, `flags`, `xcframeworks` (`name url sha256 path embed resources`), `urlSchemes`, `queriesSchemes`, `plist`, `entitlements` |
+| `android` | `sources` (Kotlin, Java), `res`, `manifest` (merged into the app's), `modules` (classes), `dependencies` (Maven) |
+| `ios` `macos` | `sources` (Objective-C++, Swift, C), `frameworks`, `libraries`, `flags`, `xcframeworks` (`{ name, url, sha256, path, embed, resources }`, downloaded and checked), `urlSchemes`, `queriesSchemes`, `plist`, `entitlements` |
+| `macos` `windows` | `packages`: `[{ name, url, sha256, files: { "path inside": "name next to the program" } }]`; `{arch}` in a path is `x64` or `arm64` |
+| `cpp` | C++ for all four native platforms: `{ sources, register: "lupineRegisterMy" }`, a function `void lupineRegisterMy(lupine::Modules&)` as in [C++ modules](cpp-modules) |
 
-`{{option}}`, `{{id}}` and `{{name}}` become the settings of the app, in source files too.
+`{{option}}`, `{{id}}` and `{{name}}` become the options and settings of the app, in source files too; a list entry (a URL scheme, a framework) or a manifest that needs an option that isn't given is left out. A plugin of the platform it isn't made for is skipped.
+
+The app names it with a path or a package name: a name without `.` or `/` is a folder of `lupine.native.plugins`.
+
+```json
+"lupineNative": { "plugins": { "./plugins/my-battery": {}, "@me/battery": { "key": "..." } } }
+```
 
 ## Android (Kotlin)
 
@@ -121,9 +129,9 @@ export const Map = nativeView<MapProps>('my.map');
 const Page = () => <Map latitude={52.5} longitude={13.4} style={{ flex: 1 }} onMove={(text) => console.log(text)} />;
 ```
 
-## Web and Windows
+## Web
 
-On the web, register them in the entry file:
+On the web, register functions and views in the entry file:
 
 ```ts dom
 // src/index.web.tsx
@@ -136,4 +144,8 @@ addView('my.map', () => {
 });
 ```
 
-Windows has no code of plugins; use a [C++ module](cpp-modules) of the app.
+Long work can run in a web worker: the worker calls `serveFunctions({ 'my.work': (data) => ... })` of `lupine.native.core/web/worker`, and the app `addWorker('/worker.js', ['my.work'])` of `lupine.native.core/web`; `native.call('my.work', data)` then goes to the worker, which starts with the first call. The worker file is a bundle of its own (for example an entry of `webEntryPoints` in `lupine.json`). The plugin `onnx` does it this way.
+
+## Windows
+
+Windows has no Kotlin or Objective-C part: a plugin brings C++ (`cpp`) and libraries next to the program (`packages`), or the app has its own [C++ module](cpp-modules).

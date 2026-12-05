@@ -84,7 +84,8 @@ const writeFrames = async (encoder: Process, count: number) =&gt; {
 };
 </code></pre>
 <h2 id="the-window"><a class="header-anchor" href="#the-window">#</a>The window</h2><ul>
-<li>Its first size is <code>lupineNative.window</code>, such as <code>&quot;1200x800&quot;</code>.</li>
+<li>Its first size is <code>lupineNative.window</code>, such as <code>&quot;1200x800&quot;</code>; its title is <code>title</code>, and <code>setTitle(&#39;...&#39;)</code> of lupine.native.core changes it (the router of lupine.native.components sets the <code>title</code> of a route).</li>
+<li><code>launchArgs()</code> gives the arguments of the program (a file that was opened with it, for example).</li>
 <li>The layout follows <code>windowInfo()</code>; for a menu there is <code>MenuBar</code>, for shortcuts <code>onShortcut</code> (see <a href="javascript:lpPressLoad('/en/native/touch')">Touch</a>).</li>
 <li>Floating windows that can be moved: <code>openWindow</code> (<code>lupine.native.components</code>).</li>
 </ul>

@@ -34,4 +34,4 @@ const Fps = () => {
 };
 ```
 
-Measure release builds on devices: debug builds have no bytecode, simulators no real GPU.
+Measure release builds on devices: debug bytecode is compiled without optimizations and isn't minified, and simulators have no real GPU. `apps/native-bench` measures the engine, the framework and drawing on every platform.

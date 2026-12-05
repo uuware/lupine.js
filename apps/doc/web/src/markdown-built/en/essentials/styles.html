@@ -1,0 +1,172 @@
+<h1 id="styles"><a class="header-anchor" href="#styles">#</a>Styles</h1><p>Styles are where web pages and apps differ most:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Web (<code>lupine.web</code>)</th>
+<th>Apps (<code>lupine.native.core</code>)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>how</td>
+<td>CSS-in-JS: the <code>css</code> prop, an object with nested selectors</td>
+<td><code>style</code>: an object of properties, no selectors</td>
+</tr>
+<tr>
+<td>values</td>
+<td>CSS text: <code>&#39;12px&#39;</code>, <code>&#39;1rem&#39;</code>, <code>&#39;var(--primary-color)&#39;</code></td>
+<td>numbers (density independent pixels), <code>&#39;50%&#39;</code>, colors</td>
+</tr>
+<tr>
+<td>layout</td>
+<td>everything CSS has</td>
+<td>flexbox only, <code>column</code> by default</td>
+</tr>
+<tr>
+<td>changing values</td>
+<td><code>class={() =&gt; ...}</code>, <code>style={() =&gt; ...}</code></td>
+<td>any value may be a function</td>
+</tr>
+<tr>
+<td>wide and narrow</td>
+<td><code>@media</code> in the <code>css</code> object</td>
+<td><code>media({ base, mobileAbove, ... })</code></td>
+</tr>
+<tr>
+<td>colors of the theme</td>
+<td>CSS variables: <code>var(--primary-color)</code></td>
+<td><code>col(&#39;text&#39;)</code> of <code>lupine.native.components</code></td>
+</tr>
+</tbody></table>
+<p>The components of <code>lupine.native.components</code> use style objects in web pages too.</p>
+<h2 id="the-web-the-css-prop"><a class="header-anchor" href="#the-web-the-css-prop">#</a>The web: the css prop</h2><pre><code class="language-tsx">import { CssProps } from &#39;lupine.web&#39;;
+
+const Card = () =&gt; {
+  const css: CssProps = {
+    padding: &#39;20px&#39;,
+    backgroundColor: &#39;var(--secondary-bg-color)&#39;, // camel case or with hyphens
+    borderRadius: &#39;8px&#39;,
+    h1: { color: &#39;var(--primary-accent-color)&#39; }, // descendants
+    &#39;.note&#39;: { fontSize: &#39;12px&#39; },
+    &#39;&amp;:hover&#39;: { opacity: 0.9 }, // the element itself
+    &#39;&amp;.active&#39;: { border: &#39;1px solid currentColor&#39; },
+    &#39;.a, .b&#39;: { margin: 0 },
+  };
+  return (
+    &lt;div css={css}&gt;
+      &lt;h1&gt;Hello&lt;/h1&gt;
+      &lt;p class=&#39;note&#39;&gt;...&lt;/p&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p>The element gets a unique class name and a style sheet for it; when the server renders the page, the styles are part of the HTML. <code>css</code> is processed once: for styles that change, use <code>class={() =&gt; ...}</code> or <code>style={() =&gt; ({ ... })}</code>.</p>
+<h3 id="class-names-of-your-own"><a class="header-anchor" href="#class-names-of-your-own">#</a>Class names of your own: &amp;</h3><p><code>&amp;</code> stands for the unique class name of the element. Write <code>.&amp;-title</code> in the styles and <code>class=&#39;&amp;-title&#39;</code> in JSX: both become something like <code>l12-title</code>, which can&#39;t clash with other components. It works for all descendants, also in child components without a <code>css</code> of their own.</p>
+<pre><code class="language-tsx">import { createSignal, CssProps } from &#39;lupine.web&#39;;
+
+const Accordion = (props: { title: string; text: string }) =&gt; {
+  const [open, setOpen] = createSignal(false);
+  const css: CssProps = {
+    border: &#39;var(--primary-border)&#39;,
+    &#39;.&amp;-title&#39;: { padding: &#39;8px&#39;, fontWeight: &#39;bold&#39;, cursor: &#39;pointer&#39; },
+    &#39;.&amp;-title.open&#39;: { color: &#39;var(--primary-accent-color)&#39; },
+    &#39;.&amp;-body&#39;: { padding: &#39;8px&#39; },
+  };
+  return (
+    &lt;section css={css}&gt;
+      &lt;div class={() =&gt; (open() ? &#39;&amp;-title open&#39; : &#39;&amp;-title&#39;)} onClick={() =&gt; setOpen(!open())}&gt;
+        {props.title}
+      &lt;/div&gt;
+      {() =&gt; open() &amp;&amp; &lt;div class=&#39;&amp;-body&#39;&gt;{props.text}&lt;/div&gt;}
+    &lt;/section&gt;
+  );
+};
+</code></pre>
+<p><code>document.querySelector(&#39;.&amp;-title&#39;)</code> finds nothing: the real name is made at run time. Use a <code>ref</code> when you need the element.</p>
+<h3 id="one-style-sheet-for-many-instances"><a class="header-anchor" href="#one-style-sheet-for-many-instances">#</a>One style sheet for many instances</h3><p>A component with <code>css</code> that is shown 100 times has 100 style sheets. For those that repeat, use <code>bindGlobalStyle</code> inside the component: the styles of one name go into <code>&lt;head&gt;</code> once.</p>
+<pre><code class="language-tsx">import { bindGlobalStyle, CssProps, getGlobalStylesId } from &#39;lupine.web&#39;;
+
+const css: CssProps = {
+  display: &#39;flex&#39;,
+  gap: &#39;8px&#39;,
+  &#39;.&amp;-name&#39;: { fontWeight: &#39;bold&#39; },
+};
+const Tag = (props: { name: string; style?: CssProps }) =&gt; {
+  const id = getGlobalStylesId(css);
+  bindGlobalStyle(id, css);
+  return (
+    &lt;div css={[id, props.style]}&gt;
+      &lt;span class=&#39;&amp;-name&#39;&gt;{props.name}&lt;/span&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p><code>getGlobalStylesId</code> gives the object a name; <code>css={id}</code> gives the element that class, and <code>&amp;</code> stands for it. An array adds styles of this one element, which win: <code>&lt;Tag name=&#39;a&#39; style={{ &#39;.&amp;-name&#39;: { color: &#39;red&#39; } }} /&gt;</code>.</p>
+<p><code>bindGlobalStyle(name, css, forceUpdate?, noTopClassName?)</code>: with a fixed name (<code>bindGlobalStyle(&#39;my-tag&#39;, css)</code>) the rules are under <code>.my-tag</code>; <code>true</code> as the fourth argument leaves that class out, for selectors such as <code>body</code> or <code>[data-theme=&quot;dark&quot; i]</code>.</p>
+<h3 id="styles-of-the-whole-app"><a class="header-anchor" href="#styles-of-the-whole-app">#</a>Styles of the whole app</h3><p><code>bindAppGlobalStyle</code> may be called at the top of a module or in <code>index.tsx</code>. It belongs to the app, not to one page or one request:</p>
+<pre><code class="language-tsx">import { bindAppGlobalStyle } from &#39;lupine.web&#39;;
+
+bindAppGlobalStyle(&#39;app-css&#39;, { body: { margin: 0 }, &#39;.warning&#39;: { color: &#39;var(--warning-color)&#39; } }, false, true);
+</code></pre>
+<blockquote>
+<p>When pages are rendered on the server, use <code>bindAppGlobalStyle</code> at the top of a module, never <code>bindGlobalStyle</code>: that one belongs to the request of a page.</p>
+</blockquote>
+<h3 id="media-queries-and-keyframes"><a class="header-anchor" href="#media-queries-and-keyframes">#</a>Media queries and keyframes</h3><pre><code class="language-tsx">import { CssProps, MediaQueryRange } from &#39;lupine.web&#39;;
+
+const css: CssProps = {
+  width: &#39;50%&#39;,
+  [MediaQueryRange.MobileBelow]: { width: &#39;100%&#39; }, // @media only screen and (max-width: 767px)
+  &#39;@media (prefers-reduced-motion: reduce)&#39;: { transition: &#39;none&#39; },
+  &#39;@keyframes my-slide-in&#39;: {
+    &#39;0%&#39;: { transform: &#39;translateX(-100%)&#39; },
+    &#39;100%&#39;: { transform: &#39;translateX(0)&#39; },
+  },
+  animation: &#39;my-slide-in 0.5s ease-out&#39;,
+};
+</code></pre>
+<p><code>MediaQueryRange</code> has <code>ExtraSmallBelow/Above</code> (480px), <code>MobileBelow/Above</code> (767px), <code>TabletBelow/Above</code> (991px) and <code>DesktopBelow/Above</code> (1399px); <code>MediaQueryMaxWidth</code> holds the widths. Names of keyframes are global: give them a prefix.</p>
+<h3 id="css-files"><a class="header-anchor" href="#css-files">#</a>CSS files</h3><p><code>.css</code> files can be imported; the build makes one file of them:</p>
+<pre><code class="language-tsx">import &#39;./styles/global.css&#39;;
+</code></pre>
+<h2 id="apps-style-objects"><a class="header-anchor" href="#apps-style-objects">#</a>Apps: style objects</h2><pre><code class="language-tsx">import { createSignal, Text, View } from &#39;lupine.native.core&#39;;
+import { col } from &#39;lupine.native.components&#39;;
+
+const Badge = (props: { count: () =&gt; number }) =&gt; {
+  const [pressed, setPressed] = createSignal(false);
+  return (
+    &lt;View
+      style={{
+        flexDirection: &#39;row&#39;,
+        alignItems: &#39;center&#39;,
+        gap: 6,
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 12,
+        backgroundColor: () =&gt; (props.count() &gt; 0 ? col(&#39;primary&#39;)() : col(&#39;bgSecondary&#39;)()),
+        opacity: () =&gt; (pressed() ? 0.6 : 1),
+      }}
+      onPress={() =&gt; setPressed(!pressed())}
+    &gt;
+      &lt;Text style={{ fontSize: 13, color: col(&#39;text&#39;) }}&gt;{props.count}&lt;/Text&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<ul>
+<li>Only the properties that every platform supports exist; anything else is a type error. They are those of flexbox layout (<code>flex</code>, <code>flexDirection</code>, <code>justifyContent</code>, <code>alignItems</code>, <code>gap</code>, <code>padding...</code>, <code>margin...</code>, <code>position</code>, <code>width</code> ...), of views (<code>backgroundColor</code>, <code>backgroundImage</code> with a linear gradient, <code>boxShadow</code>, <code>borderRadius</code>, <code>border...</code>, <code>opacity</code>, <code>translateX</code>, <code>translateY</code>, <code>scale</code>, <code>rotate</code>, <code>zIndex</code>, <code>overflow</code>) and of text (<code>color</code>, <code>fontSize</code>, <code>fontWeight</code>, <code>fontStyle</code>, <code>fontFamily</code>, <code>lineHeight</code>, <code>letterSpacing</code>, <code>textAlign</code>, <code>textDecorationLine</code>).</li>
+<li>Numbers are density independent pixels; sizes may also be <code>&#39;50%&#39;</code> or <code>&#39;auto&#39;</code>.</li>
+<li>Each value may be a function of signals: only that property is updated. The whole <code>style</code> may be a function too.</li>
+<li><code>style</code> may be an array; <code>false</code>, <code>null</code> and <code>undefined</code> in it are left out: <code>style={[base, big &amp;&amp; large]}</code>.</li>
+<li><code>transition={200}</code> on a view animates changes of <code>opacity</code>, <code>translateX</code>, <code>translateY</code> and <code>scale</code>.</li>
+</ul>
+<h3 id="wide-and-narrow"><a class="header-anchor" href="#wide-and-narrow">#</a>Wide and narrow</h3><p><code>media()</code> picks a value by the width of the window, with the same breakpoints as the web pages:</p>
+<pre><code class="language-tsx">import { media, View } from &#39;lupine.native.core&#39;;
+
+&lt;View style={{ flexDirection: media({ base: &#39;column&#39;, mobileAbove: &#39;row&#39; }), gap: 12 }}&gt;...&lt;/View&gt;;
+</code></pre>
+<p><code>base</code> is for phones; <code>mobileAbove</code> (wider than 767px), <code>tabletAbove</code> (991px) and <code>desktopAbove</code> (1399px) for wider windows. When the server renders the web version of an app, <code>media()</code> becomes <code>@media</code> rules, so the page is right before any script runs.</p>
+<p>More in <a href="javascript:lpPressLoad('/en/native/style')">Native: style</a>.</p>
+<h2 id="see-also"><a class="header-anchor" href="#see-also">#</a>See also</h2><ul>
+<li><a href="javascript:lpPressLoad('/en/essentials/themes')">Themes</a>: colors that follow light and dark</li>
+<li><a href="javascript:lpPressLoad('/en/lupine.web/responsive')">lupine.web: responsive pages</a></li>
+</ul>

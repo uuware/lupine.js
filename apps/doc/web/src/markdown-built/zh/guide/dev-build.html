@@ -1,0 +1,119 @@
+<h1 id="开发与构建"><a class="header-anchor" href="#开发与构建">#</a>开发与构建</h1><p><code>lupine-build</code>（<code>lupine.api</code> 提供的命令）用 esbuild 构建项目：<code>APPS</code> 里每个应用的网页、API 和 Markdown 页面，以及 <code>apps/server</code> 里的服务器。<code>package.json</code> 的脚本调用它：</p>
+<pre><code class="language-bash">npm run dev       # lupine-build --env=.env.development --dev=1 --cmd=start-dev
+npm run build     # lupine-build --env=.env.production --dev=0 --obfuscate=0
+npm run release   # lupine-build --env=.env.production --dev=0 --obfuscate=0 --release=dist/release/my-app
+</code></pre>
+<p>iOS、Android、macOS 和 Windows 应用由 <code>lupine-native</code> 构建，见<a href="javascript:lpPressLoad('/zh/native/started')">原生应用：入门</a>。</p>
+<h2 id="npm-run-dev"><a class="header-anchor" href="#npm-run-dev">#</a>npm run dev</h2><ol>
+<li>先完整构建一次，带内联 source map，不压缩。</li>
+<li>用 <code>npm run start-dev</code> 启动服务器，等它能响应：<code>[dev-server] Server on port 11080 is ready.</code></li>
+<li>监视文件。保存时：<ul>
+<li><strong>网页代码</strong>：重新构建那个包，然后服务器重新加载缓存，并通知打开的页面刷新。<code>WEB.NODE_ENV=development</code>（<code>.env.development</code>）时页面会监听这个通知，<code>lupine.web</code> 自己会处理。改动 <code>index.html</code> 或 <code>lupine.json</code> 里 <code>watchFiles</code> 的文件，也会重新复制文件并刷新页面。</li>
+<li><strong>API 或服务器代码</strong>：停止服务器再重新启动，然后刷新页面。</li>
+<li><strong><code>markdownEntryPoints</code> 的 Markdown</strong>：重新生成页面，然后重新构建导入它们的包。</li>
+</ul>
+</li>
+</ol>
+<p>相隔不到 400 毫秒的几次改动只会触发一次重启或刷新。服务器崩溃后会一直停着，直到下一次服务器代码改动再把它启动。</p>
+<h3 id="dev_token"><a class="header-anchor" href="#dev_token">#</a>DEV_TOKEN</h3><p>重启和刷新通过服务器的 <code>/debug/shutdown</code> 和 <code>/debug/refresh</code> 完成，它们只接受带有 <code>DEV_TOKEN</code> 哈希的请求。<code>create-lupine</code> 会在 <code>.env</code> 里填入一个随机值。没有它时，<code>npm run dev</code> 仍然会构建，但会提示 <code>DEV_TOKEN is not set</code>，不会重启服务器，也不会刷新页面。</p>
+<h3 id="ctrl-c"><a class="header-anchor" href="#ctrl-c">#</a>Ctrl+C</h3><p>按 Ctrl+C 时先停止服务器：它的所有进程都会收到信号，保存数据后退出，最后的输出也还能看到。6 秒后还没停下的服务器会被强制结束。然后 <code>lupine-build</code> 退出。再按一次 Ctrl+C 会立即结束服务器。</p>
+<p>关闭终端或编辑器、或者 kill 掉 <code>lupine-build</code>，服务器也会照样停止。<code>lupine-build</code> 不在了，服务器也会自己退出，所以不会有旧服务器一直占着端口。</p>
+<h3 id="端口被别的程序占用"><a class="header-anchor" href="#端口被别的程序占用">#</a>端口被别的程序占用</h3><p><code>npm run dev</code> 启动时如果 <code>HTTP_PORT</code> 已被占用，会先请那里的服务器停止（这个项目以前留下的开发服务器认得 <code>DEV_TOKEN</code>，会停下）。如果 <code>HTTP_PORT</code> 或 <code>HTTPS_PORT</code> 仍被占用，就显示是谁占着并退出：</p>
+<pre><code class="language-text">[dev-server] Port 11080 is used by another program (another project&#39;s dev server?), so this server can&#39;t start:
+  pid 4711: node dist/server_root/server/server-loader.js --env=.env.development
+  (stop it: kill 4711)
+</code></pre>
+<p>在 Windows 上会显示用来查找它的 <code>netstat</code> 命令。停掉那个程序，或者给这个项目换端口（<code>.env</code> 里的 <code>HTTP_PORT</code>、<code>HTTPS_PORT</code>）。</p>
+<h3 id="调试"><a class="header-anchor" href="#调试">#</a>调试</h3><p>开发时服务器带内联 source map。在 VS Code 的 <strong>JavaScript Debug Terminal</strong> 里运行 <code>npm run dev</code>，就能在 API 和服务器代码里打断点。网页代码在浏览器里调试。</p>
+<h2 id="npm-run-build"><a class="header-anchor" href="#npm-run-build">#</a>npm run build</h2><p><code>--dev=0</code> 是生产构建：压缩，没有 source map，<code>process.env.NODE_ENV</code> 为 <code>production</code>。会先删除旧的 <code>&lt;应用&gt;_web</code> 和 <code>&lt;应用&gt;_api</code> 文件夹；<code>&lt;应用&gt;_data</code> 保留。用下面的命令运行：</p>
+<pre><code class="language-bash">npm run start-production
+</code></pre>
+<h2 id="npm-run-release-给服务器的文件夹"><a class="header-anchor" href="#npm-run-release-给服务器的文件夹">#</a>npm run release：给服务器的文件夹</h2><p><code>--release=&lt;文件夹&gt;</code> 把应用构建到一个只包含服务器所需内容的文件夹里：</p>
+<pre><code class="language-text">dist/release/my-app/
+  dist/server_root/        server、my-app_web、my-app_api、my-app_data
+  .env、.env.development、.env.production
+  SSL_KEY_PATH / SSL_CRT_PATH 指向的证书（相对路径时）
+  package.json             start-production，以及包运行时要加载的依赖
+  dist/log/
+</code></pre>
+<p>把它复制到服务器上，然后在那里运行：</p>
+<pre><code class="language-bash">npm install --omit=dev
+npm run start-production
+</code></pre>
+<p>再次构建到同一个文件夹时，已有的内容会保留：环境文件、证书和应用的数据。<code>package.json</code> 里只会加入 <code>DB_TYPE</code> 对应的数据库驱动。<code>--set=KEY=VALUE</code> 修改该文件夹里 <code>.env</code> 的某些行，例如在同一台电脑上试运行：</p>
+<pre><code class="language-bash">npx lupine-build --env=.env.production --dev=0 --release=dist/release/my-app --set=HTTP_PORT=11085 --set=BIND_IP=127.0.0.1
+</code></pre>
+<p><code>--release</code> 不能和 <code>--dev=1</code> 一起用。以后的更新可以通过管理后台的“发布”页面或 <code>lupine-build --deploy=&lt;服务器&gt;</code> 完成，见<a href="javascript:lpPressLoad('/zh/lupine.api/deploy')">部署</a>。</p>
+<h2 id="lupine-build-的选项"><a class="header-anchor" href="#lupine-build-的选项">#</a>lupine-build 的选项</h2><table>
+<thead>
+<tr>
+<th>选项</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--env=&lt;文件&gt;</code></td>
+<td>要加载的环境文件（它可以 <code>#!import</code> 其他文件）</td>
+</tr>
+<tr>
+<td><code>--dev=1</code></td>
+<td>开发模式：监视、source map、不压缩、运行 <code>--cmd</code></td>
+</tr>
+<tr>
+<td><code>--cmd=&lt;脚本&gt;</code></td>
+<td>开发时启动服务器的 npm 脚本（<code>start-dev</code>）</td>
+</tr>
+<tr>
+<td><code>--apps=a,b</code></td>
+<td>只构建这些应用，代替 <code>APPS</code></td>
+</tr>
+<tr>
+<td><code>--obfuscate=1</code></td>
+<td>用 <code>javascript-obfuscator</code>（需要自己安装）混淆网页包里你自己的代码（不含 <code>node_modules</code>）。只在没有 <code>--dev=1</code> 时生效；<code>lupine.json</code> 的 <code>skipObfuscateFiles</code> 可以排除文件；环境变量 <code>OBFUSCATION_SEED</code> 让结果可重复</td>
+</tr>
+<tr>
+<td><code>--jsmap=1</code></td>
+<td>为生产网页包生成 source map（<code>.map</code> 文件）；配合 <code>--obfuscate=1</code> 时能映射回你的源码。会打印警告，提醒它们是公开的</td>
+</tr>
+<tr>
+<td><code>--mobile=1</code></td>
+<td>构建 <code>&quot;env&quot;: &quot;mobile&quot;</code> 的入口和 <code>copyFiles</code>，代替 <code>&quot;env&quot;: &quot;web&quot;</code> 的那些</td>
+</tr>
+<tr>
+<td><code>--if-defs=A,B=x</code></td>
+<td>网页代码里 <code>// #if</code> 用到的值（见下）</td>
+</tr>
+<tr>
+<td><code>--release=&lt;文件夹&gt;</code></td>
+<td>构建到给服务器的文件夹（见上）；<code>--set=KEY=VALUE</code> 修改它的 <code>.env</code></td>
+</tr>
+<tr>
+<td><code>--deploy=&lt;url&gt;</code></td>
+<td>把构建结果发送到服务器，见<a href="javascript:lpPressLoad('/zh/lupine.api/deploy')">部署</a></td>
+</tr>
+</tbody></table>
+<h2 id="条件代码"><a class="header-anchor" href="#条件代码">#</a>条件代码</h2><p>网页代码里 <code>// #if</code> 和 <code>// #endif</code> 之间的行，只有条件为真时才保留。<code>DEV</code> 由 <code>--dev=1</code> 设置，<code>MOBILE</code> 由 <code>--mobile=1</code> 设置，其他的由 <code>--if-defs=</code> 设置；没有设置的名字为假。</p>
+<pre><code class="language-ts">// #if DEV
+console.log(&#39;development build&#39;);
+// #elseif STAGING
+console.log(&#39;staging&#39;);
+// #else
+console.log(&#39;production&#39;);
+// #endif
+</code></pre>
+<p>大多数情况下用 <code>process.env.NODE_ENV</code>（构建时被替换）就够了：<code>if (process.env.NODE_ENV !== &#39;production&#39;) ...</code>。</p>
+<h2 id="npx-create-lupine-update-version"><a class="header-anchor" href="#npx-create-lupine-update-version">#</a>npx create-lupine --update-version</h2><p>在项目文件夹里运行：把 <code>package.json</code> 里的 lupine 包更新到最新版本（<code>lupine.api</code>、<code>lupine.web</code>、<code>lupine.core</code>、<code>lupine.web.components</code>、<code>lupine.native.core</code>、<code>lupine.native.components</code>、<code>lupine.press</code>，只更新项目里有的）。然后：</p>
+<pre><code class="language-bash">npm install
+</code></pre>
+<h2 id="npx-create-lupine-add-app"><a class="header-anchor" href="#npx-create-lupine-add-app">#</a>npx create-lupine --add-app</h2><p>给项目再加一个应用：</p>
+<pre><code class="language-bash">npx create-lupine --add-app other-app --template=responsive-starter-tabs
+</code></pre>
+<p>不写名字或模板时会询问。它会从模板生成 <code>apps/other-app</code>，加上以 <code>other-app:</code> 为前缀的脚本（<code>npm run other-app:build</code>、<code>other-app:run-mac</code> …），并打印需要你手动加进 <code>.env</code> 的内容（它不会改 <code>.env</code>）：</p>
+<pre><code class="language-ini">APPS=my-app,other-app
+DOMAINS:other-app=other-app.localhost
+</code></pre>
+<p>然后 <code>npm install</code>、<code>npm run dev</code>，打开 <code>http://other-app.localhost:11080</code>。记得修改应用的 id（<code>apps/other-app/app/package.json</code> 里的 <code>lupineNative.id</code>）。</p>
+<h2 id="另见"><a class="header-anchor" href="#另见">#</a>另见</h2><ul>
+<li><a href="javascript:lpPressLoad('/zh/guide/project')">项目结构</a>：<code>lupine.json</code>、环境文件、<code>dist/</code></li>
+<li><a href="javascript:lpPressLoad('/zh/native/release')">原生应用：发布</a>：应用商店版本的构建</li>
+</ul>

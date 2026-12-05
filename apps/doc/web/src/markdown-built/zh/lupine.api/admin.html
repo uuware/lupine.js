@@ -1,0 +1,221 @@
+<h1 id="管理后台"><a class="header-anchor" href="#管理后台">#</a>管理后台</h1><p>lupine.api 带有一个给开发者用的管理后台：在浏览器的 <code>/admin</code> 里管理数据库、日志、文件、设置、发布和服务器。fullstack-starter 模板和 <code>apps/native-demo</code> 都有它；它由两部分组成，加到应用里即可。</p>
+<img src="/lupine.js/assets/doc/admin/dashboard.png" width="100%" alt="管理后台：Dashboard">
+
+<h2 id="添加"><a class="header-anchor" href="#添加">#</a>添加</h2><p>API：把 <code>lupine.api</code> 的路由器挂在 <code>/api/admin</code> 下。</p>
+<pre><code class="language-ts">import { AdminApi, ApiRouter } from &#39;lupine.api&#39;;
+
+const api = new ApiRouter();
+api.use(&#39;/admin&#39;, new AdminApi().getRouter()); // api 挂在 /api 下：/api/admin/...
+</code></pre>
+<p>页面：在 <code>lupine.json</code> 里单独作为一个入口，只用于浏览器。</p>
+<pre><code class="language-json">{
+  &quot;index&quot;: &quot;web/src/admin/index.tsx&quot;,
+  &quot;html&quot;: &quot;web/src/admin/index.html&quot;,
+  &quot;outdir&quot;: &quot;/admin&quot;,
+  &quot;env&quot;: &quot;web&quot;
+}
+</code></pre>
+<pre><code class="language-tsx">// web/src/admin/index.tsx
+import { adminFrameHelper, baseUrl, devAdminPageRouter, fetchData } from &#39;lupine.api/admin&#39;;
+import { bindRenderPageFunctions, bindRouter, PageProps, PageRouter, Redirect } from &#39;lupine.web&#39;;
+
+const checkDevAdmin = async (props: PageProps) =&gt; {
+  adminFrameHelper.setIsDevAdmin(false);
+  if (typeof document === &#39;undefined&#39;) return &lt;div&gt;&lt;/div&gt;; // 不在服务器上渲染
+  const data = await props.renderPageFunctions.fetchData(&#39;/api/admin/auth&#39;);
+  if (data?.json?.devLogin) {
+    adminFrameHelper.setIsDevAdmin(true);
+    return null;
+  }
+  return props.url === &#39;/admin/login&#39; ? null : Redirect({ url: &#39;/admin/login&#39; });
+};
+
+bindRenderPageFunctions({ fetchData, baseUrl });
+const pageRouter = new PageRouter();
+devAdminPageRouter.setFilter(checkDevAdmin);
+pageRouter.use(&#39;/admin&#39;, devAdminPageRouter);
+bindRouter(pageRouter);
+</code></pre>
+<p><code>devAdminPageRouter</code> 包含 <code>/admin/login</code>、<code>/admin/menu</code>、<code>/admin/cms</code> 和后台本身。页面跟随入口所在的目录（地址的第一段）；<code>adminFrameHelper.setBase(&#39;/tools&#39;)</code> 可以改成别的目录。</p>
+<h2 id="谁可以登录"><a class="header-anchor" href="#谁可以登录">#</a>谁可以登录</h2><table>
+<thead>
+<tr>
+<th></th>
+<th>用什么登录</th>
+<th>看到什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>开发者</td>
+<td><code>DEV_ADMIN_USER</code> / <code>DEV_ADMIN_PASS</code>（<code>scrypt2$</code> 哈希），需要 <code>DEV_CRYPTO_KEY</code></td>
+<td>所有页面</td>
+</tr>
+<tr>
+<td>应用的管理员</td>
+<td>应用的钩子认可的账号（fullstack-starter：<code>ADMIN_USER</code> / <code>ADMIN_PASS</code>）</td>
+<td>没有 <code>devAdmin: true</code> 的菜单：应用自己加的页面</td>
+</tr>
+</tbody></table>
+<ul>
+<li>开发者的会话是 cookie <code>_token_dev</code>（httpOnly、SameSite=strict，https 下加 Secure），有效期 <code>DEV_ADMIN_SESSION_EXPIRE_DAYS</code>（90）天；<code>DEV_ADMIN_SESSION_INVALID_BEFORE</code>（毫秒时间）让在此之前开始的会话失效。</li>
+<li>后台的每个 API（<code>/api/admin/db</code>、<code>/files</code>、<code>/logs</code> ……）都检查开发者的会话。应用的管理员只能访问应用自己的 API。</li>
+<li>登录失败会让这个地址被锁定一段时间（<a href="javascript:lpPressLoad('/zh/lupine.api/security')">登录保护</a>）；登录、登录失败以及在后台做的修改都记录在 <code>&lt;app&gt;_data/admin-audit.log</code>。</li>
+<li>应用通过钩子让自己的管理员进来：服务器端用 <code>adminApiHelper.setAppAdminHookCheckLogin</code>、<code>setAppAdminHookSetCookie</code>、<code>setAppAdminHookLogout</code>；页面里用 <code>adminFrameHelper.setAppAdminHookCheckLogin(authResponse =&gt; ...)</code>。参见 fullstack-starter 的 <code>api/src/service/user-api.ts</code> 和 <code>web/src/admin</code>。</li>
+</ul>
+<h2 id="页面"><a class="header-anchor" href="#页面">#</a>页面</h2><table>
+<thead>
+<tr>
+<th>分组</th>
+<th>页面</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Console</td>
+<td>Dashboard</td>
+<td>运行时间、内存、数据库、磁盘、应用、最近的操作</td>
+</tr>
+<tr>
+<td>Contents</td>
+<td>Menu List、Page List、Process List</td>
+<td>保存在数据库里的菜单、页面（<code>/admin/cms</code> 有可视化设计器）和流程</td>
+</tr>
+<tr>
+<td></td>
+<td>Virtual Albums、Public Assets</td>
+<td>上传的图片和公开文件</td>
+</tr>
+<tr>
+<td></td>
+<td>Content Data</td>
+<td>内容的导出和导入</td>
+</tr>
+<tr>
+<td>DB</td>
+<td>Table List</td>
+<td>打开一张表：筛选、添加、修改、删除行；导入导出 CSV / JSON。密码、令牌、哈希之类的列会被遮盖</td>
+</tr>
+<tr>
+<td></td>
+<td>Create Tables</td>
+<td>执行 <code>&lt;app&gt;_data/resources/install.&lt;DB_TYPE&gt;.sql</code></td>
+</tr>
+<tr>
+<td></td>
+<td>Run SQL</td>
+<td>任意 SQL；写操作会先确认，并记入审计日志</td>
+</tr>
+<tr>
+<td></td>
+<td>Backups</td>
+<td>把所有表保存为 gzip 压缩的 JSON，或复制 SQLite 文件；恢复选中的表</td>
+</tr>
+<tr>
+<td>Access</td>
+<td>Release</td>
+<td>把打包结果发到另一台服务器，刷新它的缓存、重新加载证书、重启、查看它的日志</td>
+</tr>
+<tr>
+<td></td>
+<td>Tokens</td>
+<td>发布用的访问令牌；只在创建时显示一次；可以设置过期</td>
+</tr>
+<tr>
+<td>Server Info</td>
+<td>Status</td>
+<td>CPU、内存、事件循环、请求</td>
+</tr>
+<tr>
+<td></td>
+<td>Server</td>
+<td>应用、证书、env 文件里设置项的名字（不显示值）</td>
+</tr>
+<tr>
+<td></td>
+<td>Logs</td>
+<td>查看和下载日志文件</td>
+</tr>
+<tr>
+<td></td>
+<td>Audit Log</td>
+<td>谁做了什么</td>
+</tr>
+<tr>
+<td></td>
+<td>Files</td>
+<td>应用的网页、数据和日志目录</td>
+</tr>
+<tr>
+<td></td>
+<td>Settings、Web Settings、API Settings</td>
+<td>应用的 <code>config.json</code>（<a href="javascript:lpPressLoad('/zh/lupine.api/database')">数据库</a>）</td>
+</tr>
+<tr>
+<td></td>
+<td>Shell</td>
+<td>页面里的终端；需要 <code>DEV_ENABLE_SHELL=true</code></td>
+</tr>
+<tr>
+<td></td>
+<td>Maintenance</td>
+<td>维护模式；删除过期的令牌和旧的审计记录</td>
+</tr>
+<tr>
+<td>Test、Help</td>
+<td>Test Themes、Test CSS、Components、About</td>
+<td></td>
+</tr>
+</tbody></table>
+<p>地址里记着当前打开的页面（<code>#group/item</code>），刷新后还是这个页面。在手机上菜单是一个抽屉。</p>
+<table><tr><td><img src="/lupine.js/assets/doc/admin/table.png" alt="Table List：打开一张表"></td><td><img src="/lupine.js/assets/doc/admin/release.png" alt="Release：发布"></td></tr>
+<tr><td><img src="/lupine.js/assets/doc/admin/logs.png" alt="Logs：日志"></td><td><img src="/lupine.js/assets/doc/admin/sql.png" alt="Run SQL：执行 SQL"></td></tr></table>
+
+<h3 id="清空表和恢复"><a class="header-anchor" href="#清空表和恢复">#</a>清空表和恢复</h3><p>清空或删除所有表，需要有最近 30 分钟内的备份，并输入确认的词。恢复时输入 <code>REPLACE</code> 后，在一个事务里替换选中各表的数据行。</p>
+<h3 id="维护模式"><a class="header-anchor" href="#维护模式">#</a>维护模式</h3><p>打开时，应用的页面和 API 返回 503 和你写的提示。静态文件、后台和它的 API、已登录的管理员以及你允许的地址照常通过。在代理后面时，请允许客户端的地址，而不是代理的地址。</p>
+<h2 id="shell-和文件"><a class="header-anchor" href="#shell-和文件">#</a>Shell 和文件</h2><table>
+<thead>
+<tr>
+<th>键</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>DEV_ENABLE_SHELL=true</code></td>
+<td>Shell 页面和发布页的“Run cmd”</td>
+</tr>
+<tr>
+<td><code>DEV_ENABLE_FILES=true</code></td>
+<td>Files 还会显示打包出的服务器和项目目录，包括 <code>.env</code> 和密钥文件（修改它们时会再次确认）</td>
+</tr>
+</tbody></table>
+<p>两者默认都关闭。打开任何一个，能登录后台的人就能在服务器上运行代码。</p>
+<h3 id="temporary_dev_admin"><a class="header-anchor" href="#temporary_dev_admin">#</a>TEMPORARY_DEV_ADMIN</h3><p>用于 <code>.env</code> 只能通过后台修改的服务器：把 lupine.api 的 <code>src/admin-api/admin-api-helper.ts</code> 开头的 <code>TEMPORARY_DEV_ADMIN</code> 设为 <code>true</code>，不管 <code>.env</code> 怎么写都会打开上面两项，并在 Files 里加上整台机器的根目录。它是代码里的常量，不是 <code>.env</code> 的键：用 <code>true</code> 打包、部署、做完事情，再用 <code>false</code> 打包并重新部署。绝不要以 <code>true</code> 提交。</p>
+<h2 id="自己的页面"><a class="header-anchor" href="#自己的页面">#</a>自己的页面</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.web&#39;;
+import { adminFrameHelper, adminUi } from &#39;lupine.api/admin&#39;;
+
+const { AdminPage, Card, Button } = adminUi;
+
+const HelloPage = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  return (
+    &lt;AdminPage&gt;
+      &lt;Card title=&#39;你好&#39; actions={&lt;Button icon=&#39;plus&#39; onClick={() =&gt; setCount(count() + 1)}&gt;加一&lt;/Button&gt;}&gt;
+        &lt;p&gt;{count}&lt;/p&gt;
+      &lt;/Card&gt;
+    &lt;/AdminPage&gt;
+  );
+};
+
+adminFrameHelper.insertMenuItem(
+  [{ id: &#39;shop&#39;, text: &#39;商店&#39;, url: &#39;&#39;, items: [{ id: &#39;hello&#39;, text: &#39;你好&#39;, url: &#39;&#39;, js: () =&gt; adminFrameHelper.addPanel(&#39;你好&#39;, &lt;HelloPage /&gt;) }] }],
+  &#39;contents&#39; // 插在这个分组之前；不写则放在最后
+);
+</code></pre>
+<ul>
+<li><code>insertSubMenuItem(items, groupId, beforeId?)</code> 向某个分组添加菜单项。</li>
+<li>没有 <code>devAdmin: true</code> 的菜单，应用的管理员也能看到。</li>
+<li><code>adminUi</code> 里还有 <code>Table</code>、<code>Field</code>、<code>KeyValues</code>、<code>Pager</code>、<code>SearchBox</code>、<code>SelectBox</code>、<code>Notice</code>、<code>Meter</code>；<code>LogViewer</code> 用来显示日志。</li>
+<li><code>setChineseAdminTopMenu()</code> 把菜单切换成中文；<code>setConsoleTitle(title)</code> 设置仪表盘的标题。</li>
+<li>后台的样式都在 <code>.adm</code> 下面，类名以 <code>adm-</code> 开头，所以不会影响应用自己的页面。</li>
+</ul>
+<p>另见：<a href="javascript:lpPressLoad('/zh/lupine.api/security')">安全</a>、<a href="javascript:lpPressLoad('/zh/lupine.api/deploy')">部署</a>。</p>

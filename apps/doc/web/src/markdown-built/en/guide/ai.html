@@ -1,0 +1,37 @@
+<h1 id="working-with-ai-assistants"><a class="header-anchor" href="#working-with-ai-assistants">#</a>Working with AI assistants</h1><p>Models know React, not lupine.js. Left alone, they write hooks, <code>{count()}</code> and <code>className</code>, and use <code>document</code> in native code. Every project made by <code>create-lupine</code> has a skill that tells them how lupine.js works:</p>
+<pre><code class="language-text">.agents/skills/lupine-framework/
+  SKILL.md                     the rules that matter most, which package for what
+  references/
+    reactivity-and-state.md    signals, lifecycle, lists, forms, refs (web and native)
+    styling-and-themes.md      CSS-in-JS, &amp; class names, themes, dark mode (web)
+    navigation-and-routing.md  router, parameters, SSR, environment (web)
+    mobile-interactions.md     action sheets, dialogs, the back button (web on phones)
+    icon-handling.md           icons
+    native-apps.md             native components, styles, navigation, platform functions, tests, lupine-native
+    backend-api.md             API modules, databases, SSR, admin console
+</code></pre>
+<p><code>SKILL.md</code> is short; the assistant reads a reference when the task needs it.</p>
+<h2 id="what-it-teaches"><a class="header-anchor" href="#what-it-teaches">#</a>What it teaches</h2><ul>
+<li>State is a signal; a component function runs once; no hooks, no dependency arrays.</li>
+<li>Pass a function, not its result: <code>{count}</code> or <code>{() =&gt; count() + 1}</code>, never <code>{count()}</code>.</li>
+<li>Which package to import from: <code>lupine.web</code> in web pages, <code>lupine.native.core</code> and <code>lupine.native.components</code> in apps (no DOM there), <code>lupine.api</code> on the server.</li>
+<li>CSS-in-JS with <code>&amp;</code>, theme variables instead of fixed colors, the rules of SSR.</li>
+<li>The <code>lupine-native</code> commands to build, run and test apps.</li>
+<li>To read the code around a change first and to change only what was asked.</li>
+</ul>
+<h2 id="using-it"><a class="header-anchor" href="#using-it">#</a>Using it</h2><p><strong>Assistants that load skills from <code>.agents/skills</code></strong> find it by themselves: they read <code>SKILL.md</code> when a task is about lupine.js code.</p>
+<p><strong>Claude Code</strong> loads skills from <code>.claude/skills</code>. Link the folder there once:</p>
+<pre><code class="language-bash">mkdir -p .claude/skills
+ln -s ../../.agents/skills/lupine-framework .claude/skills/lupine-framework
+</code></pre>
+<p>(On Windows, copy the folder instead.)</p>
+<p><strong>Other assistants</strong>: ask them to read the skill first, for example:</p>
+<blockquote>
+<p>Read <code>.agents/skills/lupine-framework/SKILL.md</code> first. Then add a settings page to the app with a theme switch and a language picker.</p>
+</blockquote>
+<p>Or put that first sentence into the file with standing instructions that your assistant reads (such as <code>AGENTS.md</code>).</p>
+<h2 id="tips"><a class="header-anchor" href="#tips">#</a>Tips</h2><ul>
+<li>Name the platform: &quot;a page of the site (lupine.web)&quot; or &quot;a screen of the app (lupine.native)&quot;. The rules differ: CSS-in-JS and HTML elements on the web, <code>View</code>, <code>Text</code> and style objects in apps.</li>
+<li>Let it run the tests of the app after a change: <code>npx lupine-native test macos --app=my-app</code>.</li>
+<li>The skill in your project is the one of the <code>create-lupine</code> version that made it. The newest one is in the repository, in <a href="https://github.com/uuware/lupine.js/tree/main/.agents/skills/lupine-framework"><code>.agents/skills/lupine-framework</code></a>; copy it over yours to update it. <code>--update-version</code> doesn&#39;t change it.</li>
+</ul>

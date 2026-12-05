@@ -1,0 +1,160 @@
+<h1 id="列表"><a class="header-anchor" href="#列表">#</a>列表</h1><p><code>For</code> 为每一项创建一行，每一项只调用一次行函数。网页和应用里用法相同。</p>
+<pre><code class="language-tsx">import { createSignal, For } from &#39;lupine.web&#39;;
+
+interface Book {
+  id: number;
+  name: string;
+}
+const [books, setBooks] = createSignal&lt;Book[]&gt;([
+  { id: 1, name: &#39;沙丘&#39; },
+  { id: 2, name: &#39;爱玛&#39; },
+]);
+
+const add = (name: string) =&gt; setBooks([...books(), { id: Date.now(), name }]);
+const remove = (book: Book) =&gt; setBooks(books().filter((b) =&gt; b !== book));
+const sort = () =&gt; setBooks([...books()].sort((a, b) =&gt; a.name.localeCompare(b.name)));
+
+const BookList = () =&gt; (
+  &lt;div&gt;
+    &lt;button onClick={sort}&gt;排序&lt;/button&gt;
+    &lt;For each={books} fallback={&lt;p&gt;没有书&lt;/p&gt;}&gt;
+      {(book) =&gt; (
+        &lt;div class=&#39;row-box&#39;&gt;
+          &lt;span&gt;{book.name}&lt;/span&gt;
+          &lt;button onClick={() =&gt; remove(book)}&gt;删除&lt;/button&gt;
+        &lt;/div&gt;
+      )}
+    &lt;/For&gt;
+  &lt;/div&gt;
+);
+</code></pre>
+<p>应用里：</p>
+<pre><code class="language-tsx">import { For, ScrollView, Text, View } from &#39;lupine.native.core&#39;;
+
+const BookList = () =&gt; (
+  &lt;ScrollView style={{ flex: 1 }}&gt;
+    &lt;For each={books} fallback={&lt;Text&gt;没有书&lt;/Text&gt;}&gt;
+      {(book) =&gt; (
+        &lt;View style={{ flexDirection: &#39;row&#39;, padding: 12 }} onPress={() =&gt; remove(book)}&gt;
+          &lt;Text style={{ flex: 1 }}&gt;{book.name}&lt;/Text&gt;
+        &lt;/View&gt;
+      )}
+    &lt;/For&gt;
+  &lt;/ScrollView&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Prop</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>each</code></td>
+<td>数据：一个数组，或返回数组的函数（signal）</td>
+</tr>
+<tr>
+<td><code>children</code></td>
+<td><code>(item, index) =&gt; 行</code>；<code>index</code> 是一个函数</td>
+</tr>
+<tr>
+<td><code>fallback</code></td>
+<td>没有数据时显示</td>
+</tr>
+</tbody></table>
+<h2 id="行按身份保留"><a class="header-anchor" href="#行按身份保留">#</a>行按身份保留</h2><p>列表变化时，仍然存在的对象保留并移动它们的行；只创建新增的、移除消失的。不比较任何树，所以一次改动的开销和列表长度无关，保留下来的行里的焦点和已输入的文字也都还在。</p>
+<blockquote>
+<p>如果每次都生成新对象（<code>each={() =&gt; books().map((b) =&gt; ({ ...b }))}</code>），每一行都会重建。用 <code>filter</code>、<code>slice</code> 或排序后的副本来派生列表：它们保留原来的对象。</p>
+</blockquote>
+<h2 id="修改一行"><a class="header-anchor" href="#修改一行">#</a>修改一行</h2><p>数据在列表里时，用一个新对象替换那一项；只有它那一行会重建：</p>
+<pre><code class="language-tsx">const rename = (book: Book, name: string) =&gt; setBooks(books().map((b) =&gt; (b === book ? { ...b, name } : b)));
+</code></pre>
+<p>经常变化的字段（选中、进度）可以做成项里的 signal；这样只更新那一处，行本身不动：</p>
+<pre><code class="language-tsx">const newTask = (name: string) =&gt; {
+  const [progress, setProgress] = createSignal(0);
+  return { name, progress, setProgress };
+};
+const tasks = [newTask(&#39;a.zip&#39;), newTask(&#39;b.zip&#39;)];
+const Tasks = () =&gt; &lt;For each={tasks}&gt;{(t) =&gt; &lt;p&gt;{() =&gt; `${t.name}: ${t.progress()}%`}&lt;/p&gt;}&lt;/For&gt;;
+
+tasks[0].setProgress(50); // 只更新这一处文字
+</code></pre>
+<p>有自己状态（是否在编辑）的行，就做成一个有自己 signal 的组件：</p>
+<pre><code class="language-tsx">import { createSignal, Show } from &#39;lupine.web&#39;;
+
+const EditableRow = (props: { book: Book; onSave: (name: string) =&gt; void }) =&gt; {
+  const [editing, setEditing] = createSignal(false);
+  const [name, setName] = createSignal(props.book.name);
+  return (
+    &lt;div class=&#39;row-box&#39;&gt;
+      &lt;Show when={editing} fallback={&lt;span onClick={() =&gt; setEditing(true)}&gt;{name}&lt;/span&gt;}&gt;
+        &lt;input value={name} onInput={(e: any) =&gt; setName(e.target.value)} /&gt;
+        &lt;button onClick={() =&gt; (setEditing(false), props.onSave(name()))}&gt;保存&lt;/button&gt;
+      &lt;/Show&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<h2 id="搜索和分页"><a class="header-anchor" href="#搜索和分页">#</a>搜索和分页</h2><p>用 memo 派生要显示的内容；保留下来的项，它们的行也保留：</p>
+<pre><code class="language-tsx">import { createMemo, createSignal, For } from &#39;lupine.web&#39;;
+import { Paging } from &#39;lupine.native.components&#39;;
+
+const pageSize = 20;
+
+const Users = (props: { users: () =&gt; { id: number; name: string }[] }) =&gt; {
+  const [query, setQuery] = createSignal(&#39;&#39;);
+  const [page, setPage] = createSignal(0);
+  const found = createMemo(() =&gt; props.users().filter((u) =&gt; u.name.includes(query())));
+  const shown = createMemo(() =&gt; found().slice(page() * pageSize, (page() + 1) * pageSize));
+  return (
+    &lt;div&gt;
+      &lt;input value={query} onInput={(e: any) =&gt; (setQuery(e.target.value), setPage(0))} placeholder=&#39;搜索&#39; /&gt;
+      &lt;For each={shown} fallback={&lt;p&gt;没有找到&lt;/p&gt;}&gt;
+        {(u) =&gt; &lt;p&gt;{u.name}&lt;/p&gt;}
+      &lt;/For&gt;
+      &lt;Paging page={() =&gt; page() + 1} pages={() =&gt; Math.max(1, Math.ceil(found().length / pageSize))} onChange={(p) =&gt; setPage(p - 1)} /&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p><code>Paging</code> 来自 <code>lupine.native.components</code>，它的组件在网页里也能用。</p>
+<h2 id="应用里的长列表"><a class="header-anchor" href="#应用里的长列表">#</a>应用里的长列表</h2><p><code>For</code> 会为每一项创建一行。有成千上万行时，用只创建可见行的列表：</p>
+<table>
+<thead>
+<tr>
+<th>组件</th>
+<th>包</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>List</code></td>
+<td><code>lupine.native.core</code></td>
+<td>行高固定（<code>itemHeight</code>）</td>
+</tr>
+<tr>
+<td><code>VirtualList</code></td>
+<td><code>lupine.native.components</code></td>
+<td>行高任意，自动测量；吸顶行、<code>onEnd</code></td>
+</tr>
+<tr>
+<td><code>InfiniteList</code></td>
+<td><code>lupine.native.components</code></td>
+<td>一页一页加载（<code>load(page)</code>、<code>pageSize</code>），下拉刷新</td>
+</tr>
+<tr>
+<td><code>SectionList</code></td>
+<td><code>lupine.native.components</code></td>
+<td>带标题的分组</td>
+</tr>
+</tbody></table>
+<pre><code class="language-tsx">import { List, Text } from &#39;lupine.native.core&#39;;
+
+const Contacts = (props: { contacts: () =&gt; { id: number; name: string }[] }) =&gt; (
+  &lt;List items={props.contacts} itemHeight={48} style={{ flex: 1 }} empty={&lt;Text&gt;没有联系人&lt;/Text&gt;}&gt;
+    {(c) =&gt; &lt;Text style={{ padding: 12 }}&gt;{c.name}&lt;/Text&gt;}
+  &lt;/List&gt;
+);
+</code></pre>
+<p>见<a href="javascript:lpPressLoad('/zh/native/lists')">原生应用：列表</a>和<a href="javascript:lpPressLoad('/zh/native-components/data')">原生组件：数据</a>。</p>

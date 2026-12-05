@@ -17,7 +17,7 @@ import { clearFailedAttempts } from './admin-api-helper';
 import { MASK, parseCsv, toCsv } from './admin-db-rows';
 import { adminTokenHelper } from './admin-token-helper';
 
-const ENV = ['DEV_ADMIN_USER', 'DEV_ADMIN_PASS', 'DEV_CRYPTO_KEY', 'DEV_ENABLE_FILES', 'DEV_ENABLE_SHELL', 'DEV_ADMIN_SESSION_INVALID_BEFORE'];
+const ENV = ['DEV_ADMIN_USER', 'DEV_ADMIN_PASS', 'DEV_CRYPTO_KEY', 'DEV_ENABLE_FILES', 'DEV_ENABLE_SHELL', 'DEV_ADMIN_SESSION_INVALID_BEFORE', 'LOG_FOLDER'];
 
 describe('Admin console API', () => {
   let root = '';
@@ -45,6 +45,8 @@ describe('Admin console API', () => {
     const sr = path.join(root, 'dist/server_root');
     for (const d of ['app_web/assets', 'app_data', 'app_api']) fs.mkdirSync(path.join(sr, d), { recursive: true });
     fs.mkdirSync(path.join(root, 'dist/log'));
+    // the folder of the logger, as LOG_FOLDER=./dist/log in the .env of a project
+    process.env.LOG_FOLDER = path.join(root, 'dist/log');
     fs.writeFileSync(path.join(root, '.env'), 'TOP_SECRET=value-of-secret\n#!import .env.more\n');
     fs.writeFileSync(path.join(sr, 'app_web/index.html'), '<html></html>');
     fs.writeFileSync(path.join(root, 'dist/log/log-0.log'), 'line 1\nline 2\n');

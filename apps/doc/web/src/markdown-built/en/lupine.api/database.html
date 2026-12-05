@@ -1,0 +1,179 @@
+<h1 id="database"><a class="header-anchor" href="#database">#</a>Database</h1><p>Every app has one database connection, made when its API is loaded. <code>apiCache.getDb()</code> returns it.</p>
+<pre><code class="language-ts">import { apiCache, ApiHelper, ApiRouter, dbExpression } from &#39;lupine.api&#39;;
+
+const notes = new ApiRouter();
+notes.get(&#39;/list&#39;, async (req, res) =&gt; {
+  const db = apiCache.getDb();
+  const rows = await db.select(&#39;SELECT id, title FROM $__note WHERE title LIKE ? ORDER BY id DESC LIMIT 50&#39;, [&#39;%a%&#39;]);
+  return ApiHelper.sendJson(req, res, { status: &#39;ok&#39;, rows });
+});
+notes.post(&#39;/add&#39;, async (req, res) =&gt; {
+  const data = req.locals.json() as { title?: unknown };
+  if (typeof data?.title !== &#39;string&#39; || !data.title.trim()) return ApiHelper.sendJson(req, res, { status: &#39;error&#39; }, 400);
+  const db = apiCache.getDb();
+  await db.transaction(async (trx) =&gt; {
+    await trx.insertObject(&#39;$__note&#39;, { title: data.title as string, created_at: new Date().toISOString() });
+    await trx.updateObject(&#39;$__counter&#39;, { notes: dbExpression(&#39;notes + 1&#39;) }, { id: 1 });
+  });
+  return ApiHelper.sendJson(req, res, { status: &#39;ok&#39; });
+});
+</code></pre>
+<p><code>$__</code> in SQL and in table names becomes the prefix of the tables (<code>DB_TABLE_PREFIX</code>, <code>tbl_</code> by default).</p>
+<h2 id="settings"><a class="header-anchor" href="#settings">#</a>Settings</h2><p>The database of an app is set in <code>.env</code>. Every key can be given for one app: <code>DB_TYPE:shop=mysql</code> wins over <code>DB_TYPE=sqlite</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>DB_TYPE</code></td>
+<td><code>sqlite</code></td>
+<td><code>sqlite</code>, <code>mysql</code>, <code>mariadb</code>, <code>sqlserver</code> (<code>mssql</code>), <code>oracle</code>, or <code>none</code> (no database)</td>
+</tr>
+<tr>
+<td><code>DB_HOST</code>, <code>DB_PORT</code></td>
+<td></td>
+<td>the server of the database</td>
+</tr>
+<tr>
+<td><code>DB_USER</code>, <code>DB_PASSWORD</code>, <code>DB_DATABASE</code></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><code>DB_TABLE_PREFIX</code></td>
+<td><code>tbl_</code></td>
+<td>what <code>$__</code> becomes</td>
+</tr>
+<tr>
+<td><code>DB_POOL_MIN</code>, <code>DB_POOL_MAX</code></td>
+<td><code>1</code>, <code>5</code></td>
+<td>connections of the pool</td>
+</tr>
+<tr>
+<td><code>DB_CONNECTION_TIMEOUT</code></td>
+<td><code>10000</code></td>
+<td>ms</td>
+</tr>
+<tr>
+<td><code>SQLITE_FILENAME</code></td>
+<td><code>sqlite3.db</code></td>
+<td>relative: in <code>&lt;app&gt;_data</code>; <code>:memory:</code></td>
+</tr>
+<tr>
+<td><code>SQLITE_JOURNAL_MODE</code></td>
+<td><code>WAL</code></td>
+<td><code>DELETE</code>, <code>TRUNCATE</code>, <code>PERSIST</code>, <code>MEMORY</code>, <code>WAL</code>, <code>OFF</code></td>
+</tr>
+<tr>
+<td><code>SQLITE_BUSY_TIMEOUT</code>, <code>SQLITE_READONLY</code>, <code>SQLITE_FILE_MUST_EXIST</code>, <code>SQLITE_FOREIGN_KEYS</code></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><code>MYSQL_CHARSET</code>, <code>MYSQL_TIMEZONE</code>, <code>MYSQL_SSL</code>, <code>MYSQL_DATE_STRINGS</code>, <code>MYSQL_QUEUE_LIMIT</code> ...</td>
+<td></td>
+<td>options of the mysql2 pool</td>
+</tr>
+<tr>
+<td><code>SQLSERVER_ENCRYPT</code>, <code>SQLSERVER_TRUST_SERVER_CERTIFICATE</code>, <code>SQLSERVER_INSTANCE_NAME</code> ...</td>
+<td></td>
+<td>options of mssql</td>
+</tr>
+<tr>
+<td><code>ORACLE_CONNECT_STRING</code>, <code>ORACLE_SCHEMA</code> ...</td>
+<td></td>
+<td>options of oracledb</td>
+</tr>
+</tbody></table>
+<p>The drivers are optional packages of lupine.api: <code>better-sqlite3</code> (SQLite), <code>mysql2</code> (MySQL, MariaDB), <code>mssql</code> (SQL Server), <code>oracledb</code> (Oracle). A release folder lists only the driver of its <code>DB_TYPE</code> (<a href="javascript:lpPressLoad('/en/lupine.api/deploy')">Deploy</a>).</p>
+<h2 id="the-helpers"><a class="header-anchor" href="#the-helpers">#</a>The helpers</h2><table>
+<thead>
+<tr>
+<th>Method</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>select&lt;T&gt;(sql, params?)</code></td>
+<td>rows</td>
+</tr>
+<tr>
+<td><code>execute(sql, params?)</code></td>
+<td>INSERT, UPDATE, DELETE, DDL: the result of the driver</td>
+</tr>
+<tr>
+<td><code>transaction(async (trx) =&gt; ...)</code></td>
+<td>all or nothing; use <code>trx</code> inside</td>
+</tr>
+<tr>
+<td><code>selectObject(table, fields?, where?, orderSql?, limit?, offset?)</code></td>
+<td>rows</td>
+</tr>
+<tr>
+<td><code>selectOneRow(table, fields?, where?, orderSql?)</code></td>
+<td>a row or <code>undefined</code></td>
+</tr>
+<tr>
+<td><code>selectOneResult(table, field, where?)</code></td>
+<td>one value</td>
+</tr>
+<tr>
+<td><code>insertObject(table, values)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>updateObject(table, values, where?)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>deleteObject(table, where)</code></td>
+<td>an empty <code>where</code> deletes all rows</td>
+</tr>
+<tr>
+<td><code>getAllTableNames()</code>, <code>testConnection()</code>, <code>truncateTable(table)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>db.type</code></td>
+<td><code>&#39;sqlite&#39;</code>, <code>&#39;mysql&#39;</code> ...</td>
+</tr>
+</tbody></table>
+<ul>
+<li>Always pass what users send as parameters (<code>?</code>), never inside the SQL text.</li>
+<li>The values of <code>insertObject</code>, <code>updateObject</code> and of where objects must be strings, numbers, booleans, <code>null</code>, <code>Date</code> or <code>Buffer</code>; an array or an object (what a request can send instead of a text) is an error. The keys must be column names.</li>
+<li>SQL of your own code in a value: <code>dbExpression(&#39;notes + ?&#39;, [1])</code>. A list in a where object: <code>{ id: dbIn([1, 2, 3]) }</code>.</li>
+<li>For SQLite and MySQL, the note template reads <code>insertId</code> and <code>affectedRows</code> from the result of <code>execute</code> (<code>api/src/service/db.ts</code>).</li>
+</ul>
+<h2 id="tables"><a class="header-anchor" href="#tables">#</a>Tables</h2><p>The templates keep their tables as SQL in <code>api/resources/install.sqlite.sql</code> and <code>install.mysql.sql</code>. <code>lupine.json</code> copies <code>api/resources</code> to <code>&lt;app&gt;_data/resources</code>, and DB &gt; Create Tables in the <a href="javascript:lpPressLoad('/en/lupine.api/admin')">admin console</a> runs <code>install.&lt;DB_TYPE&gt;.sql</code> from there (lines starting with <code>#</code> are comments, statements end with <code>;</code>).</p>
+<pre><code class="language-sql">CREATE TABLE $__note (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title VARCHAR(200) NOT NULL DEFAULT &#39;&#39;,
+  created_at VARCHAR(30) NOT NULL DEFAULT &#39;&#39;
+);
+</code></pre>
+<p>The note template (fullstack-note) makes its tables itself, with <code>CREATE TABLE IF NOT EXISTS</code>, the first time they are needed; the SQL files are for a database made by hand.</p>
+<h2 id="values-for-all-workers"><a class="header-anchor" href="#values-for-all-workers">#</a>Values for all workers</h2><p>The workers don&#39;t share memory. <code>apiStorage</code> keeps values of the app in the primary process, so every worker sees the same:</p>
+<pre><code class="language-ts">import { apiStorage } from &#39;lupine.api&#39;;
+
+// settings: saved in &lt;app&gt;_data/config.json
+const title = await apiStorage.getWeb(&#39;siteTitle&#39;); // the key WEB.siteTitle
+apiStorage.setApi(&#39;lastImport&#39;, new Date().toISOString()); // the key API.lastImport
+await apiStorage.save();
+
+// temporary values: in memory only, gone after a restart
+apiStorage.setTemp(`code:${email}`, code, 600); // 10 minutes; without ttl: an hour
+const saved = await apiStorage.getTemp(`code:${email}`); // undefined: none or expired
+apiStorage.setTemp(`code:${email}`, undefined); // removed
+const strokes = await apiStorage.getTempWithPrefix(&#39;board:main:&#39;); // { key: value }, the oldest first
+</code></pre>
+<ul>
+<li>Settings: <code>get</code> / <code>set</code> (any key), <code>getWeb</code> / <code>setWeb</code> (<code>WEB.</code> keys, which the front end may read), <code>getApi</code> / <code>setApi</code> (<code>API.</code> keys), <code>getWebAll()</code>, <code>getApiAll()</code>, <code>getWithPrefix(prefix)</code>. <code>save()</code> writes <code>config.json</code>; the server saves it when it stops, too. Without <code>config.json</code> the settings come from <code>&lt;app&gt;_data/resources/config_default.json</code>. The admin console edits them (Settings, Web Settings, API Settings).</li>
+<li>Temporary values are strings; at most <code>TEMP_MAX_ENTRIES</code> (10000) per app, then the oldest go. They also work outside a request (in <code>onMessage</code> of a WebSocket, in a timer).</li>
+</ul>
+<p><code>apiCache</code> is the cache of the API in one worker: <code>getDb()</code>, <code>getAppData()</code> (<code>appName</code>, <code>hosts</code>, <code>webPath</code>, <code>dataPath</code>, <code>apiPath</code>, <code>dbConfig</code>), and inside a request <code>getAppName()</code>, <code>getLang()</code>, <code>getUuid()</code>.</p>
+<h2 id="backups"><a class="header-anchor" href="#backups">#</a>Backups</h2><p>DB &gt; Backups in the <a href="javascript:lpPressLoad('/en/lupine.api/admin')">admin console</a> saves all tables as gzipped JSON (any database) or a copy of the SQLite file into <code>&lt;app&gt;_data/backups</code>, and restores chosen tables in one transaction.</p>
+<p>See also: <a href="javascript:lpPressLoad('/en/lupine.api/routes')">Routes</a>, <a href="javascript:lpPressLoad('/en/lupine.api/security')">Security</a>.</p>

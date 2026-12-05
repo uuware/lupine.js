@@ -84,7 +84,8 @@ const writeFrames = async (encoder: Process, count: number) =&gt; {
 };
 </code></pre>
 <h2 id="窗口"><a class="header-anchor" href="#窗口">#</a>窗口</h2><ul>
-<li>初始大小：<code>lupineNative.window</code>，如 <code>&quot;1200x800&quot;</code>。</li>
+<li>初始大小：<code>lupineNative.window</code>，如 <code>&quot;1200x800&quot;</code>；标题是 <code>title</code>，用 lupine.native.core 的 <code>setTitle(&#39;...&#39;)</code> 修改（lupine.native.components 的路由会设置路由的 <code>title</code>）。</li>
+<li><code>launchArgs()</code> 返回程序的启动参数（例如用它打开的文件）。</li>
 <li>布局跟随 <code>windowInfo()</code>；菜单栏用 <code>MenuBar</code>，快捷键用 <code>onShortcut</code>（见 <a href="javascript:lpPressLoad('/zh/native/touch')">手势</a>）。</li>
 <li>可移动的浮动窗口：<code>openWindow</code>（<code>lupine.native.components</code>）。</li>
 </ul>

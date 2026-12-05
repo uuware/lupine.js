@@ -1,0 +1,219 @@
+<h1 id="utilities"><a class="header-anchor" href="#utilities">#</a>Utilities</h1><p>The helpers of lupine.web.components (dragging, canvas drawing, icons as HTML), and the small helpers of lupine.core that web pages use. What a bundle doesn&#39;t use is left out of it.</p>
+<h2 id="createdragutil"><a class="header-anchor" href="#createdragutil">#</a>createDragUtil</h2><p>Dragging with the mouse or a finger, and pinching with two fingers:</p>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.web&#39;;
+import { createDragUtil } from &#39;lupine.web.components&#39;;
+
+export const Draggable = () =&gt; {
+  const [at, setAt] = createSignal({ x: 0, y: 0 });
+  const drag = createDragUtil();
+  drag.setOnMoveCallback((_clientX, _clientY, movedX, movedY) =&gt; setAt({ x: movedX, y: movedY }));
+  drag.setOnMoveEndCallback(() =&gt; setAt({ x: 0, y: 0 }));
+  return (
+    &lt;div onMouseMove={drag.onMouseMove} onMouseUp={drag.onMouseUp} onTouchMove={drag.onTouchMove} onTouchEnd={drag.onTouchEnd}&gt;
+      &lt;div
+        onMouseDown={drag.onMouseDown}
+        onTouchStart={drag.onTouchStart}
+        style={() =&gt; ({ transform: `translate(${at().x}px, ${at().y}px)`, width: &#39;80px&#39;, cursor: &#39;move&#39; })}
+      &gt;
+        Drag me
+      &lt;/div&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p>The element that starts the drag gets <code>onMouseDown</code> / <code>onTouchStart</code>; an element around it gets the move and end handlers, so the drag goes on when the pointer leaves the small element.</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>setOnMoveCallback(fn)</code></td>
+<td><code>fn(clientX, clientY, movedX, movedY, direction)</code>; <code>direction</code> is <code>&#39;vertical&#39;</code> or <code>&#39;horizontal&#39;</code> after the first move</td>
+</tr>
+<tr>
+<td><code>setOnMoveEndCallback(fn)</code></td>
+<td>the drag ended</td>
+</tr>
+<tr>
+<td><code>setOnScaleCallback(fn)</code></td>
+<td><code>fn(scale)</code> while two fingers pinch</td>
+</tr>
+<tr>
+<td><code>getDraggingDom()</code></td>
+<td>the element that started the drag</td>
+</tr>
+<tr>
+<td><code>getDirection()</code></td>
+<td>the direction of this drag</td>
+</tr>
+</tbody></table>
+<h2 id="iconhtml"><a class="header-anchor" href="#iconhtml">#</a>iconHtml</h2><p><code>iconHtml(icon, size = 20)</code> is an icon of <code>lupine.core/icons</code> as an SVG string, for HTML that is made by hand (the toolbars of the editors). In JSX use <code>&lt;Icon&gt;</code> of lupine.web.</p>
+<pre><code class="language-ts">import * as icons from &#39;lupine.core/icons&#39;;
+import { iconHtml } from &#39;lupine.web.components&#39;;
+
+button.innerHTML = iconHtml(icons.bold);
+</code></pre>
+<h2 id="canvas-helpers"><a class="header-anchor" href="#canvas-helpers">#</a>Canvas helpers</h2><p>The drawing code of IEditor and PEditor, for your own canvas tools:</p>
+<table>
+<thead>
+<tr>
+<th>Export</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>drawShapePath(ctx, mode, arrowType, color, x0, y0, x1, y1, bgColor?, points?)</code></td>
+<td>a pencil line, line, circle, rect, triangle, star or arrow between two points</td>
+</tr>
+<tr>
+<td><code>buildBubblePath(ctx, width, height, tailX, tailY, tail)</code></td>
+<td>a speech bubble</td>
+</tr>
+<tr>
+<td><code>drawHeartPath(ctx, cx, cy, size)</code></td>
+<td>a heart</td>
+</tr>
+<tr>
+<td><code>applyMosaic(imageData, ...)</code></td>
+<td>a mosaic brush on image data</td>
+</tr>
+<tr>
+<td><code>flipImageDataVertical(imageData)</code></td>
+<td>flipped image data</td>
+</tr>
+<tr>
+<td><code>renderTextLayer</code> <code>renderStickerLayer</code> <code>renderShapeLayer</code></td>
+<td>draw the layers of the editors</td>
+</tr>
+<tr>
+<td><code>hitShape</code> <code>hitText</code> <code>hitSticker</code> <code>getShapeBoundingBox</code> ...</td>
+<td>hit tests and handles</td>
+</tr>
+<tr>
+<td><code>FONT_OPTIONS</code></td>
+<td>the fonts of the text tools</td>
+</tr>
+</tbody></table>
+<h2 id="helpers-of-lupine-core"><a class="header-anchor" href="#helpers-of-lupine-core">#</a>Helpers of lupine.core</h2><p>Imported from <code>lupine.web</code> in a page (or from <code>lupine.core</code> / <code>lupine.native.core</code>); they work the same in native apps.</p>
+<h3 id="dates"><a class="header-anchor" href="#dates">#</a>Dates</h3><pre><code class="language-ts">import { DateUtils } from &#39;lupine.web&#39;;
+
+const date = DateUtils.toDate(&#39;2030-01-31T12:00:00Z&#39;);
+DateUtils.toYMD(date, &#39;/&#39;); // 2030/01/31 (local time)
+DateUtils.format(date, &#39;YYYY-MM-DD hh:mm:ss&#39;);
+DateUtils.add(new Date(), 0, 1); // one month later (changes the date that is passed)
+DateUtils.daysInMonth(2028, 1); // 29: the month counts from 0
+DateUtils.diffString(new Date(), date); // &quot;2 day(s), 4 hour(s), ...&quot;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>toDate(text)</code> <code>fromJSONString(text)</code></td>
+<td>parse</td>
+</tr>
+<tr>
+<td><code>format(date, &#39;YYYY-MM-DD hh:mm:ss.SSS&#39;)</code></td>
+<td>also <code>YY</code>, <code>M</code>, <code>D</code>, <code>h</code>, <code>S</code></td>
+</tr>
+<tr>
+<td><code>toYMD(date, sep)</code> <code>toYmdHms(date, sep)</code> <code>toJSONString(date)</code></td>
+<td>text</td>
+</tr>
+<tr>
+<td><code>add(date, years?, months?, days?, hours?, minutes?, seconds?, ms?)</code> <code>set(...)</code></td>
+<td>change a date</td>
+</tr>
+<tr>
+<td><code>diff(end, start)</code> <code>diffString(end, start)</code></td>
+<td>the time between</td>
+</tr>
+<tr>
+<td><code>clearTime(date)</code> <code>isLeapYear(year)</code> <code>daysInMonth(year, month)</code></td>
+<td></td>
+</tr>
+</tbody></table>
+<h3 id="files-and-data"><a class="header-anchor" href="#files-and-data">#</a>Files and data</h3><table>
+<thead>
+<tr>
+<th>Export</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>formatBytes(bytes, decimals = 2)</code></td>
+<td><code>1536</code> becomes <code>1.5 KiB</code></td>
+</tr>
+<tr>
+<td><code>uploadFile(file, url, options?)</code></td>
+<td>sends a file (or text, or bytes) in parts; <code>true</code>, or the answer that wasn&#39;t ok (<a href="javascript:lpPressLoad('/en/lupine.web/forms')">Forms</a>)</td>
+</tr>
+<tr>
+<td><code>downloadFile(url, onPart, options?)</code></td>
+<td>gets a file of lupine.api in parts</td>
+</tr>
+<tr>
+<td><code>blobToBase64(blob)</code> <code>blobFromBase64(text)</code> <code>base64ToUrl(text)</code></td>
+<td><code>data:</code> URLs and blobs</td>
+</tr>
+<tr>
+<td><code>sanitizeSvgContent(svg)</code></td>
+<td>an uploaded SVG without scripts and events</td>
+</tr>
+<tr>
+<td><code>encodeHtml(text)</code> <code>decodeHtml(text)</code></td>
+<td>escape for HTML</td>
+</tr>
+</tbody></table>
+<h3 id="storage-paths-ids"><a class="header-anchor" href="#storage-paths-ids">#</a>Storage, paths, ids</h3><table>
+<thead>
+<tr>
+<th>Export</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SimpleStorage</code></td>
+<td>key and value strings with typed getters: <code>get</code>, <code>getInt</code>, <code>getBoolean</code>, <code>getJson</code>, <code>getWithPrefix</code></td>
+</tr>
+<tr>
+<td><code>getCookie</code> <code>setCookie</code> <code>clearCookie</code></td>
+<td>cookies (lupine.web)</td>
+</tr>
+<tr>
+<td><code>pathUtils</code></td>
+<td><code>join</code>, <code>dirname</code>, <code>filename</code>, <code>basename</code> (without the extension), <code>extname</code></td>
+</tr>
+<tr>
+<td><code>deepMerge(target, ...sources)</code> <code>cloneJson(value)</code></td>
+<td>objects</td>
+</tr>
+<tr>
+<td><code>uniqueIdGenerator(prefix)</code></td>
+<td>a function that makes ids unique in this process</td>
+</tr>
+<tr>
+<td><code>Base62.toString(n)</code> <code>Base62.fromString(text)</code></td>
+<td>short ids from numbers</td>
+</tr>
+<tr>
+<td><code>promiseTimeout(ms)</code></td>
+<td><code>await promiseTimeout(500)</code></td>
+</tr>
+<tr>
+<td><code>camelToHyphens(&#39;fontSize&#39;)</code></td>
+<td><code>font-size</code></td>
+</tr>
+<tr>
+<td><code>new Logger(&#39;name&#39;)</code></td>
+<td><code>log</code>, <code>warn</code>, <code>error</code> with a time and the name; <code>Logger.setEnabled(false)</code> silences <code>log</code></td>
+</tr>
+</tbody></table>
+<p>In a page that uses lupine.native.core, <code>storage</code> of lupine.native.core keeps values in the browser and in native apps alike (<a href="javascript:lpPressLoad('/en/native/files-network')">Files and network</a>). Colors (<code>blendColor</code>, <code>withAlpha</code>, <code>contrastText</code>) are on <a href="javascript:lpPressLoad('/en/essentials/themes')">Themes</a>.</p>
+<p>See also: <a href="javascript:lpPressLoad('/en/lupine.web.components/editors')">Editors</a>, <a href="javascript:lpPressLoad('/en/lupine.web/reference')">lupine.web reference</a>.</p>

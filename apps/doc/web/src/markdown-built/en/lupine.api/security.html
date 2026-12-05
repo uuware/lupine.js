@@ -1,0 +1,198 @@
+<h1 id="security"><a class="header-anchor" href="#security">#</a>Security</h1><p>What lupine.api does for you, what the full-stack templates add, and the keys in <code>.env</code> that belong to it.</p>
+<h2 id="keys-and-secret-files"><a class="header-anchor" href="#keys-and-secret-files">#</a>Keys and secret files</h2><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Used by</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CRYPTO_KEY</code></td>
+<td>the templates</td>
+<td>encrypts the sessions of users; a new key signs everybody out</td>
+</tr>
+<tr>
+<td><code>ADMIN_USER</code>, <code>ADMIN_PASS</code></td>
+<td>fullstack-starter</td>
+<td>the admin of the app; <code>ADMIN_PASS</code> is a <code>scrypt2$...</code> hash</td>
+</tr>
+<tr>
+<td><code>DEV_ADMIN_USER</code>, <code>DEV_ADMIN_PASS</code></td>
+<td>admin console</td>
+<td>the developer; <code>DEV_ADMIN_PASS</code> is a <code>scrypt2$...</code> hash</td>
+</tr>
+<tr>
+<td><code>DEV_CRYPTO_KEY</code></td>
+<td>admin console</td>
+<td>encrypts its session; without it nobody can sign in there</td>
+</tr>
+<tr>
+<td><code>DEV_TOKEN</code></td>
+<td>lupine-build, <code>/debug</code></td>
+<td><a href="javascript:lpPressLoad('/en/lupine.api/overview')">Overview</a></td>
+</tr>
+<tr>
+<td><code>DEV_ENABLE_SHELL</code>, <code>DEV_ENABLE_FILES</code></td>
+<td>admin console</td>
+<td>off by default (<a href="javascript:lpPressLoad('/en/lupine.api/admin')">Admin console</a>)</td>
+</tr>
+<tr>
+<td><code>RELEASE_TOKEN</code></td>
+<td><code>lupine-build --deploy</code></td>
+<td>the key for a server, on the computer that sends (<a href="javascript:lpPressLoad('/en/lupine.api/deploy')">Deploy</a>)</td>
+</tr>
+</tbody></table>
+<p>Make a random key:</p>
+<pre><code class="language-bash">node -e &quot;console.log(require(&#39;node:crypto&#39;).randomBytes(32).toString(&#39;hex&#39;))&quot;
+</code></pre>
+<p>Make the hash of a password for <code>ADMIN_PASS</code> / <code>DEV_ADMIN_PASS</code> (the command is also in the comments of <code>.env</code>):</p>
+<pre><code class="language-bash">node -e &#39;const pwd=&quot;YOUR PASSWORD&quot;,c=require(&quot;crypto&quot;),s=c.randomBytes(16).toString(&quot;hex&quot;),k=c.scryptSync(pwd,Buffer.from(s,&quot;hex&quot;),32,{N:16384,r:8,p:1,maxmem:64*1024*1024}).toString(&quot;hex&quot;);console.log(`scrypt2$${s}$${c.createHash(&quot;sha256&quot;).update(k).digest(&quot;hex&quot;)}`)&#39;
+</code></pre>
+<ul>
+<li>create-lupine fills in random keys and hashes of random passwords that nobody knows: make hashes of your own passwords before you sign in.</li>
+<li>Only keys that start with <code>WEB.</code> reach the front end. Everything else stays on the server.</li>
+<li>Files with secrets are kept readable by their owner only (mode 0600): <code>.env</code> of a new project (create-lupine), the env files and the SSL key that <code>lupine-build --release</code> copies, the env files and their backups that a release update writes, the backups and the audit log of the admin console.</li>
+<li><code>.env</code> is in <code>.gitignore</code>; <code>.env.development</code> and <code>.env.production</code> import it and are committed, so they must not hold secrets.</li>
+</ul>
+<h2 id="passwords"><a class="header-anchor" href="#passwords">#</a>Passwords</h2><pre><code class="language-ts">import { CryptoUtils } from &#39;lupine.api&#39;;
+
+const stored = await CryptoUtils.hashPasswordAsync(password); // &quot;scrypt$&lt;salt&gt;$&lt;hash&gt;&quot;
+const valid = await CryptoUtils.verifyPasswordAsync(password, stored); // compared in constant time
+</code></pre>
+<ul>
+<li>scrypt with a random salt (N=16384, r=8, p=1). The <code>...Async</code> functions don&#39;t block the worker; use them in requests.</li>
+<li><code>CryptoUtils.timingSafeEqual(a, b)</code> compares secrets (codes, tokens) in constant time.</li>
+<li><code>hashPasswordLayeredAsync</code> / <code>verifyPasswordLayeredAsync</code> make and check the <code>scrypt2$</code> hashes of <code>.env</code>. A check returns <code>{ valid, keyHex }</code>; the sessions of the admins hold <code>keyHex</code>, which the stored hash doesn&#39;t reveal.</li>
+<li>Refuse very long passwords before hashing (the templates: at most 256 characters).</li>
+</ul>
+<h2 id="sessions-in-the-templates"><a class="header-anchor" href="#sessions-in-the-templates">#</a>Sessions in the templates</h2><p>Both full-stack templates keep the session in a token that the server encrypts, and nothing in the database:</p>
+<pre><code class="language-ts">import { CryptoUtils, getSessionExpireDays, isHttpsRequest, isSessionExpired, ServerRequest } from &#39;lupine.api&#39;;
+
+const key = () =&gt; process.env[&#39;CRYPTO_KEY&#39;] || &#39;&#39;;
+const days = () =&gt; getSessionExpireDays(&#39;SESSION_EXPIRE_DAYS&#39;, 90);
+
+export const startSession = (req: ServerRequest, user: { id: number; name: string }) =&gt; {
+  const token = CryptoUtils.encrypt(JSON.stringify({ i: user.id, u: user.name, t: Date.now() }), key());
+  req.locals.setCookie(&#39;_token&#39;, token, { expireDays: days(), path: &#39;/&#39;, httpOnly: true, secure: isHttpsRequest(req), sameSite: &#39;lax&#39; });
+  return token;
+};
+
+export const sessionOf = (req: ServerRequest) =&gt; {
+  const token = req.locals.cookies().get(&#39;_token&#39;, &#39;&#39;);
+  if (!token || !key()) return null;
+  try {
+    const s = JSON.parse(CryptoUtils.decrypt(token, key()));
+    return isSessionExpired(s.t, days()) ? null : s;
+  } catch {
+    return null; // not ours, or changed
+  }
+};
+</code></pre>
+<ul>
+<li><code>CryptoUtils.encrypt</code> is AES-256-CBC with an HMAC-SHA256: a token can&#39;t be read or changed without the key.</li>
+<li>The token holds the time of the sign-in, so an old or copied token ends like the cookie does: after <code>SESSION_EXPIRE_DAYS</code> (fullstack-note) or <code>ADMIN_SESSION_EXPIRE_DAYS</code> (fullstack-starter), 90 days by default.</li>
+<li>fullstack-note also puts a hash of the stored password hash into the token: a new password ends all sessions of before.</li>
+<li>fullstack-starter: <code>ADMIN_SESSION_INVALID_BEFORE</code> (a time in ms) ends the sessions of <code>ADMIN_USER</code> that started before it; <code>DEV_ADMIN_SESSION_INVALID_BEFORE</code> does the same for the admin console.</li>
+<li>The cookie <code>_token</code> is httpOnly and SameSite=lax; Secure on https, also behind a proxy that sends <code>X-Forwarded-Proto</code>.</li>
+<li>Native apps have no cookie store: they get the token in the answer to the sign-in and send it back as <code>Cookie: _token=...</code>. The API puts it in the answer only for requests without <code>Origin</code>; browsers always send <code>Origin</code> with a POST, so scripts of a page never see it.</li>
+</ul>
+<h3 id="accounts-in-the-templates"><a class="header-anchor" href="#accounts-in-the-templates">#</a>Accounts in the templates</h3><ul>
+<li>fullstack-note: names of 3 to 50 characters, passwords of 6 to 256. A sign-in answers the same for an unknown name and a wrong password, and takes as long. After five failed sign-ins in a row a name is locked for 15 minutes (table <code>$__login_failure</code>, so all workers and restarts know it).</li>
+<li>fullstack-starter: a code by e-mail, to sign in or to set a new password, is good for 30 minutes from when it was sent (the time is stored with the code; wrong tries don&#39;t make it last longer) and can be asked for once a minute. The answers don&#39;t tell whether an address has an account. More than five wrong passwords lock an account for 15 minutes.</li>
+</ul>
+<h2 id="the-login-guard"><a class="header-anchor" href="#the-login-guard">#</a>The login guard</h2><p><code>loginGuard</code> counts failed passwords per client address, over all workers (the primary process keeps them):</p>
+<pre><code class="language-ts">import { ApiHelper, CryptoUtils, loginGuard } from &#39;lupine.api&#39;;
+
+api.post(&#39;/login&#39;, async (req, res) =&gt; {
+  if (await loginGuard.isLocked(req)) return loginGuard.sendLocked(req, res); // 429
+  const { name, password } = readLogin(req);
+  const user = await findUser(name);
+  if (!user || !(await CryptoUtils.verifyPasswordAsync(password, user.password))) {
+    await loginGuard.fail(req);
+    return ApiHelper.sendJson(req, res, { status: &#39;error&#39;, message: &#39;Wrong name or password.&#39; }, 401);
+  }
+  loginGuard.clear(req);
+  startSession(req, user);
+  return ApiHelper.sendJson(req, res, { status: &#39;ok&#39; });
+});
+</code></pre>
+<ul>
+<li><code>LOGIN_MAX_FAILURES</code> (5) failures, each less than <code>LOGIN_LOCK_MINUTES</code> (10) after the one before, lock that address for <code>LOGIN_LOCK_MINUTES</code>. A success forgets them.</li>
+<li>Only the address is locked: others can still sign in, and there is no lock per user name (anyone could lock the admin out with it). Sessions that the address already has keep working.</li>
+<li>An IPv6 address counts by its /64 network.</li>
+<li>The admin console, the release endpoints and the <code>ADMIN_USER</code> sign-in of fullstack-starter use it.</li>
+</ul>
+<h3 id="behind-nginx"><a class="header-anchor" href="#behind-nginx">#</a>Behind nginx</h3><p>Behind a reverse proxy every connection comes from the proxy, so every client would have its address, and one lockout would lock out everybody. <code>getClientIp(req)</code> takes the address from a header of the proxy instead, but only when the connection comes from a trusted proxy:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CLIENT_IP_HEADER</code></td>
+<td><code>x-real-ip</code></td>
+<td>the header the proxy sets; <code>x-forwarded-for</code> (its last address is used); <code>none</code>: the address of the connection only</td>
+</tr>
+<tr>
+<td><code>TRUSTED_PROXY_IPS</code></td>
+<td>loopback and private networks</td>
+<td>the addresses of the proxies, comma separated</td>
+</tr>
+</tbody></table>
+<p>nginx must overwrite the header: <code>proxy_set_header X-Real-IP $remote_addr;</code> (<a href="javascript:lpPressLoad('/en/lupine.api/deploy')">Deploy</a>). A server in a private network without a proxy: <code>CLIENT_IP_HEADER=none</code>, otherwise a client there could choose its address.</p>
+<p>Try the lockout on a test server: five wrong passwords lock out your own address for <code>LOGIN_LOCK_MINUTES</code>.</p>
+<h2 id="post-from-other-sites"><a class="header-anchor" href="#post-from-other-sites">#</a>POST from other sites</h2><p>Browsers send cookies with requests from other sites. The templates refuse a POST whose <code>Origin</code> is not the site itself or one of its <code>DOMAINS:</code>, in the filter of their <code>/api</code> router:</p>
+<pre><code class="language-ts">api.setFilter(async (req, res) =&gt; {
+  const method = (req.method || &#39;GET&#39;).toUpperCase();
+  const origin = req.headers.origin;
+  if (method === &#39;GET&#39; || method === &#39;HEAD&#39; || method === &#39;OPTIONS&#39; || !origin) return false; // apps send no Origin
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const hostname = originHost.split(&#39;:&#39;)[0];
+    const trusted: string[] = (req.locals.hostPath?.hosts || []).map((h: string) =&gt; h.toLowerCase());
+    if (originHost === (req.headers.host || &#39;&#39;).toLowerCase() || trusted.some((h) =&gt; hostname === h || hostname.endsWith(&#39;.&#39; + h))) return false;
+  } catch {}
+  return ApiHelper.sendJson(req, res, { status: &#39;error&#39;, message: &#39;Forbidden: invalid request origin.&#39; }, 403);
+});
+</code></pre>
+<p>So: what writes is a POST, and checks the session on the server.</p>
+<h2 id="what-the-server-does"><a class="header-anchor" href="#what-the-server-does">#</a>What the server does</h2><ul>
+<li>Security headers and CORS on every answer (<a href="javascript:lpPressLoad('/en/lupine.api/routes')">Routes</a>); WebSockets only from the own site, its <code>DOMAINS:</code> or without <code>Origin</code> (<a href="javascript:lpPressLoad('/en/lupine.api/realtime')">Realtime</a>).</li>
+<li>Limits of size, count and time per request (<a href="javascript:lpPressLoad('/en/lupine.api/app')">The server</a>).</li>
+<li>Static files only from inside <code>&lt;app&gt;_web</code>, links included.</li>
+<li>An error in a handler is answered without its details.</li>
+</ul>
+<p>Helpers for your handlers:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>resolveSafePath(root, path)</code></td>
+<td>a path from a user, inside <code>root</code>, or <code>null</code></td>
+</tr>
+<tr>
+<td><code>isSafeFilename(name)</code></td>
+<td>no <code>..</code>, no <code>/</code>, <code>\</code>, control or reserved characters</td>
+</tr>
+<tr>
+<td><code>isSafeSqlIdentifier(name)</code></td>
+<td>a table or column name</td>
+</tr>
+<tr>
+<td><code>await validateTargetUrl(url)</code></td>
+<td>before the server fetches a URL for a user: <code>{ valid, error }</code>, no private or loopback addresses</td>
+</tr>
+<tr>
+<td><code>sanitizeSvgContent(svg)</code></td>
+<td>an uploaded SVG, cleaned before it is served</td>
+</tr>
+</tbody></table>
+<p>See also: <a href="javascript:lpPressLoad('/en/lupine.api/admin')">Admin console</a>, <a href="javascript:lpPressLoad('/en/lupine.api/deploy')">Deploy</a>.</p>

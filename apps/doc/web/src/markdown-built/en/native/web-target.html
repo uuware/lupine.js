@@ -1,8 +1,11 @@
 <h1 id="the-web-and-ssr"><a class="header-anchor" href="#the-web-and-ssr">#</a>The web and SSR</h1><h2 id="build"><a class="header-anchor" href="#build">#</a>Build</h2><p>The web version of an app is normally the site of lupine.api (<code>npm run dev</code>): the page imports the app, renders it on the server and starts it in the browser, see &quot;The app as the page of a site&quot; below.</p>
+<img src="/lupine.js/assets/doc/templates/responsive-starter-web-1.png" width="560" alt="The template responsive-starter in a browser">
+
+<p>The template <code>responsive-starter</code> in a browser: in a wide window the tabs are a side menu, as on desktops.</p>
 <p><code>lupine-native web</code> makes a static page without a server, for a site that is only files and for measurements:</p>
 <pre><code class="language-bash">npx lupine-native web --app=apps/my-app --release
 </code></pre>
-<p><code>dist/native/&lt;app&gt;/web</code> has <code>index.html</code> (made by it: the title of the app, its icons and a manifest), <code>app.js</code> and <code>assets</code>, ready for any static server or as a file. <code>--watch</code> bundles again while you work.</p>
+<p><code>&lt;nativeOut&gt;/&lt;name of package.json&gt;/web</code> has <code>index.html</code> (made by it, with the title of the app; with <code>lupineNative.icon</code> also icons and a manifest), <code>app.js</code> and <code>assets</code>, ready for any static server or as a file. <code>--watch</code> bundles again while you work.</p>
 <ul>
 <li>Layout is CSS flexbox and components are DOM elements; text can be selected, inputs are native.</li>
 <li><code>runApp(App, element)</code> puts the app into a part of a page; the function that it returns removes it.</li>
@@ -110,7 +113,11 @@ pageRouter.use(&#39;*&#39;, AppPage, { keep: true });
 </tr>
 <tr>
 <td>the title, meta tags</td>
-<td><code>setTitle(&#39;...&#39;)</code>, <code>setMeta(&#39;og:title&#39;, &#39;...&#39;)</code> of lupine.native.core; in the browser they change <code>document.title</code> and the meta tags; <code>setTitle</code> on macOS and Windows: the title of the window</td>
+<td><code>setTitle(&#39;...&#39;)</code>, <code>setMeta(&#39;og:title&#39;, &#39;...&#39;)</code> of lupine.native.core (or <code>title</code> of a route); in the browser they change <code>document.title</code> and the meta tags; <code>setTitle</code> on macOS and Windows: the title of the window</td>
+</tr>
+<tr>
+<td>the status code</td>
+<td><code>setStatus(404)</code> of lupine.native.core; the router does it for <code>notFound</code></td>
 </tr>
 </tbody></table>
 <p>On the web <code>storage</code> keeps <code>AppKeys</code> in cookies, with the names that lupine.web uses, so the server knows them. The browser renders the page, and the app in it, again. All templates and <code>apps/native-demo</code> (with <code>/note/:id</code>) have the app with <code>keep</code>.</p>

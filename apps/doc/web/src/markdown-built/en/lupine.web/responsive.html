@@ -1,0 +1,139 @@
+<h1 id="responsive-pages"><a class="header-anchor" href="#responsive-pages">#</a>Responsive pages</h1><p>Media queries go into the <code>css</code> prop. lupine.core has the breakpoints as constants, so pages, components and native apps use the same widths.</p>
+<pre><code class="language-tsx">import { CssProps, MediaQueryMaxWidth, MediaQueryRange } from &#39;lupine.web&#39;;
+
+const css: CssProps = {
+  display: &#39;flex&#39;,
+  gap: &#39;24px&#39;,
+  maxWidth: MediaQueryMaxWidth.DesktopMax,
+  margin: &#39;0 auto&#39;,
+  &#39;.side&#39;: { width: &#39;240px&#39;, flexShrink: 0 },
+  [MediaQueryRange.TabletBelow]: {
+    flexDirection: &#39;column&#39;,
+    &#39;.side&#39;: { width: &#39;auto&#39; },
+  },
+  [MediaQueryRange.ExtraSmallBelow]: { padding: &#39;8px&#39; },
+};
+
+export const Layout = () =&gt; (
+  &lt;div css={css}&gt;
+    &lt;nav class=&#39;side&#39;&gt;Menu&lt;/nav&gt;
+    &lt;main&gt;Content&lt;/main&gt;
+  &lt;/div&gt;
+);
+</code></pre>
+<p>The CSS is part of the HTML that the server sends, so the layout is right before any script runs.</p>
+<h2 id="breakpoints"><a class="header-anchor" href="#breakpoints">#</a>Breakpoints</h2><table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Max. width</th>
+<th><code>...Below</code></th>
+<th><code>...Above</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ExtraSmall</code></td>
+<td>480px</td>
+<td>phones held upright, small</td>
+<td>wider than that</td>
+</tr>
+<tr>
+<td><code>Mobile</code></td>
+<td>767px</td>
+<td>phones</td>
+<td>tablets and wider</td>
+</tr>
+<tr>
+<td><code>Tablet</code></td>
+<td>991px</td>
+<td>tablets and phones</td>
+<td>small desktops and wider</td>
+</tr>
+<tr>
+<td><code>Desktop</code></td>
+<td>1399px</td>
+<td>everything up to a desktop</td>
+<td>large screens</td>
+</tr>
+</tbody></table>
+<ul>
+<li><code>MediaQueryMaxWidth.MobileMax</code> ... are the widths (<code>&#39;767px&#39;</code>); <code>MediaQueryRange.MobileBelow</code> is <code>@media only screen and (max-width: 767px)</code>, <code>MediaQueryRange.MobileAbove</code> is <code>@media only screen and (min-width: 767px)</code>.</li>
+<li>A <code>...Below</code> and the <code>...Above</code> of the same name both include the width itself. For a range without that pixel: <code>adjustedMediaQueryRange(MediaQueryDirection.Above, MediaQueryMaxWidth.MobileMax, 1)</code> is <code>(min-width: 768px)</code>.</li>
+<li>Change a width once, at the start of the entry file, before styles are made: <code>MediaQueryMaxWidth.MobileMax = &#39;800px&#39;</code>. <code>media()</code> and <code>isWide()</code> of the native components follow it too.</li>
+</ul>
+<h2 id="phone-and-desktop-layouts"><a class="header-anchor" href="#phone-and-desktop-layouts">#</a>Phone and desktop layouts</h2><p>Prefer CSS: render both parts and hide one by width. Both are in the HTML, so nothing jumps when the browser takes over.</p>
+<pre><code class="language-tsx">import { CssProps, MediaQueryRange } from &#39;lupine.web&#39;;
+
+const css: CssProps = {
+  &#39;.menu-bar&#39;: { display: &#39;flex&#39;, gap: &#39;16px&#39; },
+  &#39;.menu-button&#39;: { display: &#39;none&#39; },
+  [MediaQueryRange.MobileBelow]: {
+    &#39;.menu-bar&#39;: { display: &#39;none&#39; },
+    &#39;.menu-button&#39;: { display: &#39;block&#39; },
+  },
+};
+
+export const Header = () =&gt; (
+  &lt;header css={css}&gt;
+    &lt;nav class=&#39;menu-bar&#39;&gt;
+      &lt;a href=&#39;/&#39;&gt;Home&lt;/a&gt; &lt;a href=&#39;/docs&#39;&gt;Docs&lt;/a&gt;
+    &lt;/nav&gt;
+    &lt;button class=&#39;menu-button&#39;&gt;Menu&lt;/button&gt;
+  &lt;/header&gt;
+);
+</code></pre>
+<p>When the code must know the width (a different component, not only a different style), read it in the browser only. The server doesn&#39;t know the window, so render the default first and switch in <code>onMount</code>:</p>
+<pre><code class="language-tsx">import { createSignal, MediaQueryRange, onCleanup, onMount } from &#39;lupine.web&#39;;
+
+const useNarrow = () =&gt; {
+  const [narrow, setNarrow] = createSignal(false);
+  onMount(() =&gt; {
+    const query = matchMedia(MediaQueryRange.MobileBelow.replace(&#39;@media &#39;, &#39;&#39;));
+    const update = () =&gt; setNarrow(query.matches);
+    update();
+    query.addEventListener(&#39;change&#39;, update);
+    onCleanup(() =&gt; query.removeEventListener(&#39;change&#39;, update));
+  });
+  return narrow;
+};
+</code></pre>
+<h2 id="pages-that-look-like-an-app"><a class="header-anchor" href="#pages-that-look-like-an-app">#</a>Pages that look like an app</h2><p>For a header, a bar of tabs at the bottom on phones and a side column on wide screens, pages that slide in and a side menu, use <a href="javascript:lpPressLoad('/en/native-components/overview')">lupine.native.components</a> in the page. They change with the width by themselves and the server renders them with CSS rules, so the first HTML already has the right layout:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>NavBar</code></td>
+<td>a column of items on wide windows, a bar of tabs at the bottom on phones</td>
+</tr>
+<tr>
+<td><code>Pages</code> with <code>side={240}</code></td>
+<td>the pages of the app; on wide windows its <code>NavBar</code> is a column beside them, on phones a bar under them</td>
+</tr>
+<tr>
+<td><code>Columns</code></td>
+<td>columns side by side when wide, one under the other on phones</td>
+</tr>
+<tr>
+<td><code>isWide()</code></td>
+<td>wider than <code>MediaQueryMaxWidth.MobileMax</code></td>
+</tr>
+<tr>
+<td><code>media({ base, mobileAbove, tabletAbove, desktopAbove })</code></td>
+<td>a style value by width (lupine.native.core)</td>
+</tr>
+</tbody></table>
+<p>The responsive-starter template is built this way: one code base, a bar of tabs or a side menu on phones and a column on wide windows, in the browser and in native apps.</p>
+<img src="/lupine.js/assets/doc/templates/responsive-starter-web-1.png" width="560" alt="responsive-starter in a wide browser window">
+<img src="/lupine.js/assets/doc/templates/responsive-starter-ios-3-notes.png" width="220" alt="responsive-starter on a phone">
+
+<p>See <a href="javascript:lpPressLoad('/en/native-components/layout')">Layout</a> and <a href="javascript:lpPressLoad('/en/native-components/navigation')">Navigation</a>.</p>
+<h2 id="the-viewport"><a class="header-anchor" href="#the-viewport">#</a>The viewport</h2><ul>
+<li><code>index.html</code> needs <code>&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;</code>, else phones show the page at desktop width.</li>
+<li>With <code>viewport-fit=cover</code> the page goes under the notch and the rounded corners; keep content inside with <code>padding: env(safe-area-inset-top)</code> (and <code>-bottom</code>, <code>-left</code>, <code>-right</code>).</li>
+<li>For the full height of a phone screen, <code>100dvh</code> follows the address bar of the browser; <code>100vh</code> doesn&#39;t.</li>
+</ul>
+<p>See also: <a href="javascript:lpPressLoad('/en/essentials/styles')">Styles</a>, <a href="javascript:lpPressLoad('/en/essentials/themes')">Themes</a>.</p>

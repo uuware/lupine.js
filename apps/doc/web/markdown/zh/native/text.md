@@ -47,7 +47,7 @@ const Login = () => {
 ```
 
 - 受控：`value` 是 signal，`onChangeText` 写回，可以在输入时改写（例如转大写），光标保留，不打断输入法。
-- `keyboardType`：`default number email`；`returnKey`：`done search send next go`。
+- `keyboardType`：`default`、`number`（数字）、`decimal`（还有正负号和小数点）、`email`；`returnKey`：`done search send next go`。
 - `autoFocus`、`editable`、`onFocus`、`onBlur`、`placeholderColor`。
 - `bare`：没有自己的边框和背景，用来做自己的外观。
 - 点击输入框以外的地方会收起键盘。键盘遮住的高度在 `insets().bottom` 里；`KeyboardScrollView`（`lupine.native.components`）会把焦点所在的输入框滚到可见处。
@@ -60,9 +60,11 @@ const Login = () => {
 
 ```tsx
 import { loadFont, Text } from 'lupine.native.core';
+import regular from './Inter-Regular.ttf';
+import bold from './Inter-Bold.ttf';
 
-// import regular from './Inter-Regular.ttf'; import bold from './Inter-Bold.ttf';
-await Promise.all([loadFont('Inter', regular), loadFont('Inter-Bold', bold)]);
+// 在 runApp 之前或任何地方调用：已经显示的文字会重新排版
+Promise.all([loadFont('Inter', regular), loadFont('Inter-Bold', bold)]);
 
 const Title = () => <Text style={{ fontFamily: 'Inter-Bold', fontSize: 24 }}>Hello</Text>;
 ```

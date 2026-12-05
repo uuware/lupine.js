@@ -1,93 +1,59 @@
-# 前端也能轻松接手“重活”？Lupine Image Editor 开源图片编辑器体验
-
-在前端开发中，如果有产品经理走过来和你说：“我们需要在网页里加上一个图片编辑器，能裁剪、涂鸦、加文字、加贴纸就行……对了，要轻量一点，别引入太大的库。” 相信很多前端同学心里都会“咯噔”一下。
-
-图片处理、Canvas 状态管理、撤销/重做逻辑、以及那一堆复杂的工具栏 UI，从头手搓简直是噩梦。而市面上成熟的库往往体积庞大，或者与现有的框架（比如 React/Vue）难以无缝融合。
-
-今天，给大家推荐一个基于 **Lupine.js** 构建的开源轻量级图片编辑应用模板 —— **Lupine Image Editor**。它不仅功能齐全，而且得益于 Lupine.js 的超轻量特性，性能极其优异。
-
+---
+title: Lupine 图片编辑器
+description: 在浏览器里运行的图片编辑器，用 lupine.js 和 lupine.web.components 的 IEditor 开发。
 ---
 
-## 🎨 核心功能亮点速览
+# Lupine 图片编辑器
 
-Lupine Image Editor 致力于在浏览器中提供流畅的图片操作体验。你可以毫不费力地把它作为一个独立应用，或者直接抽取其中的核心组件 `iEditor` 嵌入到你自己的业务项目中。
+一个在浏览器里运行的图片编辑器：裁剪、旋转、绘图、添加文字和贴纸、撤销。它是用 lupine.js 开发的开源示例应用，编辑器本身是 `lupine.web.components` 的 `IEditor`，你也可以把它放进自己的页面。
 
-### 1. 🖼️ 画布基础操作
+- 在线演示：[uuware.github.io/lupine-image-editor](https://uuware.github.io/lupine-image-editor/)
+- 源代码：[github.com/uuware/lupine-image-editor](https://github.com/uuware/lupine-image-editor)
 
-支持直接上传本地图片进行编辑，或者新建一个纯色/透明的空白画布。所有的操作都在前端离线完成，保护用户隐私的同时，保证了“丝滑”的响应速度。
+## 功能
 
-### 2. ✂️ 裁剪、缩放与旋转
+### 画布
 
-![Lupine.Press](/lupine.js/assets/ieditor-rotate.png)
+从电脑打开一张图片，或者从纯色、透明的空白画布开始。所有操作都在浏览器里完成，图片不会上传到任何地方。
 
-涵盖了图片编辑最刚需的功能：
+### 裁剪、缩放、旋转
 
-- **自由裁剪**与**按比例裁剪**：拖拽选框，随心构图。
-- **旋转与镜像翻转**：一键调整图片到正确的方向。
-- **任意缩放**：不丢失核心细节。
+![旋转图片](/lupine.js/assets/ieditor-rotate.png)
 
-### 3. ✏️ 自由涂鸦与强大形状工具
+- 拖动裁剪框，自由裁剪或按固定比例裁剪。
+- 旋转和翻转。
+- 调整尺寸。
 
-![Lupine.Press](/lupine.js/assets/ieditor-draw.png)
+### 绘图和形状
 
-内置了完善的绘图系统：
+![在图片上绘图](/lupine.js/assets/ieditor-draw.png)
 
-- **铅笔工具**：支持自由手绘，做标记、写字非常方便。
-- **几何形状**：内置直线、箭头、矩形、圆形、椭圆等常用形状。
-- **样式自定义**：你可以自由调整线条粗细、颜色、甚至透明度，满足各种批注和作图需求。
+- 铅笔，用于手绘和手写批注。
+- 直线、箭头、矩形、圆形和椭圆。
+- 线条的粗细、颜色和透明度。
 
-### 4. 📝 丰富的文字与贴纸套件
+### 文字和贴纸
 
-![Lupine.Press](/lupine.js/assets/ieditor-text.png)
+![在图片上添加文字](/lupine.js/assets/ieditor-text.png)
 
-给图片加点“灵魂”：
+- 多行文字，可设置颜色、背景和大小；点哪里就写在哪里。
+- 贴纸：表情和标签，也可以用来遮盖截图的某些部分。
 
-- **文本输入**：支持多行文本输入，自由调整字体颜色、背景色和大小。点哪里写哪里。
-- **贴纸功能**：内置丰富的表情和标签贴纸，不仅能让图片更有趣，还能用于产品演示图的遮挡与标注。
+### 撤销和重做
 
-### 5. ⏳ 历史记录（撤销/重做）
+每一步都可以撤销和重做。
 
-手滑画错了？不存在的。编辑器内置了完整的撤销（Undo）与重做（Redo）栈，让你可以放心大胆地进行任何尝试。
+## 把编辑器放进自己的页面
 
----
+这个应用的编辑器是 `IEditor`。它和富文本编辑器 `HEditor`、PDF 编辑器 `PEditor`、`PdfViewer` 一起在 `lupine.web.components` 里：见 [编辑器](../lupine.web.components/editors)。本站的演示页（顶部导航的 Demo）可以看到它们。
 
-## 🚀 为什么选择基于 Lupine.js？
-
-可能有些同学会问，**Lupine.js** 是什么？
-
-Lupine.js 是一个 **兼具 React 般前端体验 与 Express 般后端能力** 的全栈超轻量 Web 框架。它的核心压缩后仅仅只有 **10kb**，但却原生提供了：
-
-- 完整的组件化开发（TSX 支持）
-- 细粒度的状态响应式系统
-- 开箱即用的 CSS-in-JS 与主题切换
-- SSR（服务端渲染）与文件系统路由
-
-因为没有携带沉重的虚拟 DOM 和复杂的调度器历史包袱，在 Lupine.js 之上构建复杂的富交互应用（如图形编辑器、各种图表等），性能表现尤为突出。
-
-而 `Lupine Image Editor` 仅仅是 Lupine 丰富组件库 `Lupine.web.components` 中的冰山一角。
-
----
-
-## 📦 如何快速体验？
-
-百闻不如一试，你可以直接通过以下链接在线体验，或者一键初始化到本地：
-
-- 🎮 **在线 Live Demo**：[https://uuware.github.io/lupine-image-editor/](https://uuware.github.io/lupine-image-editor/)
-- 💻 **源码仓库 (GitHub)**：[https://github.com/uuware/lupine-image-editor](https://github.com/uuware/lupine-image-editor)
-
-**本地一键初始化：**
-
-克隆项目后，你可以在一分钟内把这个图片编辑器跑在你的本地：
+## 本地运行
 
 ```bash
+git clone https://github.com/uuware/lupine-image-editor.git
+cd lupine-image-editor
 npm install
 npm run dev
 ```
 
----
-
-## 结语
-
-如果你正在寻找一个轻量级、无依赖包袱的网页端图片编辑器，或者你对这套拥有 10kb 极简内核的 **Lupine.js** 框架感兴趣，不妨点进项目去看看源码。
-
-> 🌈 开源不易，如果这个项目有帮助到你，欢迎在 [GitHub - Lupine.js](https://github.com/uuware/lupine.js) 留下你的 ⭐ **Star**！这会是对作者最大的鼓励！
+另见：[Lupine PDF 编辑器](lupine-pdf-editor)、[lupine.web.components](../lupine.web.components/overview)。

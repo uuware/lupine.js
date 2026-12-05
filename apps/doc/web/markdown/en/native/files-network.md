@@ -17,7 +17,20 @@ await secureStorage.get('token');
 await secureStorage.remove('token');
 ```
 
-On the web, `storage` is `localStorage`, and `AppKeys` of lupine.core (`theme`, `lang`) are cookies, too, with the names that lupine.web uses: the server renders the page with them ([SSR](./web-target)). While the server renders a page, `storage` has only those cookies. `secureStorage` is only `localStorage`.
+On the web, `storage` is `localStorage`, and `AppKeys` of lupine.core (`theme`, `lang`) are cookies, too, with the names that lupine.web uses: the server renders the page with them ([SSR](web-target)). While the server renders a page, `storage` has only those cookies. `secureStorage` is only `localStorage`.
+
+An app that was a web app in a WebView shell before (Capacitor, for example) can take over what that kept: `readWebStorage('https://localhost')` (Android) or `readWebStorage('capacitor://localhost')` (iOS) gives the `localStorage` of that address in the app's own WebView storage, `{}` if there has never been one.
+
+```ts
+import { Platform, readWebStorage, storage } from 'lupine.native.core';
+
+const migrate = async () => {
+  if (storage.get('migrated')) return;
+  const old = await readWebStorage(Platform.OS === 'ios' ? 'capacitor://localhost' : 'https://localhost');
+  for (const key in old) storage.set(key, old[key]);
+  storage.set('migrated', '1');
+};
+```
 
 ## Files
 
@@ -83,6 +96,6 @@ const load = async () => {
 ```
 
 - There are no `Blob`, `FileReader`, `XMLHttpRequest`; for binary data use `arrayBuffer()`.
-- Close codes of your own server: 1000–1011 or 4000–4999. On iOS and macOS the others arrive as 1005. The server side: `api.ws` and `WsRooms` of [lupine.api](../lupine.api/api).
+- Close codes of your own server: 1000–1011 or 4000–4999. On iOS and macOS the others arrive as 1005. The server side: `ApiRouter.ws()` and `WsRooms` of lupine.api, see [Realtime](../lupine.api/realtime).
 - `networkState()` is a signal: `{ online, kind: 'wifi' | 'cellular' | 'ethernet' | 'none' | 'unknown' }`.
 - Release builds for Android refuse plain `http://` and `ws://`; debug builds allow them.

@@ -1,0 +1,172 @@
+<h1 id="样式"><a class="header-anchor" href="#样式">#</a>样式</h1><p>样式是网页和应用差别最大的地方：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>网页（<code>lupine.web</code>）</th>
+<th>应用（<code>lupine.native.core</code>）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>写法</td>
+<td>CSS-in-JS：<code>css</code> 属性，一个可以嵌套选择器的对象</td>
+<td><code>style</code>：属性组成的对象，没有选择器</td>
+</tr>
+<tr>
+<td>值</td>
+<td>CSS 文本：<code>&#39;12px&#39;</code>、<code>&#39;1rem&#39;</code>、<code>&#39;var(--primary-color)&#39;</code></td>
+<td>数字（与像素密度无关的点）、<code>&#39;50%&#39;</code>、颜色</td>
+</tr>
+<tr>
+<td>布局</td>
+<td>CSS 的全部能力</td>
+<td>只有 flexbox，默认 <code>column</code></td>
+</tr>
+<tr>
+<td>会变的值</td>
+<td><code>class={() =&gt; ...}</code>、<code>style={() =&gt; ...}</code></td>
+<td>每个值都可以是函数</td>
+</tr>
+<tr>
+<td>宽屏和窄屏</td>
+<td><code>css</code> 对象里的 <code>@media</code></td>
+<td><code>media({ base, mobileAbove, ... })</code></td>
+</tr>
+<tr>
+<td>主题颜色</td>
+<td>CSS 变量：<code>var(--primary-color)</code></td>
+<td><code>lupine.native.components</code> 的 <code>col(&#39;text&#39;)</code></td>
+</tr>
+</tbody></table>
+<p><code>lupine.native.components</code> 的组件在网页里同样使用样式对象。</p>
+<h2 id="网页-css-属性"><a class="header-anchor" href="#网页-css-属性">#</a>网页：css 属性</h2><pre><code class="language-tsx">import { CssProps } from &#39;lupine.web&#39;;
+
+const Card = () =&gt; {
+  const css: CssProps = {
+    padding: &#39;20px&#39;,
+    backgroundColor: &#39;var(--secondary-bg-color)&#39;, // 驼峰或连字符都可以
+    borderRadius: &#39;8px&#39;,
+    h1: { color: &#39;var(--primary-accent-color)&#39; }, // 后代元素
+    &#39;.note&#39;: { fontSize: &#39;12px&#39; },
+    &#39;&amp;:hover&#39;: { opacity: 0.9 }, // 元素本身
+    &#39;&amp;.active&#39;: { border: &#39;1px solid currentColor&#39; },
+    &#39;.a, .b&#39;: { margin: 0 },
+  };
+  return (
+    &lt;div css={css}&gt;
+      &lt;h1&gt;你好&lt;/h1&gt;
+      &lt;p class=&#39;note&#39;&gt;...&lt;/p&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p>元素会得到一个唯一的类名和对应的样式表；服务器渲染页面时，样式就在 HTML 里。<code>css</code> 只处理一次：会变的样式用 <code>class={() =&gt; ...}</code> 或 <code>style={() =&gt; ({ ... })}</code>。</p>
+<h3 id="自己的类名"><a class="header-anchor" href="#自己的类名">#</a>自己的类名：&amp;</h3><p><code>&amp;</code> 代表元素的唯一类名。样式里写 <code>.&amp;-title</code>，JSX 里写 <code>class=&#39;&amp;-title&#39;</code>：两者都会变成类似 <code>l12-title</code> 的名字，不会和其他组件冲突。它对所有后代元素都有效，包括没有自己 <code>css</code> 的子组件。</p>
+<pre><code class="language-tsx">import { createSignal, CssProps } from &#39;lupine.web&#39;;
+
+const Accordion = (props: { title: string; text: string }) =&gt; {
+  const [open, setOpen] = createSignal(false);
+  const css: CssProps = {
+    border: &#39;var(--primary-border)&#39;,
+    &#39;.&amp;-title&#39;: { padding: &#39;8px&#39;, fontWeight: &#39;bold&#39;, cursor: &#39;pointer&#39; },
+    &#39;.&amp;-title.open&#39;: { color: &#39;var(--primary-accent-color)&#39; },
+    &#39;.&amp;-body&#39;: { padding: &#39;8px&#39; },
+  };
+  return (
+    &lt;section css={css}&gt;
+      &lt;div class={() =&gt; (open() ? &#39;&amp;-title open&#39; : &#39;&amp;-title&#39;)} onClick={() =&gt; setOpen(!open())}&gt;
+        {props.title}
+      &lt;/div&gt;
+      {() =&gt; open() &amp;&amp; &lt;div class=&#39;&amp;-body&#39;&gt;{props.text}&lt;/div&gt;}
+    &lt;/section&gt;
+  );
+};
+</code></pre>
+<p><code>document.querySelector(&#39;.&amp;-title&#39;)</code> 什么也找不到：真正的名字是运行时生成的。需要元素时用 <code>ref</code>。</p>
+<h3 id="多个实例共用一份样式表"><a class="header-anchor" href="#多个实例共用一份样式表">#</a>多个实例共用一份样式表</h3><p>一个带 <code>css</code> 的组件显示 100 次，就有 100 份样式表。会重复出现的组件，在组件里用 <code>bindGlobalStyle</code>：同名的样式只放进 <code>&lt;head&gt;</code> 一次。</p>
+<pre><code class="language-tsx">import { bindGlobalStyle, CssProps, getGlobalStylesId } from &#39;lupine.web&#39;;
+
+const css: CssProps = {
+  display: &#39;flex&#39;,
+  gap: &#39;8px&#39;,
+  &#39;.&amp;-name&#39;: { fontWeight: &#39;bold&#39; },
+};
+const Tag = (props: { name: string; style?: CssProps }) =&gt; {
+  const id = getGlobalStylesId(css);
+  bindGlobalStyle(id, css);
+  return (
+    &lt;div css={[id, props.style]}&gt;
+      &lt;span class=&#39;&amp;-name&#39;&gt;{props.name}&lt;/span&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p><code>getGlobalStylesId</code> 给样式对象起一个名字；<code>css={id}</code> 让元素带上这个类，<code>&amp;</code> 就代表它。数组可以再加上只属于这个元素的样式，后者优先：<code>&lt;Tag name=&#39;a&#39; style={{ &#39;.&amp;-name&#39;: { color: &#39;red&#39; } }} /&gt;</code>。</p>
+<p><code>bindGlobalStyle(name, css, forceUpdate?, noTopClassName?)</code>：用固定名字时（<code>bindGlobalStyle(&#39;my-tag&#39;, css)</code>），规则都在 <code>.my-tag</code> 之下；第四个参数为 <code>true</code> 时不加这个类，用于 <code>body</code>、<code>[data-theme=&quot;dark&quot; i]</code> 这样的选择器。</p>
+<h3 id="整个应用的样式"><a class="header-anchor" href="#整个应用的样式">#</a>整个应用的样式</h3><p><code>bindAppGlobalStyle</code> 可以在模块顶层或 <code>index.tsx</code> 里调用。它属于整个应用，而不是某个页面或某个请求：</p>
+<pre><code class="language-tsx">import { bindAppGlobalStyle } from &#39;lupine.web&#39;;
+
+bindAppGlobalStyle(&#39;app-css&#39;, { body: { margin: 0 }, &#39;.warning&#39;: { color: &#39;var(--warning-color)&#39; } }, false, true);
+</code></pre>
+<blockquote>
+<p>页面由服务器渲染时，模块顶层要用 <code>bindAppGlobalStyle</code>，不要用 <code>bindGlobalStyle</code>：后者属于某个页面的请求。</p>
+</blockquote>
+<h3 id="媒体查询和关键帧"><a class="header-anchor" href="#媒体查询和关键帧">#</a>媒体查询和关键帧</h3><pre><code class="language-tsx">import { CssProps, MediaQueryRange } from &#39;lupine.web&#39;;
+
+const css: CssProps = {
+  width: &#39;50%&#39;,
+  [MediaQueryRange.MobileBelow]: { width: &#39;100%&#39; }, // @media only screen and (max-width: 767px)
+  &#39;@media (prefers-reduced-motion: reduce)&#39;: { transition: &#39;none&#39; },
+  &#39;@keyframes my-slide-in&#39;: {
+    &#39;0%&#39;: { transform: &#39;translateX(-100%)&#39; },
+    &#39;100%&#39;: { transform: &#39;translateX(0)&#39; },
+  },
+  animation: &#39;my-slide-in 0.5s ease-out&#39;,
+};
+</code></pre>
+<p><code>MediaQueryRange</code> 有 <code>ExtraSmallBelow/Above</code>（480px）、<code>MobileBelow/Above</code>（767px）、<code>TabletBelow/Above</code>（991px）和 <code>DesktopBelow/Above</code>（1399px）；宽度保存在 <code>MediaQueryMaxWidth</code> 里。关键帧的名字是全局的：加上前缀。</p>
+<h3 id="css-文件"><a class="header-anchor" href="#css-文件">#</a>CSS 文件</h3><p>可以导入 <code>.css</code> 文件；构建时会合并成一个文件：</p>
+<pre><code class="language-tsx">import &#39;./styles/global.css&#39;;
+</code></pre>
+<h2 id="应用-样式对象"><a class="header-anchor" href="#应用-样式对象">#</a>应用：样式对象</h2><pre><code class="language-tsx">import { createSignal, Text, View } from &#39;lupine.native.core&#39;;
+import { col } from &#39;lupine.native.components&#39;;
+
+const Badge = (props: { count: () =&gt; number }) =&gt; {
+  const [pressed, setPressed] = createSignal(false);
+  return (
+    &lt;View
+      style={{
+        flexDirection: &#39;row&#39;,
+        alignItems: &#39;center&#39;,
+        gap: 6,
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 12,
+        backgroundColor: () =&gt; (props.count() &gt; 0 ? col(&#39;primary&#39;)() : col(&#39;bgSecondary&#39;)()),
+        opacity: () =&gt; (pressed() ? 0.6 : 1),
+      }}
+      onPress={() =&gt; setPressed(!pressed())}
+    &gt;
+      &lt;Text style={{ fontSize: 13, color: col(&#39;text&#39;) }}&gt;{props.count}&lt;/Text&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<ul>
+<li>只有所有平台都支持的属性才存在，写别的会有类型错误。它们是 flexbox 布局的属性（<code>flex</code>、<code>flexDirection</code>、<code>justifyContent</code>、<code>alignItems</code>、<code>gap</code>、<code>padding...</code>、<code>margin...</code>、<code>position</code>、<code>width</code> …）、视图的属性（<code>backgroundColor</code>、线性渐变的 <code>backgroundImage</code>、<code>boxShadow</code>、<code>borderRadius</code>、<code>border...</code>、<code>opacity</code>、<code>translateX</code>、<code>translateY</code>、<code>scale</code>、<code>rotate</code>、<code>zIndex</code>、<code>overflow</code>）和文字的属性（<code>color</code>、<code>fontSize</code>、<code>fontWeight</code>、<code>fontStyle</code>、<code>fontFamily</code>、<code>lineHeight</code>、<code>letterSpacing</code>、<code>textAlign</code>、<code>textDecorationLine</code>）。</li>
+<li>数字是与像素密度无关的点；尺寸也可以是 <code>&#39;50%&#39;</code> 或 <code>&#39;auto&#39;</code>。</li>
+<li>每个值都可以是读取 signal 的函数：只更新那一个属性。整个 <code>style</code> 也可以是函数。</li>
+<li><code>style</code> 可以是数组；其中的 <code>false</code>、<code>null</code>、<code>undefined</code> 会被忽略：<code>style={[base, big &amp;&amp; large]}</code>。</li>
+<li>视图上加 <code>transition={200}</code>，<code>opacity</code>、<code>translateX</code>、<code>translateY</code> 和 <code>scale</code> 的变化会有动画。</li>
+</ul>
+<h3 id="宽屏和窄屏"><a class="header-anchor" href="#宽屏和窄屏">#</a>宽屏和窄屏</h3><p><code>media()</code> 按窗口宽度选值，断点和网页相同：</p>
+<pre><code class="language-tsx">import { media, View } from &#39;lupine.native.core&#39;;
+
+&lt;View style={{ flexDirection: media({ base: &#39;column&#39;, mobileAbove: &#39;row&#39; }), gap: 12 }}&gt;...&lt;/View&gt;;
+</code></pre>
+<p><code>base</code> 用于手机；<code>mobileAbove</code>（宽于 767px）、<code>tabletAbove</code>（991px）和 <code>desktopAbove</code>（1399px）用于更宽的窗口。服务器渲染应用的网页版时，<code>media()</code> 会变成 <code>@media</code> 规则，所以脚本运行之前页面就是对的。</p>
+<p>详见<a href="javascript:lpPressLoad('/zh/native/style')">原生应用：样式</a>。</p>
+<h2 id="另见"><a class="header-anchor" href="#另见">#</a>另见</h2><ul>
+<li><a href="javascript:lpPressLoad('/zh/essentials/themes')">主题</a>：随浅色、深色变化的颜色</li>
+<li><a href="javascript:lpPressLoad('/zh/lupine.web/responsive')">lupine.web：响应式页面</a></li>
+</ul>

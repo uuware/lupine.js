@@ -2,8 +2,9 @@ import { createReadStream } from 'fs';
 import path from 'path';
 import { ServerResponse } from 'http';
 import { pipeline } from 'stream/promises';
-import { ApiHelper, ApiRouter, FsUtils, IApiBase, ServerRequest, apiCache, resolveSafePath } from 'lupine.api';
+import { ApiHelper, ApiRouter, FsUtils, IApiBase, ServerRequest, resolveSafePath } from 'lupine.api';
 import { NotFoundException } from '../shared/http-exceptions';
+import { logFolder } from './admin-api-helper';
 
 /** The log files of this server; their lines come from /release/tail-log. */
 export class AdminLogs implements IApiBase {
@@ -19,7 +20,7 @@ export class AdminLogs implements IApiBase {
   }
 
   private logDir() {
-    return path.resolve(apiCache.getAppData().apiPath, '../../log');
+    return logFolder();
   }
 
   async files(req: ServerRequest, res: ServerResponse) {

@@ -64,7 +64,7 @@ const Row = () =&gt; (
 <td>不影响布局；平移可以是 <code>&#39;100%&#39;</code>，旋转是度</td>
 </tr>
 </tbody></table>
-<p>不支持的写法在 TypeScript 里就是错误。</p>
+<p>只有一边的边框（<code>borderBottomWidth</code>、<code>borderBottomColor</code>）画成视图内部的一条线，不影响布局。不支持的写法（<code>borderStyle</code>、<code>filter</code>、3D 变换）在 TypeScript 里就是错误。</p>
 <h2 id="响应式"><a class="header-anchor" href="#响应式">#</a>响应式</h2><pre><code class="language-tsx">import { media, View } from &#39;lupine.native.core&#39;;
 import { Columns, Grid, screenSize, ShowWhen } from &#39;lupine.native.components&#39;;
 

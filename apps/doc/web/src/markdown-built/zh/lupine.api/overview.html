@@ -1,0 +1,94 @@
+<h1 id="lupine-api"><a class="header-anchor" href="#lupine-api">#</a>lupine.api</h1><p>运行在 Node.js（20 或更高版本）上的后端。一个服务器运行多个应用：请求的域名决定由哪个应用处理，每个应用有自己的 API、网页文件、数据目录和数据库。<a href="javascript:lpPressLoad('/zh/lupine.web/overview')">lupine.web</a> 的页面在服务器上渲染（<a href="javascript:lpPressLoad('/zh/lupine.web/ssr')">SSR</a>）。</p>
+<p>应用的 API 写在 <code>api/src/index.ts</code>，它导出一个 <code>ApiModule</code>：</p>
+<pre><code class="language-ts">import { ApiHelper, ApiModule, ApiRouter, IApiBase, StaticServer } from &#39;lupine.api&#39;;
+
+class RootApi implements IApiBase {
+  private router = new ApiRouter();
+
+  constructor() {
+    this.router.get(&#39;/api/hello&#39;, async (req, res) =&gt; {
+      const name = req.locals.query.get(&#39;name&#39;) || &#39;世界&#39;;
+      return ApiHelper.sendJson(req, res, { status: &#39;ok&#39;, message: `你好，${name}` });
+    });
+    // 最后：网页目录里的文件，没有的话就在服务器上渲染页面
+    const staticServer = new StaticServer();
+    this.router.use(&#39;*&#39;, staticServer.processRequest.bind(staticServer));
+  }
+
+  getRouter() {
+    return this.router;
+  }
+}
+
+export const apiModule = new ApiModule(new RootApi());
+</code></pre>
+<p>应用的 <code>lupine.json</code> 用 <code>&quot;apiEntryPoint&quot;: &quot;api/src/index.ts&quot;</code> 指定它。没有 <code>apiEntryPoint</code> 的应用会得到一个默认的 API：只提供文件和渲染页面。</p>
+<h2 id="一个服务器-多个应用"><a class="header-anchor" href="#一个服务器-多个应用">#</a>一个服务器，多个应用</h2><p><code>.env</code> 列出应用和它们的域名：</p>
+<pre><code class="language-text">APPS=shop,blog
+DOMAINS:shop=shop.example.com,127.0.0.1
+DOMAINS:blog=blog.example.com
+</code></pre>
+<p>每个请求按 <code>Host</code> 头（去掉端口，小写）查找应用：</p>
+<ol>
+<li>精确列出这个主机名的应用；</li>
+<li>列出了上级域名的应用：<code>www.shop.example.com</code> 交给 <code>shop.example.com</code> 的应用；</li>
+<li>第一个 <code>DOMAINS:</code> 为空或为 <code>*</code> 的应用。</li>
+</ol>
+<p>都没有：404。<code>APPS</code> 里的名字就是 <code>apps/</code> 下的目录名。</p>
+<h2 id="一个请求经过的环节"><a class="header-anchor" href="#一个请求经过的环节">#</a>一个请求经过的环节</h2><pre><code class="language-text">请求
+  限制          同时请求太多：503；请求体超过 5 MB：403
+  中间件        安全响应头、CORS（OPTIONS 在这里直接应答）
+  /debug        开发用的接口（需要 DEV_TOKEN，见下文）
+  该主机对应应用的 ApiModule
+    维护模式      管理后台打开维护模式时返回 503
+    ApiRouter     按顺序尝试路由；返回 true 的处理函数表示已经应答
+    StaticServer  &lt;app&gt;_web 里的文件，否则用 SSR 渲染页面
+  没有任何应答：404（JSON）
+</code></pre>
+<p>细节见 <a href="javascript:lpPressLoad('/zh/lupine.api/routes')">路由</a>。</p>
+<h2 id="进程"><a class="header-anchor" href="#进程">#</a>进程</h2><pre><code class="language-text">server-loader.js       启动服务器；管理后台要求时或崩溃后重启它；
+                       收到 SIGINT / SIGTERM 时停止它
+  index.js（主进程）    保存所有 worker 共享的东西：设置（config.json）、临时值、
+                       WebSocket 房间、登录失败记录；写日志文件
+    worker 1 .. N      HTTP 和 HTTPS、各应用的 API bundle、SSR
+</code></pre>
+<ul>
+<li>N 是 CPU 核数；<code>NODE_ENV=development</code> 时为 1。死掉的 worker 会被替换。</li>
+<li>服务器和 API 是分开打包的：<code>dist/server_root/server/index.js</code>（来自 <code>apps/server</code>，用 <code>lupine.api/server</code>），以及每个应用 <code>&lt;app&gt;_api</code> 里的 <code>index.js</code>（用 <code>lupine.api</code>）。新的 API bundle 不用重启就能加载：<code>npm run dev</code> 在修改后会这样做，管理后台发布页的“refresh cache”也会。新的服务器 bundle 需要重启。</li>
+<li>请通过 loader 运行服务器（<code>npm run start-production</code>）。没有 loader，服务器无法自己重启。</li>
+</ul>
+<h3 id="开发令牌"><a class="header-anchor" href="#开发令牌">#</a>开发令牌</h3><p><code>.env</code> 里的 <code>DEV_TOKEN</code> 是一个随机字符串（create-lupine 会自动填一个）。服务器只保存它的 SHA-256。<code>lupine-build --dev=1</code> 打包后用它通知正在运行的服务器重新加载 API 和页面（<code>/debug/refresh</code>），以及停止服务器（<code>/debug/shutdown</code>）。</p>
+<ul>
+<li>没有 <code>DEV_TOKEN</code>：<code>/debug</code> 接口关闭。</li>
+<li>开发时（<code>NODE_ENV=development</code>）只接受本机的请求；<code>DEV_ALLOW_REMOTE_DEBUG=true</code> 允许其他机器。</li>
+<li>生产环境一律拒绝，只有设置了 <code>DEV_ALLOW_DEBUG_RESTART=true</code> 时允许 <code>/debug/restart</code>。</li>
+</ul>
+<h2 id="导入"><a class="header-anchor" href="#导入">#</a>导入</h2><table>
+<thead>
+<tr>
+<th>导入</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lupine.api</code></td>
+<td>应用的 API：<code>ApiModule</code>、<code>ApiRouter</code>、<code>ApiHelper</code>、<code>StaticServer</code>、<code>MiniWebSocket</code>、<code>WsRooms</code>、<code>apiCache</code>、<code>apiStorage</code>、<code>CryptoUtils</code>、<code>Logger</code>、<code>AdminApi</code> ……</td>
+</tr>
+<tr>
+<td><code>lupine.api/server</code></td>
+<td>服务器入口（<code>apps/server/src/index.ts</code>）：<code>appStart</code>、<code>loadEnv</code>、<code>getAppDbConfig</code> ……</td>
+</tr>
+<tr>
+<td><code>lupine.api/server-loader</code></td>
+<td>loader（<code>apps/server/src/server-loader.ts</code>）</td>
+</tr>
+<tr>
+<td><code>lupine.api/admin</code></td>
+<td>管理后台的页面，放在应用的一个网页入口里</td>
+</tr>
+<tr>
+<td><code>lupine-build</code>（命令）</td>
+<td>开发服务器、打包、<code>--release</code>、<code>--deploy</code>（<a href="javascript:lpPressLoad('/zh/lupine.api/deploy')">部署</a>）</td>
+</tr>
+</tbody></table>
+<p>另见：<a href="javascript:lpPressLoad('/zh/lupine.api/app')">服务器</a>、<a href="javascript:lpPressLoad('/zh/lupine.api/routes')">路由</a>、<a href="javascript:lpPressLoad('/zh/lupine.web/ssr')">SSR</a>。</p>

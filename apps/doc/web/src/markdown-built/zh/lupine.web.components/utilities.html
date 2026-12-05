@@ -1,0 +1,219 @@
+<h1 id="工具"><a class="header-anchor" href="#工具">#</a>工具</h1><p>lupine.web.components 的工具（拖动、画布绘制、HTML 形式的图标），以及网页常用的 lupine.core 小工具。包里没有用到的部分不会打包进去。</p>
+<h2 id="createdragutil"><a class="header-anchor" href="#createdragutil">#</a>createDragUtil</h2><p>用鼠标或手指拖动，以及双指缩放：</p>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.web&#39;;
+import { createDragUtil } from &#39;lupine.web.components&#39;;
+
+export const Draggable = () =&gt; {
+  const [at, setAt] = createSignal({ x: 0, y: 0 });
+  const drag = createDragUtil();
+  drag.setOnMoveCallback((_clientX, _clientY, movedX, movedY) =&gt; setAt({ x: movedX, y: movedY }));
+  drag.setOnMoveEndCallback(() =&gt; setAt({ x: 0, y: 0 }));
+  return (
+    &lt;div onMouseMove={drag.onMouseMove} onMouseUp={drag.onMouseUp} onTouchMove={drag.onTouchMove} onTouchEnd={drag.onTouchEnd}&gt;
+      &lt;div
+        onMouseDown={drag.onMouseDown}
+        onTouchStart={drag.onTouchStart}
+        style={() =&gt; ({ transform: `translate(${at().x}px, ${at().y}px)`, width: &#39;80px&#39;, cursor: &#39;move&#39; })}
+      &gt;
+        拖我
+      &lt;/div&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p>开始拖动的元素绑定 <code>onMouseDown</code> / <code>onTouchStart</code>；外层元素绑定移动和结束的处理函数，这样指针离开小元素后拖动仍然继续。</p>
+<table>
+<thead>
+<tr>
+<th>成员</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>setOnMoveCallback(fn)</code></td>
+<td><code>fn(clientX, clientY, movedX, movedY, direction)</code>；第一次移动后 <code>direction</code> 为 <code>&#39;vertical&#39;</code> 或 <code>&#39;horizontal&#39;</code></td>
+</tr>
+<tr>
+<td><code>setOnMoveEndCallback(fn)</code></td>
+<td>拖动结束</td>
+</tr>
+<tr>
+<td><code>setOnScaleCallback(fn)</code></td>
+<td>双指缩放时调用 <code>fn(scale)</code></td>
+</tr>
+<tr>
+<td><code>getDraggingDom()</code></td>
+<td>开始拖动的元素</td>
+</tr>
+<tr>
+<td><code>getDirection()</code></td>
+<td>本次拖动的方向</td>
+</tr>
+</tbody></table>
+<h2 id="iconhtml"><a class="header-anchor" href="#iconhtml">#</a>iconHtml</h2><p><code>iconHtml(icon, size = 20)</code> 把 <code>lupine.core/icons</code> 中的图标变成 SVG 字符串，用于手写的 HTML（例如编辑器的工具栏）。在 JSX 中请用 lupine.web 的 <code>&lt;Icon&gt;</code>。</p>
+<pre><code class="language-ts">import * as icons from &#39;lupine.core/icons&#39;;
+import { iconHtml } from &#39;lupine.web.components&#39;;
+
+button.innerHTML = iconHtml(icons.bold);
+</code></pre>
+<h2 id="画布工具"><a class="header-anchor" href="#画布工具">#</a>画布工具</h2><p>IEditor 和 PEditor 的绘图代码，可以用来做自己的画布工具：</p>
+<table>
+<thead>
+<tr>
+<th>导出</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>drawShapePath(ctx, mode, arrowType, color, x0, y0, x1, y1, bgColor?, points?)</code></td>
+<td>在两点之间画铅笔线、直线、圆、矩形、三角形、星形或箭头</td>
+</tr>
+<tr>
+<td><code>buildBubblePath(ctx, width, height, tailX, tailY, tail)</code></td>
+<td>对话气泡</td>
+</tr>
+<tr>
+<td><code>drawHeartPath(ctx, cx, cy, size)</code></td>
+<td>心形</td>
+</tr>
+<tr>
+<td><code>applyMosaic(imageData, ...)</code></td>
+<td>在图像数据上用马赛克笔刷</td>
+</tr>
+<tr>
+<td><code>flipImageDataVertical(imageData)</code></td>
+<td>上下翻转的图像数据</td>
+</tr>
+<tr>
+<td><code>renderTextLayer</code> <code>renderStickerLayer</code> <code>renderShapeLayer</code></td>
+<td>绘制编辑器的图层</td>
+</tr>
+<tr>
+<td><code>hitShape</code> <code>hitText</code> <code>hitSticker</code> <code>getShapeBoundingBox</code> ...</td>
+<td>命中测试和控制点</td>
+</tr>
+<tr>
+<td><code>FONT_OPTIONS</code></td>
+<td>文字工具的字体列表</td>
+</tr>
+</tbody></table>
+<h2 id="lupine-core-的小工具"><a class="header-anchor" href="#lupine-core-的小工具">#</a>lupine.core 的小工具</h2><p>在网页中从 <code>lupine.web</code> 导入（也可以从 <code>lupine.core</code> / <code>lupine.native.core</code> 导入），在原生应用中用法相同。</p>
+<h3 id="日期"><a class="header-anchor" href="#日期">#</a>日期</h3><pre><code class="language-ts">import { DateUtils } from &#39;lupine.web&#39;;
+
+const date = DateUtils.toDate(&#39;2030-01-31T12:00:00Z&#39;);
+DateUtils.toYMD(date, &#39;/&#39;); // 2030/01/31（本地时间）
+DateUtils.format(date, &#39;YYYY-MM-DD hh:mm:ss&#39;);
+DateUtils.add(new Date(), 0, 1); // 一个月后（会修改传入的日期）
+DateUtils.daysInMonth(2028, 1); // 29：月份从 0 开始
+DateUtils.diffString(new Date(), date); // &quot;2 day(s), 4 hour(s), ...&quot;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>toDate(text)</code> <code>fromJSONString(text)</code></td>
+<td>解析</td>
+</tr>
+<tr>
+<td><code>format(date, &#39;YYYY-MM-DD hh:mm:ss.SSS&#39;)</code></td>
+<td>还支持 <code>YY</code>、<code>M</code>、<code>D</code>、<code>h</code>、<code>S</code></td>
+</tr>
+<tr>
+<td><code>toYMD(date, sep)</code> <code>toYmdHms(date, sep)</code> <code>toJSONString(date)</code></td>
+<td>转成文字</td>
+</tr>
+<tr>
+<td><code>add(date, years?, months?, days?, hours?, minutes?, seconds?, ms?)</code> <code>set(...)</code></td>
+<td>修改日期</td>
+</tr>
+<tr>
+<td><code>diff(end, start)</code> <code>diffString(end, start)</code></td>
+<td>两个时间的差</td>
+</tr>
+<tr>
+<td><code>clearTime(date)</code> <code>isLeapYear(year)</code> <code>daysInMonth(year, month)</code></td>
+<td></td>
+</tr>
+</tbody></table>
+<h3 id="文件与数据"><a class="header-anchor" href="#文件与数据">#</a>文件与数据</h3><table>
+<thead>
+<tr>
+<th>导出</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>formatBytes(bytes, decimals = 2)</code></td>
+<td><code>1536</code> 变成 <code>1.5 KiB</code></td>
+</tr>
+<tr>
+<td><code>uploadFile(file, url, options?)</code></td>
+<td>分块发送文件（或文字、字节）；返回 <code>true</code>，或者不是 ok 的回答（<a href="javascript:lpPressLoad('/zh/lupine.web/forms')">表单</a>）</td>
+</tr>
+<tr>
+<td><code>downloadFile(url, onPart, options?)</code></td>
+<td>分块获取 lupine.api 上的文件</td>
+</tr>
+<tr>
+<td><code>blobToBase64(blob)</code> <code>blobFromBase64(text)</code> <code>base64ToUrl(text)</code></td>
+<td><code>data:</code> URL 与 Blob 互转</td>
+</tr>
+<tr>
+<td><code>sanitizeSvgContent(svg)</code></td>
+<td>去掉上传的 SVG 中的脚本和事件</td>
+</tr>
+<tr>
+<td><code>encodeHtml(text)</code> <code>decodeHtml(text)</code></td>
+<td>HTML 转义</td>
+</tr>
+</tbody></table>
+<h3 id="存储-路径-id"><a class="header-anchor" href="#存储-路径-id">#</a>存储、路径、id</h3><table>
+<thead>
+<tr>
+<th>导出</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SimpleStorage</code></td>
+<td>字符串键值，带类型化的读取方法：<code>get</code>、<code>getInt</code>、<code>getBoolean</code>、<code>getJson</code>、<code>getWithPrefix</code></td>
+</tr>
+<tr>
+<td><code>getCookie</code> <code>setCookie</code> <code>clearCookie</code></td>
+<td>Cookie（lupine.web）</td>
+</tr>
+<tr>
+<td><code>pathUtils</code></td>
+<td><code>join</code>、<code>dirname</code>、<code>filename</code>、<code>basename</code>（不含扩展名）、<code>extname</code></td>
+</tr>
+<tr>
+<td><code>deepMerge(target, ...sources)</code> <code>cloneJson(value)</code></td>
+<td>对象</td>
+</tr>
+<tr>
+<td><code>uniqueIdGenerator(prefix)</code></td>
+<td>返回一个函数，生成在本进程内唯一的 id</td>
+</tr>
+<tr>
+<td><code>Base62.toString(n)</code> <code>Base62.fromString(text)</code></td>
+<td>由数字生成短 id</td>
+</tr>
+<tr>
+<td><code>promiseTimeout(ms)</code></td>
+<td><code>await promiseTimeout(500)</code></td>
+</tr>
+<tr>
+<td><code>camelToHyphens(&#39;fontSize&#39;)</code></td>
+<td><code>font-size</code></td>
+</tr>
+<tr>
+<td><code>new Logger(&#39;name&#39;)</code></td>
+<td><code>log</code>、<code>warn</code>、<code>error</code>，带时间和名字；<code>Logger.setEnabled(false)</code> 关闭 <code>log</code></td>
+</tr>
+</tbody></table>
+<p>使用 lupine.native.core 的页面可以用它的 <code>storage</code>，在浏览器和原生应用中保存数据的方式相同（<a href="javascript:lpPressLoad('/zh/native/files-network')">文件与网络</a>）。颜色函数（<code>blendColor</code>、<code>withAlpha</code>、<code>contrastText</code>）见 <a href="javascript:lpPressLoad('/zh/essentials/themes')">主题</a>。</p>
+<p>另见：<a href="javascript:lpPressLoad('/zh/lupine.web.components/editors')">编辑器</a>、<a href="javascript:lpPressLoad('/zh/lupine.web/reference')">lupine.web 参考</a>。</p>

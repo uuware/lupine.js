@@ -36,7 +36,7 @@ const beep = (frequency: number) =&gt; {
 </code></pre>
 <ul>
 <li><code>createAudioContext</code> is <code>null</code> if there is no sound device. Use one context for the whole app.</li>
-<li>It decodes WAV, MP3 and FLAC (on the web: what the browser knows).</li>
+<li>It decodes WAV, MP3 and FLAC itself, and other formats (AAC, M4A ...) with the decoder of the system; on the web what the browser knows.</li>
 <li>Another speed with the same pitch: <code>audio.createBufferSource({ pitchCorrection: true })</code> and <code>playbackRate</code> (native platforms).</li>
 <li>Offline: <code>createOfflineAudioContext(channels, samples, rate)</code>; <code>await context.startRendering()</code> gives the buffer.</li>
 <li>For sounds and music of games see <a href="javascript:lpPressLoad('/en/native-components/game')">Games</a>.</li>

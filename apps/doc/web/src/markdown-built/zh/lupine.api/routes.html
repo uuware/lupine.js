@@ -1,0 +1,285 @@
+<h1 id="路由"><a class="header-anchor" href="#路由">#</a>路由</h1><p><code>ApiRouter</code> 保存路由；一条路由由一个路径和一个或多个处理函数组成。处理函数应答后返回 <code>true</code>；返回 <code>false</code> 则交给下一个处理函数。</p>
+<pre><code class="language-ts">import { ServerResponse } from &#39;http&#39;;
+import { ApiHelper, ApiRouter, IApiBase, ServerRequest, StaticServer } from &#39;lupine.api&#39;;
+
+// /orders 下所有路由之前的检查：返回 401，或者让请求继续
+const needUser = async (req: ServerRequest, res: ServerResponse) =&gt; {
+  const user = await findUser(req.locals.cookies().get(&#39;_token&#39;, &#39;&#39;));
+  if (!user) return ApiHelper.sendJson(req, res, { status: &#39;error&#39;, message: &#39;请先登录。&#39; }, 401);
+  req.locals.user = user;
+  return false;
+};
+
+const orders = new ApiRouter();
+orders.get(&#39;/list&#39;, async (req, res) =&gt; {
+  const page = Number(req.locals.query.get(&#39;page&#39;) || 0);
+  return ApiHelper.sendJson(req, res, { status: &#39;ok&#39;, page, user: req.locals.user.id });
+});
+orders.get(&#39;/item/:id&#39;, async (req, res) =&gt; {
+  return ApiHelper.sendJson(req, res, { status: &#39;ok&#39;, id: req.locals.urlParameters.get(&#39;id&#39;, &#39;&#39;) });
+});
+orders.post(&#39;/add&#39;, async (req, res) =&gt; {
+  const data = req.locals.json();
+  if (!data || typeof data !== &#39;object&#39; || Array.isArray(data)) return ApiHelper.sendJson(req, res, { status: &#39;error&#39; }, 400);
+  return ApiHelper.sendJson(req, res, { status: &#39;ok&#39; });
+});
+
+const api = new ApiRouter();
+api.use(&#39;/orders&#39;, needUser, orders); // /api/orders/list、/api/orders/item/7、/api/orders/add
+
+export class RootApi implements IApiBase {
+  private router = new ApiRouter();
+  constructor() {
+    this.router.use(&#39;/api&#39;, api);
+    const staticServer = new StaticServer();
+    this.router.use(&#39;*&#39;, staticServer.processRequest.bind(staticServer));
+  }
+  getRouter() {
+    return this.router;
+  }
+}
+</code></pre>
+<p>然后 <code>api/src/index.ts</code> 导出 <code>new ApiModule(new RootApi())</code>（<a href="javascript:lpPressLoad('/zh/lupine.api/overview')">概览</a>）。</p>
+<h2 id="路径"><a class="header-anchor" href="#路径">#</a>路径</h2><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>接收</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>get(path, ...handlers)</code></td>
+<td>GET</td>
+</tr>
+<tr>
+<td><code>post(path, ...handlers)</code></td>
+<td>POST</td>
+</tr>
+<tr>
+<td><code>use(path, ...handlers)</code></td>
+<td>所有方法</td>
+</tr>
+<tr>
+<td><code>ws(path, ...handlers)</code></td>
+<td>只接收 WebSocket 请求（<a href="javascript:lpPressLoad('/zh/lupine.api/realtime')">实时通信</a>）</td>
+</tr>
+<tr>
+<td><code>setFilter(handler)</code></td>
+<td>在这个路由器的所有路由之前运行；返回 <code>true</code> 则请求到此结束</td>
+</tr>
+</tbody></table>
+<ul>
+<li>路径匹配它自己以及它下面的所有路径：<code>/orders</code> 接收 <code>/orders</code> 和 <code>/orders/list</code>。<code>*</code>（或 <code>/</code>）接收全部。</li>
+<li>处理函数也可以是另一个 <code>ApiRouter</code>，它拿到路径剩下的部分（<code>/list</code>），并且先运行它自己的 filter。</li>
+<li><code>/item/:id</code> 必须有这一段；<code>/item/:id/?tab</code> 可以省略 <code>tab</code> 以及它后面的所有段。中间的固定段必须相同：<code>/a/:x/edit/:y</code>。</li>
+<li>路由按添加的顺序尝试。请求一旦进入某个子路由器（路径匹配了）而里面没有任何应答，就会得到 404 的 JSON：<code>{ status: &#39;error&#39;, message: &quot;Can&#39;t find any matches for path: ...&quot; }</code>。</li>
+<li>处理函数返回 <code>true</code>，或者已经结束了响应，都算处理完毕。</li>
+</ul>
+<h2 id="请求"><a class="header-anchor" href="#请求">#</a>请求</h2><p><code>req</code> 是 Node 的 <code>IncomingMessage</code>（<code>req.method</code>、<code>req.headers</code>），另外有 <code>req.locals</code>：</p>
+<table>
+<thead>
+<tr>
+<th><code>req.locals</code></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>url</code>、<code>urlWithoutQuery</code></td>
+<td>地址</td>
+</tr>
+<tr>
+<td><code>query</code></td>
+<td><code>URLSearchParams</code></td>
+</tr>
+<tr>
+<td><code>urlParameters</code></td>
+<td>路径里的参数：<code>get(&#39;id&#39;, &#39;&#39;)</code></td>
+</tr>
+<tr>
+<td><code>body</code></td>
+<td>请求体，<code>Buffer</code>（在处理函数之前读完，最多 5 MB）</td>
+</tr>
+<tr>
+<td><code>json()</code></td>
+<td>按 JSON 解析的请求体，不是 JSON 时为 <code>undefined</code></td>
+</tr>
+<tr>
+<td><code>text()</code></td>
+<td>文本形式的请求体（Promise）</td>
+</tr>
+<tr>
+<td><code>formData()</code></td>
+<td><code>multipart/form-data</code>：<code>{ fields, files }</code>（Promise）</td>
+</tr>
+<tr>
+<td><code>cookies()</code></td>
+<td><code>get(name, default)</code></td>
+</tr>
+<tr>
+<td><code>setCookie(name, value, options)</code>、<code>clearCookie(name)</code></td>
+<td>响应里的 cookie</td>
+</tr>
+<tr>
+<td><code>host</code>、<code>hostPath</code></td>
+<td>主机；应用：<code>appName</code>、<code>hosts</code>、<code>webPath</code>、<code>dataPath</code>、<code>apiPath</code></td>
+</tr>
+<tr>
+<td><code>uuid</code></td>
+<td>请求的 id（也出现在日志行里）</td>
+</tr>
+</tbody></table>
+<p>可以往 <code>req.locals</code> 里放自己的值（上例的 <code>req.locals.user</code>）。</p>
+<p>请检查客户端发来的内容：类型、长度，以及对象不是数组。<code>json()</code> 原样返回客户端发来的东西。</p>
+<h3 id="上传"><a class="header-anchor" href="#上传">#</a>上传</h3><pre><code class="language-ts">import fs from &#39;fs&#39;;
+import path from &#39;path&#39;;
+import { apiCache, ApiHelper, ApiRouter, isSafeFilename, resolveSafePath } from &#39;lupine.api&#39;;
+
+const files = new ApiRouter();
+files.post(&#39;/upload&#39;, async (req, res) =&gt; {
+  const form = await req.locals.formData(); // 请求体不是 multipart/form-data 时会抛出错误
+  const file = form.files[&#39;file&#39;];
+  if (!file || !isSafeFilename(file.filename)) return ApiHelper.sendJson(req, res, { status: &#39;error&#39; }, 400);
+  const target = resolveSafePath(path.join(apiCache.getAppData().dataPath, &#39;uploads&#39;), file.filename);
+  if (!target) return ApiHelper.sendJson(req, res, { status: &#39;error&#39; }, 400);
+  await fs.promises.mkdir(path.dirname(target), { recursive: true });
+  await fs.promises.writeFile(target, file.data);
+  return ApiHelper.sendJson(req, res, { status: &#39;ok&#39;, size: file.data.length, type: file.mimeType });
+});
+</code></pre>
+<ul>
+<li>一个文件是 <code>{ filename, mimeType, data }</code>。<code>formData()</code> 只接收 10 MB 以内的文件和常见类型（图片、PDF、文本、CSV、JSON、zip、Word、Excel），其他的会报错。</li>
+<li>其他限制：<code>parseFormData(req, req.locals.body!, { maxFileSize, allowedMimeTypes, allowAllMimeTypes })</code>。</li>
+<li>服务器最多接收 5 MB 的请求体（<a href="javascript:lpPressLoad('/zh/lupine.api/app')">服务器</a>），更大的文件要分块上传。</li>
+</ul>
+<h3 id="cookie"><a class="header-anchor" href="#cookie">#</a>Cookie</h3><pre><code class="language-ts">req.locals.setCookie(&#39;_token&#39;, token, { expireDays: 90, path: &#39;/&#39;, httpOnly: true, secure: isHttpsRequest(req), sameSite: &#39;lax&#39; });
+req.locals.clearCookie(&#39;_token&#39;);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>选项</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>expireDays</code></td>
+<td>多少天后过期；负数：删除；不设：浏览器关闭时失效</td>
+</tr>
+<tr>
+<td><code>path</code>、<code>domain</code></td>
+<td>在哪些地址发送</td>
+</tr>
+<tr>
+<td><code>httpOnly</code></td>
+<td>页面的脚本读不到</td>
+</tr>
+<tr>
+<td><code>secure</code></td>
+<td>只走 https（<code>isHttpsRequest(req)</code> 也认得代理的 <code>X-Forwarded-Proto</code>）</td>
+</tr>
+<tr>
+<td><code>sameSite</code></td>
+<td><code>&#39;strict&#39;</code>、<code>&#39;lax&#39;</code>、<code>&#39;none&#39;</code>（<code>&#39;none&#39;</code> 需要 <code>secure</code>）</td>
+</tr>
+</tbody></table>
+<h2 id="响应"><a class="header-anchor" href="#响应">#</a>响应</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ApiHelper.sendJson(req, res, data, status?, headers?)</code></td>
+<td>JSON，返回 <code>true</code></td>
+</tr>
+<tr>
+<td><code>ApiHelper.sendHtml(req, res, html, status?, headers?)</code></td>
+<td>HTML</td>
+</tr>
+<tr>
+<td><code>await ApiHelper.sendFile(req, res, filePath, contentType?)</code></td>
+<td>文件：支持范围请求、ETag、304，缓存一天</td>
+</tr>
+<tr>
+<td><code>await ApiHelper.sendVideo(req, res, filePath)</code></td>
+<td>视频，同上</td>
+</tr>
+<tr>
+<td><code>res.writeHead(...)</code>、<code>res.end(...)</code></td>
+<td>Node 自己的响应方式</td>
+</tr>
+</tbody></table>
+<p><code>setEnableResponseGzip(true)</code>：对接受 gzip 的客户端压缩超过 512 字节的 JSON 和 HTML（默认关闭）。</p>
+<p>某个用户自己的数据不应被缓存：<code>ApiHelper.sendJson(req, res, data, 200, { &#39;Cache-Control&#39;: &#39;no-store&#39; })</code>。</p>
+<h2 id="错误"><a class="header-anchor" href="#错误">#</a>错误</h2><p>处理函数里抛出的错误会被记入日志，并以 500 和 <code>{ status: &#39;error&#39;, statusCode: 500, message: &#39;Internal Server Error&#39; }</code> 应答，不带细节。模板把处理函数包一层，用自己的错误码应答：</p>
+<pre><code class="language-ts">const route =
+  (handler: (req: ServerRequest, res: ServerResponse) =&gt; Promise&lt;boolean&gt;) =&gt;
+  async (req: ServerRequest, res: ServerResponse) =&gt; {
+    try {
+      return await handler(req, res);
+    } catch (e: any) {
+      logger.error(`${req.method} ${req.locals.urlWithoutQuery}: ${e.message}`);
+      if (!res.headersSent) ApiHelper.sendJson(req, res, { status: &#39;error&#39;, code: &#39;server_error&#39; }, 500);
+      return true;
+    }
+  };
+
+api.post(&#39;/notes/add&#39;, route(addNote));
+</code></pre>
+<h2 id="中间件"><a class="header-anchor" href="#中间件">#</a>中间件</h2><p>在 API 里，中间件就是返回 <code>false</code> 的处理函数（上例的 <code>needUser</code>），或者路由器的 filter。服务器的每个请求都会先经过 lupine.api 的两个中间件：</p>
+<ul>
+<li><strong>安全响应头</strong>：<code>X-Frame-Options: SAMEORIGIN</code>、<code>Strict-Transport-Security</code>、<code>X-Content-Type-Options: nosniff</code>、<code>X-DNS-Prefetch-Control: off</code>、<code>X-Download-Options: noopen</code>、<code>X-XSS-Protection: 0</code>；</li>
+<li><strong>CORS</strong>：来自 <code>localhost</code>、<code>127.0.0.1</code> 或 <code>DOMAINS:</code> 里某个主机的页面可以带 cookie 调用（回传它的 <code>Origin</code> 并加上 <code>Access-Control-Allow-Credentials</code>）；<code>DOMAINS:</code> 里有 <code>*</code> 时允许所有来源，但不带 cookie；<code>OPTIONS</code> 以 204 应答。</li>
+</ul>
+<p>整个服务器的中间件写在 <code>apps/server/src/index.ts</code>：</p>
+<pre><code class="language-ts">import { appStart, WebServer } from &#39;lupine.api/server&#39;;
+
+const webServer = new WebServer();
+webServer.webListener.addMiddlewareChain(async (req, res, next) =&gt; {
+  if (req.headers[&#39;user-agent&#39;]?.includes(&#39;BadBot&#39;)) {
+    res.statusCode = 403;
+    res.end();
+    return; // 已应答：请求到此结束
+  }
+  await next();
+});
+await appStart.start({ /* ……和原来一样 */ }, webServer);
+</code></pre>
+<h2 id="静态文件和-ssr"><a class="header-anchor" href="#静态文件和-ssr">#</a>静态文件和 SSR</h2><p><code>StaticServer.processRequest</code> 是应用的最后一条路由：</p>
+<ul>
+<li><code>/</code> 和 <code>/index.html</code>：在服务器上渲染页面；</li>
+<li><code>&lt;app&gt;_web</code> 里的文件：带缓存头、ETag、<code>Last-Modified</code>、范围请求（206）和 304 发送；</li>
+<li>目录，或者不存在的文件：在服务器上渲染这个地址的页面（<a href="javascript:lpPressLoad('/zh/lupine.web/ssr')">SSR</a>）；</li>
+<li><code>&lt;app&gt;_web</code> 之外的路径（<code>..</code>、指向外面的链接）：403。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th><code>Cache-Control: max-age</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>html</code>、<code>htm</code>、<code>json</code></td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>js</code>、<code>mjs</code>、<code>css</code>、<code>woff</code>、<code>woff2</code>、<code>ttf</code>、<code>eot</code></td>
+<td>一年（打包时会换新文件名）</td>
+</tr>
+<tr>
+<td>其他</td>
+<td>7 天</td>
+</tr>
+</tbody></table>
+<p>在应用的 API 里修改：</p>
+<pre><code class="language-ts">import { bindSkipSsrPaths, bindStaticServerOptions } from &#39;lupine.api&#39;;
+
+bindStaticServerOptions({ maxAge: { png: 2592000 }, etag: true });
+bindSkipSsrPaths([&#39;/assets/&#39;, &#39;/favicon.ico&#39;]); // 这些地址下缺的文件：404，不渲染页面
+</code></pre>
+<p><code>bindStaticServerOptions</code> 的选项：<code>maxAge</code>（秒数，或按扩展名设置，<code>default</code> 为其余的）、<code>etag</code>、<code>lastModified</code>、<code>setHeaders(res, path, stat)</code>、<code>serverContentType</code>（扩展名对应的类型）、<code>skipSsrPaths</code>。在自己的处理函数里用 <code>serveStaticFileStream(req, res, realPath, requestPath)</code> 可以同样地发送文件。</p>
+<p>SSR 时页面用 <code>props.renderPageFunctions.fetchData(&#39;/api/...&#39;)</code> 加载数据：请求在同一个进程内交给 API，带着页面请求的 cookie。</p>
+<h2 id="响应里的文字"><a class="header-anchor" href="#响应里的文字">#</a>响应里的文字</h2><p><code>langHelper.getLang(key, params?)</code> 按 cookie <code>lang</code> 的语言返回文字（某种语言缺这条时用英文）。用 <code>langHelper.addLang({ langName: &#39;zh-cn&#39;, langs: { &#39;shop:sold_out&#39;: &#39;{name} 已售完。&#39; } })</code> 添加自己的文字。</p>
+<p>另见：<a href="javascript:lpPressLoad('/zh/lupine.api/realtime')">实时通信</a>、<a href="javascript:lpPressLoad('/zh/lupine.api/database')">数据库</a>、<a href="javascript:lpPressLoad('/zh/lupine.api/security')">安全</a>。</p>

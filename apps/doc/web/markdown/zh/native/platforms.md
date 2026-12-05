@@ -1,8 +1,28 @@
 ---
-title: 各平台的限制
+title: 各平台
 ---
 
-# 各平台的限制
+# 各平台
+
+模板 `responsive-starter` 在各个平台上：同一份代码，用的是各系统自己的控件和字体。
+
+<table>
+  <tr><th>macOS</th><th>Windows</th></tr>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-macos-3-notes.png" width="100%" alt="macOS"></td>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-windows-8-finance.png" width="100%" alt="Windows"></td>
+  </tr>
+</table>
+<table>
+  <tr><th>iOS</th><th>Android</th><th>Android 深色</th></tr>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-ios-3-notes.png" width="220" alt="iOS"></td>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-android-8-finance.png" width="220" alt="Android"></td>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-android-11-dark.png" width="220" alt="Android 深色"></td>
+  </tr>
+</table>
+
+网页版见 [网页与 SSR](web-target)。
 
 | | iOS | Android | macOS | Windows | 网页 |
 | --- | --- | --- | --- | --- | --- |

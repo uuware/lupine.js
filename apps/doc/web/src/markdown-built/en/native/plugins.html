@@ -1,66 +1,142 @@
-<h1 id="plugins-and-sdks"><a class="header-anchor" href="#plugins-and-sdks">#</a>Plugins and SDKs</h1><p>A plugin is an npm package with native code and SDKs for the platforms. Install it and name it in <code>package.json</code>: the build adds permissions, links, libraries and entitlements.</p>
+<h1 id="plugins-and-sdks"><a class="header-anchor" href="#plugins-and-sdks">#</a>Plugins and SDKs</h1><p><code>lupine.native.plugins</code> brings the SDKs of other makers, one import path each. Name a plugin in <code>lupineNative.plugins</code> of the app&#39;s <code>package.json</code>: only the plugins named there are built into the app, with their native code, libraries, permissions, URL schemes and entitlements.</p>
+<pre><code class="language-bash">npm install lupine.native.plugins
+</code></pre>
 <pre><code class="language-json">&quot;lupineNative&quot;: {
   &quot;plugins&quot;: {
     &quot;wechat&quot;: { &quot;appId&quot;: &quot;wx0000000000000000&quot;, &quot;linkDomain&quot;: &quot;example.com&quot; },
     &quot;alipay&quot;: { &quot;scheme&quot;: &quot;myappalipay&quot; },
-    &quot;google-signin&quot;: { &quot;iosScheme&quot;: &quot;com.googleusercontent.apps.123-abc&quot; },
+    &quot;google-signin&quot;: { &quot;iosScheme&quot;: &quot;com.googleusercontent.apps.123-abc&quot;, &quot;scheme&quot;: &quot;myapp&quot; },
     &quot;apple-signin&quot;: {},
     &quot;purchases&quot;: {},
-    &quot;admob&quot;: { &quot;androidAppId&quot;: &quot;ca-app-pub-...&quot;, &quot;iosAppId&quot;: &quot;ca-app-pub-...&quot; }
+    &quot;admob&quot;: { &quot;androidAppId&quot;: &quot;ca-app-pub-...~...&quot;, &quot;iosAppId&quot;: &quot;ca-app-pub-...~...&quot; },
+    &quot;pdf&quot;: {},
+    &quot;onnx&quot;: {}
   }
 }
 </code></pre>
-<p>Without an option, what needs it is left out. Each plugin has <code>available()</code> (AdMob: <code>available</code>), which is <code>false</code> where there is no SDK.</p>
+<table>
+<thead>
+<tr>
+<th>Plugin</th>
+<th>What</th>
+<th>Platforms</th>
+<th>Options</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>wechat</code></td>
+<td>WeChat: sign-in, payment, sharing, customer service</td>
+<td>Android, iOS</td>
+<td><code>appId</code>, <code>linkDomain</code> (iOS universal link)</td>
+</tr>
+<tr>
+<td><code>alipay</code></td>
+<td>Alipay app payment</td>
+<td>Android, iOS</td>
+<td><code>scheme</code> (the way back on iOS)</td>
+</tr>
+<tr>
+<td><code>apple-signin</code></td>
+<td>Sign in with Apple, and its button</td>
+<td>iOS, macOS</td>
+<td></td>
+</tr>
+<tr>
+<td><code>google-signin</code></td>
+<td>Sign in with Google</td>
+<td>Android, iOS, macOS</td>
+<td><code>iosScheme</code> (the reversed iOS client id), <code>scheme</code> (for <code>signInWithBrowser</code>)</td>
+</tr>
+<tr>
+<td><code>purchases</code></td>
+<td>in-app purchases and subscriptions (RevenueCat)</td>
+<td>Android, iOS</td>
+<td></td>
+</tr>
+<tr>
+<td><code>admob</code></td>
+<td>AdMob banners, interstitial and rewarded ads, consent</td>
+<td>Android, iOS</td>
+<td><code>androidAppId</code>, <code>iosAppId</code></td>
+</tr>
+<tr>
+<td><code>pdf</code></td>
+<td>pages of PDF files as pictures</td>
+<td>Android, iOS, macOS</td>
+<td></td>
+</tr>
+<tr>
+<td><code>onnx</code></td>
+<td>ONNX models on the device (ONNX Runtime)</td>
+<td>Android, iOS, macOS, Windows, web</td>
+<td></td>
+</tr>
+</tbody></table>
+<ul>
+<li>An option that isn&#39;t given leaves out what needs it (a URL scheme, a manifest entry).</li>
+<li>Where a plugin isn&#39;t built in, <code>available()</code> is <code>false</code> (AdMob: <code>AdMob.available</code>) and nothing breaks: check it before you show the button.</li>
+<li>Different plugins for different stores: <code>variants</code> and <code>--variant=&lt;name&gt;</code>, see <a href="javascript:lpPressLoad('/en/native/release')">Release</a>.</li>
+<li>Results of payments and sign-ins are checked by your server; keys and secrets belong on the server only.</li>
+</ul>
 <h2 id="wechat"><a class="header-anchor" href="#wechat">#</a>WeChat</h2><pre><code class="language-ts">import { WX_NO_ANSWER, Wechat } from &#39;lupine.native.plugins/wechat&#39;;
 
-if (Wechat.available() &amp;&amp; (await Wechat.isInstalled())) {
-  await Wechat.register(&#39;wx0000000000000000&#39;, &#39;https://example.com/app/&#39;);
-  const login = await Wechat.login(&#39;state&#39;);
-  if (login.errCode === 0) console.log(login.code); // for the server
+const payWithWechat = async (order: { [name: string]: string }) =&gt; {
+  if (!Wechat.available() || !(await Wechat.isInstalled())) return;
+  await Wechat.register(&#39;wx0000000000000000&#39;, &#39;https://example.com/app/&#39;); // once; the second argument: the universal link (iOS)
 
-  // signed by the server
-  const paid = await Wechat.pay({ appid: &#39;&#39;, partnerid: &#39;&#39;, prepayid: &#39;&#39;, noncestr: &#39;&#39;, timestamp: &#39;&#39;, package: &#39;Sign=WXPay&#39;, sign: &#39;&#39; });
-  if (paid.errCode === WX_NO_ANSWER) console.log(&#39;the user came back without an answer: ask the server&#39;);
+  const login = await Wechat.login(&#39;state&#39;);
+  if (login.errCode === 0) console.log(login.code); // the server exchanges it
+
+  const paid = await Wechat.pay(order); // appid partnerid prepayid noncestr timestamp package sign, signed by the server
+  if (paid.errCode === WX_NO_ANSWER) console.log(&#39;came back without an answer: ask the server&#39;);
 
   await Wechat.shareWebpage({ url: &#39;https://example.com&#39;, title: &#39;Hello&#39;, timeline: true });
-}
+};
 </code></pre>
-<p>iOS needs a universal link: the option <code>linkDomain</code>, and <code>apple-app-site-association</code> on that domain.</p>
+<p><code>errCode</code>: 0 ok, -2 cancelled, -4 denied; <code>WX_NO_ANSWER</code> when the user comes back to the app without an answer of WeChat. <code>openCustomerService(corpId, url)</code> opens WeChat customer service. iOS needs the universal link: the option <code>linkDomain</code>, and <code>apple-app-site-association</code> on that domain.</p>
 <h2 id="alipay"><a class="header-anchor" href="#alipay">#</a>Alipay</h2><pre><code class="language-ts">import { Alipay } from &#39;lupine.native.plugins/alipay&#39;;
 
-const result = await Alipay.pay(orderFromServer, &#39;myappalipay&#39;);
-if (result.resultStatus === &#39;9000&#39;) console.log(&#39;paid; the server has the last word&#39;);
+const pay = async (orderFromServer: string) =&gt; {
+  const result = await Alipay.pay(orderFromServer, &#39;myappalipay&#39;); // the scheme of the option
+  if (result.resultStatus === &#39;9000&#39;) console.log(&#39;paid; the server has the last word&#39;);
+};
 </code></pre>
-<h2 id="sign-in-with-google"><a class="header-anchor" href="#sign-in-with-google">#</a>Sign in with Google</h2><pre><code class="language-ts">import { CANCELLED, GoogleSignIn } from &#39;lupine.native.plugins/google-signin&#39;;
-
-try {
-  const idToken = await GoogleSignIn.signIn({ webClientId: &#39;123.apps.googleusercontent.com&#39;, iosClientId: &#39;456.apps.googleusercontent.com&#39; });
-  console.log(idToken); // the server checks it
-} catch (e: any) {
-  if (e.message !== CANCELLED) throw e;
-}
-</code></pre>
-<p>Devices without Google services: <code>signInWithBrowser</code>.</p>
+<p><code>resultStatus</code>: <code>9000</code> paid, <code>6001</code> cancelled, <code>8000</code> and <code>6004</code> not known yet.</p>
 <h2 id="sign-in-with-apple"><a class="header-anchor" href="#sign-in-with-apple">#</a>Sign in with Apple</h2><pre><code class="language-tsx">import { AppleSignIn, AppleSignInButton } from &#39;lupine.native.plugins/apple-signin&#39;;
 
-const SignIn = () =&gt;
+export const SignIn = () =&gt;
   AppleSignIn.available() ? (
     &lt;AppleSignInButton look=&#39;black&#39; radius={10} onPress={async () =&gt; console.log((await AppleSignIn.signIn()).token)} /&gt;
   ) : null;
 </code></pre>
+<p><code>signIn()</code> gives <code>{ token, nonce, code, user, name, email }</code>; <code>token</code> is a JWT for the server, <code>name</code> and <code>email</code> come only the first time. A cancelled sign-in rejects with the message <code>CANCELLED</code>.</p>
+<h2 id="sign-in-with-google"><a class="header-anchor" href="#sign-in-with-google">#</a>Sign in with Google</h2><pre><code class="language-ts">import { CANCELLED, GoogleSignIn } from &#39;lupine.native.plugins/google-signin&#39;;
+
+const signIn = async () =&gt; {
+  try {
+    const idToken = await GoogleSignIn.signIn({ webClientId: &#39;123.apps.googleusercontent.com&#39;, iosClientId: &#39;456.apps.googleusercontent.com&#39; });
+    console.log(idToken); // the server checks it
+  } catch (e: any) {
+    if (e.message !== CANCELLED) throw e;
+  }
+};
+</code></pre>
+<p><code>signInWithBrowser({ clientId, redirect, scheme, state })</code> signs in through the browser with a web client, also on Android devices without Google services; <code>signOut()</code>.</p>
 <h2 id="purchases-revenuecat"><a class="header-anchor" href="#purchases-revenuecat">#</a>Purchases (RevenueCat)</h2><pre><code class="language-ts">import { Purchases } from &#39;lupine.native.plugins/purchases&#39;;
 
-await Purchases.configure({ apiKey: &#39;appl_...&#39; });
-const [product] = await Purchases.products([&#39;pro_month&#39;], true);
-console.log(product.title, product.priceText);
-const { customer } = await Purchases.purchase(&#39;pro_month&#39;, true);
-if (customer.entitlements.includes(&#39;pro&#39;)) console.log(&#39;pro&#39;);
-await Purchases.restore();
+const buyPro = async () =&gt; {
+  await Purchases.configure({ apiKey: &#39;appl_...&#39; });
+  const [product] = await Purchases.products([&#39;pro_month&#39;], true);
+  console.log(product.title, product.priceText);
+  const { customer } = await Purchases.purchase(&#39;pro_month&#39;, true);
+  if (customer.entitlements.includes(&#39;pro&#39;)) console.log(&#39;pro&#39;);
+};
 </code></pre>
+<p>Also <code>logIn</code>, <code>logOut</code>, <code>offerings</code>, <code>purchasePackage</code>, <code>customerInfo</code>, <code>restore</code>.</p>
 <h2 id="ads-admob"><a class="header-anchor" href="#ads-admob">#</a>Ads (AdMob)</h2><pre><code class="language-tsx">import { AdMob, BannerAd, testUnits } from &#39;lupine.native.plugins/admob&#39;;
 import { Button } from &#39;lupine.native.components&#39;;
 
-const Ads = () =&gt; (
+export const Ads = () =&gt; (
   &lt;&gt;
     &lt;BannerAd unitId={testUnits.banner} /&gt;
     &lt;Button
@@ -74,7 +150,27 @@ const Ads = () =&gt; (
   &lt;/&gt;
 );
 </code></pre>
-<p>Use your own units in the released app; interstitials are <code>AdMob.showInterstitial</code>, and <code>AdMob.load</code> loads beforehand.</p>
-<blockquote>
-<p>Results of payments and sign-in have to be checked by the server, and keys belong on the server only.</p>
-</blockquote>
+<p><code>testUnits</code> are Google&#39;s units for tests; use your own in the released app. <code>AdMob.showInterstitial(unitId)</code>; <code>AdMob.load(kind, unitId)</code> loads one beforehand. A <code>BannerAd</code> is 0 high until there is an ad.</p>
+<h2 id="pdf"><a class="header-anchor" href="#pdf">#</a>PDF</h2><pre><code class="language-ts">import { files } from &#39;lupine.native.core&#39;;
+import { Pdf } from &#39;lupine.native.plugins/pdf&#39;;
+
+const firstPage = async (path: string) =&gt; {
+  const pages = await Pdf.pages(path); // [{ width, height }] in points
+  const png = `${files.cache}/page-1.png`;
+  await Pdf.render(path, 0, 1080, png); // page 0, 1080 pixels wide, as a PNG file
+  return { count: pages.length, png };
+};
+</code></pre>
+<p>PDFKit on Apple, PdfRenderer on Android.</p>
+<h2 id="onnx"><a class="header-anchor" href="#onnx">#</a>ONNX</h2><pre><code class="language-ts">import { createSession, tensor } from &#39;lupine.native.plugins/onnx&#39;;
+import model from &#39;./model.onnx&#39;;
+
+const classify = async (pixels: Float32Array) =&gt; {
+  const session = await createSession(model, { accelerator: &#39;auto&#39; }); // Core ML on Apple, NNAPI on Android, else the CPU
+  const input = session.inputs[0];
+  const out = await session.run({ [input.name]: tensor(&#39;float32&#39;, pixels, [1, 3, 224, 224]) });
+  await session.close();
+  return out[session.outputs[0].name].data;
+};
+</code></pre>
+<p>Every call runs on a thread of its own, one after the other. On Windows the plugin brings <code>onnxruntime.dll</code> and the VC++ runtime next to the program. On the web it runs in a worker with <code>onnxruntime-web</code> (a peer dependency): the worker calls <code>serveFunctions(onnxFunctions(ort, wasm))</code> (<code>serveFunctions</code> of <code>lupine.native.core/web/worker</code>, <code>onnxFunctions</code> of <code>lupine.native.plugins/onnx/worker</code>), the app <code>addWorker(url, onnxNames)</code> of <code>lupine.native.core/web</code>, see <a href="javascript:lpPressLoad('/en/native/write-plugin')">Writing a plugin</a>.</p>

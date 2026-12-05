@@ -1,0 +1,120 @@
+<h1 id="what-is-lupine-js"><a class="header-anchor" href="#what-is-lupine-js">#</a>What is lupine.js?</h1><p>lupine.js is one TypeScript code base for web sites, Node.js back ends and native apps on iOS, Android, macOS and Windows. You write components in TSX; state is <a href="javascript:lpPressLoad('/en/essentials/signals')">signals</a>.</p>
+<p>A web page with <code>lupine.web</code>:</p>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.web&#39;;
+
+export const Counter = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  return (
+    &lt;div&gt;
+      &lt;p&gt;count: {count}&lt;/p&gt;
+      &lt;button onClick={() =&gt; setCount(count() + 1)}&gt;Add&lt;/button&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p>The same in a native app with <code>lupine.native.core</code>:</p>
+<pre><code class="language-tsx">import { Button, createSignal, Text, View } from &#39;lupine.native.core&#39;;
+
+export const Counter = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  return (
+    &lt;View style={{ flex: 1, alignItems: &#39;center&#39;, justifyContent: &#39;center&#39;, gap: 12 }}&gt;
+      &lt;Text style={{ fontSize: 24 }}&gt;{() =&gt; `count: ${count()}`}&lt;/Text&gt;
+      &lt;Button title=&#39;Add&#39; onPress={() =&gt; setCount(count() + 1)} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<p>The component function runs once. <code>count</code> is connected to the one text that shows it; a click changes that text and nothing else.</p>
+<h2 id="why-it-is-built-this-way"><a class="header-anchor" href="#why-it-is-built-this-way">#</a>Why it is built this way</h2><ul>
+<li><strong>No virtual DOM.</strong> There is no tree to compare. A signal knows the places that read it (a text, an attribute, a list row) and writes the new value there.</li>
+<li><strong>No compiler of its own.</strong> Plain TSX, bundled by esbuild. That is why you write <code>{count}</code> (a function, followed) and not <code>{count()}</code> (a value, read once).</li>
+<li><strong>The controls of each platform.</strong> A native app uses UIKit on iOS, AppKit on macOS, Android views, and its own Direct2D drawing on Windows. There is no web view. The JavaScript engine (Hermes, or QuickJS) is linked into the program.</li>
+<li><strong>Small.</strong> The smallest web page with signals, rendering and CSS-in-JS is 6.5 KB compressed. A native release build, with its JavaScript engine, is 4 to 6 MB on every platform.</li>
+<li><strong>Server-side rendering built in.</strong> <code>lupine.api</code> renders <code>lupine.web</code> pages on the server, so search engines and the first paint get the full HTML; the browser then takes over.</li>
+<li><strong>Five targets from one Mac.</strong> iOS, Android, macOS, Windows (cross-compiled, run with Wine) and the web. Android and Windows also build in Docker, or on Windows itself.</li>
+</ul>
+<h2 id="the-packages"><a class="header-anchor" href="#the-packages">#</a>The packages</h2><pre><code class="language-text">lupine.core                      signals, renderer, themes, texts, icons
+├─ lupine.web                    DOM, router, CSS-in-JS, SSR
+│  ├─ lupine.web.components      editors for web pages
+│  ├─ lupine.api                 back end: SSR, databases, admin console
+│  └─ lupine.press               documentation sites from Markdown
+└─ lupine.native.core            View, Text ..., platform functions, the lupine-native tool, shells
+   ├─ lupine.native.components   components for five platforms (also in web pages)
+   └─ lupine.native.plugins      payments, sign-in, ads, PDF, ONNX
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Package</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lupine.core</code></td>
+<td>What all of them share: signals, the renderer (<code>Show</code>, <code>For</code>), themes (<code>defaultThemes</code>, <code>deriveTheme</code>), texts in several languages (<code>t</code>, <code>addTexts</code>), icons (<code>lupine.core/icons</code>), page meta, small helpers. <code>lupine.web</code> and <code>lupine.native.core</code> re-export all of it, so an app imports from those</td>
+</tr>
+<tr>
+<td><code>lupine.web</code></td>
+<td>Web front ends: TSX on the DOM, <code>PageRouter</code>, CSS-in-JS (<code>css</code> prop), themes as CSS variables, SSR together with <code>lupine.api</code></td>
+</tr>
+<tr>
+<td><code>lupine.web.components</code></td>
+<td>Web-only parts: rich text, image and PDF editors, a PDF viewer, canvas and drag helpers</td>
+</tr>
+<tr>
+<td><code>lupine.native.core</code></td>
+<td>Native apps: primitives (<code>View</code>, <code>Text</code>, <code>TextInput</code>, <code>Image</code>, <code>ScrollView</code>, <code>List</code>, <code>Canvas</code>, <code>GL</code> ...), platform functions (storage, files, network, audio, camera, notifications ...), the <code>lupine-native</code> command, the shells for iOS, Android, macOS, Windows and the web</td>
+</tr>
+<tr>
+<td><code>lupine.native.components</code></td>
+<td>Components for all five platforms: themes, texts, router, <code>Screen</code>, forms, pickers, overlays (<code>ActionSheet</code>, <code>MessageBox</code>, <code>Toast</code>), lists, charts, media, games. They also work in <code>lupine.web</code> pages</td>
+</tr>
+<tr>
+<td><code>lupine.native.plugins</code></td>
+<td>Optional plugins: AdMob, Alipay, Apple and Google sign-in, ONNX, PDF, purchases, WeChat</td>
+</tr>
+<tr>
+<td><code>lupine.api</code></td>
+<td>The Node.js back end: several apps and domains in one server, API routes, static files, SSR, databases, sessions, an admin console, realtime rooms, and <code>lupine-build</code></td>
+</tr>
+<tr>
+<td><code>lupine.press</code></td>
+<td>Documentation sites from Markdown, for the web and as an app (this site is one)</td>
+</tr>
+<tr>
+<td><code>create-lupine</code></td>
+<td><code>npx create-lupine</code>: a new project from a template</td>
+</tr>
+</tbody></table>
+<h2 id="which-package-for-what"><a class="header-anchor" href="#which-package-for-what">#</a>Which package for what</h2><table>
+<thead>
+<tr>
+<th>You are writing</th>
+<th>Import from</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>a page or component of a web site</td>
+<td><code>lupine.web</code>; components of <code>lupine.native.components</code> work there too; editors from <code>lupine.web.components</code></td>
+</tr>
+<tr>
+<td>a screen of an app (iOS, Android, macOS, Windows, web)</td>
+<td><code>lupine.native.core</code> and <code>lupine.native.components</code>. No <code>document</code>, <code>window</code> or <code>lupine.web</code> in that code</td>
+</tr>
+<tr>
+<td>the API of a site</td>
+<td><code>lupine.api</code></td>
+</tr>
+<tr>
+<td>a documentation site</td>
+<td><code>lupine.press</code></td>
+</tr>
+</tbody></table>
+<p>Signals are the same everywhere: import them from <code>lupine.web</code> on the web and from <code>lupine.native.core</code> in apps. You don&#39;t add <code>lupine.core</code> to an app yourself.</p>
+<p>Every template of <code>create-lupine</code> combines them: the app in <code>app/</code> (lupine.native), the page of the site in <code>web/</code> (lupine.web, which shows the web version of the app), and an API in <code>api/</code> (lupine.api). See <a href="javascript:lpPressLoad('/en/guide/templates')">Templates</a>.</p>
+<h2 id="next"><a class="header-anchor" href="#next">#</a>Next</h2><ul>
+<li><a href="javascript:lpPressLoad('/en/guide/quick-start')">Quick start</a>: a project running in a few minutes</li>
+<li><a href="javascript:lpPressLoad('/en/essentials/signals')">Signals</a> and <a href="javascript:lpPressLoad('/en/essentials/rendering')">Components and rendering</a></li>
+<li><a href="javascript:lpPressLoad('/en/lupine.web/overview')">lupine.web</a>, <a href="javascript:lpPressLoad('/en/native/overview')">native apps</a>, <a href="javascript:lpPressLoad('/en/lupine.api/overview')">the back end</a></li>
+</ul>

@@ -44,12 +44,20 @@ export const Battery = {
 }
 ```
 
-| | |
+| 键 | 内容 |
 | --- | --- |
-| `android` | `sources`、`res`、`manifest`（合并）、`modules`（类名）、`dependencies`（Maven） |
-| `ios` `macos` | `sources`、`frameworks`、`libraries`、`flags`、`xcframeworks`（`name url sha256 path embed resources`）、`urlSchemes`、`queriesSchemes`、`plist`、`entitlements` |
+| `android` | `sources`（Kotlin、Java）、`res`、`manifest`（合并进应用的 manifest）、`modules`（类名）、`dependencies`（Maven） |
+| `ios` `macos` | `sources`（Objective-C++、Swift、C）、`frameworks`、`libraries`、`flags`、`xcframeworks`（`{ name, url, sha256, path, embed, resources }`，会下载并校验）、`urlSchemes`、`queriesSchemes`、`plist`、`entitlements` |
+| `macos` `windows` | `packages`：`[{ name, url, sha256, files: { "包内路径": "程序旁边的文件名" } }]`；路径里的 `{arch}` 是 `x64` 或 `arm64` |
+| `cpp` | 四个原生平台共用的 C++：`{ sources, register: "lupineRegisterMy" }`，函数 `void lupineRegisterMy(lupine::Modules&)` 的写法见 [C++ 模块](cpp-modules) |
 
-`{{选项}}`、`{{id}}`、`{{name}}` 会替换成应用的设置，源文件里也一样。
+`{{选项}}`、`{{id}}`、`{{name}}` 会替换成应用的选项和设置，源文件里也一样；列表里的条目（URL scheme、framework）或 manifest 如果用到了没有提供的选项，就会被去掉。插件不支持的平台会跳过它。
+
+应用用路径或包名引用它：不含 `.` 或 `/` 的名字指的是 `lupine.native.plugins` 里的文件夹。
+
+```json
+"lupineNative": { "plugins": { "./plugins/my-battery": {}, "@me/battery": { "key": "..." } } }
+```
 
 ## Android (Kotlin)
 
@@ -121,9 +129,9 @@ export const Map = nativeView<MapProps>('my.map');
 const Page = () => <Map latitude={52.5} longitude={13.4} style={{ flex: 1 }} onMove={(text) => console.log(text)} />;
 ```
 
-## 网页与 Windows
+## 网页
 
-网页上在入口文件里登记：
+网页上在入口文件里登记函数和视图：
 
 ```ts dom
 // src/index.web.tsx
@@ -136,4 +144,8 @@ addView('my.map', () => {
 });
 ```
 
-Windows 没有按插件加载的代码；用应用的 [C++ 模块](cpp-modules)。
+耗时的工作可以放进 web worker：worker 调用 `lupine.native.core/web/worker` 的 `serveFunctions({ 'my.work': (data) => ... })`，应用调用 `lupine.native.core/web` 的 `addWorker('/worker.js', ['my.work'])`；之后 `native.call('my.work', data)` 就交给 worker 处理，worker 在第一次调用时启动。worker 文件是单独的 bundle（例如 `lupine.json` 里 `webEntryPoints` 的一项）。`onnx` 插件就是这样做的。
+
+## Windows
+
+Windows 没有 Kotlin 或 Objective-C 部分：插件提供 C++（`cpp`）以及放在程序旁边的库（`packages`），或者由应用自己的 [C++ 模块](cpp-modules) 实现。

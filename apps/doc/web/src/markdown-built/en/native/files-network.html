@@ -8,6 +8,16 @@ await secureStorage.get(&#39;token&#39;);
 await secureStorage.remove(&#39;token&#39;);
 </code></pre>
 <p>On the web, <code>storage</code> is <code>localStorage</code>, and <code>AppKeys</code> of lupine.core (<code>theme</code>, <code>lang</code>) are cookies, too, with the names that lupine.web uses: the server renders the page with them (<a href="javascript:lpPressLoad('/en/native/web-target')">SSR</a>). While the server renders a page, <code>storage</code> has only those cookies. <code>secureStorage</code> is only <code>localStorage</code>.</p>
+<p>An app that was a web app in a WebView shell before (Capacitor, for example) can take over what that kept: <code>readWebStorage(&#39;https://localhost&#39;)</code> (Android) or <code>readWebStorage(&#39;capacitor://localhost&#39;)</code> (iOS) gives the <code>localStorage</code> of that address in the app&#39;s own WebView storage, <code>{}</code> if there has never been one.</p>
+<pre><code class="language-ts">import { Platform, readWebStorage, storage } from &#39;lupine.native.core&#39;;
+
+const migrate = async () =&gt; {
+  if (storage.get(&#39;migrated&#39;)) return;
+  const old = await readWebStorage(Platform.OS === &#39;ios&#39; ? &#39;capacitor://localhost&#39; : &#39;https://localhost&#39;);
+  for (const key in old) storage.set(key, old[key]);
+  storage.set(&#39;migrated&#39;, &#39;1&#39;);
+};
+</code></pre>
 <h2 id="files"><a class="header-anchor" href="#files">#</a>Files</h2><pre><code class="language-ts">import { files } from &#39;lupine.native.core&#39;;
 
 const dir = `${files.documents}/notes`; // files.cache: the system may remove it
@@ -61,7 +71,7 @@ const load = async () =&gt; {
 </code></pre>
 <ul>
 <li>There are no <code>Blob</code>, <code>FileReader</code>, <code>XMLHttpRequest</code>; for binary data use <code>arrayBuffer()</code>.</li>
-<li>Close codes of your own server: 1000–1011 or 4000–4999. On iOS and macOS the others arrive as 1005. The server side: <code>api.ws</code> and <code>WsRooms</code> of <a href="javascript:lpPressLoad('/en/lupine.api/api')">lupine.api</a>.</li>
+<li>Close codes of your own server: 1000–1011 or 4000–4999. On iOS and macOS the others arrive as 1005. The server side: <code>ApiRouter.ws()</code> and <code>WsRooms</code> of lupine.api, see <a href="javascript:lpPressLoad('/en/lupine.api/realtime')">Realtime</a>.</li>
 <li><code>networkState()</code> is a signal: <code>{ online, kind: &#39;wifi&#39; | &#39;cellular&#39; | &#39;ethernet&#39; | &#39;none&#39; | &#39;unknown&#39; }</code>.</li>
 <li>Release builds for Android refuse plain <code>http://</code> and <code>ws://</code>; debug builds allow them.</li>
 </ul>

@@ -49,12 +49,16 @@ export const App = () =&gt; (
 <td>opens a page; <code>params</code> become the query</td>
 </tr>
 <tr>
-<td><code>router.replace(path)</code></td>
+<td><code>router.replace(path, params?)</code></td>
 <td>instead of the current one</td>
 </tr>
 <tr>
 <td><code>router.back()</code></td>
 <td>back; <code>false</code> if there is nothing</td>
+</tr>
+<tr>
+<td><code>router.canGoBack()</code></td>
+<td>is there a page over the tabs?</td>
 </tr>
 <tr>
 <td><code>router.navigate(path)</code></td>
@@ -65,10 +69,15 @@ export const App = () =&gt; (
 <td>current path and tab (signals)</td>
 </tr>
 <tr>
-<td><code>useFocused()</code></td>
-<td>is this page on top? Call it while the page is created</td>
+<td><code>router.followUrl()</code></td>
+<td>web: the address bar follows the pages, see <a href="javascript:lpPressLoad('/en/native/web-target')">The web and SSR</a></td>
+</tr>
+<tr>
+<td><code>useFocused()</code> <code>useShown()</code></td>
+<td>is this page on top / is it the one shown (also a kept tab)? Call them while the page is created</td>
 </tr>
 </tbody></table>
+<p>A route may have <code>title</code> (a string or a function of the params: the title of the browser tab, of the page the server renders, of the window on desktops) and <code>swipe: false</code> (no going back by dragging from the edge).</p>
 <p>A route <code>&#39;*&#39;</code> takes any path (put it last; <code>params.path</code> is the path): pages of a depth that varies, such as <code>/en/guide/start</code> of <code>lupine.press/native</code>.</p>
 <p>Tabs are created on their first visit and kept. Stacked pages are removed when one goes back, and their <code>onCleanup</code> runs. <code>OverlayHost</code> shows sheets and messages: put it last.</p>
 <p><code>NavBar</code> is the menu of the tabs for every width, each item made once: a tab bar at the bottom on phones (pushed pages cover it), a column with the names and <code>header</code> on the left on wide windows (<code>mobileAbove</code>, as <code>isWide()</code>). The width decides by css (<code>media()</code>), so a page that a server renders is right at once. <code>Pages side={240}</code> gives it its place: children of <code>Pages</code> go below the pages on phones and into a column of that width beside them on wide windows. <code>BottomTabBar</code> and <code>Sidebar</code> are the two halves, for other layouts.</p>
@@ -86,32 +95,14 @@ const Root = () =&gt; {
   return &lt;View /&gt;;
 };
 </code></pre>
-<h2 id="links"><a class="header-anchor" href="#links">#</a>Links</h2><pre><code class="language-tsx">import { onURL, openURL } from &#39;lupine.native.core&#39;;
+<h2 id="links"><a class="header-anchor" href="#links">#</a>Links</h2><pre><code class="language-tsx">import { canOpenURL, onURL, openURL } from &#39;lupine.native.core&#39;;
 import { router } from &#39;lupine.native.components&#39;;
 
 // myapp://item/3
 onURL((url) =&gt; router.push(url.replace(/^\w+:\//, &#39;&#39;)));
 openURL(&#39;https://example.com&#39;);
+canOpenURL(&#39;weixin://&#39;).then((yes) =&gt; console.log(yes)); // is there an app for it?
 </code></pre>
-<h2 id="addresses-on-the-web"><a class="header-anchor" href="#addresses-on-the-web">#</a>Addresses on the web</h2><p>The entry for the web can let the address bar follow the router:</p>
-<pre><code class="language-tsx">// src/index.web.tsx
-import { createEffect, createRoot } from &#39;lupine.native.core&#39;;
-import { router } from &#39;lupine.native.components&#39;;
-import { runApp } from &#39;lupine.native.core/web&#39;;
-import { App } from &#39;./app&#39;;
-
-const start = location.hash.slice(1);
-if (start) router.push(start);
-createRoot(() =&gt; {
-  createEffect(() =&gt; {
-    const path = router.path();
-    if (location.hash.slice(1) !== path) history.pushState(null, &#39;&#39;, `#${path}`);
-  });
-});
-addEventListener(&#39;popstate&#39;, () =&gt; {
-  const path = location.hash.slice(1) || &#39;/&#39;;
-  if (path !== router.path() &amp;&amp; !router.back()) router.push(path);
-});
-runApp(App);
-</code></pre>
+<p>On iOS <code>canOpenURL</code> answers only for schemes listed in <code>LSApplicationQueriesSchemes</code> (<code>lupineNative.ios.plist</code>). The scheme of the app is <code>lupineNative.scheme</code> (default: made from the id). <code>openLink(href)</code> of <code>lupine.native.components</code> opens an address outside and a path in the router.</p>
+<h2 id="addresses-on-the-web"><a class="header-anchor" href="#addresses-on-the-web">#</a>Addresses on the web</h2><p>On the web <code>router.followUrl()</code> lets the address bar show the path of the page (<code>/item/1</code>), lets the back and forward buttons of the browser move in the app, and opens the page of an address. The templates call it in <code>src/index.web.tsx</code>; see <a href="javascript:lpPressLoad('/en/native/web-target')">The web and SSR</a> for the app as the page of a site and for static pages (GitHub Pages).</p>
 <p>More for navigation (tabs, menus, drawers, breadcrumbs): <a href="javascript:lpPressLoad('/en/native-components/navigation')">Navigation components</a>.</p>

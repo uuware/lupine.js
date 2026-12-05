@@ -1,0 +1,285 @@
+<h1 id="routes"><a class="header-anchor" href="#routes">#</a>Routes</h1><p>An <code>ApiRouter</code> holds routes; a route is a path and one or more handlers. A handler answers and returns <code>true</code>, or returns <code>false</code> and the next one is asked.</p>
+<pre><code class="language-ts">import { ServerResponse } from &#39;http&#39;;
+import { ApiHelper, ApiRouter, IApiBase, ServerRequest, StaticServer } from &#39;lupine.api&#39;;
+
+// a check before the routes of /orders: answers 401, or lets the request go on
+const needUser = async (req: ServerRequest, res: ServerResponse) =&gt; {
+  const user = await findUser(req.locals.cookies().get(&#39;_token&#39;, &#39;&#39;));
+  if (!user) return ApiHelper.sendJson(req, res, { status: &#39;error&#39;, message: &#39;Not signed in.&#39; }, 401);
+  req.locals.user = user;
+  return false;
+};
+
+const orders = new ApiRouter();
+orders.get(&#39;/list&#39;, async (req, res) =&gt; {
+  const page = Number(req.locals.query.get(&#39;page&#39;) || 0);
+  return ApiHelper.sendJson(req, res, { status: &#39;ok&#39;, page, user: req.locals.user.id });
+});
+orders.get(&#39;/item/:id&#39;, async (req, res) =&gt; {
+  return ApiHelper.sendJson(req, res, { status: &#39;ok&#39;, id: req.locals.urlParameters.get(&#39;id&#39;, &#39;&#39;) });
+});
+orders.post(&#39;/add&#39;, async (req, res) =&gt; {
+  const data = req.locals.json();
+  if (!data || typeof data !== &#39;object&#39; || Array.isArray(data)) return ApiHelper.sendJson(req, res, { status: &#39;error&#39; }, 400);
+  return ApiHelper.sendJson(req, res, { status: &#39;ok&#39; });
+});
+
+const api = new ApiRouter();
+api.use(&#39;/orders&#39;, needUser, orders); // /api/orders/list, /api/orders/item/7, /api/orders/add
+
+export class RootApi implements IApiBase {
+  private router = new ApiRouter();
+  constructor() {
+    this.router.use(&#39;/api&#39;, api);
+    const staticServer = new StaticServer();
+    this.router.use(&#39;*&#39;, staticServer.processRequest.bind(staticServer));
+  }
+  getRouter() {
+    return this.router;
+  }
+}
+</code></pre>
+<p><code>api/src/index.ts</code> then exports <code>new ApiModule(new RootApi())</code> (<a href="javascript:lpPressLoad('/en/lupine.api/overview')">Overview</a>).</p>
+<h2 id="paths"><a class="header-anchor" href="#paths">#</a>Paths</h2><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Takes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>get(path, ...handlers)</code></td>
+<td>GET</td>
+</tr>
+<tr>
+<td><code>post(path, ...handlers)</code></td>
+<td>POST</td>
+</tr>
+<tr>
+<td><code>use(path, ...handlers)</code></td>
+<td>every method</td>
+</tr>
+<tr>
+<td><code>ws(path, ...handlers)</code></td>
+<td>WebSocket requests only (<a href="javascript:lpPressLoad('/en/lupine.api/realtime')">Realtime</a>)</td>
+</tr>
+<tr>
+<td><code>setFilter(handler)</code></td>
+<td>runs before all routes of the router; <code>true</code> ends the request</td>
+</tr>
+</tbody></table>
+<ul>
+<li>A path matches itself and everything below it: <code>/orders</code> takes <code>/orders</code> and <code>/orders/list</code>. <code>*</code> (or <code>/</code>) takes all.</li>
+<li>A handler may be another <code>ApiRouter</code>; it gets the rest of the path (<code>/list</code>). Its filter runs first.</li>
+<li><code>/item/:id</code> needs the part, <code>/item/:id/?tab</code> may leave out <code>tab</code> and all parts after it. Fixed parts between them must be equal: <code>/a/:x/edit/:y</code>.</li>
+<li>The routes are tried in the order they were added. Once a request is inside a sub-router (its path matched) and nothing there answers, it gets a 404 JSON answer: <code>{ status: &#39;error&#39;, message: &quot;Can&#39;t find any matches for path: ...&quot; }</code>.</li>
+<li>A handler counts as done when it returns <code>true</code> or has ended the answer.</li>
+</ul>
+<h2 id="the-request"><a class="header-anchor" href="#the-request">#</a>The request</h2><p><code>req</code> is Node&#39;s <code>IncomingMessage</code> (<code>req.method</code>, <code>req.headers</code>) with <code>req.locals</code>:</p>
+<table>
+<thead>
+<tr>
+<th><code>req.locals</code></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>url</code>, <code>urlWithoutQuery</code></td>
+<td>the address</td>
+</tr>
+<tr>
+<td><code>query</code></td>
+<td><code>URLSearchParams</code></td>
+</tr>
+<tr>
+<td><code>urlParameters</code></td>
+<td>the parts of the path: <code>get(&#39;id&#39;, &#39;&#39;)</code></td>
+</tr>
+<tr>
+<td><code>body</code></td>
+<td>the body as a <code>Buffer</code> (read before the handlers, at most 5 MB)</td>
+</tr>
+<tr>
+<td><code>json()</code></td>
+<td>the body parsed as JSON, <code>undefined</code> when it isn&#39;t JSON</td>
+</tr>
+<tr>
+<td><code>text()</code></td>
+<td>the body as text (a Promise)</td>
+</tr>
+<tr>
+<td><code>formData()</code></td>
+<td><code>multipart/form-data</code>: <code>{ fields, files }</code> (a Promise)</td>
+</tr>
+<tr>
+<td><code>cookies()</code></td>
+<td><code>get(name, default)</code></td>
+</tr>
+<tr>
+<td><code>setCookie(name, value, options)</code>, <code>clearCookie(name)</code></td>
+<td>cookies of the answer</td>
+</tr>
+<tr>
+<td><code>host</code>, <code>hostPath</code></td>
+<td>the host; the app: <code>appName</code>, <code>hosts</code>, <code>webPath</code>, <code>dataPath</code>, <code>apiPath</code></td>
+</tr>
+<tr>
+<td><code>uuid</code></td>
+<td>an id of the request (also in the log lines)</td>
+</tr>
+</tbody></table>
+<p>You may add your own values to <code>req.locals</code> (<code>req.locals.user</code> above).</p>
+<p>Check what was sent: types, lengths, and that an object is not an array. <code>json()</code> returns whatever the client sent.</p>
+<h3 id="uploads"><a class="header-anchor" href="#uploads">#</a>Uploads</h3><pre><code class="language-ts">import fs from &#39;fs&#39;;
+import path from &#39;path&#39;;
+import { apiCache, ApiHelper, ApiRouter, isSafeFilename, resolveSafePath } from &#39;lupine.api&#39;;
+
+const files = new ApiRouter();
+files.post(&#39;/upload&#39;, async (req, res) =&gt; {
+  const form = await req.locals.formData(); // throws when the body isn&#39;t multipart/form-data
+  const file = form.files[&#39;file&#39;];
+  if (!file || !isSafeFilename(file.filename)) return ApiHelper.sendJson(req, res, { status: &#39;error&#39; }, 400);
+  const target = resolveSafePath(path.join(apiCache.getAppData().dataPath, &#39;uploads&#39;), file.filename);
+  if (!target) return ApiHelper.sendJson(req, res, { status: &#39;error&#39; }, 400);
+  await fs.promises.mkdir(path.dirname(target), { recursive: true });
+  await fs.promises.writeFile(target, file.data);
+  return ApiHelper.sendJson(req, res, { status: &#39;ok&#39;, size: file.data.length, type: file.mimeType });
+});
+</code></pre>
+<ul>
+<li>A file is <code>{ filename, mimeType, data }</code>. <code>formData()</code> takes files up to 10 MB and only common types (images, PDF, text, CSV, JSON, zip, Word, Excel); others are an error.</li>
+<li>Other limits: <code>parseFormData(req, req.locals.body!, { maxFileSize, allowedMimeTypes, allowAllMimeTypes })</code>.</li>
+<li>The server takes bodies up to 5 MB (<a href="javascript:lpPressLoad('/en/lupine.api/app')">The server</a>); larger files go in parts.</li>
+</ul>
+<h3 id="cookies"><a class="header-anchor" href="#cookies">#</a>Cookies</h3><pre><code class="language-ts">req.locals.setCookie(&#39;_token&#39;, token, { expireDays: 90, path: &#39;/&#39;, httpOnly: true, secure: isHttpsRequest(req), sameSite: &#39;lax&#39; });
+req.locals.clearCookie(&#39;_token&#39;);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>expireDays</code></td>
+<td>days until it expires; negative: delete it; without: until the browser closes</td>
+</tr>
+<tr>
+<td><code>path</code>, <code>domain</code></td>
+<td>where it is sent</td>
+</tr>
+<tr>
+<td><code>httpOnly</code></td>
+<td>scripts of the page can&#39;t read it</td>
+</tr>
+<tr>
+<td><code>secure</code></td>
+<td>https only (<code>isHttpsRequest(req)</code> also knows <code>X-Forwarded-Proto</code> of a proxy)</td>
+</tr>
+<tr>
+<td><code>sameSite</code></td>
+<td><code>&#39;strict&#39;</code>, <code>&#39;lax&#39;</code>, <code>&#39;none&#39;</code> (<code>&#39;none&#39;</code> needs <code>secure</code>)</td>
+</tr>
+</tbody></table>
+<h2 id="the-answer"><a class="header-anchor" href="#the-answer">#</a>The answer</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ApiHelper.sendJson(req, res, data, status?, headers?)</code></td>
+<td>JSON, returns <code>true</code></td>
+</tr>
+<tr>
+<td><code>ApiHelper.sendHtml(req, res, html, status?, headers?)</code></td>
+<td>HTML</td>
+</tr>
+<tr>
+<td><code>await ApiHelper.sendFile(req, res, filePath, contentType?)</code></td>
+<td>a file: ranges, ETag, 304, cached for a day</td>
+</tr>
+<tr>
+<td><code>await ApiHelper.sendVideo(req, res, filePath)</code></td>
+<td>the same for videos</td>
+</tr>
+<tr>
+<td><code>res.writeHead(...)</code>, <code>res.end(...)</code></td>
+<td>Node&#39;s own answer</td>
+</tr>
+</tbody></table>
+<p><code>setEnableResponseGzip(true)</code> gzips JSON and HTML over 512 bytes for clients that accept it (off by default).</p>
+<p>Answers of one user should not be cached: <code>ApiHelper.sendJson(req, res, data, 200, { &#39;Cache-Control&#39;: &#39;no-store&#39; })</code>.</p>
+<h2 id="errors"><a class="header-anchor" href="#errors">#</a>Errors</h2><p>An error thrown in a handler is logged and answered with 500 and <code>{ status: &#39;error&#39;, statusCode: 500, message: &#39;Internal Server Error&#39; }</code>, without its details. The templates wrap their handlers to answer with their own codes:</p>
+<pre><code class="language-ts">const route =
+  (handler: (req: ServerRequest, res: ServerResponse) =&gt; Promise&lt;boolean&gt;) =&gt;
+  async (req: ServerRequest, res: ServerResponse) =&gt; {
+    try {
+      return await handler(req, res);
+    } catch (e: any) {
+      logger.error(`${req.method} ${req.locals.urlWithoutQuery}: ${e.message}`);
+      if (!res.headersSent) ApiHelper.sendJson(req, res, { status: &#39;error&#39;, code: &#39;server_error&#39; }, 500);
+      return true;
+    }
+  };
+
+api.post(&#39;/notes/add&#39;, route(addNote));
+</code></pre>
+<h2 id="middlewares"><a class="header-anchor" href="#middlewares">#</a>Middlewares</h2><p>In an API, a middleware is a handler that returns <code>false</code> (<code>needUser</code> above) or the filter of a router. Every request of the server first goes through two middlewares of lupine.api:</p>
+<ul>
+<li><strong>security headers</strong>: <code>X-Frame-Options: SAMEORIGIN</code>, <code>Strict-Transport-Security</code>, <code>X-Content-Type-Options: nosniff</code>, <code>X-DNS-Prefetch-Control: off</code>, <code>X-Download-Options: noopen</code>, <code>X-XSS-Protection: 0</code>;</li>
+<li><strong>CORS</strong>: a page of <code>localhost</code>, <code>127.0.0.1</code> or a host of <code>DOMAINS:</code> may call with cookies (its <code>Origin</code> is sent back with <code>Access-Control-Allow-Credentials</code>); a <code>*</code> in <code>DOMAINS:</code> allows every origin without cookies; <code>OPTIONS</code> is answered with 204.</li>
+</ul>
+<p>A middleware for the whole server goes into <code>apps/server/src/index.ts</code>:</p>
+<pre><code class="language-ts">import { appStart, WebServer } from &#39;lupine.api/server&#39;;
+
+const webServer = new WebServer();
+webServer.webListener.addMiddlewareChain(async (req, res, next) =&gt; {
+  if (req.headers[&#39;user-agent&#39;]?.includes(&#39;BadBot&#39;)) {
+    res.statusCode = 403;
+    res.end();
+    return; // answered: the request ends here
+  }
+  await next();
+});
+await appStart.start({ /* ... as before */ }, webServer);
+</code></pre>
+<h2 id="static-files-and-ssr"><a class="header-anchor" href="#static-files-and-ssr">#</a>Static files and SSR</h2><p><code>StaticServer.processRequest</code> is the last route of an app:</p>
+<ul>
+<li><code>/</code> and <code>/index.html</code>: the page, rendered on the server;</li>
+<li>a file of <code>&lt;app&gt;_web</code>: sent with cache headers, ETag, <code>Last-Modified</code>, ranges (206) and 304;</li>
+<li>a folder, or a file that doesn&#39;t exist: the page of that address, rendered on the server (<a href="javascript:lpPressLoad('/en/lupine.web/ssr')">SSR</a>);</li>
+<li>a path outside of <code>&lt;app&gt;_web</code> (<code>..</code>, a link that points out): 403.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Files</th>
+<th><code>Cache-Control: max-age</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>html</code>, <code>htm</code>, <code>json</code></td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>js</code>, <code>mjs</code>, <code>css</code>, <code>woff</code>, <code>woff2</code>, <code>ttf</code>, <code>eot</code></td>
+<td>one year (the build gives them new names)</td>
+</tr>
+<tr>
+<td>others</td>
+<td>7 days</td>
+</tr>
+</tbody></table>
+<p>Change it in the API of the app:</p>
+<pre><code class="language-ts">import { bindSkipSsrPaths, bindStaticServerOptions } from &#39;lupine.api&#39;;
+
+bindStaticServerOptions({ maxAge: { png: 2592000 }, etag: true });
+bindSkipSsrPaths([&#39;/assets/&#39;, &#39;/favicon.ico&#39;]); // missing files there: 404, never a page
+</code></pre>
+<p>Options of <code>bindStaticServerOptions</code>: <code>maxAge</code> (seconds, or per extension with <code>default</code>), <code>etag</code>, <code>lastModified</code>, <code>setHeaders(res, path, stat)</code>, <code>serverContentType</code> (extension to content type), <code>skipSsrPaths</code>. <code>serveStaticFileStream(req, res, realPath, requestPath)</code> sends a file the same way from your own handler.</p>
+<p>During SSR a page loads its data with <code>props.renderPageFunctions.fetchData(&#39;/api/...&#39;)</code>: the request goes to the API inside the same process, with the cookies of the page&#39;s request.</p>
+<h2 id="texts-in-answers"><a class="header-anchor" href="#texts-in-answers">#</a>Texts in answers</h2><p><code>langHelper.getLang(key, params?)</code> returns the text in the language of the cookie <code>lang</code> (English when a language lacks it). Add your own texts with <code>langHelper.addLang({ langName: &#39;en&#39;, langs: { &#39;shop:sold_out&#39;: &#39;{name} is sold out.&#39; } })</code>.</p>
+<p>See also: <a href="javascript:lpPressLoad('/en/lupine.api/realtime')">Realtime</a>, <a href="javascript:lpPressLoad('/en/lupine.api/database')">Database</a>, <a href="javascript:lpPressLoad('/en/lupine.api/security')">Security</a>.</p>

@@ -1,0 +1,317 @@
+<h1 id="writing-the-pages"><a class="header-anchor" href="#writing-the-pages">#</a>Writing the pages</h1><p>A site is a folder of Markdown files with YAML front matter. The build (<code>lupine-build</code>, and <code>lupine-native</code> for the apps) turns it into HTML and one file of data, <code>markdown-config.ts</code>, that <code>PressApp</code> and <code>PressPage</code> show.</p>
+<pre><code class="language-text">app/markdown/                 &quot;indir&quot; of markdownEntryPoints
+  index.md                    the languages
+  en/
+    index.md                  the home of the language: title, nav, sidebar, home page
+    guide/
+      started.md              /en/guide/started
+      install.md              /en/guide/install
+    reference/
+      index.md                the sidebar of the section (used with submenu)
+      api.md                  /en/reference/api
+  zh/
+    index.md
+    ...
+</code></pre>
+<p>The address of a page is its path without <code>.md</code>. <code>en/index.md</code> is <code>/en/index</code>, and <code>/en</code> and <code>/en/</code> open it.</p>
+<h2 id="the-languages-index-md"><a class="header-anchor" href="#the-languages-index-md">#</a>The languages: index.md</h2><p>The <code>index.md</code> at the top lists the languages. The first one is the default.</p>
+<pre><code class="language-yaml">---
+lang:
+  - title: English
+    id: en
+  - title: 简体中文
+    id: zh
+---
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lang</code></td>
+<td>the languages: <code>title</code> is shown in the language menu, <code>id</code> is the name of the folder</td>
+</tr>
+</tbody></table>
+<p>Each language has a folder with an <code>index.md</code>. The pages of the languages have the same paths (<code>/en/guide/started</code>, <code>/zh/guide/started</code>), so that a change of language can open the same page.</p>
+<h2 id="the-home-of-a-language-en-index-md"><a class="header-anchor" href="#the-home-of-a-language-en-index-md">#</a>The home of a language: en/index.md</h2><p>Everything that holds for the whole site in one language is in the front matter of <code>&lt;lang&gt;/index.md</code>:</p>
+<pre><code class="language-yaml">---
+layout: home
+title: My Docs
+sidemenu-width: 260px
+github-title: View on GitHub
+github-link: https://github.com/me/my-docs
+
+hero:
+  name: My Docs
+  text: Documentation from Markdown
+  tagline: For the web, iOS, Android, macOS and Windows.
+  actions:
+    - theme: brand
+      text: Get Started
+      link: /en/guide/started
+    - theme: alt
+      text: GitHub
+      link: https://github.com/me/my-docs
+
+features:
+  - title: Markdown
+    details: Every page is a Markdown file.
+  - title: Languages
+    details: One folder per language.
+
+nav:
+  - text: Guide
+    link: /en/guide/started
+  - text: Reference
+    link: /en/reference/api
+
+sidebar:
+  - text: Guide
+    items:
+      - /en/guide/started
+      - /en/guide/install
+  - submenu: /en/reference
+
+styles:
+  &#39;:root&#39;: { &#39;--primary-accent-color&#39;: &#39;#0ac92a&#39; }
+---
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Read by</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>title</code></td>
+<td>both</td>
+<td>the name of the site in the header; in the app also in the window title</td>
+</tr>
+<tr>
+<td><code>nav</code></td>
+<td>both</td>
+<td>links in the header: <code>text</code>, <code>link</code>, and <code>target</code> (web, for example <code>_blank</code>). Without <code>text</code> the <code>title</code> of the linked page is used</td>
+</tr>
+<tr>
+<td><code>sidebar</code></td>
+<td>both</td>
+<td>the sidebar of all pages of the language, see below</td>
+</tr>
+<tr>
+<td><code>lang</code></td>
+<td>web</td>
+<td><code>title</code>: the name of this language in the language menu, instead of the one in the top <code>index.md</code></td>
+</tr>
+<tr>
+<td><code>github-link</code></td>
+<td>both</td>
+<td>a GitHub button in the header</td>
+</tr>
+<tr>
+<td><code>github-title</code></td>
+<td>web</td>
+<td>the tooltip of the GitHub button</td>
+</tr>
+<tr>
+<td><code>sidemenu-width</code></td>
+<td>both</td>
+<td>the width of the sidebar, default <code>260px</code> (web) and 270 (app)</td>
+</tr>
+<tr>
+<td><code>styles</code></td>
+<td>web</td>
+<td>global CSS: selectors and their properties</td>
+</tr>
+<tr>
+<td><code>layout</code>, <code>hero</code>, <code>features</code></td>
+<td>both</td>
+<td>the home page, see below</td>
+</tr>
+</tbody></table>
+<p><code>PressPage</code> shows the theme menu with the themes of <code>bindTheme</code>; <code>PressApp</code> has a light/dark button. Neither needs a key for it.</p>
+<h2 id="the-home-page"><a class="header-anchor" href="#the-home-page">#</a>The home page</h2><p><code>layout: home</code> turns a page into a home page. It usually is <code>&lt;lang&gt;/index.md</code>, but any page may have it.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>layout</code></td>
+<td><code>home</code></td>
+</tr>
+<tr>
+<td><code>hero.name</code></td>
+<td>the large name</td>
+</tr>
+<tr>
+<td><code>hero.text</code></td>
+<td>the line under it</td>
+</tr>
+<tr>
+<td><code>hero.tagline</code></td>
+<td>a sentence under that</td>
+</tr>
+<tr>
+<td><code>hero.actions</code></td>
+<td>buttons: <code>text</code>, <code>link</code>, <code>theme</code> (<code>brand</code> is the main button, <code>alt</code> a plain one)</td>
+</tr>
+<tr>
+<td><code>features</code></td>
+<td>cards: <code>title</code>, <code>details</code></td>
+</tr>
+</tbody></table>
+<p>On the web a home page has no sidebar and shows only <code>hero</code> and <code>features</code>, so give it a <code>hero</code>. In the app the Markdown text of the page follows the cards. The CV of <code>cv-starter</code> has no <code>layout</code>: its <code>en/index.md</code> is an ordinary page with a sidebar.</p>
+<h2 id="the-sidebar"><a class="header-anchor" href="#the-sidebar">#</a>The sidebar</h2><p><code>sidebar</code> is a list. Each item is one of these:</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>/en/guide/started</code></td>
+<td>a link to a page; its text is the <code>title</code> of that page</td>
+</tr>
+<tr>
+<td><code>{ text, link }</code></td>
+<td>a link with its own text</td>
+</tr>
+<tr>
+<td><code>{ text, items }</code></td>
+<td>a group: a heading and the items under it (groups may contain groups)</td>
+</tr>
+<tr>
+<td><code>{ items }</code></td>
+<td>items without a heading</td>
+</tr>
+<tr>
+<td><code>{ submenu: /en/reference }</code></td>
+<td>the <code>sidebar</code> of <code>/en/reference/index.md</code> is put here; with a <code>title</code> in that file it becomes a group with that title</td>
+</tr>
+</tbody></table>
+<p>Write the full path of a page, beginning with the language. For an <code>index.md</code> write <code>/en/reference/index</code>, not the folder.</p>
+<p>A section keeps its own list in its <code>index.md</code>, so that the home of the language stays short:</p>
+<pre><code class="language-yaml">---
+title: Reference
+sidebar:
+  - items:
+      - /en/reference/api
+      - /en/reference/config
+---
+
+# Reference
+
+The body of the page, if someone opens /en/reference.
+</code></pre>
+<p><strong>Only the pages of a sidebar are built</strong>, together with <code>index.md</code> and <code>&lt;lang&gt;/index.md</code>. A file that no sidebar (or submenu) names is not in the site, and a <code>nav</code> link to it leads to &quot;not found&quot;.</p>
+<h2 id="a-page"><a class="header-anchor" href="#a-page">#</a>A page</h2><pre><code class="language-markdown">---
+title: Getting started
+---
+
+# Getting started
+
+Text ...
+
+## Install
+
+...
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>title</code></td>
+<td>the text of the page in the sidebar and in <code>nav</code>; in the app also the window title (the title of the page, then that of the site). The <code>#</code> heading of the page may differ from it</td>
+</tr>
+<tr>
+<td><code>layout</code></td>
+<td><code>home</code> for a home page, see above</td>
+</tr>
+</tbody></table>
+<p>The headings <code>##</code> and <code>###</code> are the table of contents (&quot;On this page&quot;) of <code>PressPage</code>. Each heading gets an id from its text: lower case, and every run of characters other than letters, digits, <code>_</code> and Chinese characters becomes <code>-</code>. <code>## Install the app</code> is <code>#install-the-app</code>.</p>
+<p>Other keys of the front matter are allowed and kept in the data, but neither <code>PressApp</code> nor <code>PressPage</code> uses them.</p>
+<h2 id="links"><a class="header-anchor" href="#links">#</a>Links</h2><pre><code class="language-markdown">[Install](install)                 the page install in the same folder
+[Lists](../essentials/list)        a page in another folder
+[Lists](/en/essentials/list)       the same, from the root
+[GitHub](https://github.com/me)    another site
+</code></pre>
+<ul>
+<li>Write links without <code>.md</code>. A relative link is relative to the folder of the page.</li>
+<li>The build turns links to pages into <code>javascript:lpPressLoad(&#39;/en/essentials/list&#39;)</code>: the site opens the page without loading the document again, and the app opens it as a screen of its own.</li>
+<li>Links that start with <code>http</code>, <code>#</code> or <code>javascript:</code> stay as they are. In the app, <code>http(s):</code>, <code>mailto:</code> and <code>tel:</code> links open the browser or the program for them.</li>
+</ul>
+<h2 id="pictures"><a class="header-anchor" href="#pictures">#</a>Pictures</h2><pre><code class="language-markdown">![The home page](/assets/home.png)
+
+&lt;img src=&quot;/assets/phone.png&quot; width=&quot;240&quot; alt=&quot;On a phone&quot;&gt;
+</code></pre>
+<ul>
+<li>The address is used as it is. Put the pictures in a folder that <code>copyFiles</code> of <code>lupine.json</code> copies into the site, such as <code>web/assets</code> (served at <code>/assets/...</code>).</li>
+<li>A site in a folder (GitHub Pages) needs the folder in the path. This site keeps its pictures in <code>web/src/lupine.js/assets</code>, copies them to <code>/lupine.js/assets</code> and writes <code>/lupine.js/assets/...</code> everywhere, so the same address works on the server and on GitHub Pages.</li>
+<li>The apps on iOS, Android, macOS and Windows load pictures with a full address (<code>https://...</code>). A path of the site is not on the device; the app shows the <code>alt</code> text instead.</li>
+<li><code>width</code> of an <code>&lt;img&gt;</code> holds on the web; the app fits a picture into the width of the text.</li>
+</ul>
+<h2 id="code"><a class="header-anchor" href="#code">#</a>Code</h2><p>Fenced code blocks with a language:</p>
+<pre><code class="language-markdown">```tsx
+import { PressApp } from &#39;lupine.press/native&#39;;
+```
+</code></pre>
+<p>The code is shown in a box in a monospace font, without colors. In the app a long line scrolls sideways.</p>
+<h2 id="what-markdown-is-supported"><a class="header-anchor" href="#what-markdown-is-supported">#</a>What Markdown is supported</h2><p>The HTML is made by <a href="https://marked.js.org">marked</a> with GitHub Flavored Markdown:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>headings, paragraphs, <strong>bold</strong>, <em>italic</em>, <code>code</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>lists, numbered lists, task lists (<code>- [x]</code>)</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>tables, with alignment</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><del>strikethrough</del>, autolinks</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>blockquotes, horizontal rules</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>inline HTML (<code>&lt;img&gt;</code>, <code>&lt;table&gt;</code>, <code>&lt;br&gt;</code>)</td>
+<td>yes on the web; the app shows the text, pictures, tables and lists of it and ignores styles and scripts</td>
+</tr>
+<tr>
+<td>GitHub alerts (<code>&gt; [!NOTE]</code>), mermaid, math, <code>:::</code> containers</td>
+<td>no: an alert is an ordinary blockquote with the text <code>[!NOTE]</code></td>
+</tr>
+</tbody></table>
+<h2 id="how-the-build-works"><a class="header-anchor" href="#how-the-build-works">#</a>How the build works</h2><p><code>markdownEntryPoints</code> in <code>lupine.json</code> names the folders:</p>
+<pre><code class="language-json">&quot;markdownEntryPoints&quot;: { &quot;indir&quot;: &quot;app/markdown&quot;, &quot;outdir&quot;: &quot;app/src/markdown-built&quot; }
+</code></pre>
+<ol>
+<li>It reads <code>index.md</code> (the languages), then <code>&lt;lang&gt;/index.md</code> of each language, then every page and <code>submenu</code> of their sidebars.</li>
+<li>Each page becomes an <code>.html</code> file in <code>outdir</code>, written again only when its Markdown is newer.</li>
+<li><code>markdown-config.ts</code> holds, for each address, the HTML, the front matter (with the sidebars already flattened and given the titles of their pages) and the headings.</li>
+</ol>
+<p><code>npm run dev</code> builds the Markdown before the bundles and again whenever a file of <code>watchFiles</code> changes; <code>lupine-native</code> builds it before each app. Don&#39;t edit <code>outdir</code>, and keep it out of Git if you like: it is made again.</p>
+<p>See also: <a href="javascript:lpPressLoad('/en/lupine.press/overview')">Overview</a>, <a href="javascript:lpPressLoad('/en/guide/templates')">Templates</a>.</p>

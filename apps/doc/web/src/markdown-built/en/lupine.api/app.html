@@ -1,48 +1,210 @@
-<h1 id="server"><a class="header-anchor" href="#server">#</a>Server</h1><p>One server instance serves several apps: the domain selects the app with its API module, web files and data. On several CPU cores it starts several worker processes.</p>
-<h2 id="configuration"><a class="header-anchor" href="#configuration">#</a>Configuration</h2><p><code>apps/server</code> of the templates starts from <code>.env</code>, so usually nothing has to be changed:</p>
-<pre><code class="language-ini">HTTP_PORT=11080
-HTTPS_PORT=11083
-BIND_IP=::
-SERVER_ROOT_PATH=dist/server_root
+<h1 id="the-server"><a class="header-anchor" href="#the-server">#</a>The server</h1><p><code>apps/server</code> starts lupine.api for all apps of the project. A project of create-lupine has it; usually you change only <code>.env</code>.</p>
+<pre><code class="language-text">apps/server/src/
+  index.ts            reads .env, makes the list of apps, calls appStart.start
+  server-loader.ts    starts index.js in a child process and restarts it
+  server-env-keys.ts  the names of the settings
+</code></pre>
+<pre><code class="language-ts">// apps/server/src/server-loader.ts
+import { serverLoader } from &#39;lupine.api/server-loader&#39;;
+import path from &#39;path&#39;;
 
-APPS=my-app,other-app
-DOMAINS:my-app=my-app.example.com,127.0.0.1
-DOMAINS:other-app=*
-
-SSL_KEY_PATH=dist/example.com+4-key.pem
-SSL_CRT_PATH=dist/example.com+4.pem
-
+serverLoader.startApp(path.join(__dirname, &#39;./index.js&#39;));
+</code></pre>
+<p><code>index.ts</code> reads the env file of <code>--env=</code> (<code>.env</code> without it), and for every app of <code>APPS</code>:</p>
+<pre><code class="language-ts">webRootMap.push({
+  appName: app,
+  hosts: appHosts, // DOMAINS:&lt;app&gt;
+  webPath: path.join(serverRootPath, app + &#39;_web&#39;),
+  dataPath: path.join(serverRootPath, app + &#39;_data&#39;),
+  apiPath: path.join(serverRootPath, app + &#39;_api&#39;),
+  dbConfig: getAppDbConfig(app), // DB_TYPE, DB_TYPE:&lt;app&gt; ...
+});
+</code></pre>
+<p>Then <code>appStart.start({ debug, devToken, appEnvFile, apiConfig: { serverRoot, webHostMap }, serverConfig })</code> starts the primary process and the workers.</p>
+<pre><code class="language-bash">npm run dev                # build in watch mode, run with .env.development
+npm run start-dev          # run what is built, with .env.development
+npm run start-production   # node dist/server_root/server/server-loader.js --env=.env.production
+</code></pre>
+<h2 id="env-files"><a class="header-anchor" href="#env-files">#</a>Env files</h2><p><code>.env.development</code> and <code>.env.production</code> begin with <code>#!import .env</code>: they take <code>.env</code> and change a few keys (<code>NODE_ENV</code>, <code>LOG_LEVEL</code> ...). Keys that start with <code>WEB.</code> also go to the front end, <code>&lt;app&gt;.WEB.</code> to the front end of one app only; all others stay on the server.</p>
+<h2 id="settings"><a class="header-anchor" href="#settings">#</a>Settings</h2><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>APPS</code></td>
+<td></td>
+<td>the apps, comma separated (folders of <code>apps/</code>)</td>
+</tr>
+<tr>
+<td><code>DOMAINS:&lt;app&gt;</code></td>
+<td></td>
+<td>the host names of the app, comma separated; empty or <code>*</code>: every host no other app has</td>
+</tr>
+<tr>
+<td><code>SERVER_ROOT_PATH</code></td>
+<td></td>
+<td>where the build puts the apps (<code>dist/server_root</code>), relative to the folder the server starts in</td>
+</tr>
+<tr>
+<td><code>BIND_IP</code></td>
+<td><code>::</code></td>
+<td>the address to listen on: <code>::</code> or <code>0.0.0.0</code> all, <code>127.0.0.1</code> this computer only</td>
+</tr>
+<tr>
+<td><code>HTTP_PORT</code></td>
+<td><code>0</code></td>
+<td><code>0</code> or empty: no HTTP</td>
+</tr>
+<tr>
+<td><code>HTTPS_PORT</code></td>
+<td><code>0</code></td>
+<td><code>0</code> or empty: no HTTPS</td>
+</tr>
+<tr>
+<td><code>SSL_KEY_PATH</code>, <code>SSL_CRT_PATH</code></td>
+<td></td>
+<td>the default certificate</td>
+</tr>
+<tr>
+<td><code>SSL_KEY_PATH:&lt;app&gt;</code>, <code>SSL_CRT_PATH:&lt;app&gt;</code></td>
+<td></td>
+<td>the certificate for the domains of one app</td>
+</tr>
+<tr>
+<td><code>NODE_ENV</code></td>
+<td></td>
+<td><code>development</code>: one worker, the dev endpoints</td>
+</tr>
+<tr>
+<td><code>DEV_TOKEN</code></td>
+<td></td>
+<td>the key of the dev endpoints (<a href="javascript:lpPressLoad('/en/lupine.api/overview')">Overview</a>)</td>
+</tr>
+<tr>
+<td><code>REQUEST_TIMEOUT_SECONDS</code></td>
+<td><code>120</code></td>
+<td>a request (headers and body) must arrive within this time</td>
+</tr>
+<tr>
+<td><code>LOG_FOLDER</code></td>
+<td><code>./log/</code></td>
+<td>the folder of the log files</td>
+</tr>
+<tr>
+<td><code>LOG_FILENAME</code></td>
+<td><code>log-%index%.log</code></td>
+<td><code>%index%</code>: 0, 1, ...</td>
+</tr>
+<tr>
+<td><code>LOG_MAX_SIZE</code></td>
+<td><code>1mb</code></td>
+<td>size of one file (<code>kb</code>, <code>mb</code>)</td>
+</tr>
+<tr>
+<td><code>LOG_MAX_COUNT</code></td>
+<td><code>5</code></td>
+<td>files kept</td>
+</tr>
+<tr>
+<td><code>LOG_LEVEL</code></td>
+<td><code>info</code></td>
+<td><code>fatal</code>, <code>error</code>, <code>warn</code>, <code>info</code>, <code>debug</code></td>
+</tr>
+<tr>
+<td><code>LOG_OUT_TO_FILE</code>, <code>LOG_OUT_TO_CONSOLE</code></td>
+<td><code>true</code></td>
+<td>where logs go</td>
+</tr>
+<tr>
+<td><code>WS_MAX_CONNECTIONS</code>, <code>WS_MAX_PER_IP</code></td>
+<td><code>200</code>, <code>20</code></td>
+<td>WebSockets of one app (<a href="javascript:lpPressLoad('/en/lupine.api/realtime')">Realtime</a>)</td>
+</tr>
+<tr>
+<td><code>TEMP_MAX_ENTRIES</code></td>
+<td><code>10000</code></td>
+<td>temporary values of one app (<a href="javascript:lpPressLoad('/en/lupine.api/database')">Database</a>)</td>
+</tr>
+<tr>
+<td><code>CLIENT_IP_HEADER</code>, <code>TRUSTED_PROXY_IPS</code></td>
+<td><code>x-real-ip</code></td>
+<td>the address of the client behind a proxy (<a href="javascript:lpPressLoad('/en/lupine.api/security')">Security</a>)</td>
+</tr>
+</tbody></table>
+<p>The database keys are in <a href="javascript:lpPressLoad('/en/lupine.api/database')">Database</a>, the keys of passwords, sessions and the admin console in <a href="javascript:lpPressLoad('/en/lupine.api/security')">Security</a> and <a href="javascript:lpPressLoad('/en/lupine.api/admin')">Admin console</a>.</p>
+<p>A <code>.env</code> for a server with two apps (keys and passwords left out):</p>
+<pre><code class="language-text">SERVER_ROOT_PATH=dist/server_root
+BIND_IP=127.0.0.1
+HTTP_PORT=11080
+HTTPS_PORT=0
+APPS=shop,blog
+DOMAINS:shop=shop.example.com
+DOMAINS:blog=blog.example.com
+LOG_FOLDER=./dist/log
 DB_TYPE=sqlite
-SQLITE_FILENAME=sqlite3.db
-# for one app only
-DB_TYPE:my-app=sqlite
 </code></pre>
-<p>What the build makes of an app is in <code>SERVER_ROOT_PATH</code>: <code>my-app_web</code> (web), <code>my-app_api</code> (back end), <code>my-app_data</code> (data; the build doesn&#39;t touch it).</p>
-<h2 id="starting-it-yourself"><a class="header-anchor" href="#starting-it-yourself">#</a>Starting it yourself</h2><pre><code class="language-ts">import { appStart, getAppDbConfig, loadEnv } from &#39;lupine.api/server&#39;;
-import * as path from &#39;path&#39;;
+<h2 id="ports-and-ssl"><a class="header-anchor" href="#ports-and-ssl">#</a>Ports and SSL</h2><p>HTTP and HTTPS can run together, each on its own port. HTTPS uses SNI: every domain of an app gets the certificate of <code>SSL_KEY_PATH:&lt;app&gt;</code> / <code>SSL_CRT_PATH:&lt;app&gt;</code>; a host without its own certificate takes the one of its parent domain, then the default one (<code>SSL_KEY_PATH</code> / <code>SSL_CRT_PATH</code>). New certificate files are loaded without a restart: &quot;reload certs&quot; on the Release page of the <a href="javascript:lpPressLoad('/en/lupine.api/admin')">admin console</a>.</p>
+<p>For local HTTPS, make a certificate with mkcert: <code>mkcert example.com &quot;*.example.com&quot; localhost 127.0.0.1 ::1</code>.</p>
+<p>Behind nginx (see <a href="javascript:lpPressLoad('/en/lupine.api/deploy')">Deploy</a>) the server usually speaks HTTP only, on <code>127.0.0.1</code>.</p>
+<h2 id="workers-and-limits"><a class="header-anchor" href="#workers-and-limits">#</a>Workers and limits</h2><p>The primary process starts one worker per CPU core (one with <code>NODE_ENV=development</code>). Each worker has these limits:</p>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Default</th>
+<th>Change it in <code>apps/server/src/index.ts</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>request body</td>
+<td>5 MB, then 403</td>
+<td><code>setMaxRequestSize(bytes)</code></td>
+</tr>
+<tr>
+<td>requests at the same time</td>
+<td>100, then 503</td>
+<td><code>setMaxRequestCount(n)</code></td>
+</tr>
+<tr>
+<td>a request without data</td>
+<td>30 s</td>
+<td><code>setRequestTimeout(ms)</code></td>
+</tr>
+<tr>
+<td>headers / whole request</td>
+<td>20 s / 120 s</td>
+<td><code>REQUEST_TIMEOUT_SECONDS</code></td>
+</tr>
+<tr>
+<td><code>Server</code> header</td>
+<td><code>nginx/1.19.2</code></td>
+<td><code>setServerName(name)</code></td>
+</tr>
+</tbody></table>
+<p>The functions come from <code>lupine.api/server</code> and are called before <code>appStart.start</code>.</p>
+<h2 id="folders"><a class="header-anchor" href="#folders">#</a>Folders</h2><pre><code class="language-text">dist/
+  server_root/              SERVER_ROOT_PATH
+    server/                 index.js, server-loader.js
+    &lt;app&gt;_web/              the web files (rebuilt by every build)
+    &lt;app&gt;_api/              index.js, the API bundle (rebuilt by every build)
+    &lt;app&gt;_data/             never touched by the build:
+      sqlite3.db            the SQLite database (SQLITE_FILENAME)
+      config.json           settings of the app (apiStorage)
+      resources/            api/resources of the templates (copyFiles): install SQL, config_default.json
+      backups/              backups of the admin console
+      admin-audit.log       what was done in the admin console
+  log/                      log files (LOG_FOLDER=./dist/log)
+</code></pre>
+<p>The Logs page of the admin console reads <code>&lt;SERVER_ROOT_PATH&gt;/../log</code>, so keep <code>LOG_FOLDER</code> there (<code>./dist/log</code> with the default <code>SERVER_ROOT_PATH</code>).</p>
+<h2 id="logs"><a class="header-anchor" href="#logs">#</a>Logs</h2><pre><code class="language-ts">import { Logger } from &#39;lupine.api&#39;;
 
-const start = async () =&gt; {
-  await loadEnv(&#39;.env&#39;);
-  const root = path.resolve(process.env[&#39;SERVER_ROOT_PATH&#39;]!);
-  await appStart.start({
-    debug: process.env[&#39;NODE_ENV&#39;] === &#39;development&#39;,
-    devToken: &#39;&#39;,
-    appEnvFile: &#39;.env&#39;,
-    apiConfig: {
-      serverRoot: root,
-      webHostMap: [
-        {
-          appName: &#39;my-app&#39;,
-          hosts: [&#39;localhost&#39;, &#39;my-app.example.com&#39;],
-          webPath: path.join(root, &#39;my-app_web&#39;),
-          dataPath: path.join(root, &#39;my-app_data&#39;),
-          apiPath: path.join(root, &#39;my-app_api&#39;),
-          dbConfig: getAppDbConfig(&#39;my-app&#39;),
-        },
-      ],
-    },
-    serverConfig: { bindIp: &#39;::&#39;, httpPort: 8080, httpsPort: 0, sslKeyPath: &#39;&#39;, sslCrtPath: &#39;&#39;, domainCerts: {} }, // 0: off
-  });
-};
-start();
+const logger = new Logger(&#39;orders&#39;);
+logger.info(&#39;order&#39;, orderId, &#39;paid&#39;);
+logger.error(&#39;payment failed&#39;, err.message);
 </code></pre>
+<p>The workers send their lines to the primary process, which writes them: <code>&lt;time&gt; &lt;LEVEL&gt; [&lt;pid&gt;] [orders] ...</code>. A file that reaches <code>LOG_MAX_SIZE</code> is followed by the next one; <code>LOG_MAX_COUNT</code> files are kept.</p>
+<p>See also: <a href="javascript:lpPressLoad('/en/lupine.api/deploy')">Deploy</a>, <a href="javascript:lpPressLoad('/en/lupine.api/admin')">Admin console</a>.</p>

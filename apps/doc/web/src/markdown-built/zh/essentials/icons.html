@@ -1,17 +1,82 @@
-<h1 id="图标"><a class="header-anchor" href="#图标">#</a>图标</h1><p>lupine.web 的 <code>Icon</code> 显示 <code>lupine.core/icons</code> 的图标（24 × 24，线条），和原生应用是同一套图标。页面里只包含导入了的图标：</p>
+<h1 id="图标"><a class="header-anchor" href="#图标">#</a>图标</h1><p><code>lupine.core/icons</code> 是 lupine.js 的图标：24 × 24，用线条绘制，网页和应用里完全一样。每个图标是单独的导出，所以页面或应用里只包含它导入的图标。</p>
+<p>网页上用 <code>lupine.web</code> 的 <code>Icon</code>：</p>
 <pre><code class="language-tsx">import { Icon } from &#39;lupine.web&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
-&lt;Icon name={icons.close} onClick={close} /&gt;   // 1em，文字的颜色
-&lt;Icon name={icons.star} size={20} fill /&gt;
-const mine = { mine: &#39;M4 4L20 20&#39; };          // 自己的图标：路径数据
-&lt;Icon name={mine} class=&#39;big&#39; /&gt;
+const Toolbar = (props: { onClose: () =&gt; void }) =&gt; (
+  &lt;div&gt;
+    &lt;Icon name={icons.close} onClick={props.onClose} /&gt; {/* 1em，文字的颜色 */}
+    &lt;Icon name={icons.star} size={20} fill /&gt;
+  &lt;/div&gt;
+);
 </code></pre>
-<p>图标字体也可以用，按类名显示：<code>&lt;i class=&#39;ifc-icon ma-close&#39;&gt;&lt;/i&gt;</code>。用 <a href="https://github.com/uuware/icons-font-customization">Icons Font Customization</a> 生成：从 78,000 多个免费图标里挑选需要的，生成字体（woff2、woff、ttf）和 CSS，只包含选中的图标。</p>
-<p>SVG 文件导入后是文本；<code>sanitizeSvgContent</code> 会去掉脚本和事件属性：</p>
+<p>应用里用 <code>lupine.native.components</code> 的 <code>Icon</code>：</p>
+<pre><code class="language-tsx">import { Icon, col } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const Rating = () =&gt; &lt;Icon name={icons.star} size={20} color={col(&#39;warning&#39;)} fill /&gt;;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Prop</th>
+<th>网页（<code>lupine.web</code>）</th>
+<th>应用（<code>lupine.native.components</code>）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>name</code></td>
+<td>一个图标（<code>icons.home</code>）</td>
+<td>一个图标，或交给 <code>addIcons</code> 的名字</td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td>数字（px）或 CSS 尺寸；默认 <code>1em</code></td>
+<td>数字；默认 22</td>
+</tr>
+<tr>
+<td>颜色</td>
+<td><code>currentColor</code>：文字的颜色，用 CSS 设置</td>
+<td><code>color</code>；默认 <code>col(&#39;text&#39;)</code></td>
+</tr>
+<tr>
+<td><code>fill</code></td>
+<td>填充形状</td>
+<td>填充形状</td>
+</tr>
+<tr>
+<td>其他</td>
+<td><code>class</code>、<code>style</code>、<code>onClick</code>、<code>title</code> 等 SVG 属性</td>
+<td><code>style</code></td>
+</tr>
+</tbody></table>
+<p>接受图标的组件（<code>NavBar</code> 的项、<code>Row</code>、按钮 …）接受同样的对象：<code>icon={icons.home}</code>。</p>
+<h2 id="所有图标"><a class="header-anchor" href="#所有图标">#</a>所有图标</h2><pre><code class="language-text">alignCenter alignJustify alignLeft alignRight back bell bold calendar camera chat check chevronDown chevronLeft
+chevronRight chevronUp circle clearFormat clock close code contrast copy crop download edit eraser error external
+eyeOff eye file filter flipHorizontal flipVertical folder frame grid grip heart help highlight hint home image indent
+info italic language layerDown layerUp layers link listOrdered list lock logo mail menu merge minus moon more mosaic
+move music outdent palette pause paw play plus redo refresh resize restart rotate roundedCorner search select settings
+share shield sliders smile sort star strikethrough success sun tag textColor text tone trash trophy underline undo
+unlink upload user vibrate volume warning zoomIn zoomOut
+</code></pre>
+<img src="/lupine.js/assets/doc/demo/icons.png" width="620" alt="lupine.core/icons 的全部图标">
+
+<h2 id="自己的图标"><a class="header-anchor" href="#自己的图标">#</a>自己的图标</h2><p>图标是一个 <code>{ 名字: 路径数据 }</code> 对象，坐标范围 24 × 24：</p>
+<pre><code class="language-tsx">const mine = { mine: &#39;M4 4L20 20M20 4L4 20&#39; };
+
+&lt;Icon name={mine} /&gt;;
+</code></pre>
+<p><code>lupine.native.core</code> 的 <code>svgToPath(svgText)</code> 把 SVG 文件里的形状（path、circle、rect、line、polygon …）合成一条路径。Responsive Starter 把自己的图标放在 <code>app/src/shell/icons.ts</code>。</p>
+<p>应用里，<code>addIcons</code> 可以替换同名的图标，组件内部用到的也会一起换掉：</p>
+<pre><code class="language-ts">import { addIcons } from &#39;lupine.native.components&#39;;
+
+addIcons({ check: &#39;M4 12L10 18L20 6&#39; }); // 应用里所有的对勾，包括复选框和菜单里的
+</code></pre>
+<p>只写名字（<code>&lt;Icon name=&#39;home&#39; /&gt;</code>）时，用的是 <code>addIcons</code> 里的图标；名字不存在时什么都不显示，并警告一次。</p>
+<h2 id="网页上的-svg-文件和图标字体"><a class="header-anchor" href="#网页上的-svg-文件和图标字体">#</a>网页上的 SVG 文件和图标字体</h2><p>SVG 文件以文本形式导入；<code>sanitizeSvgContent</code> 会去掉其中的脚本和事件处理：</p>
 <pre><code class="language-tsx">import { sanitizeSvgContent } from &#39;lupine.web&#39;;
 import logo from &#39;./logo.svg&#39;;
 
 const Logo = () =&gt; &lt;span class=&#39;logo&#39; dangerouslySetInnerHTML={sanitizeSvgContent(logo)}&gt;&lt;/span&gt;;
 </code></pre>
-<p>原生应用里用 <a href="javascript:lpPressLoad('/zh/native/canvas')">图标</a>。</p>
+<p>图标字体也可以用，按类名使用：<code>&lt;i class=&#39;ifc-icon ma-close&#39;&gt;&lt;/i&gt;</code>。<a href="https://github.com/uuware/icons-font-customization">Icons Font Customization</a> 可以用你挑选的图标生成字体（woff2、woff、ttf 和 CSS）。<code>lupine.api</code> 的管理页面就用这样的字体。</p>

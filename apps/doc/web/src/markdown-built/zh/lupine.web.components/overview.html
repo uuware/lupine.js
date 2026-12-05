@@ -1,0 +1,120 @@
+<h1 id="lupine-web-components"><a class="header-anchor" href="#lupine-web-components">#</a>lupine.web.components</h1><p>需要浏览器 DOM 的组件：富文本、图片和 PDF 文件的编辑器，以及 PDF 查看器。</p>
+<pre><code class="language-tsx">import { onMount } from &#39;lupine.web&#39;;
+import { HEditor, PdfViewer } from &#39;lupine.web.components&#39;;
+
+export const NotePage = () =&gt; {
+  let box!: HTMLDivElement;
+  let editor: HEditor | undefined;
+  onMount(() =&gt; (editor = HEditor.getEditor(box, &#39;&lt;p&gt;你好&lt;/p&gt;&#39;)));
+  return (
+    &lt;div&gt;
+      &lt;div style={{ height: &#39;400px&#39; }} ref={(el) =&gt; (box = el)}&gt;&lt;/div&gt;
+      &lt;button onClick={() =&gt; console.log(editor?.getHtml())}&gt;保存&lt;/button&gt;
+      &lt;PdfViewer src=&#39;/manual.pdf&#39; height=&#39;500px&#39; /&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>导出</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HEditor</code></td>
+<td>带工具栏的富文本（HTML）编辑器（<a href="javascript:lpPressLoad('/zh/lupine.web.components/editors')">编辑器</a>）</td>
+</tr>
+<tr>
+<td><code>IEditor</code></td>
+<td>图片编辑器：裁剪、旋转、画笔、马赛克、文字、贴纸、相框</td>
+</tr>
+<tr>
+<td><code>PEditor</code></td>
+<td>PDF 编辑器：画笔、图形、文字、贴纸、添加和删除页面</td>
+</tr>
+<tr>
+<td><code>PdfViewer</code></td>
+<td>在页面中显示 PDF（使用浏览器自带的查看器）</td>
+</tr>
+<tr>
+<td><code>createDragUtil</code> <code>iconHtml</code> 画布工具</td>
+<td>构成编辑器的部件（<a href="javascript:lpPressLoad('/zh/lupine.web.components/utilities')">工具</a>）</td>
+</tr>
+</tbody></table>
+<p>这个包依赖 <code>lupine.web</code>、<code>lupine.core</code>、<code>lupine.native.core</code> 和 <code>lupine.native.components</code>。它只用于网页，原生应用不能导入它。</p>
+<h2 id="按钮-表单和弹层"><a class="header-anchor" href="#按钮-表单和弹层">#</a>按钮、表单和弹层</h2><p>它们在 <a href="javascript:lpPressLoad('/zh/native-components/overview')">lupine.native.components</a> 中，在 iOS、Android、macOS、Windows 和网页上绘制同样的组件。在 lupine.web 页面中导入一次 <code>lupine.native.core/web</code>（SSR 还需要 <code>lupine.native.core/web/server</code>），就可以和 HTML 混用：</p>
+<pre><code class="language-tsx">import &#39;lupine.native.core/web&#39;;
+import &#39;lupine.native.core/web/server&#39;;
+import { ActionSheet, Button, MessageBox, Toast } from &#39;lupine.native.components&#39;;
+
+export const DangerZone = () =&gt; {
+  const remove = async () =&gt; {
+    if (!(await MessageBox.confirm({ message: &#39;删除这条笔记？&#39;, destructive: true }))) return;
+    Toast.success(&#39;已删除&#39;);
+  };
+  const share = async () =&gt; {
+    const index = await ActionSheet.select({ title: &#39;分享&#39;, options: [&#39;复制链接&#39;, &#39;邮件&#39;] });
+    if (index &gt;= 0) Toast.info(`选择了：${index}`);
+  };
+  return (
+    &lt;section&gt;
+      &lt;Button title=&#39;分享&#39; onPress={share} /&gt;
+      &lt;Button title=&#39;删除&#39; kind=&#39;destructive&#39; onPress={remove} /&gt;
+    &lt;/section&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>需要</th>
+<th>使用（lupine.native.components）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>按钮、复选框、单选按钮</td>
+<td><code>Button</code>、<code>IconButton</code>、<code>Checkbox</code>、<code>RadioGroup</code>（<a href="javascript:lpPressLoad('/zh/native-components/basics')">基础组件</a>）；<code>Switch</code> 在 lupine.native.core 中</td>
+</tr>
+<tr>
+<td>输入框、下拉选择、带规则的表单</td>
+<td><code>TextField</code>、<code>Select</code>、<code>createForm</code>（<a href="javascript:lpPressLoad('/zh/native-components/forms')">表单</a>）</td>
+</tr>
+<tr>
+<td>日期、时间、颜色、滚轮</td>
+<td><a href="javascript:lpPressLoad('/zh/native-components/pickers')">选择器</a></td>
+</tr>
+<tr>
+<td>提示、确认、底部菜单、对话框</td>
+<td><code>Toast</code>、<code>MessageBox</code>、<code>ActionSheet</code>、<code>Dialog</code>、<code>BottomSheet</code>（<a href="javascript:lpPressLoad('/zh/native-components/overlays')">弹层</a>）</td>
+</tr>
+<tr>
+<td>菜单、标签页、侧边菜单</td>
+<td><a href="javascript:lpPressLoad('/zh/native-components/navigation')">导航</a></td>
+</tr>
+<tr>
+<td>表格、分页、列表</td>
+<td><a href="javascript:lpPressLoad('/zh/native-components/data')">数据</a></td>
+</tr>
+<tr>
+<td>图表</td>
+<td><a href="javascript:lpPressLoad('/zh/native-components/charts')">图表</a></td>
+</tr>
+<tr>
+<td>视频、地图、Markdown</td>
+<td><a href="javascript:lpPressLoad('/zh/native-components/media')">媒体</a></td>
+</tr>
+</tbody></table>
+<h2 id="示例页面"><a class="header-anchor" href="#示例页面">#</a>示例页面</h2><p><code>lupine.web.components/demo</code> 包含 lupine.native.components 的全部示例，以及本包的编辑器（“Web pages only”分组），每个示例都附带代码：</p>
+<pre><code class="language-tsx">import { bindRouter, PageRouter } from &#39;lupine.web&#39;;
+import { DemoPage } from &#39;lupine.web.components/demo&#39;;
+
+const pageRouter = new PageRouter();
+pageRouter.use(&#39;/admin/demo&#39;, DemoPage);
+bindRouter(pageRouter);
+</code></pre>
+<p>只有导入了 <code>lupine.web.components/demo</code> 的包才含有这些示例。<code>webExamples</code> 是单独的这个分组，可以和自己的分组一起放进 <code>ExampleBrowser</code>。本站在 <a href="javascript:lpPressLoad('/lupine.js/demo')">/demo</a> 展示了它。</p>
+<img src="/lupine.js/assets/doc/demo/web-pages-only.png" width="100%" alt="/demo 页面，打开“Web pages only”分组">
+
+<p>另见：<a href="javascript:lpPressLoad('/zh/lupine.web.components/editors')">编辑器</a>、<a href="javascript:lpPressLoad('/zh/native-components/overview')">lupine.native.components</a>。</p>

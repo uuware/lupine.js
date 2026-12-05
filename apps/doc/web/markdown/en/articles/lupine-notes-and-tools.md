@@ -1,68 +1,53 @@
-# Explore Lupine Notes & Tools: Your Exclusive Pure-Frontend Personal Productivity Center
-
-In today's era of soaring SaaS products, handing over personal diaries, financial data, and living habits to third-party servers always causes some privacy concerns. Moreover, for different needs (accounting, to-dos, focus, habit tracking), we often have to switch back and forth between several or even a dozen Apps, and data cannot be interconnected.
-
-Based on this pain point, we developed **Lupine Notes & Tools** using the ultra-lightweight **Lupine.js** framework. This is not just a collection of productivity tools, but a pure-frontend (Serverless) productivity application that implements the philosophy of "data completely controlled by the user".
-
-![Lupine.Press](/lupine.js/assets/notes-cover.png)
-
-You can experience the live demo here:
-
-- 🎮 **Online Live Demo**: [https://uuware.github.io/lupine-notes-and-tools/](https://uuware.github.io/lupine-notes-and-tools/)
-
-Here is the open-source repository:
-
-- 💻 **Source Code Repository (GitHub)**: [https://github.com/uuware/lupine-notes-and-tools](https://github.com/uuware/lupine-notes-and-tools)
-
+---
+title: Lupine Notes & Tools
+description: Diary, finance, to-dos, habits and a focus timer in the browser, with the data in your own cloud storage.
 ---
 
-## 🛠️ Main Modules: Everything You Need for Life and Work
+# Lupine Notes & Tools
 
-Lupine Notes & Tools integrates the most commonly used productivity modules in life and work in a componentized way. The interface is clean but the features are hardcore:
+Diaries, money and habits are personal data, and they usually end up on the servers of several different apps. Lupine Notes & Tools keeps them together in one web app that has no server of its own: the data stays in the browser, or goes straight from the browser to a cloud storage that you choose. It is an open-source example app made with lupine.js.
 
-### 1. Note-taking and Financial System
+<img src="/lupine.js/assets/notes-cover.png" width="240" alt="Lupine Notes & Tools">
 
-![Lupine.Press](/lupine.js/assets/notes-diary.png)
+- Live demo: [uuware.github.io/lupine-notes-and-tools](https://uuware.github.io/lupine-notes-and-tools/)
+- Source: [github.com/uuware/lupine-notes-and-tools](https://github.com/uuware/lupine-notes-and-tools)
 
-![Lupine.Press](/lupine.js/assets/notes-finance.png)
-- **Diary**: Record daily essays and inspirations.
-- **Finance**: Tracking daily income and expenditure lightweightly to clear up your financial flow.
+## Notes and finance
 
-### 2. A Toolbox Like a Treasure Chest
+<img src="/lupine.js/assets/notes-diary.png" width="240" alt="The diary"> <img src="/lupine.js/assets/notes-finance.png" width="240" alt="Finance">
 
-![Lupine.Press](/lupine.js/assets/notes-tools.png)
-In addition to basic note-taking and accounting, the system has a built-in highly integrated toolbox (Tools) to meet different self-management needs:
-- ✅ **To-Do**: A clear to-do list view, supporting titles, multi-line detailed descriptions, and quick status switching (completed/pending), making task management extremely streamlined.
-- 📅 **Habit Tracker**: Built-in visual calendar resembling a GitHub contribution graph. Whether you are reviewing past check-in records or checking the current continuous check-in days (Streak), it is clear at a glance. Supports one-click clearing of data to fully master habit formation.
-- ⏳ **Focus Timer**: Immersive white noise and focus timer. Supports various exquisite animation themes (Progress Animation) such as hourglass, candle, and incense. Under the hood, it calls the native Wake Lock API to keep the screen always on, supports pausing and resetting at any time, allowing you to enter a deep working state anytime, anywhere.
+- **Diary**: notes of the day and ideas.
+- **Finance**: income and expenses.
 
-![Lupine.Press](/lupine.js/assets/notes-study.png)
+## Tools
 
-![Lupine.Press](/lupine.js/assets/notes-stydy2.png)
-- 🗓️ **Days Matter**: Accurately help you calculate the number of days from the target date. It supports single-time calculation, as well as periodic cycle reminders such as "monthly" and "yearly", so that you never miss any important day.
+<img src="/lupine.js/assets/notes-tools.png" width="240" alt="The tools">
 
----
+- **To-do**: a list with titles, descriptions of several lines, done or open.
+- **Habit tracker**: a calendar like the contribution graph of GitHub, with the current streak.
+- **Focus timer**: a timer with animations (an hourglass, a candle, incense). It keeps the screen on with the Wake Lock API of the browser, and can be paused and reset.
+- **Days matter**: the days until or since a date, once or every month or year.
 
-## ☁️ Genuine Data Sovereignty: Direct Connection to Multi-Clouds
+<img src="/lupine.js/assets/notes-study.png" width="240" alt="The focus timer"> <img src="/lupine.js/assets/notes-stydy2.png" width="240" alt="The focus timer, another theme">
 
-![Lupine.Press](/lupine.js/assets/notes-cloud.png)
+## Your data, your storage
 
-The most disruptive feature of Lupine Notes & Tools is its **full-frontend serverless cloud sync capability (Cloud Config)**. Your data will never pass through any transit server provided by us, but directly talks to major cloud service providers from the browser:
+<img src="/lupine.js/assets/notes-cloud.png" width="240" alt="Cloud storage settings">
 
-- **Local Storage (Offline)**: Out of the box, data is completely stored in the local browser, absolutely safe and hidden.
-- **GitHub Repository**: By using a private Token, encrypted data is stored as a file in your private code repository, which is not only secure but also comes with built-in version control.
-- **Dropbox / Google Drive**: Built-in complete OAuth authentication and Refresh Token authorization mechanisms for major public cloud drives. Just input the corresponding API Key to seamlessly synchronize your configurations and diaries across all platforms.
+The app talks to the storage directly from the browser; no server of ours is in between.
 
-This means that **as long as the cloud drive still exists, your data will always belong to you, and there will no longer be the risk of the application shutting down or locking your data.**
+| Storage | |
+| --- | --- |
+| The browser | the default: the data stays on this device |
+| A GitHub repository | with a token, the data is a file in your private repository, with its history |
+| Dropbox, Google Drive | sign-in with OAuth, the data is synced between your devices |
 
----
+As long as your storage exists, the data is yours, whatever happens to the app.
 
-## 🚀 Performance Cornerstone: Lightweight Lupine.js
+## As an app for five platforms
 
-Thanks to the support of the underlying **Lupine.js** (the core package is only 10kb):
-- The project achieves an extremely rich interactive visual experience (pop-ups, sliding pages, exquisite animation drawing, etc.) with an extremely lightweight footprint.
-- All components are written via native standard TSX without the heavy Virtual DOM overhead. Whether running in a mobile browser or on desktop, it is as smooth as a native application.
+Lupine Notes & Tools is a web app. For an app with notes, finance and tools on iOS, Android, macOS, Windows and the web, start from the template `responsive-starter` of create-lupine (notes on the device, finance, tools, settings with themes and languages), or `fullstack-note` for notes kept on a server with sign-in:
 
-If you desire a productivity app that integrates diary, accounting, focus, habit tracking, and whose data is not constrained by third parties, or if you want to see how to elegantly achieve a direct connection with cloud drives purely using frontend technology, welcome to experience **Lupine Notes & Tools**!
+<img src="/lupine.js/assets/doc/templates/responsive-starter-ios-3-notes.png" width="200" alt="responsive-starter on iOS: notes"> <img src="/lupine.js/assets/doc/templates/responsive-starter-android-8-finance.png" width="200" alt="responsive-starter on Android: finance"> <img src="/lupine.js/assets/doc/templates/responsive-starter-ios-14-drawer.png" width="200" alt="responsive-starter on iOS: the side menu">
 
-> 🌈 Open source is not easy. If this project helps you, leaving a ⭐ **Star** at [GitHub - Lupine.js](https://github.com/uuware/lupine.js) is always appreciated! It’s the highest form of encouragement for the author!
+See [Templates](../guide/templates).

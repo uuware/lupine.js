@@ -1,8 +1,8 @@
-<h1 id="动效"><a class="header-anchor" href="#动效">#</a>动效</h1><p>底层的动画接口见 <a href="javascript:lpPressLoad('/zh/native/animation')">动画</a>。</p>
+<h1 id="动效"><a class="header-anchor" href="#动效">#</a>动效</h1><p>现成的动画效果。它们背后的函数（<code>transition</code>、<code>createMotion</code>、<code>createTween</code>、弹簧）见<a href="javascript:lpPressLoad('/zh/native/animation')">动画</a>。</p>
 <pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
 import { Button, CountUp, FadeIn, Presence, Pulse, Shake, Spin, T, TextGlow, TextScale, TextWave } from &#39;lupine.native.components&#39;;
 
-const Show = () =&gt; {
+export const Show = () =&gt; {
   const [on, setOn] = createSignal(true);
   const [score, setScore] = createSignal(0);
   const [wrong, setWrong] = createSignal(0);
@@ -11,16 +11,18 @@ const Show = () =&gt; {
       &lt;Presence when={on} from={{ opacity: 0, translateY: 20 }} to={{ opacity: 0, scale: 0.8 }} duration={250}&gt;
         &lt;T&gt;出现和消失&lt;/T&gt;
       &lt;/Presence&gt;
-      &lt;FadeIn from=&#39;left&#39; delay={100}&gt;&lt;T&gt;淡入&lt;/T&gt;&lt;/FadeIn&gt;
+      &lt;FadeIn from=&#39;left&#39; delay={100}&gt;
+        &lt;T&gt;淡入&lt;/T&gt;
+      &lt;/FadeIn&gt;
       &lt;Pulse on={on}&gt;&lt;T&gt;♥&lt;/T&gt;&lt;/Pulse&gt;
       &lt;Spin&gt;&lt;T&gt;✦&lt;/T&gt;&lt;/Spin&gt;
       &lt;Shake trigger={wrong}&gt;&lt;T&gt;密码错误&lt;/T&gt;&lt;/Shake&gt;
       &lt;CountUp value={score} format={(v) =&gt; v.toFixed(0)} style={{ fontSize: 32 }} /&gt;
       &lt;TextWave text=&#39;加载中…&#39; /&gt;
       &lt;TextGlow text=&#39;发光&#39; size={28} /&gt;
-      &lt;TextScale text=&#39;呼吸&#39; /&gt;
+      &lt;TextScale text=&#39;新&#39; /&gt;
       &lt;Button
-        title=&#39;试一下&#39;
+        title=&#39;试试&#39;
         onPress={() =&gt; {
           setOn(!on());
           setScore(score() + 100);
@@ -31,18 +33,98 @@ const Show = () =&gt; {
   );
 };
 </code></pre>
-<h2 id="粒子"><a class="header-anchor" href="#粒子">#</a>粒子</h2><p>彩带、雪、烟花。放在页面的最后：</p>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Presence</code></td>
+<td><code>when</code>（函数）：子元素从 <code>from</code> 状态进入、到 <code>to</code> 状态离开（<code>opacity</code>、<code>translateX</code>、<code>translateY</code>、<code>scale</code>、<code>rotate</code>）；<code>duration</code>、<code>delay</code></td>
+</tr>
+<tr>
+<td><code>FadeIn</code></td>
+<td>出现一次：<code>from</code>（<code>&#39;top&#39;</code>、<code>&#39;bottom&#39;</code>、<code>&#39;left&#39;</code>、<code>&#39;right&#39;</code>）、<code>distance</code>、<code>duration</code>、<code>delay</code></td>
+</tr>
+<tr>
+<td><code>Pulse</code></td>
+<td><code>on</code> 为真时（默认一直）放大缩小：<code>scale</code>、<code>duration</code></td>
+</tr>
+<tr>
+<td><code>Spin</code></td>
+<td><code>on</code> 为真时旋转：<code>duration</code></td>
+</tr>
+<tr>
+<td><code>Shake</code></td>
+<td><code>trigger</code> 每变化一次就抖动一次：<code>distance</code>、<code>duration</code></td>
+</tr>
+<tr>
+<td><code>CountUp</code></td>
+<td>数字滚动到 <code>value</code>（函数）：<code>from</code>、<code>duration</code>、<code>format</code>、<code>style</code></td>
+</tr>
+<tr>
+<td><code>TextWave</code></td>
+<td>字母依次跳动：<code>text</code>、<code>duration</code>、<code>height</code>、<code>style</code></td>
+</tr>
+<tr>
+<td><code>TextGlow</code></td>
+<td>光晕在两种颜色间变化的文字：<code>text</code>、<code>size</code>、<code>weight</code>、<code>color</code>、<code>glow: [a, b]</code>、<code>duration</code></td>
+</tr>
+<tr>
+<td><code>TextScale</code></td>
+<td>在胶囊背景上呼吸的文字：<code>text</code>、<code>color</code>、<code>background</code>、<code>scale</code>、<code>duration</code></td>
+</tr>
+</tbody></table>
+<p><img src="/lupine.js/assets/doc/demo/presence.png" width="280" alt="Presence"> <img src="/lupine.js/assets/doc/demo/count.png" width="280" alt="CountUp"> <img src="/lupine.js/assets/doc/demo/texts.png" width="280" alt="TextWave, TextGlow, TextScale"></p>
+<h2 id="粒子"><a class="header-anchor" href="#粒子">#</a>粒子</h2><p>彩纸、雪花、烟花：把 <code>Particles</code> 放在页面最后，盖在所有内容上面。</p>
 <pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { Button, Particles, ParticlesHandle } from &#39;lupine.native.components&#39;;
 
-const Page = () =&gt; {
+export const Party = () =&gt; {
   let particles: ParticlesHandle;
   return (
     &lt;View style={{ flex: 1 }}&gt;
-      &lt;Button title=&#39;🎉&#39; onPress={() =&gt; particles.burst({ x: 0.5, y: 0.3, count: 120, shapes: [&#39;ribbon&#39;, &#39;star&#39;] })} /&gt;
+      &lt;Button title=&#39;庆祝&#39; onPress={() =&gt; particles.burst({ x: 0.5, y: 0.3, count: 120, shapes: [&#39;ribbon&#39;, &#39;star&#39;] })} /&gt;
+      {/* 一直下雪 */}
       &lt;Particles rate={20} angle={90} speed={[20, 60]} gravity={0} shapes={[&#39;circle&#39;]} colors={[&#39;#ffffff&#39;]} /&gt;
       &lt;Particles ref={(h) =&gt; (particles = h)} /&gt;
     &lt;/View&gt;
   );
 };
 </code></pre>
+<p><code>burst(options)</code> 喷出一次；<code>trigger</code>（函数）每变化一次喷出一次，<code>rate</code> 每秒持续喷出这么多。下面的选项可以作为属性，也可以传给 <code>burst</code>：</p>
+<table>
+<thead>
+<tr>
+<th>选项</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>x</code> <code>y</code></td>
+<td>位置，视图的 0 到 1（默认 0.5、0.4）</td>
+</tr>
+<tr>
+<td><code>count</code></td>
+<td>数量（80）</td>
+</tr>
+<tr>
+<td><code>colors</code> <code>shapes</code></td>
+<td><code>&#39;square&#39;</code>、<code>&#39;circle&#39;</code>、<code>&#39;star&#39;</code>、<code>&#39;ribbon&#39;</code>，或绘制一个粒子的函数 <code>(ctx, size) =&gt; void</code></td>
+</tr>
+<tr>
+<td><code>size</code> <code>speed</code> <code>life</code></td>
+<td><code>[min, max]</code>：像素、每秒像素、毫秒</td>
+</tr>
+<tr>
+<td><code>angle</code> <code>spread</code></td>
+<td>方向的角度（-90 向上）和散开的范围</td>
+</tr>
+<tr>
+<td><code>gravity</code> <code>drag</code> <code>spin</code></td>
+<td>向下的加速度（px/s²）、一秒后剩下的速度比例、每秒转的圈数</td>
+</tr>
+</tbody></table>
+<p><code>starPath(ctx, r)</code> 是星形的路径，可在自己的画布上使用。</p>

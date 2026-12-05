@@ -1,0 +1,120 @@
+<h1 id="lupine-js-是什么"><a class="header-anchor" href="#lupine-js-是什么">#</a>lupine.js 是什么？</h1><p>lupine.js 用一份 TypeScript 代码写网站、Node.js 后端，以及 iOS、Android、macOS 和 Windows 上的原生应用。组件用 TSX 写，状态是 <a href="javascript:lpPressLoad('/zh/essentials/signals')">signal</a>。</p>
+<p>用 <code>lupine.web</code> 写的网页：</p>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.web&#39;;
+
+export const Counter = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  return (
+    &lt;div&gt;
+      &lt;p&gt;count: {count}&lt;/p&gt;
+      &lt;button onClick={() =&gt; setCount(count() + 1)}&gt;加一&lt;/button&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p>用 <code>lupine.native.core</code> 写的原生应用，做的是同一件事：</p>
+<pre><code class="language-tsx">import { Button, createSignal, Text, View } from &#39;lupine.native.core&#39;;
+
+export const Counter = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  return (
+    &lt;View style={{ flex: 1, alignItems: &#39;center&#39;, justifyContent: &#39;center&#39;, gap: 12 }}&gt;
+      &lt;Text style={{ fontSize: 24 }}&gt;{() =&gt; `count: ${count()}`}&lt;/Text&gt;
+      &lt;Button title=&#39;加一&#39; onPress={() =&gt; setCount(count() + 1)} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<p>组件函数只运行一次。<code>count</code> 只和显示它的那一处文字连在一起，点一下只改那处文字，别的都不动。</p>
+<h2 id="为什么这样设计"><a class="header-anchor" href="#为什么这样设计">#</a>为什么这样设计</h2><ul>
+<li><strong>没有虚拟 DOM。</strong> 没有要比较的树。signal 知道哪些地方读过它（一段文字、一个属性、列表的一行），新值直接写到那里。</li>
+<li><strong>没有自己的编译器。</strong> 普通的 TSX，由 esbuild 打包。所以要写 <code>{count}</code>（一个函数，会跟着变），而不是 <code>{count()}</code>（一个值，只读一次）。</li>
+<li><strong>用各平台自己的控件。</strong> 原生应用在 iOS 上用 UIKit，macOS 上用 AppKit，Android 上用 Android 的 View，Windows 上用 Direct2D 自己绘制。没有 web view。JavaScript 引擎（Hermes 或 QuickJS）直接链接进程序。</li>
+<li><strong>体积小。</strong> 带 signal、渲染和 CSS-in-JS 的最小网页压缩后 6.5 KB。原生应用的发布包连同 JavaScript 引擎，在每个平台上都是 4 到 6 MB。</li>
+<li><strong>内置服务器端渲染（SSR）。</strong> <code>lupine.api</code> 在服务器上渲染 <code>lupine.web</code> 的页面，搜索引擎和首屏拿到的就是完整的 HTML，之后由浏览器接手。</li>
+<li><strong>一台 Mac 出五个平台。</strong> iOS、Android、macOS、Windows（交叉编译，用 Wine 运行）和网页。Android 和 Windows 也可以在 Docker 里或直接在 Windows 上构建。</li>
+</ul>
+<h2 id="各个包"><a class="header-anchor" href="#各个包">#</a>各个包</h2><pre><code class="language-text">lupine.core                      signal、渲染器、主题、多语言、图标
+├─ lupine.web                    DOM、路由、CSS-in-JS、SSR
+│  ├─ lupine.web.components      网页用的编辑器
+│  ├─ lupine.api                 后端：SSR、数据库、管理后台
+│  └─ lupine.press               Markdown 文档站点
+└─ lupine.native.core            View、Text …、平台功能、lupine-native 命令、外壳
+   ├─ lupine.native.components   五个平台通用的组件（网页里也能用）
+   └─ lupine.native.plugins      支付、登录、广告、PDF、ONNX
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>包</th>
+<th>是什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lupine.core</code></td>
+<td>大家共用的部分：signal、渲染器（<code>Show</code>、<code>For</code>）、主题（<code>defaultThemes</code>、<code>deriveTheme</code>）、多语言（<code>t</code>、<code>addTexts</code>）、图标（<code>lupine.core/icons</code>）、页面 meta 和一些小工具。<code>lupine.web</code> 和 <code>lupine.native.core</code> 会转出它的全部内容，应用从这两个包导入即可</td>
+</tr>
+<tr>
+<td><code>lupine.web</code></td>
+<td>网页前端：在 DOM 上运行的 TSX、<code>PageRouter</code>、CSS-in-JS（<code>css</code> 属性）、以 CSS 变量实现的主题，以及和 <code>lupine.api</code> 配合的 SSR</td>
+</tr>
+<tr>
+<td><code>lupine.web.components</code></td>
+<td>只用于网页的部分：富文本、图片和 PDF 编辑器，PDF 阅读器，canvas 和拖动工具</td>
+</tr>
+<tr>
+<td><code>lupine.native.core</code></td>
+<td>原生应用：基础组件（<code>View</code>、<code>Text</code>、<code>TextInput</code>、<code>Image</code>、<code>ScrollView</code>、<code>List</code>、<code>Canvas</code>、<code>GL</code> …）、平台功能（存储、文件、网络、音频、相机、通知 …）、<code>lupine-native</code> 命令，以及 iOS、Android、macOS、Windows 和网页的外壳</td>
+</tr>
+<tr>
+<td><code>lupine.native.components</code></td>
+<td>五个平台通用的组件：主题、多语言、路由、<code>Screen</code>、表单、选择器、浮层（<code>ActionSheet</code>、<code>MessageBox</code>、<code>Toast</code>）、列表、图表、媒体、游戏。在 <code>lupine.web</code> 页面里也能用</td>
+</tr>
+<tr>
+<td><code>lupine.native.plugins</code></td>
+<td>可选插件：AdMob、支付宝、Apple 和 Google 登录、ONNX、PDF、应用内购买、微信</td>
+</tr>
+<tr>
+<td><code>lupine.api</code></td>
+<td>Node.js 后端：一个服务器跑多个应用和域名、API 路由、静态文件、SSR、数据库、会话、管理后台、实时房间，还有 <code>lupine-build</code></td>
+</tr>
+<tr>
+<td><code>lupine.press</code></td>
+<td>用 Markdown 做文档站点，可以是网页，也可以是应用（本站就是）</td>
+</tr>
+<tr>
+<td><code>create-lupine</code></td>
+<td><code>npx create-lupine</code>：从模板新建项目</td>
+</tr>
+</tbody></table>
+<h2 id="什么情况用哪个包"><a class="header-anchor" href="#什么情况用哪个包">#</a>什么情况用哪个包</h2><table>
+<thead>
+<tr>
+<th>你在写</th>
+<th>从这里导入</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>网站的页面或组件</td>
+<td><code>lupine.web</code>；<code>lupine.native.components</code> 的组件也能用；编辑器来自 <code>lupine.web.components</code></td>
+</tr>
+<tr>
+<td>应用的界面（iOS、Android、macOS、Windows、网页）</td>
+<td><code>lupine.native.core</code> 和 <code>lupine.native.components</code>。这部分代码里不能有 <code>document</code>、<code>window</code> 或 <code>lupine.web</code></td>
+</tr>
+<tr>
+<td>网站的 API</td>
+<td><code>lupine.api</code></td>
+</tr>
+<tr>
+<td>文档站点</td>
+<td><code>lupine.press</code></td>
+</tr>
+</tbody></table>
+<p>signal 在哪里都一样：网页从 <code>lupine.web</code> 导入，应用从 <code>lupine.native.core</code> 导入。不需要自己把 <code>lupine.core</code> 加到应用里。</p>
+<p><code>create-lupine</code> 的每个模板都把它们组合在一起：<code>app/</code> 里是应用（lupine.native），<code>web/</code> 里是网站的页面（lupine.web，显示应用的网页版），<code>api/</code> 里是 API（lupine.api）。见<a href="javascript:lpPressLoad('/zh/guide/templates')">模板</a>。</p>
+<h2 id="接下来"><a class="header-anchor" href="#接下来">#</a>接下来</h2><ul>
+<li><a href="javascript:lpPressLoad('/zh/guide/quick-start')">快速上手</a>：几分钟内跑起一个项目</li>
+<li><a href="javascript:lpPressLoad('/zh/essentials/signals')">Signal</a> 和<a href="javascript:lpPressLoad('/zh/essentials/rendering')">组件与渲染</a></li>
+<li><a href="javascript:lpPressLoad('/zh/lupine.web/overview')">lupine.web</a>、<a href="javascript:lpPressLoad('/zh/native/overview')">原生应用</a>、<a href="javascript:lpPressLoad('/zh/lupine.api/overview')">后端</a></li>
+</ul>

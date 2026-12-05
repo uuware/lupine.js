@@ -1,4 +1,5 @@
-<h1 id="components-and-rendering"><a class="header-anchor" href="#components-and-rendering">#</a>Components and rendering</h1><p>A component is a function that returns JSX. It runs once and may be <code>async</code>. JSX describes what is created; the functions in it are the places that are updated (see <a href="javascript:lpPressLoad('/en/essentials/signals')">Signals</a>).</p>
+<h1 id="components-and-rendering"><a class="header-anchor" href="#components-and-rendering">#</a>Components and rendering</h1><p>A component is a function that returns JSX. It runs once and may be <code>async</code>. JSX describes what is created; the functions in it are the places that are updated (see <a href="javascript:lpPressLoad('/en/essentials/signals')">Signals</a>). The renderer is that of <code>lupine.core</code>: on the web it makes DOM elements, in apps the controls of the platform.</p>
+<p>On the web, components use HTML elements:</p>
 <pre><code class="language-tsx">import { VNode } from &#39;lupine.web&#39;;
 
 const Card = (props: { title: string | (() =&gt; string); children?: VNode }) =&gt; (
@@ -14,6 +15,17 @@ const Page = () =&gt; (
   &lt;/Card&gt;
 );
 </code></pre>
+<p>In apps, the primitives of <code>lupine.native.core</code>:</p>
+<pre><code class="language-tsx">import { Child, Text, View } from &#39;lupine.native.core&#39;;
+
+const Card = (props: { title: string | (() =&gt; string); children?: Child }) =&gt; (
+  &lt;View style={{ padding: 12, gap: 8, borderRadius: 8, borderWidth: 1, borderColor: &#39;#d1d1d6&#39; }}&gt;
+    &lt;Text style={{ fontSize: 17, fontWeight: &#39;600&#39; }}&gt;{props.title}&lt;/Text&gt;
+    {props.children}
+  &lt;/View&gt;
+);
+</code></pre>
+<p>There is no DOM in an app: no <code>&lt;div&gt;</code>, no <code>document</code>, no <code>window</code>.</p>
 <h2 id="what-goes-into-braces"><a class="header-anchor" href="#what-goes-into-braces">#</a>What goes into braces</h2><table>
 <thead>
 <tr>
@@ -23,7 +35,7 @@ const Page = () =&gt; (
 </thead>
 <tbody><tr>
 <td>string, number</td>
-<td>escaped text</td>
+<td>text (escaped on the web)</td>
 </tr>
 <tr>
 <td><code>null</code> <code>undefined</code> <code>false</code></td>
@@ -38,7 +50,11 @@ const Page = () =&gt; (
 <td>its result; it follows the signals it reads</td>
 </tr>
 <tr>
-<td><code>rawHtml(text)</code></td>
+<td>promise</td>
+<td>its result, when it is there</td>
+</tr>
+<tr>
+<td><code>rawHtml(text)</code> (web)</td>
 <td>HTML as it is</td>
 </tr>
 </tbody></table>
@@ -57,13 +73,43 @@ const Article = (props: { html: string }) =&gt; {
 <blockquote>
 <p>Never use <code>rawHtml</code> for what users have typed.</p>
 </blockquote>
-<p>An object that JSX didn&#39;t make is not shown: <code>{data}</code> with an object of a server&#39;s answer is an error (&quot;Not an element&quot;), so JSON can never become an element. Show data as text (<code>{data.name}</code>, <code>{JSON.stringify(data)}</code>); to make a node without JSX, use <code>createVNode(type, props)</code> of <code>lupine.core/render</code>.</p>
-<h2 id="attributes"><a class="header-anchor" href="#attributes">#</a>Attributes</h2><ul>
-<li><code>class</code> and <code>className</code> both work; <code>htmlFor</code> becomes <code>for</code>.</li>
-<li><code>style</code> is a string or an object; pass a function if it changes.</li>
-<li>Every attribute except <code>on...</code>, <code>ref</code>, <code>css</code> and <code>key</code> may be a function.</li>
-<li>Events are functions such as <code>onClick</code>, <code>onInput</code>, <code>onKeyDown</code>; they get the native event. Text in an <code>on...</code> attribute (<code>onclick=&quot;...&quot;</code>) is never written, on the server or in the browser.</li>
-</ul>
+<p>An object that JSX didn&#39;t make is not shown: <code>{data}</code> with an object from a server&#39;s answer is an error (&quot;Not an element&quot;), so JSON can never become an element. Show data as text (<code>{data.name}</code>, <code>{JSON.stringify(data)}</code>); to make a node without JSX, use <code>createVNode(type, props)</code> of <code>lupine.core/render</code>.</p>
+<p>In apps, text goes into <code>&lt;Text&gt;</code>; a <code>&lt;Text&gt;</code> inside another one gives a part its own color, size or weight.</p>
+<h2 id="properties-and-events"><a class="header-anchor" href="#properties-and-events">#</a>Properties and events</h2><table>
+<thead>
+<tr>
+<th></th>
+<th>Web (<code>lupine.web</code>)</th>
+<th>Apps (<code>lupine.native.core</code>)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>elements</td>
+<td>HTML: <code>div</code>, <code>p</code>, <code>input</code> ...</td>
+<td><code>View</code>, <code>Text</code>, <code>TextInput</code>, <code>Image</code>, <code>ScrollView</code> ...</td>
+</tr>
+<tr>
+<td>styles</td>
+<td><code>css={...}</code>, <code>class</code>, <code>style</code> (string or object)</td>
+<td><code>style={{ ... }}</code>: an object, or an array of them</td>
+</tr>
+<tr>
+<td>events</td>
+<td><code>onClick</code>, <code>onInput</code>, <code>onKeyDown</code> ... with the DOM event</td>
+<td><code>onPress</code>, <code>onLongPress</code>, <code>onChangeText</code>, <code>onTouch</code> ...</td>
+</tr>
+<tr>
+<td>changing values</td>
+<td>any attribute may be a function</td>
+<td>any prop of type <code>MaybeSignal</code> and each style value may be a function</td>
+</tr>
+<tr>
+<td>tests</td>
+<td><code>id</code>, selectors</td>
+<td><code>testID</code></td>
+</tr>
+</tbody></table>
+<p>On the web, <code>class</code> and <code>className</code> both work and <code>htmlFor</code> becomes <code>for</code>. Every attribute except <code>on...</code>, <code>ref</code>, <code>css</code> and <code>key</code> may be a function. Text in an <code>on...</code> attribute (<code>onclick=&quot;...&quot;</code>) is never written.</p>
 <pre><code class="language-tsx">const Box = () =&gt; {
   const [size, setSize] = createSignal(80);
   return (
@@ -76,6 +122,15 @@ const Article = (props: { html: string }) =&gt; {
   );
 };
 </code></pre>
+<p>The same in an app:</p>
+<pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+
+const Box = () =&gt; {
+  const [size, setSize] = createSignal(80);
+  return &lt;View style={{ width: size, height: size, backgroundColor: &#39;#1677ff&#39; }} onPress={() =&gt; setSize(size() + 20)} /&gt;;
+};
+</code></pre>
+<p>Styles are described in <a href="javascript:lpPressLoad('/en/essentials/styles')">Styles</a>.</p>
 <h2 id="conditions-show"><a class="header-anchor" href="#conditions-show">#</a>Conditions: Show</h2><pre><code class="language-tsx">import { createSignal, Show } from &#39;lupine.web&#39;;
 
 const Panel = () =&gt; {
@@ -90,7 +145,7 @@ const Panel = () =&gt; {
   );
 };
 </code></pre>
-<p><code>when</code> is a function. The content is switched only when it becomes true or false, so <code>when={() =&gt; count() &gt; 0}</code> doesn&#39;t recreate it while the count changes. The content is created again each time it becomes true. <code>{() =&gt; (open() ? &lt;A /&gt; : &lt;B /&gt;)}</code> is enough for simple cases, but it recreates its result whenever a signal it reads changes.</p>
+<p><code>when</code> is a function. The content is switched only when it becomes true or false, so <code>when={() =&gt; count() &gt; 0}</code> doesn&#39;t recreate it while the count changes. The content is created again each time it becomes true. <code>{() =&gt; (open() ? &lt;A /&gt; : &lt;B /&gt;)}</code> is enough for simple cases, but it recreates its result whenever a signal it reads changes. <code>Show</code> is the same in apps (<code>import { Show } from &#39;lupine.native.core&#39;</code>).</p>
 <h2 id="lists-for"><a class="header-anchor" href="#lists-for">#</a>Lists: For</h2><pre><code class="language-tsx">import { createSignal, For } from &#39;lupine.web&#39;;
 
 const Todos = () =&gt; {
@@ -109,8 +164,8 @@ const Todos = () =&gt; {
   );
 };
 </code></pre>
-<p>The row function is called once per item. An item keeps its row <strong>by identity</strong> (the same object): moving, adding and removing don&#39;t recreate the others, so focus and typed text survive. <code>index</code> is a function. See <a href="javascript:lpPressLoad('/en/essentials/list')">Lists</a> for more.</p>
-<h2 id="async-content"><a class="header-anchor" href="#async-content">#</a>Async content</h2><p>A component may be <code>async</code>. The server waits for it before the HTML is sent, so search engines see its content; in the browser it appears when it is done.</p>
+<p>The row function is called once per item. An item keeps its row <strong>by identity</strong> (the same object). <code>index</code> is a function. See <a href="javascript:lpPressLoad('/en/essentials/lists')">Lists</a>.</p>
+<h2 id="async-content"><a class="header-anchor" href="#async-content">#</a>Async content</h2><p>A component may be <code>async</code>. When the server renders a page, it waits for it before the HTML is sent, so search engines see its content; on the screen it appears when it is done.</p>
 <pre><code class="language-tsx">import { PageProps } from &#39;lupine.web&#39;;
 
 const NewsPage = async (props: PageProps) =&gt; {
@@ -130,7 +185,7 @@ const NewsPage = async (props: PageProps) =&gt; {
   );
 };
 </code></pre>
-<p>To show that something is being loaded, use signals and <code>onMount</code>:</p>
+<p>To show that something is loading, use signals and <code>onMount</code>:</p>
 <pre><code class="language-tsx">const List = () =&gt; {
   const [rows, setRows] = createSignal&lt;{ name: string }[] | null&gt;(null);
   onMount(async () =&gt; void setRows(await loadList()));
@@ -141,7 +196,8 @@ const NewsPage = async (props: PageProps) =&gt; {
   );
 };
 </code></pre>
-<h2 id="elements-ref"><a class="header-anchor" href="#elements-ref">#</a>Elements: ref</h2><p>When you need the element itself (focus, measuring, canvases, third party libraries), give it <code>ref={(el) =&gt; ...}</code>. It is called when the element is in the page, before <code>onMount</code>. A <code>ref</code> belongs on an element; on your own component it is just a prop.</p>
+<h2 id="ref"><a class="header-anchor" href="#ref">#</a>ref</h2><p>When you need the element itself, give it <code>ref={(el) =&gt; ...}</code>. It is called when the element is on the screen, before <code>onMount</code>. A <code>ref</code> belongs on an element; on your own component it is just a prop.</p>
+<p>On the web you get the DOM element (focus, measuring, canvases, other libraries):</p>
 <pre><code class="language-tsx">import { onMount } from &#39;lupine.web&#39;;
 
 const Search = () =&gt; {
@@ -150,9 +206,24 @@ const Search = () =&gt; {
   return &lt;input ref={(el) =&gt; (input = el)} placeholder=&#39;Search&#39; /&gt;;
 };
 </code></pre>
-<p>Content follows from signals. Don&#39;t read the DOM right after writing a signal (the page is updated in a microtask): derive from state instead.</p>
-<h2 id="mounting-by-hand"><a class="header-anchor" href="#mounting-by-hand">#</a>Mounting by hand</h2><p><code>mountInnerComponent</code> puts a component into any element; what was there is cleaned up:</p>
+<p>In apps you get a <code>Handle</code> with <code>focus()</code>, <code>blur()</code>, <code>scrollTo({ x, y, animated })</code>, <code>measure()</code> and <code>command(name, value)</code>:</p>
+<pre><code class="language-tsx">import { Handle, onMount, TextInput } from &#39;lupine.native.core&#39;;
+
+const Search = () =&gt; {
+  let input: Handle;
+  onMount(() =&gt; input.focus());
+  return &lt;TextInput ref={(h) =&gt; (input = h)} placeholder=&#39;Search&#39; /&gt;;
+};
+</code></pre>
+<p>Content follows from signals. Don&#39;t read the screen right after writing a signal (it is updated in a microtask): derive from state instead.</p>
+<h2 id="starting"><a class="header-anchor" href="#starting">#</a>Starting</h2><p>A web site starts with <code>bindRouter</code> of <code>lupine.web</code> (see <a href="javascript:lpPressLoad('/en/lupine.web/routing')">Routing</a>); <code>mountInnerComponent</code> puts a component into any element:</p>
 <pre><code class="language-tsx">import { mountInnerComponent } from &#39;lupine.web&#39;;
 
 await mountInnerComponent(&#39;#widget&#39;, &lt;p&gt;Hello&lt;/p&gt;);
+</code></pre>
+<p>An app starts with <code>runApp</code>:</p>
+<pre><code class="language-tsx">import { runApp } from &#39;lupine.native.core/native&#39;;
+import { App } from &#39;./app&#39;;
+
+runApp(App);
 </code></pre>

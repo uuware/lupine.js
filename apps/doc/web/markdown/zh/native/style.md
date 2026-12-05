@@ -56,7 +56,7 @@ const Row = () => (
 | `opacity` `overflow: 'hidden'` `zIndex` | |
 | `translateX translateY scale rotate` | 不影响布局；平移可以是 `'100%'`，旋转是度 |
 
-不支持的写法在 TypeScript 里就是错误。
+只有一边的边框（`borderBottomWidth`、`borderBottomColor`）画成视图内部的一条线，不影响布局。不支持的写法（`borderStyle`、`filter`、3D 变换）在 TypeScript 里就是错误。
 
 ## 响应式
 
@@ -83,7 +83,7 @@ const Page = () => (
 );
 ```
 
-`media({ base, mobileAbove, tabletAbove, desktopAbove })` 是按窗口宽度的样式值，断点和网页一样（lupine.core 的 `MediaQueryMaxWidth`：宽于 767、991、1399 像素）；值也可以是函数，例如 `col('text')`。它跟着窗口变，在服务器渲染的页面里是 css（`@media`），脚本运行之前就是对的。尽量用它代替 `windowInfo().width`、`isWide()`、`screenSize()` 和 `ShowWhen`，这些服务器只能猜（见 [SSR](./web-target)）。`Columns` 没有 `wide` 时用它；`Grid` 要量自己的宽度，所以服务器页面的列数可能不同。
+`media({ base, mobileAbove, tabletAbove, desktopAbove })` 是按窗口宽度的样式值，断点和网页一样（lupine.core 的 `MediaQueryMaxWidth`：宽于 767、991、1399 像素）；值也可以是函数，例如 `col('text')`。它跟着窗口变，在服务器渲染的页面里是 css（`@media`），脚本运行之前就是对的。尽量用它代替 `windowInfo().width`、`isWide()`、`screenSize()` 和 `ShowWhen`，这些服务器只能猜（见 [SSR](web-target)）。`Columns` 没有 `wide` 时用它；`Grid` 要量自己的宽度，所以服务器页面的列数可能不同。
 
 ## 主题
 

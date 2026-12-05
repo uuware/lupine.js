@@ -33,8 +33,8 @@ const Wave = () => {
 ```
 
 - 坐标是与密度无关的像素，不需要乘屏幕倍数；每次绘制前画布是空的。
-- 有：路径、`Path2D`（`createPath(d)`）、渐变、文字、图片、变换、裁剪、阴影、虚线、`globalAlpha`、混合模式、`getImageData` / `putImageData`。
-- 没有：`filter`、图案填充。
+- 有：路径（`arc`、`arcTo`、`ellipse`、`roundRect`、曲线）、`Path2D`（`createPath(d)`）、线性和径向渐变、`fillText` / `strokeText` / `measureText`、`drawImage`、变换、裁剪、阴影、`setLineDash`、`globalAlpha`、`globalCompositeOperation`、`imageSmoothingEnabled`、`createImageData` / `getImageData` / `putImageData`。
+- 没有：`filter`、图案填充、锥形渐变。
 - 触摸用 `onTouch`，和 View 一样。
 
 ## 图片与离屏画布
@@ -65,7 +65,22 @@ const Scene = () => (
 const save = () => paintPng(300, 200, 2, (ctx) => ctx.fillRect(0, 0, 100, 100));
 ```
 
-`createImage({ width, height, data })` 由像素生成图片（解码、滤镜等自己处理）。
+`createImage({ width, height, data })` 由像素生成图片（解码、滤镜等自己处理）。`paintPixels(width, height, paint)` 返回绘制结果的 RGBA 字节，而不是 PNG。
+
+## 图片的像素
+
+`decodeImage` 读出图片文件（JPEG、PNG、WebP、HEIC：系统认识的格式）的像素，并按拍照时的方向转正；`encodeImage` 把像素编码成文件。它们不保留任何东西，所以多大的文件都可以：
+
+```ts
+import { createImage, decodeImage, encodeImage, files } from 'lupine.native.core';
+
+const thumbnail = async (photo: string) => {
+  const image = await decodeImage(photo, { max: 400 }); // 长边不超过 400
+  const jpeg = await encodeImage(image, 'image/jpeg', 0.8); // 也可以 png；webp 只在 Android 和部分浏览器上可用
+  await files.write(`${files.cache}/thumb.jpg`, jpeg);
+  return createImage(image); // 用于 ctx.drawImage
+};
+```
 
 ## Svg
 

@@ -1,46 +1,139 @@
-<h1 id="lupine-web"><a class="header-anchor" href="#lupine-web">#</a>lupine.web</h1><h2 id="没有虚拟-dom"><a class="header-anchor" href="#没有虚拟-dom">#</a>没有虚拟 DOM</h2><p>组件只运行一次：在浏览器里创建元素，在服务器上生成页面的 html。以后只有读过某个 signal 的那些位置会更新。渲染器是 <code>lupine.core/render</code> 的，lupine.native 在每个平台上也用它，所以页面里也可以放 lupine.native 的组件（<a href="javascript:lpPressLoad('/zh/native/web-target')">网页与 SSR</a>）。<a href="javascript:lpPressLoad('/zh/essentials/signals')">🔗</a></p>
-<pre><code class="language-tsx">import { createMemo, createSignal, For } from &#39;lupine.web&#39;;
+<h1 id="lupine-web"><a class="header-anchor" href="#lupine-web">#</a>lupine.web</h1><p>一个 lupine.web 网站由两部分组成：绑定路由的入口文件，以及带几个占位符的 <code>index.html</code>。lupine.api 的服务器把每个页面渲染进这份 HTML（SSR）；浏览器加载打包后的脚本，再渲染一次页面并绑定事件。</p>
+<pre><code class="language-tsx">// web/src/index.tsx
+import { baseThemes, bindRouter, bindTheme, createSignal, PageRouter, setDefaultPageTitle, setTitle } from &#39;lupine.web&#39;;
 
-const Todo = () =&gt; {
-  const [items, setItems] = createSignal([&#39;Read&#39;, &#39;Write&#39;]);
-  const left = createMemo(() =&gt; items().length);
+const Home = () =&gt; {
+  const [count, setCount] = createSignal(0);
   return (
-    &lt;section&gt;
-      &lt;p&gt;{() =&gt; `${left()} 项`}&lt;/p&gt;
-      &lt;For each={items}&gt;{(text) =&gt; &lt;p onClick={() =&gt; setItems(items().filter((i) =&gt; i !== text))}&gt;{text}&lt;/p&gt;}&lt;/For&gt;
-    &lt;/section&gt;
+    &lt;main&gt;
+      &lt;h1&gt;首页&lt;/h1&gt;
+      &lt;button onClick={() =&gt; setCount(count() + 1)}&gt;{() =&gt; `点击了 ${count()} 次`}&lt;/button&gt;
+      &lt;a href=&#39;/about&#39;&gt;关于&lt;/a&gt;
+    &lt;/main&gt;
   );
 };
-</code></pre>
-<h2 id="服务端渲染"><a class="header-anchor" href="#服务端渲染">#</a>服务端渲染</h2><p>每个页面都可以由服务器输出完整的 HTML、样式和 meta，不需要另外的框架。<a href="javascript:lpPressLoad('/zh/essentials/ssr')">🔗</a></p>
-<h2 id="css-in-js"><a class="header-anchor" href="#css-in-js">#</a>CSS-in-JS</h2><p>嵌套、伪类、媒体查询、作用域类名，SSR 时一起输出。<a href="javascript:lpPressLoad('/zh/essentials/css-in-js')">🔗</a></p>
-<pre><code class="language-tsx">import { CssProps, VNode } from &#39;lupine.web&#39;;
-import { MediaQueryRange } from &#39;lupine.web&#39;;
 
-const MyButton = (props: { children?: VNode }) =&gt; {
-  const css: CssProps = {
-    backgroundColor: &#39;var(--primary-accent-color)&#39;,
-    &#39;&amp;:hover&#39;: { opacity: 0.8 },
-    [MediaQueryRange.MobileBelow]: { width: &#39;100%&#39; },
-  };
-  return &lt;button css={css}&gt;{props.children}&lt;/button&gt;;
+const About = () =&gt; {
+  setTitle(&#39;关于&#39;);
+  return &lt;h1&gt;关于&lt;/h1&gt;;
 };
-</code></pre>
-<h2 id="路由"><a class="header-anchor" href="#路由">#</a>路由</h2><p>嵌套、参数、过滤器、布局，服务器和浏览器共用。<a href="javascript:lpPressLoad('/zh/essentials/page-route')">🔗</a></p>
-<pre><code class="language-tsx">import { bindRouter, PageRouter } from &#39;lupine.web&#39;;
-import { Redirect } from &#39;lupine.web&#39;;
 
-const Dashboard = async () =&gt; &lt;h1&gt;Dashboard&lt;/h1&gt;;
+bindTheme(&#39;light&#39;, baseThemes);
+setDefaultPageTitle(&#39;我的网站&#39;);
+
 const pageRouter = new PageRouter();
-pageRouter.setFilter(async (props) =&gt; (isLoggedIn() ? null : &lt;Redirect url=&#39;/login&#39; /&gt;));
-pageRouter.use(&#39;/dashboard&#39;, Dashboard);
+pageRouter.use(&#39;/&#39;, Home);
+pageRouter.use(&#39;/about&#39;, About);
 bindRouter(pageRouter);
 </code></pre>
-<h2 id="主题-环境变量-配置"><a class="header-anchor" href="#主题-环境变量-配置">#</a>主题、环境变量、配置</h2><p>主题是 CSS 变量，随 cookie 保存 <a href="javascript:lpPressLoad('/zh/essentials/theme')">🔗</a>；<code>webEnv</code> 和 <code>WebConfig</code> 把服务器的设置带到前端 <a href="javascript:lpPressLoad('/zh/essentials/ssr')">🔗</a>。</p>
-<h2 id="多语言"><a class="header-anchor" href="#多语言">#</a>多语言</h2><pre><code class="language-tsx">import { bindLang, getCurrentLangText } from &#39;lupine.web&#39;;
-
-bindLang({ en: { hello: &#39;Hello&#39; }, zh: { hello: &#39;你好&#39; } }); // index.tsx
-
-const Hello = async () =&gt; &lt;p&gt;{await getCurrentLangText(&#39;hello&#39;)}&lt;/p&gt;;
+<p>组件只运行一次。JSX 里的 <code>{() =&gt; ...}</code> 等函数就是 signal 变化时更新的地方，见 <a href="javascript:lpPressLoad('/zh/essentials/signals')">Signal</a> 和 <a href="javascript:lpPressLoad('/zh/essentials/rendering')">组件与渲染</a>。点击 <code>/about</code> 的链接会在当前页面里打开新页面，不会重新加载文档。</p>
+<h2 id="index-html"><a class="header-anchor" href="#index-html">#</a>index.html</h2><pre><code class="language-html">&lt;!DOCTYPE html&gt;
+&lt;html data-theme=&quot;&lt;!--META-THEME--&gt;&quot;&gt;
+  &lt;head&gt;
+    &lt;meta charset=&quot;utf-8&quot; /&gt;
+    &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot; /&gt;
+    &lt;title&gt;&lt;!--META-TITLE--&gt;&lt;/title&gt;
+    &lt;!--META-ENV-START--&gt;
+    &lt;!--META-ENV-END--&gt;
+    &lt;script defer src=&quot;{SUBDIR}/index.js?t={hash}&quot;&gt;&lt;/script&gt;
+  &lt;/head&gt;
+  &lt;body&gt;
+    &lt;div class=&quot;lupine-root&quot;&gt;&lt;/div&gt;
+  &lt;/body&gt;
+&lt;/html&gt;
 </code></pre>
-<p>当前语言是站点语言列表的第一个：<code>WebConfig</code> 的 <code>siteLangs</code>（如 <code>zh:中文,en:English</code>），没有时为英语。</p>
+<table>
+<thead>
+<tr>
+<th>占位符</th>
+<th>替换为</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>&lt;!--META-THEME--&gt;</code></td>
+<td>主题名（Cookie <code>theme</code>，没有时用 <code>bindTheme</code> 的默认主题）</td>
+<td>可选</td>
+</tr>
+<tr>
+<td><code>&lt;!--META-TITLE--&gt;</code></td>
+<td>页面标题</td>
+<td>必需</td>
+</tr>
+<tr>
+<td><code>&lt;!--META-ENV-START--&gt;</code> <code>&lt;!--META-ENV-END--&gt;</code></td>
+<td>meta 标签、主题和全局样式、<code>&lt;script id=&quot;web-env&quot;&gt;</code>、<code>&lt;script id=&quot;web-setting&quot;&gt;</code></td>
+<td>必需，放在标题之后</td>
+</tr>
+<tr>
+<td><code>&lt;div class=&quot;lupine-root&quot;&gt;</code></td>
+<td>页面渲染到这里</td>
+<td>必需，放在 meta 标记之后</td>
+</tr>
+<tr>
+<td><code>{SUBDIR}</code></td>
+<td>入口所在目录（<code>lupine.json</code> 的 <code>outdir</code>），<code>/</code> 时为空</td>
+<td>构建时</td>
+</tr>
+<tr>
+<td><code>{hash}</code></td>
+<td>每次构建都不同，让浏览器加载新的脚本</td>
+<td>构建时</td>
+</tr>
+</tbody></table>
+<p>缺少标记或顺序不对时，服务器会拒绝这个模板。<code>{SUBDIR}</code> 和 <code>{hash}</code> 由 <code>lupine-build</code> 在复制文件时替换。</p>
+<h2 id="lupine-json"><a class="header-anchor" href="#lupine-json">#</a>lupine.json</h2><p>应用在 <code>lupine.json</code> 中列出网页入口。每个入口是一个独立的包，有自己的 <code>index.html</code>，放在 <code>outdir</code> 下：</p>
+<pre><code class="language-json">{
+  &quot;name&quot;: &quot;my-site&quot;,
+  &quot;webEntryPoints&quot;: [
+    { &quot;index&quot;: &quot;web/src/index.tsx&quot;, &quot;html&quot;: &quot;web/src/index.html&quot;, &quot;outdir&quot;: &quot;/&quot; },
+    { &quot;index&quot;: &quot;web/src/admin/index.tsx&quot;, &quot;html&quot;: &quot;web/src/admin/index.html&quot;, &quot;outdir&quot;: &quot;/admin&quot; }
+  ]
+}
+</code></pre>
+<p>服务器用最近目录的入口渲染一个地址：<code>/admin/users</code> 用 <code>/admin</code> 的包，其余用 <code>/</code> 的包。见 <a href="javascript:lpPressLoad('/zh/guide/project')">项目结构</a> 和 <a href="javascript:lpPressLoad('/zh/guide/dev-build')">开发与构建</a>。</p>
+<h2 id="页面如何启动"><a class="header-anchor" href="#页面如何启动">#</a>页面如何启动</h2><ol>
+<li>在服务器上，lupine.api 在沙箱中加载一次 <code>index.js</code>。<code>bindRouter</code> 登记路由；对每个不是 API 路由、也不是静态文件的地址，服务器运行这个路由，把结果写进 <code>index.html</code>（<a href="javascript:lpPressLoad('/zh/lupine.web/ssr')">服务器端渲染</a>）。</li>
+<li>在浏览器中，<code>bindRouter</code> 等到 <code>load</code> 事件，读取 <code>#web-env</code> 和 <code>#web-setting</code>，按当前地址运行路由，然后<strong>替换</strong> <code>.lupine-root</code> 里的内容。这里不做比较，也没有 hydration，所以页面在两边必须渲染得一样。</li>
+<li>之后，站内链接、<code>initializePage(url)</code> 以及浏览器的后退/前进按钮都会重新运行路由并替换页面（<a href="javascript:lpPressLoad('/zh/lupine.web/routing')">路由</a>）。</li>
+</ol>
+<p>没有调用 <code>bindRouter</code> 的入口只在浏览器中生成，服务器原样发送 <code>index.html</code>。<code>apps/hello-world</code> 就是这样，用 <code>mountInnerComponent</code> 挂载：</p>
+<pre><code class="language-tsx">import { createSignal, isFrontEnd, mountInnerComponent } from &#39;lupine.web&#39;;
+
+const Hello = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  return &lt;button onClick={() =&gt; setCount(count() + 1)}&gt;count: {count}&lt;/button&gt;;
+};
+
+if (isFrontEnd()) mountInnerComponent(&#39;.lupine-root&#39;, &lt;Hello /&gt;);
+</code></pre>
+<h2 id="一个-import-就够"><a class="header-anchor" href="#一个-import-就够">#</a>一个 import 就够</h2><p><code>lupine.web</code> 重新导出了 <code>lupine.core</code>，所以 signal（<code>createSignal</code>、<code>createEffect</code>、<code>onMount</code> ...）、<code>For</code> / <code>Show</code>、<code>setTitle</code> / <code>setMeta</code>、<code>t</code> 和各种小工具都和路由来自同一个 import。原生应用从 <code>lupine.native.core</code> 导入同样的名字。</p>
+<h2 id="在页面中使用-lupine-native-components"><a class="header-anchor" href="#在页面中使用-lupine-native-components">#</a>在页面中使用 lupine.native.components</h2><p>lupine.web 和 lupine.native 用同一个渲染器，所以 <a href="javascript:lpPressLoad('/zh/native-components/overview')">lupine.native.components</a> 的组件（按钮、表单、弹层、列表、图表）可以放在页面里，与 HTML 元素混用。两个 import 把基础组件（<code>View</code>、<code>Text</code> ...）带进页面：<code>lupine.native.core/web</code> 用于浏览器，<code>lupine.native.core/web/server</code> 用于服务器渲染的页面。</p>
+<pre><code class="language-tsx">import &#39;lupine.native.core/web&#39;;
+import &#39;lupine.native.core/web/server&#39;;
+import { Button, Toast } from &#39;lupine.native.components&#39;;
+
+export const SavePage = () =&gt; (
+  &lt;section&gt;
+    &lt;h1&gt;设置&lt;/h1&gt;
+    &lt;Button title=&#39;保存&#39; kind=&#39;primary&#39; onPress={() =&gt; Toast.success(&#39;已保存&#39;)} /&gt;
+  &lt;/section&gt;
+);
+</code></pre>
+<p>create-lupine 的模板更进一步：网站的页面就是一个完整的 lupine.native 应用，和在 iOS、Android、macOS、Windows 上运行的是同一份代码。</p>
+<pre><code class="language-tsx">// 模板的 web/src/index.tsx
+import { bindRouter, PageRouter, setDefaultPageTitle } from &#39;lupine.web&#39;;
+import { AppPage } from &#39;../../app/src/index.web&#39;;
+import &#39;lupine.native.core/web/server&#39;;
+
+setDefaultPageTitle(&#39;Lupine Responsive Starter&#39;);
+
+const pageRouter = new PageRouter();
+pageRouter.use(&#39;*&#39;, AppPage, { keep: true });
+bindRouter(pageRouter);
+</code></pre>
+<p>服务器把当前地址对应的页面连同应用一起渲染出来，搜索引擎能看到文字。<code>keep: true</code> 让应用只创建一次；地址变化时，应用用自己的路由跟随地址，输入的内容和滚动位置都保留。网站自己的页面放在 <code>pageRouter</code> 中应用之前（<a href="javascript:lpPressLoad('/zh/lupine.web/routing')">路由</a>、<a href="javascript:lpPressLoad('/zh/native/web-target')">网页与 SSR</a>）。</p>
+<img src="/lupine.js/assets/doc/templates/fullstack-starter-web-1.png" width="560" alt="浏览器中的 fullstack-starter 模板">
+
+<h2 id="lupine-api"><a class="header-anchor" href="#lupine-api">#</a>lupine.api</h2><p>服务器是 <a href="javascript:lpPressLoad('/zh/lupine.api/overview')">lupine.api</a>：它提供静态文件、应用的 API 路由和渲染好的页面，一个进程可以服务多个应用和域名。页面从同一服务器的 API 获取数据，在服务器上不经过网络请求（<a href="javascript:lpPressLoad('/zh/lupine.web/ssr')">服务器端渲染</a>）。</p>
+<p>另见：<a href="javascript:lpPressLoad('/zh/lupine.web/routing')">路由</a>、<a href="javascript:lpPressLoad('/zh/lupine.web/ssr')">服务器端渲染</a>、<a href="javascript:lpPressLoad('/zh/guide/templates')">模板</a>。</p>

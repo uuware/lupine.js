@@ -49,11 +49,15 @@ export const App = () => (
 | | |
 | --- | --- |
 | `router.push(path, params?)` | 打开页面，`params` 成为查询参数 |
-| `router.replace(path)` | 替换当前页 |
+| `router.replace(path, params?)` | 替换当前页 |
 | `router.back()` | 返回；没有可返回时为 `false` |
+| `router.canGoBack()` | 标签页上面是否叠着页面 |
 | `router.navigate(path)` | 切换标签，清空页面 |
 | `router.path()` `router.tab()` | 当前路径、标签（signal） |
-| `useFocused()` | 这个页面是否在最上面；在创建页面时调用 |
+| `router.followUrl()` | 网页：地址栏跟随页面，见 [网页与 SSR](web-target) |
+| `useFocused()` `useShown()` | 这个页面是否在最上面 / 是否正在显示（包括保留的标签页）；在创建页面时调用 |
+
+路由可以有 `title`（字符串，或参数的函数：浏览器标签、服务器渲染的页面和桌面窗口的标题）和 `swipe: false`（不能从边缘拖动返回）。
 
 路由 `'*'` 接受任何路径（放在最后；`params.path` 是路径）：层数不固定的页面，比如 `lupine.press/native` 的 `/en/guide/start`。
 
@@ -83,38 +87,19 @@ const Root = () => {
 ## 链接
 
 ```tsx
-import { onURL, openURL } from 'lupine.native.core';
+import { canOpenURL, onURL, openURL } from 'lupine.native.core';
 import { router } from 'lupine.native.components';
 
 // myapp://item/3
 onURL((url) => router.push(url.replace(/^\w+:\//, '')));
 openURL('https://example.com');
+canOpenURL('weixin://').then((yes) => console.log(yes)); // 有没有能打开它的应用
 ```
+
+在 iOS 上，`canOpenURL` 只对列在 `LSApplicationQueriesSchemes`（`lupineNative.ios.plist`）里的 scheme 给出答案。应用的 scheme 是 `lupineNative.scheme`（默认由 id 生成）。`lupine.native.components` 的 `openLink(href)` 用外部程序打开网址，用路由打开路径。
 
 ## 网页地址
 
-网页入口可以让地址栏跟随路由：
-
-```tsx dom
-// src/index.web.tsx
-import { createEffect, createRoot } from 'lupine.native.core';
-import { router } from 'lupine.native.components';
-import { runApp } from 'lupine.native.core/web';
-import { App } from './app';
-
-const start = location.hash.slice(1);
-if (start) router.push(start);
-createRoot(() => {
-  createEffect(() => {
-    const path = router.path();
-    if (location.hash.slice(1) !== path) history.pushState(null, '', `#${path}`);
-  });
-});
-addEventListener('popstate', () => {
-  const path = location.hash.slice(1) || '/';
-  if (path !== router.path() && !router.back()) router.push(path);
-});
-runApp(App);
-```
+在网页上，`router.followUrl()` 让地址栏显示页面的路径（`/item/1`），让浏览器的前进后退在应用里移动，并能直接打开某个地址对应的页面。模板在 `src/index.web.tsx` 里调用它；应用作为网站页面以及静态页面（GitHub Pages）的用法见 [网页与 SSR](web-target)。
 
 更多导航组件（标签、菜单、抽屉、面包屑）见 [导航组件](../native-components/navigation)。

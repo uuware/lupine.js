@@ -4,6 +4,26 @@ title: Platforms
 
 # Platforms
 
+The template `responsive-starter` on the five platforms: the same code, the controls and fonts of each system.
+
+<table>
+  <tr><th>macOS</th><th>Windows</th></tr>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-macos-3-notes.png" width="100%" alt="macOS"></td>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-windows-8-finance.png" width="100%" alt="Windows"></td>
+  </tr>
+</table>
+<table>
+  <tr><th>iOS</th><th>Android</th><th>Android, dark</th></tr>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-ios-3-notes.png" width="220" alt="iOS"></td>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-android-8-finance.png" width="220" alt="Android"></td>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-android-11-dark.png" width="220" alt="Android, dark"></td>
+  </tr>
+</table>
+
+The web version is in [The web and SSR](web-target).
+
 | | iOS | Android | macOS | Windows | Web |
 | --- | --- | --- | --- | --- | --- |
 | From version | 15.1 | 7.0 (24) | 11 | 10 | modern browsers |

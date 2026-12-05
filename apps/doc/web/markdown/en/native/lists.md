@@ -32,15 +32,29 @@ const Names = () => {
 };
 ```
 
-Only the visible rows exist. `onScroll`, `refreshing` and the like of `ScrollView` work, too.
+Only the visible rows exist.
+
+| Prop | Default | Meaning |
+| --- | --- | --- |
+| `items` | | an array or a signal of one |
+| `itemHeight` | | height of every row |
+| `overscan` | 6 | rows kept above and below what is visible |
+| `header` `footer` `empty` | | above the rows, below them, instead of them when there are none |
+| `children` | | `(item, index) => row`; `index` is a signal |
+
+The props of `ScrollView` work, too (`onScroll`, `refreshing`, `onRefresh` ...).
 
 ## VirtualList
 
 ```tsx
-import { Text, View } from 'lupine.native.core';
+import { createSignal, Text, View } from 'lupine.native.core';
 import { VirtualList, VirtualListHandle } from 'lupine.native.components';
 
+interface Message { id: number; text: string; date?: string }
+
 const Chat = () => {
+  const [messages, setMessages] = createSignal<Message[]>([{ id: 1, text: 'Today', date: '2026-12-06' }, { id: 2, text: 'Hello' }]);
+  const loadOlder = () => setMessages([...messages(), { id: messages().length + 1, text: 'older' }]); // near the end
   let list: VirtualListHandle;
   return (
     <VirtualList items={messages} keyOf={(m) => m.id} estimatedHeight={60} sticky={(m) => !!m.date} onEnd={loadOlder} ref={(h) => (list = h)} style={{ flex: 1 }}>
@@ -77,6 +91,7 @@ const Contacts = () => (
 import { Text } from 'lupine.native.core';
 import { InfiniteList } from 'lupine.native.components';
 
+interface Post { title: string }
 const load = async (page: number): Promise<Post[]> => (await fetch(`https://example.com/posts?page=${page}`)).json();
 const Posts = () => (
   <InfiniteList load={load} pageSize={20} pullToRefresh style={{ flex: 1 }}>
@@ -108,3 +123,5 @@ const Tasks = () => {
   );
 };
 ```
+
+More list components and their props: [Data components](../native-components/data).

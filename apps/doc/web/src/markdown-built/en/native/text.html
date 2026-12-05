@@ -47,7 +47,7 @@ const Login = () =&gt; {
 </code></pre>
 <ul>
 <li>Controlled: <code>value</code> is a signal and <code>onChangeText</code> writes it back. The text may be changed while it is typed (upper case, say); the caret stays, and input methods aren&#39;t disturbed.</li>
-<li><code>keyboardType</code>: <code>default number email</code>; <code>returnKey</code>: <code>done search send next go</code>.</li>
+<li><code>keyboardType</code>: <code>default</code>, <code>number</code> (digits), <code>decimal</code> (also a sign and a point), <code>email</code>; <code>returnKey</code>: <code>done search send next go</code>.</li>
 <li><code>autoFocus</code>, <code>editable</code>, <code>onFocus</code>, <code>onBlur</code>, <code>placeholderColor</code>.</li>
 <li><code>bare</code>: without frame and background, for a look of your own.</li>
 <li>A tap beside a field closes the keyboard. What the keyboard covers is part of <code>insets().bottom</code>; <code>KeyboardScrollView</code> (<code>lupine.native.components</code>) scrolls the focused field out from under it.</li>
@@ -55,9 +55,11 @@ const Login = () =&gt; {
 <p>Fields with labels, errors and the look of the theme, forms and checks: <a href="javascript:lpPressLoad('/en/native-components/forms')">Form components</a>.</p>
 <h2 id="fonts"><a class="header-anchor" href="#fonts">#</a>Fonts</h2><p>Each weight is a file with a name of its own:</p>
 <pre><code class="language-tsx">import { loadFont, Text } from &#39;lupine.native.core&#39;;
+import regular from &#39;./Inter-Regular.ttf&#39;;
+import bold from &#39;./Inter-Bold.ttf&#39;;
 
-// import regular from &#39;./Inter-Regular.ttf&#39;; import bold from &#39;./Inter-Bold.ttf&#39;;
-await Promise.all([loadFont(&#39;Inter&#39;, regular), loadFont(&#39;Inter-Bold&#39;, bold)]);
+// before runApp, or anywhere: texts that are shown already are laid out again
+Promise.all([loadFont(&#39;Inter&#39;, regular), loadFont(&#39;Inter-Bold&#39;, bold)]);
 
 const Title = () =&gt; &lt;Text style={{ fontFamily: &#39;Inter-Bold&#39;, fontSize: 24 }}&gt;Hello&lt;/Text&gt;;
 </code></pre>

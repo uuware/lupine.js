@@ -16,43 +16,39 @@ hero:
   actions:
     - theme: brand
       text: 快速开始
-      link: /zh/guide/started
+      link: /zh/guide/quick-start
     - theme: alt
       text: GitHub 仓库
       link: https://github.com/uuware/lupine.js
 
 nav:
   - text: 指南
-    link: /zh/guide/started
+    link: /zh/guide/introduction
+  - text: 网页
+    link: /zh/lupine.web/overview
   - text: 原生应用
     link: /zh/native/overview
+  - text: 服务器
+    link: /zh/lupine.api/overview
   - text: 演示
     link: /demo
     target: _blank
 
 sidebar:
-  - text: 指南
-    items:
-      - /zh/guide/started
-      - /zh/guide/install
+  - submenu: /zh/guide
   - submenu: /zh/essentials
-  - submenu: /zh/native
-  - submenu: /zh/native-components
   - submenu: /zh/lupine.web
   - submenu: /zh/lupine.web.components
-  - submenu: /zh/lupine.web.components-libs
+  - submenu: /zh/native
+  - submenu: /zh/native-components
   - submenu: /zh/lupine.api
   - submenu: /zh/lupine.press
-  - text: 文章汇集
+  - text: 文章
     items:
       - /zh/articles/introduce-lupine.js
-      - /zh/articles/css-in-js-lupine.js
-      - /zh/articles/introduce-lupine.press
-      - /zh/articles/ssr-comparison
-      - /zh/articles/how-to-build-fast-ssr-app
       - /zh/articles/cross-platform-app
-      - /zh/articles/cv-generator
-      - /zh/articles/lupine-components
+      - /zh/articles/ssr-comparison
+      - /zh/articles/css-in-js-lupine.js
       - /zh/articles/lupine-image-editor
       - /zh/articles/lupine-pdf-editor
       - /zh/articles/lupine-notes-and-tools
@@ -77,7 +73,7 @@ features:
   - title: 五个平台
     details: 'lupine.native 用同一份 TSX 写 iOS、Android、macOS、Windows 和网页应用，直接使用原生控件。'
   - title: 组件齐全
-    details: '网页和原生各有一套组件：表单、弹层、图表、表格、编辑器，明暗主题、多语言。'
+    details: '应用和网页共用一套组件：表单、选择器、弹层、列表、图表、游戏，明暗主题、多语言；网页另有富文本、图片和 PDF 编辑器。'
   - title: 依赖极少
     details: '不引入庞大的依赖树，构建快，部署简单。'
   - title: 文档站
