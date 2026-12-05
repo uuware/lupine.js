@@ -27,7 +27,7 @@ import zlib from 'zlib';
 import { needDevAdminSession } from './admin-auth';
 import { adminTokenHelper } from './admin-token-helper';
 import { adminAudit } from './admin-audit';
-import { isDevFilesEnabled, isDevShellEnabled, loginGuard, machineRootDir } from './admin-api-helper';
+import { isDevFilesEnabled, isDevShellEnabled, logFolder, loginGuard, machineRootDir } from './admin-api-helper';
 
 // the progress of a release: a temporary value for all workers (never saved to config.json), kept for a day
 const releaseProgress = 'admin-release-progress';
@@ -98,8 +98,7 @@ export class AdminRelease implements IApiBase {
     const data = await this.chkData(jsonData, req, res, true);
     if (!data) return true;
 
-    const appData = apiCache.getAppData();
-    const logDir = path.resolve(appData.apiPath, '../../log');
+    const logDir = logFolder();
     const logFile = resolveSafePath(logDir, String(data.logName || ''), { allowRoot: false });
     if (!logFile || !(await FsUtils.pathExist(logFile))) {
       const response = {
@@ -161,8 +160,7 @@ export class AdminRelease implements IApiBase {
     fileId?: string;
   }) {
     try {
-      const appData = apiCache.getAppData();
-      const logDir = path.resolve(appData.apiPath, '../../log');
+      const logDir = logFolder();
       const activeLogName = data.logName || 'log-0.log';
       const filePath0 = resolveSafePath(logDir, activeLogName, { allowRoot: false });
       if (!filePath0) {
@@ -744,8 +742,8 @@ export class AdminRelease implements IApiBase {
       });
     }
 
-    const logFolders = await FsUtils.getDirAndFiles(path.join(appData.apiPath, '../../log'));
-    const logFoldersWithTime = await this.getFileList(path.join(appData.apiPath, '../../log'), logFolders);
+    const logFolders = await FsUtils.getDirAndFiles(logFolder());
+    const logFoldersWithTime = await this.getFileList(logFolder(), logFolders);
     const safeAppData = appData
       ? {
           ...appData,
@@ -1101,7 +1099,7 @@ export class AdminRelease implements IApiBase {
         const roots: Record<string, string> = {
           web: appData.webPath,
           data: appData.dataPath,
-          log: path.resolve(appData.apiPath, '../../log'),
+          log: logFolder(),
         };
         if (isDevFilesEnabled()) {
           roots.server = serverRoot;

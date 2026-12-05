@@ -1,0 +1,189 @@
+<h1 id="服务器端渲染-ssr"><a class="header-anchor" href="#服务器端渲染-ssr">#</a>服务器端渲染（SSR）</h1><p>对于每个不是 API 路由、也不是静态文件的地址，lupine.api 的服务器运行页面的路由，返回完整的 HTML：内容、标题和 meta 标签、样式和主题。搜索引擎和首次绘制不必等脚本就能拿到页面。</p>
+<pre><code class="language-tsx">import { createSignal, onMount, PageProps, setMeta, setTitle } from &#39;lupine.web&#39;;
+
+export const ProductPage = async (props: PageProps) =&gt; {
+  const [visits, setVisits] = createSignal(0);
+  // 只在浏览器中运行；要写在第一个 await 之前
+  onMount(() =&gt; {
+    const n = Number(localStorage.getItem(&#39;visits&#39;) || 0) + 1;
+    localStorage.setItem(&#39;visits&#39;, String(n));
+    setVisits(n);
+  });
+
+  // 服务器和浏览器都会运行：服务器会等待，所以数据会出现在 HTML 里
+  const { json } = await props.renderPageFunctions.fetchData(`/api/products/${props.urlParameters[&#39;id&#39;]}`);
+  setTitle(json.name);
+  setMeta(&#39;og:title&#39;, json.name);
+
+  return (
+    &lt;article&gt;
+      &lt;h1&gt;{json.name}&lt;/h1&gt;
+      &lt;p&gt;{json.summary}&lt;/p&gt;
+      &lt;p&gt;{() =&gt; (visits() ? `你已经看过 ${visits()} 次` : &#39;&#39;)}&lt;/p&gt;
+    &lt;/article&gt;
+  );
+};
+</code></pre>
+<h2 id="过程"><a class="header-anchor" href="#过程">#</a>过程</h2><ol>
+<li>lupine.api 在沙箱中加载一次入口的包（<code>index.js</code>），找到 <code>bindRouter</code> 绑定的路由。没有 <code>bindRouter</code> 的入口原样发送，在浏览器中生成。</li>
+<li>收到请求时，用地址运行路由，等待异步的页面和组件，生成 HTML。</li>
+<li>把主题、标题、meta 标签、CSS（所有主题、全局样式、<code>css</code> 属性）、公开的环境变量（<code>#web-env</code>）和网页设置（<code>#web-setting</code>）写进 <code>index.html</code>，页面写进 <code>.lupine-root</code>。</li>
+<li>浏览器加载脚本，按同一个地址运行路由，然后<strong>替换</strong> <code>.lupine-root</code> 里的内容，这次带上事件和 signal。不做比较，也没有 hydration。</li>
+</ol>
+<p>所以页面在两边必须渲染得一样。不一样的部分（窗口大小、<code>localStorage</code>）会在浏览器替换时闪一下。</p>
+<h2 id="代码在哪里运行"><a class="header-anchor" href="#代码在哪里运行">#</a>代码在哪里运行</h2><table>
+<thead>
+<tr>
+<th>代码</th>
+<th>服务器</th>
+<th>浏览器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>组件函数体、异步组件中的 <code>await</code></td>
+<td>是</td>
+<td>是</td>
+</tr>
+<tr>
+<td>signal</td>
+<td>读一次，不跟踪变化</td>
+<td>跟踪变化</td>
+</tr>
+<tr>
+<td><code>createMemo</code></td>
+<td>每次读取都重新计算</td>
+<td>缓存</td>
+</tr>
+<tr>
+<td><code>createEffect</code>、<code>onMount</code></td>
+<td>否</td>
+<td>是</td>
+</tr>
+<tr>
+<td>事件处理函数（<code>onClick</code> ...）</td>
+<td>否</td>
+<td>是</td>
+</tr>
+<tr>
+<td><code>bindDomLoadedEvent(fn)</code></td>
+<td>否</td>
+<td><code>load</code> 之后、渲染第一个页面之前运行一次</td>
+</tr>
+<tr>
+<td>模块顶层的代码</td>
+<td>服务器加载包时运行一次</td>
+<td>一次</td>
+</tr>
+</tbody></table>
+<ul>
+<li>在浏览器中 <code>isFrontEnd()</code> 为 true。</li>
+<li>服务器用同一份已加载的包渲染所有请求：模块顶层的变量和 signal 由<strong>所有用户</strong>共享。用户自己的数据放在组件里，或放在下面的请求上下文中。</li>
+<li><code>onMount</code> 和 <code>createEffect</code> 必须在异步组件的第一个 <code>await</code> 之前调用。</li>
+</ul>
+<h2 id="数据"><a class="header-anchor" href="#数据">#</a>数据</h2><p><code>props.renderPageFunctions.fetchData(url, body?)</code> 在两边都能用，返回 <code>{ json }</code>（不是 JSON 时返回 <code>{ text }</code>）。在服务器上，它在进程内直接调用同一个应用的 API，不发网络请求，并带上本次请求的 Cookie。带 body 时是 POST。</p>
+<p>在浏览器中，应用在入口文件里绑定自己的 <code>fetchData</code>：</p>
+<pre><code class="language-ts">import { bindRenderPageFunctions, JsonObject } from &#39;lupine.web&#39;;
+
+const baseUrl = (url?: string) =&gt; url || &#39;&#39;;
+const fetchData = async (url: string, body?: string | JsonObject) =&gt; {
+  const response = await fetch(baseUrl(url), {
+    method: body ? &#39;POST&#39; : &#39;GET&#39;,
+    credentials: &#39;include&#39;,
+    body: body ? (typeof body === &#39;string&#39; ? body : JSON.stringify(body)) : undefined,
+  });
+  const text = await response.text();
+  try {
+    return { json: JSON.parse(text) };
+  } catch {
+    return { text };
+  }
+};
+
+bindRenderPageFunctions({ fetchData, baseUrl });
+</code></pre>
+<p>fullstack 模板的 <code>web/src/services/fetch-data.ts</code> 有一个完整版本（原始响应、响应头、文件）。在服务器上直接用 <code>fetch</code> 需要完整地址，<code>fetchData</code> 不需要。</p>
+<p>使用 lupine.native.core 的页面也可以改用它的 <code>fetchData(url, body?)</code>：在服务器上进程内调用 API，在浏览器中向同一服务器发 <code>fetch</code>，返回 JSON（失败时为 <code>undefined</code>）。</p>
+<p>拿不到 props 的地方，用 <code>getRenderPageProps()</code> 取得正在渲染的页面的 <code>url</code>、<code>query</code>、<code>urlParameters</code> 和 <code>renderPageFunctions</code>。</p>
+<h2 id="cookie-与请求"><a class="header-anchor" href="#cookie-与请求">#</a>Cookie 与请求</h2><table>
+<thead>
+<tr>
+<th>函数</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>getEitherCookie(name)</code></td>
+<td>读取 Cookie：服务器上读请求的，浏览器中读 <code>document.cookie</code></td>
+</tr>
+<tr>
+<td><code>getServerCookie(name)</code></td>
+<td>读取请求的 Cookie（服务器）</td>
+</tr>
+<tr>
+<td><code>getCookie(name)</code> <code>setCookie(name, value, days?)</code> <code>clearCookie(name)</code></td>
+<td>浏览器</td>
+</tr>
+<tr>
+<td><code>getRequestContext()</code></td>
+<td>本次请求的数据：<code>pageTitle</code>、<code>metaData</code>、<code>themeName</code>、<code>statusCode</code>，以及存放自己数据的 <code>devData</code></td>
+</tr>
+</tbody></table>
+<p>服务器按请求分别保存请求上下文（AsyncLocalStorage），同时渲染很多请求也不会串。浏览器中只有一个，每个页面重新创建。</p>
+<pre><code class="language-tsx">import { getEitherCookie, getRequestContext, isFrontEnd } from &#39;lupine.web&#39;;
+
+const Greeting = () =&gt; {
+  const name = getEitherCookie(&#39;name&#39;);
+  return &lt;p&gt;{name ? `欢迎回来，${name}` : &#39;欢迎&#39;}&lt;/p&gt;;
+};
+
+const Gone = () =&gt; {
+  if (!isFrontEnd()) getRequestContext().statusCode = 410;
+  return &lt;h1&gt;这个页面已删除&lt;/h1&gt;;
+};
+</code></pre>
+<h2 id="标题和-meta-标签"><a class="header-anchor" href="#标题和-meta-标签">#</a>标题和 meta 标签</h2><p>渲染时调用的 <code>setTitle(text)</code> 和 <code>setMeta(name, content)</code> 会写进服务器发送的 HTML：<code>&lt;title&gt;</code>，以及 <code>&lt;!--META-ENV-START--&gt;</code> 处的 <code>&lt;meta&gt;</code> 标签。值会被转义。<code>setDefaultPageTitle(text)</code> 是没有设置标题的页面使用的标题。见 <a href="javascript:lpPressLoad('/zh/lupine.web/routing')">路由</a>。</p>
+<h2 id="首个-html-中的主题和语言"><a class="header-anchor" href="#首个-html-中的主题和语言">#</a>首个 HTML 中的主题和语言</h2><p>主题保存在 Cookie（<code>theme</code>）里，所以服务器知道它：把主题名写进 <code>&lt;html data-theme=&quot;&lt;!--META-THEME--&gt;&quot;&gt;</code>，把所有主题的 CSS 变量写进一个 <code>&lt;style&gt;</code>。页面在任何脚本运行之前就有正确的颜色，之后切换主题只是换一个 <code>data-theme</code>。</p>
+<pre><code class="language-ts">import { baseThemes, bindTheme, updateTheme } from &#39;lupine.web&#39;;
+
+bindTheme(&#39;light&#39;, baseThemes); // 入口文件
+updateTheme(&#39;dark&#39;); // 浏览器中：设置属性和 Cookie
+</code></pre>
+<p><code>t()</code>（lupine.core）的语言也是这样：在服务器上取 Cookie <code>lang</code>，没有时取浏览器的 <code>Accept-Language</code>；浏览器中 <code>setLang(code)</code> 写入 Cookie。页面到达时就是用户的语言。见 <a href="javascript:lpPressLoad('/zh/essentials/themes')">主题</a> 和 <a href="javascript:lpPressLoad('/zh/essentials/languages')">多语言</a>。</p>
+<h2 id="环境变量与设置"><a class="header-anchor" href="#环境变量与设置">#</a>环境变量与设置</h2><table>
+<thead>
+<tr>
+<th></th>
+<th>来源</th>
+<th>读取</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>公开的环境变量</td>
+<td><code>.env</code> 中以 <code>WEB.</code> 开头的变量（只给某个应用用 <code>&lt;app&gt;.WEB.</code>）；其他变量留在服务器上</td>
+<td><code>webEnv(name, default)</code></td>
+</tr>
+<tr>
+<td>网页设置</td>
+<td>服务器上应用设置中名字以 <code>WEB.</code> 开头的项，服务器运行时可以修改</td>
+<td><code>await WebConfig.get(name, default)</code></td>
+</tr>
+</tbody></table>
+<pre><code class="language-ini">WEB.API_BASE_URL=https://api.example.com
+WEB.SITE_NAME=我的网站
+DB_PASSWORD=...
+</code></pre>
+<pre><code class="language-tsx">import { webEnv, WebConfig } from &#39;lupine.web&#39;;
+
+const Footer = async () =&gt; {
+  const site = webEnv(&#39;SITE_NAME&#39;, &#39;我的网站&#39;);
+  const rows = await WebConfig.get(&#39;pageLimit&#39;, 10); // 默认值的类型决定返回类型：number
+  return &lt;footer&gt;{`${site}，每页 ${rows} 条`}&lt;/footer&gt;;
+};
+</code></pre>
+<p>两者都在首个页面的 HTML 中（<code>#web-env</code>、<code>#web-setting</code>），所以在服务器和浏览器中用法相同。不做 SSR 的页面从 API 获取设置：<code>bindWebConfigApi(&#39;/api/admin/web-config&#39;)</code>。</p>
+<h2 id="只在浏览器中渲染的页面"><a class="header-anchor" href="#只在浏览器中渲染的页面">#</a>只在浏览器中渲染的页面</h2><ul>
+<li>没有 <code>bindRouter</code> 的入口（<code>apps/hello-world</code>）从不在服务器上渲染。</li>
+<li>页面可以在服务器上返回一个空节点，在浏览器中再渲染：<code>if (typeof document === &#39;undefined&#39;) return &lt;div&gt;&lt;/div&gt;;</code>。管理页面就是这样做的。</li>
+<li>只有一部分需要时，先渲染占位内容，在 <code>onMount</code> 中填充。</li>
+</ul>
+<p>另见：<a href="javascript:lpPressLoad('/zh/lupine.web/routing')">路由</a>、<a href="javascript:lpPressLoad('/zh/lupine.api/overview')">lupine.api</a>、<a href="javascript:lpPressLoad('/zh/native/web-target')">原生应用的网页与 SSR</a>。</p>

@@ -1,92 +1,259 @@
-<h1 id="lupine-press"><a class="header-anchor" href="#lupine-press">#</a>lupine.press</h1><p><code>lupine.press</code> turns a folder of Markdown into a documentation site: side bar, table of contents, several languages, light and dark theme, mobile layout. This site is made with it.</p>
-<h2 id="create"><a class="header-anchor" href="#create">#</a>Create</h2><pre><code class="language-bash">npx create-lupine@latest my-docs
-</code></pre>
-<p>Choose the template <code>doc-starter</code>, then <code>npm install</code> and <code>npm run dev</code>. The page reloads when Markdown changes.</p>
-<h2 id="the-app"><a class="header-anchor" href="#the-app">#</a>The app</h2><pre><code class="language-ts">import { bindRouter, bindTheme, PageRouter, setDefaultPageTitle } from &#39;lupine.web&#39;;
-import { bindPressData, PressPage, pressThemes } from &#39;lupine.press&#39;;
-import { markdownConfig } from &#39;./markdown-built/markdown-config&#39;;
-
-bindTheme(&#39;light&#39;, pressThemes);
-setDefaultPageTitle(&#39;My Documentation&#39;);
-bindPressData(markdownConfig); // made of the Markdown by the build
-
-const pageRouter = new PageRouter();
-pageRouter.use(&#39;*&#39;, PressPage);
-bindRouter(pageRouter);
-</code></pre>
-<p>The folders are set in <code>lupine.json</code>:</p>
-<pre><code class="language-json">&quot;markdownEntryPoints&quot;: {
-  &quot;indir&quot;: &quot;web/markdown&quot;,
-  &quot;outdir&quot;: &quot;web/src/markdown-built&quot;
-}
-</code></pre>
-<p>In a subfolder (such as <code>/my-docs/</code> of GitHub Pages), add <code>setPressSubDir(&#39;/my-docs&#39;)</code> and <code>pageRouter.setSubDir(&#39;/my-docs&#39;)</code>.</p>
-<h2 id="files"><a class="header-anchor" href="#files">#</a>Files</h2><pre><code class="language-text">web/markdown/
-  index.md           list of languages
-  zh/index.md        home page, navigation, side bar
-  zh/guide/start.md  -&gt; /zh/guide/start
-  en/...
-</code></pre>
-<p><code>index.md</code> in the root:</p>
-<pre><code class="language-yaml">---
-lang:
-  - title: English
-    id: en
-  - title: 简体中文
-    id: zh
----
-</code></pre>
-<p><code>index.md</code> of a language:</p>
-<pre><code class="language-yaml">---
-layout: home
-title: My Docs
-sidemenu-width: 260px
-github-title: GitHub
-github-link: https://github.com/me/my-docs
-hero:
-  name: My Docs
-  text: Simple and fast
-  tagline: ...
-  actions:
-    - theme: brand
-      text: Start
-      link: /en/guide/start
-features:
-  - title: Fast
-    details: ...
-nav:
-  - text: Guide
-    link: /en/guide/start
-sidebar:
-  - text: Guide
-    items:
-      - /en/guide/start
-  - submenu: /en/reference
-styles:
-  &#39;:root&#39;: { &#39;--primary-accent-color&#39;: &#39;#0ac92a&#39; }
----
-</code></pre>
-<p>In <code>sidebar</code>:</p>
-<ul>
-<li><code>text</code> + <code>items</code>: a group of links; their names are the <code>title</code> of the pages.</li>
-<li>only <code>items</code>: without a group.</li>
-<li><code>submenu</code>: the <code>sidebar</code> in <code>index.md</code> of that folder.</li>
-</ul>
-<p>Only files that a side bar refers to are built. Pages link to each other with relative links, such as <code>[Lists](../essentials/list)</code>; <code>styles</code> hold for all pages.</p>
-<h2 id="parts"><a class="header-anchor" href="#parts">#</a>Parts</h2><ul>
-<li><code>PressPage</code>: finds the content for the URL and shows it.</li>
-<li><code>PressFrame</code>: the layout of header, side bar and content.</li>
-<li><code>pressLoad(url)</code>: goes to another page in code.</li>
-</ul>
-<h2 id="as-an-app-ios-android-macos-windows-and-the-web"><a class="header-anchor" href="#as-an-app-ios-android-macos-windows-and-the-web">#</a>As an app: iOS, Android, macOS, Windows and the web</h2><p><code>lupine.press/native</code> shows the same pages with lupine.native: one code base for the phones, the desktops and the web. The templates <code>doc-starter</code> and <code>cv-starter</code> of <code>npx create-lupine</code> are made like this.</p>
-<pre><code class="language-tsx">// app/src/app.tsx (&quot;nativeApp&quot;: &quot;app&quot; in lupine.json)
+<h1 id="lupine-press"><a class="header-anchor" href="#lupine-press">#</a>lupine.press</h1><p><code>lupine.press</code> turns a folder of Markdown files into a documentation site: a home page, a sidebar, a table of contents, several languages, light and dark themes, a layout for phones. This site is made with it.</p>
+<p>The same pages can also be an app. <code>PressApp</code> of <code>lupine.press/native</code> shows them with lupine.native, so one code base gives a web site and apps for iOS, Android, macOS and Windows:</p>
+<pre><code class="language-tsx">// app/src/app.tsx
 import { PressApp } from &#39;lupine.press/native&#39;;
+// made by the build from the files of app/markdown (&quot;markdownEntryPoints&quot; of lupine.json)
 import { markdownConfig } from &#39;./markdown-built/markdown-config&#39;;
 
 export const App = () =&gt; &lt;PressApp data={markdownConfig} /&gt;;
 </code></pre>
-<pre><code class="language-json">&quot;nativeApp&quot;: &quot;app&quot;,
-&quot;markdownEntryPoints&quot;: { &quot;indir&quot;: &quot;app/markdown&quot;, &quot;outdir&quot;: &quot;app/src/markdown-built&quot; }
+<pre><code class="language-text">app/markdown/
+  index.md              the languages
+  en/index.md           the home page, title, nav, sidebar
+  en/guide/started.md   -&gt; /en/guide/started
+  zh/...
 </code></pre>
-<p>It reads the same front matter: the languages, <code>title</code>, <code>nav</code>, <code>sidebar</code>, <code>github-link</code>, the home page (<code>layout: home</code>, <code>hero</code>, <code>features</code>). The sidebar is beside the text on wide windows and a drawer of the menu button on phones; the header has the language, the theme (light, dark) and the link to GitHub. Links between pages open the page (the back button and the gesture go back), other links the browser.</p>
-<p><code>lupine-native</code> builds the markdown, too, before it builds the app (with <code>lupine.api</code>, <code>marked</code> and <code>gray-matter</code> installed). On the web the app is the page of the site (rendered on the server, so search engines see the text, see <a href="javascript:lpPressLoad('/en/native/web-target')">The web and SSR</a>), or a static page for GitHub Pages.</p>
+<p>How to write the pages and every key of the front matter: <a href="javascript:lpPressLoad('/en/lupine.press/markdown')">Writing the pages</a>.</p>
+<h2 id="start-from-a-template"><a class="header-anchor" href="#start-from-a-template">#</a>Start from a template</h2><pre><code class="language-bash">npx create-lupine@latest my-docs     # choose doc-starter or cv-starter
+cd my-docs
+npm install
+npm run dev                          # the site, http://localhost:11080
+npm run run-mac                      # the app; run-ios, run-android, run-exe
+</code></pre>
+<p>The page reloads when a Markdown file changes. Both templates use <code>PressApp</code>; they differ only in their Markdown.</p>
+<table>
+<thead>
+<tr>
+<th>Template</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>doc-starter</code></td>
+<td>documentation: a home page with <code>hero</code> and <code>features</code>, a top navigation, a sidebar with groups and a section of its own (<code>submenu</code>), English and Chinese</td>
+</tr>
+<tr>
+<td><code>cv-starter</code></td>
+<td>a CV: the first page is the CV, its parts (experience, projects, skills, education) are in the sidebar, English and Chinese</td>
+</tr>
+</tbody></table>
+<p><code>doc-starter</code> on macOS, Windows and the web:</p>
+<img src="/lupine.js/assets/doc/templates/doc-starter-macos-1-home.png" width="100%" alt="doc-starter on macOS: the home page">
+
+<p><img src="/lupine.js/assets/doc/templates/doc-starter-windows-2-page.png" width="49%" alt="doc-starter on Windows: a page with the sidebar"> <img src="/lupine.js/assets/doc/templates/doc-starter-web-1.png" width="49%" alt="doc-starter on the web: the home page"></p>
+<p>On iOS and Android: a page, the sidebar in its drawer, the Chinese pages, the dark theme:</p>
+<p><img src="/lupine.js/assets/doc/templates/doc-starter-ios-2-page.png" width="200" alt="doc-starter on iOS: a page"> <img src="/lupine.js/assets/doc/templates/doc-starter-ios-3-sidebar.png" width="200" alt="doc-starter on iOS: the sidebar"> <img src="/lupine.js/assets/doc/templates/doc-starter-android-4-chinese.png" width="200" alt="doc-starter on Android: Chinese"> <img src="/lupine.js/assets/doc/templates/doc-starter-android-5-dark.png" width="200" alt="doc-starter on Android: dark theme"></p>
+<p><code>cv-starter</code>:</p>
+<p><img src="/lupine.js/assets/doc/templates/cv-starter-macos-1-cv.png" width="49%" alt="cv-starter on macOS"> <img src="/lupine.js/assets/doc/templates/cv-starter-windows-2-experience.png" width="49%" alt="cv-starter on Windows: experience"></p>
+<p><img src="/lupine.js/assets/doc/templates/cv-starter-ios-1-cv.png" width="200" alt="cv-starter on iOS"> <img src="/lupine.js/assets/doc/templates/cv-starter-ios-3-chinese.png" width="200" alt="cv-starter on iOS: Chinese"> <img src="/lupine.js/assets/doc/templates/cv-starter-android-2-experience.png" width="200" alt="cv-starter on Android: experience"> <img src="/lupine.js/assets/doc/templates/cv-starter-android-4-dark.png" width="200" alt="cv-starter on Android: dark theme"></p>
+<p>Live demos: <a href="https://uuware.github.io/lupine-template-doc-starter/">doc-starter</a>, <a href="https://uuware.github.io/lupine-template-cv-starter/">cv-starter</a>. More about the templates: <a href="javascript:lpPressLoad('/en/guide/templates')">Templates</a>.</p>
+<h2 id="two-ways-to-show-the-pages"><a class="header-anchor" href="#two-ways-to-show-the-pages">#</a>Two ways to show the pages</h2><p>Both read the same Markdown and the same front matter.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>PressApp</code> (<code>lupine.press/native</code>)</th>
+<th><code>PressPage</code> (<code>lupine.press</code>)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Runs on</td>
+<td>iOS, Android, macOS, Windows and the web</td>
+<td>the web</td>
+</tr>
+<tr>
+<td>Made of</td>
+<td>lupine.native.core, lupine.native.components</td>
+<td>lupine.web</td>
+</tr>
+<tr>
+<td>The server</td>
+<td>renders each page (search engines see the text)</td>
+<td>sends an empty page; the browser renders it</td>
+</tr>
+<tr>
+<td>Table of contents of a page</td>
+<td>no</td>
+<td>yes (<code>##</code> and <code>###</code>), beside the text or in a menu</td>
+</tr>
+<tr>
+<td><code>styles</code> of the front matter</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Used by</td>
+<td><code>doc-starter</code>, <code>cv-starter</code></td>
+<td>this site</td>
+</tr>
+</tbody></table>
+<p>Choose <code>PressApp</code> for a new site. <code>PressPage</code> fits when the documentation is a part of a lupine.web site.</p>
+<h2 id="as-an-app-pressapp"><a class="header-anchor" href="#as-an-app-pressapp">#</a>As an app: PressApp</h2><p>A template has these files in <code>app/src</code>:</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>app.tsx</code></td>
+<td><code>&lt;PressApp data={markdownConfig} /&gt;</code></td>
+</tr>
+<tr>
+<td><code>index.native.tsx</code></td>
+<td><code>runApp(App)</code> from <code>lupine.native.core/native</code>: the app on iOS, Android, macOS, Windows</td>
+</tr>
+<tr>
+<td><code>index.web.tsx</code></td>
+<td>the app as a page: the site (<code>web/src/index.tsx</code>) and the page for GitHub Pages use it</td>
+</tr>
+<tr>
+<td><code>index.test.tsx</code></td>
+<td>the tests: <code>npm run native -- test macos --app=my-docs</code></td>
+</tr>
+<tr>
+<td><code>markdown-built/</code></td>
+<td>made by the build, don&#39;t edit</td>
+</tr>
+</tbody></table>
+<p><code>lupine.json</code> of the project points the build at the Markdown and at the app:</p>
+<pre><code class="language-json">{
+  &quot;nativeApp&quot;: &quot;app&quot;,
+  &quot;markdownEntryPoints&quot;: {
+    &quot;indir&quot;: &quot;app/markdown&quot;,
+    &quot;outdir&quot;: &quot;app/src/markdown-built&quot;
+  },
+  &quot;watchFiles&quot;: [&quot;app/markdown/**/*.md&quot;]
+}
+</code></pre>
+<p>What the app shows:</p>
+<ul>
+<li><strong>The header</strong>: the <code>title</code> of the site (press it to go home), the <code>nav</code> links on wide windows, a button for the language (with more than one language), one for light and dark, one for <code>github-link</code>.</li>
+<li><strong>The sidebar</strong>: beside the text on wide windows, in a drawer of the menu button on phones (the <code>nav</code> links are at its top there). It is hidden on a home page.</li>
+<li><strong>A page</strong>: the HTML of the Markdown, drawn with native text views: headings, paragraphs, lists, tables, code, quotes, pictures. A home page (<code>layout: home</code>) shows <code>hero</code> and <code>features</code>, then its text.</li>
+<li><strong>Links</strong>: a link to a page opens it, and the back button and the back gesture go back; other links open in the browser.</li>
+<li><strong>The language</strong>: it follows the page (<code>/zh/...</code>); a new language opens the same page in that language if it exists, otherwise its home. The texts of the app itself (menu, language, theme) are in English, Chinese and Japanese.</li>
+<li><strong>The window title</strong>: <code>title of the page | title of the site</code>.</li>
+</ul>
+<p><code>lupine-native</code> builds the Markdown before it bundles the app (if <code>lupine.api</code>, <code>marked</code> and <code>gray-matter</code> are installed, as in a project of create-lupine), so <code>npm run native -- ios --app=my-docs --run</code> always has the newest pages.</p>
+<p>On the web, <code>web/src/index.tsx</code> makes the app the page of the site, and the server renders the page of each address:</p>
+<pre><code class="language-tsx">import { bindRouter, PageRouter, setDefaultPageTitle } from &#39;lupine.web&#39;;
+import { AppPage } from &#39;../../app/src/index.web&#39;;
+import &#39;lupine.native.core/web/server&#39;;
+
+setDefaultPageTitle(&#39;My Docs&#39;);
+
+const pageRouter = new PageRouter();
+pageRouter.use(&#39;*&#39;, AppPage, { keep: true });
+bindRouter(pageRouter);
+</code></pre>
+<h2 id="as-a-web-site-presspage"><a class="header-anchor" href="#as-a-web-site-presspage">#</a>As a web site: PressPage</h2><p><code>PressPage</code> is a page of lupine.web. Give it the data and put it in the router:</p>
+<pre><code class="language-tsx">import { bindRouter, bindTheme, PageRouter, setDefaultPageTitle } from &#39;lupine.web&#39;;
+import { bindPressData, PressPage, pressThemes } from &#39;lupine.press&#39;;
+import { markdownConfig } from &#39;./markdown-built/markdown-config&#39;;
+
+bindTheme(&#39;light&#39;, pressThemes);
+setDefaultPageTitle(&#39;My Docs&#39;);
+bindPressData(markdownConfig);
+
+const pageRouter = new PageRouter();
+pageRouter.use(&#39;/demo&#39;, DemoPage); // pages of your own come before &#39;*&#39;
+pageRouter.use(&#39;*&#39;, PressPage);
+bindRouter(pageRouter);
+</code></pre>
+<p>with <code>&quot;markdownEntryPoints&quot;: { &quot;indir&quot;: &quot;web/markdown&quot;, &quot;outdir&quot;: &quot;web/src/markdown-built&quot; }</code> in <code>lupine.json</code>.</p>
+<p>What it shows: a header with the title, <code>nav</code>, the languages, the themes of <code>bindTheme</code> and the GitHub link; the sidebar on the left (in a menu on tablets and phones); the page; &quot;On this page&quot; with the <code>##</code> and <code>###</code> headings on the right (in a menu on phones). The <code>styles</code> of the front matter are global CSS, for example the color of the active sidebar item, <code>--primary-accent-color</code>.</p>
+<p><code>pressThemes</code> are the light and dark themes of lupine.web with two more variables: <code>--press-border-color</code> and <code>--press-brand-color</code> (the hero name and the brand button).</p>
+<h2 id="github-pages"><a class="header-anchor" href="#github-pages">#</a>GitHub Pages</h2><p>The templates have a second page for GitHub Pages, <code>https://&lt;user&gt;.github.io/&lt;repository&gt;/</code>, with no server:</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>web/src/github-pj-name/index.tsx</code></td>
+<td><code>start(container, &#39;/github-pj-name&#39;)</code> of <code>app/src/index.web.tsx</code>: the app, its addresses below the folder</td>
+</tr>
+<tr>
+<td><code>web/src/github-pj-name/index.html</code></td>
+<td>the HTML page</td>
+</tr>
+<tr>
+<td><code>web/src/github-pj-name/404.html</code></td>
+<td>GitHub Pages answers unknown addresses with it; it sends them on to the app</td>
+</tr>
+<tr>
+<td><code>lupine.json</code></td>
+<td>a second entry of <code>webEntryPoints</code> with <code>&quot;outdir&quot;: &quot;/github-pj-name&quot;</code>, and <code>copyFiles</code> for <code>404.html</code> and the assets</td>
+</tr>
+</tbody></table>
+<ol>
+<li>Rename the folder <code>github-pj-name</code> and the name in these files to the name of your repository.</li>
+<li><code>npm run build</code>, then <code>npm run cp-docs</code>: it copies the page to <code>docs/</code>.</li>
+<li>Commit and push. In the settings of the repository, Pages: the branch <code>main</code>, the folder <code>/docs</code>.</li>
+</ol>
+<p>With <code>PressPage</code> it is the same idea: this site has a second entry, <code>web/src/lupine.js/index.tsx</code>, that adds <code>setPressSubDir(&#39;/lupine.js&#39;)</code> and <code>pageRouter.setSubDir(&#39;/lupine.js&#39;)</code>.</p>
+<h2 id="exports"><a class="header-anchor" href="#exports">#</a>Exports</h2><table>
+<thead>
+<tr>
+<th><code>lupine.press</code></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>PressPage</code></td>
+<td>the page for <code>pageRouter.use(&#39;*&#39;, PressPage)</code></td>
+</tr>
+<tr>
+<td><code>bindPressData(data)</code></td>
+<td>the data made by the build (<code>markdownConfig</code>)</td>
+</tr>
+<tr>
+<td><code>setPressSubDir(dir)</code></td>
+<td>the folder of the site, such as <code>/my-docs</code> (starts with <code>/</code>, no <code>/</code> at the end)</td>
+</tr>
+<tr>
+<td><code>pressThemes</code></td>
+<td>the light and dark themes for <code>bindTheme</code></td>
+</tr>
+<tr>
+<td><code>pressLoad(url)</code></td>
+<td>opens a page of the site from code</td>
+</tr>
+<tr>
+<td><code>parseMarkdown(text)</code></td>
+<td><code>{ data, content, html }</code> of a Markdown text (gray-matter and marked)</td>
+</tr>
+<tr>
+<td><code>PressLayout</code>, <code>PressFrame</code>, <code>PageHeader</code>, <code>PressSidemenu</code>, <code>PageHeading</code>, <code>LayoutHome</code>, <code>LangSwitcher</code></td>
+<td>the parts of <code>PressPage</code>, for a layout of your own</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th><code>lupine.press/native</code></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>PressApp</code></td>
+<td>props <code>data</code> (the <code>markdownConfig</code>), <code>testID</code></td>
+</tr>
+<tr>
+<td><code>PressData</code></td>
+<td>the type of the data</td>
+</tr>
+<tr>
+<td><code>pressLink(href)</code></td>
+<td><code>{ page }</code> or <code>{ url }</code> of a link of the HTML</td>
+</tr>
+<tr>
+<td><code>pressPath(data, path, home)</code></td>
+<td>the key of the data for an address: <code>/en/guide/</code> is <code>/en/guide/index</code></td>
+</tr>
+</tbody></table>
+<p>See also: <a href="javascript:lpPressLoad('/en/lupine.press/markdown')">Writing the pages</a>, <a href="javascript:lpPressLoad('/en/guide/templates')">Templates</a>, <a href="javascript:lpPressLoad('/en/native/web-target')">The web target</a>.</p>

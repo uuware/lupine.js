@@ -1,46 +1,139 @@
-<h1 id="lupine-web"><a class="header-anchor" href="#lupine-web">#</a>lupine.web</h1><h2 id="no-virtual-dom"><a class="header-anchor" href="#no-virtual-dom">#</a>No virtual DOM</h2><p>Components run once: in the browser they create the elements, on the server the html of the page. From then on, only the places that have read a signal are updated. The renderer is that of <code>lupine.core/render</code>, which lupine.native uses on every platform, so components of lupine.native can be in a page, too (<a href="javascript:lpPressLoad('/en/native/web-target')">The web and SSR</a>). <a href="javascript:lpPressLoad('/en/essentials/signals')">🔗</a></p>
-<pre><code class="language-tsx">import { createMemo, createSignal, For } from &#39;lupine.web&#39;;
+<h1 id="lupine-web"><a class="header-anchor" href="#lupine-web">#</a>lupine.web</h1><p>A site of lupine.web is an entry file that binds a router, and an <code>index.html</code> with a few placeholders. The server of lupine.api renders each page into that HTML (SSR); the browser loads the bundle and renders the page again, with events.</p>
+<pre><code class="language-tsx">// web/src/index.tsx
+import { baseThemes, bindRouter, bindTheme, createSignal, PageRouter, setDefaultPageTitle, setTitle } from &#39;lupine.web&#39;;
 
-const Todo = () =&gt; {
-  const [items, setItems] = createSignal([&#39;Read&#39;, &#39;Write&#39;]);
-  const left = createMemo(() =&gt; items().length);
+const Home = () =&gt; {
+  const [count, setCount] = createSignal(0);
   return (
-    &lt;section&gt;
-      &lt;p&gt;{() =&gt; `${left()} items`}&lt;/p&gt;
-      &lt;For each={items}&gt;{(text) =&gt; &lt;p onClick={() =&gt; setItems(items().filter((i) =&gt; i !== text))}&gt;{text}&lt;/p&gt;}&lt;/For&gt;
-    &lt;/section&gt;
+    &lt;main&gt;
+      &lt;h1&gt;Home&lt;/h1&gt;
+      &lt;button onClick={() =&gt; setCount(count() + 1)}&gt;{() =&gt; `Clicked ${count()} times`}&lt;/button&gt;
+      &lt;a href=&#39;/about&#39;&gt;About&lt;/a&gt;
+    &lt;/main&gt;
   );
 };
-</code></pre>
-<h2 id="server-side-rendering"><a class="header-anchor" href="#server-side-rendering">#</a>Server-side rendering</h2><p>The server can send each page as complete HTML with styles and meta tags, without another framework. <a href="javascript:lpPressLoad('/en/essentials/ssr')">🔗</a></p>
-<h2 id="css-in-js"><a class="header-anchor" href="#css-in-js">#</a>CSS-in-JS</h2><p>Nesting, pseudo classes, media queries and scoped class names; part of the HTML in SSR. <a href="javascript:lpPressLoad('/en/essentials/css-in-js')">🔗</a></p>
-<pre><code class="language-tsx">import { CssProps, VNode } from &#39;lupine.web&#39;;
-import { MediaQueryRange } from &#39;lupine.web&#39;;
 
-const MyButton = (props: { children?: VNode }) =&gt; {
-  const css: CssProps = {
-    backgroundColor: &#39;var(--primary-accent-color)&#39;,
-    &#39;&amp;:hover&#39;: { opacity: 0.8 },
-    [MediaQueryRange.MobileBelow]: { width: &#39;100%&#39; },
-  };
-  return &lt;button css={css}&gt;{props.children}&lt;/button&gt;;
+const About = () =&gt; {
+  setTitle(&#39;About&#39;);
+  return &lt;h1&gt;About&lt;/h1&gt;;
 };
-</code></pre>
-<h2 id="router"><a class="header-anchor" href="#router">#</a>Router</h2><p>Nested routers, parameters, filters and layouts, for server and browser. <a href="javascript:lpPressLoad('/en/essentials/page-route')">🔗</a></p>
-<pre><code class="language-tsx">import { bindRouter, PageRouter } from &#39;lupine.web&#39;;
-import { Redirect } from &#39;lupine.web&#39;;
 
-const Dashboard = async () =&gt; &lt;h1&gt;Dashboard&lt;/h1&gt;;
+bindTheme(&#39;light&#39;, baseThemes);
+setDefaultPageTitle(&#39;My site&#39;);
+
 const pageRouter = new PageRouter();
-pageRouter.setFilter(async (props) =&gt; (isLoggedIn() ? null : &lt;Redirect url=&#39;/login&#39; /&gt;));
-pageRouter.use(&#39;/dashboard&#39;, Dashboard);
+pageRouter.use(&#39;/&#39;, Home);
+pageRouter.use(&#39;/about&#39;, About);
 bindRouter(pageRouter);
 </code></pre>
-<h2 id="themes-environment-settings"><a class="header-anchor" href="#themes-environment-settings">#</a>Themes, environment, settings</h2><p>Themes are CSS variables that are kept in a cookie <a href="javascript:lpPressLoad('/en/essentials/theme')">🔗</a>; <code>webEnv</code> and <code>WebConfig</code> bring settings of the server to the front end <a href="javascript:lpPressLoad('/en/essentials/ssr')">🔗</a>.</p>
-<h2 id="languages"><a class="header-anchor" href="#languages">#</a>Languages</h2><pre><code class="language-tsx">import { bindLang, getCurrentLangText } from &#39;lupine.web&#39;;
-
-bindLang({ en: { hello: &#39;Hello&#39; }, zh: { hello: &#39;你好&#39; } }); // index.tsx
-
-const Hello = async () =&gt; &lt;p&gt;{await getCurrentLangText(&#39;hello&#39;)}&lt;/p&gt;;
+<p>Components run once. <code>{() =&gt; ...}</code> and other functions in JSX are the places that change when a signal changes; see <a href="javascript:lpPressLoad('/en/essentials/signals')">Signals</a> and <a href="javascript:lpPressLoad('/en/essentials/rendering')">Rendering</a>. The link to <code>/about</code> opens the page without loading the document again.</p>
+<h2 id="index-html"><a class="header-anchor" href="#index-html">#</a>index.html</h2><pre><code class="language-html">&lt;!DOCTYPE html&gt;
+&lt;html data-theme=&quot;&lt;!--META-THEME--&gt;&quot;&gt;
+  &lt;head&gt;
+    &lt;meta charset=&quot;utf-8&quot; /&gt;
+    &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot; /&gt;
+    &lt;title&gt;&lt;!--META-TITLE--&gt;&lt;/title&gt;
+    &lt;!--META-ENV-START--&gt;
+    &lt;!--META-ENV-END--&gt;
+    &lt;script defer src=&quot;{SUBDIR}/index.js?t={hash}&quot;&gt;&lt;/script&gt;
+  &lt;/head&gt;
+  &lt;body&gt;
+    &lt;div class=&quot;lupine-root&quot;&gt;&lt;/div&gt;
+  &lt;/body&gt;
+&lt;/html&gt;
 </code></pre>
-<p>The language is the first one of the site&#39;s languages: <code>siteLangs</code> of <code>WebConfig</code> (such as <code>en:English,zh:中文</code>), otherwise English.</p>
+<table>
+<thead>
+<tr>
+<th>Placeholder</th>
+<th>Replaced with</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>&lt;!--META-THEME--&gt;</code></td>
+<td>the name of the theme (cookie <code>theme</code>, else the default of <code>bindTheme</code>)</td>
+<td>optional</td>
+</tr>
+<tr>
+<td><code>&lt;!--META-TITLE--&gt;</code></td>
+<td>the title of the page</td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>&lt;!--META-ENV-START--&gt;</code> <code>&lt;!--META-ENV-END--&gt;</code></td>
+<td>meta tags, the styles of the themes and global styles, <code>&lt;script id=&quot;web-env&quot;&gt;</code>, <code>&lt;script id=&quot;web-setting&quot;&gt;</code></td>
+<td>required, after the title</td>
+</tr>
+<tr>
+<td><code>&lt;div class=&quot;lupine-root&quot;&gt;</code></td>
+<td>the page is rendered into it</td>
+<td>required, after the meta markers</td>
+</tr>
+<tr>
+<td><code>{SUBDIR}</code></td>
+<td>the folder of the entry (<code>outdir</code> of <code>lupine.json</code>), empty for <code>/</code></td>
+<td>build</td>
+</tr>
+<tr>
+<td><code>{hash}</code></td>
+<td>a new value for each build, so that browsers load the new bundle</td>
+<td>build</td>
+</tr>
+</tbody></table>
+<p>The server refuses a template whose markers are missing or out of order. <code>{SUBDIR}</code> and <code>{hash}</code> are replaced by <code>lupine-build</code> when it copies the file.</p>
+<h2 id="lupine-json"><a class="header-anchor" href="#lupine-json">#</a>lupine.json</h2><p>An app lists its web entries in <code>lupine.json</code>. Each entry is a bundle with its own <code>index.html</code>, served under <code>outdir</code>:</p>
+<pre><code class="language-json">{
+  &quot;name&quot;: &quot;my-site&quot;,
+  &quot;webEntryPoints&quot;: [
+    { &quot;index&quot;: &quot;web/src/index.tsx&quot;, &quot;html&quot;: &quot;web/src/index.html&quot;, &quot;outdir&quot;: &quot;/&quot; },
+    { &quot;index&quot;: &quot;web/src/admin/index.tsx&quot;, &quot;html&quot;: &quot;web/src/admin/index.html&quot;, &quot;outdir&quot;: &quot;/admin&quot; }
+  ]
+}
+</code></pre>
+<p>The server renders an address with the entry of the nearest folder: <code>/admin/users</code> with the bundle of <code>/admin</code>, everything else with that of <code>/</code>. See <a href="javascript:lpPressLoad('/en/guide/project')">Project structure</a> and <a href="javascript:lpPressLoad('/en/guide/dev-build')">Dev and build</a>.</p>
+<h2 id="how-a-page-starts"><a class="header-anchor" href="#how-a-page-starts">#</a>How a page starts</h2><ol>
+<li>On the server, lupine.api loads <code>index.js</code> once in a sandbox. <code>bindRouter</code> registers the router; the server runs it for each address that is not an API route or a static file, and writes the result into <code>index.html</code> (<a href="javascript:lpPressLoad('/en/lupine.web/ssr')">SSR</a>).</li>
+<li>In the browser, <code>bindRouter</code> waits for <code>load</code>, reads <code>#web-env</code> and <code>#web-setting</code>, runs the router for the address, and <strong>replaces</strong> the content of <code>.lupine-root</code>. Nothing is compared or hydrated, so the page must render the same in both places.</li>
+<li>From then on, links of the site, <code>initializePage(url)</code> and the back / forward buttons run the router again and replace the page (<a href="javascript:lpPressLoad('/en/lupine.web/routing')">Routing</a>).</li>
+</ol>
+<p>An entry without <code>bindRouter</code> is only made in the browser: the server sends <code>index.html</code> as it is. <code>apps/hello-world</code> does this with <code>mountInnerComponent</code>:</p>
+<pre><code class="language-tsx">import { createSignal, isFrontEnd, mountInnerComponent } from &#39;lupine.web&#39;;
+
+const Hello = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  return &lt;button onClick={() =&gt; setCount(count() + 1)}&gt;count: {count}&lt;/button&gt;;
+};
+
+if (isFrontEnd()) mountInnerComponent(&#39;.lupine-root&#39;, &lt;Hello /&gt;);
+</code></pre>
+<h2 id="one-import"><a class="header-anchor" href="#one-import">#</a>One import</h2><p><code>lupine.web</code> re-exports <code>lupine.core</code>, so signals (<code>createSignal</code>, <code>createEffect</code>, <code>onMount</code> ...), <code>For</code> / <code>Show</code>, <code>setTitle</code> / <code>setMeta</code>, <code>t</code> and the small helpers come from the same import as the router. Native apps import the same names from <code>lupine.native.core</code>.</p>
+<h2 id="components-of-lupine-native-components-in-a-page"><a class="header-anchor" href="#components-of-lupine-native-components-in-a-page">#</a>Components of lupine.native.components in a page</h2><p>lupine.web and lupine.native render with the same renderer, so the components of <a href="javascript:lpPressLoad('/en/native-components/overview')">lupine.native.components</a> (buttons, forms, overlays, lists, charts) work in a page, next to HTML elements. Two imports bring the primitives (<code>View</code>, <code>Text</code> ...) to the page: <code>lupine.native.core/web</code> for the browser and <code>lupine.native.core/web/server</code> for the page that the server renders.</p>
+<pre><code class="language-tsx">import &#39;lupine.native.core/web&#39;;
+import &#39;lupine.native.core/web/server&#39;;
+import { Button, Toast } from &#39;lupine.native.components&#39;;
+
+export const SavePage = () =&gt; (
+  &lt;section&gt;
+    &lt;h1&gt;Settings&lt;/h1&gt;
+    &lt;Button title=&#39;Save&#39; kind=&#39;primary&#39; onPress={() =&gt; Toast.success(&#39;Saved&#39;)} /&gt;
+  &lt;/section&gt;
+);
+</code></pre>
+<p>The templates of create-lupine go further: the page of the site is a whole app of lupine.native, the same code that runs on iOS, Android, macOS and Windows.</p>
+<pre><code class="language-tsx">// web/src/index.tsx of the templates
+import { bindRouter, PageRouter, setDefaultPageTitle } from &#39;lupine.web&#39;;
+import { AppPage } from &#39;../../app/src/index.web&#39;;
+import &#39;lupine.native.core/web/server&#39;;
+
+setDefaultPageTitle(&#39;Lupine Responsive Starter&#39;);
+
+const pageRouter = new PageRouter();
+pageRouter.use(&#39;*&#39;, AppPage, { keep: true });
+bindRouter(pageRouter);
+</code></pre>
+<p>The server renders the page of the address with the app in it, so search engines see the text. <code>keep: true</code> makes the app once; when the address changes, the app follows it with its own router and keeps what was typed and where it was scrolled. Pages of the site itself go into <code>pageRouter</code> before the app (<a href="javascript:lpPressLoad('/en/lupine.web/routing#pages-that-stay')">Routing</a>, <a href="javascript:lpPressLoad('/en/native/web-target')">The web and SSR</a>).</p>
+<img src="/lupine.js/assets/doc/templates/fullstack-starter-web-1.png" width="560" alt="The fullstack-starter template in a browser">
+
+<h2 id="lupine-api"><a class="header-anchor" href="#lupine-api">#</a>lupine.api</h2><p>The server is <a href="javascript:lpPressLoad('/en/lupine.api/overview')">lupine.api</a>: it serves the static files, the API routes of the app and the rendered pages, one process for several apps and domains. A page gets data from the API of the same server, on the server without a network request (<a href="javascript:lpPressLoad('/en/lupine.web/ssr#data')">SSR</a>).</p>
+<p>See also: <a href="javascript:lpPressLoad('/en/lupine.web/routing')">Routing</a>, <a href="javascript:lpPressLoad('/en/lupine.web/ssr')">SSR</a>, <a href="javascript:lpPressLoad('/en/guide/templates')">Templates</a>.</p>

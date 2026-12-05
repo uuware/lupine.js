@@ -1,63 +1,47 @@
-# Say Goodbye to Clunky PDF Software? Open-Source Lupine PDF Editor Experience
-
-In daily work and development, handling PDF files is often a headache. If you just want to simply check a box, sign your name, or highlight some text, opening bulky professional PDF software is not only slow, but also feels like "using a sledgehammer to crack a nut". And if you want to integrate PDF editing features directly into the web via frontend, the libraries available on the market often have a high learning cost and are difficult to flexibly customize.
-
-Based on the ultra-lightweight features of **Lupine.js**, we bring you an open-source application that can run smoothly in the browser —— **Lupine PDF Editor**.
-
+---
+title: Lupine PDF Editor
+description: Read and annotate PDF files in the browser, made with lupine.js and the PEditor of lupine.web.components.
 ---
 
-## 🎨 Core Feature Highlights at a Glance
+# Lupine PDF Editor
 
-Lupine PDF Editor provides a complete set of PDF preview and editing experiences. You can not only use it online as a daily tool, but also extract its core component `PEditor` to quickly integrate it into any frontend project.
+Ticking a box, signing, or marking a sentence in a PDF shouldn't need a large desktop program. Lupine PDF Editor opens a PDF in the browser and lets you draw, write and stamp on it. It is an open-source example app made with lupine.js; its editor is `PEditor` of `lupine.web.components`, which you can put into a page of your own.
 
-### 1. 📄 Smooth PDF Rendering and Basic Operations
+![Lupine PDF Editor](/lupine.js/assets/peditor-cover.png)
 
-No matter how large the PDF file is, it can be loaded offline purely on the frontend, effectively protecting privacy data. It supports smooth multi-page scrolling preview and arbitrary zoom in/out, ensuring an excellent basic reading and browsing experience.
+- Live demo: [uuware.github.io/lupine-pdf-editor](https://uuware.github.io/lupine-pdf-editor/)
+- Source: [github.com/uuware/lupine-pdf-editor](https://github.com/uuware/lupine-pdf-editor)
 
-### 2. ✏️ Free Drawing and Powerful Shape Tools
+## What it does
 
-![Lupine.Press](/lupine.js/assets/peditor-draw.png)
+### Reading
 
-Just like its powerful brother projects, it has a built-in extremely perfect drawing and annotation system:
+The PDF is opened in the browser and not uploaded anywhere. The pages scroll one after the other and can be zoomed.
 
-- **Pencil Tool**: Supports freehand drawing, making it very convenient to make marks and write. Drawing circles and highlighting key points on reports feels silky smooth.
-- **Geometric Shapes**: Built-in common shapes such as lines, arrows, rectangles, circles, and ellipses, making it effortless to create diagrams and guides.
-- **Style Customization**: You can freely adjust the line thickness, color, and even transparency to meet various annotation and drawing needs.
+### Drawing and shapes
 
-### 3. 📝 Rich Text Annotation Suite
+![Drawing on a PDF](/lupine.js/assets/peditor-draw.png)
 
-![Lupine.Press](/lupine.js/assets/peditor-text.png)
+- A pencil for marks and handwriting.
+- Lines, arrows, rectangles, circles and ellipses.
+- Width, color and opacity of the stroke.
 
-Adding extra instructions to a PDF? It's too simple:
+### Text and stickers
 
-- **Text Input**: Supports multi-line text input, arbitrary drag and drop positioning, and free adjustment of font color, size, and background. Filling forms and adding remarks can be done in one go, you can write wherever you click.
-- **Stickers and Stamps**: You can quickly add built-in rich label stickers, which not only makes document annotation more intuitive, but can also be flexibly used for simple electronic seal masking.
+![Text on a PDF](/lupine.js/assets/peditor-text.png)
 
-### 4. ⏳ History (Undo/Redo)
+- Text with several lines, placed by clicking and moved by dragging, with color, size and background: for filling in forms and adding remarks.
+- Stickers and labels, for example as simple stamps.
 
-Full-stack state management ensures that every editing step is traceable. Drew a wrong stroke? Or undid too much? It all relies on the built-in Undo and Redo stacks, giving you confidence in every document processing.
+### Undo and redo
 
----
+Every step can be undone and done again.
 
-## 🚀 Why Choose Based on Lupine.js?
+## The editor in your own page
 
-In the same vein as `Lupine Image Editor`, **Lupine.js** injects an ultra-lightweight soul into the PDF editor.
+The editor of the app is `PEditor`. It is in `lupine.web.components` together with `PdfViewer` (only reading), the image editor `IEditor` and the rich text editor `HEditor`: see [Editors](../lupine.web.components/editors). The Demo page of this site (Demo in the top navigation) shows them.
 
-As a full-stack micro-framework with a core of only **10kb**:
-- It abandons the heavy historical baggage of the virtual DOM, greatly improving the performance of a large number of Canvas graphic interactions and overlapping elements.
-- Minimalist componentization (TSX) keeps the code of complex rich-interaction applications like `PEditor` clear and readable.
-- Truly "plug and play", the out-of-the-box responsive system makes it easily adapt to mobile and desktop terminals.
-
----
-
-## 📦 How to Quickly Experience?
-
-Seeing is believing, come and try the thrill of annotating PDFs in the web page with zero burden:
-
-- 🎮 **Online Live Demo**: [https://uuware.github.io/lupine-pdf-editor/](https://uuware.github.io/lupine-pdf-editor/)
-- 💻 **Source Code Repository (GitHub)**: [https://github.com/uuware/lupine-pdf-editor](https://github.com/uuware/lupine-pdf-editor)
-
-**Run it locally with one click:**
+## Run it
 
 ```bash
 git clone https://github.com/uuware/lupine-pdf-editor.git
@@ -66,10 +50,4 @@ npm install
 npm run dev
 ```
 
----
-
-## Conclusion
-
-If you are looking for a lightweight, dependency-free web-based PDF editor, or if you are interested in this **Lupine.js** framework with a 10kb minimalist core, why not click into the project to see the source code.
-
-> 🌈 Open source is not easy. If this project helps you, leaving a ⭐ **Star** at [GitHub - Lupine.js](https://github.com/uuware/lupine.js) is always appreciated! It’s the highest form of encouragement for the author!
+See also: [Lupine Image Editor](lupine-image-editor), [lupine.web.components](../lupine.web.components/overview).

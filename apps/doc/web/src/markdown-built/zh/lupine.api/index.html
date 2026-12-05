@@ -1,6 +1,11 @@
-<h1 id="lupine-api"><a class="header-anchor" href="#lupine-api">#</a>lupine.api</h1><p>lupine.api 是基于 Node.js 的轻量服务器框架，为 <a href="javascript:lpPressLoad('/zh/lupine.web/overview')">lupine.web</a> 提供服务端渲染和 API。</p>
+<h1 id="lupine-api"><a class="header-anchor" href="#lupine-api">#</a>lupine.api</h1><p>lupine.js 的 Node.js 后端：一个服务器同时服务多个应用和域名，提供它们的 API、网页文件，以及 <a href="javascript:lpPressLoad('/zh/lupine.web/overview')">lupine.web</a> 页面的服务器端渲染（SSR）。</p>
 <ul>
-<li><a href="javascript:lpPressLoad('/zh/lupine.api/app')">服务器</a>：HTTP / HTTPS，多个应用、域名和进程</li>
-<li><a href="javascript:lpPressLoad('/zh/lupine.api/api')">API 模块</a>：一个应用的后端</li>
-<li><a href="javascript:lpPressLoad('/zh/lupine.api/dashboard')">管理面板</a></li>
+<li><a href="javascript:lpPressLoad('/zh/lupine.api/overview')">概览</a>：它做什么、一个请求经过哪些环节、进程结构</li>
+<li><a href="javascript:lpPressLoad('/zh/lupine.api/app')">服务器</a>：<code>apps/server</code>、<code>.env</code> 里的设置、端口、SSL、日志、目录</li>
+<li><a href="javascript:lpPressLoad('/zh/lupine.api/routes')">路由</a>：<code>ApiModule</code>、<code>ApiRouter</code>、请求、响应、上传、静态文件</li>
+<li><a href="javascript:lpPressLoad('/zh/lupine.api/realtime')">实时通信</a>：WebSocket，以及跨所有 worker 进程的房间</li>
+<li><a href="javascript:lpPressLoad('/zh/lupine.api/database')">数据库</a>：SQLite、MySQL 等，辅助方法，共享的值</li>
+<li><a href="javascript:lpPressLoad('/zh/lupine.api/security')">安全</a>：密码、会话、登录保护、密钥和文件权限</li>
+<li><a href="javascript:lpPressLoad('/zh/lupine.api/admin')">管理后台</a>：<code>/admin</code>、各个页面、谁可以登录</li>
+<li><a href="javascript:lpPressLoad('/zh/lupine.api/deploy')">部署</a>：打包、发布目录、更新、nginx、重启</li>
 </ul>

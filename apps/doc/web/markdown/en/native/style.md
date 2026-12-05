@@ -56,7 +56,7 @@ const Row = () => (
 | `opacity` `overflow: 'hidden'` `zIndex` | |
 | `translateX translateY scale rotate` | the layout doesn't change; translations may be `'100%'`, rotation is in degrees |
 
-What isn't supported is an error of TypeScript.
+A border on one side only (`borderBottomWidth`, `borderBottomColor`) is drawn as a line inside the view, so it doesn't change the layout. What isn't supported (`borderStyle`, `filter`, 3D transforms) is an error of TypeScript.
 
 ## Wide and narrow
 
@@ -83,7 +83,7 @@ const Page = () => (
 );
 ```
 
-`media({ base, mobileAbove, tabletAbove, desktopAbove })` is a style value by the width of the window, with the breakpoints of the web pages (`MediaQueryMaxWidth` of lupine.core: wider than 767, 991 and 1399 pixels); its values may be functions such as `col('text')`. It follows the window, and in a page that a server renders it is css (`@media`), right before any script runs. Prefer it to `windowInfo().width`, `isWide()`, `screenSize()` and `ShowWhen`, which the server can only guess (see [SSR](./web-target)). `Columns` uses it unless it gets `wide`; `Grid` measures its width, so the server's page may have other columns.
+`media({ base, mobileAbove, tabletAbove, desktopAbove })` is a style value by the width of the window, with the breakpoints of the web pages (`MediaQueryMaxWidth` of lupine.core: wider than 767, 991 and 1399 pixels); its values may be functions such as `col('text')`. It follows the window, and in a page that a server renders it is css (`@media`), right before any script runs. Prefer it to `windowInfo().width`, `isWide()`, `screenSize()` and `ShowWhen`, which the server can only guess (see [SSR](web-target)). `Columns` uses it unless it gets `wide`; `Grid` measures its width, so the server's page may have other columns.
 
 ## Themes
 

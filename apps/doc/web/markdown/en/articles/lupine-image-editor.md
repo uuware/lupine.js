@@ -1,93 +1,59 @@
-# Can Frontend Handle the Heavy Lifting? A Hands-on with the Open-Source Lupine Image Editor
-
-In frontend development, if a Product Manager walks up to you and says: "We need an image editor embedded in the webpage. Just basic stuff—cropping, drawing, adding text, stickers... oh, and keep it lightweight, don't import huge libraries." I bet many frontend developers would skip a heartbeat.
-
-Image processing, Canvas state management, Undo/Redo logic, and a complex toolbar UI—building all this from scratch is a nightmare. Meanwhile, mature libraries on the market are often bloated or hard to seamlessly integrate with your existing frameworks (like React or Vue).
-
-Today, I'd like to recommend an open-source, lightweight image editing application template built on **Lupine.js** — the **Lupine Image Editor**. It's not only fully-featured but also delivers exceptional performance thanks to the ultra-lightweight nature of Lupine.js.
-
+---
+title: Lupine Image Editor
+description: An image editor in the browser, made with lupine.js and the IEditor of lupine.web.components.
 ---
 
-## 🎨 Core Features at a Glance
+# Lupine Image Editor
 
-Lupine Image Editor is dedicated to providing a smooth image manipulation experience inside the browser. You can effortlessly use it as a standalone application, or extract its core `iEditor` component to embed directly into your own business projects.
+An image editor that runs in the browser: crop, rotate, draw, add text and stickers, undo. It is an open-source example app made with lupine.js, and its editor is `IEditor` of `lupine.web.components`, which you can put into a page of your own.
 
-### 1. 🖼️ Basic Canvas Operations
+- Live demo: [uuware.github.io/lupine-image-editor](https://uuware.github.io/lupine-image-editor/)
+- Source: [github.com/uuware/lupine-image-editor](https://github.com/uuware/lupine-image-editor)
 
-It supports uploading local images directly for editing or starting with a solid color/transparent blank canvas. All operations are done entirely offline in the frontend, protecting user privacy while guaranteeing a "buttery smooth" response time.
+## What it does
 
-### 2. ✂️ Cropping, Scaling, and Rotating
+### The canvas
 
-![Lupine.Press](/lupine.js/assets/ieditor-rotate.png)
+Open a picture from the computer, or start with an empty canvas in a color or transparent. Everything happens in the browser; the picture is not uploaded anywhere.
 
-It covers the most essential features of image editing:
+### Crop, scale, rotate
 
-- **Free Crop** & **Proportional Crop**: Drag the selection box and frame it as you like.
-- **Rotation & Flipping**: Adjust the image to the correct orientation with one click.
-- **Arbitrary Scaling**: Resize without losing core details.
+![Rotating a picture](/lupine.js/assets/ieditor-rotate.png)
 
-### 3. ✏️ Freehand Drawing and Powerful Shape Tools
+- Crop freely or in a fixed ratio by dragging the frame.
+- Rotate and flip.
+- Change the size.
 
-![Lupine.Press](/lupine.js/assets/ieditor-draw.png)
+### Drawing and shapes
 
-Built with a comprehensive drawing system:
+![Drawing on a picture](/lupine.js/assets/ieditor-draw.png)
 
-- **Pencil Tool**: Supports freehand sketching, making annotations and writing incredibly easy.
-- **Geometric Shapes**: Built-in common shapes like lines, arrows, rectangles, circles, and ellipses.
-- **Custom Styles**: You can freely adjust stroke width, color, and even opacity to meet various annotation and drawing needs.
+- A pencil for drawing and notes by hand.
+- Lines, arrows, rectangles, circles and ellipses.
+- Width, color and opacity of the stroke.
 
-### 4. 📝 Rich Text and Sticker Suites
+### Text and stickers
 
-![Lupine.Press](/lupine.js/assets/ieditor-text.png)
+![Text on a picture](/lupine.js/assets/ieditor-text.png)
 
-Add some "soul" to the image:
+- Text with several lines, with color, background and size; click where it should go.
+- Stickers: emojis and labels, also to cover parts of a screenshot.
 
-- **Text Input**: Supports multi-line text input. You can freely adjust the font color, background color, and size. Point anywhere to start typing.
-- **Stickers**: Packed with rich emojis and label stickers, which not only make the pictures more fun but can also be used for masking and marking up product demo screenshots.
+### Undo and redo
 
-### 5. ⏳ History Actions (Undo/Redo)
+Every step can be undone and done again.
 
-Made a careless mistake? No problem. The editor comes with a complete Undo and Redo stack, allowing you to experiment boldly without worry.
+## The editor in your own page
 
----
+The editor of the app is `IEditor`. It is in `lupine.web.components` together with the rich text editor `HEditor`, the PDF editor `PEditor` and the `PdfViewer`: see [Editors](../lupine.web.components/editors). The Demo page of this site (Demo in the top navigation) shows them.
 
-## 🚀 Why Choose Lupine.js?
-
-Some of you might be wondering, what is **Lupine.js**?
-
-Lupine.js is an ultra-lightweight full-stack Web framework that combines a **React-like frontend experience with an Express-like backend capability**. Its minified core sits at merely **10kb**, but it natively provides:
-
-- Full Component-Based Development (with TSX support)
-- Fine-grained Reactive State System
-- Out-of-the-box CSS-in-JS and Theme Switching
-- SSR (Server-Side Rendering) and File System Routing
-
-Because it doesn't carry the heavy historical baggage of a Virtual DOM and complex schedulers, building complex, highly interactive applications (like graphics editors, charts, etc.) on top of Lupine.js results in outstanding performance.
-
-And the `Lupine Image Editor` is just the tip of the iceberg in Lupine's rich component library, `Lupine.web.components`.
-
----
-
-## 📦 How to Try It Out Quickly?
-
-Seeing is believing. You can try it online via the link below, or initialize it locally with a single command:
-
-- 🎮 **Live Demo Online**: [https://uuware.github.io/lupine-image-editor/](https://uuware.github.io/lupine-image-editor/)
-- 💻 **Source Code Repository (GitHub)**: [https://github.com/uuware/lupine-image-editor](https://github.com/uuware/lupine-image-editor)
-
-**One-Click Local Initialization:**
-
-After cloning the project, you can get this image editor running locally in under a minute:
+## Run it
 
 ```bash
+git clone https://github.com/uuware/lupine-image-editor.git
+cd lupine-image-editor
 npm install
 npm run dev
 ```
 
----
-
-## Conclusion
-
-If you're looking for a lightweight, dependency-free web-based image editor, or if you are interested in the **Lupine.js** framework with its minimalist 10kb core, you definitely want to check out the source code.
-
-> 🌈 Open source is not easy. If this project helps you, leaving a ⭐ **Star** at [GitHub - Lupine.js](https://github.com/uuware/lupine.js) is always appreciated! It’s the highest form of encouragement for the author!
+See also: [Lupine PDF Editor](lupine-pdf-editor), [lupine.web.components](../lupine.web.components/overview).

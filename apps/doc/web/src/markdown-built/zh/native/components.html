@@ -1,4 +1,32 @@
-<h1 id="标准组件"><a class="header-anchor" href="#标准组件">#</a>标准组件</h1><p>从 <code>lupine.native.core</code> 导入，五个平台都有。几乎每个属性都可以是值，也可以是函数（跟随 signal）。更高层的组件见 <a href="javascript:lpPressLoad('/zh/native-components/overview')">原生组件</a>。</p>
+<h1 id="标准组件"><a class="header-anchor" href="#标准组件">#</a>标准组件</h1><p>从 <code>lupine.native.core</code> 导入，五个平台都有。几乎每个属性都可以是值，也可以是函数（跟随 signal）。建立在它们之上的组件（主题风格的按钮、表单、页面、弹出面板）见 <a href="javascript:lpPressLoad('/zh/native-components/overview')">原生组件</a>。</p>
+<table>
+<thead>
+<tr>
+<th>组件</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>View</code> <code>ScrollView</code> <code>List</code></td>
+<td>容器、滚动、长列表</td>
+</tr>
+<tr>
+<td><code>Text</code> <code>TextInput</code></td>
+<td>文字、输入框和多行文本框</td>
+</tr>
+<tr>
+<td><code>Button</code> <code>Switch</code> <code>Slider</code> <code>Spinner</code></td>
+<td>系统控件</td>
+</tr>
+<tr>
+<td><code>Image</code> <code>Icon</code> <code>Svg</code> <code>Canvas</code> <code>GL</code></td>
+<td>图片、路径图标、SVG、2D 绘图、WebGL 2</td>
+</tr>
+<tr>
+<td><code>Video</code> <code>Camera</code> <code>WebView</code></td>
+<td>媒体和网页</td>
+</tr>
+</tbody></table>
 <h2 id="共有的属性"><a class="header-anchor" href="#共有的属性">#</a>共有的属性</h2><table>
 <thead>
 <tr>
@@ -20,11 +48,15 @@
 </tr>
 <tr>
 <td><code>onLayout</code></td>
-<td><code>{ x, y, width, height }</code></td>
+<td><code>{ x, y, width, height }</code>，位置或大小改变时调用</td>
 </tr>
 <tr>
 <td><code>testID</code></td>
-<td>测试用的名字</td>
+<td>测试用的名字（网页上是 <code>data-testid</code>）</td>
+</tr>
+<tr>
+<td><code>href</code></td>
+<td><code>View</code> 和 <code>Text</code>：网页上是 <code>&lt;a href&gt;</code>（便于搜索引擎收录、在新标签页打开）；点击仍然是 <code>onPress</code>。其他平台上没有作用</td>
 </tr>
 </tbody></table>
 <h2 id="view"><a class="header-anchor" href="#view">#</a>View</h2><pre><code class="language-tsx">import { createSignal, Text, View } from &#39;lupine.native.core&#39;;
@@ -83,7 +115,7 @@ const Terms = () =&gt; (
   &lt;/Text&gt;
 );
 </code></pre>
-<h2 id="控件"><a class="header-anchor" href="#控件">#</a>控件</h2><pre><code class="language-tsx">import { Button, createSignal, Slider, Spinner, Switch, View } from &#39;lupine.native.core&#39;;
+<h2 id="控件"><a class="header-anchor" href="#控件">#</a>控件</h2><pre><code class="language-tsx">import { Button, createSignal, Icon, Slider, Spinner, Switch, View } from &#39;lupine.native.core&#39;;
 
 const Controls = () =&gt; {
   const [on, setOn] = createSignal(true);
@@ -94,11 +126,12 @@ const Controls = () =&gt; {
       &lt;Switch value={on} onValueChange={setOn} /&gt;
       &lt;Slider value={volume} min={0} max={1} step={0.05} onValueChange={setVolume} /&gt;
       &lt;Spinner size=&#39;large&#39; style={{ color: &#39;#1677ff&#39; }} /&gt;
+      &lt;Icon path=&#39;M12 2L2 22h20Z&#39; fill style={{ width: 24, height: 24, color: &#39;#e5383b&#39; }} /&gt;
     &lt;/View&gt;
   );
 };
 </code></pre>
-<p><code>Button</code> 是系统的按钮；带主题外观的按钮在 <code>lupine.native.components</code>。</p>
+<p><code>Button</code> 是系统的按钮；带主题外观的按钮是 <code>lupine.native.components</code> 的 <code>Button</code>。<code>Icon</code> 用自己的 <code>color</code> 绘制 24 × 24 的路径数据（<code>fill</code>、<code>strokeWidth</code>）；按名字使用的图标是 <code>lupine.native.components</code> 的 <code>Icon</code>，见 <a href="javascript:lpPressLoad('/zh/native/canvas')">画布、SVG、图标</a>。</p>
 <h2 id="scrollview"><a class="header-anchor" href="#scrollview">#</a>ScrollView</h2><pre><code class="language-tsx">import { createSignal, ScrollView, Text, View } from &#39;lupine.native.core&#39;;
 
 const Pages = () =&gt; {

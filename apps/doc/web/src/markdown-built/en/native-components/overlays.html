@@ -1,78 +1,216 @@
-<h1 id="overlays"><a class="header-anchor" href="#overlays">#</a>Overlays</h1><p><code>&lt;OverlayHost /&gt;</code> has to be the last thing of the app.</p>
-<h2 id="messages-and-questions"><a class="header-anchor" href="#messages-and-questions">#</a>Messages and questions</h2><pre><code class="language-tsx">import { ActionSheet, Banner, Button, Loading, MessageBox, Toast } from &#39;lupine.native.components&#39;;
+<h1 id="overlays"><a class="header-anchor" href="#overlays">#</a>Overlays</h1><p>Sheets, dialogs, messages and menus lie over the pages. In an app they are shown by <code>&lt;OverlayHost /&gt;</code>, the last child of the root (see <a href="javascript:lpPressLoad('/en/native-components/overview')">Overview</a>). In a page of lupine.web without an <code>OverlayHost</code> the first one makes its own layer over the page.</p>
+<h2 id="questions"><a class="header-anchor" href="#questions">#</a>Questions</h2><pre><code class="language-tsx">import { ActionSheet, Button, MessageBox, Toast } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
 const run = async () =&gt; {
+  if (await MessageBox.confirm({ title: &#39;Delete&#39;, message: &#39;This can’t be undone&#39;, okText: &#39;Delete&#39;, destructive: true })) Toast.success(&#39;Deleted&#39;);
+
+  const sort = await ActionSheet.select({
+    title: &#39;Sort by&#39;,
+    selected: &#39;date&#39;,
+    options: [{ label: &#39;Date&#39;, value: &#39;date&#39;, icon: icons.calendar }, { label: &#39;Name&#39;, value: &#39;name&#39; }],
+  }); // the value, or null
+
+  const index = await ActionSheet.select({ title: &#39;Photo&#39;, options: [&#39;Take a photo&#39;, &#39;Choose one&#39;, &#39;Delete&#39;], destructive: 2 }); // the index, or -1
+
+  const name = await MessageBox.prompt({ title: &#39;Name&#39;, value: &#39;Ann&#39;, placeholder: &#39;Your name&#39;, required: true }); // the text, or null
+  await MessageBox.alert({ message: `${sort} ${index} ${name}` });
+};
+
+export const Page = () =&gt; &lt;Button title=&#39;Ask&#39; onPress={run} /&gt;;
+</code></pre>
+<p>They are sheets from the bottom, in the same style on every platform.</p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Answers</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>MessageBox.alert({ message, okText? })</code></td>
+<td>when it is closed</td>
+</tr>
+<tr>
+<td><code>MessageBox.confirm({ title?, message, okText?, cancelText?, destructive? })</code></td>
+<td><code>true</code> for OK</td>
+</tr>
+<tr>
+<td><code>MessageBox.prompt({ title?, message?, value?, placeholder?, okText?, cancelText?, secure?, multiline?, required?, maxLength? })</code></td>
+<td>the text, or <code>null</code></td>
+</tr>
+<tr>
+<td><code>ActionSheet.select({ title?, options: string[], selected?, destructive?, cancelText? })</code></td>
+<td>the index, or <code>-1</code></td>
+</tr>
+<tr>
+<td><code>ActionSheet.select({ title?, options: { label, value, icon? }[], selected?, destructive?, cancelText? })</code></td>
+<td>the value, or <code>null</code></td>
+</tr>
+</tbody></table>
+<p><code>selected</code> gets a check mark, <code>destructive</code> is shown in red (an index or a value). Texts left out (OK, Cancel) come in the current language.</p>
+<p><img src="/lupine.js/assets/doc/demo/sheet-actionsheet.png" width="220" alt="ActionSheet.select"> <img src="/lupine.js/assets/doc/demo/sheet-confirm.png" width="220" alt="MessageBox.confirm"></p>
+<h2 id="messages"><a class="header-anchor" href="#messages">#</a>Messages</h2><pre><code class="language-tsx">import { Banner, Loading, showProgress, Toast } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const save = async (upload: (onProgress: (part: number) =&gt; void) =&gt; Promise&lt;void&gt;) =&gt; {
   Toast.success(&#39;Saved&#39;);
   Banner.show({ title: &#39;New message&#39;, text: &#39;Hello&#39;, icon: icons.chat, onPress: () =&gt; {} });
 
-  if (await MessageBox.confirm({ title: &#39;Delete&#39;, message: &#39;This can’t be undone&#39;, destructive: true })) {
-    await Loading.during(new Promise((done) =&gt; setTimeout(done, 1000)), &#39;Please wait…&#39;);
-  }
-  const choice = await ActionSheet.select({
-    title: &#39;Sort by&#39;,
-    selected: &#39;date&#39;,
-    options: [{ label: &#39;Date&#39;, value: &#39;date&#39; }, { label: &#39;Name&#39;, value: &#39;name&#39; }],
-  }); // null if cancelled
-  await MessageBox.alert({ message: String(choice) });
-};
-const Page = () =&gt; &lt;Button title=&#39;Run&#39; onPress={run} /&gt;;
-</code></pre>
-<p>With texts as <code>options</code> the result is the index (<code>-1</code> if cancelled), and a question with an input field is <code>MessageBox.prompt</code>:</p>
-<pre><code class="language-tsx">const index = await ActionSheet.select({ title: &#39;Photo&#39;, options: [&#39;Take a photo&#39;, &#39;Choose one&#39;, &#39;Delete&#39;], destructive: 2 });
-const name = await MessageBox.prompt({ title: &#39;Name&#39;, value: &#39;Ann&#39;, placeholder: &#39;Your name&#39;, required: true }); // null if cancelled
-</code></pre>
-<p>While something takes a while, e.g. an upload, <code>showProgress</code> shows a box at the bottom; the page can still be used:</p>
-<pre><code class="language-tsx">const box = showProgress(&#39;photo.jpg&#39;);
-await uploadFile(file, &#39;/api/upload&#39;, { onProgress: (part) =&gt; box.set(part) }); // 0..1
-box.close();
-</code></pre>
-<p>In a page of lupine.web (no <code>OverlayHost</code>) they make one of their own over the page, so a site can use them, too.</p>
-<h2 id="panels"><a class="header-anchor" href="#panels">#</a>Panels</h2><p>Opened and closed by a signal:</p>
-<pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
-import { BottomSheet, Button, Dialog, DragSheet, SideMenu, SlidePanel, T } from &#39;lupine.native.components&#39;;
+  await Loading.during(new Promise((done) =&gt; setTimeout(done, 1000)), &#39;Please wait…&#39;);
 
-const Page = () =&gt; {
+  const box = showProgress(&#39;photo.jpg&#39;);
+  await upload((part) =&gt; box.set(part)); // 0..1
+  box.close();
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Toast.info/success/warning/error(text, ms?)</code></td>
+<td>a short message at the top; one at a time, its time follows the length of the text</td>
+</tr>
+<tr>
+<td><code>Banner.show({ title?, text, icon?, ms?, onPress? })</code></td>
+<td>a notification at the top that goes by itself or when pushed up; returns a function that hides it</td>
+</tr>
+<tr>
+<td><code>Loading.show(text?)</code> / <code>Loading.hide()</code></td>
+<td>a box in the middle that blocks touches; <code>show</code> returns a function that hides it</td>
+</tr>
+<tr>
+<td><code>Loading.during(promise, text?)</code></td>
+<td>the box while the promise runs; returns its result</td>
+</tr>
+<tr>
+<td><code>showProgress(title?)</code></td>
+<td>a box at the bottom with a percentage while the page can still be used: <code>set(fraction, title?)</code>, <code>close()</code></td>
+</tr>
+</tbody></table>
+<h2 id="panels"><a class="header-anchor" href="#panels">#</a>Panels</h2><p>Panels are opened and closed by a signal:</p>
+<pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { BottomSheet, Button, Dialog, SideMenu, SlidePanel, T } from &#39;lupine.native.components&#39;;
+
+export const Panels = () =&gt; {
   const [open, setOpen] = createSignal(&#39;&#39;);
   const close = () =&gt; setOpen(&#39;&#39;);
   return (
-    &lt;View style={{ flex: 1 }}&gt;
+    &lt;View style={{ flex: 1, gap: 8 }}&gt;
       &lt;Button title=&#39;Sheet&#39; onPress={() =&gt; setOpen(&#39;sheet&#39;)} /&gt;
+      &lt;Button title=&#39;Dialog&#39; onPress={() =&gt; setOpen(&#39;dialog&#39;)} /&gt;
       &lt;BottomSheet visible={() =&gt; open() === &#39;sheet&#39;} onClose={close}&gt;
-        &lt;View style={{ padding: 20 }}&gt;&lt;T&gt;...&lt;/T&gt;&lt;/View&gt;
+        &lt;View style={{ padding: 20 }}&gt;&lt;T&gt;Drag me down&lt;/T&gt;&lt;/View&gt;
       &lt;/BottomSheet&gt;
       &lt;SlidePanel visible={() =&gt; open() === &#39;panel&#39;} onClose={close} title=&#39;Settings&#39;&gt;&lt;T&gt;...&lt;/T&gt;&lt;/SlidePanel&gt;
       &lt;SideMenu visible={() =&gt; open() === &#39;menu&#39;} onClose={close}&gt;&lt;T&gt;...&lt;/T&gt;&lt;/SideMenu&gt;
-      &lt;Dialog visible={() =&gt; open() === &#39;dialog&#39;} onClose={close} title=&#39;Rate&#39; buttons={[{ title: &#39;OK&#39;, kind: &#39;primary&#39;, onPress: close }]}&gt;
-        &lt;T&gt;...&lt;/T&gt;
+      &lt;Dialog visible={() =&gt; open() === &#39;dialog&#39;} onClose={close} title=&#39;Rate&#39; buttons={[{ title: &#39;OK&#39;, kind: &#39;primary&#39;, onPress: close }, { title: &#39;Later&#39;, onPress: close }]}&gt;
+        &lt;T&gt;How do you like it?&lt;/T&gt;
       &lt;/Dialog&gt;
-      &lt;DragSheet heights={[0.15, 0.5, 0.9]} at={0} onChange={(index) =&gt; console.log(index)}&gt;&lt;T&gt;Drag to one of these heights&lt;/T&gt;&lt;/DragSheet&gt;
     &lt;/View&gt;
   );
 };
 </code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>BottomSheet</code></td>
+<td>content in a sheet from the bottom; drag its head down or touch the dimmed page to close. Also <code>head</code>, <code>color</code>, <code>maxWidth</code>, <code>maxHeight</code></td>
+</tr>
+<tr>
+<td><code>Dialog</code></td>
+<td>a sheet with a <code>title</code>, any content and <code>buttons</code> (<code>title</code>, <code>kind</code>, <code>disabled</code>, <code>onPress</code>)</td>
+</tr>
+<tr>
+<td><code>SlidePanel</code></td>
+<td>a page that slides in from the right, with a title bar (<code>title</code>) and a scrolling body</td>
+</tr>
+<tr>
+<td><code>SideMenu</code></td>
+<td>a drawer from the left</td>
+</tr>
+</tbody></table>
+<p>All of them take <code>visible</code> (a function), <code>onClose</code> and <code>testID</code>; the back button of Android closes them. For a sheet that answers with a value use <code>openSheet</code> (<a href="javascript:lpPressLoad('/en/native-components/pickers')">Pickers</a>).</p>
+<pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { DragSheet, T } from &#39;lupine.native.components&#39;;
+
+export const MapPage = () =&gt; {
+  const [at, setAt] = createSignal(0);
+  return (
+    &lt;View style={{ flex: 1 }}&gt;
+      {/* ...the map... */}
+      &lt;DragSheet heights={[0.15, 0.5, 0.9]} at={at} onChange={setAt}&gt;
+        &lt;T&gt;Drag me to one of three heights&lt;/T&gt;
+      &lt;/DragSheet&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<p><code>DragSheet</code> is a sheet in front of the page (its last child) that rests at one of <code>heights</code> (parts of the page&#39;s height); <code>at</code> is the index, <code>mask</code> dims the page, <code>head</code> replaces the handle, and the content may scroll.</p>
+<p><img src="/lupine.js/assets/doc/demo/sheet-dragsheet.png" width="220" alt="DragSheet"> <img src="/lupine.js/assets/doc/demo/sheet-dialog.png" width="220" alt="Dialog"></p>
 <h2 id="menus-hints-tours"><a class="header-anchor" href="#menus-hints-tours">#</a>Menus, hints, tours</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
-import { Button, PopupMenu, startTour, T, Tooltip, TourTarget } from &#39;lupine.native.components&#39;;
+import { Button, Icon, PopupMenu, startTour, T, Tooltip, TourTarget } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
-const Page = () =&gt; (
-  &lt;View&gt;
+export const Toolbar = () =&gt; (
+  &lt;View style={{ flexDirection: &#39;row&#39;, gap: 12, alignItems: &#39;center&#39; }}&gt;
     &lt;PopupMenu items={[{ label: &#39;Edit&#39;, value: &#39;edit&#39;, icon: icons.edit }, { label: &#39;Delete&#39;, value: &#39;delete&#39;, destructive: true }]} onSelect={(value) =&gt; console.log(value)}&gt;
-      &lt;T&gt;⋯&lt;/T&gt;
+      &lt;Icon name={icons.more} /&gt;
     &lt;/PopupMenu&gt;
-    &lt;Tooltip text=&#39;Shown while it is held&#39; placement=&#39;top&#39;&gt;&lt;T&gt;?&lt;/T&gt;&lt;/Tooltip&gt;
-    &lt;TourTarget id=&#39;save&#39;&gt;&lt;Button title=&#39;Save&#39; /&gt;&lt;/TourTarget&gt;
+    &lt;Tooltip text=&#39;Shown while it is held&#39; placement=&#39;bottom&#39;&gt;
+      &lt;Icon name={icons.help} /&gt;
+    &lt;/Tooltip&gt;
+    &lt;TourTarget id=&#39;save&#39;&gt;
+      &lt;Button title=&#39;Save&#39; /&gt;
+    &lt;/TourTarget&gt;
     &lt;Button title=&#39;Tour&#39; onPress={() =&gt; startTour([{ target: &#39;save&#39;, title: &#39;Save&#39;, text: &#39;Saves your work&#39; }, { text: &#39;That’s all&#39; }])} /&gt;
   &lt;/View&gt;
 );
 </code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>PopupMenu</code></td>
+<td>a menu next to its children when they are pressed: <code>items</code> (<code>label</code>, <code>value</code>, <code>icon</code>, <code>destructive</code>, <code>disabled</code>, <code>selected</code>), <code>onSelect</code>, <code>placement</code> (<code>&#39;top&#39;</code>, <code>&#39;bottom&#39;</code>, <code>&#39;left&#39;</code>, <code>&#39;right&#39;</code>), <code>align</code>, <code>width</code></td>
+</tr>
+<tr>
+<td><code>showPopup(rect, items, options?)</code></td>
+<td>the same menu at a rectangle of the window; the value, or <code>null</code></td>
+</tr>
+<tr>
+<td><code>Tooltip</code></td>
+<td>a hint while the children are held (<code>trigger=&#39;press&#39;</code>: pressed), and when the mouse rests on them; <code>text</code>, <code>placement</code>, <code>ms</code></td>
+</tr>
+<tr>
+<td><code>TourTarget</code> / <code>startTour(steps)</code></td>
+<td>cards that point at targets one after another: <code>target</code> (the <code>id</code> of a <code>TourTarget</code>; without it the card is in the middle), <code>title</code>, <code>text</code>, <code>placement</code>, <code>before</code> (e.g. scroll there); <code>true</code> when the tour went to the end</td>
+</tr>
+</tbody></table>
 <h2 id="windows"><a class="header-anchor" href="#windows">#</a>Windows</h2><pre><code class="language-tsx">import { Button, openWindow, T } from &#39;lupine.native.components&#39;;
 
-const Page = () =&gt; &lt;Button title=&#39;Window&#39; onPress={() =&gt; openWindow({ title: &#39;Tools&#39;, x: 40, y: 80, width: 300, height: 200, resizable: true, content: (close) =&gt; &lt;T&gt;...&lt;/T&gt; })} /&gt;;
+export const Tools = () =&gt; (
+  &lt;Button title=&#39;Window&#39; onPress={() =&gt; openWindow({ title: &#39;Tools&#39;, x: 40, y: 80, width: 300, height: 200, content: (close) =&gt; &lt;T onPress={close}&gt;Close me&lt;/T&gt; })} /&gt;
+);
 </code></pre>
+<p><code>openWindow</code> opens a window over the pages that is moved by its title and resized at its corner; the last one touched is in front. Options: <code>title</code>, <code>content(close)</code>, <code>footer</code>, <code>x</code>, <code>y</code>, <code>width</code>, <code>height</code>, <code>minWidth</code>, <code>minHeight</code>, <code>resizable</code> (default true), <code>onClose</code>. It returns a function that closes it. <code>FloatingWindow</code> (<code>visible</code> and the same options, children as content) shows one while a signal says so.</p>
 <h2 id="an-overlay-of-your-own"><a class="header-anchor" href="#an-overlay-of-your-own">#</a>An overlay of your own</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
-import { openOverlay } from &#39;lupine.native.components&#39;;
+import { col, openOverlay } from &#39;lupine.native.components&#39;;
 
-const show = () =&gt;
-  openOverlay((remove) =&gt; &lt;View onPress={remove} style={{ position: &#39;absolute&#39;, top: 0, left: 0, right: 0, bottom: 0, backgroundColor: &#39;rgba(0,0,0,0.5)&#39; }} /&gt;);
+export const dim = () =&gt;
+  openOverlay((remove) =&gt; &lt;View onPress={remove} style={{ position: &#39;absolute&#39;, top: 0, left: 0, right: 0, bottom: 0, backgroundColor: col(&#39;mask&#39;) }} /&gt;);
 </code></pre>
+<p><code>openOverlay(render)</code> puts anything over everything else and returns the function that removes it. <code>openSoft((shown, close) =&gt; ...)</code> does the same with a <code>shown()</code> signal for a fade in and out. <code>placeNear(anchor, size, area, placement)</code> computes where a box next to a rectangle fits.</p>

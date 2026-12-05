@@ -1,0 +1,206 @@
+<h1 id="部署"><a class="header-anchor" href="#部署">#</a>部署</h1><pre><code class="language-bash">npm run release     # 生成一个包含服务器所需一切的目录：dist/release/&lt;项目名&gt;
+# 复制到服务器，然后在服务器上：
+npm install --omit=dev
+npm run start-production
+</code></pre>
+<p>以后的更新可以通过正在运行的服务器的管理后台发送，或者用 <code>lupine-build --deploy</code>。</p>
+<h2 id="打包"><a class="header-anchor" href="#打包">#</a>打包</h2><p><code>npm run build</code> 就是 <code>lupine-build --env=.env.production --dev=0 --obfuscate=0</code>：把 <code>APPS</code> 里的所有应用打包到 <code>SERVER_ROOT_PATH</code>（<code>dist/server_root</code>）。网页和 API 目录会先清空；<code>&lt;app&gt;_data</code> 从来不动。</p>
+<table>
+<thead>
+<tr>
+<th><code>lupine-build</code> 的选项</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--env=&lt;file&gt;</code></td>
+<td>env 文件（<code>.env.production</code>）</td>
+</tr>
+<tr>
+<td><code>--dev=1</code></td>
+<td>开发模式：监听、重新打包、重启服务器（<code>npm run dev</code>）</td>
+</tr>
+<tr>
+<td><code>--cmd=&lt;script&gt;</code></td>
+<td>开发模式下启动服务器的 npm 脚本（<code>start-dev</code>）</td>
+</tr>
+<tr>
+<td><code>--apps=a,b</code></td>
+<td>只打包这些应用，代替 <code>APPS</code></td>
+</tr>
+<tr>
+<td><code>--obfuscate=1</code>、<code>--jsmap=1</code></td>
+<td>混淆代码、生成 source map</td>
+</tr>
+<tr>
+<td><code>--mobile=1</code></td>
+<td>移动端的入口（<code>lupine.json</code> 里入口的 <code>env</code>）</td>
+</tr>
+<tr>
+<td><code>--release=&lt;folder&gt;</code></td>
+<td>打包到给服务器用的目录（见下文）</td>
+</tr>
+<tr>
+<td><code>--deploy=&lt;url&gt;</code></td>
+<td>把打包结果发送到服务器（见下文）</td>
+</tr>
+</tbody></table>
+<h2 id="发布目录"><a class="header-anchor" href="#发布目录">#</a>发布目录</h2><p><code>npm run release</code>（create-lupine 创建的项目里是 <code>lupine-build --env=.env.production --dev=0 --obfuscate=0 --release=dist/release/&lt;项目名&gt;</code>）把应用打包到这个目录，并加上服务器运行它们所需的东西：</p>
+<pre><code class="language-text">dist/release/my-app/
+  dist/server_root/    server、&lt;app&gt;_web、&lt;app&gt;_api、&lt;app&gt;_data
+  dist/log/            放日志文件
+  .env、.env.development、.env.production    目录里还没有时才复制，权限 0600
+  SSL_KEY_PATH / SSL_CRT_PATH 指向的证书（相对路径），私钥权限 0600
+  package.json         &quot;start-production&quot;，以及 bundle 运行时加载的包
+</code></pre>
+<ul>
+<li>目录里已有的文件（env 文件、证书、<code>&lt;app&gt;_data</code>、<code>package.json</code> 里的脚本）会保留，所以可以反复打包到同一个目录。</li>
+<li><code>package.json</code> 里只放 <code>DB_TYPE</code> 对应的数据库驱动（SQLite 是 <code>better-sqlite3</code>）。</li>
+<li><code>--set=KEY=VALUE</code>（可以写多个）修改目录里 <code>.env</code> 的对应行，比如在同一台电脑上测试：<code>--set=HTTP_PORT=11085 --set=BIND_IP=127.0.0.1</code>。</li>
+<li>绝对路径的证书不会复制：请在服务器上把文件放到那里。</li>
+</ul>
+<p>把目录复制到服务器（rsync、scp、压缩包都行），然后在那里运行 <code>npm install --omit=dev</code>。检查服务器上的 <code>.env</code>：域名、端口、密码。</p>
+<h2 id="运行"><a class="header-anchor" href="#运行">#</a>运行</h2><p>请通过 loader 运行服务器：管理后台要求时或崩溃后它会重启服务器，停止时也能正常收尾。在发布目录里启动：</p>
+<pre><code class="language-bash">npm run start-production    # node dist/server_root/server/server-loader.js --env=.env.production
+</code></pre>
+<p>使用 systemd（<code>/etc/systemd/system/my-app.service</code>）：</p>
+<pre><code class="language-ini">[Unit]
+Description=my-app
+After=network.target
+
+[Service]
+User=app
+WorkingDirectory=/srv/my-app
+ExecStart=/usr/bin/node dist/server_root/server/server-loader.js --env=.env.production
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+</code></pre>
+<p><code>User</code> 必须是目录的所有者：env 文件只有所有者可读。<code>systemctl stop</code> 发送 SIGTERM：服务器保存各应用的设置后退出（5 秒后还没退出就强制结束）。</p>
+<p>其他方式：</p>
+<pre><code class="language-bash">pm2 start dist/server_root/server/server-loader.js --name my-app -- --env=.env.production
+nohup npm run start-production &gt; server.out 2&gt;&amp;1 &amp;
+</code></pre>
+<h2 id="前面放-nginx"><a class="header-anchor" href="#前面放-nginx">#</a>前面放 nginx</h2><p>nginx 占用 80 和 443 端口并管理证书；服务器只监听 <code>127.0.0.1</code>（<code>BIND_IP=127.0.0.1</code>、<code>HTTPS_PORT=0</code>）。</p>
+<pre><code class="language-nginx"># 放在 http 块里
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  &#39;&#39;      close;
+}
+
+server {
+  listen 443 ssl;
+  server_name shop.example.com;
+  ssl_certificate     /etc/letsencrypt/live/shop.example.com/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/shop.example.com/privkey.pem;
+  client_max_body_size 5m;
+
+  location / {
+    proxy_pass http://127.0.0.1:11080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;                       # 服务器按主机名选择应用
+    proxy_set_header X-Real-IP $remote_addr;           # 客户端的地址（登录保护、日志）
+    proxy_set_header X-Forwarded-Proto $scheme;        # 代理后面的 Secure cookie
+    proxy_set_header Upgrade $http_upgrade;            # WebSocket
+    proxy_set_header Connection $connection_upgrade;
+  }
+}
+</code></pre>
+<ul>
+<li>没有 <code>Host $host</code> 时，nginx 发送的主机名是 <code>127.0.0.1:11080</code>，所有请求都会交给 <code>127.0.0.1</code> 的应用、接收所有主机的应用，或者得到 404。</li>
+<li>没有 <code>X-Real-IP</code> 时，所有客户端的地址都是 nginx 的地址，<a href="javascript:lpPressLoad('/zh/lupine.api/security')">登录保护</a>锁定一次就会把所有人锁在外面。这个头必须由 nginx 设置（覆盖），就像上面这样。</li>
+<li>登录相关的路由最好也在服务器前面限流（<code>limit_req</code>），模板里也这样建议。</li>
+</ul>
+<h2 id="更新"><a class="header-anchor" href="#更新">#</a>更新</h2><h3 id="通过管理后台"><a class="header-anchor" href="#通过管理后台">#</a>通过管理后台</h3><p>在你电脑上的<a href="javascript:lpPressLoad('/zh/lupine.api/admin')">管理后台</a>（<code>npm run dev</code>，<code>/admin</code>）里，Access &gt; Release 把打包结果发到服务器：</p>
+<ol>
+<li>Target URL：应用在服务器上的地址（<code>https://shop.example.com</code>）；access token：服务器 Access &gt; Tokens 页面生成的令牌，或者服务器的 <code>&lt;DEV_ADMIN_USER&gt;:&lt;密码&gt;</code>。</li>
+<li>Check：查看双方的应用和目录。</li>
+<li>选择要发送的部分：网页目录、API、服务器、env 文件；可以选择是否备份每个被替换的文件（<code>&lt;file&gt;.bak-&lt;时间&gt;</code>，网页目录里从不备份）。</li>
+<li>然后点“refresh cache”（新的网页文件和 API）或“restart”（新的服务器 bundle）。在此之前服务器一直运行旧代码。</li>
+</ol>
+<ul>
+<li>令牌可以加密保存在页面里；<code>RELEASE_TOKEN_EXPIRE_DAYS</code>（30）天后过期。</li>
+<li>私有网络或本机的目标会被拒绝，除非设置 <code>DEV_ALLOW_LOCAL_RELEASE=true</code>；<code>DEV_RELEASE_ALLOWED_HOSTS=a.com,b.com</code> 只允许这些主机。</li>
+<li>错误的令牌会计入服务器的登录保护。</li>
+<li>env 文件以 0600 权限写入服务器的发布目录。</li>
+</ul>
+<h3 id="通过命令行"><a class="header-anchor" href="#通过命令行">#</a>通过命令行</h3><p><code>lupine-build --deploy</code> 使用服务器的同一组接口（<code>/api/admin/release/byClient...</code>）：</p>
+<pre><code class="language-bash"># 密钥：.env 或环境变量里的 RELEASE_TOKEN，或者 --token-file=&lt;file&gt;
+lupine-build --env=.env.production --deploy=https://shop.example.com --app=shop --parts=web,api --backup
+lupine-build --env=.env.production --deploy=https://shop.example.com --put=./logo.png --to=web:/assets/logo.png --overwrite
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>选项</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--app=&lt;app&gt;</code>、<code>--to=&lt;app&gt;</code></td>
+<td>本地的应用，以及它在服务器上的名字（不同时）</td>
+</tr>
+<tr>
+<td><code>--parts=</code></td>
+<td><code>web</code>（<code>&lt;app&gt;_web</code> 的所有文件）、<code>api</code>、<code>server</code>（<code>index.js</code>、<code>server-loader.js</code>）、<code>env</code>（替换服务器的 env 文件）；默认 <code>web,api</code></td>
+</tr>
+<tr>
+<td><code>--env-dir=</code>、<code>--env-files=</code></td>
+<td>要发送的 env 文件在哪里、发送哪些（<code>.env,.env.production</code>）</td>
+</tr>
+<tr>
+<td><code>--release=&lt;folder&gt;</code></td>
+<td>发送 <code>--release</code> 在那个目录里打包的结果</td>
+</tr>
+<tr>
+<td><code>--backup</code></td>
+<td>服务器保留每个被替换文件的副本</td>
+</tr>
+<tr>
+<td><code>--put=&lt;file&gt; --to=&lt;root&gt;:&lt;path&gt;</code></td>
+<td>把一个文件放进 <code>web</code>、<code>data</code>、<code>log</code>（<code>server</code>、<code>project</code> 需要 <code>DEV_ENABLE_FILES=true</code>）；<code>--overwrite</code></td>
+</tr>
+<tr>
+<td><code>--token-file=&lt;file&gt;</code></td>
+<td>密钥在文件的第一行（不要放进 git）</td>
+</tr>
+<tr>
+<td><code>--insecure</code></td>
+<td>允许用 <code>http://</code> 发到其他机器</td>
+</tr>
+</tbody></table>
+<p>密钥是 <code>RELEASE_TOKEN</code>（环境变量，或 <code>.env</code> 里，绝不放在 <code>.env.production</code>）或 <code>--token-file</code>。每个请求都会带上它，所以只能走证书经过验证的 https；<code>http://</code> 只能发到 <code>localhost</code>。它不会重启任何东西：检查结果后，在发布页上刷新或重启。</p>
+<h2 id="重启"><a class="header-anchor" href="#重启">#</a>重启</h2><table>
+<thead>
+<tr>
+<th></th>
+<th>发生什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>refresh cache（发布页）</td>
+<td>每个 worker 重新加载 API bundle，清掉缓存的页面；WebSocket 房间被关闭（1012）</td>
+</tr>
+<tr>
+<td>restart（发布页）</td>
+<td>loader 停止服务器再重新启动</td>
+</tr>
+<tr>
+<td>reload certs（发布页）</td>
+<td>加载新的证书文件，不用重启</td>
+</tr>
+<tr>
+<td>崩溃</td>
+<td>loader 在 0.5 秒后重新启动服务器（5 秒内再次崩溃则为 3 秒）</td>
+</tr>
+<tr>
+<td>worker 死掉</td>
+<td>主进程启动一个新的</td>
+</tr>
+</tbody></table>
+<h2 id="日志"><a class="header-anchor" href="#日志">#</a>日志</h2><ul>
+<li>日志文件在 <code>LOG_FOLDER</code>（<code>dist/log</code>）：管理后台的 Server Info &gt; Logs，以及发布页上针对目标服务器的“view log”。</li>
+<li>loader 输出的内容（启动、重启、崩溃）在它的标准输出里：systemd 用 <code>journalctl -u my-app</code>，pm2 用 <code>pm2 logs</code>，nohup 则是那个输出文件。</li>
+</ul>
+<p>另见：<a href="javascript:lpPressLoad('/zh/lupine.api/app')">服务器</a>、<a href="javascript:lpPressLoad('/zh/lupine.api/admin')">管理后台</a>、<a href="javascript:lpPressLoad('/zh/lupine.api/security')">安全</a>。</p>

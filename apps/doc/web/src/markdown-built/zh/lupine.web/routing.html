@@ -1,0 +1,228 @@
+<h1 id="路由"><a class="header-anchor" href="#路由">#</a>路由</h1><p><code>PageRouter</code> 把地址映射到页面。同一个路由在服务器（SSR）和浏览器中都会运行。</p>
+<pre><code class="language-tsx">import { bindRouter, PageProps, PageRouter } from &#39;lupine.web&#39;;
+
+const Home = () =&gt; &lt;h1&gt;首页&lt;/h1&gt;;
+const Note = async (props: PageProps) =&gt; {
+  const id = props.urlParameters[&#39;id&#39;];
+  return &lt;h1&gt;笔记 {id}&lt;/h1&gt;;
+};
+const NotFound = () =&gt; &lt;h1&gt;找不到页面&lt;/h1&gt;;
+
+const pageRouter = new PageRouter();
+pageRouter.use(&#39;/&#39;, Home);
+pageRouter.use(&#39;/note/:id&#39;, Note);
+pageRouter.use(&#39;*&#39;, NotFound); // 放在最后
+bindRouter(pageRouter);
+</code></pre>
+<p><code>bindRouter</code> 在入口文件中调用一次。它同时负责在浏览器中启动页面，并让服务器找到这个路由。</p>
+<h2 id="路径"><a class="header-anchor" href="#路径">#</a>路径</h2><p>路由按 <code>use</code> 的顺序逐个尝试，第一个匹配的路由决定显示什么。</p>
+<table>
+<thead>
+<tr>
+<th>路径</th>
+<th>匹配</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>/</code></td>
+<td>只匹配 <code>/</code></td>
+</tr>
+<tr>
+<td><code>/about</code></td>
+<td><code>/about</code> 及其下的所有地址（<code>/about/team</code>）</td>
+</tr>
+<tr>
+<td><code>/note/:id</code></td>
+<td><code>/note/1</code>，以及 <code>id</code> 为空的 <code>/note</code>；不匹配 <code>/note/1/2</code></td>
+</tr>
+<tr>
+<td><code>/share/:type/?id</code></td>
+<td><code>/share/link</code> 和 <code>/share/link/7</code>：从第一个 <code>?</code> 起各段都可省略</td>
+</tr>
+<tr>
+<td><code>/user/:id/edit</code></td>
+<td><code>/user/1/edit</code>：不带 <code>:</code> 或 <code>?</code> 的段必须是同样的文字</td>
+</tr>
+<tr>
+<td><code>*</code></td>
+<td>所有地址</td>
+</tr>
+</tbody></table>
+<ul>
+<li>路径以 <code>/</code> 开头，末尾的 <code>/</code> 会被去掉。更具体的路径要放在前面，因为 <code>/about</code> 也匹配 <code>/about/team</code>。</li>
+<li>参数值在 <code>props.urlParameters</code> 中（已解码），查询字符串在 <code>props.query</code> 中。</li>
+<li>参数从路径中第一个 <code>/:</code> 开始：<code>/note/:id</code> 可以；前面没有 <code>:</code> 段、直接出现 <code>?</code> 段的路径不行。</li>
+</ul>
+<h2 id="页面"><a class="header-anchor" href="#页面">#</a>页面</h2><p>页面是接收 <code>PageProps</code> 的组件，可以是 <code>async</code> 的：服务器会等它完成，所以它加载的数据会出现在 HTML 里。</p>
+<table>
+<thead>
+<tr>
+<th><code>PageProps</code></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>url</code></td>
+<td>路径，不含查询字符串</td>
+</tr>
+<tr>
+<td><code>query</code></td>
+<td>查询字符串的 <code>{ name: value }</code></td>
+</tr>
+<tr>
+<td><code>urlParameters</code></td>
+<td>路径中的 <code>:</code> 和 <code>?</code> 段</td>
+</tr>
+<tr>
+<td><code>renderPageFunctions</code></td>
+<td><code>fetchData</code> 和 <code>baseUrl</code>（<a href="javascript:lpPressLoad('/zh/lupine.web/ssr')">服务器端渲染</a>）</td>
+</tr>
+</tbody></table>
+<p><code>getRenderPageProps()</code> 在任何地方都能取到同一个对象，适合拿不到 props 的组件。</p>
+<p>一个路由可以有多个处理函数，按顺序调用；返回 <code>null</code> 的交给下一个。全部返回 <code>null</code> 时，这个地址视为“找不到”（后面的路由不再尝试）：</p>
+<pre><code class="language-tsx">import { getEitherCookie, Redirect } from &#39;lupine.web&#39;;
+
+// getEitherCookie 在服务器和浏览器中都能读取 Cookie
+const needLogin = () =&gt; (getEitherCookie(&#39;user&#39;) ? null : &lt;Redirect url=&#39;/login&#39; /&gt;);
+
+pageRouter.use(&#39;/orders&#39;, needLogin, OrdersPage);
+</code></pre>
+<blockquote>
+<p>页面里的检查只决定显示什么，数据的访问权限必须由 API 再检查一次。</p>
+</blockquote>
+<h2 id="嵌套路由"><a class="header-anchor" href="#嵌套路由">#</a>嵌套路由</h2><p>路由本身也可以作为处理函数，它拿到路径的剩余部分：</p>
+<pre><code class="language-tsx">const userRouter = new PageRouter();
+userRouter.use(&#39;/profile&#39;, ProfilePage); // /user/profile
+userRouter.use(&#39;/settings&#39;, SettingsPage); // /user/settings
+
+pageRouter.use(&#39;/user&#39;, userRouter);
+</code></pre>
+<h2 id="过滤器"><a class="header-anchor" href="#过滤器">#</a>过滤器</h2><p><code>setFilter(fn)</code> 在一个路由的所有路由规则之前运行。返回一个节点时，显示它而不是页面；返回 <code>null</code> 时继续。fullstack 模板的管理页面就是这样检查登录的：</p>
+<pre><code class="language-tsx">import { PageProps, PageRouter, Redirect } from &#39;lupine.web&#39;;
+
+const adminRouter = new PageRouter();
+const checkAuth = async (props: PageProps) =&gt; {
+  if (typeof document === &#39;undefined&#39;) return &lt;div&gt;&lt;/div&gt;; // 这些页面不做 SSR
+  const data = await props.renderPageFunctions.fetchData(&#39;/api/admin/auth&#39;);
+  if (data?.json?.devLogin) return null;
+  return props.url === &#39;/admin/login&#39; ? null : &lt;Redirect url=&#39;/admin/login&#39; /&gt;;
+};
+adminRouter.setFilter(checkAuth);
+</code></pre>
+<h2 id="框架页"><a class="header-anchor" href="#框架页">#</a>框架页</h2><p><code>setFramePage</code> 把一个路由的所有页面放进同一个布局。第一页之后，只替换占位元素里的内容；页头、菜单以及它们的 signal 都保留。</p>
+<pre><code class="language-tsx">import { VNode } from &#39;lupine.web&#39;;
+
+const Frame = async (placeholderClassname: string, vnode: VNode&lt;any&gt;) =&gt; (
+  &lt;div class=&#39;app&#39;&gt;
+    &lt;header&gt;
+      &lt;a href=&#39;/&#39;&gt;首页&lt;/a&gt; &lt;a href=&#39;/about&#39;&gt;关于&lt;/a&gt;
+    &lt;/header&gt;
+    &lt;main class={placeholderClassname}&gt;{vnode}&lt;/main&gt;
+  &lt;/div&gt;
+);
+
+pageRouter.setFramePage({ component: Frame, placeholderClassname: &#39;app-content&#39; });
+</code></pre>
+<h2 id="常驻页面"><a class="header-anchor" href="#常驻页面">#</a>常驻页面</h2><p><code>use</code> 的最后一个参数可以是选项。设置 <code>keep: true</code> 后，页面只创建一次并一直保留：切到别的路由时隐藏它，回来时（点链接或后退按钮）原样显示，不重新渲染。每次重新显示时，<code>window</code> 会收到 <code>lupine-kept</code> 事件（<code>detail.pushed</code>：点链接时为 true，后退/前进按钮时为 false）。</p>
+<pre><code class="language-tsx">pageRouter.use(&#39;/note/:id&#39;, NotePage); // 网站自己的页面，在服务器上渲染
+pageRouter.use(&#39;*&#39;, AppPage, { keep: true }); // lupine.native.components 的应用自己跟随地址
+</code></pre>
+<p>这适用于用自己的路由跟随地址的页面，例如模板里的应用（lupine.native.components 的 <code>router.followUrl()</code>，见 <a href="javascript:lpPressLoad('/zh/native/web-target')">网页与 SSR</a>）。<code>keep</code> 只用于 <code>bindRouter</code> 所绑定路由的规则，不能用在框架页里面。</p>
+<h2 id="找不到页面"><a class="header-anchor" href="#找不到页面">#</a>找不到页面</h2><p>没有对应路由的地址会显示一行简短的错误，服务器返回状态码 404。在最后加一个 <code>*</code> 路由可以显示自己的页面，并在那里设置状态码：</p>
+<pre><code class="language-tsx">import { getRequestContext, isFrontEnd } from &#39;lupine.web&#39;;
+
+const NotFound = () =&gt; {
+  if (!isFrontEnd()) getRequestContext().statusCode = 404;
+  return &lt;h1&gt;找不到页面&lt;/h1&gt;;
+};
+pageRouter.use(&#39;*&#39;, NotFound);
+</code></pre>
+<h2 id="链接与跳转"><a class="header-anchor" href="#链接与跳转">#</a>链接与跳转</h2><p>点击指向本站页面的 <code>&lt;a href&gt;</code> 时，在当前页面里运行路由，不重新加载文档。文档上的一个监听器处理所有链接，包括 <code>rawHtml</code> 生成的链接。以下情况交给浏览器处理：</p>
+<ul>
+<li><code>target=&quot;_blank&quot;</code>、<code>download</code>、<code>rel=&quot;external&quot;</code>、<code>data-bypass</code></li>
+<li>其他网站、<code>mailto:</code>、<code>javascript:</code></li>
+<li>按住 Ctrl、Cmd、Shift 或 Alt 点击（新标签页或新窗口）</li>
+</ul>
+<p><code>href=&quot;#id&quot;</code> 滚动到对应 id 的元素。</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>initializePage(url?)</code></td>
+<td>跳转到本站的一个路径并加入历史记录；不带 <code>url</code> 时重新渲染当前地址</td>
+</tr>
+<tr>
+<td><code>refreshPage(url?)</code></td>
+<td>在浏览器中加载 <code>url</code>（或当前页面），作为新文档</td>
+</tr>
+<tr>
+<td><code>&lt;Redirect url title? delaySeconds? /&gt;</code></td>
+<td>先显示 <code>title</code>（默认 <code>redirect...</code>），<code>delaySeconds</code>（默认 0）秒后 <code>refreshPage(url)</code></td>
+</tr>
+<tr>
+<td><code>isNavigableUrl(url)</code></td>
+<td>路径、<code>http(s):</code>、<code>mailto:</code>、<code>tel:</code> 返回 true；其他协议 <code>refreshPage</code> 会拒绝</td>
+</tr>
+<tr>
+<td><code>isSafeRedirectUrl(url)</code></td>
+<td>是本站路径时返回它，否则返回 <code>undefined</code>；用于来自查询参数的地址</td>
+</tr>
+</tbody></table>
+<pre><code class="language-tsx">import { initializePage } from &#39;lupine.web&#39;;
+
+const Search = () =&gt; {
+  let input!: HTMLInputElement;
+  const go = () =&gt; initializePage(`/search?q=${encodeURIComponent(input.value)}`);
+  return (
+    &lt;div&gt;
+      &lt;input ref={(el) =&gt; (input = el)} /&gt;
+      &lt;button onClick={go}&gt;搜索&lt;/button&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p>如果第一个页面带着 <code>?redirect=/path</code>（或 <code>#redirect=/path</code>）打开，浏览器会跳到本站的这个路径。模板里用于静态托管的 <code>404.html</code> 就利用了这一点。</p>
+<h2 id="标题和-meta-标签"><a class="header-anchor" href="#标题和-meta-标签">#</a>标题和 meta 标签</h2><table>
+<thead>
+<tr>
+<th>函数</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>setDefaultPageTitle(text)</code></td>
+<td>没有设置标题的页面使用的标题，在入口文件中调用</td>
+</tr>
+<tr>
+<td><code>setTitle(text)</code></td>
+<td>当前页面的标题（lupine.core；在桌面应用中也是窗口标题）</td>
+</tr>
+<tr>
+<td><code>setPageTitle(text)</code></td>
+<td>同上，只用于 lupine.web 页面</td>
+</tr>
+<tr>
+<td><code>setMeta(name, content)</code></td>
+<td>一个 meta 标签：<code>description</code>、<code>og:title</code>（property）、<code>http-equiv:refresh</code>；<code>undefined</code> 删除它</td>
+</tr>
+</tbody></table>
+<pre><code class="language-tsx">import { PageProps, setMeta, setTitle } from &#39;lupine.web&#39;;
+
+const Product = async (props: PageProps) =&gt; {
+  const { json } = await props.renderPageFunctions.fetchData(`/api/products/${props.urlParameters[&#39;id&#39;]}`);
+  setTitle(json.name);
+  setMeta(&#39;description&#39;, json.summary);
+  setMeta(&#39;og:image&#39;, json.image);
+  return &lt;h1&gt;{json.name}&lt;/h1&gt;;
+};
+</code></pre>
+<p>在服务器上，它们写进页面的 HTML；在浏览器中，它们修改当前文档。每个新页面都从默认标题开始。</p>
+<h2 id="错误与子目录"><a class="header-anchor" href="#错误与子目录">#</a>错误与子目录</h2><pre><code class="language-tsx">pageRouter.setErrorHandler(async (error, path) =&gt; &lt;p&gt;{`${path}: ${error.message}`}&lt;/p&gt;);
+pageRouter.setSubDir(&#39;/my-app&#39;); // 网站部署在 example.com/my-app/ 下
+</code></pre>
+<p>页面抛出的错误会记录到日志，错误处理函数决定在它的位置显示什么。<code>setSubDir</code> 在比较路由之前先从地址中去掉这个目录。</p>
+<p>另见：<a href="javascript:lpPressLoad('/zh/lupine.web/ssr')">服务器端渲染</a>、<a href="javascript:lpPressLoad('/zh/lupine.web/overview')">概览</a>。</p>

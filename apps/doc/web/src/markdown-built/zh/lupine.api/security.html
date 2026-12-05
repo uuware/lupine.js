@@ -1,0 +1,198 @@
+<h1 id="安全"><a class="header-anchor" href="#安全">#</a>安全</h1><p>lupine.api 替你做了什么，全栈模板又加了什么，以及 <code>.env</code> 里相关的键。</p>
+<h2 id="密钥和保存机密的文件"><a class="header-anchor" href="#密钥和保存机密的文件">#</a>密钥和保存机密的文件</h2><table>
+<thead>
+<tr>
+<th>键</th>
+<th>谁使用</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CRYPTO_KEY</code></td>
+<td>模板</td>
+<td>加密用户的会话；换了新密钥，所有人都会退出登录</td>
+</tr>
+<tr>
+<td><code>ADMIN_USER</code>、<code>ADMIN_PASS</code></td>
+<td>fullstack-starter</td>
+<td>应用的管理员；<code>ADMIN_PASS</code> 是 <code>scrypt2$...</code> 哈希</td>
+</tr>
+<tr>
+<td><code>DEV_ADMIN_USER</code>、<code>DEV_ADMIN_PASS</code></td>
+<td>管理后台</td>
+<td>开发者；<code>DEV_ADMIN_PASS</code> 是 <code>scrypt2$...</code> 哈希</td>
+</tr>
+<tr>
+<td><code>DEV_CRYPTO_KEY</code></td>
+<td>管理后台</td>
+<td>加密后台的会话；没有它谁都登录不了后台</td>
+</tr>
+<tr>
+<td><code>DEV_TOKEN</code></td>
+<td>lupine-build、<code>/debug</code></td>
+<td><a href="javascript:lpPressLoad('/zh/lupine.api/overview')">概览</a></td>
+</tr>
+<tr>
+<td><code>DEV_ENABLE_SHELL</code>、<code>DEV_ENABLE_FILES</code></td>
+<td>管理后台</td>
+<td>默认关闭（<a href="javascript:lpPressLoad('/zh/lupine.api/admin')">管理后台</a>）</td>
+</tr>
+<tr>
+<td><code>RELEASE_TOKEN</code></td>
+<td><code>lupine-build --deploy</code></td>
+<td>发布到某台服务器的密钥，放在发送的那台电脑上（<a href="javascript:lpPressLoad('/zh/lupine.api/deploy')">部署</a>）</td>
+</tr>
+</tbody></table>
+<p>生成随机密钥：</p>
+<pre><code class="language-bash">node -e &quot;console.log(require(&#39;node:crypto&#39;).randomBytes(32).toString(&#39;hex&#39;))&quot;
+</code></pre>
+<p>为 <code>ADMIN_PASS</code> / <code>DEV_ADMIN_PASS</code> 生成密码哈希（<code>.env</code> 的注释里也有这条命令）：</p>
+<pre><code class="language-bash">node -e &#39;const pwd=&quot;YOUR PASSWORD&quot;,c=require(&quot;crypto&quot;),s=c.randomBytes(16).toString(&quot;hex&quot;),k=c.scryptSync(pwd,Buffer.from(s,&quot;hex&quot;),32,{N:16384,r:8,p:1,maxmem:64*1024*1024}).toString(&quot;hex&quot;);console.log(`scrypt2$${s}$${c.createHash(&quot;sha256&quot;).update(k).digest(&quot;hex&quot;)}`)&#39;
+</code></pre>
+<ul>
+<li>create-lupine 会填入随机密钥，以及没人知道的随机密码的哈希：登录前请先用自己的密码生成哈希。</li>
+<li>只有以 <code>WEB.</code> 开头的键会到前端，其余的都留在服务器上。</li>
+<li>保存机密的文件只有所有者可读（权限 0600）：新项目的 <code>.env</code>（create-lupine），<code>lupine-build --release</code> 复制的 env 文件和 SSL 私钥，发布更新写入的 env 文件及其备份，管理后台的备份和审计日志。</li>
+<li><code>.env</code> 在 <code>.gitignore</code> 里；<code>.env.development</code> 和 <code>.env.production</code> 导入它并且会提交到仓库，所以它们不能保存机密。</li>
+</ul>
+<h2 id="密码"><a class="header-anchor" href="#密码">#</a>密码</h2><pre><code class="language-ts">import { CryptoUtils } from &#39;lupine.api&#39;;
+
+const stored = await CryptoUtils.hashPasswordAsync(password); // &quot;scrypt$&lt;salt&gt;$&lt;hash&gt;&quot;
+const valid = await CryptoUtils.verifyPasswordAsync(password, stored); // 常数时间比较
+</code></pre>
+<ul>
+<li>带随机盐的 scrypt（N=16384，r=8，p=1）。<code>...Async</code> 函数不阻塞 worker，请在请求里使用它们。</li>
+<li><code>CryptoUtils.timingSafeEqual(a, b)</code> 用常数时间比较机密（验证码、令牌）。</li>
+<li><code>hashPasswordLayeredAsync</code> / <code>verifyPasswordLayeredAsync</code> 生成和检查 <code>.env</code> 里的 <code>scrypt2$</code> 哈希。检查返回 <code>{ valid, keyHex }</code>；管理员的会话里保存 <code>keyHex</code>，而保存的哈希不会泄露它。</li>
+<li>哈希之前先拒绝过长的密码（模板：最多 256 个字符）。</li>
+</ul>
+<h2 id="模板里的会话"><a class="header-anchor" href="#模板里的会话">#</a>模板里的会话</h2><p>两个全栈模板都把会话放在服务器加密的令牌里，数据库里什么都不存：</p>
+<pre><code class="language-ts">import { CryptoUtils, getSessionExpireDays, isHttpsRequest, isSessionExpired, ServerRequest } from &#39;lupine.api&#39;;
+
+const key = () =&gt; process.env[&#39;CRYPTO_KEY&#39;] || &#39;&#39;;
+const days = () =&gt; getSessionExpireDays(&#39;SESSION_EXPIRE_DAYS&#39;, 90);
+
+export const startSession = (req: ServerRequest, user: { id: number; name: string }) =&gt; {
+  const token = CryptoUtils.encrypt(JSON.stringify({ i: user.id, u: user.name, t: Date.now() }), key());
+  req.locals.setCookie(&#39;_token&#39;, token, { expireDays: days(), path: &#39;/&#39;, httpOnly: true, secure: isHttpsRequest(req), sameSite: &#39;lax&#39; });
+  return token;
+};
+
+export const sessionOf = (req: ServerRequest) =&gt; {
+  const token = req.locals.cookies().get(&#39;_token&#39;, &#39;&#39;);
+  if (!token || !key()) return null;
+  try {
+    const s = JSON.parse(CryptoUtils.decrypt(token, key()));
+    return isSessionExpired(s.t, days()) ? null : s;
+  } catch {
+    return null; // 不是我们的，或者被改过
+  }
+};
+</code></pre>
+<ul>
+<li><code>CryptoUtils.encrypt</code> 是 AES-256-CBC 加 HMAC-SHA256：没有密钥就无法读取或修改令牌。</li>
+<li>令牌里有登录时间，所以旧的或被复制的令牌会和 cookie 一样过期：<code>SESSION_EXPIRE_DAYS</code>（fullstack-note）或 <code>ADMIN_SESSION_EXPIRE_DAYS</code>（fullstack-starter）天后，默认 90 天。</li>
+<li>fullstack-note 还在令牌里放了已保存密码哈希的哈希：改了密码，之前的所有会话都会失效。</li>
+<li>fullstack-starter：<code>ADMIN_SESSION_INVALID_BEFORE</code>（毫秒时间）让 <code>ADMIN_USER</code> 在此之前开始的会话失效；<code>DEV_ADMIN_SESSION_INVALID_BEFORE</code> 对管理后台做同样的事。</li>
+<li>cookie <code>_token</code> 是 httpOnly、SameSite=lax；https 下加 Secure，在发送 <code>X-Forwarded-Proto</code> 的代理后面也一样。</li>
+<li>原生应用没有 cookie 存储：它们从登录的响应里拿到令牌，再以 <code>Cookie: _token=...</code> 发回。API 只在请求没有 <code>Origin</code> 时把令牌放进响应；浏览器的 POST 总会带 <code>Origin</code>，所以页面的脚本永远看不到它。</li>
+</ul>
+<h3 id="模板里的账号"><a class="header-anchor" href="#模板里的账号">#</a>模板里的账号</h3><ul>
+<li>fullstack-note：用户名 3 到 50 个字符，密码 6 到 256 个字符。用户名不存在和密码错误的应答完全相同，耗时也一样。连续失败五次后，这个用户名锁定 15 分钟（记录在表 <code>$__login_failure</code> 里，所有 worker 和重启后都有效）。</li>
+<li>fullstack-starter：通过邮件发送的验证码（用于登录或设置新密码）从发出起 30 分钟内有效（发送时间和验证码一起保存；输错不会延长有效期），每分钟只能申请一次。应答不会透露某个邮箱是否有账号。密码错误超过五次，账号锁定 15 分钟。</li>
+</ul>
+<h2 id="登录保护"><a class="header-anchor" href="#登录保护">#</a>登录保护</h2><p><code>loginGuard</code> 按客户端地址统计密码错误次数，在所有 worker 之间共享（由主进程保存）：</p>
+<pre><code class="language-ts">import { ApiHelper, CryptoUtils, loginGuard } from &#39;lupine.api&#39;;
+
+api.post(&#39;/login&#39;, async (req, res) =&gt; {
+  if (await loginGuard.isLocked(req)) return loginGuard.sendLocked(req, res); // 429
+  const { name, password } = readLogin(req);
+  const user = await findUser(name);
+  if (!user || !(await CryptoUtils.verifyPasswordAsync(password, user.password))) {
+    await loginGuard.fail(req);
+    return ApiHelper.sendJson(req, res, { status: &#39;error&#39;, message: &#39;用户名或密码错误。&#39; }, 401);
+  }
+  loginGuard.clear(req);
+  startSession(req, user);
+  return ApiHelper.sendJson(req, res, { status: &#39;ok&#39; });
+});
+</code></pre>
+<ul>
+<li>失败 <code>LOGIN_MAX_FAILURES</code>（5）次、且每次距上一次不到 <code>LOGIN_LOCK_MINUTES</code>（10）分钟，这个地址就被锁定 <code>LOGIN_LOCK_MINUTES</code> 分钟。登录成功会清除记录。</li>
+<li>只锁这个地址：其他人照样可以登录；没有按用户名锁定（否则谁都能把管理员锁在外面）。这个地址已有的会话继续有效。</li>
+<li>IPv6 地址按它的 /64 网段计算。</li>
+<li>管理后台、发布接口和 fullstack-starter 的 <code>ADMIN_USER</code> 登录都用它。</li>
+</ul>
+<h3 id="在-nginx-后面"><a class="header-anchor" href="#在-nginx-后面">#</a>在 nginx 后面</h3><p>在反向代理后面，所有连接都来自代理，于是所有客户端都是同一个地址，一次锁定就会把所有人锁在外面。<code>getClientIp(req)</code> 改从代理设置的请求头里取地址，但只在连接来自受信任的代理时这样做：</p>
+<table>
+<thead>
+<tr>
+<th>键</th>
+<th>默认值</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CLIENT_IP_HEADER</code></td>
+<td><code>x-real-ip</code></td>
+<td>代理设置的请求头；<code>x-forwarded-for</code>（取最后一个地址）；<code>none</code>：只用连接的地址</td>
+</tr>
+<tr>
+<td><code>TRUSTED_PROXY_IPS</code></td>
+<td>回环地址和私有网络</td>
+<td>代理的地址，逗号分隔</td>
+</tr>
+</tbody></table>
+<p>nginx 必须覆盖这个头：<code>proxy_set_header X-Real-IP $remote_addr;</code>（<a href="javascript:lpPressLoad('/zh/lupine.api/deploy')">部署</a>）。在私有网络里、前面没有代理的服务器：设 <code>CLIENT_IP_HEADER=none</code>，否则那里的客户端可以自己伪造地址。</p>
+<p>请在测试服务器上试验锁定：输错五次密码会把你自己的地址锁定 <code>LOGIN_LOCK_MINUTES</code> 分钟。</p>
+<h2 id="来自其他网站的-post"><a class="header-anchor" href="#来自其他网站的-post">#</a>来自其他网站的 POST</h2><p>浏览器向其他网站发请求时也会带上 cookie。模板在 <code>/api</code> 路由器的 filter 里拒绝 <code>Origin</code> 既不是本站也不在 <code>DOMAINS:</code> 里的 POST：</p>
+<pre><code class="language-ts">api.setFilter(async (req, res) =&gt; {
+  const method = (req.method || &#39;GET&#39;).toUpperCase();
+  const origin = req.headers.origin;
+  if (method === &#39;GET&#39; || method === &#39;HEAD&#39; || method === &#39;OPTIONS&#39; || !origin) return false; // 应用不发送 Origin
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const hostname = originHost.split(&#39;:&#39;)[0];
+    const trusted: string[] = (req.locals.hostPath?.hosts || []).map((h: string) =&gt; h.toLowerCase());
+    if (originHost === (req.headers.host || &#39;&#39;).toLowerCase() || trusted.some((h) =&gt; hostname === h || hostname.endsWith(&#39;.&#39; + h))) return false;
+  } catch {}
+  return ApiHelper.sendJson(req, res, { status: &#39;error&#39;, message: &#39;Forbidden: invalid request origin.&#39; }, 403);
+});
+</code></pre>
+<p>所以：写数据的接口用 POST，并在服务器上检查会话。</p>
+<h2 id="服务器做的事"><a class="header-anchor" href="#服务器做的事">#</a>服务器做的事</h2><ul>
+<li>每个响应都带安全响应头和 CORS（<a href="javascript:lpPressLoad('/zh/lupine.api/routes')">路由</a>）；WebSocket 只接受本站、<code>DOMAINS:</code> 或没有 <code>Origin</code> 的请求（<a href="javascript:lpPressLoad('/zh/lupine.api/realtime')">实时通信</a>）。</li>
+<li>每个请求有大小、数量和时间的限制（<a href="javascript:lpPressLoad('/zh/lupine.api/app')">服务器</a>）。</li>
+<li>静态文件只从 <code>&lt;app&gt;_web</code> 里面取，链接也一样。</li>
+<li>处理函数出错时，应答里不带错误细节。</li>
+</ul>
+<p>给处理函数用的辅助函数：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>resolveSafePath(root, path)</code></td>
+<td>用户给的路径，限定在 <code>root</code> 里面，否则返回 <code>null</code></td>
+</tr>
+<tr>
+<td><code>isSafeFilename(name)</code></td>
+<td>没有 <code>..</code>，没有 <code>/</code>、<code>\</code>、控制字符或保留字符</td>
+</tr>
+<tr>
+<td><code>isSafeSqlIdentifier(name)</code></td>
+<td>表名或列名</td>
+</tr>
+<tr>
+<td><code>await validateTargetUrl(url)</code></td>
+<td>服务器替用户请求某个 URL 之前：<code>{ valid, error }</code>，不允许私有或回环地址</td>
+</tr>
+<tr>
+<td><code>sanitizeSvgContent(svg)</code></td>
+<td>上传的 SVG，提供之前先清理</td>
+</tr>
+</tbody></table>
+<p>另见：<a href="javascript:lpPressLoad('/zh/lupine.api/admin')">管理后台</a>、<a href="javascript:lpPressLoad('/zh/lupine.api/deploy')">部署</a>。</p>

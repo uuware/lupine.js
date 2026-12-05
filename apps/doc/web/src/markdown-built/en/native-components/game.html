@@ -1,11 +1,13 @@
-<h1 id="games"><a class="header-anchor" href="#games">#</a>Games</h1><p><code>lupine.native.components/game</code> has what casual games need again and again: settings and languages, a loop, boards, dragging, undo, sounds, progress, common pages. Complete examples are in <code>apps/native-demo/app/src/components/game</code>.</p>
+<h1 id="games"><a class="header-anchor" href="#games">#</a>Games</h1><p><code>lupine.native.components/game</code> has what casual games need again and again: settings and 28 languages, a loop, boards, dragging, undo, saved games, sounds, sprites and the common pages. A whole small game made with it is the Pebbles example in the Games group of <a href="javascript:lpPressLoad('/lupine.js/demo')">/demo</a> (<code>src/examples/game/pebbles.tsx</code> of the package).</p>
+<p><img src="/lupine.js/assets/doc/demo/pebbles.png" width="280" alt="Pebbles"> <img src="/lupine.js/assets/doc/demo/levels.png" width="280" alt="LevelGrid"></p>
 <h2 id="creategame"><a class="header-anchor" href="#creategame">#</a>createGame</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { OverlayHost, Pages, router, t, tr } from &#39;lupine.native.components&#39;;
-import { createGame, createProgress, GameButton, GamePage, LevelGrid, settingsRoutes } from &#39;lupine.native.components/game&#39;;
+import { createGame, createProgress, GameButton, GameHeader, GamePage, LevelGrid, settingsRoutes } from &#39;lupine.native.components/game&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
+// once, before anything is shown
 export const game = createGame({
-  prefix: &#39;blocks&#39;, // of what is stored
+  prefix: &#39;blocks&#39;, // the names under which it stores
   title: () =&gt; t(&#39;blocks.title&#39;, &#39;Blocks&#39;),
   texts: { &#39;zh-Hans&#39;: { blocks: { title: &#39;方块&#39; } } },
   accent: { light: &#39;#1677ff&#39;, dark: &#39;#4c9bff&#39; },
@@ -14,10 +16,17 @@ const progress = createProgress(game.store);
 
 const Home = () =&gt; (
   &lt;GamePage&gt;
-    &lt;GameButton title={tr(&#39;common.settings&#39;, &#39;Settings&#39;)} icon={icons.settings} onPress={() =&gt; router.push(&#39;/settings&#39;)} /&gt;
+    &lt;GameHeader title={game.title} /&gt;
+    &lt;GameButton title={tr(&#39;settings.title&#39;, &#39;Settings&#39;)} icon={icons.settings} onPress={() =&gt; router.push(&#39;/settings&#39;)} /&gt;
     &lt;LevelGrid count={40} isOpen={(level) =&gt; progress.isOpen(&#39;classic&#39;, level)} onOpen={(level) =&gt; router.push(`/play/${level}`)} /&gt;
   &lt;/GamePage&gt;
 );
+const Play = (p: { level: number }) =&gt; (
+  &lt;GamePage&gt;
+    &lt;GameHeader title={`${p.level}`} game={game} onBack={router.back} /&gt;
+  &lt;/GamePage&gt;
+);
+
 export const App = () =&gt; (
   &lt;View style={{ flex: 1 }}&gt;
     &lt;Pages
@@ -28,13 +37,124 @@ export const App = () =&gt; (
     &lt;OverlayHost /&gt;
   &lt;/View&gt;
 );
-const Play = (_p: { level: number }) =&gt; &lt;GamePage /&gt;;
 </code></pre>
-<p><code>game</code> has <code>store</code> (values that are kept), <code>play(sound)</code>, <code>vibrate()</code>, and switches such as <code>sound()</code>. Common texts come in 28 languages; the settings have language, theme, sounds, music, vibration and an about page.</p>
+<p><code>createGame</code> adds the shared texts (28 languages, <code>gameLanguages</code>) and the game&#39;s own <code>texts</code>, sets the languages (<code>languages</code> to choose others), adds the themes of the games in the <code>accent</code> color, and makes the store and the sounds. The shared texts are <code>gameTexts</code>, the themes come from <code>addGameThemes(accent)</code>. Other options: <code>sounds</code> (name → file), <code>music</code> (an object with <code>play()</code>, <code>stop()</code> and optional styles and volume), <code>share</code>, <code>links</code> (<code>privacy</code>, <code>terms</code>, <code>website</code>, <code>support</code>).</p>
+<table>
+<thead>
+<tr>
+<th>The game</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>store</code></td>
+<td>values that are kept, see below</td>
+</tr>
+<tr>
+<td><code>play(name, { rate?, volume?, pan? })</code></td>
+<td>a sound (only while sounds are on)</td>
+</tr>
+<tr>
+<td><code>vibrate(kind?)</code></td>
+<td>a short vibration (only while it is on)</td>
+</tr>
+<tr>
+<td><code>sound()</code> <code>musicOn()</code> <code>vibration()</code></td>
+<td>the switches, with <code>setSound</code>, <code>setMusic</code>, <code>setVibration</code></td>
+</tr>
+<tr>
+<td><code>sounds</code> <code>music</code> <code>title</code></td>
+<td>the sound player, the music, the title</td>
+</tr>
+</tbody></table>
+<p><code>settingsRoutes(game)</code> are the pages of the settings (<code>/settings</code>, with language, theme, sound, music, vibration and about pages); open them with <code>router.push(&#39;/settings&#39;)</code>. <code>HowToPlay</code> (<code>game</code>, <code>title</code>, <code>items: { title?, text, picture? }[]</code>) is a page of rules.</p>
+<h2 id="pages-and-buttons"><a class="header-anchor" href="#pages-and-buttons">#</a>Pages and buttons</h2><table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GamePage</code></td>
+<td>the background of a page of the game</td>
+</tr>
+<tr>
+<td><code>GameHeader</code></td>
+<td><code>title</code>, <code>onBack</code>, <code>left</code>, <code>right</code>, <code>plain</code> (no bar), <code>game</code> (a click sound on back)</td>
+</tr>
+<tr>
+<td><code>GameButton</code></td>
+<td>a wide button: <code>title</code>, <code>icon</code>, <code>onPress</code>, <code>main</code> (in the accent color), <code>disabled</code></td>
+</tr>
+<tr>
+<td><code>GameTools</code></td>
+<td>buttons below the board: <code>items</code> (<code>key</code>, <code>icon</code>, <code>label</code>, <code>onPress</code>, <code>disabled</code>, <code>count</code>, <code>on</code>)</td>
+</tr>
+<tr>
+<td><code>GameStats</code></td>
+<td>numbers above the board: <code>items</code> (<code>label</code>, <code>value</code>)</td>
+</tr>
+<tr>
+<td><code>LevelGrid</code></td>
+<td>the levels of a pack: <code>count</code>, <code>isOpen(level)</code>, <code>note(level)</code> (e.g. the best time), <code>onOpen</code></td>
+</tr>
+<tr>
+<td><code>GamePassed</code></td>
+<td>gold with a glow and confetti, for a solved level: <code>top</code>, <code>title</code>, <code>lines</code>, buttons as children</td>
+</tr>
+</tbody></table>
+<p><code>themeName(name)</code> is the name of a theme in the settings; <code>themePresets(mode)</code>, <code>presetColors(name)</code>, <code>buttonColor()</code>, <code>buttonGradient()</code>, <code>lockedGradient</code> and <code>pageGradient()</code> are the colors that these pages use.</p>
+<h2 id="store-progress-points"><a class="header-anchor" href="#store-progress-points">#</a>Store, progress, points</h2><pre><code class="language-tsx">import { autosave, createProgress, createScore, createStore, loadAutosave } from &#39;lupine.native.components/game&#39;;
+
+const store = createStore(&#39;blocks&#39;); // createGame makes one: game.store
+const progress = createProgress(store);
+const score = createScore(store);
+
+progress.save(&#39;classic&#39;, 3, { time: 42, stars: 3 }); // true if it is better than before
+progress.isOpen(&#39;classic&#39;, 4); // a level is open when the one before is solved
+score.add(10); // score() and best() are signals
+
+type Saved = { cells: number[] };
+const last = loadAutosave&lt;Saved&gt;(store); // the game to go on with, or null
+export const keep = (state: () =&gt; Saved | null) =&gt; autosave(store, state); // inside a component
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>createStore(prefix)</code></td>
+<td><code>get</code>, <code>set</code>, <code>getJson</code>, <code>setJson</code>, <code>flag(name, initial?)</code>: values under names with a prefix; reading them in JSX or an effect follows changes</td>
+</tr>
+<tr>
+<td><code>createProgress(store, name?)</code></td>
+<td>packs of levels from 1: <code>save(pack, level, result)</code>, <code>best</code>, <code>isOpen</code>, <code>count</code>, <code>next</code>, <code>stars()</code>, <code>clear()</code></td>
+</tr>
+<tr>
+<td><code>bestResult(a, b)</code></td>
+<td>each value on its own: less <code>time</code> and <code>moves</code>, more <code>score</code> and <code>stars</code></td>
+</tr>
+<tr>
+<td><code>createScore(store, name?)</code></td>
+<td><code>score()</code>, <code>best()</code>, <code>set(n)</code>, <code>add(n)</code></td>
+</tr>
+<tr>
+<td><code>autosave(store, snapshot, { name?, seconds? })</code></td>
+<td>saves <code>snapshot()</code> when the app goes to the back, when the page is left and every 5 seconds; <code>null</code> removes it</td>
+</tr>
+<tr>
+<td><code>loadAutosave(store, name?)</code></td>
+<td>what was saved</td>
+</tr>
+</tbody></table>
 <h2 id="the-loop"><a class="header-anchor" href="#the-loop">#</a>The loop</h2><pre><code class="language-tsx">import { Canvas, createSignal } from &#39;lupine.native.core&#39;;
 import { createLoop } from &#39;lupine.native.components/game&#39;;
 
-const Ball = () =&gt; {
+export const Ball = () =&gt; {
   const [running, setRunning] = createSignal(true);
   const ball = { x: 20, y: 20, vx: 120, vy: 80 };
   const loop = createLoop({
@@ -52,7 +172,7 @@ const Ball = () =&gt; {
       style={{ width: 300, height: 200 }}
       onPress={() =&gt; setRunning(!running())}
       draw={(ctx) =&gt; {
-        loop.tick(); // painted each frame
+        loop.tick(); // read it: the canvas is painted on each frame
         ctx.beginPath();
         ctx.arc(ball.x, ball.y, 10, 0, Math.PI * 2);
         ctx.fill();
@@ -61,11 +181,11 @@ const Ball = () =&gt; {
   );
 };
 </code></pre>
-<p>It pauses while the app is behind. For things on a canvas that move there is <code>createTweens()</code>: <code>await tweens.to(piece, { x: 100 }, { duration: 200 })</code>, with <code>tweens.update(dt)</code> in <code>frame</code>.</p>
+<p><code>createLoop({ running?, hz?, update?, frame? })</code> runs while <code>running</code> and the app is in front: <code>update(seconds)</code> in equal steps, <code>frame(dt, rest)</code> before each picture. <code>createTweens()</code> moves numbers of plain objects: <code>await tweens.to(piece, { x: 100 }, { duration: 200 })</code>, with <code>tweens.update(dt)</code> in <code>frame</code> and <code>running: tweens.active</code>; also <code>finish</code> and <code>stop</code>. <code>createTimer({ running?, seconds?, limit?, onEnd? })</code> counts played seconds (<code>seconds()</code>, <code>left()</code>, <code>text()</code> as 1:05, <code>reset</code>, <code>add</code>) and stops while the app is behind; <code>formatTime(seconds)</code> writes 1:05. <code>fixedSteps</code> is the step counter behind the loop.</p>
 <h2 id="boards"><a class="header-anchor" href="#boards">#</a>Boards</h2><pre><code class="language-tsx">import { Canvas, createSignal, gesture } from &#39;lupine.native.core&#39;;
 import { SquareBoard, squareBoard } from &#39;lupine.native.components/game&#39;;
 
-const Cells = () =&gt; {
+export const Cells = () =&gt; {
   const [on, setOn] = createSignal&lt;ReadonlySet&lt;number&gt;&gt;(new Set());
   let board: SquareBoard;
   return (
@@ -95,22 +215,23 @@ const Cells = () =&gt; {
 };
 </code></pre>
 <ul>
-<li>Hexagons: <code>hexBoard</code>, <code>hexDisc</code>, <code>hexNeighbours</code>.</li>
-<li>Shapes (as in falling blocks): <code>parseShape rotateShape flipShape shapeVariants fits</code>.</li>
-<li>Searching: <code>flood</code>, <code>findPath</code>; hits: <code>inArea inCircle inPolygon hitTop</code>.</li>
+<li><code>squareBoard({ cols, rows, width, height, gap?, padding?, maxCell? })</code>: the largest board that fits, with <code>cell</code>, <code>center</code>, <code>at</code> (the cell at a point), <code>snap</code>, <code>inside</code>, <code>index</code>, <code>ofIndex</code>. <code>directions</code>, <code>opposite</code>, <code>around4</code>, <code>around8</code>.</li>
+<li>Hexagons: <code>hexBoard({ cells, width, height, gap?, padding?, flat? })</code> (<code>center</code>, <code>corners</code>, <code>at</code>), <code>hexDisc(radius)</code>, <code>hexNeighbours</code>, <code>hexAround</code>, <code>hexDistance</code>, <code>hexKey</code>.</li>
+<li>Shapes, as in falling blocks: <code>parseShape(&#39;##.\n.##&#39;)</code>, <code>rotateShape</code>, <code>flipShape</code>, <code>shapeVariants</code>, <code>shapeSize</code>, <code>normalizeShape</code>, <code>fits(shape, at, free)</code>.</li>
+<li>Searching: <code>flood(start, next, key)</code>, <code>findPath(start, isGoal, next, key)</code>. Hits: <code>inArea</code>, <code>inCircle</code>, <code>inPolygon</code>, <code>hitTop</code>.</li>
 </ul>
 <h2 id="input"><a class="header-anchor" href="#input">#</a>Input</h2><pre><code class="language-tsx">import { Canvas } from &#39;lupine.native.core&#39;;
 import { createDragging, DPad, Joystick, swipe } from &#39;lupine.native.components/game&#39;;
 
-const Controls = () =&gt; {
-  const dragging = createDragging&lt;{ id: number }&gt;({
+export const Controls = () =&gt; {
+  const pieces = createDragging&lt;{ id: number }&gt;({
     pick: (x, y) =&gt; (x &lt; 50 &amp;&amp; y &lt; 50 ? { piece: { id: 1 }, x: 0, y: 0 } : null),
     drop: (d) =&gt; console.log(d.piece.id, d.x, d.y),
     lift: 40, // shown above the finger
   });
   return (
     &lt;&gt;
-      &lt;Canvas style={{ height: 200 }} grabTouches onTouch={dragging.onTouch} draw={(ctx) =&gt; ctx.fillRect(dragging.drag()?.x ?? 0, dragging.drag()?.y ?? 0, 50, 50)} /&gt;
+      &lt;Canvas style={{ height: 200 }} grabTouches onTouch={pieces.onTouch} draw={(ctx) =&gt; ctx.fillRect(pieces.drag()?.x ?? 0, pieces.drag()?.y ?? 0, 50, 50)} /&gt;
       &lt;Canvas style={{ height: 100 }} onTouch={swipe({ onSwipe: (direction) =&gt; console.log(direction) })} draw={() =&gt; {}} /&gt;
       &lt;DPad onPress={(direction) =&gt; console.log(direction)} /&gt;
       &lt;Joystick onMove={(x, y) =&gt; console.log(x, y)} /&gt;
@@ -118,38 +239,31 @@ const Controls = () =&gt; {
   );
 };
 </code></pre>
-<h2 id="undo-time-points"><a class="header-anchor" href="#undo-time-points">#</a>Undo, time, points</h2><pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
-import { autosave, createGame, createHistory, createScore, createTimer, GameStats, loadAutosave, seededRandom } from &#39;lupine.native.components/game&#39;;
+<p><code>createDragging({ pick, drop, move?, tap?, lift?, slop? })</code> moves pieces with a finger: <code>drag()</code> is the piece being dragged and its place, <code>onTouch</code> goes to the canvas. <code>swipe({ onSwipe, onTap?, min? })</code> reports one of four directions as soon as it is clear. <code>DPad</code> (<code>onPress</code>, <code>size</code>, <code>repeat</code> while held) and <code>Joystick</code> (<code>onMove(x, y)</code> from -1 to 1, <code>size</code>, <code>color</code>) are on-screen controls.</p>
+<h2 id="undo-and-random-numbers"><a class="header-anchor" href="#undo-and-random-numbers">#</a>Undo and random numbers</h2><pre><code class="language-tsx">import { createHistory, seededRandom } from &#39;lupine.native.components/game&#39;;
 
-const game = createGame({ prefix: &#39;demo&#39;, title: () =&gt; &#39;Demo&#39; });
-const random = seededRandom(&#39;2030-01-31&#39;); // the same numbers for the same seed
+const random = seededRandom(&#39;2030-01-31&#39;); // the same numbers for the same seed, on every platform
+const history = createHistory&lt;readonly number[]&gt;([]);
 
-const Play = () =&gt; {
-  const history = createHistory&lt;readonly number[]&gt;(loadAutosave&lt;number[]&gt;(game.store) ?? []);
-  const timer = createTimer();
-  const score = createScore(game.store);
-  autosave(game.store, () =&gt; (history().length ? history() : null));
-  const move = () =&gt; {
-    history.set([...history(), random.int(100)]);
-    score.add(10);
-    game.play(&#39;click&#39;);
-  };
-  return (
-    &lt;View&gt;
-      &lt;GameStats items={[{ label: &#39;Time&#39;, value: timer.text }, { label: &#39;Points&#39;, value: () =&gt; String(score.score()) }, { label: &#39;Best&#39;, value: () =&gt; String(score.best()) }]} /&gt;
-      &lt;Text onPress={move}&gt;{() =&gt; history().join(&#39; &#39;) || &#39;Move&#39;}&lt;/Text&gt;
-      &lt;Text onPress={() =&gt; history.undo()} style={{ opacity: () =&gt; (history.canUndo() ? 1 : 0.3) }}&gt;Undo&lt;/Text&gt;
-    &lt;/View&gt;
-  );
-};
+history.set([...history(), random.int(100)]); // a move
+history.undo();
+history.redo();
+console.log(history.canUndo(), history.moves());
 </code></pre>
+<p><code>createHistory(initial, limit?)</code> is a state with undo and redo: <code>set</code> (a move), <code>replace</code> (no step, e.g. while dragging), <code>undo</code>, <code>redo</code>, <code>canUndo()</code>, <code>canRedo()</code>, <code>moves()</code>, <code>reset</code>, <code>save()</code> and <code>load()</code> for saved games; states must not be changed in place. <code>seededRandom(seed?)</code>: <code>random()</code> (0 to 1), <code>int(n)</code>, <code>between(a, b)</code>, <code>pick(list)</code>, <code>shuffle(list)</code>, <code>chance(p)</code>, <code>state()</code> to continue later; <code>hashText(text)</code> turns a text into a seed.</p>
 <h2 id="sounds-and-pictures"><a class="header-anchor" href="#sounds-and-pictures">#</a>Sounds and pictures</h2><pre><code class="language-ts">import { Context2D } from &#39;lupine.native.core&#39;;
 import { createSounds, frameAt, loadAtlas } from &#39;lupine.native.components/game&#39;;
+import boom from &#39;./boom.mp3&#39;;
+import sheet from &#39;./sheet.png&#39;;
 
-const sounds = createSounds({ files: { boom } }); // import boom from &#39;./boom.mp3&#39;
+const sounds = createSounds({ files: { boom } });
 sounds.play(&#39;win&#39;); // built in: click tick connect win stop attack fail bonus gameover
 sounds.play(&#39;boom&#39;, { rate: 1.2, volume: 0.5, pan: -0.3 });
 
-const atlas = await loadAtlas(sheet, { frameWidth: 32, frameHeight: 32 });
-const paint = (ctx: Context2D, now: number) =&gt; atlas.draw(ctx, frameAt(now, 8, 12), { x: 100, y: 80 }, { w: 64, flip: true });
+export const loadPainter = async () =&gt; {
+  const atlas = await loadAtlas(sheet, { frameWidth: 32, frameHeight: 32 });
+  return (ctx: Context2D, now: number) =&gt; atlas.draw(ctx, frameAt(now, 8, 12), { x: 100, y: 80 }, { w: 64, flip: true });
+};
 </code></pre>
+<p><code>createSounds({ enabled?, files?, volume? })</code> plays the built-in sounds (made, not files) and the <code>files</code>, up to 4 of one at a time; <code>preload()</code> loads the files first. <code>loadAtlas(src, { frameWidth, frameHeight, margin? } | { frames })</code> cuts frames from a picture; <code>draw(ctx, frame, at, { w, h, rotate, scale, alpha, flip, anchor })</code>. <code>frameAt(ms, count, fps, once?)</code> is the frame to show now. <code>centerText(ctx, text, area, { size, color })</code> and <code>polygon(ctx, points)</code> help with drawing.</p>
+<p>See also: <a href="javascript:lpPressLoad('/en/native/canvas')">Canvas</a>, <a href="javascript:lpPressLoad('/en/native/touch')">Touch</a>, <a href="javascript:lpPressLoad('/en/native/audio')">Audio</a>.</p>

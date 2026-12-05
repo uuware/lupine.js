@@ -1,0 +1,235 @@
+<h1 id="templates"><a class="header-anchor" href="#templates">#</a>Templates</h1><p><code>npx create-lupine@latest my-app</code> makes a project from one of five templates. Each is an app for the web, iOS, Android, macOS and Windows from one code base (lupine.native), with a site that serves the web version of it (lupine.web) and a server (lupine.api).</p>
+<table>
+<thead>
+<tr>
+<th>Template</th>
+<th><code>--template=</code></th>
+<th>What it is</th>
+<th>API</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="#doc-starter">Doc Starter</a></td>
+<td><code>doc-starter</code></td>
+<td>a documentation site from Markdown</td>
+<td>default</td>
+</tr>
+<tr>
+<td><a href="#cv-starter">CV Starter</a></td>
+<td><code>cv-starter</code></td>
+<td>a CV from Markdown</td>
+<td>default</td>
+</tr>
+<tr>
+<td><a href="#responsive-starter">Responsive Starter</a></td>
+<td><code>responsive-starter-tabs</code>, <code>responsive-starter-sidemenu</code></td>
+<td>an app with tabs or a side menu, data on the device</td>
+<td>default</td>
+</tr>
+<tr>
+<td><a href="#full-stack-notes">Full-stack Notes</a></td>
+<td><code>fullstack-note</code></td>
+<td>an app with accounts and notes on the server</td>
+<td><code>api/</code></td>
+</tr>
+<tr>
+<td><a href="#full-stack-starter">Full-stack Starter</a></td>
+<td><code>fullstack-starter</code></td>
+<td>an app with accounts, an API, admin pages and a database</td>
+<td><code>api/</code></td>
+</tr>
+</tbody></table>
+<p>&quot;default&quot; means the template has no <code>api/</code> folder: the server is the default one of lupine-build, which serves the web files and renders the pages on the server. Add <code>api/src/index.ts</code> and <code>&quot;apiEntryPoint&quot;</code> in <code>lupine.json</code> for routes of your own (see <a href="javascript:lpPressLoad('/en/guide/project')">The project</a>).</p>
+<h2 id="what-every-template-has"><a class="header-anchor" href="#what-every-template-has">#</a>What every template has</h2><pre><code class="language-text">apps/my-app/
+  app/             the app (lupine.native): package.json with &quot;lupineNative&quot;, src/
+  web/             the page of the site: web/src/index.tsx imports the web version of the app
+  web/src/github-pj-name/   a copy of the app for GitHub Pages
+  api/             the API (full-stack templates only)
+  lupine.json      what lupine-build builds
+</code></pre>
+<ul>
+<li>The site: <code>npm run dev</code>. The server renders the page of the address with the theme and the language of the cookies; then the app starts in the browser and the address bar follows its pages.</li>
+<li>The apps: <code>npm run run-mac</code>, <code>run-ios</code>, <code>run-android</code>, <code>run-exe</code>, or <code>npm run native -- &lt;platform&gt; --app=my-app --run</code>. The builds go to <code>dist/native/&lt;name of app/package.json&gt;/&lt;platform&gt;</code>.</li>
+<li>The app alone as a static page, without the server: <code>npm run native -- web --app=my-app --watch</code>.</li>
+<li>Tests that run in the real app: <code>npm run native -- test macos --app=my-app</code> (<code>app/src/index.test.tsx</code>).</li>
+<li>Name and id of the app: <code>lupineNative</code> in <code>app/package.json</code>. create-lupine sets <code>com.example.&lt;name&gt;</code>; change it to yours.</li>
+</ul>
+<h3 id="github-pages"><a class="header-anchor" href="#github-pages">#</a>GitHub Pages</h3><p>All five templates have a copy for GitHub Pages in <code>web/src/github-pj-name</code>: the app alone, as a static page. The full-stack ones work there without their server, so sign-in and the notes or stories that need the API only say that there is no server.</p>
+<pre><code class="language-bash">npm run build
+npm run cp-docs      # copies dist/server_root/my-app_web/github-pj-name to docs/
+</code></pre>
+<p>In the settings of the repository, choose Pages from the <code>docs</code> folder. <code>github-pj-name</code> is the name of the repository in the address (<code>https://&lt;user&gt;.github.io/&lt;repository&gt;/</code>): rename the folder and the paths in its <code>index.tsx</code>, <code>index.html</code>, <code>404.html</code> and in <code>lupine.json</code> to the name of yours. <code>404.html</code> sends addresses that GitHub doesn&#39;t know back to the app, which opens that page.</p>
+<h2 id="doc-starter"><a class="header-anchor" href="#doc-starter">#</a>Doc Starter</h2><p>A documentation site from Markdown files: a home page, a sidebar made from the folders, several languages (<code>app/markdown/en</code>, <code>app/markdown/zh</code>), light and dark themes. The server renders each page, so search engines see the text. <a href="https://uuware.github.io/lupine-template-doc-starter/">Demo</a></p>
+<table>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/doc-starter-macos-1-home.png" width="360" alt="Doc Starter on macOS: the home page"><br><sub>macOS</sub><br><img src="/lupine.js/assets/doc/templates/doc-starter-web-1.png" width="360" alt="Doc Starter in a browser"><br><sub>web</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/doc-starter-ios-3-sidebar.png" width="200" alt="Doc Starter on iOS: the sidebar"><br><sub>iOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/doc-starter-android-5-dark.png" width="200" alt="Doc Starter on Android, dark theme"><br><sub>Android</sub></td>
+  </tr>
+</table>
+
+<table>
+<thead>
+<tr>
+<th>Folder</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>app/markdown</code></td>
+<td>the pages. <code>index.md</code> lists the languages; <code>&lt;lang&gt;/index.md</code> has the title, <code>nav</code>, <code>sidebar</code>, <code>github-link</code> and the home page (<code>layout: home</code>, <code>hero</code>, <code>features</code>)</td>
+</tr>
+<tr>
+<td><code>app/src/app.tsx</code></td>
+<td><code>PressApp</code> of <code>lupine.press/native</code> with the pages that the build makes from the Markdown (<code>app/src/markdown-built</code>, generated: don&#39;t edit)</td>
+</tr>
+<tr>
+<td><code>web/src/index.tsx</code></td>
+<td>the page of the site, with the app in it</td>
+</tr>
+</tbody></table>
+<p><code>&quot;markdownEntryPoints&quot;</code> in <code>lupine.json</code> turns the Markdown into pages; <code>npm run dev</code> does it again when a <code>.md</code> file changes. More in <a href="javascript:lpPressLoad('/en/lupine.press/overview')">lupine.press</a>.</p>
+<h2 id="cv-starter"><a class="header-anchor" href="#cv-starter">#</a>CV Starter</h2><p>A CV written in Markdown: several languages, light and dark themes, its parts in a sidebar. Built like Doc Starter. <a href="https://uuware.github.io/lupine-template-cv-starter/">Demo</a></p>
+<table>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/cv-starter-macos-1-cv.png" width="360" alt="CV Starter on macOS"><br><sub>macOS</sub><br><img src="/lupine.js/assets/doc/templates/cv-starter-windows-2-experience.png" width="360" alt="CV Starter on Windows: experience"><br><sub>Windows</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/cv-starter-ios-3-chinese.png" width="200" alt="CV Starter on iOS, in Chinese"><br><sub>iOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/cv-starter-android-4-dark.png" width="200" alt="CV Starter on Android, dark theme"><br><sub>Android</sub></td>
+  </tr>
+</table>
+
+<table>
+<thead>
+<tr>
+<th>Folder</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>app/markdown</code></td>
+<td>the CV. <code>index.md</code> lists the languages; <code>&lt;lang&gt;/index.md</code> is the first page, with the title and the <code>sidebar</code> of the other parts (<code>01-experience</code>, <code>02-projects</code> ...)</td>
+</tr>
+<tr>
+<td><code>app/src/app.tsx</code></td>
+<td><code>PressApp</code> of <code>lupine.press/native</code> with the generated pages</td>
+</tr>
+<tr>
+<td><code>web/src/index.tsx</code></td>
+<td>the page of the site, with the app in it</td>
+</tr>
+</tbody></table>
+<h2 id="responsive-starter"><a class="header-anchor" href="#responsive-starter">#</a>Responsive Starter</h2><p>An app that feels like a phone app and works on wide windows too: notes kept on the device (search, editing, colors, drag to sort), finance, tools, a &quot;Mine&quot; page with settings (theme, language, the menu), about and premium pages. <a href="https://uuware.github.io/lupine-template-responsive-starter/">Demo</a></p>
+<table>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-windows-8-finance.png" width="360" alt="Responsive Starter on Windows: finance"><br><sub>Windows</sub><br><img src="/lupine.js/assets/doc/templates/responsive-starter-macos-3-notes.png" width="360" alt="Responsive Starter on macOS: notes"><br><sub>macOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-ios-14-drawer.png" width="200" alt="Responsive Starter on iOS: the side menu"><br><sub>iOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/responsive-starter-android-8-finance.png" width="200" alt="Responsive Starter on Android: finance"><br><sub>Android</sub></td>
+  </tr>
+</table>
+
+<p>Two layouts, chosen by the template name (<code>responsive-starter-tabs</code> or <code>responsive-starter-sidemenu</code>): it sets <code>const DEFAULT_LAYOUT = &#39;tabs&#39;;</code> in <code>app/src/app.tsx</code>. The user can switch in Settings &gt; Menu.</p>
+<ul>
+<li><code>tabs</code>: a tab bar at the bottom on phones, a column on the left on wide windows.</li>
+<li><code>sidemenu</code>: a menu button in the header and a drawer on phones, the same menu as a column on wide windows.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Folder</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>app/src/app.tsx</code></td>
+<td>the frame and the routes</td>
+</tr>
+<tr>
+<td><code>app/src/pages</code></td>
+<td>the pages: notes, note detail, edit, search, finance, tools, mine, settings, about</td>
+</tr>
+<tr>
+<td><code>app/src/shell</code></td>
+<td>the menu, the data on the device (<code>store.ts</code>), the texts (<code>texts.ts</code>, <code>locales/</code>), the app&#39;s own icons (<code>icons.ts</code>)</td>
+</tr>
+<tr>
+<td><code>web/src/index.tsx</code></td>
+<td>the page of the site, with the app in it</td>
+</tr>
+</tbody></table>
+<p>The notes are stored in the browser on the web, so they appear when the app has started there.</p>
+<h2 id="full-stack-notes"><a class="header-anchor" href="#full-stack-notes">#</a>Full-stack Notes</h2><p>An app with accounts and notes kept in the database of its server: tabs, a side menu, a list, the notes of the user, sign-in and new accounts, settings (theme, language, the server), a page of components. <a href="https://uuware.github.io/lupine-template-fullstack-note/">Demo</a> (static, without the server)</p>
+<table>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-note-macos-1-home.png" width="360" alt="Full-stack Notes on macOS: home"><br><sub>macOS</sub><br><img src="/lupine.js/assets/doc/templates/fullstack-note-windows-17-notes.png" width="360" alt="Full-stack Notes on Windows: notes"><br><sub>Windows</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-note-ios-22-home-dark.png" width="200" alt="Full-stack Notes on iOS, dark theme"><br><sub>iOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-note-android-4-chinese.png" width="200" alt="Full-stack Notes on Android, in Chinese"><br><sub>Android</sub></td>
+  </tr>
+</table>
+
+<table>
+<thead>
+<tr>
+<th>Folder</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>app/</code></td>
+<td>the app; the client of the API in <code>app/src/shell/api.ts</code>, the Chinese and Japanese texts in <code>app/src/shell/locales</code></td>
+</tr>
+<tr>
+<td><code>web/src/index.tsx</code></td>
+<td>the site: the web version of the app in the frame of its router; pages of the site itself go into that router</td>
+</tr>
+<tr>
+<td><code>api/src/service</code></td>
+<td>the API: routes in <code>api.ts</code>, accounts and sessions in <code>user-api.ts</code>, notes in <code>notes-api.ts</code>, the tables in <code>db.ts</code></td>
+</tr>
+<tr>
+<td><code>api/resources</code></td>
+<td>the tables as SQL (<code>install.sqlite.sql</code>, <code>install.mysql.sql</code>), copied to <code>data/resources</code> of the build</td>
+</tr>
+</tbody></table>
+<p>To start: <code>CRYPTO_KEY</code> in <code>.env</code> (create-lupine fills in a random one), then <code>npm run dev</code>, open the site, Me &gt; Sign in &gt; Create a new account. The API creates its tables when it first needs them (sqlite by default, in <code>dist/server_root/my-app_data</code>).</p>
+<p>The native apps call <code>WEB.API_BASE_URL</code> of the env file they are built with. For the store builds, put the address of your server into <code>.env.mobile</code> and build with <code>--release --env=.env.mobile</code>. Without it, an app calls the server of <code>npm run dev</code> on the same computer. In the browser the app always calls the site it comes from.</p>
+<h2 id="full-stack-starter"><a class="header-anchor" href="#full-stack-starter">#</a>Full-stack Starter</h2><p>An app with accounts and an API with a database, plus admin pages on the site: stories (list, search, story page), sign-in with a password or a code by e-mail, registration, a new password, the user&#39;s pages (mine, favorites, profile, contact), settings, about. <a href="https://uuware.github.io/lupine-template-fullstack-starter/">Demo</a> (static, without the server and the admin pages)</p>
+<table>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-starter-web-1.png" width="360" alt="Full-stack Starter in a browser: stories"><br><sub>web</sub><br><img src="/lupine.js/assets/doc/templates/fullstack-starter-windows-13-signed-in.png" width="360" alt="Full-stack Starter on Windows, signed in"><br><sub>Windows</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-starter-ios-1-home.png" width="200" alt="Full-stack Starter on iOS: home"><br><sub>iOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/fullstack-starter-android-11-dark.png" width="200" alt="Full-stack Starter on Android, dark theme"><br><sub>Android</sub></td>
+  </tr>
+</table>
+
+<table>
+<thead>
+<tr>
+<th>Folder</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>app/</code></td>
+<td>the app; the Chinese texts in <code>app/src/shell/texts.ts</code>, sample stories in <code>app/src/shell/stories.ts</code></td>
+</tr>
+<tr>
+<td><code>web/src/index.tsx</code></td>
+<td>the site: every address is the web version of the app, rendered on the server</td>
+</tr>
+<tr>
+<td><code>web/src/admin</code></td>
+<td>the admin pages under <code>/admin</code>, an entry of their own in <code>lupine.json</code> (with <code>lupine.api/admin</code>)</td>
+</tr>
+<tr>
+<td><code>api/src/service</code></td>
+<td>the API: routes in <code>api.ts</code>; sign-in, codes and profile in <code>user-api.ts</code>; <code>admin-api.ts</code>, <code>contact-api.ts</code></td>
+</tr>
+</tbody></table>
+<p>To start:</p>
+<ol>
+<li>In <code>.env</code>: <code>CRYPTO_KEY</code>, <code>ADMIN_USER</code> / <code>ADMIN_PASS</code>, <code>DEV_ADMIN_USER</code> / <code>DEV_ADMIN_PASS</code>, and for mail <code>SEND_EMAIL_USER</code> / <code>SEND_EMAIL_PASS</code>. The passwords are hashes: make hashes of yours with the command in the comment above them.</li>
+<li><code>npm run dev</code>, open <code>/admin</code>, sign in as <code>DEV_ADMIN_USER</code> and create the tables from <code>api/resources/install.sqlite.sql</code> (or <code>install.mysql.sql</code>).</li>
+<li>Sign in at <code>/login</code> as <code>ADMIN_USER</code>: Mine then shows &quot;Admin pages&quot;.</li>
+</ol>
+<p>The admin pages are for the web only; on a phone, &quot;Admin pages&quot; opens the site in the browser. See <a href="javascript:lpPressLoad('/en/lupine.api/admin')">the admin console</a>.</p>
+<h2 id="more-apps-in-one-project"><a class="header-anchor" href="#more-apps-in-one-project">#</a>More apps in one project</h2><p><code>npx create-lupine --add-app other-app</code> adds another app from a template to an existing project; see <a href="javascript:lpPressLoad('/en/guide/dev-build')">Development and build</a>.</p>

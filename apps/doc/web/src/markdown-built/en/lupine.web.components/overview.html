@@ -1,0 +1,120 @@
+<h1 id="lupine-web-components"><a class="header-anchor" href="#lupine-web-components">#</a>lupine.web.components</h1><p>Components that need the DOM of a browser: editors for rich text, images and PDF files, and a PDF viewer.</p>
+<pre><code class="language-tsx">import { onMount } from &#39;lupine.web&#39;;
+import { HEditor, PdfViewer } from &#39;lupine.web.components&#39;;
+
+export const NotePage = () =&gt; {
+  let box!: HTMLDivElement;
+  let editor: HEditor | undefined;
+  onMount(() =&gt; (editor = HEditor.getEditor(box, &#39;&lt;p&gt;Hello&lt;/p&gt;&#39;)));
+  return (
+    &lt;div&gt;
+      &lt;div style={{ height: &#39;400px&#39; }} ref={(el) =&gt; (box = el)}&gt;&lt;/div&gt;
+      &lt;button onClick={() =&gt; console.log(editor?.getHtml())}&gt;Save&lt;/button&gt;
+      &lt;PdfViewer src=&#39;/manual.pdf&#39; height=&#39;500px&#39; /&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Export</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HEditor</code></td>
+<td>rich text (HTML) editor with a toolbar (<a href="javascript:lpPressLoad('/en/lupine.web.components/editors')">Editors</a>)</td>
+</tr>
+<tr>
+<td><code>IEditor</code></td>
+<td>image editor: crop, rotate, draw, mosaic, text, stickers, frames</td>
+</tr>
+<tr>
+<td><code>PEditor</code></td>
+<td>PDF editor: draw, shapes, text, stickers, add and delete pages</td>
+</tr>
+<tr>
+<td><code>PdfViewer</code></td>
+<td>a PDF in the page (the viewer of the browser)</td>
+</tr>
+<tr>
+<td><code>createDragUtil</code> <code>iconHtml</code> canvas helpers</td>
+<td>the parts the editors are made of (<a href="javascript:lpPressLoad('/en/lupine.web.components/utilities')">Utilities</a>)</td>
+</tr>
+</tbody></table>
+<p>The package depends on <code>lupine.web</code>, <code>lupine.core</code>, <code>lupine.native.core</code> and <code>lupine.native.components</code>. It is for web pages only: a native app can&#39;t import it.</p>
+<h2 id="buttons-forms-and-overlays"><a class="header-anchor" href="#buttons-forms-and-overlays">#</a>Buttons, forms and overlays</h2><p>They are in <a href="javascript:lpPressLoad('/en/native-components/overview')">lupine.native.components</a>, which draws the same components on iOS, Android, macOS, Windows and in web pages. In a page of lupine.web, import <code>lupine.native.core/web</code> (and <code>lupine.native.core/web/server</code> for SSR) once, then use them next to HTML:</p>
+<pre><code class="language-tsx">import &#39;lupine.native.core/web&#39;;
+import &#39;lupine.native.core/web/server&#39;;
+import { ActionSheet, Button, MessageBox, Toast } from &#39;lupine.native.components&#39;;
+
+export const DangerZone = () =&gt; {
+  const remove = async () =&gt; {
+    if (!(await MessageBox.confirm({ message: &#39;Delete the note?&#39;, destructive: true }))) return;
+    Toast.success(&#39;Deleted&#39;);
+  };
+  const share = async () =&gt; {
+    const index = await ActionSheet.select({ title: &#39;Share&#39;, options: [&#39;Copy link&#39;, &#39;Email&#39;] });
+    if (index &gt;= 0) Toast.info(`Chosen: ${index}`);
+  };
+  return (
+    &lt;section&gt;
+      &lt;Button title=&#39;Share&#39; onPress={share} /&gt;
+      &lt;Button title=&#39;Delete&#39; kind=&#39;destructive&#39; onPress={remove} /&gt;
+    &lt;/section&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Use (lupine.native.components)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>buttons, check boxes, radio buttons</td>
+<td><code>Button</code>, <code>IconButton</code>, <code>Checkbox</code>, <code>RadioGroup</code> (<a href="javascript:lpPressLoad('/en/native-components/basics')">Basics</a>); <code>Switch</code> is in lupine.native.core</td>
+</tr>
+<tr>
+<td>text fields, selects, a form with rules</td>
+<td><code>TextField</code>, <code>Select</code>, <code>createForm</code> (<a href="javascript:lpPressLoad('/en/native-components/forms')">Forms</a>)</td>
+</tr>
+<tr>
+<td>dates, times, colors, wheels</td>
+<td><a href="javascript:lpPressLoad('/en/native-components/pickers')">Pickers</a></td>
+</tr>
+<tr>
+<td>messages, confirmations, sheets, dialogs</td>
+<td><code>Toast</code>, <code>MessageBox</code>, <code>ActionSheet</code>, <code>Dialog</code>, <code>BottomSheet</code> (<a href="javascript:lpPressLoad('/en/native-components/overlays')">Overlays</a>)</td>
+</tr>
+<tr>
+<td>menus, tabs, side menus</td>
+<td><a href="javascript:lpPressLoad('/en/native-components/navigation')">Navigation</a></td>
+</tr>
+<tr>
+<td>tables, paging, lists</td>
+<td><a href="javascript:lpPressLoad('/en/native-components/data')">Data</a></td>
+</tr>
+<tr>
+<td>charts</td>
+<td><a href="javascript:lpPressLoad('/en/native-components/charts')">Charts</a></td>
+</tr>
+<tr>
+<td>video, maps, Markdown</td>
+<td><a href="javascript:lpPressLoad('/en/native-components/media')">Media</a></td>
+</tr>
+</tbody></table>
+<h2 id="the-demo-page"><a class="header-anchor" href="#the-demo-page">#</a>The demo page</h2><p><code>lupine.web.components/demo</code> has every example of lupine.native.components plus the editors of this package (the group &quot;Web pages only&quot;), each with its code:</p>
+<pre><code class="language-tsx">import { bindRouter, PageRouter } from &#39;lupine.web&#39;;
+import { DemoPage } from &#39;lupine.web.components/demo&#39;;
+
+const pageRouter = new PageRouter();
+pageRouter.use(&#39;/admin/demo&#39;, DemoPage);
+bindRouter(pageRouter);
+</code></pre>
+<p>Only a bundle that imports <code>lupine.web.components/demo</code> contains the examples. <code>webExamples</code> is the group alone, for an <code>ExampleBrowser</code> with groups of your own. This site shows it at <a href="javascript:lpPressLoad('/lupine.js/demo')">/demo</a>.</p>
+<img src="/lupine.js/assets/doc/demo/web-pages-only.png" width="100%" alt="The /demo page with the group Web pages only">
+
+<p>See also: <a href="javascript:lpPressLoad('/en/lupine.web.components/editors')">Editors</a>, <a href="javascript:lpPressLoad('/en/native-components/overview')">lupine.native.components</a>.</p>

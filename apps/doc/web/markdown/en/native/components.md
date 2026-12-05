@@ -4,7 +4,15 @@ title: Standard components
 
 # Standard components
 
-Imported from `lupine.native.core`, available on all five platforms. Nearly every property is a value or a function (which follows signals). For components on top of these see [Native components](../native-components/overview).
+Imported from `lupine.native.core`, available on all five platforms. Nearly every property is a value or a function (which follows signals). For components on top of these (buttons in the look of the theme, forms, pages, sheets) see [Native components](../native-components/overview).
+
+| Component | |
+| --- | --- |
+| `View` `ScrollView` `List` | boxes, scrolling, long lists |
+| `Text` `TextInput` | text, fields and text areas |
+| `Button` `Switch` `Slider` `Spinner` | controls of the system |
+| `Image` `Icon` `Svg` `Canvas` `GL` | pictures, path icons, SVG, 2D drawing, WebGL 2 |
+| `Video` `Camera` `WebView` | media and web pages |
 
 ## Properties of all
 
@@ -13,8 +21,9 @@ Imported from `lupine.native.core`, available on all five platforms. Nearly ever
 | `style` | [style](style) |
 | `transition` | milliseconds: changes of opacity, translation and scale are animated |
 | `ref` | `focus()` `blur()` `scrollTo()` `measure()` `command()` |
-| `onLayout` | `{ x, y, width, height }` |
-| `testID` | a name for tests |
+| `onLayout` | `{ x, y, width, height }`, when the place or size changes |
+| `testID` | a name for tests (`data-testid` on the web) |
+| `href` | `View` and `Text`: on the web an `<a href>` (crawlers, a new tab); a click is still `onPress`. Nothing elsewhere |
 
 ## View
 
@@ -61,7 +70,7 @@ const Terms = () => (
 ## Controls
 
 ```tsx
-import { Button, createSignal, Slider, Spinner, Switch, View } from 'lupine.native.core';
+import { Button, createSignal, Icon, Slider, Spinner, Switch, View } from 'lupine.native.core';
 
 const Controls = () => {
   const [on, setOn] = createSignal(true);
@@ -72,12 +81,13 @@ const Controls = () => {
       <Switch value={on} onValueChange={setOn} />
       <Slider value={volume} min={0} max={1} step={0.05} onValueChange={setVolume} />
       <Spinner size='large' style={{ color: '#1677ff' }} />
+      <Icon path='M12 2L2 22h20Z' fill style={{ width: 24, height: 24, color: '#e5383b' }} />
     </View>
   );
 };
 ```
 
-`Button` is the one of the system; a button in the look of the theme is in `lupine.native.components`.
+`Button` is the one of the system; a button in the look of the theme is `Button` of `lupine.native.components`. `Icon` paints path data of 24 × 24 in its `color` (`fill`, `strokeWidth`); icons by name are `Icon` of `lupine.native.components`, see [Canvas, SVG, icons](canvas).
 
 ## ScrollView
 

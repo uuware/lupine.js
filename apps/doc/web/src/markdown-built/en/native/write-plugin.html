@@ -32,20 +32,31 @@ export const Battery = {
 <table>
 <thead>
 <tr>
-<th></th>
-<th></th>
+<th>Key</th>
+<th>Contents</th>
 </tr>
 </thead>
 <tbody><tr>
 <td><code>android</code></td>
-<td><code>sources</code>, <code>res</code>, <code>manifest</code> (merged), <code>modules</code> (classes), <code>dependencies</code> (Maven)</td>
+<td><code>sources</code> (Kotlin, Java), <code>res</code>, <code>manifest</code> (merged into the app&#39;s), <code>modules</code> (classes), <code>dependencies</code> (Maven)</td>
 </tr>
 <tr>
 <td><code>ios</code> <code>macos</code></td>
-<td><code>sources</code>, <code>frameworks</code>, <code>libraries</code>, <code>flags</code>, <code>xcframeworks</code> (<code>name url sha256 path embed resources</code>), <code>urlSchemes</code>, <code>queriesSchemes</code>, <code>plist</code>, <code>entitlements</code></td>
+<td><code>sources</code> (Objective-C++, Swift, C), <code>frameworks</code>, <code>libraries</code>, <code>flags</code>, <code>xcframeworks</code> (<code>{ name, url, sha256, path, embed, resources }</code>, downloaded and checked), <code>urlSchemes</code>, <code>queriesSchemes</code>, <code>plist</code>, <code>entitlements</code></td>
+</tr>
+<tr>
+<td><code>macos</code> <code>windows</code></td>
+<td><code>packages</code>: <code>[{ name, url, sha256, files: { &quot;path inside&quot;: &quot;name next to the program&quot; } }]</code>; <code>{arch}</code> in a path is <code>x64</code> or <code>arm64</code></td>
+</tr>
+<tr>
+<td><code>cpp</code></td>
+<td>C++ for all four native platforms: <code>{ sources, register: &quot;lupineRegisterMy&quot; }</code>, a function <code>void lupineRegisterMy(lupine::Modules&amp;)</code> as in <a href="javascript:lpPressLoad('/en/native/cpp-modules')">C++ modules</a></td>
 </tr>
 </tbody></table>
-<p><code>{{option}}</code>, <code>{{id}}</code> and <code>{{name}}</code> become the settings of the app, in source files too.</p>
+<p><code>{{option}}</code>, <code>{{id}}</code> and <code>{{name}}</code> become the options and settings of the app, in source files too; a list entry (a URL scheme, a framework) or a manifest that needs an option that isn&#39;t given is left out. A plugin of the platform it isn&#39;t made for is skipped.</p>
+<p>The app names it with a path or a package name: a name without <code>.</code> or <code>/</code> is a folder of <code>lupine.native.plugins</code>.</p>
+<pre><code class="language-json">&quot;lupineNative&quot;: { &quot;plugins&quot;: { &quot;./plugins/my-battery&quot;: {}, &quot;@me/battery&quot;: { &quot;key&quot;: &quot;...&quot; } } }
+</code></pre>
 <h2 id="android-kotlin"><a class="header-anchor" href="#android-kotlin">#</a>Android (Kotlin)</h2><pre><code class="language-kotlin">package com.example.battery
 
 import android.content.Context
@@ -101,7 +112,7 @@ export const Map = nativeView&lt;MapProps&gt;(&#39;my.map&#39;);
 
 const Page = () =&gt; &lt;Map latitude={52.5} longitude={13.4} style={{ flex: 1 }} onMove={(text) =&gt; console.log(text)} /&gt;;
 </code></pre>
-<h2 id="web-and-windows"><a class="header-anchor" href="#web-and-windows">#</a>Web and Windows</h2><p>On the web, register them in the entry file:</p>
+<h2 id="web"><a class="header-anchor" href="#web">#</a>Web</h2><p>On the web, register functions and views in the entry file:</p>
 <pre><code class="language-ts">// src/index.web.tsx
 import { addFunction, addView } from &#39;lupine.native.core/web&#39;;
 
@@ -111,4 +122,5 @@ addView(&#39;my.map&#39;, () =&gt; {
   return { el, setProp: (name, value) =&gt; el.setAttribute(`data-${name}`, String(value)) };
 });
 </code></pre>
-<p>Windows has no code of plugins; use a <a href="javascript:lpPressLoad('/en/native/cpp-modules')">C++ module</a> of the app.</p>
+<p>Long work can run in a web worker: the worker calls <code>serveFunctions({ &#39;my.work&#39;: (data) =&gt; ... })</code> of <code>lupine.native.core/web/worker</code>, and the app <code>addWorker(&#39;/worker.js&#39;, [&#39;my.work&#39;])</code> of <code>lupine.native.core/web</code>; <code>native.call(&#39;my.work&#39;, data)</code> then goes to the worker, which starts with the first call. The worker file is a bundle of its own (for example an entry of <code>webEntryPoints</code> in <code>lupine.json</code>). The plugin <code>onnx</code> does it this way.</p>
+<h2 id="windows"><a class="header-anchor" href="#windows">#</a>Windows</h2><p>Windows has no Kotlin or Objective-C part: a plugin brings C++ (<code>cpp</code>) and libraries next to the program (<code>packages</code>), or the app has its own <a href="javascript:lpPressLoad('/en/native/cpp-modules')">C++ module</a>.</p>

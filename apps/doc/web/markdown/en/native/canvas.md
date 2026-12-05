@@ -33,8 +33,8 @@ const Wave = () => {
 ```
 
 - Coordinates are density independent pixels, so there is no scale of the screen to think of; the canvas is empty before each painting.
-- There are: paths, `Path2D` (`createPath(d)`), gradients, text, pictures, transformations, clipping, shadows, dashes, `globalAlpha`, blend modes, `getImageData` and `putImageData`.
-- There are no `filter` and no patterns.
+- There are: paths (`arc`, `arcTo`, `ellipse`, `roundRect`, curves), `Path2D` (`createPath(d)`), linear and radial gradients, `fillText` / `strokeText` / `measureText`, `drawImage`, transformations, clipping, shadows, `setLineDash`, `globalAlpha`, `globalCompositeOperation`, `imageSmoothingEnabled`, `createImageData` / `getImageData` / `putImageData`.
+- There are no `filter`, no patterns and no conic gradients.
 - Touches: `onTouch`, as on a View.
 
 ## Pictures and offscreen canvases
@@ -65,7 +65,22 @@ const Scene = () => (
 const save = () => paintPng(300, 200, 2, (ctx) => ctx.fillRect(0, 0, 100, 100));
 ```
 
-`createImage({ width, height, data })` makes a picture of pixels (from a decoder or filter of your own).
+`createImage({ width, height, data })` makes a picture of pixels (from a decoder or filter of your own). `paintPixels(width, height, paint)` gives the RGBA bytes of a painting instead of a PNG.
+
+## Pictures as pixels
+
+`decodeImage` gives the pixels of a picture file (JPEG, PNG, WebP, HEIC: what the system knows), turned as the camera was held; `encodeImage` makes a file of pixels. Nothing of them is kept, so files of any size work:
+
+```ts
+import { createImage, decodeImage, encodeImage, files } from 'lupine.native.core';
+
+const thumbnail = async (photo: string) => {
+  const image = await decodeImage(photo, { max: 400 }); // not larger than 400 on its longer side
+  const jpeg = await encodeImage(image, 'image/jpeg', 0.8); // png; webp on Android and some browsers
+  await files.write(`${files.cache}/thumb.jpg`, jpeg);
+  return createImage(image); // for ctx.drawImage
+};
+```
 
 ## Svg
 

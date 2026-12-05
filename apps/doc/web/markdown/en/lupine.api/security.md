@@ -1,0 +1,169 @@
+---
+title: Security
+---
+
+# Security
+
+What lupine.api does for you, what the full-stack templates add, and the keys in `.env` that belong to it.
+
+## Keys and secret files
+
+| Key | Used by | |
+| --- | --- | --- |
+| `CRYPTO_KEY` | the templates | encrypts the sessions of users; a new key signs everybody out |
+| `ADMIN_USER`, `ADMIN_PASS` | fullstack-starter | the admin of the app; `ADMIN_PASS` is a `scrypt2$...` hash |
+| `DEV_ADMIN_USER`, `DEV_ADMIN_PASS` | admin console | the developer; `DEV_ADMIN_PASS` is a `scrypt2$...` hash |
+| `DEV_CRYPTO_KEY` | admin console | encrypts its session; without it nobody can sign in there |
+| `DEV_TOKEN` | lupine-build, `/debug` | [Overview](overview) |
+| `DEV_ENABLE_SHELL`, `DEV_ENABLE_FILES` | admin console | off by default ([Admin console](admin)) |
+| `RELEASE_TOKEN` | `lupine-build --deploy` | the key for a server, on the computer that sends ([Deploy](deploy)) |
+
+Make a random key:
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Make the hash of a password for `ADMIN_PASS` / `DEV_ADMIN_PASS` (the command is also in the comments of `.env`):
+
+```bash
+node -e 'const pwd="YOUR PASSWORD",c=require("crypto"),s=c.randomBytes(16).toString("hex"),k=c.scryptSync(pwd,Buffer.from(s,"hex"),32,{N:16384,r:8,p:1,maxmem:64*1024*1024}).toString("hex");console.log(`scrypt2$${s}$${c.createHash("sha256").update(k).digest("hex")}`)'
+```
+
+- create-lupine fills in random keys and hashes of random passwords that nobody knows: make hashes of your own passwords before you sign in.
+- Only keys that start with `WEB.` reach the front end. Everything else stays on the server.
+- Files with secrets are kept readable by their owner only (mode 0600): `.env` of a new project (create-lupine), the env files and the SSL key that `lupine-build --release` copies, the env files and their backups that a release update writes, the backups and the audit log of the admin console.
+- `.env` is in `.gitignore`; `.env.development` and `.env.production` import it and are committed, so they must not hold secrets.
+
+## Passwords
+
+```ts
+import { CryptoUtils } from 'lupine.api';
+
+const stored = await CryptoUtils.hashPasswordAsync(password); // "scrypt$<salt>$<hash>"
+const valid = await CryptoUtils.verifyPasswordAsync(password, stored); // compared in constant time
+```
+
+- scrypt with a random salt (N=16384, r=8, p=1). The `...Async` functions don't block the worker; use them in requests.
+- `CryptoUtils.timingSafeEqual(a, b)` compares secrets (codes, tokens) in constant time.
+- `hashPasswordLayeredAsync` / `verifyPasswordLayeredAsync` make and check the `scrypt2$` hashes of `.env`. A check returns `{ valid, keyHex }`; the sessions of the admins hold `keyHex`, which the stored hash doesn't reveal.
+- Refuse very long passwords before hashing (the templates: at most 256 characters).
+
+## Sessions in the templates
+
+Both full-stack templates keep the session in a token that the server encrypts, and nothing in the database:
+
+```ts
+import { CryptoUtils, getSessionExpireDays, isHttpsRequest, isSessionExpired, ServerRequest } from 'lupine.api';
+
+const key = () => process.env['CRYPTO_KEY'] || '';
+const days = () => getSessionExpireDays('SESSION_EXPIRE_DAYS', 90);
+
+export const startSession = (req: ServerRequest, user: { id: number; name: string }) => {
+  const token = CryptoUtils.encrypt(JSON.stringify({ i: user.id, u: user.name, t: Date.now() }), key());
+  req.locals.setCookie('_token', token, { expireDays: days(), path: '/', httpOnly: true, secure: isHttpsRequest(req), sameSite: 'lax' });
+  return token;
+};
+
+export const sessionOf = (req: ServerRequest) => {
+  const token = req.locals.cookies().get('_token', '');
+  if (!token || !key()) return null;
+  try {
+    const s = JSON.parse(CryptoUtils.decrypt(token, key()));
+    return isSessionExpired(s.t, days()) ? null : s;
+  } catch {
+    return null; // not ours, or changed
+  }
+};
+```
+
+- `CryptoUtils.encrypt` is AES-256-CBC with an HMAC-SHA256: a token can't be read or changed without the key.
+- The token holds the time of the sign-in, so an old or copied token ends like the cookie does: after `SESSION_EXPIRE_DAYS` (fullstack-note) or `ADMIN_SESSION_EXPIRE_DAYS` (fullstack-starter), 90 days by default.
+- fullstack-note also puts a hash of the stored password hash into the token: a new password ends all sessions of before.
+- fullstack-starter: `ADMIN_SESSION_INVALID_BEFORE` (a time in ms) ends the sessions of `ADMIN_USER` that started before it; `DEV_ADMIN_SESSION_INVALID_BEFORE` does the same for the admin console.
+- The cookie `_token` is httpOnly and SameSite=lax; Secure on https, also behind a proxy that sends `X-Forwarded-Proto`.
+- Native apps have no cookie store: they get the token in the answer to the sign-in and send it back as `Cookie: _token=...`. The API puts it in the answer only for requests without `Origin`; browsers always send `Origin` with a POST, so scripts of a page never see it.
+
+### Accounts in the templates
+
+- fullstack-note: names of 3 to 50 characters, passwords of 6 to 256. A sign-in answers the same for an unknown name and a wrong password, and takes as long. After five failed sign-ins in a row a name is locked for 15 minutes (table `$__login_failure`, so all workers and restarts know it).
+- fullstack-starter: a code by e-mail, to sign in or to set a new password, is good for 30 minutes from when it was sent (the time is stored with the code; wrong tries don't make it last longer) and can be asked for once a minute. The answers don't tell whether an address has an account. More than five wrong passwords lock an account for 15 minutes.
+
+## The login guard
+
+`loginGuard` counts failed passwords per client address, over all workers (the primary process keeps them):
+
+```ts
+import { ApiHelper, CryptoUtils, loginGuard } from 'lupine.api';
+
+api.post('/login', async (req, res) => {
+  if (await loginGuard.isLocked(req)) return loginGuard.sendLocked(req, res); // 429
+  const { name, password } = readLogin(req);
+  const user = await findUser(name);
+  if (!user || !(await CryptoUtils.verifyPasswordAsync(password, user.password))) {
+    await loginGuard.fail(req);
+    return ApiHelper.sendJson(req, res, { status: 'error', message: 'Wrong name or password.' }, 401);
+  }
+  loginGuard.clear(req);
+  startSession(req, user);
+  return ApiHelper.sendJson(req, res, { status: 'ok' });
+});
+```
+
+- `LOGIN_MAX_FAILURES` (5) failures, each less than `LOGIN_LOCK_MINUTES` (10) after the one before, lock that address for `LOGIN_LOCK_MINUTES`. A success forgets them.
+- Only the address is locked: others can still sign in, and there is no lock per user name (anyone could lock the admin out with it). Sessions that the address already has keep working.
+- An IPv6 address counts by its /64 network.
+- The admin console, the release endpoints and the `ADMIN_USER` sign-in of fullstack-starter use it.
+
+### Behind nginx
+
+Behind a reverse proxy every connection comes from the proxy, so every client would have its address, and one lockout would lock out everybody. `getClientIp(req)` takes the address from a header of the proxy instead, but only when the connection comes from a trusted proxy:
+
+| Key | Default | |
+| --- | --- | --- |
+| `CLIENT_IP_HEADER` | `x-real-ip` | the header the proxy sets; `x-forwarded-for` (its last address is used); `none`: the address of the connection only |
+| `TRUSTED_PROXY_IPS` | loopback and private networks | the addresses of the proxies, comma separated |
+
+nginx must overwrite the header: `proxy_set_header X-Real-IP $remote_addr;` ([Deploy](deploy)). A server in a private network without a proxy: `CLIENT_IP_HEADER=none`, otherwise a client there could choose its address.
+
+Try the lockout on a test server: five wrong passwords lock out your own address for `LOGIN_LOCK_MINUTES`.
+
+## POST from other sites
+
+Browsers send cookies with requests from other sites. The templates refuse a POST whose `Origin` is not the site itself or one of its `DOMAINS:`, in the filter of their `/api` router:
+
+```ts
+api.setFilter(async (req, res) => {
+  const method = (req.method || 'GET').toUpperCase();
+  const origin = req.headers.origin;
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || !origin) return false; // apps send no Origin
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const hostname = originHost.split(':')[0];
+    const trusted: string[] = (req.locals.hostPath?.hosts || []).map((h: string) => h.toLowerCase());
+    if (originHost === (req.headers.host || '').toLowerCase() || trusted.some((h) => hostname === h || hostname.endsWith('.' + h))) return false;
+  } catch {}
+  return ApiHelper.sendJson(req, res, { status: 'error', message: 'Forbidden: invalid request origin.' }, 403);
+});
+```
+
+So: what writes is a POST, and checks the session on the server.
+
+## What the server does
+
+- Security headers and CORS on every answer ([Routes](routes)); WebSockets only from the own site, its `DOMAINS:` or without `Origin` ([Realtime](realtime)).
+- Limits of size, count and time per request ([The server](app)).
+- Static files only from inside `<app>_web`, links included.
+- An error in a handler is answered without its details.
+
+Helpers for your handlers:
+
+| | |
+| --- | --- |
+| `resolveSafePath(root, path)` | a path from a user, inside `root`, or `null` |
+| `isSafeFilename(name)` | no `..`, no `/`, `\`, control or reserved characters |
+| `isSafeSqlIdentifier(name)` | a table or column name |
+| `await validateTargetUrl(url)` | before the server fetches a URL for a user: `{ valid, error }`, no private or loopback addresses |
+| `sanitizeSvgContent(svg)` | an uploaded SVG, cleaned before it is served |
+
+See also: [Admin console](admin), [Deploy](deploy).

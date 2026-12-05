@@ -4,7 +4,7 @@ title: WebGL 与 three.js
 
 # WebGL 与 three.js
 
-`GL` 是带 WebGL 2 上下文的视图。网页上是浏览器的，其他平台由框架实现（OpenGL ES 3 / OpenGL 3.3）。
+`GL` 是带 WebGL 2 上下文的视图。网页上是浏览器的，其他平台由框架基于 OpenGL 实现（手机上是 OpenGL ES 3，macOS 上是 OpenGL 4.1，Windows 上是 OpenGL 3.3）。
 
 ```tsx
 import { GL, onFrame } from 'lupine.native.core';

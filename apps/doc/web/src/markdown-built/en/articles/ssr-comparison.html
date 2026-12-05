@@ -1,91 +1,93 @@
-<p>Server-Side Rendering (SSR) has evolved from a &quot;nice-to-have&quot; for SEO into a critical component of modern web architecture for performance and user experience.</p>
-<p>In 2026, developers usually reach for <strong>Next.js</strong> (for React) or <strong>Angular SSR</strong> (formerly Universal). But how do these heavyweights compare to a purpose-built lightweight framework like <strong>Lupine.js</strong>?</p>
-<p>This article dives deep into the architectural differences, hydration costs, and developer experience of each.</p>
-<p><img src="/lupine.js/assets/ssr.png" alt="Lupine.js Architecture"></p>
-<h2 id="1-the-architecture-of-rendering"><a class="header-anchor" href="#1-the-architecture-of-rendering">#</a>1. The Architecture of Rendering</h2><h3 id="react-via-next-js-remix"><a class="header-anchor" href="#react-via-next-js-remix">#</a>React (via Next.js/Remix)</h3><p>React itself is a UI library. To get SSR, you typically use a meta-framework.</p>
-<ul>
-<li><strong>Mechanism</strong>: The server renders the component tree to an HTML string.</li>
-<li><strong>The Cost</strong>: On the client, React must download the entire JS bundle, re-run the component logic to rebuild the Virtual DOM (VDOM), and then &quot;hydrate&quot; (attach event listeners) to the existing HTML.</li>
-<li><strong>Evolution</strong>: React Server Components (RSC) have reduced the bundle size by keeping some logic on the server, but the complexity of streaming, suspense boundaries, and client/server component split is high.</li>
+<h1 id="server-side-rendering-react-angular-and-lupine-js"><a class="header-anchor" href="#server-side-rendering-react-angular-and-lupine-js">#</a>Server-side rendering: React, Angular and lupine.js</h1><p>Server-side rendering (SSR) sends a finished HTML page instead of an empty one that a script fills. Search engines and link previews see the text, and the visitor sees the page before the script has loaded. React (usually through Next.js) and Angular do it with a framework on top of a client library. lupine.js was written with SSR from the start: lupine.api renders the pages of lupine.web.</p>
+<p><img src="/lupine.js/assets/ssr.png" alt="SSR of lupine.js"></p>
+<h2 id="1-how-the-page-is-made"><a class="header-anchor" href="#1-how-the-page-is-made">#</a>1. How the page is made</h2><h3 id="react-next-js-remix"><a class="header-anchor" href="#react-next-js-remix">#</a>React (Next.js, Remix)</h3><ul>
+<li>The server renders the component tree to HTML.</li>
+<li>The browser downloads the JavaScript of the page, runs the components again to build the virtual DOM, and &quot;hydrates&quot; the HTML: it compares and attaches the event handlers.</li>
+<li>React Server Components keep a part of the code on the server and make the bundle smaller, at the price of a split into server and client components, streaming and suspense boundaries.</li>
 </ul>
-<h3 id="angular-ssr-modern-hydration"><a class="header-anchor" href="#angular-ssr-modern-hydration">#</a>Angular (SSR / Modern Hydration)</h3><p>Angular has moved towards &quot;Destructive Hydration&quot; (replaying events) and partial hydration.</p>
-<ul>
-<li><strong>Mechanism</strong>: Angular serializes the state transfer (TransferState) so the client doesn&#39;t need to re-fetch data.</li>
-<li><strong>The Cost</strong>: Historically, Angular SSR caused a &quot;flicker&quot; because it would destroy the server HTML and re-render. Modern versions use non-destructive hydration, but the framework overhead (Zone.js, dependency injection system) remains significant for the initial executing thread.</li>
+<h3 id="angular"><a class="header-anchor" href="#angular">#</a>Angular</h3><ul>
+<li>Angular renders on the server and transfers the state (<code>TransferState</code>), so that the browser doesn&#39;t fetch the data again.</li>
+<li>Older versions threw the server HTML away and rendered again (a visible flicker); newer ones hydrate without destroying it. The framework itself (dependency injection, change detection) still has to start in the browser.</li>
 </ul>
-<h3 id="lupine-js"><a class="header-anchor" href="#lupine-js">#</a>Lupine.js</h3><p>Lupine takes a fundamentally different approach. It is designed as a <strong>Full-Stack Component Framework</strong> from line one.</p>
-<ul>
-<li><strong>Mechanism</strong>: The <code>serverSideRenderPage</code> function (in <code>lupine.api</code>) executes the component logic directly. It identifies &quot;slots&quot; for critical resources (CSS, Meta, Title).</li>
-<li><strong>No VDOM</strong>: Lupine doesn&#39;t use a Virtual DOM. On the server, it concatenates strings efficiently. In the browser, events and signals are bound to real elements.</li>
-<li><strong>The Result</strong>: The server sends a fully styled HTML page. When the script has loaded, it renders the route once more, replaces the content and binds its events. There is no VDOM to rebuild and nothing to compare; later on, only the places that read a signal are updated.</li>
+<h3 id="lupine-js"><a class="header-anchor" href="#lupine-js">#</a>lupine.js</h3><ul>
+<li><code>serverSideRenderPage</code> of lupine.api runs the page component of the address on the server and writes HTML strings. There is no virtual DOM on either side.</li>
+<li>It collects what the page needs in the <code>&lt;head&gt;</code>: the title, the meta tags, the CSS of the <code>css</code> props and of the global styles, the theme.</li>
+<li>In the browser the script renders the page of the address once more, puts it in place of the server HTML and connects the signals to the real elements. After that, only the places that read a signal change.</li>
 </ul>
-<h2 id="2-dealing-with-the-fouc-flash-of-unstyled-content"><a class="header-anchor" href="#2-dealing-with-the-fouc-flash-of-unstyled-content">#</a>2. Dealing with &quot;The FOUC&quot; (Flash of Unstyled Content)</h2><h3 id="the-problem"><a class="header-anchor" href="#the-problem">#</a>The Problem</h3><p>SSR HTML arrives first. Then functionality loads. Then styles load. If styles load late, the user sees a broken page for milliseconds (FOUC).</p>
-<h3 id="react-next-js"><a class="header-anchor" href="#react-next-js">#</a>React / Next.js</h3><p>Next.js collects styles (e.g., from CSS Modules or Tailwind) and injects them. However, if using runtime CSS-in-JS (like older styled-components), there can be a performance penalty as styles are recalculated during hydration.</p>
-<h3 id="lupine-js"><a class="header-anchor" href="#lupine-js">#</a>Lupine.js</h3><p>Lupine&#39;s <code>bindGlobalStyle</code> and <code>CssProps</code> engine collects all static and dynamic styles used during the server render pass.
-It automatically generates a critical CSS block and injects it into the <code>&lt;head&gt;</code> of the initial HTML response.
-<strong>Result</strong>: The page is paint-perfect from the very first byte. No JS is needed for the layout to look correct.</p>
-<h2 id="3-data-fetching-hydration"><a class="header-anchor" href="#3-data-fetching-hydration">#</a>3. Data Fetching &amp; Hydration</h2><p>How do you get data from the DB to the screen?</p>
-<h3 id="react-next-js-app-router"><a class="header-anchor" href="#react-next-js-app-router">#</a>React (Next.js App Router)</h3><pre><code class="language-tsx">// Server Component
+<h2 id="2-unstyled-content"><a class="header-anchor" href="#2-unstyled-content">#</a>2. Unstyled content</h2><p>SSR HTML can arrive before its styles. If the styles come late, the visitor briefly sees an unstyled page.</p>
+<ul>
+<li><strong>Next.js</strong> collects the styles of CSS modules or Tailwind into the page. Runtime CSS-in-JS libraries have to compute their styles again during hydration.</li>
+<li><strong>lupine.js</strong> collects the styles of every <code>css</code> prop and of <code>bindGlobalStyle</code> while it renders, and writes them into the <code>&lt;head&gt;</code> of the response. The first paint is styled, without JavaScript.</li>
+</ul>
+<h2 id="3-data"><a class="header-anchor" href="#3-data">#</a>3. Data</h2><h3 id="next-js-app-router"><a class="header-anchor" href="#next-js-app-router">#</a>Next.js (App Router)</h3><pre><code class="language-tsx">// a server component
 async function Page() {
   const data = await db.query();
   return &lt;ClientComponent data={data} /&gt;;
 }
 </code></pre>
-<ul>
-<li><strong>Pros</strong>: Powerful co-location of data and UI.</li>
-<li><strong>Cons</strong>: Rigid boundary between Server and Client components. You cannot use state or effects in Server Components.</li>
-</ul>
-<h3 id="lupine-js"><a class="header-anchor" href="#lupine-js">#</a>Lupine.js</h3><p>Lupine allows <code>async</code> components at the page level, which works seamlessly on both Server and Client (during SPA navigation).</p>
-<pre><code class="language-tsx">// Works on Server (SSR) AND Client (SPA Transition)
-export const ProductPage = async (props: PageProps) =&gt; {
-  // SSR: Fetches on server, sends HTML.
-  // CSR: Fetches on client, updates DOM.
-  const { json } = await props.renderPageFunctions.fetchData(`/api/products/${props.urlParameters[&#39;id&#39;]}`);
+<p>The data and the UI are together, but a server component can&#39;t have state or effects; those need a client component.</p>
+<h3 id="lupine-js"><a class="header-anchor" href="#lupine-js">#</a>lupine.js</h3><p>A page may be <code>async</code>. The same function runs on the server for the first page and in the browser when the visitor goes to another page:</p>
+<pre><code class="language-tsx">import { PageProps, setMeta, setPageTitle } from &#39;lupine.web&#39;;
 
-  return &lt;div&gt;{json.title}&lt;/div&gt;;
+export const ProductPage = async (props: PageProps) =&gt; {
+  // on the server for the first page, in the browser afterwards
+  const { json: product } = await props.renderPageFunctions.fetchData(`/api/products/${props.urlParameters[&#39;id&#39;]}`);
+  setPageTitle(product.name);
+  setMeta(&#39;og:title&#39;, product.name);
+  setMeta(&#39;og:description&#39;, product.description);
+  return (
+    &lt;div&gt;
+      &lt;h1&gt;{product.name}&lt;/h1&gt;
+      &lt;p&gt;{product.description}&lt;/p&gt;
+    &lt;/div&gt;
+  );
 };
 </code></pre>
-<ul>
-<li><strong>Design Philosophy</strong>: &quot;Isomorphic Logic&quot;. You write one function. It runs efficiently in both environments without you thinking about &quot;serialization boundaries&quot; or &quot;client wrappers&quot;.</li>
-</ul>
-<h2 id="4-performance-bundle-size"><a class="header-anchor" href="#4-performance-bundle-size">#</a>4. Performance &amp; Bundle Size</h2><p>This is the starkest difference.</p>
-<table>
+<pre><code class="language-tsx">import { bindRouter, PageRouter } from &#39;lupine.web&#39;;
+
+const pageRouter = new PageRouter();
+pageRouter.use(&#39;/product/:id&#39;, ProductPage);
+bindRouter(pageRouter);
+</code></pre>
+<p>A crawler or a link preview that opens <code>/product/42</code> gets the title and the meta tags in the HTML. One function, no boundary between server and client code.</p>
+<h2 id="4-size-and-parts"><a class="header-anchor" href="#4-size-and-parts">#</a>4. Size and parts</h2><table>
 <thead>
 <tr>
-<th align="left">Metric</th>
-<th align="left">Next.js / React</th>
-<th align="left">Angular</th>
-<th align="left">Lupine.js</th>
+<th></th>
+<th>Next.js / React</th>
+<th>Angular</th>
+<th>lupine.js</th>
 </tr>
 </thead>
 <tbody><tr>
-<td align="left"><strong>Hello World Size</strong></td>
-<td align="left">~70kb - 200kb</td>
-<td align="left">~100kb+</td>
-<td align="left"><strong>~10kb</strong></td>
+<td>Smallest page</td>
+<td>tens of KB and more</td>
+<td>about 100 KB and more</td>
+<td>6.5 KB compressed</td>
 </tr>
 <tr>
-<td align="left"><strong>Hydration Strategy</strong></td>
-<td align="left">VDOM Reconciliation</td>
-<td align="left">Zone.js / Event Replay</td>
-<td align="left"><strong>Direct Node Binding</strong></td>
+<td>In the browser after SSR</td>
+<td>hydration of the virtual DOM</td>
+<td>hydration, change detection</td>
+<td>renders the page once, then signals</td>
 </tr>
 <tr>
-<td align="left"><strong>Complexity</strong></td>
-<td align="left">High (Server Actions, RSC)</td>
-<td align="left">High (Modules, DI)</td>
-<td align="left"><strong>Low (Functions, Signals)</strong></td>
+<td>Concepts</td>
+<td>server and client components, server actions</td>
+<td>modules, dependency injection</td>
+<td>functions, signals</td>
 </tr>
 </tbody></table>
-<h2 id="conclusion-when-to-use-what"><a class="header-anchor" href="#conclusion-when-to-use-what">#</a>Conclusion: When to use what?</h2><ul>
-<li><strong>Choose React/Next.js</strong> if: You have a large team of React devs, need a massive ecosystem of third-party libraries, and Vercel integration is a priority.</li>
-<li><strong>Choose Angular</strong> if: You are building enterprise-grade software with strict strict typing, dependency injection needs, and large teams.</li>
-<li><strong>Choose Lupine.js</strong> if:<ul>
-<li><strong>Performance is paramount.</strong> You want the fastest First Contentful Paint (FCP) possible.</li>
-<li><strong>Simplicity matters.</strong> You don&#39;t want to configure Webpack, Babel, or complex routing middleware.</li>
-<li><strong>SEO is critical.</strong> You want simple, predictable Meta tag handling.</li>
-<li><strong>You want Full-Stack control.</strong> One framework for Backend and Frontend.</li>
+<p>The figure of lupine.js is measured by <code>apps/native-bench</code> of the repository (a counter with signals, rendering and CSS-in-JS); the others depend much on the version and the setup.</p>
+<h2 id="when-to-use-which"><a class="header-anchor" href="#when-to-use-which">#</a>When to use which</h2><ul>
+<li><strong>React / Next.js</strong>: a large team that knows React, many third-party React libraries, hosting on Vercel.</li>
+<li><strong>Angular</strong>: large enterprise applications that want its structure (modules, dependency injection) and its tools.</li>
+<li><strong>lupine.js</strong>:<ul>
+<li>the first page should be fast and small;</li>
+<li>SEO and link previews matter, and the meta tags should be set in the page itself;</li>
+<li>one framework for the front end and the back end, and the same TSX for native apps;</li>
+<li>few dependencies and a simple build.</li>
 </ul>
 </li>
 </ul>
-<p>Lupine.js proves that you don&#39;t need a heavy framework to build a modern, high-performance SSR application in 2026. Sometimes, less truly is more.</p>
+<p>More about SSR in lupine.js: <a href="javascript:lpPressLoad('/en/lupine.web/ssr')">SSR</a>.</p>

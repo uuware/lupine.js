@@ -1,4 +1,4 @@
-<h1 id="one-codebase-five-platforms-native-lupine-js"><a class="header-anchor" href="#one-codebase-five-platforms-native-lupine-js">#</a>One codebase, five platforms: native Lupine.js</h1><p>There are two usual ways to &quot;write once, run everywhere&quot;: a web page in a shell, or a runtime with a virtual DOM. <code>lupine.native</code> is a third one: <strong>the same TSX and signals drive the native controls of each platform</strong>. No web view, no virtual DOM, no compiler of its own.</p>
+<h1 id="one-code-base-five-platforms-native-lupine-js"><a class="header-anchor" href="#one-code-base-five-platforms-native-lupine-js">#</a>One code base, five platforms: native lupine.js</h1><p>There are two usual ways to write an app once for every platform: a web page in a shell, or a runtime with a virtual DOM that drives native views. <code>lupine.native</code> is a third one: <strong>the same TSX and signals drive the native controls of each platform directly</strong>. No web view, no virtual DOM, no compiler of its own.</p>
 <h2 id="what-it-looks-like"><a class="header-anchor" href="#what-it-looks-like">#</a>What it looks like</h2><pre><code class="language-tsx">import { createSignal, Platform, Text, TextInput, View } from &#39;lupine.native.core&#39;;
 import { Button } from &#39;lupine.native.components&#39;;
 
@@ -13,17 +13,26 @@ export const App = () =&gt; {
   );
 };
 </code></pre>
-<p>The component function runs once. While one types, only the text of the title and the opacity of the button are written, straight to the <code>UILabel</code>, the <code>TextView</code> or the DOM element.</p>
+<p>The component function runs once. While you type, only the text of the title and the state of the button are written, straight to the <code>UILabel</code>, the Android <code>TextView</code> or the DOM element.</p>
+<img src="/lupine.js/assets/doc/templates/fullstack-note-macos-1-home.png" width="100%" alt="fullstack-note on macOS">
+
+<p><img src="/lupine.js/assets/doc/templates/fullstack-note-windows-17-notes.png" width="49%" alt="fullstack-note on Windows"> <img src="/lupine.js/assets/doc/templates/fullstack-note-web-1.png" width="49%" alt="fullstack-note on the web"></p>
+<p><img src="/lupine.js/assets/doc/templates/fullstack-note-ios-1-home.png" width="200" alt="fullstack-note on iOS"> <img src="/lupine.js/assets/doc/templates/fullstack-note-ios-22-home-dark.png" width="200" alt="fullstack-note on iOS, dark"> <img src="/lupine.js/assets/doc/templates/fullstack-note-android-4-chinese.png" width="200" alt="fullstack-note on Android, Chinese"> <img src="/lupine.js/assets/doc/templates/fullstack-note-android-8-components.png" width="200" alt="fullstack-note on Android, components"></p>
+<p>The same app, the template <code>fullstack-note</code>, on macOS, Windows, the web, iOS and Android.</p>
 <h2 id="how-it-works"><a class="header-anchor" href="#how-it-works">#</a>How it works</h2><ul>
-<li>JavaScript runs in <a href="https://hermesengine.dev">Hermes</a>, layout is done by <a href="https://yogalayout.dev">Yoga</a>. These are the only foreign parts.</li>
+<li>JavaScript runs in <a href="https://hermesengine.dev">Hermes</a>, layout is done by <a href="https://yogalayout.dev">Yoga</a>. These are the only foreign parts; the engine is linked into the program, so a release build is 4 to 6 MB.</li>
 <li>JS runs on the UI thread: all changes of an event are one layout, nothing arrives late from another thread.</li>
-<li>Each platform has a small host that makes and updates controls; on Windows it paints them.</li>
-<li>On the web, the same components are DOM elements, with SSR.</li>
+<li>Each platform has a small shell that makes and updates the controls: UIKit on iOS, AppKit on macOS, Android widgets, and on Windows one window that paints them itself.</li>
+<li>On the web the same components are DOM elements, and the server can render the first page.</li>
 </ul>
-<h2 id="more-than-buttons"><a class="header-anchor" href="#more-than-buttons">#</a>More than buttons</h2><p>Gestures and spring animations, Canvas 2D, WebGL 2 (three.js as it is), Web Audio with low latency, files, WebSocket, camera and barcodes, notifications, location, biometrics, purchases, ads, sign-in … and <a href="javascript:lpPressLoad('/en/native-components/overview')">components</a>: themes, languages, forms, charts, tables.</p>
-<h2 id="try-it"><a class="header-anchor" href="#try-it">#</a>Try it</h2><pre><code class="language-bash">npx lupine-native macos --run
-npx lupine-native ios --run
-npx lupine-native android --run
-npx lupine-native web
+<h2 id="more-than-buttons"><a class="header-anchor" href="#more-than-buttons">#</a>More than buttons</h2><p>Gestures and spring animations, Canvas 2D, WebGL 2 (three.js as it is), audio with low latency, files, WebSocket, camera and barcodes, notifications, location, biometrics; plugins for purchases, ads and sign-in; and <a href="javascript:lpPressLoad('/en/native-components/overview')">components</a> for all five platforms: themes, languages, forms, pickers, overlays, charts, tables, games.</p>
+<h2 id="try-it"><a class="header-anchor" href="#try-it">#</a>Try it</h2><pre><code class="language-bash">npx create-lupine@latest my-app               # choose a template
+cd my-app
+npm install
+npm run native -- macos   --app=my-app --run
+npm run native -- ios     --app=my-app --run
+npm run native -- android --app=my-app --run
+npm run native -- windows --app=my-app --run
+npm run dev                                   # the web site
 </code></pre>
-<p>Begin with <a href="javascript:lpPressLoad('/en/native/started')">Native: getting started</a>.</p>
+<p><code>npx lupine-native doctor</code> tells which tools (Xcode, Android Studio ...) are missing. Begin with <a href="javascript:lpPressLoad('/en/native/started')">Native: getting started</a>.</p>

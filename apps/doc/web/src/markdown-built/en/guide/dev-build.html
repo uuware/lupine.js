@@ -1,0 +1,119 @@
+<h1 id="development-and-build"><a class="header-anchor" href="#development-and-build">#</a>Development and build</h1><p><code>lupine-build</code> (the command of <code>lupine.api</code>) builds a project with esbuild: for each app of <code>APPS</code> its web pages, its API and its Markdown pages, and the server in <code>apps/server</code>. The scripts of <code>package.json</code> call it:</p>
+<pre><code class="language-bash">npm run dev       # lupine-build --env=.env.development --dev=1 --cmd=start-dev
+npm run build     # lupine-build --env=.env.production --dev=0 --obfuscate=0
+npm run release   # lupine-build --env=.env.production --dev=0 --obfuscate=0 --release=dist/release/my-app
+</code></pre>
+<p>The apps for iOS, Android, macOS and Windows are built by <code>lupine-native</code>, see <a href="javascript:lpPressLoad('/en/native/started')">Native: getting started</a>.</p>
+<h2 id="npm-run-dev"><a class="header-anchor" href="#npm-run-dev">#</a>npm run dev</h2><ol>
+<li>Builds everything once, with inline source maps and without minifying.</li>
+<li>Starts the server with <code>npm run start-dev</code> and waits until it answers: <code>[dev-server] Server on port 11080 is ready.</code></li>
+<li>Watches the files. When you save:<ul>
+<li><strong>web code</strong>: that bundle is built again, then the server reloads its cache and tells the open pages to reload. The pages listen for this when <code>WEB.NODE_ENV=development</code> (<code>.env.development</code>); <code>lupine.web</code> does it by itself. A change of an <code>index.html</code> or of a file of <code>watchFiles</code> (<code>lupine.json</code>) copies the files again and reloads the pages too.</li>
+<li><strong>API or server code</strong>: the server is stopped and started again, then the pages reload.</li>
+<li><strong>Markdown</strong> of <code>markdownEntryPoints</code>: the pages are made again, then the bundles that import them are built.</li>
+</ul>
+</li>
+</ol>
+<p>Changes that come within 400 ms of each other end in one restart or reload. If the server crashes, it stays down until the next change of server code starts it again.</p>
+<h3 id="dev_token"><a class="header-anchor" href="#dev_token">#</a>DEV_TOKEN</h3><p>Restarting and reloading go through <code>/debug/shutdown</code> and <code>/debug/refresh</code> of the server, which accept only requests that carry the hash of <code>DEV_TOKEN</code>. <code>create-lupine</code> puts a random one into <code>.env</code>. Without it, <code>npm run dev</code> still builds, but prints <code>DEV_TOKEN is not set</code> and doesn&#39;t restart the server or reload the pages.</p>
+<h3 id="ctrl-c"><a class="header-anchor" href="#ctrl-c">#</a>Ctrl+C</h3><p>Ctrl+C stops the server first: all of its processes get the signal, save their data and exit, and you still see their last messages. A server that hasn&#39;t stopped after 6 seconds is killed. Then <code>lupine-build</code> ends. A second Ctrl+C kills the server at once.</p>
+<p>Closing the terminal or the editor, or killing <code>lupine-build</code>, stops the server the same way. The server also ends by itself when <code>lupine-build</code> is gone, so no old server keeps the port.</p>
+<h3 id="the-port-is-used-by-another-program"><a class="header-anchor" href="#the-port-is-used-by-another-program">#</a>The port is used by another program</h3><p>When <code>npm run dev</code> starts and <code>HTTP_PORT</code> is taken, it first asks the server there to stop (an old dev server of this project stops on its <code>DEV_TOKEN</code>). If <code>HTTP_PORT</code> or <code>HTTPS_PORT</code> is still taken, it shows who has it and exits:</p>
+<pre><code class="language-text">[dev-server] Port 11080 is used by another program (another project&#39;s dev server?), so this server can&#39;t start:
+  pid 4711: node dist/server_root/server/server-loader.js --env=.env.development
+  (stop it: kill 4711)
+</code></pre>
+<p>On Windows it prints the <code>netstat</code> command that finds it. Stop that program, or give this project other ports (<code>HTTP_PORT</code>, <code>HTTPS_PORT</code> in <code>.env</code>).</p>
+<h3 id="debugging"><a class="header-anchor" href="#debugging">#</a>Debugging</h3><p>The server has inline source maps in development. In VS Code, run <code>npm run dev</code> in a <strong>JavaScript Debug Terminal</strong> to stop at breakpoints in API and server code. Web code is debugged in the browser.</p>
+<h2 id="npm-run-build"><a class="header-anchor" href="#npm-run-build">#</a>npm run build</h2><p><code>--dev=0</code> builds for production: minified, without source maps, <code>process.env.NODE_ENV</code> is <code>production</code>. The old <code>&lt;app&gt;_web</code> and <code>&lt;app&gt;_api</code> folders are removed first; <code>&lt;app&gt;_data</code> stays. Start it with:</p>
+<pre><code class="language-bash">npm run start-production
+</code></pre>
+<h2 id="npm-run-release-a-folder-for-the-server"><a class="header-anchor" href="#npm-run-release-a-folder-for-the-server">#</a>npm run release: a folder for the server</h2><p><code>--release=&lt;folder&gt;</code> builds the apps into a folder with only what a server needs:</p>
+<pre><code class="language-text">dist/release/my-app/
+  dist/server_root/        server, my-app_web, my-app_api, my-app_data
+  .env, .env.development, .env.production
+  the certificates of SSL_KEY_PATH / SSL_CRT_PATH (relative paths)
+  package.json             start-production, and the packages that the bundles load
+  dist/log/
+</code></pre>
+<p>Copy it to the server and run there:</p>
+<pre><code class="language-bash">npm install --omit=dev
+npm run start-production
+</code></pre>
+<p>What the folder already has is kept when you build into it again: the env files, the certificates and the data of the apps. Only the database driver of <code>DB_TYPE</code> goes into <code>package.json</code>. <code>--set=KEY=VALUE</code> changes lines of its <code>.env</code>, e.g. to try it on the same computer:</p>
+<pre><code class="language-bash">npx lupine-build --env=.env.production --dev=0 --release=dist/release/my-app --set=HTTP_PORT=11085 --set=BIND_IP=127.0.0.1
+</code></pre>
+<p><code>--release</code> can&#39;t be combined with <code>--dev=1</code>. Later updates go through the Release page of the admin console or <code>lupine-build --deploy=&lt;server&gt;</code>; see <a href="javascript:lpPressLoad('/en/lupine.api/deploy')">Deploy</a>.</p>
+<h2 id="options-of-lupine-build"><a class="header-anchor" href="#options-of-lupine-build">#</a>Options of lupine-build</h2><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--env=&lt;file&gt;</code></td>
+<td>the env file to load (it may <code>#!import</code> others)</td>
+</tr>
+<tr>
+<td><code>--dev=1</code></td>
+<td>development: watch, source maps, no minifying, run <code>--cmd</code></td>
+</tr>
+<tr>
+<td><code>--cmd=&lt;script&gt;</code></td>
+<td>the npm script that starts the server in development (<code>start-dev</code>)</td>
+</tr>
+<tr>
+<td><code>--apps=a,b</code></td>
+<td>build these apps instead of those of <code>APPS</code></td>
+</tr>
+<tr>
+<td><code>--obfuscate=1</code></td>
+<td>obfuscate your own code of the web bundles (not <code>node_modules</code>) with <code>javascript-obfuscator</code>, which you install yourself. Only without <code>--dev=1</code>; <code>skipObfuscateFiles</code> in <code>lupine.json</code> leaves files out; <code>OBFUSCATION_SEED</code> in the environment makes it repeatable</td>
+</tr>
+<tr>
+<td><code>--jsmap=1</code></td>
+<td>source maps (<code>.map</code> files) for production web bundles; with <code>--obfuscate=1</code> they map back to your sources. A warning reminds you that they are public</td>
+</tr>
+<tr>
+<td><code>--mobile=1</code></td>
+<td>build the entries and <code>copyFiles</code> with <code>&quot;env&quot;: &quot;mobile&quot;</code> instead of those with <code>&quot;env&quot;: &quot;web&quot;</code></td>
+</tr>
+<tr>
+<td><code>--if-defs=A,B=x</code></td>
+<td>values for <code>// #if</code> in the web code (below)</td>
+</tr>
+<tr>
+<td><code>--release=&lt;folder&gt;</code></td>
+<td>build into a folder for a server (above); <code>--set=KEY=VALUE</code> changes its <code>.env</code></td>
+</tr>
+<tr>
+<td><code>--deploy=&lt;url&gt;</code></td>
+<td>send a build to a server; see <a href="javascript:lpPressLoad('/en/lupine.api/deploy')">Deploy</a></td>
+</tr>
+</tbody></table>
+<h2 id="conditional-code"><a class="header-anchor" href="#conditional-code">#</a>Conditional code</h2><p>Lines between <code>// #if</code> and <code>// #endif</code> in web code are kept only when the condition is true. <code>DEV</code> is set by <code>--dev=1</code>, <code>MOBILE</code> by <code>--mobile=1</code>, others by <code>--if-defs=</code>; names that are not set are false.</p>
+<pre><code class="language-ts">// #if DEV
+console.log(&#39;development build&#39;);
+// #elseif STAGING
+console.log(&#39;staging&#39;);
+// #else
+console.log(&#39;production&#39;);
+// #endif
+</code></pre>
+<p>For most cases <code>process.env.NODE_ENV</code> (replaced at build time) is enough: <code>if (process.env.NODE_ENV !== &#39;production&#39;) ...</code>.</p>
+<h2 id="npx-create-lupine-update-version"><a class="header-anchor" href="#npx-create-lupine-update-version">#</a>npx create-lupine --update-version</h2><p>Run in the project folder: sets the lupine packages in <code>package.json</code> to their newest versions (<code>lupine.api</code>, <code>lupine.web</code>, <code>lupine.core</code>, <code>lupine.web.components</code>, <code>lupine.native.core</code>, <code>lupine.native.components</code>, <code>lupine.press</code>, those that the project has). Then:</p>
+<pre><code class="language-bash">npm install
+</code></pre>
+<h2 id="npx-create-lupine-add-app"><a class="header-anchor" href="#npx-create-lupine-add-app">#</a>npx create-lupine --add-app</h2><p>Adds another app to the project:</p>
+<pre><code class="language-bash">npx create-lupine --add-app other-app --template=responsive-starter-tabs
+</code></pre>
+<p>Without a name or a template it asks. It makes <code>apps/other-app</code> from the template, adds its scripts with the prefix <code>other-app:</code> (<code>npm run other-app:build</code>, <code>other-app:run-mac</code> ...) and prints what to add to <code>.env</code> by hand, which it doesn&#39;t change:</p>
+<pre><code class="language-ini">APPS=my-app,other-app
+DOMAINS:other-app=other-app.localhost
+</code></pre>
+<p>Then <code>npm install</code>, <code>npm run dev</code>, and open <code>http://other-app.localhost:11080</code>. Change the id of the app (<code>lupineNative.id</code> in <code>apps/other-app/app/package.json</code>).</p>
+<h2 id="see-also"><a class="header-anchor" href="#see-also">#</a>See also</h2><ul>
+<li><a href="javascript:lpPressLoad('/en/guide/project')">The project</a>: <code>lupine.json</code>, env files, <code>dist/</code></li>
+<li><a href="javascript:lpPressLoad('/en/native/release')">Native: release</a>: store builds of the apps</li>
+</ul>

@@ -1,0 +1,189 @@
+<h1 id="server-side-rendering"><a class="header-anchor" href="#server-side-rendering">#</a>Server-side rendering</h1><p>For every address that is not an API route or a static file, the server of lupine.api runs the router of the page and answers with complete HTML: the content, the title and meta tags, the styles and the theme. Search engines and the first paint get the page without waiting for scripts.</p>
+<pre><code class="language-tsx">import { createSignal, onMount, PageProps, setMeta, setTitle } from &#39;lupine.web&#39;;
+
+export const ProductPage = async (props: PageProps) =&gt; {
+  const [visits, setVisits] = createSignal(0);
+  // the browser only; before the first await
+  onMount(() =&gt; {
+    const n = Number(localStorage.getItem(&#39;visits&#39;) || 0) + 1;
+    localStorage.setItem(&#39;visits&#39;, String(n));
+    setVisits(n);
+  });
+
+  // the server and the browser: the server waits, so the data is in the HTML
+  const { json } = await props.renderPageFunctions.fetchData(`/api/products/${props.urlParameters[&#39;id&#39;]}`);
+  setTitle(json.name);
+  setMeta(&#39;og:title&#39;, json.name);
+
+  return (
+    &lt;article&gt;
+      &lt;h1&gt;{json.name}&lt;/h1&gt;
+      &lt;p&gt;{json.summary}&lt;/p&gt;
+      &lt;p&gt;{() =&gt; (visits() ? `You have seen this ${visits()} times` : &#39;&#39;)}&lt;/p&gt;
+    &lt;/article&gt;
+  );
+};
+</code></pre>
+<h2 id="what-happens"><a class="header-anchor" href="#what-happens">#</a>What happens</h2><ol>
+<li>lupine.api loads the bundle of the entry (<code>index.js</code>) once, in a sandbox, and finds the router of <code>bindRouter</code>. An entry without <code>bindRouter</code> is sent as it is and made in the browser.</li>
+<li>For a request it runs the router with the address, waits for async pages and components, and makes the HTML.</li>
+<li>It writes the theme, the title, the meta tags, the CSS (all themes, global styles, the <code>css</code> props), the public environment (<code>#web-env</code>) and the web settings (<code>#web-setting</code>) into <code>index.html</code>, and the page into <code>.lupine-root</code>.</li>
+<li>The browser loads the bundle, runs the router for the same address and <strong>replaces</strong> what is in <code>.lupine-root</code>, now with events and signals. Nothing is compared or hydrated.</li>
+</ol>
+<p>So the page must render the same on both sides. A part that differs (the size of the window, <code>localStorage</code>) flashes when the browser replaces it.</p>
+<h2 id="what-runs-where"><a class="header-anchor" href="#what-runs-where">#</a>What runs where</h2><table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Server</th>
+<th>Browser</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>the body of a component, <code>await</code> in async components</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>signals</td>
+<td>read once, nothing follows them</td>
+<td>follow changes</td>
+</tr>
+<tr>
+<td><code>createMemo</code></td>
+<td>computed on each read</td>
+<td>cached</td>
+</tr>
+<tr>
+<td><code>createEffect</code>, <code>onMount</code></td>
+<td>no</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>event handlers (<code>onClick</code> ...)</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>bindDomLoadedEvent(fn)</code></td>
+<td>no</td>
+<td>once, after <code>load</code>, before the first page is rendered</td>
+</tr>
+<tr>
+<td>code at the top of a module</td>
+<td>once, when the server loads the bundle</td>
+<td>once</td>
+</tr>
+</tbody></table>
+<ul>
+<li><code>isFrontEnd()</code> is true in the browser.</li>
+<li>The server renders all requests with the same loaded bundle: variables and signals at the top of a module are shared by <strong>all users</strong>. Keep data of a user in the component, or in the request context below.</li>
+<li><code>onMount</code> and <code>createEffect</code> must be called before the first <code>await</code> of an async component.</li>
+</ul>
+<h2 id="data"><a class="header-anchor" href="#data">#</a>Data</h2><p><code>props.renderPageFunctions.fetchData(url, body?)</code> works on both sides and answers <code>{ json }</code> (or <code>{ text }</code> if the answer isn&#39;t JSON). On the server it calls the API of the same app inside the process, without a network request, with the cookies of the request. With a body it is a POST.</p>
+<p>In the browser, the app binds its own <code>fetchData</code>, once in the entry file:</p>
+<pre><code class="language-ts">import { bindRenderPageFunctions, JsonObject } from &#39;lupine.web&#39;;
+
+const baseUrl = (url?: string) =&gt; url || &#39;&#39;;
+const fetchData = async (url: string, body?: string | JsonObject) =&gt; {
+  const response = await fetch(baseUrl(url), {
+    method: body ? &#39;POST&#39; : &#39;GET&#39;,
+    credentials: &#39;include&#39;,
+    body: body ? (typeof body === &#39;string&#39; ? body : JSON.stringify(body)) : undefined,
+  });
+  const text = await response.text();
+  try {
+    return { json: JSON.parse(text) };
+  } catch {
+    return { text };
+  }
+};
+
+bindRenderPageFunctions({ fetchData, baseUrl });
+</code></pre>
+<p>The fullstack template has a complete one in <code>web/src/services/fetch-data.ts</code> (raw responses, headers, files). <code>fetch</code> itself on the server needs a complete address; <code>fetchData</code> doesn&#39;t.</p>
+<p>Pages that use lupine.native.core can use its <code>fetchData(url, body?)</code> instead: on the server it calls the API in the process, in the browser it is <code>fetch</code> to the same server, and it returns the JSON (or <code>undefined</code>).</p>
+<p>Where no props are given, <code>getRenderPageProps()</code> returns <code>url</code>, <code>query</code>, <code>urlParameters</code> and <code>renderPageFunctions</code> of the page that is being rendered.</p>
+<h2 id="cookies-and-the-request"><a class="header-anchor" href="#cookies-and-the-request">#</a>Cookies and the request</h2><table>
+<thead>
+<tr>
+<th>Function</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>getEitherCookie(name)</code></td>
+<td>a cookie: of the request on the server, of <code>document.cookie</code> in the browser</td>
+</tr>
+<tr>
+<td><code>getServerCookie(name)</code></td>
+<td>a cookie of the request (server)</td>
+</tr>
+<tr>
+<td><code>getCookie(name)</code> <code>setCookie(name, value, days?)</code> <code>clearCookie(name)</code></td>
+<td>the browser</td>
+</tr>
+<tr>
+<td><code>getRequestContext()</code></td>
+<td>the data of this request: <code>pageTitle</code>, <code>metaData</code>, <code>themeName</code>, <code>statusCode</code>, <code>devData</code> for your own values</td>
+</tr>
+</tbody></table>
+<p>The server keeps the request context per request (AsyncLocalStorage), so it is safe while many requests are rendered at once. In the browser there is one, renewed for each page.</p>
+<pre><code class="language-tsx">import { getEitherCookie, getRequestContext, isFrontEnd } from &#39;lupine.web&#39;;
+
+const Greeting = () =&gt; {
+  const name = getEitherCookie(&#39;name&#39;);
+  return &lt;p&gt;{name ? `Welcome back, ${name}` : &#39;Welcome&#39;}&lt;/p&gt;;
+};
+
+const Gone = () =&gt; {
+  if (!isFrontEnd()) getRequestContext().statusCode = 410;
+  return &lt;h1&gt;This page was removed&lt;/h1&gt;;
+};
+</code></pre>
+<h2 id="title-and-meta-tags"><a class="header-anchor" href="#title-and-meta-tags">#</a>Title and meta tags</h2><p><code>setTitle(text)</code> and <code>setMeta(name, content)</code> called while rendering go into the HTML that the server sends: <code>&lt;title&gt;</code> and the <code>&lt;meta&gt;</code> tags at <code>&lt;!--META-ENV-START--&gt;</code>. Values are escaped. <code>setDefaultPageTitle(text)</code> is the title of pages that set none. See <a href="javascript:lpPressLoad('/en/lupine.web/routing')">Routing</a>.</p>
+<h2 id="themes-and-languages-in-the-first-html"><a class="header-anchor" href="#themes-and-languages-in-the-first-html">#</a>Themes and languages in the first HTML</h2><p>The theme is a cookie (<code>theme</code>), so the server knows it: it writes the name into <code>&lt;html data-theme=&quot;&lt;!--META-THEME--&gt;&quot;&gt;</code> and the CSS variables of all themes into a <code>&lt;style&gt;</code>. The page has its colors before any script runs, and changing the theme later is only a new <code>data-theme</code>.</p>
+<pre><code class="language-ts">import { baseThemes, bindTheme, updateTheme } from &#39;lupine.web&#39;;
+
+bindTheme(&#39;light&#39;, baseThemes); // the entry file
+updateTheme(&#39;dark&#39;); // in the browser: sets the attribute and the cookie
+</code></pre>
+<p>The language of <code>t()</code> (lupine.core) works the same way: on the server it is the cookie <code>lang</code>, else the <code>Accept-Language</code> of the browser; <code>setLang(code)</code> in the browser writes the cookie. The page arrives in the user&#39;s language. See <a href="javascript:lpPressLoad('/en/essentials/themes')">Themes</a> and <a href="javascript:lpPressLoad('/en/essentials/languages')">Languages</a>.</p>
+<h2 id="environment-and-settings"><a class="header-anchor" href="#environment-and-settings">#</a>Environment and settings</h2><table>
+<thead>
+<tr>
+<th></th>
+<th>Comes from</th>
+<th>Read with</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>public environment</td>
+<td>the variables of <code>.env</code> that start with <code>WEB.</code> (or <code>&lt;app&gt;.WEB.</code> for one app); the others stay on the server</td>
+<td><code>webEnv(name, default)</code></td>
+</tr>
+<tr>
+<td>web settings</td>
+<td>the settings of the app on the server whose names start with <code>WEB.</code>; they can be changed while the server runs</td>
+<td><code>await WebConfig.get(name, default)</code></td>
+</tr>
+</tbody></table>
+<pre><code class="language-ini">WEB.API_BASE_URL=https://api.example.com
+WEB.SITE_NAME=My site
+DB_PASSWORD=...
+</code></pre>
+<pre><code class="language-tsx">import { webEnv, WebConfig } from &#39;lupine.web&#39;;
+
+const Footer = async () =&gt; {
+  const site = webEnv(&#39;SITE_NAME&#39;, &#39;My site&#39;);
+  const rows = await WebConfig.get(&#39;pageLimit&#39;, 10); // the type of the default decides: number
+  return &lt;footer&gt;{`${site}, ${rows} per page`}&lt;/footer&gt;;
+};
+</code></pre>
+<p>Both are in the HTML of the first page (<code>#web-env</code>, <code>#web-setting</code>), so they work the same on the server and in the browser. A page without SSR gets the settings from an API: <code>bindWebConfigApi(&#39;/api/admin/web-config&#39;)</code>.</p>
+<h2 id="pages-only-for-the-browser"><a class="header-anchor" href="#pages-only-for-the-browser">#</a>Pages only for the browser</h2><ul>
+<li>An entry without <code>bindRouter</code> (<code>apps/hello-world</code>) is never rendered on the server.</li>
+<li>A page can return an empty node on the server and render in the browser: <code>if (typeof document === &#39;undefined&#39;) return &lt;div&gt;&lt;/div&gt;;</code>. The admin pages do this.</li>
+<li>For one part, render a placeholder and fill it in <code>onMount</code>.</li>
+</ul>
+<p>See also: <a href="javascript:lpPressLoad('/en/lupine.web/routing')">Routing</a>, <a href="javascript:lpPressLoad('/en/lupine.api/overview')">lupine.api</a>, <a href="javascript:lpPressLoad('/en/native/web-target')">The web and SSR of native apps</a>.</p>

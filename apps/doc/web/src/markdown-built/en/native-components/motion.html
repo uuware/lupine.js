@@ -1,8 +1,8 @@
-<h1 id="motion"><a class="header-anchor" href="#motion">#</a>Motion</h1><p>For the functions behind it see <a href="javascript:lpPressLoad('/en/native/animation')">Animation</a>.</p>
+<h1 id="motion"><a class="header-anchor" href="#motion">#</a>Motion</h1><p>Ready-made movements. The functions behind them (<code>transition</code>, <code>createMotion</code>, <code>createTween</code>, springs) are in <a href="javascript:lpPressLoad('/en/native/animation')">Animation</a>.</p>
 <pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
 import { Button, CountUp, FadeIn, Presence, Pulse, Shake, Spin, T, TextGlow, TextScale, TextWave } from &#39;lupine.native.components&#39;;
 
-const Show = () =&gt; {
+export const Show = () =&gt; {
   const [on, setOn] = createSignal(true);
   const [score, setScore] = createSignal(0);
   const [wrong, setWrong] = createSignal(0);
@@ -11,14 +11,16 @@ const Show = () =&gt; {
       &lt;Presence when={on} from={{ opacity: 0, translateY: 20 }} to={{ opacity: 0, scale: 0.8 }} duration={250}&gt;
         &lt;T&gt;Comes and goes&lt;/T&gt;
       &lt;/Presence&gt;
-      &lt;FadeIn from=&#39;left&#39; delay={100}&gt;&lt;T&gt;Fades in&lt;/T&gt;&lt;/FadeIn&gt;
+      &lt;FadeIn from=&#39;left&#39; delay={100}&gt;
+        &lt;T&gt;Fades in&lt;/T&gt;
+      &lt;/FadeIn&gt;
       &lt;Pulse on={on}&gt;&lt;T&gt;♥&lt;/T&gt;&lt;/Pulse&gt;
       &lt;Spin&gt;&lt;T&gt;✦&lt;/T&gt;&lt;/Spin&gt;
       &lt;Shake trigger={wrong}&gt;&lt;T&gt;Wrong password&lt;/T&gt;&lt;/Shake&gt;
       &lt;CountUp value={score} format={(v) =&gt; v.toFixed(0)} style={{ fontSize: 32 }} /&gt;
       &lt;TextWave text=&#39;Loading…&#39; /&gt;
       &lt;TextGlow text=&#39;Glow&#39; size={28} /&gt;
-      &lt;TextScale text=&#39;Breathe&#39; /&gt;
+      &lt;TextScale text=&#39;New&#39; /&gt;
       &lt;Button
         title=&#39;Try&#39;
         onPress={() =&gt; {
@@ -31,18 +33,98 @@ const Show = () =&gt; {
   );
 };
 </code></pre>
-<h2 id="particles"><a class="header-anchor" href="#particles">#</a>Particles</h2><p>Confetti, snow, fireworks. The last child of a page:</p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Presence</code></td>
+<td><code>when</code> (a function): the children come from <code>from</code> and go to <code>to</code> (<code>opacity</code>, <code>translateX</code>, <code>translateY</code>, <code>scale</code>, <code>rotate</code>); <code>duration</code>, <code>delay</code></td>
+</tr>
+<tr>
+<td><code>FadeIn</code></td>
+<td>appears once: <code>from</code> (<code>&#39;top&#39;</code>, <code>&#39;bottom&#39;</code>, <code>&#39;left&#39;</code>, <code>&#39;right&#39;</code>), <code>distance</code>, <code>duration</code>, <code>delay</code></td>
+</tr>
+<tr>
+<td><code>Pulse</code></td>
+<td>grows and shrinks while <code>on</code> (default always): <code>scale</code>, <code>duration</code></td>
+</tr>
+<tr>
+<td><code>Spin</code></td>
+<td>turns while <code>on</code>: <code>duration</code></td>
+</tr>
+<tr>
+<td><code>Shake</code></td>
+<td>shakes each time <code>trigger</code> changes: <code>distance</code>, <code>duration</code></td>
+</tr>
+<tr>
+<td><code>CountUp</code></td>
+<td>a number that runs to <code>value</code> (a function): <code>from</code>, <code>duration</code>, <code>format</code>, <code>style</code></td>
+</tr>
+<tr>
+<td><code>TextWave</code></td>
+<td>letters that jump one after another: <code>text</code>, <code>duration</code>, <code>height</code>, <code>style</code></td>
+</tr>
+<tr>
+<td><code>TextGlow</code></td>
+<td>a text whose glow moves between two colors: <code>text</code>, <code>size</code>, <code>weight</code>, <code>color</code>, <code>glow: [a, b]</code>, <code>duration</code></td>
+</tr>
+<tr>
+<td><code>TextScale</code></td>
+<td>a text on a pill that breathes: <code>text</code>, <code>color</code>, <code>background</code>, <code>scale</code>, <code>duration</code></td>
+</tr>
+</tbody></table>
+<p><img src="/lupine.js/assets/doc/demo/presence.png" width="280" alt="Presence"> <img src="/lupine.js/assets/doc/demo/count.png" width="280" alt="CountUp"> <img src="/lupine.js/assets/doc/demo/texts.png" width="280" alt="TextWave, TextGlow, TextScale"></p>
+<h2 id="particles"><a class="header-anchor" href="#particles">#</a>Particles</h2><p>Confetti, snow, fireworks: put <code>Particles</code> last in the page, over everything.</p>
 <pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { Button, Particles, ParticlesHandle } from &#39;lupine.native.components&#39;;
 
-const Page = () =&gt; {
+export const Party = () =&gt; {
   let particles: ParticlesHandle;
   return (
     &lt;View style={{ flex: 1 }}&gt;
-      &lt;Button title=&#39;🎉&#39; onPress={() =&gt; particles.burst({ x: 0.5, y: 0.3, count: 120, shapes: [&#39;ribbon&#39;, &#39;star&#39;] })} /&gt;
+      &lt;Button title=&#39;Celebrate&#39; onPress={() =&gt; particles.burst({ x: 0.5, y: 0.3, count: 120, shapes: [&#39;ribbon&#39;, &#39;star&#39;] })} /&gt;
+      {/* snow, all the time */}
       &lt;Particles rate={20} angle={90} speed={[20, 60]} gravity={0} shapes={[&#39;circle&#39;]} colors={[&#39;#ffffff&#39;]} /&gt;
       &lt;Particles ref={(h) =&gt; (particles = h)} /&gt;
     &lt;/View&gt;
   );
 };
 </code></pre>
+<p><code>burst(options)</code> throws a burst; <code>trigger</code> (a function) throws one each time it changes, <code>rate</code> throws so many each second all the time. Options, as props or for <code>burst</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>x</code> <code>y</code></td>
+<td>where, 0 to 1 of the view (default 0.5, 0.4)</td>
+</tr>
+<tr>
+<td><code>count</code></td>
+<td>how many (80)</td>
+</tr>
+<tr>
+<td><code>colors</code> <code>shapes</code></td>
+<td><code>&#39;square&#39;</code>, <code>&#39;circle&#39;</code>, <code>&#39;star&#39;</code>, <code>&#39;ribbon&#39;</code>, or a function <code>(ctx, size) =&gt; void</code> that draws one</td>
+</tr>
+<tr>
+<td><code>size</code> <code>speed</code> <code>life</code></td>
+<td><code>[min, max]</code>: px, px per second, ms</td>
+</tr>
+<tr>
+<td><code>angle</code> <code>spread</code></td>
+<td>direction in degrees (-90 is up) and how far they fan out</td>
+</tr>
+<tr>
+<td><code>gravity</code> <code>drag</code> <code>spin</code></td>
+<td>pull down (px/s²), speed left after a second, turns per second</td>
+</tr>
+</tbody></table>
+<p><code>starPath(ctx, r)</code> is the path of the star shape, for canvases of your own.</p>

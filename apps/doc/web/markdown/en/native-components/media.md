@@ -10,66 +10,88 @@ title: Media and documents
 import { Image, View } from 'lupine.native.core';
 import { openImages, Zoomable } from 'lupine.native.components';
 
-const photos = ['https://example.com/1.jpg', 'https://example.com/2.jpg'];
-const Gallery = () => (
-  <View style={{ flexDirection: 'row', gap: 4 }}>
-    {photos.map((src, index) => (
-      <Image src={src} onPress={() => openImages({ images: photos, index })} style={{ width: 100, height: 100 }} />
-    ))}
-    <View style={{ width: 200, height: 200 }}>
+const photos = ['https://example.com/1.jpg', 'https://example.com/2.jpg', 'https://example.com/3.jpg'];
+
+export const Gallery = () => (
+  <View style={{ gap: 8 }}>
+    <View style={{ flexDirection: 'row', gap: 4 }}>
+      {photos.map((src, index) => (
+        <Image src={src} onPress={() => openImages({ images: photos, index })} style={{ width: 100, height: 100 }} />
+      ))}
+    </View>
+    <View style={{ width: 240, height: 240, overflow: 'hidden' }}>
       <Zoomable max={4}>
-        <Image src={photos[0]} style={{ width: 200, height: 200 }} />
+        <Image src={photos[0]} style={{ width: 240, height: 240 }} />
       </Zoomable>
     </View>
   </View>
 );
 ```
 
-In full size: swipe from one to the next, pinch or double tap to zoom, push down to close.
+`openImages({ images, index?, onIndex?, onLongPress? })` shows pictures in full size: swipe from one to the next, pinch or double tap to zoom, pull down to close. `Zoomable` makes anything zoomable where it is (pinch, double tap, move); `max` (default 4), `onZoom(zoomed)` (e.g. to stop a pager around it meanwhile), `onLongPress`.
 
-## Markdown, HTML
+<img src="/lupine.js/assets/doc/demo/pictures.png" width="300" alt="openImages, Zoomable">
+
+## Markdown and HTML
 
 ```tsx
 import { Html, Markdown } from 'lupine.native.components/markdown';
 
-const Article = () => (
+const text = `# Hello
+
+- **bold** and *italic*
+- [a link](https://example.com)
+- [x] done
+
+| Name | Value |
+| --- | --- |
+| a | 1 |`;
+
+export const Article = () => (
   <>
-    <Markdown text={'# Hello\n\n- **bold**\n- [link](https://example.com)\n- [x] done'} fontSize={16} onLink={(url) => console.log(url)} />
+    <Markdown text={text} fontSize={16} onLink={(url) => console.log(url)} />
     <Html html='<p>Text with <b>bold</b> parts</p>' />
   </>
 );
 ```
 
-Headings, lists, tasks, bold, italic, links, code, pictures, quotes, tables. Of HTML only what texts consist of; styles and scripts are ignored.
+`Markdown` shows headings, lists, tasks, bold, italic, links, inline code and code blocks, pictures, quotes and tables with the controls of the platform. `Html` shows what texts are made of; styles and scripts are ignored. Both take `fontSize`, `onLink` (default: `openURL`), `image(src)` (the address of a picture in the text) and `style`. `parseMarkdown` and `parseHtml` return the blocks without views.
 
-## QR codes, bar codes
+## QR codes and bar codes
 
 ```tsx
-import { Barcode, encodeQR, QRCode } from 'lupine.native.components/qrcode';
+import { Barcode, encodeQR, qrPath, QRCode } from 'lupine.native.components/qrcode';
 
-const Codes = () => (
+export const Codes = () => (
   <>
     <QRCode value='https://example.com' size={180} ecLevel='M' radius={0.3} />
     <Barcode value='ABC-12345' height={60} text />
   </>
 );
-const matrix = encodeQR('Hello'); // to paint it yourself: matrix.size, matrix.isDark(x, y)
+
+const qr = encodeQR('Hello'); // to paint it yourself: qr.size, qr.isDark(x, y)
+const svgPath = qrPath(qr, 4); // one SVG path, with a quiet zone of 4 modules
 ```
 
-To scan codes use [Camera](../native/camera-video).
+`QRCode`: `value`, `size` (without it as wide as its parent), `ecLevel` (`'L'`, `'M'`, `'Q'`, `'H'`), `margin` (quiet zone, in modules), `radius` (0 to 0.5: round modules), `color`, `background`. It stays dark on light on dark pages, as scanners want. `Barcode` is Code 128: `value`, `height`, `module` (width of the thinnest bar), `text` (the value below), `color`, `background`. `encodeQR(text, { ecLevel?, minVersion?, maxVersion?, mask?, mode? })` and `code128(text)` (bars) / `code128Values(text)` (symbol values) are the encoders.
 
-## Video, maps
+To scan codes see [Camera and video](../native/camera-video).
+
+<img src="/lupine.js/assets/doc/demo/codes.png" width="300" alt="QRCode, Barcode">
+
+## Video and maps
 
 ```tsx
 import { MapView, YouTubePlayer } from 'lupine.native.components';
 
-const Places = () => (
+export const Places = () => (
   <>
-    <YouTubePlayer src='https://youtu.be/aqz-KE-bpKQ' controls />
+    <YouTubePlayer src='https://youtu.be/aqz-KE-bpKQ?t=30' controls />
     <MapView lat={52.52} lng={13.4} zoom={13} height={300} />
   </>
 );
 ```
 
-`YouTubePlayer` takes an address of YouTube (a video, a list, `?t=` for the start) or the id of a video, and `autoplay controls loop muted`; it is 16:9. `MapView` shows OpenStreetMap with a marker (`marker={false}`: without). Both are web pages: an iframe on the web, a WebView in apps. For PDF files on a web page see [PdfViewer](../lupine.web.components/media).
+`YouTubePlayer` takes an address of YouTube (watch, youtu.be, shorts, embed; a list, `t=` for the start) or the id of a video, and `autoplay`, `controls`, `loop`, `muted`; it is 16:9. `MapView` shows OpenStreetMap around `lat` and `lng` with a marker (`marker={false}` without), `zoom` 1 to 19, `height` (300). Both are pages of other sites: an iframe on the web, a `WebView` in apps. `parseYouTube`, `youTubeEmbedUrl` and `osmEmbedUrl` build the addresses.
 
+For PDF files and rich text editors in web pages see [lupine.web.components](../lupine.web.components/editors).

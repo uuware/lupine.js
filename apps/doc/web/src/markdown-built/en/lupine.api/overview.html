@@ -1,0 +1,94 @@
+<h1 id="lupine-api"><a class="header-anchor" href="#lupine-api">#</a>lupine.api</h1><p>A back end for Node.js (20 or later). One server runs several apps: the domain of a request selects the app, and each app has its own API, web files, data folder and database. Pages of <a href="javascript:lpPressLoad('/en/lupine.web/overview')">lupine.web</a> are rendered on the server (<a href="javascript:lpPressLoad('/en/lupine.web/ssr')">SSR</a>).</p>
+<p>The API of an app is <code>api/src/index.ts</code>, which exports an <code>ApiModule</code>:</p>
+<pre><code class="language-ts">import { ApiHelper, ApiModule, ApiRouter, IApiBase, StaticServer } from &#39;lupine.api&#39;;
+
+class RootApi implements IApiBase {
+  private router = new ApiRouter();
+
+  constructor() {
+    this.router.get(&#39;/api/hello&#39;, async (req, res) =&gt; {
+      const name = req.locals.query.get(&#39;name&#39;) || &#39;world&#39;;
+      return ApiHelper.sendJson(req, res, { status: &#39;ok&#39;, message: `Hello, ${name}` });
+    });
+    // last: a file of the web folder, otherwise the page rendered on the server
+    const staticServer = new StaticServer();
+    this.router.use(&#39;*&#39;, staticServer.processRequest.bind(staticServer));
+  }
+
+  getRouter() {
+    return this.router;
+  }
+}
+
+export const apiModule = new ApiModule(new RootApi());
+</code></pre>
+<p><code>lupine.json</code> of the app names it (<code>&quot;apiEntryPoint&quot;: &quot;api/src/index.ts&quot;</code>). An app without <code>apiEntryPoint</code> gets an API that only serves its files and renders its pages.</p>
+<h2 id="one-server-several-apps"><a class="header-anchor" href="#one-server-several-apps">#</a>One server, several apps</h2><p><code>.env</code> lists the apps and their domains:</p>
+<pre><code class="language-text">APPS=shop,blog
+DOMAINS:shop=shop.example.com,127.0.0.1
+DOMAINS:blog=blog.example.com
+</code></pre>
+<p>For every request the server looks at the <code>Host</code> header (without the port, in lower case):</p>
+<ol>
+<li>an app that lists the host exactly;</li>
+<li>an app that lists a parent domain: <code>www.shop.example.com</code> goes to the app of <code>shop.example.com</code>;</li>
+<li>the first app whose <code>DOMAINS:</code> line is empty or <code>*</code>.</li>
+</ol>
+<p>No app found: 404. The names in <code>APPS</code> are the folders in <code>apps/</code>.</p>
+<h2 id="the-way-of-a-request"><a class="header-anchor" href="#the-way-of-a-request">#</a>The way of a request</h2><pre><code class="language-text">request
+  limits        too many requests: 503; a body over 5 MB: 403
+  middlewares   security headers, CORS (OPTIONS is answered here)
+  /debug        the dev endpoints (only with DEV_TOKEN, see below)
+  the app of the host: its ApiModule
+    maintenance   503 while the maintenance mode of the admin console is on
+    ApiRouter     the routes in order; a handler that returns true has answered
+    StaticServer  a file of &lt;app&gt;_web, otherwise SSR of the page
+  nothing answered: 404 (JSON)
+</code></pre>
+<p>The details are in <a href="javascript:lpPressLoad('/en/lupine.api/routes')">Routes</a>.</p>
+<h2 id="processes"><a class="header-anchor" href="#processes">#</a>Processes</h2><pre><code class="language-text">server-loader.js       starts the server, restarts it when asked (admin console) or after a crash,
+                       stops it on SIGINT / SIGTERM
+  index.js (primary)   keeps what all workers share: settings (config.json), temporary values,
+                       WebSocket rooms, failed logins; writes the log files
+    worker 1 .. N      HTTP and HTTPS, the API bundles of the apps, SSR
+</code></pre>
+<ul>
+<li>N is the number of CPU cores, 1 when <code>NODE_ENV=development</code>. A worker that dies is replaced.</li>
+<li>The server and the APIs are separate bundles: <code>dist/server_root/server/index.js</code> (from <code>apps/server</code>, built with <code>lupine.api/server</code>) and one <code>index.js</code> per app in <code>&lt;app&gt;_api</code> (built with <code>lupine.api</code>). A new API bundle is loaded without a restart: by <code>npm run dev</code> after a change, or by &quot;refresh cache&quot; on the Release page of the admin console. A new server bundle needs a restart.</li>
+<li>Run the server through the loader (<code>npm run start-production</code>). Without it the server can&#39;t restart itself.</li>
+</ul>
+<h3 id="the-dev-token"><a class="header-anchor" href="#the-dev-token">#</a>The dev token</h3><p><code>DEV_TOKEN</code> in <code>.env</code> is a random string (create-lupine fills one in). The server keeps only its SHA-256. <code>lupine-build --dev=1</code> sends it to the running server to reload the APIs and the pages after a build (<code>/debug/refresh</code>) and to stop it (<code>/debug/shutdown</code>).</p>
+<ul>
+<li>No <code>DEV_TOKEN</code>: the <code>/debug</code> endpoints are off.</li>
+<li>In development (<code>NODE_ENV=development</code>) they take requests from this computer only; <code>DEV_ALLOW_REMOTE_DEBUG=true</code> allows others.</li>
+<li>In production they are refused, except <code>/debug/restart</code> with <code>DEV_ALLOW_DEBUG_RESTART=true</code>.</li>
+</ul>
+<h2 id="imports"><a class="header-anchor" href="#imports">#</a>Imports</h2><table>
+<thead>
+<tr>
+<th>Import</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lupine.api</code></td>
+<td>the API of an app: <code>ApiModule</code>, <code>ApiRouter</code>, <code>ApiHelper</code>, <code>StaticServer</code>, <code>MiniWebSocket</code>, <code>WsRooms</code>, <code>apiCache</code>, <code>apiStorage</code>, <code>CryptoUtils</code>, <code>Logger</code>, <code>AdminApi</code> ...</td>
+</tr>
+<tr>
+<td><code>lupine.api/server</code></td>
+<td>the server entry (<code>apps/server/src/index.ts</code>): <code>appStart</code>, <code>loadEnv</code>, <code>getAppDbConfig</code> ...</td>
+</tr>
+<tr>
+<td><code>lupine.api/server-loader</code></td>
+<td>the loader (<code>apps/server/src/server-loader.ts</code>)</td>
+</tr>
+<tr>
+<td><code>lupine.api/admin</code></td>
+<td>the pages of the admin console, in a web entry of the app</td>
+</tr>
+<tr>
+<td><code>lupine-build</code> (bin)</td>
+<td>dev server, build, <code>--release</code>, <code>--deploy</code> (<a href="javascript:lpPressLoad('/en/lupine.api/deploy')">Deploy</a>)</td>
+</tr>
+</tbody></table>
+<p>See also: <a href="javascript:lpPressLoad('/en/lupine.api/app')">The server</a>, <a href="javascript:lpPressLoad('/en/lupine.api/routes')">Routes</a>, <a href="javascript:lpPressLoad('/en/lupine.web/ssr')">SSR</a>.</p>

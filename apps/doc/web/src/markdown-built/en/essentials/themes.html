@@ -1,0 +1,174 @@
+<h1 id="themes"><a class="header-anchor" href="#themes">#</a>Themes</h1><p>Web pages and apps share one set of theme colors from <code>lupine.core</code>: <code>lightColors</code>, <code>darkColors</code>, and <code>deriveTheme</code>, which mixes a whole theme from a background. <code>lupine.web</code> turns them into CSS variables; <code>lupine.native.components</code> uses them as signals.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Web (<code>lupine.web</code>)</th>
+<th>Apps (<code>lupine.native.components</code>)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>set up</td>
+<td><code>bindTheme(&#39;light&#39;, { light, dark, ... })</code></td>
+<td><code>themes</code> has <code>light</code>, <code>dark</code>, <code>ocean</code>, <code>sand</code>; <code>addThemes({...})</code></td>
+</tr>
+<tr>
+<td>use a color</td>
+<td><code>color: &#39;var(--primary-color)&#39;</code> in <code>css</code></td>
+<td><code>color: col(&#39;text&#39;)</code> in <code>style</code></td>
+</tr>
+<tr>
+<td>switch</td>
+<td><code>updateTheme(&#39;dark&#39;)</code></td>
+<td><code>setThemePref(&#39;dark&#39;)</code>, or <code>&#39;system&#39;</code></td>
+</tr>
+<tr>
+<td>current</td>
+<td><code>getCurrentTheme().themeName</code></td>
+<td><code>theme()</code>, <code>themePref()</code></td>
+</tr>
+<tr>
+<td>kept in</td>
+<td>the cookie <code>theme</code></td>
+<td><code>storage</code> (on the web: the same cookie)</td>
+</tr>
+</tbody></table>
+<h2 id="the-colors"><a class="header-anchor" href="#the-colors">#</a>The colors</h2><p><code>ThemeColors</code> has one name for each role; both sides use the same names:</p>
+<table>
+<thead>
+<tr>
+<th>Names</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>bg</code>, <code>bgSecondary</code>, <code>bgElevated</code></td>
+<td>the page, grouped areas, cards and sheets above it</td>
+</tr>
+<tr>
+<td><code>text</code>, <code>textSecondary</code>, <code>textTertiary</code>, <code>textDisabled</code></td>
+<td>text</td>
+</tr>
+<tr>
+<td><code>primary</code>, <code>onPrimary</code>, <code>primaryBg</code></td>
+<td>your color, text on it, a light background of it</td>
+</tr>
+<tr>
+<td><code>border</code>, <code>separator</code></td>
+<td>lines</td>
+</tr>
+<tr>
+<td><code>header</code>, <code>headerText</code>, <code>tabBar</code>, <code>tabActive</code>, <code>tabInactive</code>, <code>sidebar</code>, <code>sidebarText</code></td>
+<td>frames of the app</td>
+</tr>
+<tr>
+<td><code>inputBg</code>, <code>inputText</code>, <code>inputBorder</code>, <code>inputBorderFocus</code>, <code>buttonBg</code>, <code>buttonText</code>, <code>buttonBorder</code></td>
+<td>controls</td>
+</tr>
+<tr>
+<td><code>hover</code>, <code>selected</code>, <code>rowAlt</code>, <code>link</code>, <code>mask</code>, <code>shadow</code></td>
+<td>states, rows, links, overlays</td>
+</tr>
+<tr>
+<td><code>success</code>, <code>info</code>, <code>warning</code>, <code>error</code> (and <code>...Bg</code>)</td>
+<td>messages</td>
+</tr>
+</tbody></table>
+<p>A theme of your own from a background, optionally its text and the main color; light or dark follows from the background:</p>
+<pre><code class="language-ts">import { deriveTheme } from &#39;lupine.web&#39;; // or &#39;lupine.native.components&#39;
+
+const sepia = deriveTheme(&#39;sepia&#39;, { bg: &#39;#f4ecd8&#39;, text: &#39;#5b4636&#39; });
+const night = deriveTheme(&#39;night&#39;, { bg: &#39;#101418&#39;, primary: &#39;#36c2f0&#39; });
+</code></pre>
+<p>Color helpers are in <code>lupine.core</code> too: <code>blendColor(a, b, t)</code>, <code>withAlpha(color, alpha)</code>, <code>contrastText(bg)</code>, <code>isDark(color)</code>.</p>
+<h2 id="the-web"><a class="header-anchor" href="#the-web">#</a>The web</h2><pre><code class="language-tsx">import { bindTheme, darkThemes, deriveWebTheme, lightThemes } from &#39;lupine.web&#39;;
+
+// the default theme, and all themes
+bindTheme(&#39;light&#39;, {
+  light: { ...lightThemes, &#39;--primary-accent-color&#39;: &#39;#0a8f2a&#39; },
+  dark: darkThemes,
+  sepia: deriveWebTheme(&#39;sepia&#39;, { bg: &#39;#f4ecd8&#39;, text: &#39;#5b4636&#39; }),
+});
+</code></pre>
+<p><code>lightThemes</code> and <code>darkThemes</code> are the colors of <code>lupine.core</code> as CSS variables. <code>webThemeVars(theme)</code> does the same for any theme, e.g. one that an app of the same site has: <code>webThemeVars(deriveTheme(&#39;night&#39;, { bg: &#39;#101418&#39; }))</code>.</p>
+<p>A theme is a set of CSS variables under <code>[data-theme=&quot;&lt;name&gt;&quot;]</code>. Styles that use only variables need no change when the theme switches:</p>
+<pre><code class="language-tsx">const css: CssProps = {
+  color: &#39;var(--primary-color)&#39;,
+  backgroundColor: &#39;var(--primary-bg-color)&#39;,
+  border: &#39;var(--primary-border)&#39;,
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--primary-bg-color</code>, <code>--secondary-bg-color</code></td>
+<td>the page, cards and panels above it</td>
+</tr>
+<tr>
+<td><code>--primary-color</code>, <code>--secondary-color</code></td>
+<td>text</td>
+</tr>
+<tr>
+<td><code>--primary-accent-color</code></td>
+<td>your color: main buttons, selection</td>
+</tr>
+<tr>
+<td><code>--primary-border</code>, <code>--primary-border-color</code>, <code>--secondary-border-color</code></td>
+<td>borders</td>
+</tr>
+<tr>
+<td><code>--success-color</code>, <code>--info-color</code>, <code>--warning-color</code>, <code>--error-color</code> (and <code>-bg-color</code>)</td>
+<td>messages</td>
+</tr>
+<tr>
+<td><code>--input-...</code>, <code>--button-...</code>, <code>--header-...</code>, <code>--sidebar-...</code></td>
+<td>controls and frames</td>
+</tr>
+</tbody></table>
+<p>Switch with <code>updateTheme</code>:</p>
+<pre><code class="language-tsx">import { getCurrentTheme, updateTheme } from &#39;lupine.web&#39;;
+
+const ThemeButton = () =&gt; (
+  &lt;button onClick={() =&gt; updateTheme(getCurrentTheme().themeName === &#39;dark&#39; ? &#39;light&#39; : &#39;dark&#39;)}&gt;Theme&lt;/button&gt;
+);
+</code></pre>
+<p><code>updateTheme(name)</code> sets <code>data-theme</code> and saves the name in the cookie <code>theme</code>, which the server reads: a dark page is dark from its first byte. <code>updateTheme(name, false)</code> only shows it. Code that draws (a canvas) listens to the event <code>updateThemeEventName</code> on <code>window</code>, in <code>onMount</code>.</p>
+<h2 id="apps"><a class="header-anchor" href="#apps">#</a>Apps</h2><pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
+import { col, setThemePref, themePref, themes } from &#39;lupine.native.components&#39;;
+
+const ThemePicker = () =&gt; (
+  &lt;View style={{ flex: 1, padding: 16, gap: 8, backgroundColor: col(&#39;bg&#39;) }}&gt;
+    {[&#39;system&#39;, ...Object.keys(themes)].map((name) =&gt; (
+      &lt;Text style={{ color: () =&gt; (themePref() === name ? col(&#39;primary&#39;)() : col(&#39;text&#39;)()) }} onPress={() =&gt; setThemePref(name)}&gt;
+        {name}
+      &lt;/Text&gt;
+    ))}
+  &lt;/View&gt;
+);
+</code></pre>
+<ul>
+<li><code>col(&#39;text&#39;)</code> returns a function, so the style follows the theme. Use it for every color: no fixed colors in components.</li>
+<li><code>theme()</code> is the current theme (<code>{ name, mode, c }</code>); <code>theme().c.primary</code> reads a color once.</li>
+<li><code>setThemePref(name)</code> chooses and stores a theme; <code>&#39;system&#39;</code> follows light or dark of the system. <code>themePref()</code> is the choice.</li>
+<li><code>addThemes({ sepia: deriveTheme(&#39;sepia&#39;, { bg: &#39;#f4ecd8&#39; }) })</code> adds themes, or gives <code>light</code> and <code>dark</code> other colors. Call it before anything is shown.</li>
+<li><code>syncAppearance</code> lets the system&#39;s controls and status bar follow light or dark. The templates call it in the root component:</li>
+</ul>
+<pre><code class="language-tsx">import { createEffect, untrack, View } from &#39;lupine.native.core&#39;;
+import { col, syncAppearance } from &#39;lupine.native.components&#39;;
+
+export const App = () =&gt; {
+  untrack(syncAppearance); // before the first control is created
+  createEffect(syncAppearance);
+  return &lt;View style={{ flex: 1, backgroundColor: col(&#39;bg&#39;) }}&gt;...&lt;/View&gt;;
+};
+</code></pre>
+<h2 id="web-pages-with-native-components-and-the-web-version-of-an-app"><a class="header-anchor" href="#web-pages-with-native-components-and-the-web-version-of-an-app">#</a>Web pages with native components, and the web version of an app</h2><p>Both keep the theme under the same name, <code>theme</code> (<code>AppKeys.theme</code>): a cookie on the web, <code>storage</code> in apps. When a <code>lupine.web</code> page shows components of <code>lupine.native.components</code>, they follow each other: <code>updateTheme</code> of the page switches the components when they have a theme of that name, and <code>setThemePref</code> of the components switches the page when it has one. The server renders both with the theme of the cookie.</p>
+<h2 id="see-also"><a class="header-anchor" href="#see-also">#</a>See also</h2><ul>
+<li><a href="javascript:lpPressLoad('/en/essentials/styles')">Styles</a></li>
+<li><a href="javascript:lpPressLoad('/en/native-components/overview')">Native components: overview</a></li>
+</ul>

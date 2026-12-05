@@ -1,4 +1,5 @@
-<h1 id="组件与渲染"><a class="header-anchor" href="#组件与渲染">#</a>组件与渲染</h1><p>组件是返回 JSX 的函数，只运行一次，也可以是 <code>async</code> 函数。JSX 描述要创建什么；其中的函数就是会更新的位置（见 <a href="javascript:lpPressLoad('/zh/essentials/signals')">Signal</a>）。</p>
+<h1 id="组件与渲染"><a class="header-anchor" href="#组件与渲染">#</a>组件与渲染</h1><p>组件就是返回 JSX 的函数。它只运行一次，可以是 <code>async</code> 的。JSX 描述要创建什么；其中的函数就是会更新的地方（见 <a href="javascript:lpPressLoad('/zh/essentials/signals')">Signal</a>）。渲染器来自 <code>lupine.core</code>：在网页上创建 DOM 元素，在应用里创建平台的控件。</p>
+<p>网页上，组件使用 HTML 元素：</p>
 <pre><code class="language-tsx">import { VNode } from &#39;lupine.web&#39;;
 
 const Card = (props: { title: string | (() =&gt; string); children?: VNode }) =&gt; (
@@ -9,25 +10,36 @@ const Card = (props: { title: string | (() =&gt; string); children?: VNode }) =&
 );
 
 const Page = () =&gt; (
-  &lt;Card title=&#39;Hello&#39;&gt;
+  &lt;Card title=&#39;你好&#39;&gt;
     &lt;p&gt;内容&lt;/p&gt;
   &lt;/Card&gt;
 );
 </code></pre>
-<h2 id="什么可以放进花括号"><a class="header-anchor" href="#什么可以放进花括号">#</a>什么可以放进花括号</h2><table>
+<p>应用里使用 <code>lupine.native.core</code> 的基础组件：</p>
+<pre><code class="language-tsx">import { Child, Text, View } from &#39;lupine.native.core&#39;;
+
+const Card = (props: { title: string | (() =&gt; string); children?: Child }) =&gt; (
+  &lt;View style={{ padding: 12, gap: 8, borderRadius: 8, borderWidth: 1, borderColor: &#39;#d1d1d6&#39; }}&gt;
+    &lt;Text style={{ fontSize: 17, fontWeight: &#39;600&#39; }}&gt;{props.title}&lt;/Text&gt;
+    {props.children}
+  &lt;/View&gt;
+);
+</code></pre>
+<p>应用里没有 DOM：没有 <code>&lt;div&gt;</code>，没有 <code>document</code>，没有 <code>window</code>。</p>
+<h2 id="花括号里能放什么"><a class="header-anchor" href="#花括号里能放什么">#</a>花括号里能放什么</h2><table>
 <thead>
 <tr>
 <th>值</th>
-<th>显示</th>
+<th>显示为</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>字符串、数字</td>
-<td>转义后的文字</td>
+<td>文字（网页上会转义）</td>
 </tr>
 <tr>
 <td><code>null</code> <code>undefined</code> <code>false</code></td>
-<td>什么也没有</td>
+<td>什么都不显示</td>
 </tr>
 <tr>
 <td>JSX、数组</td>
@@ -35,11 +47,15 @@ const Page = () =&gt; (
 </tr>
 <tr>
 <td>函数</td>
-<td>它的结果，并跟随它读过的 signal</td>
+<td>它的返回值；跟着它读过的 signal 变化</td>
 </tr>
 <tr>
-<td><code>rawHtml(text)</code></td>
-<td>不转义的 HTML</td>
+<td>Promise</td>
+<td>结果到了之后显示结果</td>
+</tr>
+<tr>
+<td><code>rawHtml(text)</code>（网页）</td>
+<td>原样的 HTML</td>
 </tr>
 </tbody></table>
 <pre><code class="language-tsx">import { createSignal, rawHtml } from &#39;lupine.web&#39;;
@@ -55,15 +71,45 @@ const Article = (props: { html: string }) =&gt; {
 };
 </code></pre>
 <blockquote>
-<p>用户输入的内容永远不要用 <code>rawHtml</code>。</p>
+<p>用户输入的内容绝不要交给 <code>rawHtml</code>。</p>
 </blockquote>
-<p>不是 JSX 生成的对象不会被渲染：把服务器返回的对象直接写成 <code>{data}</code> 会报错（&quot;Not an element&quot;），所以 JSON 永远变不成元素。数据请当文字显示（<code>{data.name}</code>、<code>{JSON.stringify(data)}</code>）；不用 JSX 创建节点时，用 <code>lupine.core/render</code> 的 <code>createVNode(type, props)</code>。</p>
-<h2 id="属性"><a class="header-anchor" href="#属性">#</a>属性</h2><ul>
-<li><code>class</code> 和 <code>className</code> 都可以；<code>htmlFor</code> 变成 <code>for</code>。</li>
-<li><code>style</code> 可以是字符串或对象；会变时传函数。</li>
-<li>除 <code>on...</code>、<code>ref</code>、<code>css</code>、<code>key</code> 外，任何属性都可以是函数。</li>
-<li>事件是 <code>onClick</code>、<code>onInput</code>、<code>onKeyDown</code> 这样的函数，参数是原生事件。<code>on...</code> 属性里的文字（<code>onclick=&quot;...&quot;</code>）在服务器和浏览器里都不会写出。</li>
-</ul>
+<p>不是 JSX 创建的对象不会显示：把服务器返回的对象直接写成 <code>{data}</code> 会报错（“Not an element”），所以 JSON 永远不会变成元素。数据要作为文字显示（<code>{data.name}</code>、<code>{JSON.stringify(data)}</code>）；不用 JSX 创建节点时，用 <code>lupine.core/render</code> 的 <code>createVNode(type, props)</code>。</p>
+<p>应用里文字要放进 <code>&lt;Text&gt;</code>；<code>&lt;Text&gt;</code> 里再套一个 <code>&lt;Text&gt;</code>，可以让其中一段有自己的颜色、字号或粗细。</p>
+<h2 id="属性和事件"><a class="header-anchor" href="#属性和事件">#</a>属性和事件</h2><table>
+<thead>
+<tr>
+<th></th>
+<th>网页（<code>lupine.web</code>）</th>
+<th>应用（<code>lupine.native.core</code>）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>元素</td>
+<td>HTML：<code>div</code>、<code>p</code>、<code>input</code> …</td>
+<td><code>View</code>、<code>Text</code>、<code>TextInput</code>、<code>Image</code>、<code>ScrollView</code> …</td>
+</tr>
+<tr>
+<td>样式</td>
+<td><code>css={...}</code>、<code>class</code>、<code>style</code>（字符串或对象）</td>
+<td><code>style={{ ... }}</code>：一个对象，或对象数组</td>
+</tr>
+<tr>
+<td>事件</td>
+<td><code>onClick</code>、<code>onInput</code>、<code>onKeyDown</code> …，参数是 DOM 事件</td>
+<td><code>onPress</code>、<code>onLongPress</code>、<code>onChangeText</code>、<code>onTouch</code> …</td>
+</tr>
+<tr>
+<td>会变的值</td>
+<td>任何属性都可以是函数</td>
+<td>类型为 <code>MaybeSignal</code> 的 prop 和每个样式值都可以是函数</td>
+</tr>
+<tr>
+<td>测试</td>
+<td><code>id</code>、选择器</td>
+<td><code>testID</code></td>
+</tr>
+</tbody></table>
+<p>网页上 <code>class</code> 和 <code>className</code> 都可以用，<code>htmlFor</code> 会变成 <code>for</code>。除了 <code>on...</code>、<code>ref</code>、<code>css</code> 和 <code>key</code>，每个属性都可以是函数。写成文字的 <code>on...</code> 属性（<code>onclick=&quot;...&quot;</code>）永远不会输出。</p>
 <pre><code class="language-tsx">const Box = () =&gt; {
   const [size, setSize] = createSignal(80);
   return (
@@ -76,13 +122,22 @@ const Article = (props: { html: string }) =&gt; {
   );
 };
 </code></pre>
+<p>应用里同样的功能：</p>
+<pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+
+const Box = () =&gt; {
+  const [size, setSize] = createSignal(80);
+  return &lt;View style={{ width: size, height: size, backgroundColor: &#39;#1677ff&#39; }} onPress={() =&gt; setSize(size() + 20)} /&gt;;
+};
+</code></pre>
+<p>样式的写法见<a href="javascript:lpPressLoad('/zh/essentials/styles')">样式</a>。</p>
 <h2 id="条件-show"><a class="header-anchor" href="#条件-show">#</a>条件：Show</h2><pre><code class="language-tsx">import { createSignal, Show } from &#39;lupine.web&#39;;
 
 const Panel = () =&gt; {
   const [open, setOpen] = createSignal(false);
   return (
     &lt;div&gt;
-      &lt;button onClick={() =&gt; setOpen(!open())}&gt;开关&lt;/button&gt;
+      &lt;button onClick={() =&gt; setOpen(!open())}&gt;切换&lt;/button&gt;
       &lt;Show when={open} fallback={&lt;p&gt;已关闭&lt;/p&gt;}&gt;
         &lt;p&gt;已打开&lt;/p&gt;
       &lt;/Show&gt;
@@ -90,14 +145,14 @@ const Panel = () =&gt; {
   );
 };
 </code></pre>
-<p><code>when</code> 是函数。只有“真 / 假”改变时才切换，所以 <code>when={() =&gt; count() &gt; 0}</code> 在计数变化时不会重建内容。内容每次变为真时重新创建。简单的情况用 <code>{() =&gt; (open() ? &lt;A /&gt; : &lt;B /&gt;)}</code> 就够了，但它读的 signal 每次变化都会重建。</p>
+<p><code>when</code> 是一个函数。内容只在它由真变假或由假变真时切换，所以 <code>when={() =&gt; count() &gt; 0}</code> 不会因为数字变化而重建内容。每次变为真时，内容都会重新创建。简单情况用 <code>{() =&gt; (open() ? &lt;A /&gt; : &lt;B /&gt;)}</code> 就够了，但它读到的任何 signal 变化时都会重建结果。应用里的 <code>Show</code> 完全一样（<code>import { Show } from &#39;lupine.native.core&#39;</code>）。</p>
 <h2 id="列表-for"><a class="header-anchor" href="#列表-for">#</a>列表：For</h2><pre><code class="language-tsx">import { createSignal, For } from &#39;lupine.web&#39;;
 
 const Todos = () =&gt; {
-  const [todos, setTodos] = createSignal([{ text: &#39;Read&#39; }, { text: &#39;Write&#39; }]);
+  const [todos, setTodos] = createSignal([{ text: &#39;读书&#39; }, { text: &#39;写作&#39; }]);
   return (
     &lt;ul&gt;
-      &lt;For each={todos} fallback={&lt;li&gt;没有内容&lt;/li&gt;}&gt;
+      &lt;For each={todos} fallback={&lt;li&gt;什么都没有&lt;/li&gt;}&gt;
         {(todo, index) =&gt; (
           &lt;li&gt;
             {() =&gt; index() + 1}. {todo.text}
@@ -109,8 +164,8 @@ const Todos = () =&gt; {
   );
 };
 </code></pre>
-<p>每个元素的行函数只调用一次；元素<strong>按身份</strong>（同一个对象）保留它的行，移动、增加、删除都不会重建其他行，焦点和输入内容不丢。<code>index</code> 是函数。更多见 <a href="javascript:lpPressLoad('/zh/essentials/list')">列表</a>。</p>
-<h2 id="异步内容"><a class="header-anchor" href="#异步内容">#</a>异步内容</h2><p>组件可以是 <code>async</code>。在服务器上会等它完成再输出 HTML，搜索引擎能看到内容；在浏览器里，它完成后才出现。</p>
+<p>每一项只调用一次行函数。每一项<strong>按身份</strong>（同一个对象）保留自己的行。<code>index</code> 是一个函数。见<a href="javascript:lpPressLoad('/zh/essentials/lists')">列表</a>。</p>
+<h2 id="异步内容"><a class="header-anchor" href="#异步内容">#</a>异步内容</h2><p>组件可以是 <code>async</code> 的。服务器渲染页面时会等它完成再发送 HTML，所以搜索引擎能看到内容；在屏幕上，它完成后才出现。</p>
 <pre><code class="language-tsx">import { PageProps } from &#39;lupine.web&#39;;
 
 const NewsPage = async (props: PageProps) =&gt; {
@@ -118,7 +173,7 @@ const NewsPage = async (props: PageProps) =&gt; {
   return &lt;h1&gt;{json.title}&lt;/h1&gt;;
 };
 </code></pre>
-<p>函数也可以返回 Promise，加载期间保留旧内容；后来的结果优先：</p>
+<p>函数也可以返回 Promise；结果到来之前保留旧内容，最后一次的结果胜出：</p>
 <pre><code class="language-tsx">const User = () =&gt; {
   const [id, setId] = createSignal(1);
   const view = async (id: number) =&gt; &lt;p&gt;{(await loadUser(id)).name}&lt;/p&gt;;
@@ -141,7 +196,8 @@ const NewsPage = async (props: PageProps) =&gt; {
   );
 };
 </code></pre>
-<h2 id="元素-ref"><a class="header-anchor" href="#元素-ref">#</a>元素：ref</h2><p>需要元素本身时（焦点、测量、画布、第三方库），给它 <code>ref={(el) =&gt; ...}</code>。元素进入页面后调用，早于 <code>onMount</code>。<code>ref</code> 只能放在元素上；放在自己的组件上只是一个普通 prop。</p>
+<h2 id="ref"><a class="header-anchor" href="#ref">#</a>ref</h2><p>需要元素本身时，给它 <code>ref={(el) =&gt; ...}</code>。元素显示出来后、<code>onMount</code> 之前调用。<code>ref</code> 只对元素有效；写在自己的组件上，它只是一个普通的 prop。</p>
+<p>网页上拿到的是 DOM 元素（聚焦、测量、canvas、第三方库）：</p>
 <pre><code class="language-tsx">import { onMount } from &#39;lupine.web&#39;;
 
 const Search = () =&gt; {
@@ -150,9 +206,24 @@ const Search = () =&gt; {
   return &lt;input ref={(el) =&gt; (input = el)} placeholder=&#39;搜索&#39; /&gt;;
 };
 </code></pre>
-<p>内容由 signal 决定；不要在写 signal 之后去读 DOM（页面在微任务里才更新），从状态推导即可。</p>
-<h2 id="替换整个区域"><a class="header-anchor" href="#替换整个区域">#</a>替换整个区域</h2><p>在没有路由的页面里放进一个组件，用 <code>mountInnerComponent</code>；它会清理原来的内容：</p>
+<p>应用里拿到的是一个 <code>Handle</code>，有 <code>focus()</code>、<code>blur()</code>、<code>scrollTo({ x, y, animated })</code>、<code>measure()</code> 和 <code>command(name, value)</code>：</p>
+<pre><code class="language-tsx">import { Handle, onMount, TextInput } from &#39;lupine.native.core&#39;;
+
+const Search = () =&gt; {
+  let input: Handle;
+  onMount(() =&gt; input.focus());
+  return &lt;TextInput ref={(h) =&gt; (input = h)} placeholder=&#39;搜索&#39; /&gt;;
+};
+</code></pre>
+<p>内容由 signal 决定。不要在写完 signal 后马上去读界面（它在微任务里才更新）：从状态推导即可。</p>
+<h2 id="启动"><a class="header-anchor" href="#启动">#</a>启动</h2><p>网站用 <code>lupine.web</code> 的 <code>bindRouter</code> 启动（见<a href="javascript:lpPressLoad('/zh/lupine.web/routing')">路由</a>）；<code>mountInnerComponent</code> 可以把组件放进任意元素：</p>
 <pre><code class="language-tsx">import { mountInnerComponent } from &#39;lupine.web&#39;;
 
-await mountInnerComponent(&#39;#widget&#39;, &lt;p&gt;Hello&lt;/p&gt;);
+await mountInnerComponent(&#39;#widget&#39;, &lt;p&gt;你好&lt;/p&gt;);
+</code></pre>
+<p>应用用 <code>runApp</code> 启动：</p>
+<pre><code class="language-tsx">import { runApp } from &#39;lupine.native.core/native&#39;;
+import { App } from &#39;./app&#39;;
+
+runApp(App);
 </code></pre>

@@ -1,32 +1,142 @@
-<h1 id="图表"><a class="header-anchor" href="#图表">#</a>图表</h1><p>画在 <code>Canvas</code> 上，颜色跟随明暗主题，点击或滑动显示数值，图例可以开关一组数据。数据是 signal 时自动更新。</p>
+<h1 id="图表"><a class="header-anchor" href="#图表">#</a>图表</h1><p>图表画在 <code>Canvas</code> 上，配色在浅色和深色主题下都合适。触摸会显示数值，图例可以开关数据系列；数据是 signal 时，图表会跟着变化。</p>
 <pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
-import { AreaChart, BarChart, ChartData, ColumnChart, DonutChart, formatCompact, Gauge, HeatMap, LineChart, PieChart, RadarChart, ScatterChart, Sparkline } from &#39;lupine.native.components/charts&#39;;
+import { AreaChart, BarChart, ChartData, ColumnChart, formatCompact, LineChart } from &#39;lupine.native.components/charts&#39;;
 
-const Charts = () =&gt; {
+export const Sales = () =&gt; {
   const [data] = createSignal&lt;ChartData&gt;({
-    categories: [&#39;Q1&#39;, &#39;Q2&#39;, &#39;Q3&#39;, &#39;Q4&#39;],
+    categories: [&#39;一季度&#39;, &#39;二季度&#39;, &#39;三季度&#39;, &#39;四季度&#39;],
     series: [
-      { name: &#39;今年&#39;, values: [12, 19, null, 24] },
-      { name: &#39;去年&#39;, values: [10, 14, 13, 18] },
+      { name: &#39;今年&#39;, values: [12000, 19000, null, 24000] }, // null：断开
+      { name: &#39;去年&#39;, values: [10000, 14000, 13000, 18000] },
     ],
   });
-  const slices = [{ label: &#39;A&#39;, value: 30 }, { label: &#39;B&#39;, value: 70 }];
   return (
     &lt;&gt;
-      &lt;LineChart title=&#39;销售&#39; data={data} height={220} curved formatValue={(v) =&gt; formatCompact(v)} onSelect={(index) =&gt; console.log(index)} /&gt;
+      &lt;LineChart title=&#39;销售额&#39; data={data} height={220} curved formatValue={(v) =&gt; formatCompact(v)} onSelect={(index) =&gt; console.log(index)} /&gt;
       &lt;AreaChart data={data} stacked /&gt;
       &lt;ColumnChart data={data} showValues /&gt;
       &lt;BarChart data={data} /&gt;
-      &lt;PieChart data={slices} labels=&#39;percent&#39; /&gt;
-      &lt;DonutChart data={slices} centerLabel=&#39;合计&#39; /&gt;
-      &lt;Gauge value={72} min={0} max={100} label=&#39;km/h&#39; bands={[{ to: 60, color: &#39;#00b894&#39; }, { to: 100, color: &#39;#f47230&#39; }]} needle /&gt;
-      &lt;RadarChart data={data} max={30} /&gt;
-      &lt;ScatterChart data={[{ name: &#39;A&#39;, points: [{ x: 1, y: 2, size: 4 }, { x: 3, y: 1 }] }]} xLabel=&#39;x&#39; yLabel=&#39;y&#39; /&gt;
-      &lt;HeatMap rows={[&#39;Mo&#39;, &#39;Tu&#39;]} columns={[&#39;1&#39;, &#39;2&#39;, &#39;3&#39;]} values={[[1, 2, 3], [4, 5, 6]]} /&gt;
-      &lt;Sparkline values={[1, 4, 2, 6]} kind=&#39;area&#39; width={120} height={32} /&gt;
     &lt;/&gt;
   );
 };
 </code></pre>
-<p>共有：<code>title height aspectRatio colors legend showValues interactive formatValue onSelect animate</code>。自己的颜色：<code>setChartPalette({ light, dark })</code>。</p>
-<p>带 <code>onChange</code> 的 <code>Gauge</code> 是一个旋钮：点或拖动来设置值（<code>step</code>，默认 1）：<code>&lt;Gauge value={volume} min={0} max={100} onChange={setVolume} needle /&gt;</code>。</p>
+<p><img src="/lupine.js/assets/doc/demo/line.png" width="240" alt="LineChart, AreaChart"> <img src="/lupine.js/assets/doc/demo/column.png" width="240" alt="ColumnChart, BarChart"> <img src="/lupine.js/assets/doc/demo/round.png" width="240" alt="PieChart, DonutChart"> <img src="/lupine.js/assets/doc/demo/gauge.png" width="240" alt="Gauge"></p>
+<h2 id="所有图表"><a class="header-anchor" href="#所有图表">#</a>所有图表</h2><table>
+<thead>
+<tr>
+<th>图表</th>
+<th>数据和专有属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>LineChart</code> <code>AreaChart</code> <code>ColumnChart</code> <code>BarChart</code></td>
+<td><code>data: { categories, series: { name, values, color? }[] }</code>；<code>stacked</code>、<code>curved</code>、<code>points</code>、<code>grid</code>、<code>zero</code>、<code>min</code>、<code>max</code>、<code>ticks</code>、<code>formatAxis</code></td>
+</tr>
+<tr>
+<td><code>PieChart</code> <code>DonutChart</code></td>
+<td><code>data: { label, value, color? }[]</code>；<code>labels</code>（<code>&#39;percent&#39;</code>、<code>&#39;value&#39;</code>、<code>&#39;none&#39;</code>）、<code>inner</code>、<code>centerValue</code>、<code>centerLabel</code>、<code>startAngle</code></td>
+</tr>
+<tr>
+<td><code>Gauge</code></td>
+<td><code>value</code>、<code>min</code>、<code>max</code>、<code>label</code>、<code>color</code>、<code>bands: { to, color }[]</code>、<code>sweep</code>（240°）、<code>needle</code>、<code>onChange</code>、<code>step</code></td>
+</tr>
+<tr>
+<td><code>RadarChart</code></td>
+<td><code>data</code> 与折线图相同（至少 3 个分类，即各条轴）；<code>max</code>、<code>levels</code>、<code>axis</code></td>
+</tr>
+<tr>
+<td><code>ScatterChart</code></td>
+<td><code>data: { name, points: { x, y, size?, label? }[], color? }[]</code>；<code>xLabel</code>、<code>yLabel</code>、<code>zero</code>、<code>ticks</code>、<code>radius</code>（带 <code>size</code> 时为气泡）</td>
+</tr>
+<tr>
+<td><code>HeatMap</code></td>
+<td><code>rows</code>、<code>columns</code>、<code>values[row][column]</code>；<code>min</code>、<code>max</code>、<code>color</code>、<code>diverging</code>、<code>cellHeight</code></td>
+</tr>
+<tr>
+<td><code>Sparkline</code></td>
+<td><code>values</code>、<code>kind</code>（<code>&#39;line&#39;</code>、<code>&#39;area&#39;</code>、<code>&#39;column&#39;</code>）、<code>color</code>、<code>width</code>、<code>height</code>：没有坐标轴的小图</td>
+</tr>
+</tbody></table>
+<p>除了 <code>Sparkline</code>，所有图表还接受：</p>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>title</code></td>
+<td>图表上方的标题</td>
+</tr>
+<tr>
+<td><code>height</code> / <code>aspectRatio</code></td>
+<td>大小</td>
+</tr>
+<tr>
+<td><code>colors</code></td>
+<td>各数据系列的颜色</td>
+</tr>
+<tr>
+<td><code>legend</code></td>
+<td>默认在有两个或以上系列时显示</td>
+</tr>
+<tr>
+<td><code>showValues</code></td>
+<td>在图形上标出数值</td>
+</tr>
+<tr>
+<td><code>interactive</code></td>
+<td>触摸时显示数值（默认 <code>true</code>）</td>
+</tr>
+<tr>
+<td><code>formatValue</code></td>
+<td>数值的写法</td>
+</tr>
+<tr>
+<td><code>onSelect(index, series?)</code></td>
+<td>被触摸的项；什么都没选时为 <code>null</code></td>
+</tr>
+<tr>
+<td><code>animate</code></td>
+<td>开始时动画的毫秒数，0 为不要动画</td>
+</tr>
+<tr>
+<td><code>empty</code></td>
+<td>没有数据时的文字</td>
+</tr>
+<tr>
+<td><code>fontSize</code> <code>style</code> <code>testID</code></td>
+<td></td>
+</tr>
+</tbody></table>
+<h2 id="圆形图表"><a class="header-anchor" href="#圆形图表">#</a>圆形图表</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { DonutChart, Gauge, PieChart } from &#39;lupine.native.components/charts&#39;;
+
+export const Shares = () =&gt; {
+  const [volume, setVolume] = createSignal(40);
+  const slices = [{ label: &#39;房租&#39;, value: 900 }, { label: &#39;餐饮&#39;, value: 400 }, { label: &#39;其他&#39;, value: 300 }];
+  return (
+    &lt;&gt;
+      &lt;PieChart data={slices} labels=&#39;percent&#39; /&gt;
+      &lt;DonutChart data={slices} centerLabel=&#39;合计&#39; /&gt;
+      &lt;Gauge value={72} label=&#39;km/h&#39; bands={[{ to: 60, color: &#39;#00b894&#39; }, { to: 100, color: &#39;#f47230&#39; }]} needle /&gt;
+      &lt;Gauge value={volume} min={0} max={100} onChange={setVolume} needle /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p>给了 <code>onChange</code> 的 <code>Gauge</code> 是一个旋钮：触摸或拖动来设置数值，步长为 <code>step</code>（默认 1）。设 <code>sweep={359}</code> 和 <code>max={360}</code> 就可以用来设置角度。</p>
+<h2 id="散点图-热力图-雷达图"><a class="header-anchor" href="#散点图-热力图-雷达图">#</a>散点图、热力图、雷达图</h2><pre><code class="language-tsx">import { HeatMap, RadarChart, ScatterChart, Sparkline } from &#39;lupine.native.components/charts&#39;;
+
+export const More = () =&gt; (
+  &lt;&gt;
+    &lt;ScatterChart data={[{ name: &#39;A&#39;, points: [{ x: 1, y: 2, size: 4 }, { x: 3, y: 1, size: 9 }] }]} xLabel=&#39;价格&#39; yLabel=&#39;销量&#39; /&gt;
+    &lt;HeatMap rows={[&#39;周一&#39;, &#39;周二&#39;]} columns={[&#39;8&#39;, &#39;12&#39;, &#39;16&#39;]} values={[[1, 5, 3], [4, 2, 6]]} /&gt;
+    &lt;RadarChart data={{ categories: [&#39;速度&#39;, &#39;力量&#39;, &#39;续航&#39;], series: [{ name: &#39;A&#39;, values: [8, 6, 9] }] }} max={10} /&gt;
+    &lt;Sparkline values={[1, 4, 2, 6, 5]} kind=&#39;area&#39; width={120} height={32} /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<h2 id="颜色和数字"><a class="header-anchor" href="#颜色和数字">#</a>颜色和数字</h2><p><code>setChartPalette({ light: [...], dark: [...] })</code> 替换数据系列的八种默认颜色（默认颜色经过挑选，色盲读者也能区分）。<code>formatNumber(v, maxDecimals?)</code> 写成 12,345.68，<code>formatCompact(v)</code> 写成 15k 或 2M，<code>formatPercent(fraction, decimals?)</code> 写成 12.5%。</p>
+<p>有几千个数值的折线图也很快：数据点会按宽度能显示的数量精简。</p>

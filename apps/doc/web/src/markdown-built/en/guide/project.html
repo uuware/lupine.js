@@ -1,0 +1,303 @@
+<h1 id="the-project"><a class="header-anchor" href="#the-project">#</a>The project</h1><p>A project made by <code>create-lupine</code>:</p>
+<pre><code class="language-text">my-app/
+  apps/
+    my-app/                 one app (more with npx create-lupine --add-app)
+      app/                  the app (lupine.native): iOS, Android, macOS, Windows, web
+        package.json        &quot;lupineNative&quot;: name, id, entries
+        src/                app.tsx, pages/, shell/, index.native.tsx, index.web.tsx, index.test.tsx
+      web/                  the page of the site (lupine.web)
+        src/index.tsx       the entry of the page: imports the web version of the app
+        src/index.html
+        assets/             favicon and other files, copied as they are
+      api/                  the API (lupine.api), full-stack templates only
+        src/index.ts
+        resources/          SQL files and other data, copied to the data folder
+      lupine.json           what lupine-build builds for this app
+    server/                 the server that runs all apps (lupine.api)
+      src/index.ts          reads .env, finds the apps of APPS and their domains, starts the server
+      src/server-loader.ts  restarts it after a rebuild
+  dev/cp-folder.js          used by npm run cp-docs
+  .agents/skills/           the skill for AI assistants
+  .env  .env.development  .env.production  .env.mobile
+  package.json  tsconfig.json
+  dist/                     what the build makes (not in git)
+</code></pre>
+<p>One server runs several apps: each app has its own folder in <code>apps/</code>, its own <code>lupine.json</code>, and its own domains in <code>.env</code>.</p>
+<h2 id="lupine-json"><a class="header-anchor" href="#lupine-json">#</a>lupine.json</h2><pre><code class="language-json">{
+  &quot;name&quot;: &quot;my-app&quot;,
+  &quot;nativeApp&quot;: &quot;app&quot;,
+  &quot;nativeOut&quot;: &quot;dist/native&quot;,
+  &quot;webEntryPoints&quot;: [
+    { &quot;index&quot;: &quot;web/src/index.tsx&quot;, &quot;html&quot;: &quot;web/src/index.html&quot;, &quot;outdir&quot;: &quot;/&quot; },
+    { &quot;index&quot;: &quot;web/src/admin/index.tsx&quot;, &quot;html&quot;: &quot;web/src/admin/index.html&quot;, &quot;outdir&quot;: &quot;/admin&quot; }
+  ],
+  &quot;apiEntryPoint&quot;: &quot;api/src/index.ts&quot;,
+  &quot;copyFiles&quot;: [
+    { &quot;env&quot;: &quot;all&quot;, &quot;from&quot;: &quot;web/assets&quot;, &quot;to&quot;: &quot;web/assets&quot; },
+    { &quot;env&quot;: &quot;all&quot;, &quot;from&quot;: &quot;api/resources&quot;, &quot;to&quot;: &quot;data/resources&quot; }
+  ]
+}
+</code></pre>
+<p>Paths are relative to the folder of the app.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>name</code></td>
+<td>the name of the app: the folders <code>&lt;name&gt;_web</code>, <code>&lt;name&gt;_api</code>, <code>&lt;name&gt;_data</code> of the build, and the name in <code>APPS</code></td>
+</tr>
+<tr>
+<td><code>webEntryPoints</code></td>
+<td>the web pages. Each has <code>index</code> (the entry file), <code>html</code> (the HTML template), <code>outdir</code> (the path on the site: <code>/</code>, <code>/admin</code>), optionally <code>env</code> (<code>all</code> by default, <code>web</code>, or <code>mobile</code> for builds with <code>--mobile=1</code>) and <code>format</code> (<code>esm</code> for a bundle that exports and is loaded with <code>import(url)</code>; <code>iife</code> by default)</td>
+</tr>
+<tr>
+<td><code>apiEntryPoint</code></td>
+<td>the API of the app. Without it, lupine-build uses a default one that serves the web files and renders the pages on the server</td>
+</tr>
+<tr>
+<td><code>markdownEntryPoints</code></td>
+<td><code>{ &quot;indir&quot;: &quot;app/markdown&quot;, &quot;outdir&quot;: &quot;app/src/markdown-built&quot; }</code>: Markdown files made into pages for lupine.press, before the bundles; again in <code>npm run dev</code> when a <code>.md</code> file changes</td>
+</tr>
+<tr>
+<td><code>copyFiles</code></td>
+<td>files and folders copied into the build: <code>from</code> (in the app, or <code>{node_modules}/&lt;package&gt;/...</code>), <code>to</code> (must start with <code>web/</code>, <code>api/</code> or <code>data/</code>), <code>env</code> as above, <code>ignore</code> (<code>{ &quot;web&quot;: [...], &quot;mobile&quot;: [...] }</code>: names or <code>*.ext</code>)</td>
+</tr>
+<tr>
+<td><code>watchFiles</code></td>
+<td>more files (globs) that <code>npm run dev</code> watches; a change refreshes the browser</td>
+</tr>
+<tr>
+<td><code>nativeApp</code></td>
+<td>the folder of the native app that the web entries import (<code>&quot;app&quot;</code>). The web build then takes its settings from lupine.native.core: <code>.web.tsx</code> before <code>.tsx</code>, the loaders for files, the constants</td>
+</tr>
+<tr>
+<td><code>nativeOut</code></td>
+<td>where <code>lupine-native</code> puts the app builds: <code>&lt;nativeOut&gt;/&lt;name of app/package.json&gt;/&lt;platform&gt;</code> (default <code>dist/native</code>)</td>
+</tr>
+<tr>
+<td><code>externals</code></td>
+<td>packages left out of the bundles (loaded at run time)</td>
+</tr>
+<tr>
+<td><code>customLoaders</code></td>
+<td>more esbuild loaders, e.g. <code>{ &quot;.txt&quot;: &quot;text&quot; }</code></td>
+</tr>
+<tr>
+<td><code>skipObfuscateFiles</code></td>
+<td>paths not obfuscated by <code>--obfuscate=1</code></td>
+</tr>
+<tr>
+<td><code>webVersionFile</code></td>
+<td>a file that gets <code>export const version = &quot;&lt;build time&gt;&quot;</code> at each web build</td>
+</tr>
+</tbody></table>
+<h2 id="env-files"><a class="header-anchor" href="#env-files">#</a>Env files</h2><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Used by</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>.env</code></td>
+<td>everything: ports, apps and domains, keys, databases, logs. Not in git: it has the keys</td>
+</tr>
+<tr>
+<td><code>.env.development</code></td>
+<td><code>npm run dev</code>. Starts with <code>#!import .env</code>, then <code>NODE_ENV=development</code>, <code>WEB.NODE_ENV=development</code>, <code>LOG_LEVEL=debug</code></td>
+</tr>
+<tr>
+<td><code>.env.production</code></td>
+<td><code>npm run build</code>, <code>npm run start-production</code>, <code>npm run release</code>; <code>lupine-native ... --release</code></td>
+</tr>
+<tr>
+<td><code>.env.mobile</code></td>
+<td>store builds of the apps that call your server: <code>npm run native -- android --app=my-app --release --env=.env.mobile</code>. Has <code>WEB.API_BASE_URL</code></td>
+</tr>
+</tbody></table>
+<p>The format is <code>KEY=value</code>, one per line, <code>#</code> for comments. <code>#!import .env</code> reads another file first; the lines after it win. <code>KEY+=more</code> adds to a key; <code>KEY*=END</code> starts a value of several lines that ends at a line <code>END</code>. Values already in the environment of the process are not replaced.</p>
+<h3 id="keys-for-the-browser-and-the-apps-web"><a class="header-anchor" href="#keys-for-the-browser-and-the-apps-web">#</a>Keys for the browser and the apps: WEB.</h3><p>Keys that start with <code>WEB.</code> are public: they go into the web pages and into the app bundles. <code>WEB.API_BASE_URL=https://example.com/</code> is read as <code>webEnv(&#39;API_BASE_URL&#39;, &#39;&#39;)</code> (from <code>lupine.web</code> on the web, from <code>lupine.native.core</code> in apps). <code>my-app.WEB.API_BASE_URL</code> is the same for the app <code>my-app</code> only. Everything else stays on the server.</p>
+<h3 id="the-main-keys"><a class="header-anchor" href="#the-main-keys">#</a>The main keys</h3><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default in a new project</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HTTP_PORT</code></td>
+<td><code>11080</code></td>
+<td>the port of the server; <code>0</code> turns HTTP off</td>
+</tr>
+<tr>
+<td><code>HTTPS_PORT</code></td>
+<td><code>11083</code></td>
+<td>the HTTPS port; <code>0</code> turns it off</td>
+</tr>
+<tr>
+<td><code>BIND_IP</code></td>
+<td><code>0.0.0.0</code></td>
+<td>the address to listen on (<code>127.0.0.1</code>, <code>::</code> for all)</td>
+</tr>
+<tr>
+<td><code>SSL_KEY_PATH</code>, <code>SSL_CRT_PATH</code></td>
+<td></td>
+<td>the certificate for HTTPS; <code>SSL_KEY_PATH:&lt;app&gt;</code>, <code>SSL_CRT_PATH:&lt;app&gt;</code> for the domains of one app</td>
+</tr>
+<tr>
+<td><code>SERVER_ROOT_PATH</code></td>
+<td><code>dist/server_root</code></td>
+<td>where the build goes and the server reads from</td>
+</tr>
+<tr>
+<td><code>APPS</code></td>
+<td><code>my-app</code></td>
+<td>the apps that are built and served, comma separated (folders in <code>apps/</code>)</td>
+</tr>
+<tr>
+<td><code>DOMAINS:&lt;app&gt;</code></td>
+<td>empty</td>
+<td>the host names of an app, comma separated; a name also matches its subdomains. Empty or <code>*</code>: the hosts that no other app has (with one app: every host)</td>
+</tr>
+<tr>
+<td><code>ADMIN_USER</code>, <code>ADMIN_PASS</code></td>
+<td><code>admin</code>, a hash</td>
+<td>the admin of the apps; the password as a <code>scrypt2$...</code> hash</td>
+</tr>
+<tr>
+<td><code>DEV_ADMIN_USER</code>, <code>DEV_ADMIN_PASS</code></td>
+<td><code>admin</code>, a hash</td>
+<td>the developer, who also sees the tools of the admin console</td>
+</tr>
+<tr>
+<td><code>CRYPTO_KEY</code>, <code>DEV_CRYPTO_KEY</code></td>
+<td>random</td>
+<td>keys for sessions and encrypted values</td>
+</tr>
+<tr>
+<td><code>DEV_TOKEN</code></td>
+<td>random</td>
+<td>lets <code>npm run dev</code> restart the server and refresh the browser</td>
+</tr>
+<tr>
+<td><code>DB_TYPE</code>, <code>DB_TYPE:&lt;app&gt;</code></td>
+<td><code>sqlite</code></td>
+<td>the database, see <a href="javascript:lpPressLoad('/en/lupine.api/database')">Databases</a></td>
+</tr>
+<tr>
+<td><code>LOG_FOLDER</code>, <code>LOG_LEVEL</code>, ...</td>
+<td><code>./dist/log</code></td>
+<td>logs</td>
+</tr>
+<tr>
+<td><code>WEB.API_PORT</code>, <code>WEB.API_BASE_URL</code></td>
+<td><code>11080</code>, empty</td>
+<td>where the native apps find the API</td>
+</tr>
+</tbody></table>
+<p>Several apps on one server:</p>
+<pre><code class="language-ini">APPS=my-app,other-app
+DOMAINS:my-app=my-app.example.com,www.my-app.example.com
+DOMAINS:other-app=*
+</code></pre>
+<p>To try domains on your computer, add them to the hosts file (<code>/etc/hosts</code>, on Windows <code>C:\Windows\System32\drivers\etc\hosts</code>), e.g. <code>127.0.0.1 my-app.example.com</code>. Names under <code>.localhost</code> (<code>my-app.localhost</code>) work in most browsers without that.</p>
+<p>The keys of the admin, sessions and security are described in <a href="javascript:lpPressLoad('/en/lupine.api/security')">lupine.api: Security</a>.</p>
+<h3 id="https-on-your-computer"><a class="header-anchor" href="#https-on-your-computer">#</a>HTTPS on your computer</h3><pre><code class="language-bash">mkcert -install
+mkcert example.com &quot;*.example.com&quot; localhost 127.0.0.1 ::1
+</code></pre>
+<p>Put the two files into <code>dist/</code> (or another folder) and set:</p>
+<pre><code class="language-ini">SSL_KEY_PATH=dist/example.com+4-key.pem
+SSL_CRT_PATH=dist/example.com+4.pem
+</code></pre>
+<p><code>.env.development</code> of a new project has <code>NODE_TLS_REJECT_UNAUTHORIZED=0</code>, so the server in development may call APIs with such a certificate. Never put it into <code>.env</code>: <code>.env.production</code> imports <code>.env</code>.</p>
+<h2 id="package-json"><a class="header-anchor" href="#package-json">#</a>package.json</h2><table>
+<thead>
+<tr>
+<th>Script</th>
+<th>Command</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>dev</code></td>
+<td><code>lupine-build --env=.env.development --dev=1 --cmd=start-dev</code></td>
+<td>build, watch, run the server</td>
+</tr>
+<tr>
+<td><code>build</code></td>
+<td><code>lupine-build --env=.env.production --dev=0 --obfuscate=0</code></td>
+<td>production build into <code>dist/server_root</code></td>
+</tr>
+<tr>
+<td><code>start-dev</code></td>
+<td><code>node dist/server_root/server/server-loader.js --env=.env.development</code></td>
+<td>the server, started by <code>dev</code></td>
+</tr>
+<tr>
+<td><code>start-production</code></td>
+<td><code>node dist/server_root/server/server-loader.js --env=.env.production</code></td>
+<td>the server of a production build</td>
+</tr>
+<tr>
+<td><code>release</code></td>
+<td><code>lupine-build ... --release=dist/release/my-app</code></td>
+<td>a folder with only what a server needs</td>
+</tr>
+<tr>
+<td><code>native</code></td>
+<td><code>lupine-native</code></td>
+<td><code>npm run native -- &lt;platform&gt; --app=my-app ...</code></td>
+</tr>
+<tr>
+<td><code>run-mac</code>, <code>run-ios</code>, <code>run-android</code>, <code>run-exe</code></td>
+<td><code>lupine-native &lt;platform&gt; [--install] --run --app=my-app</code></td>
+<td>build and start the app</td>
+</tr>
+<tr>
+<td><code>build-android</code></td>
+<td><code>lupine-native android --release --app=my-app</code></td>
+<td>the Android build for the store</td>
+</tr>
+<tr>
+<td><code>bump</code></td>
+<td><code>lupine-native bump --app=my-app</code></td>
+<td>the next version (1.1.0 to 1.1.1, build + 1)</td>
+</tr>
+<tr>
+<td><code>icons</code></td>
+<td><code>lupine-native icons --app=my-app</code></td>
+<td>the icons of the site from the icon of the app</td>
+</tr>
+<tr>
+<td><code>cp-docs</code></td>
+<td><code>node dev/cp-folder.js dist/server_root/my-app_web/github-pj-name docs</code></td>
+<td>the GitHub Pages copy into <code>docs/</code></td>
+</tr>
+<tr>
+<td><code>format</code></td>
+<td><code>prettier --write ...</code></td>
+<td>format the code</td>
+</tr>
+</tbody></table>
+<p>The dependencies are the lupine packages (<code>lupine.api</code>, <code>lupine.core</code>, <code>lupine.web</code>, <code>lupine.web.components</code>, <code>lupine.native.core</code>, <code>lupine.native.components</code>, and <code>lupine.press</code> for the Markdown templates). <code>npx create-lupine --update-version</code> brings them up to date. The project is an npm workspace (<code>apps/*</code>, <code>apps/*/*</code>, <code>packages/*</code>).</p>
+<h2 id="dist"><a class="header-anchor" href="#dist">#</a>dist/</h2><pre><code class="language-text">dist/
+  server_root/              SERVER_ROOT_PATH
+    server/                 index.js, server-loader.js (from apps/server)
+    my-app_web/             the web pages: index.html, index.js, pub_assets/, the copied files
+    my-app_api/             index.js (the API)
+    my-app_data/            the data of the app: the sqlite database, resources/, what the app writes
+  native/my-app-app/&lt;platform&gt;/   the app builds of lupine-native (nativeOut)
+  log/                      the logs
+  release/my-app/           npm run release
+</code></pre>
+<p>A production build removes <code>&lt;app&gt;_web</code> and <code>&lt;app&gt;_api</code> first; <code>&lt;app&gt;_data</code> is never removed.</p>
+<h2 id="see-also"><a class="header-anchor" href="#see-also">#</a>See also</h2><ul>
+<li><a href="javascript:lpPressLoad('/en/guide/dev-build')">Development and build</a>: what <code>npm run dev</code> and <code>npm run build</code> do</li>
+<li><a href="javascript:lpPressLoad('/en/native/config')">Native: configuration</a>: <code>lupineNative</code> in <code>app/package.json</code></li>
+<li><a href="javascript:lpPressLoad('/en/lupine.api/app')">lupine.api: the app</a>: the API entry and its routes</li>
+</ul>

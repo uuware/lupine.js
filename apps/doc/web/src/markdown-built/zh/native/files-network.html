@@ -8,6 +8,16 @@ await secureStorage.get(&#39;token&#39;);
 await secureStorage.remove(&#39;token&#39;);
 </code></pre>
 <p>网页上的 <code>storage</code> 是 <code>localStorage</code>，lupine.core 的 <code>AppKeys</code>（<code>theme</code>、<code>lang</code>）同时存在 cookie 里，名字和 lupine.web 用的一样：服务器按它们渲染页面（<a href="javascript:lpPressLoad('/zh/native/web-target')">SSR</a>）。服务器渲染页面时，<code>storage</code> 里只有这些 cookie。<code>secureStorage</code> 只是 <code>localStorage</code>。</p>
+<p>以前在 WebView 外壳里运行的网页应用（例如 Capacitor）可以接管原来保存的数据：<code>readWebStorage(&#39;https://localhost&#39;)</code>（Android）或 <code>readWebStorage(&#39;capacitor://localhost&#39;)</code>（iOS）返回应用自己的 WebView 存储中该地址的 <code>localStorage</code>，从来没有过时返回 <code>{}</code>。</p>
+<pre><code class="language-ts">import { Platform, readWebStorage, storage } from &#39;lupine.native.core&#39;;
+
+const migrate = async () =&gt; {
+  if (storage.get(&#39;migrated&#39;)) return;
+  const old = await readWebStorage(Platform.OS === &#39;ios&#39; ? &#39;capacitor://localhost&#39; : &#39;https://localhost&#39;);
+  for (const key in old) storage.set(key, old[key]);
+  storage.set(&#39;migrated&#39;, &#39;1&#39;);
+};
+</code></pre>
 <h2 id="文件"><a class="header-anchor" href="#文件">#</a>文件</h2><pre><code class="language-ts">import { files } from &#39;lupine.native.core&#39;;
 
 const dir = `${files.documents}/notes`; // files.cache：系统可能清理
@@ -61,7 +71,7 @@ const load = async () =&gt; {
 </code></pre>
 <ul>
 <li>没有 <code>Blob</code>、<code>FileReader</code>、<code>XMLHttpRequest</code>；二进制用 <code>arrayBuffer()</code>。</li>
-<li>自己的服务器用的 close code：1000–1011 或 4000–4999，其他的在 iOS 和 macOS 上收到的是 1005。服务器端：<a href="javascript:lpPressLoad('/zh/lupine.api/api')">lupine.api</a> 的 <code>api.ws</code> 和 <code>WsRooms</code>。</li>
+<li>自己的服务器用的 close code：1000–1011 或 4000–4999，其他的在 iOS 和 macOS 上收到的是 1005。服务器端：lupine.api 的 <code>ApiRouter.ws()</code> 和 <code>WsRooms</code>，见 <a href="javascript:lpPressLoad('/zh/lupine.api/realtime')">实时通信</a>。</li>
 <li><code>networkState()</code> 是 signal：<code>{ online, kind: &#39;wifi&#39; | &#39;cellular&#39; | &#39;ethernet&#39; | &#39;none&#39; | &#39;unknown&#39; }</code>。</li>
 <li>Android 的发布版不允许明文 <code>http://</code> 和 <code>ws://</code>，调试版允许。</li>
 </ul>

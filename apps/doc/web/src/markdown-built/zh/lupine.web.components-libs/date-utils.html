@@ -1,9 +1,0 @@
-<h1 id="dateutils"><a class="header-anchor" href="#dateutils">#</a>DateUtils</h1><p>日期的解析、计算和格式化。</p>
-<pre><code class="language-ts">import { DateUtils } from &#39;lupine.web&#39;;
-
-const date = DateUtils.toDate(&#39;2030-01-31T12:00:00Z&#39;);
-DateUtils.toYMD(date, &#39;/&#39;); // 2030/01/31
-DateUtils.format(date, &#39;YYYY-MM-DD hh:mm:ss&#39;);
-DateUtils.daysInMonth(2028, 2); // 29
-DateUtils.diffString(new Date(), date); // 间隔，如 &quot;2 day(s), 4 hour(s)&quot;
-</code></pre>

@@ -25,4 +25,4 @@ const Fps = () =&gt; {
   return &lt;Text&gt;{() =&gt; `${fps()} fps`}&lt;/Text&gt;;
 };
 </code></pre>
-<p>用发布版在真机上测量：调试版没有字节码，模拟器没有真实的 GPU。</p>
+<p>用发布版在真机上测量：调试版的字节码没有经过优化和压缩，模拟器也没有真实的 GPU。<code>apps/native-bench</code> 在每个平台上测量引擎、框架和绘制。</p>

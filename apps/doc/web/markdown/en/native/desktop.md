@@ -92,6 +92,7 @@ const writeFrames = async (encoder: Process, count: number) => {
 
 ## The window
 
-- Its first size is `lupineNative.window`, such as `"1200x800"`.
+- Its first size is `lupineNative.window`, such as `"1200x800"`; its title is `title`, and `setTitle('...')` of lupine.native.core changes it (the router of lupine.native.components sets the `title` of a route).
+- `launchArgs()` gives the arguments of the program (a file that was opened with it, for example).
 - The layout follows `windowInfo()`; for a menu there is `MenuBar`, for shortcuts `onShortcut` (see [Touch](touch)).
 - Floating windows that can be moved: `openWindow` (`lupine.native.components`).

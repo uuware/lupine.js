@@ -1,0 +1,174 @@
+<h1 id="主题"><a class="header-anchor" href="#主题">#</a>主题</h1><p>网页和应用共用 <code>lupine.core</code> 里的一套主题颜色：<code>lightColors</code>、<code>darkColors</code>，以及用一个背景色调出整套主题的 <code>deriveTheme</code>。<code>lupine.web</code> 把它们变成 CSS 变量；<code>lupine.native.components</code> 把它们当作 signal 使用。</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>网页（<code>lupine.web</code>）</th>
+<th>应用（<code>lupine.native.components</code>）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>设置</td>
+<td><code>bindTheme(&#39;light&#39;, { light, dark, ... })</code></td>
+<td><code>themes</code> 里有 <code>light</code>、<code>dark</code>、<code>ocean</code>、<code>sand</code>；<code>addThemes({...})</code></td>
+</tr>
+<tr>
+<td>使用颜色</td>
+<td><code>css</code> 里写 <code>color: &#39;var(--primary-color)&#39;</code></td>
+<td><code>style</code> 里写 <code>color: col(&#39;text&#39;)</code></td>
+</tr>
+<tr>
+<td>切换</td>
+<td><code>updateTheme(&#39;dark&#39;)</code></td>
+<td><code>setThemePref(&#39;dark&#39;)</code>，或 <code>&#39;system&#39;</code></td>
+</tr>
+<tr>
+<td>当前主题</td>
+<td><code>getCurrentTheme().themeName</code></td>
+<td><code>theme()</code>、<code>themePref()</code></td>
+</tr>
+<tr>
+<td>保存在</td>
+<td>cookie <code>theme</code></td>
+<td><code>storage</code>（网页上就是同一个 cookie）</td>
+</tr>
+</tbody></table>
+<h2 id="颜色"><a class="header-anchor" href="#颜色">#</a>颜色</h2><p><code>ThemeColors</code> 为每种用途起了一个名字，两边用的名字相同：</p>
+<table>
+<thead>
+<tr>
+<th>名字</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>bg</code>、<code>bgSecondary</code>、<code>bgElevated</code></td>
+<td>页面、分组区域、浮在页面上的卡片和面板</td>
+</tr>
+<tr>
+<td><code>text</code>、<code>textSecondary</code>、<code>textTertiary</code>、<code>textDisabled</code></td>
+<td>文字</td>
+</tr>
+<tr>
+<td><code>primary</code>、<code>onPrimary</code>、<code>primaryBg</code></td>
+<td>你的主色、主色上的文字、主色的浅背景</td>
+</tr>
+<tr>
+<td><code>border</code>、<code>separator</code></td>
+<td>线条</td>
+</tr>
+<tr>
+<td><code>header</code>、<code>headerText</code>、<code>tabBar</code>、<code>tabActive</code>、<code>tabInactive</code>、<code>sidebar</code>、<code>sidebarText</code></td>
+<td>应用的框架</td>
+</tr>
+<tr>
+<td><code>inputBg</code>、<code>inputText</code>、<code>inputBorder</code>、<code>inputBorderFocus</code>、<code>buttonBg</code>、<code>buttonText</code>、<code>buttonBorder</code></td>
+<td>控件</td>
+</tr>
+<tr>
+<td><code>hover</code>、<code>selected</code>、<code>rowAlt</code>、<code>link</code>、<code>mask</code>、<code>shadow</code></td>
+<td>状态、行、链接、遮罩</td>
+</tr>
+<tr>
+<td><code>success</code>、<code>info</code>、<code>warning</code>、<code>error</code>（以及 <code>...Bg</code>）</td>
+<td>提示信息</td>
+</tr>
+</tbody></table>
+<p>用一个背景色、可选的文字颜色和主色调出自己的主题；是浅色还是深色由背景决定：</p>
+<pre><code class="language-ts">import { deriveTheme } from &#39;lupine.web&#39;; // 或 &#39;lupine.native.components&#39;
+
+const sepia = deriveTheme(&#39;sepia&#39;, { bg: &#39;#f4ecd8&#39;, text: &#39;#5b4636&#39; });
+const night = deriveTheme(&#39;night&#39;, { bg: &#39;#101418&#39;, primary: &#39;#36c2f0&#39; });
+</code></pre>
+<p>颜色工具也在 <code>lupine.core</code> 里：<code>blendColor(a, b, t)</code>、<code>withAlpha(color, alpha)</code>、<code>contrastText(bg)</code>、<code>isDark(color)</code>。</p>
+<h2 id="网页"><a class="header-anchor" href="#网页">#</a>网页</h2><pre><code class="language-tsx">import { bindTheme, darkThemes, deriveWebTheme, lightThemes } from &#39;lupine.web&#39;;
+
+// 默认主题，以及所有主题
+bindTheme(&#39;light&#39;, {
+  light: { ...lightThemes, &#39;--primary-accent-color&#39;: &#39;#0a8f2a&#39; },
+  dark: darkThemes,
+  sepia: deriveWebTheme(&#39;sepia&#39;, { bg: &#39;#f4ecd8&#39;, text: &#39;#5b4636&#39; }),
+});
+</code></pre>
+<p><code>lightThemes</code> 和 <code>darkThemes</code> 就是 <code>lupine.core</code> 的颜色转成的 CSS 变量。<code>webThemeVars(theme)</code> 可以转换任何主题，比如同一网站的应用也有的主题：<code>webThemeVars(deriveTheme(&#39;night&#39;, { bg: &#39;#101418&#39; }))</code>。</p>
+<p>一个主题就是 <code>[data-theme=&quot;&lt;名字&gt;&quot;]</code> 下的一组 CSS 变量。只用变量的样式，切换主题时什么都不用改：</p>
+<pre><code class="language-tsx">const css: CssProps = {
+  color: &#39;var(--primary-color)&#39;,
+  backgroundColor: &#39;var(--primary-bg-color)&#39;,
+  border: &#39;var(--primary-border)&#39;,
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>变量</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--primary-bg-color</code>、<code>--secondary-bg-color</code></td>
+<td>页面、浮在上面的卡片和面板</td>
+</tr>
+<tr>
+<td><code>--primary-color</code>、<code>--secondary-color</code></td>
+<td>文字</td>
+</tr>
+<tr>
+<td><code>--primary-accent-color</code></td>
+<td>你的主色：主要按钮、选中状态</td>
+</tr>
+<tr>
+<td><code>--primary-border</code>、<code>--primary-border-color</code>、<code>--secondary-border-color</code></td>
+<td>边框</td>
+</tr>
+<tr>
+<td><code>--success-color</code>、<code>--info-color</code>、<code>--warning-color</code>、<code>--error-color</code>（以及 <code>-bg-color</code>）</td>
+<td>提示信息</td>
+</tr>
+<tr>
+<td><code>--input-...</code>、<code>--button-...</code>、<code>--header-...</code>、<code>--sidebar-...</code></td>
+<td>控件和框架</td>
+</tr>
+</tbody></table>
+<p>用 <code>updateTheme</code> 切换：</p>
+<pre><code class="language-tsx">import { getCurrentTheme, updateTheme } from &#39;lupine.web&#39;;
+
+const ThemeButton = () =&gt; (
+  &lt;button onClick={() =&gt; updateTheme(getCurrentTheme().themeName === &#39;dark&#39; ? &#39;light&#39; : &#39;dark&#39;)}&gt;主题&lt;/button&gt;
+);
+</code></pre>
+<p><code>updateTheme(name)</code> 设置 <code>data-theme</code>，并把名字存进 cookie <code>theme</code>，服务器会读取它：深色页面从第一个字节起就是深色的。<code>updateTheme(name, false)</code> 只显示、不保存。需要自己绘制的代码（canvas）在 <code>onMount</code> 里监听 <code>window</code> 上的 <code>updateThemeEventName</code> 事件。</p>
+<h2 id="应用"><a class="header-anchor" href="#应用">#</a>应用</h2><pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
+import { col, setThemePref, themePref, themes } from &#39;lupine.native.components&#39;;
+
+const ThemePicker = () =&gt; (
+  &lt;View style={{ flex: 1, padding: 16, gap: 8, backgroundColor: col(&#39;bg&#39;) }}&gt;
+    {[&#39;system&#39;, ...Object.keys(themes)].map((name) =&gt; (
+      &lt;Text style={{ color: () =&gt; (themePref() === name ? col(&#39;primary&#39;)() : col(&#39;text&#39;)()) }} onPress={() =&gt; setThemePref(name)}&gt;
+        {name}
+      &lt;/Text&gt;
+    ))}
+  &lt;/View&gt;
+);
+</code></pre>
+<ul>
+<li><code>col(&#39;text&#39;)</code> 返回一个函数，所以样式会跟着主题变化。所有颜色都用它：组件里不要写固定颜色。</li>
+<li><code>theme()</code> 是当前主题（<code>{ name, mode, c }</code>）；<code>theme().c.primary</code> 只读一次颜色。</li>
+<li><code>setThemePref(name)</code> 选择并保存主题；<code>&#39;system&#39;</code> 跟随系统的浅色或深色。<code>themePref()</code> 是当前的选择。</li>
+<li><code>addThemes({ sepia: deriveTheme(&#39;sepia&#39;, { bg: &#39;#f4ecd8&#39; }) })</code> 添加主题，或者给 <code>light</code>、<code>dark</code> 换颜色。要在显示任何内容之前调用。</li>
+<li><code>syncAppearance</code> 让系统控件和状态栏跟随浅色或深色。模板在根组件里这样调用：</li>
+</ul>
+<pre><code class="language-tsx">import { createEffect, untrack, View } from &#39;lupine.native.core&#39;;
+import { col, syncAppearance } from &#39;lupine.native.components&#39;;
+
+export const App = () =&gt; {
+  untrack(syncAppearance); // 在创建第一个控件之前
+  createEffect(syncAppearance);
+  return &lt;View style={{ flex: 1, backgroundColor: col(&#39;bg&#39;) }}&gt;...&lt;/View&gt;;
+};
+</code></pre>
+<h2 id="带原生组件的网页-以及应用的网页版"><a class="header-anchor" href="#带原生组件的网页-以及应用的网页版">#</a>带原生组件的网页，以及应用的网页版</h2><p>两边用同一个名字 <code>theme</code>（<code>AppKeys.theme</code>）保存主题：网页上是 cookie，应用里是 <code>storage</code>。当 <code>lupine.web</code> 页面里有 <code>lupine.native.components</code> 的组件时，它们互相跟随：页面的 <code>updateTheme</code> 会切换组件（组件有同名主题时），组件的 <code>setThemePref</code> 也会切换页面（页面有同名主题时）。服务器按 cookie 里的主题渲染两者。</p>
+<h2 id="另见"><a class="header-anchor" href="#另见">#</a>另见</h2><ul>
+<li><a href="javascript:lpPressLoad('/zh/essentials/styles')">样式</a></li>
+<li><a href="javascript:lpPressLoad('/zh/native-components/overview')">原生组件：概览</a></li>
+</ul>

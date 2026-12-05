@@ -1,4 +1,4 @@
-<h1 id="一套代码-五个平台-原生的-lupine-js"><a class="header-anchor" href="#一套代码-五个平台-原生的-lupine-js">#</a>一套代码，五个平台：原生的 Lupine.js</h1><p>“一次编写，到处运行”通常有两种做法：把网页装进外壳，或者带上一整套虚拟 DOM 的运行时。<code>lupine.native</code> 走第三条路：<strong>同一份 TSX 和 signal，直接驱动每个平台的原生控件</strong>。没有 WebView 外壳，没有虚拟 DOM，没有专用编译器。</p>
+<h1 id="一套代码-五个平台-原生的-lupine-js"><a class="header-anchor" href="#一套代码-五个平台-原生的-lupine-js">#</a>一套代码，五个平台：原生的 lupine.js</h1><p>“一次编写，到处运行”通常有两种做法：把网页装进外壳，或者用一个带虚拟 DOM 的运行时去驱动原生视图。<code>lupine.native</code> 走第三条路：<strong>同一份 TSX 和 signal 直接驱动每个平台的原生控件</strong>。没有 WebView，没有虚拟 DOM，没有专用编译器。</p>
 <h2 id="看起来是这样"><a class="header-anchor" href="#看起来是这样">#</a>看起来是这样</h2><pre><code class="language-tsx">import { createSignal, Platform, Text, TextInput, View } from &#39;lupine.native.core&#39;;
 import { Button } from &#39;lupine.native.components&#39;;
 
@@ -6,24 +6,33 @@ export const App = () =&gt; {
   const [name, setName] = createSignal(&#39;&#39;);
   return (
     &lt;View style={{ flex: 1, padding: 24, gap: 12, justifyContent: &#39;center&#39; }}&gt;
-      &lt;Text style={{ fontSize: 24, fontWeight: &#39;700&#39; }}&gt;{() =&gt; `Hello ${name() || Platform.OS}`}&lt;/Text&gt;
+      &lt;Text style={{ fontSize: 24, fontWeight: &#39;700&#39; }}&gt;{() =&gt; `你好 ${name() || Platform.OS}`}&lt;/Text&gt;
       &lt;TextInput value={name} onChangeText={setName} placeholder=&#39;你的名字&#39; /&gt;
       &lt;Button title=&#39;清空&#39; kind=&#39;primary&#39; disabled={() =&gt; !name()} onPress={() =&gt; setName(&#39;&#39;)} /&gt;
     &lt;/View&gt;
   );
 };
 </code></pre>
-<p>组件函数只运行一次。输入文字时，只有标题的文字和按钮的透明度被改写——直接写到 <code>UILabel</code>、<code>TextView</code> 或 DOM 元素上。</p>
-<h2 id="怎么做到的"><a class="header-anchor" href="#怎么做到的">#</a>怎么做到的</h2><ul>
-<li>JavaScript 在 <a href="https://hermesengine.dev">Hermes</a> 里运行，布局由 <a href="https://yogalayout.dev">Yoga</a> 计算。这是仅有的两个外来部件。</li>
-<li>JS 在 UI 线程执行：一次事件里的全部改动合并成一次布局，没有跨线程的延迟。</li>
-<li>每个平台有一个小的“宿主”，负责创建和更新控件；Windows 自己绘制。</li>
-<li>网页端是同一套组件的 DOM 实现，还支持 SSR。</li>
+<p>组件函数只运行一次。输入时，只有标题的文字和按钮的状态会被写入，直接写到 <code>UILabel</code>、Android 的 <code>TextView</code> 或 DOM 元素上。</p>
+<img src="/lupine.js/assets/doc/templates/fullstack-note-macos-1-home.png" width="100%" alt="fullstack-note，macOS">
+
+<p><img src="/lupine.js/assets/doc/templates/fullstack-note-windows-17-notes.png" width="49%" alt="fullstack-note，Windows"> <img src="/lupine.js/assets/doc/templates/fullstack-note-web-1.png" width="49%" alt="fullstack-note，网页"></p>
+<p><img src="/lupine.js/assets/doc/templates/fullstack-note-ios-1-home.png" width="200" alt="fullstack-note，iOS"> <img src="/lupine.js/assets/doc/templates/fullstack-note-ios-22-home-dark.png" width="200" alt="fullstack-note，iOS 深色"> <img src="/lupine.js/assets/doc/templates/fullstack-note-android-4-chinese.png" width="200" alt="fullstack-note，Android 中文"> <img src="/lupine.js/assets/doc/templates/fullstack-note-android-8-components.png" width="200" alt="fullstack-note，Android 组件"></p>
+<p>同一个应用（模板 <code>fullstack-note</code>）在 macOS、Windows、网页、iOS 和 Android 上。</p>
+<h2 id="工作原理"><a class="header-anchor" href="#工作原理">#</a>工作原理</h2><ul>
+<li>JavaScript 运行在 <a href="https://hermesengine.dev">Hermes</a> 里，布局由 <a href="https://yogalayout.dev">Yoga</a> 完成。外来部件只有这两个；引擎直接链接进程序，所以发布包是 4 到 6 MB。</li>
+<li>JS 在 UI 线程运行：一次事件里的所有改动合并成一次布局，不会有从别的线程迟到的更新。</li>
+<li>每个平台有一个小小的外壳负责创建和更新控件：iOS 用 UIKit，macOS 用 AppKit，Android 用 Android 控件，Windows 上则是一个自己绘制所有控件的窗口。</li>
+<li>在网页上，同样的组件是 DOM 元素，服务器可以渲染第一个页面。</li>
 </ul>
-<h2 id="不止是按钮"><a class="header-anchor" href="#不止是按钮">#</a>不止是按钮</h2><p>手势和弹簧动画、Canvas 2D、WebGL 2（three.js 原样运行）、低延迟的 Web Audio、文件、WebSocket、相机和扫码、通知、定位、生物识别、内购、广告、第三方登录……以及主题、多语言、表单、图表、表格等 <a href="javascript:lpPressLoad('/zh/native-components/overview')">组件</a>。</p>
-<h2 id="试一试"><a class="header-anchor" href="#试一试">#</a>试一试</h2><pre><code class="language-bash">npx lupine-native macos --run
-npx lupine-native ios --run
-npx lupine-native android --run
-npx lupine-native web
+<h2 id="不止按钮"><a class="header-anchor" href="#不止按钮">#</a>不止按钮</h2><p>手势和弹簧动画、Canvas 2D、WebGL 2（three.js 原样可用）、低延迟音频、文件、WebSocket、相机和条码、通知、定位、生物识别；内购、广告和登录的插件；以及五个平台通用的 <a href="javascript:lpPressLoad('/zh/native-components/overview')">组件</a>：主题、多语言、表单、选择器、弹层、图表、表格、游戏。</p>
+<h2 id="试一试"><a class="header-anchor" href="#试一试">#</a>试一试</h2><pre><code class="language-bash">npx create-lupine@latest my-app               # 选择一个模板
+cd my-app
+npm install
+npm run native -- macos   --app=my-app --run
+npm run native -- ios     --app=my-app --run
+npm run native -- android --app=my-app --run
+npm run native -- windows --app=my-app --run
+npm run dev                                   # 网站
 </code></pre>
-<p>从 <a href="javascript:lpPressLoad('/zh/native/started')">原生：开始</a> 读起。</p>
+<p><code>npx lupine-native doctor</code> 会告诉你缺少哪些工具（Xcode、Android Studio……）。从 <a href="javascript:lpPressLoad('/zh/native/started')">原生应用：开始</a> 读起。</p>

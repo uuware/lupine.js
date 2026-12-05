@@ -4,7 +4,7 @@ title: WebGL and three.js
 
 # WebGL and three.js
 
-`GL` is a view with a WebGL 2 context: the browser's own on the web, made by the framework elsewhere (OpenGL ES 3 / OpenGL 3.3).
+`GL` is a view with a WebGL 2 context: the browser's own on the web, made by the framework elsewhere on OpenGL (OpenGL ES 3 on phones, OpenGL 4.1 on macOS, OpenGL 3.3 on Windows).
 
 ```tsx
 import { GL, onFrame } from 'lupine.native.core';

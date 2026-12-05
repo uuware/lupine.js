@@ -71,7 +71,7 @@ export const PressPage = async (props: PageProps) => {
 
   // Collect langs from all supported language root index files
   const langs = langObj.map((l: { title: string; id: string }) => {
-    const data = markdownConfig[`${l.id}/index`]?.data || {};
+    const data = markdownConfig[`/${l.id}/index`]?.data || {};
     const langData = Array.isArray(data.lang) ? data.lang[0] : data.lang || {};
     return {
       text: langData.text || langData.title || langData.label || l.title,

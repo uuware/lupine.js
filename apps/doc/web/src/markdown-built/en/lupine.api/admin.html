@@ -1,0 +1,221 @@
+<h1 id="admin-console"><a class="header-anchor" href="#admin-console">#</a>Admin console</h1><p>lupine.api has an admin console for the developer: the database, logs, files, settings, releases and the server, in the browser at <code>/admin</code>. The fullstack-starter template and <code>apps/native-demo</code> have it; it is made of two parts that you add to an app.</p>
+<img src="/lupine.js/assets/doc/admin/dashboard.png" width="100%" alt="The admin console: Dashboard">
+
+<h2 id="adding-it"><a class="header-anchor" href="#adding-it">#</a>Adding it</h2><p>The API: the router of <code>lupine.api</code> under <code>/api/admin</code>.</p>
+<pre><code class="language-ts">import { AdminApi, ApiRouter } from &#39;lupine.api&#39;;
+
+const api = new ApiRouter();
+api.use(&#39;/admin&#39;, new AdminApi().getRouter()); // api is mounted at /api: /api/admin/...
+</code></pre>
+<p>The pages: an entry of their own in <code>lupine.json</code>, for the browser only.</p>
+<pre><code class="language-json">{
+  &quot;index&quot;: &quot;web/src/admin/index.tsx&quot;,
+  &quot;html&quot;: &quot;web/src/admin/index.html&quot;,
+  &quot;outdir&quot;: &quot;/admin&quot;,
+  &quot;env&quot;: &quot;web&quot;
+}
+</code></pre>
+<pre><code class="language-tsx">// web/src/admin/index.tsx
+import { adminFrameHelper, baseUrl, devAdminPageRouter, fetchData } from &#39;lupine.api/admin&#39;;
+import { bindRenderPageFunctions, bindRouter, PageProps, PageRouter, Redirect } from &#39;lupine.web&#39;;
+
+const checkDevAdmin = async (props: PageProps) =&gt; {
+  adminFrameHelper.setIsDevAdmin(false);
+  if (typeof document === &#39;undefined&#39;) return &lt;div&gt;&lt;/div&gt;; // not rendered on the server
+  const data = await props.renderPageFunctions.fetchData(&#39;/api/admin/auth&#39;);
+  if (data?.json?.devLogin) {
+    adminFrameHelper.setIsDevAdmin(true);
+    return null;
+  }
+  return props.url === &#39;/admin/login&#39; ? null : Redirect({ url: &#39;/admin/login&#39; });
+};
+
+bindRenderPageFunctions({ fetchData, baseUrl });
+const pageRouter = new PageRouter();
+devAdminPageRouter.setFilter(checkDevAdmin);
+pageRouter.use(&#39;/admin&#39;, devAdminPageRouter);
+bindRouter(pageRouter);
+</code></pre>
+<p><code>devAdminPageRouter</code> has <code>/admin/login</code>, <code>/admin/menu</code>, <code>/admin/cms</code> and the console itself. The pages follow the folder of their entry (the first part of the address); <code>adminFrameHelper.setBase(&#39;/tools&#39;)</code> sets another one.</p>
+<h2 id="who-may-sign-in"><a class="header-anchor" href="#who-may-sign-in">#</a>Who may sign in</h2><table>
+<thead>
+<tr>
+<th></th>
+<th>Signs in with</th>
+<th>Sees</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>the developer</td>
+<td><code>DEV_ADMIN_USER</code> / <code>DEV_ADMIN_PASS</code> (a <code>scrypt2$</code> hash), needs <code>DEV_CRYPTO_KEY</code></td>
+<td>every page</td>
+</tr>
+<tr>
+<td>an admin of the app</td>
+<td>what the app&#39;s hooks accept (fullstack-starter: <code>ADMIN_USER</code> / <code>ADMIN_PASS</code>)</td>
+<td>the menus without <code>devAdmin: true</code>: the pages the app adds</td>
+</tr>
+</tbody></table>
+<ul>
+<li>The session of the developer is the cookie <code>_token_dev</code> (httpOnly, SameSite=strict, Secure on https). It lasts <code>DEV_ADMIN_SESSION_EXPIRE_DAYS</code> (90); <code>DEV_ADMIN_SESSION_INVALID_BEFORE</code> (a time in ms) ends the sessions that started before it.</li>
+<li>Every API of the console (<code>/api/admin/db</code>, <code>/files</code>, <code>/logs</code> ...) checks the session of the developer. An admin of the app only reaches the APIs of the app.</li>
+<li>Failed sign-ins lock the address for a while (<a href="javascript:lpPressLoad('/en/lupine.api/security')">the login guard</a>), and sign-ins, failed sign-ins and the changes made in the console are written to <code>&lt;app&gt;_data/admin-audit.log</code>.</li>
+<li>The app lets its admins in with hooks: on the server <code>adminApiHelper.setAppAdminHookCheckLogin</code>, <code>setAppAdminHookSetCookie</code>, <code>setAppAdminHookLogout</code>; in the pages <code>adminFrameHelper.setAppAdminHookCheckLogin(authResponse =&gt; ...)</code>. See <code>api/src/service/user-api.ts</code> and <code>web/src/admin</code> of fullstack-starter.</li>
+</ul>
+<h2 id="the-pages"><a class="header-anchor" href="#the-pages">#</a>The pages</h2><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Page</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Console</td>
+<td>Dashboard</td>
+<td>uptime, memory, database, disk, apps, recent activity</td>
+</tr>
+<tr>
+<td>Contents</td>
+<td>Menu List, Page List, Process List</td>
+<td>menus, pages (with a visual designer at <code>/admin/cms</code>) and processes kept in the database</td>
+</tr>
+<tr>
+<td></td>
+<td>Virtual Albums, Public Assets</td>
+<td>uploaded pictures and public files</td>
+</tr>
+<tr>
+<td></td>
+<td>Content Data</td>
+<td>export and import of the contents</td>
+</tr>
+<tr>
+<td>DB</td>
+<td>Table List</td>
+<td>open a table: filter, add, change, delete rows; import and export CSV / JSON. Columns such as passwords, tokens and hashes are masked</td>
+</tr>
+<tr>
+<td></td>
+<td>Create Tables</td>
+<td>runs <code>&lt;app&gt;_data/resources/install.&lt;DB_TYPE&gt;.sql</code></td>
+</tr>
+<tr>
+<td></td>
+<td>Run SQL</td>
+<td>any SQL; writes ask first and are audited</td>
+</tr>
+<tr>
+<td></td>
+<td>Backups</td>
+<td>all tables as gzipped JSON, or a copy of the SQLite file; restore chosen tables</td>
+</tr>
+<tr>
+<td>Access</td>
+<td>Release</td>
+<td>send a build to another server, refresh its cache, reload certificates, restart, read its logs</td>
+</tr>
+<tr>
+<td></td>
+<td>Tokens</td>
+<td>access tokens for releases; shown once, when made; may expire</td>
+</tr>
+<tr>
+<td>Server Info</td>
+<td>Status</td>
+<td>CPU, memory, event loop, requests</td>
+</tr>
+<tr>
+<td></td>
+<td>Server</td>
+<td>apps, certificates, the names (not the values) of the settings in the env files</td>
+</tr>
+<tr>
+<td></td>
+<td>Logs</td>
+<td>view and download the log files</td>
+</tr>
+<tr>
+<td></td>
+<td>Audit Log</td>
+<td>who did what</td>
+</tr>
+<tr>
+<td></td>
+<td>Files</td>
+<td>the web, data and log folders of the app</td>
+</tr>
+<tr>
+<td></td>
+<td>Settings, Web Settings, API Settings</td>
+<td><code>config.json</code> of the app (<a href="javascript:lpPressLoad('/en/lupine.api/database')">Database</a>)</td>
+</tr>
+<tr>
+<td></td>
+<td>Shell</td>
+<td>a terminal in the page; needs <code>DEV_ENABLE_SHELL=true</code></td>
+</tr>
+<tr>
+<td></td>
+<td>Maintenance</td>
+<td>the maintenance mode; removing expired tokens and old audit entries</td>
+</tr>
+<tr>
+<td>Test, Help</td>
+<td>Test Themes, Test CSS, Components, About</td>
+<td></td>
+</tr>
+</tbody></table>
+<p>The address keeps the open page (<code>#group/item</code>), so a reload shows it again. On a phone the menu is a drawer.</p>
+<table><tr><td><img src="/lupine.js/assets/doc/admin/table.png" alt="Table List with a table open"></td><td><img src="/lupine.js/assets/doc/admin/release.png" alt="Release"></td></tr>
+<tr><td><img src="/lupine.js/assets/doc/admin/logs.png" alt="Logs"></td><td><img src="/lupine.js/assets/doc/admin/sql.png" alt="Run SQL"></td></tr></table>
+
+<h3 id="emptying-tables-and-restoring"><a class="header-anchor" href="#emptying-tables-and-restoring">#</a>Emptying tables and restoring</h3><p>Emptying or dropping all tables needs a backup of the last 30 minutes and a typed word. A restore replaces the rows of the chosen tables in one transaction, after you type <code>REPLACE</code>.</p>
+<h3 id="maintenance-mode"><a class="header-anchor" href="#maintenance-mode">#</a>Maintenance mode</h3><p>While it is on, pages and APIs of the app answer 503 with your message. Static files, the console and its API, signed-in admins and the addresses you allow still pass. Behind a proxy, allow the addresses of the clients, never the address of the proxy.</p>
+<h2 id="shell-and-files"><a class="header-anchor" href="#shell-and-files">#</a>Shell and files</h2><table>
+<thead>
+<tr>
+<th>Key</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>DEV_ENABLE_SHELL=true</code></td>
+<td>the Shell page and &quot;Run cmd&quot; of the Release page</td>
+</tr>
+<tr>
+<td><code>DEV_ENABLE_FILES=true</code></td>
+<td>Files also shows the built server and the project folder, with <code>.env</code> and key files (changing those asks again)</td>
+</tr>
+</tbody></table>
+<p>Both are off by default. With either one on, whoever can sign in to the console can run code on the server.</p>
+<h3 id="temporary_dev_admin"><a class="header-anchor" href="#temporary_dev_admin">#</a>TEMPORARY_DEV_ADMIN</h3><p>For a server whose <code>.env</code> can only be changed through the console: <code>TEMPORARY_DEV_ADMIN = true</code> at the top of <code>src/admin-api/admin-api-helper.ts</code> of lupine.api turns on both, whatever <code>.env</code> says, and adds the root folder of the machine to Files. It is a constant in the code, not a key of <code>.env</code>: build with <code>true</code>, deploy, do the work, then build with <code>false</code> and deploy again. Never commit it as <code>true</code>.</p>
+<h2 id="pages-of-your-own"><a class="header-anchor" href="#pages-of-your-own">#</a>Pages of your own</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.web&#39;;
+import { adminFrameHelper, adminUi } from &#39;lupine.api/admin&#39;;
+
+const { AdminPage, Card, Button } = adminUi;
+
+const HelloPage = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  return (
+    &lt;AdminPage&gt;
+      &lt;Card title=&#39;Hello&#39; actions={&lt;Button icon=&#39;plus&#39; onClick={() =&gt; setCount(count() + 1)}&gt;Add&lt;/Button&gt;}&gt;
+        &lt;p&gt;{count}&lt;/p&gt;
+      &lt;/Card&gt;
+    &lt;/AdminPage&gt;
+  );
+};
+
+adminFrameHelper.insertMenuItem(
+  [{ id: &#39;shop&#39;, text: &#39;Shop&#39;, url: &#39;&#39;, items: [{ id: &#39;hello&#39;, text: &#39;Hello&#39;, url: &#39;&#39;, js: () =&gt; adminFrameHelper.addPanel(&#39;Hello&#39;, &lt;HelloPage /&gt;) }] }],
+  &#39;contents&#39; // before this group; at the end without it
+);
+</code></pre>
+<ul>
+<li><code>insertSubMenuItem(items, groupId, beforeId?)</code> adds items to a group.</li>
+<li>A menu without <code>devAdmin: true</code> is shown to admins of the app too.</li>
+<li><code>adminUi</code> also has <code>Table</code>, <code>Field</code>, <code>KeyValues</code>, <code>Pager</code>, <code>SearchBox</code>, <code>SelectBox</code>, <code>Notice</code>, <code>Meter</code>; <code>LogViewer</code> shows a log.</li>
+<li><code>setChineseAdminTopMenu()</code> switches the menu to Chinese; <code>setConsoleTitle(title)</code> sets the title of the dashboard.</li>
+<li>The styles of the console are below <code>.adm</code>, with classes that start with <code>adm-</code>, so they don&#39;t change the pages of the app.</li>
+</ul>
+<p>See also: <a href="javascript:lpPressLoad('/en/lupine.api/security')">Security</a>, <a href="javascript:lpPressLoad('/en/lupine.api/deploy')">Deploy</a>.</p>

@@ -16,43 +16,39 @@ hero:
   actions:
     - theme: brand
       text: Get Started
-      link: /en/guide/started
+      link: /en/guide/quick-start
     - theme: alt
       text: View on GitHub
       link: https://github.com/uuware/lupine.js
 
 nav:
   - text: Guide
-    link: /en/guide/started
+    link: /en/guide/introduction
+  - text: Web
+    link: /en/lupine.web/overview
   - text: Native
     link: /en/native/overview
+  - text: Server
+    link: /en/lupine.api/overview
   - text: Demo
     link: /demo
     target: _blank
 
 sidebar:
-  - text: Guide
-    items:
-      - /en/guide/started
-      - /en/guide/install
+  - submenu: /en/guide
   - submenu: /en/essentials
-  - submenu: /en/native
-  - submenu: /en/native-components
   - submenu: /en/lupine.web
   - submenu: /en/lupine.web.components
-  - submenu: /en/lupine.web.components-libs
+  - submenu: /en/native
+  - submenu: /en/native-components
   - submenu: /en/lupine.api
   - submenu: /en/lupine.press
   - text: Articles
     items:
       - /en/articles/introduce-lupine.js
-      - /en/articles/css-in-js-lupine.js
-      - /en/articles/introduce-lupine.press
-      - /en/articles/ssr-comparison
-      - /en/articles/how-to-build-fast-ssr-app
       - /en/articles/cross-platform-app
-      - /en/articles/cv-generator
-      - /en/articles/lupine-components
+      - /en/articles/ssr-comparison
+      - /en/articles/css-in-js-lupine.js
       - /en/articles/lupine-image-editor
       - /en/articles/lupine-pdf-editor
       - /en/articles/lupine-notes-and-tools
@@ -77,7 +73,7 @@ features:
   - title: Five platforms
     details: 'lupine.native makes iOS, Android, macOS, Windows and web apps from the same TSX, with native controls.'
   - title: Components
-    details: 'For the web and for native apps: forms, overlays, charts, tables, editors, light and dark themes, languages.'
+    details: 'One set of components for apps and web pages: forms, pickers, overlays, lists, charts, games, light and dark themes, languages; plus rich-text, image and PDF editors for the web.'
   - title: Hardly any dependencies
     details: 'No huge tree of packages: fast builds, simple deployment.'
   - title: Documentation sites

@@ -1,11 +1,13 @@
-<h1 id="游戏"><a class="header-anchor" href="#游戏">#</a>游戏</h1><p><code>lupine.native.components/game</code> 是写休闲游戏时反复需要的东西：设置和多语言、循环、棋盘、拖动、撤销、音效、进度、常用页面。完整的例子在 <code>apps/native-demo/app/src/components/game</code>。</p>
+<h1 id="游戏"><a class="header-anchor" href="#游戏">#</a>游戏</h1><p><code>lupine.native.components/game</code> 提供休闲游戏反复用到的东西：设置和 28 种语言、游戏循环、棋盘、拖动、撤销、存档、音效、精灵图以及常用页面。用它做的一个完整小游戏是 <a href="javascript:lpPressLoad('/lupine.js/demo')">/demo</a> 游戏分组里的 Pebbles 示例（包里的 <code>src/examples/game/pebbles.tsx</code>）。</p>
+<p><img src="/lupine.js/assets/doc/demo/pebbles.png" width="280" alt="Pebbles"> <img src="/lupine.js/assets/doc/demo/levels.png" width="280" alt="LevelGrid"></p>
 <h2 id="creategame"><a class="header-anchor" href="#creategame">#</a>createGame</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { OverlayHost, Pages, router, t, tr } from &#39;lupine.native.components&#39;;
-import { createGame, createProgress, GameButton, GamePage, LevelGrid, settingsRoutes } from &#39;lupine.native.components/game&#39;;
+import { createGame, createProgress, GameButton, GameHeader, GamePage, LevelGrid, settingsRoutes } from &#39;lupine.native.components/game&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
+// 只调用一次，在显示任何东西之前
 export const game = createGame({
-  prefix: &#39;blocks&#39;, // 保存数据的名字
+  prefix: &#39;blocks&#39;, // 存储时使用的名字前缀
   title: () =&gt; t(&#39;blocks.title&#39;, &#39;Blocks&#39;),
   texts: { &#39;zh-Hans&#39;: { blocks: { title: &#39;方块&#39; } } },
   accent: { light: &#39;#1677ff&#39;, dark: &#39;#4c9bff&#39; },
@@ -14,10 +16,17 @@ const progress = createProgress(game.store);
 
 const Home = () =&gt; (
   &lt;GamePage&gt;
-    &lt;GameButton title={tr(&#39;common.settings&#39;, &#39;Settings&#39;)} icon={icons.settings} onPress={() =&gt; router.push(&#39;/settings&#39;)} /&gt;
+    &lt;GameHeader title={game.title} /&gt;
+    &lt;GameButton title={tr(&#39;settings.title&#39;, &#39;Settings&#39;)} icon={icons.settings} onPress={() =&gt; router.push(&#39;/settings&#39;)} /&gt;
     &lt;LevelGrid count={40} isOpen={(level) =&gt; progress.isOpen(&#39;classic&#39;, level)} onOpen={(level) =&gt; router.push(`/play/${level}`)} /&gt;
   &lt;/GamePage&gt;
 );
+const Play = (p: { level: number }) =&gt; (
+  &lt;GamePage&gt;
+    &lt;GameHeader title={`${p.level}`} game={game} onBack={router.back} /&gt;
+  &lt;/GamePage&gt;
+);
+
 export const App = () =&gt; (
   &lt;View style={{ flex: 1 }}&gt;
     &lt;Pages
@@ -28,18 +37,129 @@ export const App = () =&gt; (
     &lt;OverlayHost /&gt;
   &lt;/View&gt;
 );
-const Play = (_p: { level: number }) =&gt; &lt;GamePage /&gt;;
 </code></pre>
-<p><code>game</code> 有：<code>store</code>（保存的值）、<code>play(声音)</code>、<code>vibrate()</code>、<code>sound() music</code> 等开关。内置 28 种语言的通用文字，设置页包括语言、主题、声音、音乐、震动和关于。</p>
-<h2 id="循环"><a class="header-anchor" href="#循环">#</a>循环</h2><pre><code class="language-tsx">import { Canvas, createSignal } from &#39;lupine.native.core&#39;;
+<p><code>createGame</code> 会加入游戏共用的文字（28 种语言，<code>gameLanguages</code>）和游戏自己的 <code>texts</code>，设置可选语言（用 <code>languages</code> 换成别的），按 <code>accent</code> 颜色加入游戏用的主题，并创建存储和音效。共用的文字是 <code>gameTexts</code>，主题来自 <code>addGameThemes(accent)</code>。其他选项：<code>sounds</code>（名字 → 文件）、<code>music</code>（一个带 <code>play()</code>、<code>stop()</code>，以及可选的风格和音量的对象）、<code>share</code>、<code>links</code>（<code>privacy</code>、<code>terms</code>、<code>website</code>、<code>support</code>）。</p>
+<table>
+<thead>
+<tr>
+<th>game 的成员</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>store</code></td>
+<td>会保存的值，见下文</td>
+</tr>
+<tr>
+<td><code>play(name, { rate?, volume?, pan? })</code></td>
+<td>播放音效（只在音效打开时）</td>
+</tr>
+<tr>
+<td><code>vibrate(kind?)</code></td>
+<td>短振动（只在振动打开时）</td>
+</tr>
+<tr>
+<td><code>sound()</code> <code>musicOn()</code> <code>vibration()</code></td>
+<td>开关，配合 <code>setSound</code>、<code>setMusic</code>、<code>setVibration</code></td>
+</tr>
+<tr>
+<td><code>sounds</code> <code>music</code> <code>title</code></td>
+<td>音效播放器、音乐、标题</td>
+</tr>
+</tbody></table>
+<p><code>settingsRoutes(game)</code> 是设置页面（<code>/settings</code>，以及语言、主题、音效、音乐、振动和关于页面）；用 <code>router.push(&#39;/settings&#39;)</code> 打开。<code>HowToPlay</code>（<code>game</code>、<code>title</code>、<code>items: { title?, text, picture? }[]</code>）是规则说明页。</p>
+<h2 id="页面和按钮"><a class="header-anchor" href="#页面和按钮">#</a>页面和按钮</h2><table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GamePage</code></td>
+<td>游戏页面的背景</td>
+</tr>
+<tr>
+<td><code>GameHeader</code></td>
+<td><code>title</code>、<code>onBack</code>、<code>left</code>、<code>right</code>、<code>plain</code>（不要背景条）、<code>game</code>（返回时播放点击声）</td>
+</tr>
+<tr>
+<td><code>GameButton</code></td>
+<td>宽按钮：<code>title</code>、<code>icon</code>、<code>onPress</code>、<code>main</code>（用强调色）、<code>disabled</code></td>
+</tr>
+<tr>
+<td><code>GameTools</code></td>
+<td>棋盘下方的按钮：<code>items</code>（<code>key</code>、<code>icon</code>、<code>label</code>、<code>onPress</code>、<code>disabled</code>、<code>count</code>、<code>on</code>）</td>
+</tr>
+<tr>
+<td><code>GameStats</code></td>
+<td>棋盘上方的数字：<code>items</code>（<code>label</code>、<code>value</code>）</td>
+</tr>
+<tr>
+<td><code>LevelGrid</code></td>
+<td>一组关卡：<code>count</code>、<code>isOpen(level)</code>、<code>note(level)</code>（例如最好成绩）、<code>onOpen</code></td>
+</tr>
+<tr>
+<td><code>GamePassed</code></td>
+<td>过关时的金色光效和彩纸：<code>top</code>、<code>title</code>、<code>lines</code>，按钮作为子元素</td>
+</tr>
+</tbody></table>
+<p><code>themeName(name)</code> 是设置里主题的名称；<code>themePresets(mode)</code>、<code>presetColors(name)</code>、<code>buttonColor()</code>、<code>buttonGradient()</code>、<code>lockedGradient</code> 和 <code>pageGradient()</code> 是这些页面用到的颜色。</p>
+<h2 id="存储-进度-分数"><a class="header-anchor" href="#存储-进度-分数">#</a>存储、进度、分数</h2><pre><code class="language-tsx">import { autosave, createProgress, createScore, createStore, loadAutosave } from &#39;lupine.native.components/game&#39;;
+
+const store = createStore(&#39;blocks&#39;); // createGame 已经创建了一个：game.store
+const progress = createProgress(store);
+const score = createScore(store);
+
+progress.save(&#39;classic&#39;, 3, { time: 42, stars: 3 }); // 比以前好时返回 true
+progress.isOpen(&#39;classic&#39;, 4); // 前一关通过后，这一关才开放
+score.add(10); // score() 和 best() 是 signal
+
+type Saved = { cells: number[] };
+const last = loadAutosave&lt;Saved&gt;(store); // 上次的存档，或 null
+export const keep = (state: () =&gt; Saved | null) =&gt; autosave(store, state); // 在组件里调用
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>createStore(prefix)</code></td>
+<td><code>get</code>、<code>set</code>、<code>getJson</code>、<code>setJson</code>、<code>flag(name, initial?)</code>：带前缀名字下的值；在 JSX 或 effect 里读取时会跟随变化</td>
+</tr>
+<tr>
+<td><code>createProgress(store, name?)</code></td>
+<td>从 1 开始编号的关卡组：<code>save(pack, level, result)</code>、<code>best</code>、<code>isOpen</code>、<code>count</code>、<code>next</code>、<code>stars()</code>、<code>clear()</code></td>
+</tr>
+<tr>
+<td><code>bestResult(a, b)</code></td>
+<td>每项单独取最好：<code>time</code> 和 <code>moves</code> 取小，<code>score</code> 和 <code>stars</code> 取大</td>
+</tr>
+<tr>
+<td><code>createScore(store, name?)</code></td>
+<td><code>score()</code>、<code>best()</code>、<code>set(n)</code>、<code>add(n)</code></td>
+</tr>
+<tr>
+<td><code>autosave(store, snapshot, { name?, seconds? })</code></td>
+<td>应用切到后台、离开页面时以及每 5 秒保存一次 <code>snapshot()</code>；返回 <code>null</code> 时删除存档</td>
+</tr>
+<tr>
+<td><code>loadAutosave(store, name?)</code></td>
+<td>读取存档</td>
+</tr>
+</tbody></table>
+<h2 id="游戏循环"><a class="header-anchor" href="#游戏循环">#</a>游戏循环</h2><pre><code class="language-tsx">import { Canvas, createSignal } from &#39;lupine.native.core&#39;;
 import { createLoop } from &#39;lupine.native.components/game&#39;;
 
-const Ball = () =&gt; {
+export const Ball = () =&gt; {
   const [running, setRunning] = createSignal(true);
   const ball = { x: 20, y: 20, vx: 120, vy: 80 };
   const loop = createLoop({
     running,
-    hz: 120, // 世界每秒更新的次数，与屏幕无关
+    hz: 120, // 每秒更新世界的次数，与屏幕刷新率无关
     update: (seconds) =&gt; {
       ball.x += ball.vx * seconds;
       ball.y += ball.vy * seconds;
@@ -52,7 +172,7 @@ const Ball = () =&gt; {
       style={{ width: 300, height: 200 }}
       onPress={() =&gt; setRunning(!running())}
       draw={(ctx) =&gt; {
-        loop.tick(); // 每一帧重画
+        loop.tick(); // 读取它：画布每帧重绘
         ctx.beginPath();
         ctx.arc(ball.x, ball.y, 10, 0, Math.PI * 2);
         ctx.fill();
@@ -61,11 +181,11 @@ const Ball = () =&gt; {
   );
 };
 </code></pre>
-<p>应用到后台时暂停。画布上移动的对象用 <code>createTweens()</code>：<code>await tweens.to(piece, { x: 100 }, { duration: 200 })</code>，在 <code>frame</code> 里调用 <code>tweens.update(dt)</code>。</p>
+<p><code>createLoop({ running?, hz?, update?, frame? })</code> 在 <code>running</code> 为真且应用在前台时运行：<code>update(seconds)</code> 以固定步长调用，<code>frame(dt, rest)</code> 在每帧画面之前调用。<code>createTweens()</code> 让普通对象的数值动起来：<code>await tweens.to(piece, { x: 100 }, { duration: 200 })</code>，在 <code>frame</code> 里调用 <code>tweens.update(dt)</code>，并用 <code>running: tweens.active</code>；另有 <code>finish</code> 和 <code>stop</code>。<code>createTimer({ running?, seconds?, limit?, onEnd? })</code> 记录游戏时间（<code>seconds()</code>、<code>left()</code>、<code>text()</code> 写成 1:05、<code>reset</code>、<code>add</code>），应用在后台时暂停；<code>formatTime(seconds)</code> 写成 1:05。<code>fixedSteps</code> 是循环内部用的步数计算。</p>
 <h2 id="棋盘"><a class="header-anchor" href="#棋盘">#</a>棋盘</h2><pre><code class="language-tsx">import { Canvas, createSignal, gesture } from &#39;lupine.native.core&#39;;
 import { SquareBoard, squareBoard } from &#39;lupine.native.components/game&#39;;
 
-const Cells = () =&gt; {
+export const Cells = () =&gt; {
   const [on, setOn] = createSignal&lt;ReadonlySet&lt;number&gt;&gt;(new Set());
   let board: SquareBoard;
   return (
@@ -95,22 +215,23 @@ const Cells = () =&gt; {
 };
 </code></pre>
 <ul>
-<li>六边形：<code>hexBoard</code>、<code>hexDisc</code>、<code>hexNeighbours</code>。</li>
-<li>图形（俄罗斯方块那样）：<code>parseShape rotateShape flipShape shapeVariants fits</code>。</li>
-<li>搜索：<code>flood</code>、<code>findPath</code>；命中：<code>inArea inCircle inPolygon hitTop</code>。</li>
+<li><code>squareBoard({ cols, rows, width, height, gap?, padding?, maxCell? })</code>：能放下的最大棋盘，带 <code>cell</code>、<code>center</code>、<code>at</code>（某点所在的格子）、<code>snap</code>、<code>inside</code>、<code>index</code>、<code>ofIndex</code>。另有 <code>directions</code>、<code>opposite</code>、<code>around4</code>、<code>around8</code>。</li>
+<li>六边形：<code>hexBoard({ cells, width, height, gap?, padding?, flat? })</code>（<code>center</code>、<code>corners</code>、<code>at</code>）、<code>hexDisc(radius)</code>、<code>hexNeighbours</code>、<code>hexAround</code>、<code>hexDistance</code>、<code>hexKey</code>。</li>
+<li>形状（像俄罗斯方块那样）：<code>parseShape(&#39;##.\n.##&#39;)</code>、<code>rotateShape</code>、<code>flipShape</code>、<code>shapeVariants</code>、<code>shapeSize</code>、<code>normalizeShape</code>、<code>fits(shape, at, free)</code>。</li>
+<li>搜索：<code>flood(start, next, key)</code>、<code>findPath(start, isGoal, next, key)</code>。点击判断：<code>inArea</code>、<code>inCircle</code>、<code>inPolygon</code>、<code>hitTop</code>。</li>
 </ul>
 <h2 id="输入"><a class="header-anchor" href="#输入">#</a>输入</h2><pre><code class="language-tsx">import { Canvas } from &#39;lupine.native.core&#39;;
 import { createDragging, DPad, Joystick, swipe } from &#39;lupine.native.components/game&#39;;
 
-const Controls = () =&gt; {
-  const dragging = createDragging&lt;{ id: number }&gt;({
+export const Controls = () =&gt; {
+  const pieces = createDragging&lt;{ id: number }&gt;({
     pick: (x, y) =&gt; (x &lt; 50 &amp;&amp; y &lt; 50 ? { piece: { id: 1 }, x: 0, y: 0 } : null),
     drop: (d) =&gt; console.log(d.piece.id, d.x, d.y),
-    lift: 40, // 在手指上方显示
+    lift: 40, // 显示在手指上方
   });
   return (
     &lt;&gt;
-      &lt;Canvas style={{ height: 200 }} grabTouches onTouch={dragging.onTouch} draw={(ctx) =&gt; ctx.fillRect(dragging.drag()?.x ?? 0, dragging.drag()?.y ?? 0, 50, 50)} /&gt;
+      &lt;Canvas style={{ height: 200 }} grabTouches onTouch={pieces.onTouch} draw={(ctx) =&gt; ctx.fillRect(pieces.drag()?.x ?? 0, pieces.drag()?.y ?? 0, 50, 50)} /&gt;
       &lt;Canvas style={{ height: 100 }} onTouch={swipe({ onSwipe: (direction) =&gt; console.log(direction) })} draw={() =&gt; {}} /&gt;
       &lt;DPad onPress={(direction) =&gt; console.log(direction)} /&gt;
       &lt;Joystick onMove={(x, y) =&gt; console.log(x, y)} /&gt;
@@ -118,38 +239,31 @@ const Controls = () =&gt; {
   );
 };
 </code></pre>
-<h2 id="撤销-计时-分数"><a class="header-anchor" href="#撤销-计时-分数">#</a>撤销、计时、分数</h2><pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
-import { autosave, createGame, createHistory, createScore, createTimer, GameStats, loadAutosave, seededRandom } from &#39;lupine.native.components/game&#39;;
+<p><code>createDragging({ pick, drop, move?, tap?, lift?, slop? })</code> 用手指拖动棋子：<code>drag()</code> 是正在拖的棋子和它的位置，<code>onTouch</code> 交给画布。<code>swipe({ onSwipe, onTap?, min? })</code> 一旦能确定方向就报告上下左右之一。<code>DPad</code>（<code>onPress</code>、<code>size</code>、按住时重复的 <code>repeat</code>）和 <code>Joystick</code>（<code>onMove(x, y)</code>，范围 -1 到 1，<code>size</code>、<code>color</code>）是屏幕上的方向控件。</p>
+<h2 id="撤销和随机数"><a class="header-anchor" href="#撤销和随机数">#</a>撤销和随机数</h2><pre><code class="language-tsx">import { createHistory, seededRandom } from &#39;lupine.native.components/game&#39;;
 
-const game = createGame({ prefix: &#39;demo&#39;, title: () =&gt; &#39;Demo&#39; });
-const random = seededRandom(&#39;2030-01-31&#39;); // 同样的种子，同样的数
+const random = seededRandom(&#39;2030-01-31&#39;); // 同样的种子在所有平台上得到同样的数
+const history = createHistory&lt;readonly number[]&gt;([]);
 
-const Play = () =&gt; {
-  const history = createHistory&lt;readonly number[]&gt;(loadAutosave&lt;number[]&gt;(game.store) ?? []);
-  const timer = createTimer();
-  const score = createScore(game.store);
-  autosave(game.store, () =&gt; (history().length ? history() : null));
-  const move = () =&gt; {
-    history.set([...history(), random.int(100)]);
-    score.add(10);
-    game.play(&#39;click&#39;);
-  };
-  return (
-    &lt;View&gt;
-      &lt;GameStats items={[{ label: &#39;时间&#39;, value: timer.text }, { label: &#39;分数&#39;, value: () =&gt; String(score.score()) }, { label: &#39;最高&#39;, value: () =&gt; String(score.best()) }]} /&gt;
-      &lt;Text onPress={move}&gt;{() =&gt; history().join(&#39; &#39;) || &#39;走一步&#39;}&lt;/Text&gt;
-      &lt;Text onPress={() =&gt; history.undo()} style={{ opacity: () =&gt; (history.canUndo() ? 1 : 0.3) }}&gt;撤销&lt;/Text&gt;
-    &lt;/View&gt;
-  );
-};
+history.set([...history(), random.int(100)]); // 走一步
+history.undo();
+history.redo();
+console.log(history.canUndo(), history.moves());
 </code></pre>
-<h2 id="声音与图片"><a class="header-anchor" href="#声音与图片">#</a>声音与图片</h2><pre><code class="language-ts">import { Context2D } from &#39;lupine.native.core&#39;;
+<p><code>createHistory(initial, limit?)</code> 是可以撤销和重做的状态：<code>set</code>（走一步）、<code>replace</code>（不算一步，例如拖动期间）、<code>undo</code>、<code>redo</code>、<code>canUndo()</code>、<code>canRedo()</code>、<code>moves()</code>、<code>reset</code>，以及存档用的 <code>save()</code> 和 <code>load()</code>；状态不能原地修改。<code>seededRandom(seed?)</code>：<code>random()</code>（0 到 1）、<code>int(n)</code>、<code>between(a, b)</code>、<code>pick(list)</code>、<code>shuffle(list)</code>、<code>chance(p)</code>，<code>state()</code> 用于以后接着生成；<code>hashText(text)</code> 把文字变成种子。</p>
+<h2 id="音效和图片"><a class="header-anchor" href="#音效和图片">#</a>音效和图片</h2><pre><code class="language-ts">import { Context2D } from &#39;lupine.native.core&#39;;
 import { createSounds, frameAt, loadAtlas } from &#39;lupine.native.components/game&#39;;
+import boom from &#39;./boom.mp3&#39;;
+import sheet from &#39;./sheet.png&#39;;
 
-const sounds = createSounds({ files: { boom } }); // import boom from &#39;./boom.mp3&#39;
+const sounds = createSounds({ files: { boom } });
 sounds.play(&#39;win&#39;); // 内置：click tick connect win stop attack fail bonus gameover
 sounds.play(&#39;boom&#39;, { rate: 1.2, volume: 0.5, pan: -0.3 });
 
-const atlas = await loadAtlas(sheet, { frameWidth: 32, frameHeight: 32 });
-const paint = (ctx: Context2D, now: number) =&gt; atlas.draw(ctx, frameAt(now, 8, 12), { x: 100, y: 80 }, { w: 64, flip: true });
+export const loadPainter = async () =&gt; {
+  const atlas = await loadAtlas(sheet, { frameWidth: 32, frameHeight: 32 });
+  return (ctx: Context2D, now: number) =&gt; atlas.draw(ctx, frameAt(now, 8, 12), { x: 100, y: 80 }, { w: 64, flip: true });
+};
 </code></pre>
+<p><code>createSounds({ enabled?, files?, volume? })</code> 播放内置音效（实时合成，不是文件）和 <code>files</code>，同一个声音最多同时 4 个；<code>preload()</code> 预先加载文件。<code>loadAtlas(src, { frameWidth, frameHeight, margin? } | { frames })</code> 从一张图里切出帧；<code>draw(ctx, frame, at, { w, h, rotate, scale, alpha, flip, anchor })</code>。<code>frameAt(ms, count, fps, once?)</code> 是当前应显示的帧。<code>centerText(ctx, text, area, { size, color })</code> 和 <code>polygon(ctx, points)</code> 辅助绘制。</p>
+<p>另见：<a href="javascript:lpPressLoad('/zh/native/canvas')">画布</a>、<a href="javascript:lpPressLoad('/zh/native/touch')">触摸</a>、<a href="javascript:lpPressLoad('/zh/native/audio')">音频</a>。</p>

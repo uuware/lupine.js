@@ -1,48 +1,210 @@
-<h1 id="服务器"><a class="header-anchor" href="#服务器">#</a>服务器</h1><p>一个服务器实例可以服务多个应用：按域名找到应用，加载它的 API 模块、网页和数据。多核 CPU 上会启动多个工作进程。</p>
-<h2 id="配置"><a class="header-anchor" href="#配置">#</a>配置</h2><p>模板里的 <code>apps/server</code> 已经按 <code>.env</code> 启动，通常不需要修改：</p>
-<pre><code class="language-ini">HTTP_PORT=11080
-HTTPS_PORT=11083
-BIND_IP=::
-SERVER_ROOT_PATH=dist/server_root
+<h1 id="服务器"><a class="header-anchor" href="#服务器">#</a>服务器</h1><p><code>apps/server</code> 为项目里的所有应用启动 lupine.api。create-lupine 创建的项目自带它，通常只需要改 <code>.env</code>。</p>
+<pre><code class="language-text">apps/server/src/
+  index.ts            读取 .env，生成应用列表，调用 appStart.start
+  server-loader.ts    在子进程里启动 index.js，并负责重启
+  server-env-keys.ts  设置项的名字
+</code></pre>
+<pre><code class="language-ts">// apps/server/src/server-loader.ts
+import { serverLoader } from &#39;lupine.api/server-loader&#39;;
+import path from &#39;path&#39;;
 
-APPS=my-app,other-app
-DOMAINS:my-app=my-app.example.com,127.0.0.1
-DOMAINS:other-app=*
-
-SSL_KEY_PATH=dist/example.com+4-key.pem
-SSL_CRT_PATH=dist/example.com+4.pem
-
+serverLoader.startApp(path.join(__dirname, &#39;./index.js&#39;));
+</code></pre>
+<p><code>index.ts</code> 读取 <code>--env=</code> 指定的 env 文件（没有时为 <code>.env</code>），然后为 <code>APPS</code> 里的每个应用生成：</p>
+<pre><code class="language-ts">webRootMap.push({
+  appName: app,
+  hosts: appHosts, // DOMAINS:&lt;app&gt;
+  webPath: path.join(serverRootPath, app + &#39;_web&#39;),
+  dataPath: path.join(serverRootPath, app + &#39;_data&#39;),
+  apiPath: path.join(serverRootPath, app + &#39;_api&#39;),
+  dbConfig: getAppDbConfig(app), // DB_TYPE、DB_TYPE:&lt;app&gt; ……
+});
+</code></pre>
+<p>接着 <code>appStart.start({ debug, devToken, appEnvFile, apiConfig: { serverRoot, webHostMap }, serverConfig })</code> 启动主进程和 worker。</p>
+<pre><code class="language-bash">npm run dev                # 监听模式打包，用 .env.development 运行
+npm run start-dev          # 运行已打包的结果，用 .env.development
+npm run start-production   # node dist/server_root/server/server-loader.js --env=.env.production
+</code></pre>
+<h2 id="env-文件"><a class="header-anchor" href="#env-文件">#</a>env 文件</h2><p><code>.env.development</code> 和 <code>.env.production</code> 的第一行是 <code>#!import .env</code>：先读入 <code>.env</code>，再改几个键（<code>NODE_ENV</code>、<code>LOG_LEVEL</code> ……）。以 <code>WEB.</code> 开头的键也会给前端，<code>&lt;app&gt;.WEB.</code> 只给某一个应用的前端；其余的都只留在服务器上。</p>
+<h2 id="设置项"><a class="header-anchor" href="#设置项">#</a>设置项</h2><table>
+<thead>
+<tr>
+<th>键</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>APPS</code></td>
+<td></td>
+<td>应用列表，逗号分隔（<code>apps/</code> 下的目录）</td>
+</tr>
+<tr>
+<td><code>DOMAINS:&lt;app&gt;</code></td>
+<td></td>
+<td>应用的主机名，逗号分隔；为空或 <code>*</code>：其他应用不要的所有主机</td>
+</tr>
+<tr>
+<td><code>SERVER_ROOT_PATH</code></td>
+<td></td>
+<td>打包结果放在哪里（<code>dist/server_root</code>），相对于服务器启动时的目录</td>
+</tr>
+<tr>
+<td><code>BIND_IP</code></td>
+<td><code>::</code></td>
+<td>监听的地址：<code>::</code> 或 <code>0.0.0.0</code> 所有地址，<code>127.0.0.1</code> 只有本机</td>
+</tr>
+<tr>
+<td><code>HTTP_PORT</code></td>
+<td><code>0</code></td>
+<td><code>0</code> 或空：不开 HTTP</td>
+</tr>
+<tr>
+<td><code>HTTPS_PORT</code></td>
+<td><code>0</code></td>
+<td><code>0</code> 或空：不开 HTTPS</td>
+</tr>
+<tr>
+<td><code>SSL_KEY_PATH</code>、<code>SSL_CRT_PATH</code></td>
+<td></td>
+<td>默认证书</td>
+</tr>
+<tr>
+<td><code>SSL_KEY_PATH:&lt;app&gt;</code>、<code>SSL_CRT_PATH:&lt;app&gt;</code></td>
+<td></td>
+<td>某个应用所有域名用的证书</td>
+</tr>
+<tr>
+<td><code>NODE_ENV</code></td>
+<td></td>
+<td><code>development</code>：只有一个 worker，开启开发接口</td>
+</tr>
+<tr>
+<td><code>DEV_TOKEN</code></td>
+<td></td>
+<td>开发接口的密钥（<a href="javascript:lpPressLoad('/zh/lupine.api/overview')">概览</a>）</td>
+</tr>
+<tr>
+<td><code>REQUEST_TIMEOUT_SECONDS</code></td>
+<td><code>120</code></td>
+<td>一个请求（头和请求体）必须在这个时间内传完</td>
+</tr>
+<tr>
+<td><code>LOG_FOLDER</code></td>
+<td><code>./log/</code></td>
+<td>日志文件的目录</td>
+</tr>
+<tr>
+<td><code>LOG_FILENAME</code></td>
+<td><code>log-%index%.log</code></td>
+<td><code>%index%</code>：0、1 ……</td>
+</tr>
+<tr>
+<td><code>LOG_MAX_SIZE</code></td>
+<td><code>1mb</code></td>
+<td>单个文件的大小（<code>kb</code>、<code>mb</code>）</td>
+</tr>
+<tr>
+<td><code>LOG_MAX_COUNT</code></td>
+<td><code>5</code></td>
+<td>保留几个文件</td>
+</tr>
+<tr>
+<td><code>LOG_LEVEL</code></td>
+<td><code>info</code></td>
+<td><code>fatal</code>、<code>error</code>、<code>warn</code>、<code>info</code>、<code>debug</code></td>
+</tr>
+<tr>
+<td><code>LOG_OUT_TO_FILE</code>、<code>LOG_OUT_TO_CONSOLE</code></td>
+<td><code>true</code></td>
+<td>日志输出到哪里</td>
+</tr>
+<tr>
+<td><code>WS_MAX_CONNECTIONS</code>、<code>WS_MAX_PER_IP</code></td>
+<td><code>200</code>、<code>20</code></td>
+<td>一个应用的 WebSocket（<a href="javascript:lpPressLoad('/zh/lupine.api/realtime')">实时通信</a>）</td>
+</tr>
+<tr>
+<td><code>TEMP_MAX_ENTRIES</code></td>
+<td><code>10000</code></td>
+<td>一个应用的临时值（<a href="javascript:lpPressLoad('/zh/lupine.api/database')">数据库</a>）</td>
+</tr>
+<tr>
+<td><code>CLIENT_IP_HEADER</code>、<code>TRUSTED_PROXY_IPS</code></td>
+<td><code>x-real-ip</code></td>
+<td>代理后面客户端的地址（<a href="javascript:lpPressLoad('/zh/lupine.api/security')">安全</a>）</td>
+</tr>
+</tbody></table>
+<p>数据库的键见 <a href="javascript:lpPressLoad('/zh/lupine.api/database')">数据库</a>，密码、会话和管理后台的键见 <a href="javascript:lpPressLoad('/zh/lupine.api/security')">安全</a> 和 <a href="javascript:lpPressLoad('/zh/lupine.api/admin')">管理后台</a>。</p>
+<p>一个服务两个应用的 <code>.env</code>（省略了密钥和密码）：</p>
+<pre><code class="language-text">SERVER_ROOT_PATH=dist/server_root
+BIND_IP=127.0.0.1
+HTTP_PORT=11080
+HTTPS_PORT=0
+APPS=shop,blog
+DOMAINS:shop=shop.example.com
+DOMAINS:blog=blog.example.com
+LOG_FOLDER=./dist/log
 DB_TYPE=sqlite
-SQLITE_FILENAME=sqlite3.db
-# 只对一个应用有效
-DB_TYPE:my-app=sqlite
 </code></pre>
-<p>应用的构建结果在 <code>SERVER_ROOT_PATH</code> 下：<code>my-app_web</code>（网页）、<code>my-app_api</code>（后端）、<code>my-app_data</code>（数据，不会被构建覆盖）。</p>
-<h2 id="自己启动"><a class="header-anchor" href="#自己启动">#</a>自己启动</h2><pre><code class="language-ts">import { appStart, getAppDbConfig, loadEnv } from &#39;lupine.api/server&#39;;
-import * as path from &#39;path&#39;;
+<h2 id="端口和-ssl"><a class="header-anchor" href="#端口和-ssl">#</a>端口和 SSL</h2><p>HTTP 和 HTTPS 可以同时运行，各用一个端口。HTTPS 使用 SNI：应用的每个域名使用 <code>SSL_KEY_PATH:&lt;app&gt;</code> / <code>SSL_CRT_PATH:&lt;app&gt;</code> 的证书；没有自己证书的主机使用上级域名的证书，再没有就用默认证书（<code>SSL_KEY_PATH</code> / <code>SSL_CRT_PATH</code>）。换了证书文件不需要重启：在<a href="javascript:lpPressLoad('/zh/lupine.api/admin')">管理后台</a>的发布页点“reload certs”。</p>
+<p>本地使用 HTTPS 时，可以用 mkcert 生成证书：<code>mkcert example.com &quot;*.example.com&quot; localhost 127.0.0.1 ::1</code>。</p>
+<p>放在 nginx 后面时（见 <a href="javascript:lpPressLoad('/zh/lupine.api/deploy')">部署</a>），服务器通常只在 <code>127.0.0.1</code> 上开 HTTP。</p>
+<h2 id="worker-和限制"><a class="header-anchor" href="#worker-和限制">#</a>worker 和限制</h2><p>主进程为每个 CPU 核启动一个 worker（<code>NODE_ENV=development</code> 时只有一个）。每个 worker 有这些限制：</p>
+<table>
+<thead>
+<tr>
+<th>限制</th>
+<th>默认值</th>
+<th>在 <code>apps/server/src/index.ts</code> 里修改</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>请求体</td>
+<td>5 MB，超过返回 403</td>
+<td><code>setMaxRequestSize(bytes)</code></td>
+</tr>
+<tr>
+<td>同时处理的请求</td>
+<td>100，超过返回 503</td>
+<td><code>setMaxRequestCount(n)</code></td>
+</tr>
+<tr>
+<td>没有数据传来的请求</td>
+<td>30 秒</td>
+<td><code>setRequestTimeout(ms)</code></td>
+</tr>
+<tr>
+<td>请求头 / 整个请求</td>
+<td>20 秒 / 120 秒</td>
+<td><code>REQUEST_TIMEOUT_SECONDS</code></td>
+</tr>
+<tr>
+<td><code>Server</code> 响应头</td>
+<td><code>nginx/1.19.2</code></td>
+<td><code>setServerName(name)</code></td>
+</tr>
+</tbody></table>
+<p>这些函数来自 <code>lupine.api/server</code>，在 <code>appStart.start</code> 之前调用。</p>
+<h2 id="目录"><a class="header-anchor" href="#目录">#</a>目录</h2><pre><code class="language-text">dist/
+  server_root/              SERVER_ROOT_PATH
+    server/                 index.js、server-loader.js
+    &lt;app&gt;_web/              网页文件（每次打包重新生成）
+    &lt;app&gt;_api/              index.js，API bundle（每次打包重新生成）
+    &lt;app&gt;_data/             打包从不碰它：
+      sqlite3.db            SQLite 数据库（SQLITE_FILENAME）
+      config.json           应用的设置（apiStorage）
+      resources/            模板的 api/resources（copyFiles）：建表 SQL、config_default.json
+      backups/              管理后台的备份
+      admin-audit.log       在管理后台做过的操作
+  log/                      日志文件（LOG_FOLDER=./dist/log）
+</code></pre>
+<p>管理后台的日志页读取 <code>&lt;SERVER_ROOT_PATH&gt;/../log</code>，所以请把 <code>LOG_FOLDER</code> 设在那里（默认的 <code>SERVER_ROOT_PATH</code> 下就是 <code>./dist/log</code>）。</p>
+<h2 id="日志"><a class="header-anchor" href="#日志">#</a>日志</h2><pre><code class="language-ts">import { Logger } from &#39;lupine.api&#39;;
 
-const start = async () =&gt; {
-  await loadEnv(&#39;.env&#39;);
-  const root = path.resolve(process.env[&#39;SERVER_ROOT_PATH&#39;]!);
-  await appStart.start({
-    debug: process.env[&#39;NODE_ENV&#39;] === &#39;development&#39;,
-    devToken: &#39;&#39;,
-    appEnvFile: &#39;.env&#39;,
-    apiConfig: {
-      serverRoot: root,
-      webHostMap: [
-        {
-          appName: &#39;my-app&#39;,
-          hosts: [&#39;localhost&#39;, &#39;my-app.example.com&#39;],
-          webPath: path.join(root, &#39;my-app_web&#39;),
-          dataPath: path.join(root, &#39;my-app_data&#39;),
-          apiPath: path.join(root, &#39;my-app_api&#39;),
-          dbConfig: getAppDbConfig(&#39;my-app&#39;),
-        },
-      ],
-    },
-    serverConfig: { bindIp: &#39;::&#39;, httpPort: 8080, httpsPort: 0, sslKeyPath: &#39;&#39;, sslCrtPath: &#39;&#39;, domainCerts: {} }, // 0：关闭
-  });
-};
-start();
+const logger = new Logger(&#39;orders&#39;);
+logger.info(&#39;order&#39;, orderId, &#39;paid&#39;);
+logger.error(&#39;payment failed&#39;, err.message);
 </code></pre>
+<p>worker 把日志行发给主进程，由主进程写入：<code>&lt;时间&gt; &lt;级别&gt; [&lt;pid&gt;] [orders] ……</code>。文件达到 <code>LOG_MAX_SIZE</code> 后写下一个文件，最多保留 <code>LOG_MAX_COUNT</code> 个。</p>
+<p>另见：<a href="javascript:lpPressLoad('/zh/lupine.api/deploy')">部署</a>、<a href="javascript:lpPressLoad('/zh/lupine.api/admin')">管理后台</a>。</p>

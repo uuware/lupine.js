@@ -1,0 +1,151 @@
+<h1 id="forms"><a class="header-anchor" href="#forms">#</a>Forms</h1><p>Bind each input to a signal, check the values with functions of those signals, and send them to the API.</p>
+<pre><code class="language-tsx">import { createField, createSignal, Show } from &#39;lupine.web&#39;;
+
+export const SignUp = () =&gt; {
+  const email = createField(&#39;&#39;);
+  const plan = createField(&#39;free&#39;);
+  const agree = createField(false);
+  const [tried, setTried] = createSignal(false);
+  const [message, setMessage] = createSignal(&#39;&#39;);
+
+  const emailError = () =&gt; (!/^\S+@\S+\.\S+$/.test(email()) ? &#39;Enter an email address&#39; : &#39;&#39;);
+  const valid = () =&gt; !emailError() &amp;&amp; agree();
+
+  const submit = async (e: Event) =&gt; {
+    e.preventDefault();
+    setTried(true);
+    if (!valid()) return;
+    const response = await fetch(&#39;/api/sign-up&#39;, {
+      method: &#39;POST&#39;,
+      body: JSON.stringify({ email: email(), plan: plan() }),
+    });
+    const json = await response.json();
+    setMessage(json.status === &#39;ok&#39; ? &#39;Thank you&#39; : json.message || &#39;Not saved&#39;);
+  };
+
+  return (
+    &lt;form onSubmit={submit}&gt;
+      &lt;input type=&#39;email&#39; placeholder=&#39;Email&#39; {...email.input} /&gt;
+      &lt;Show when={() =&gt; tried() &amp;&amp; emailError()}&gt;
+        &lt;p class=&#39;error&#39;&gt;{emailError}&lt;/p&gt;
+      &lt;/Show&gt;
+      &lt;select {...plan.input}&gt;
+        &lt;option value=&#39;free&#39;&gt;Free&lt;/option&gt;
+        &lt;option value=&#39;pro&#39;&gt;Pro&lt;/option&gt;
+      &lt;/select&gt;
+      &lt;label&gt;
+        &lt;input type=&#39;checkbox&#39; {...agree.check} /&gt; I agree
+      &lt;/label&gt;
+      &lt;button type=&#39;submit&#39;&gt;Sign up&lt;/button&gt;
+      &lt;p&gt;{message}&lt;/p&gt;
+    &lt;/form&gt;
+  );
+};
+</code></pre>
+<h2 id="inputs-bound-to-signals"><a class="header-anchor" href="#inputs-bound-to-signals">#</a>Inputs bound to signals</h2><p>Give <code>value</code> a signal (or a function) and write it back in <code>onInput</code>:</p>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.web&#39;;
+
+const Name = () =&gt; {
+  const [name, setName] = createSignal(&#39;&#39;);
+  return (
+    &lt;div&gt;
+      &lt;input value={name} onInput={(e) =&gt; setName(e.currentTarget.value)} /&gt;
+      &lt;p&gt;{() =&gt; `Hello ${name()}`}&lt;/p&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p>The renderer writes a new value into the field only when it differs, not while an input method (Chinese, Japanese ...) is composing, and keeps the caret where it was. So you may change the text while the user types, for example <code>setName(value.toUpperCase())</code>.</p>
+<h2 id="createfield"><a class="header-anchor" href="#createfield">#</a>createField</h2><p><code>createField(initial)</code> is a signal with the attributes that bind it:</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>field()</code></td>
+<td>the value</td>
+</tr>
+<tr>
+<td><code>field.set(value)</code></td>
+<td>writes it (also <code>field.set((old) =&gt; ...)</code>)</td>
+</tr>
+<tr>
+<td><code>{...field.input}</code></td>
+<td><code>value</code> and <code>onInput</code>, for <code>&lt;input&gt;</code>, <code>&lt;textarea&gt;</code> and <code>&lt;select&gt;</code></td>
+</tr>
+<tr>
+<td><code>{...field.check}</code></td>
+<td><code>checked</code> and <code>onChange</code>, for <code>&lt;input type=&#39;checkbox&#39;&gt;</code></td>
+</tr>
+</tbody></table>
+<ul>
+<li>The value of an input is a string; convert it when you use it: <code>Number(age())</code>.</li>
+<li>Radio buttons: <code>checked={() =&gt; size() === &#39;m&#39;}</code> and <code>onChange={() =&gt; size.set(&#39;m&#39;)}</code>.</li>
+<li>Many fields: keep them in an object and build the data from it.</li>
+</ul>
+<pre><code class="language-tsx">import { createField } from &#39;lupine.web&#39;;
+
+const Profile = (props: { user: { name: string; city: string } }) =&gt; {
+  const fields = { name: createField(props.user.name), city: createField(props.user.city) };
+  const values = () =&gt; ({ name: fields.name(), city: fields.city() });
+  const changed = () =&gt; JSON.stringify(values()) !== JSON.stringify(props.user);
+  return (
+    &lt;div&gt;
+      {Object.entries(fields).map(([label, field]) =&gt; (
+        &lt;label&gt;
+          {label} &lt;input {...field.input} /&gt;
+        &lt;/label&gt;
+      ))}
+      &lt;button disabled={() =&gt; !changed()}&gt;Save&lt;/button&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<h2 id="validation"><a class="header-anchor" href="#validation">#</a>Validation</h2><p>A rule is a function that returns an error text, or <code>&#39;&#39;</code>. It follows the fields that it reads, so the message and the button update while the user types:</p>
+<pre><code class="language-tsx">const password = createField(&#39;&#39;);
+const repeat = createField(&#39;&#39;);
+const passwordError = () =&gt; (password().length &lt; 8 ? &#39;At least 8 characters&#39; : &#39;&#39;);
+const repeatError = () =&gt; (repeat() !== password() ? &#39;The passwords differ&#39; : &#39;&#39;);
+
+&lt;button disabled={() =&gt; !!passwordError() || !!repeatError()}&gt;Save&lt;/button&gt;;
+</code></pre>
+<ul>
+<li>Show errors only after the user has done something: a <code>tried</code> signal set on submit (as above), or one per field set in <code>onBlur</code>.</li>
+<li>The attributes of HTML (<code>required</code>, <code>type=&#39;email&#39;</code>, <code>minLength</code>) also work; the browser checks them on submit.</li>
+<li>The server must check every value again: a request can send anything.</li>
+</ul>
+<h2 id="sending-to-the-api"><a class="header-anchor" href="#sending-to-the-api">#</a>Sending to the API</h2><p>Send JSON with <code>fetch</code>, or with <code>fetchData</code> of the page, which also works while the server renders (<a href="javascript:lpPressLoad('/en/lupine.web/ssr#data')">SSR</a>):</p>
+<pre><code class="language-tsx">import { getRenderPageProps } from &#39;lupine.web&#39;;
+
+const save = async (data: { title: string; body: string }) =&gt; {
+  const result = await getRenderPageProps().renderPageFunctions.fetchData(&#39;/api/notes/save&#39;, data);
+  return result?.json?.status === &#39;ok&#39;;
+};
+</code></pre>
+<p>An object body is sent as JSON; the API route reads it from the request (<a href="javascript:lpPressLoad('/en/lupine.api/routes')">Routes</a>). While it is sent, disable the button with a <code>busy</code> signal so that it isn&#39;t sent twice.</p>
+<h2 id="files"><a class="header-anchor" href="#files">#</a>Files</h2><p>A file input can&#39;t be set by code; read it in <code>onChange</code>. <code>uploadFile</code> of lupine.core sends it in parts and reports the progress:</p>
+<pre><code class="language-tsx">import { createSignal, uploadFile } from &#39;lupine.web&#39;;
+
+const Upload = () =&gt; {
+  const [state, setState] = createSignal(&#39;&#39;);
+  const send = async (e: Event) =&gt; {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    const result = await uploadFile(file, `/api/upload?name=${encodeURIComponent(file.name)}`, {
+      onProgress: (fraction) =&gt; setState(`${Math.round(fraction * 100)}%`),
+    });
+    setState(result === true ? &#39;Done&#39; : &#39;Failed&#39;);
+  };
+  return (
+    &lt;div&gt;
+      &lt;input type=&#39;file&#39; onChange={send} /&gt; {state}
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p><code>uploadFile</code> returns <code>true</code>, the answer of the server when it wasn&#39;t ok, or <code>undefined</code>. Options: <code>chunkSize</code> (200 KB), <code>retries</code> (3), <code>onRetry</code>, <code>fetch</code>. See <a href="javascript:lpPressLoad('/en/lupine.web.components/utilities')">Utilities</a>.</p>
+<h2 id="form-components"><a class="header-anchor" href="#form-components">#</a>Form components</h2><p>For text fields with labels and errors, pickers, switches, sliders and a form object with rules, use the components of lupine.native.components in the page: <code>createForm</code>, <code>rules</code>, <code>TextField</code>, <code>Select</code>, <code>DatePicker</code>, <code>Checkbox</code> ... (<a href="javascript:lpPressLoad('/en/native-components/forms')">Forms</a>, <a href="javascript:lpPressLoad('/en/native-components/pickers')">Pickers</a>). They look the same in native apps.</p>
+<p>See also: <a href="javascript:lpPressLoad('/en/essentials/signals')">Signals</a>, <a href="javascript:lpPressLoad('/en/lupine.web/ssr')">SSR</a>.</p>

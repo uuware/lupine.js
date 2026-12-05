@@ -5,7 +5,7 @@ import { ServerResponse } from 'http';
 import { pipeline } from 'stream/promises';
 import { ApiHelper, ApiRouter, FsUtils, IApiBase, ServerRequest, adminApiHelper, apiCache, langHelper } from 'lupine.api';
 import { serverContentType } from '../api/static-server-helper';
-import { isDevFilesEnabled, machineRootDir } from './admin-api-helper';
+import { isDevFilesEnabled, logFolder, machineRootDir } from './admin-api-helper';
 import {
   checkCumulativeUploadSize,
   createChunkKeyPayload,
@@ -58,7 +58,7 @@ export class AdminFiles implements IApiBase {
     const list: Root[] = [
       { key: 'web', label: 'Web', dir: app.webPath },
       { key: 'data', label: 'Data', dir: app.dataPath },
-      { key: 'log', label: 'Logs', dir: path.resolve(app.apiPath, '../../log') },
+      { key: 'log', label: 'Logs', dir: logFolder() },
     ];
     if (isDevFilesEnabled()) {
       list.push(

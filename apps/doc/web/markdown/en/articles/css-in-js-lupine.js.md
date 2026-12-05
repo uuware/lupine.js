@@ -1,163 +1,118 @@
 ---
-title: 'Zero Dependencies, Native Power: Mastering CSS-in-JS in Lupine.js'
-description: 'A deep dive into built-in high-performance styling engine'
+title: 'CSS-in-JS in lupine.web'
+description: 'The styling engine of lupine.web: nesting, media queries, keyframes, global styles, without a library.'
 ---
 
-# Zero Dependencies, Native Power - Mastering CSS-in-JS in Lupine.js
+# CSS-in-JS in lupine.web, without a library
 
-In modern frontend development, we often face a dilemma: suffer through the maintenance headache of separate CSS files, or import heavy CSS-in-JS libraries (like Styled-components or Emotion) that bloat your bundle size.
+A web page usually gets its styles from separate CSS files, or from a CSS-in-JS library such as styled-components or Emotion that adds to the bundle. lupine.web has a small CSS-in-JS engine of its own: a plain object in the `css` prop of an element, with nesting, media queries and keyframes, rendered on the server together with the page.
 
-**Lupine.js takes a different path.**
+![CSS-in-JS of lupine.web](/lupine.js/assets/css-in-js.png)
 
-It comes with an ultra-lightweight CSS-in-JS engine **built right in**. No extra dependencies required. It allows you to write styles comfortably within your components, supporting nesting, media queries, and keyframe animations—all with incredible runtime efficiency.
-
-Let's dive into how it works and how to use it elegantly in your projects.
-
-![Lupine.js CSS-in-JS](/lupine.js/assets/css-in-js.png)
-
-## 1. Say Goodbye to ClassName Hell
-
-Traditional CSS development often involves constant context switching between `.css` files and `.tsx` files, struggling to invent unique class names. In Lupine.js, everything stays within the component.
-
-Simply define a plain object and pass it to the `css` prop:
+## 1. An object in the css prop
 
 ```tsx
-const MyButton = () => {
-  const btnStyle = {
+import { CssProps } from 'lupine.web';
+
+export const LaunchButton = () => {
+  const css: CssProps = {
     backgroundColor: '#0070f3',
     color: 'white',
     padding: '10px 20px',
     borderRadius: '5px',
     border: 'none',
     cursor: 'pointer',
-
-    // Nesting like SCSS!
-    '&:hover': {
-      backgroundColor: '#0051a2',
-    },
-
-    // Pseudo-elements? Easy.
-    '&::before': {
-      content: '"🚀 "',
-    },
+    '&:hover': { backgroundColor: '#0051a2' },
+    '&::before': { content: '"> "' },
   };
-
-  return <button css={btnStyle}>Launch</button>;
+  return <button css={css}>Launch</button>;
 };
 ```
 
-Lupine automatically generates a unique Class ID (like `.L12345`) for you and injects the styles. You never have to worry about global namespace collisions again.
+The element gets a class of its own, and the rules are written for that class. Keys in camelCase become CSS names (`backgroundColor` is `background-color`). Two components never share a class by accident.
 
-## 2. Powerful Nesting (Just like SCSS)
+## 2. Nesting
 
-Inspired by SCSS/Less, Lupine's style engine fully supports the powerful `&` parent selector.
-
-### Selecting Children
-
-Stop writing long, fragile selector chains like `div > span > a`:
+`&` is the element itself. A key without `&` is a selector inside the element.
 
 ```tsx
-const cardStyle = {
+const cardCss: CssProps = {
   padding: '20px',
   boxShadow: '0 4px 14px rgba(0,0,0,0.1)',
-
-  // Only applies to h3 tags INSIDE this component
-  h3: {
-    marginTop: 0,
-    color: '#333',
-  },
-
-  // Select specific classes
-  '.description': {
-    color: '#666',
-    fontSize: '14px',
-  },
+  h3: { marginTop: 0 },                       // h3 inside this card
+  '.description': { color: '#666' },          // .description inside it
+  '&.active': { borderColor: '#0070f3' },     // the card when it has the class active
+  '.item': { '&:hover': { color: 'red' } },   // .item:hover inside it
 };
 
-<div css={cardStyle}>
+<div css={cardCss} class='active'>
   <h3>Title</h3>
-  <p class='description'>This is the description...</p>
+  <p class='description'>The description</p>
 </div>;
 ```
 
-### Combined Selectors
-
-This is incredibly useful for handling complex component states:
+`&` in a class name of an element inside stands for the class of the nearest `css` prop. Names like `&-title` can't collide with those of other components:
 
 ```tsx
-const itemStyle = {
-  color: '#888',
-
-  // When it also has the .active class
-  '&.active': {
-    color: '#0070f3',
-    fontWeight: 'bold',
-  },
+const css: CssProps = {
+  '.&-title': { fontWeight: 'bold' },
+  '.&-text': { color: 'var(--secondary-color)' },
 };
+
+<div css={css}>
+  <div class='&-title'>Title</div>
+  <div class='&-text'>Text</div>
+</div>;
 ```
 
-## 3. Responsive Design: Co-located Media Queries
-
-In Lupine, media queries aren't code blocks that live far away from your component logic. You can write them right next to the properties they affect.
+## 3. Media queries next to the properties
 
 ```tsx
-const responsiveBox = {
+import { CssProps, MediaQueryRange } from 'lupine.web';
+
+const boxCss: CssProps = {
   width: '100%',
-  padding: '20px',
-  backgroundColor: 'lightblue',
-
-  // Styles for desktop
   '@media (min-width: 768px)': {
-    width: '50%', // Becomes half width on larger screens
-    backgroundColor: 'lightgreen',
-
-    // You can even nest inside media queries!
-    '&:hover': {
-      backgroundColor: 'green',
-    },
+    width: '50%',
+    '&:hover': { backgroundColor: 'lightgreen' },
   },
+  [MediaQueryRange.MobileBelow]: { padding: '8px' },
 };
 ```
 
-This co-location makes the logic of "how this component behaves on different screens" highly cohesive and delightful to maintain.
+`MediaQueryRange` has the queries of the usual widths: `ExtraSmallBelow`, `MobileBelow`, `MobileAbove`, `TabletBelow`, `TabletAbove`, `DesktopBelow`, `DesktopAbove` and more.
 
-## 4. Animation Master: Built-in Keyframes
-
-Previously, defining a simple animation meant polluting your global CSS with `@keyframes`. Lupine lets you define them locally:
+## 4. Keyframes
 
 ```tsx
-const spinnerStyle = {
+const spinnerCss: CssProps = {
   width: '40px',
   height: '40px',
   border: '4px solid #f3f3f3',
   borderTop: '4px solid #3498db',
   borderRadius: '50%',
-
-  // Define Keyframes directly
-  '@keyframes spin': {
+  '@keyframes my-spin': {
     '0%': { transform: 'rotate(0deg)' },
     '100%': { transform: 'rotate(360deg)' },
   },
-
-  // Reference the name defined above
-  animation: 'spin 1s linear infinite',
+  animation: 'my-spin 1s linear infinite',
 };
 ```
 
-Names of keyframes are global in CSS: give them a prefix, such as `my-spin`.
+Names of keyframes are global in CSS: give them a prefix.
 
-## 5. Dynamic Styles
+## 5. Styles that change
 
-Styles that change are up to signals: switch a class, or use inline styles. Even the hover color can change, if it is a CSS variable:
+The `css` object is applied once. What changes is up to signals: switch a class, or set a CSS variable in the `style`. The hover color follows too, because it reads the variable:
 
 ```tsx
 import { createSignal, CssProps } from 'lupine.web';
 
-const DynamicComponent = () => {
+export const ColorBox = () => {
   const [color, setColor] = createSignal('blue');
   const css: CssProps = {
     color: 'var(--my-color)',
-    '&:hover': { color: 'black', borderColor: 'var(--my-color)' },
+    '&:hover': { borderColor: 'var(--my-color)' },
     '&.large': { fontSize: '24px' },
   };
   return (
@@ -167,53 +122,56 @@ const DynamicComponent = () => {
       style={() => `--my-color: ${color()}`}
       onClick={() => setColor(color() === 'red' ? 'blue' : 'red')}
     >
-      Click to change the color (of hover, too)
+      Click to change the color
     </div>
   );
 };
 ```
 
-## 6. Global Styles: bindGlobalStyle
+For colors that follow light and dark mode, use the variables of the theme (`var(--primary-color)`, `var(--primary-bg-color)` ...), see [Themes](../essentials/themes).
 
-While component-scoping is great, sometimes you really do need global styles (like Reset CSS or global font definitions). `bindGlobalStyle` ensures your global styles are injected only once, even if the component is rendered multiple times.
+## 6. Global styles
+
+Rules that hold for the whole page, such as utility classes:
 
 ```tsx
-import { bindGlobalStyle } from 'lupine.web';
+import { bindAppGlobalStyle } from 'lupine.web';
 
-// Define global utility classes
-const globalUtils = {
-  '.text-center': { textAlign: 'center' },
-  '.flex-center': { display: 'flex', justifyContent: 'center' },
-};
-
-// Inject into <head> with ID 'global-utils'
-// Passing noTopClassName = true (the 4th parameter) ensures it won't prepend .global-utils to the selectors.
-bindGlobalStyle('global-utils', globalUtils, false, true);
+bindAppGlobalStyle(
+  'global-utils',
+  {
+    '.text-center': { textAlign: 'center' },
+    '.flex-center': { display: 'flex', justifyContent: 'center' },
+  },
+  false, // forceUpdate
+  true,  // noTopClassName: the selectors as they are, not inside .global-utils
+);
 ```
 
-## 7. The Traditionalist: Importing .css Files
+| Function | Where to call it | |
+| --- | --- | --- |
+| `bindAppGlobalStyle(id, css, forceUpdate?, noTopClassName?)` | at the top of a module | for all pages and all visitors |
+| `bindGlobalStyle(id, css, forceUpdate?, noTopClassName?)` | in a component | for the page being rendered; written once per `id` |
 
-Of course, Lupine.js hasn't forgotten the most basic need. If you have a massive legacy project to migrate, or you simply prefer writing standard `.css` files, that's completely fine.
+The server puts these styles into the `<head>` of the page it renders.
 
-You can import CSS files directly in any `.tsx` file:
+## 7. CSS files
+
+Plain `.css` files work too. Import them in a TSX file:
 
 ```tsx
-// In your entry file, like index.tsx
+// web/src/index.tsx
 import './styles/global.css';
 import './styles/app.css';
-
-// Order matters: styles in global.css will be loaded first
 ```
 
-The build system automatically extracts all imported CSS and bundles them into a single file. For production builds, Lupine automatically injects a tag like `<link rel="stylesheet" href="/index.css?t=..." />` into your `index.html`, ensuring your styles are correctly loaded and cached.
+The build collects the imported CSS into one file, `index.css`, next to `index.js`, and the page loads it with a `<link>`. The order of the imports is the order in the file.
 
-## Conclusion
+## Summary
 
-Lupine.js's CSS-in-JS engine isn't trying to replace every way of writing CSS. Instead, it offers a choice that is **burden-free, high-performance, and developer-friendly**.
+- No package to add, the engine is part of lupine.web (and lupine.core).
+- The server renders the styles of a page into its HTML, so the first paint is already styled.
+- Nesting, media queries and keyframes in one object, next to the element they style.
+- `CssProps` is a TypeScript type, so the editor completes the keys.
 
-- **Zero Dependencies**: No need to install anything extra.
-- **High Performance**: Styles can be generated during SSR, eliminating FOUC.
-- **Full Featured**: Nesting, media queries, and animations are all there.
-- **Dev Experience**: Strong TypeScript support means you get autocomplete for your CSS.
-
-Next time you build a UI, try defining `const css = { ... }` directly in your component and experience the fluid, "native" feel of Lupine.js!
+More in [Styles](../essentials/styles).

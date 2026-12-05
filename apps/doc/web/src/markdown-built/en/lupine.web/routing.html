@@ -1,0 +1,228 @@
+<h1 id="routing"><a class="header-anchor" href="#routing">#</a>Routing</h1><p><code>PageRouter</code> maps addresses to pages. The same router runs on the server (SSR) and in the browser.</p>
+<pre><code class="language-tsx">import { bindRouter, PageProps, PageRouter } from &#39;lupine.web&#39;;
+
+const Home = () =&gt; &lt;h1&gt;Home&lt;/h1&gt;;
+const Note = async (props: PageProps) =&gt; {
+  const id = props.urlParameters[&#39;id&#39;];
+  return &lt;h1&gt;Note {id}&lt;/h1&gt;;
+};
+const NotFound = () =&gt; &lt;h1&gt;Not found&lt;/h1&gt;;
+
+const pageRouter = new PageRouter();
+pageRouter.use(&#39;/&#39;, Home);
+pageRouter.use(&#39;/note/:id&#39;, Note);
+pageRouter.use(&#39;*&#39;, NotFound); // last
+bindRouter(pageRouter);
+</code></pre>
+<p><code>bindRouter</code> is called once, in the entry file. It also starts the page in the browser and lets the server find the router.</p>
+<h2 id="paths"><a class="header-anchor" href="#paths">#</a>Paths</h2><p>Routes are tried in the order of <code>use</code>. The first route whose path matches decides.</p>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Matches</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>/</code></td>
+<td><code>/</code> only</td>
+</tr>
+<tr>
+<td><code>/about</code></td>
+<td><code>/about</code> and everything under it (<code>/about/team</code>)</td>
+</tr>
+<tr>
+<td><code>/note/:id</code></td>
+<td><code>/note/1</code>, and <code>/note</code> with <code>id</code> empty; not <code>/note/1/2</code></td>
+</tr>
+<tr>
+<td><code>/share/:type/?id</code></td>
+<td><code>/share/link</code> and <code>/share/link/7</code>: from the first <code>?</code>, the parts are optional</td>
+</tr>
+<tr>
+<td><code>/user/:id/edit</code></td>
+<td><code>/user/1/edit</code>: a part without <code>:</code> or <code>?</code> must be the same text</td>
+</tr>
+<tr>
+<td><code>*</code></td>
+<td>everything</td>
+</tr>
+</tbody></table>
+<ul>
+<li>A path starts with <code>/</code>; a <code>/</code> at the end is removed. Put more specific paths first, because <code>/about</code> also matches <code>/about/team</code>.</li>
+<li>The values are in <code>props.urlParameters</code> (decoded), the query string in <code>props.query</code>.</li>
+<li>The parameters start at the first <code>/:</code> of the path: <code>/note/:id</code> works, a path that has a <code>?</code> part without a <code>:</code> part before it does not.</li>
+</ul>
+<h2 id="pages"><a class="header-anchor" href="#pages">#</a>Pages</h2><p>A page is a component that gets <code>PageProps</code>. It may be <code>async</code>: the server waits for it, so data that it loads is in the HTML.</p>
+<table>
+<thead>
+<tr>
+<th><code>PageProps</code></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>url</code></td>
+<td>the path, without the query</td>
+</tr>
+<tr>
+<td><code>query</code></td>
+<td><code>{ name: value }</code> of the query string</td>
+</tr>
+<tr>
+<td><code>urlParameters</code></td>
+<td>the <code>:</code> and <code>?</code> parts of the path</td>
+</tr>
+<tr>
+<td><code>renderPageFunctions</code></td>
+<td><code>fetchData</code> and <code>baseUrl</code> (<a href="javascript:lpPressLoad('/en/lupine.web/ssr#data')">SSR</a>)</td>
+</tr>
+</tbody></table>
+<p><code>getRenderPageProps()</code> returns the same object anywhere, for components that are not given props.</p>
+<p>A route can have several handlers. They are asked in order; one that returns <code>null</code> passes to the next. When all of them return <code>null</code>, the address is &quot;not found&quot; (the routes after it are not tried):</p>
+<pre><code class="language-tsx">import { getEitherCookie, Redirect } from &#39;lupine.web&#39;;
+
+// getEitherCookie reads the cookie on the server and in the browser
+const needLogin = () =&gt; (getEitherCookie(&#39;user&#39;) ? null : &lt;Redirect url=&#39;/login&#39; /&gt;);
+
+pageRouter.use(&#39;/orders&#39;, needLogin, OrdersPage);
+</code></pre>
+<blockquote>
+<p>A check in the page only decides what is shown. The API must check access to data again.</p>
+</blockquote>
+<h2 id="nested-routers"><a class="header-anchor" href="#nested-routers">#</a>Nested routers</h2><p>A router can be a handler. It gets the rest of the path:</p>
+<pre><code class="language-tsx">const userRouter = new PageRouter();
+userRouter.use(&#39;/profile&#39;, ProfilePage); // /user/profile
+userRouter.use(&#39;/settings&#39;, SettingsPage); // /user/settings
+
+pageRouter.use(&#39;/user&#39;, userRouter);
+</code></pre>
+<h2 id="filters"><a class="header-anchor" href="#filters">#</a>Filters</h2><p><code>setFilter(fn)</code> runs before the routes of a router. It returns a node to show it in place of the page, or <code>null</code> to go on. The admin pages of the fullstack template check the sign-in this way:</p>
+<pre><code class="language-tsx">import { PageProps, PageRouter, Redirect } from &#39;lupine.web&#39;;
+
+const adminRouter = new PageRouter();
+const checkAuth = async (props: PageProps) =&gt; {
+  if (typeof document === &#39;undefined&#39;) return &lt;div&gt;&lt;/div&gt;; // no SSR for these pages
+  const data = await props.renderPageFunctions.fetchData(&#39;/api/admin/auth&#39;);
+  if (data?.json?.devLogin) return null;
+  return props.url === &#39;/admin/login&#39; ? null : &lt;Redirect url=&#39;/admin/login&#39; /&gt;;
+};
+adminRouter.setFilter(checkAuth);
+</code></pre>
+<h2 id="frame-pages"><a class="header-anchor" href="#frame-pages">#</a>Frame pages</h2><p><code>setFramePage</code> puts every page of a router into a layout. After the first page, only the content of the placeholder is replaced; the header, menus and their signals stay.</p>
+<pre><code class="language-tsx">import { VNode } from &#39;lupine.web&#39;;
+
+const Frame = async (placeholderClassname: string, vnode: VNode&lt;any&gt;) =&gt; (
+  &lt;div class=&#39;app&#39;&gt;
+    &lt;header&gt;
+      &lt;a href=&#39;/&#39;&gt;Home&lt;/a&gt; &lt;a href=&#39;/about&#39;&gt;About&lt;/a&gt;
+    &lt;/header&gt;
+    &lt;main class={placeholderClassname}&gt;{vnode}&lt;/main&gt;
+  &lt;/div&gt;
+);
+
+pageRouter.setFramePage({ component: Frame, placeholderClassname: &#39;app-content&#39; });
+</code></pre>
+<h2 id="pages-that-stay"><a class="header-anchor" href="#pages-that-stay">#</a>Pages that stay</h2><p>The last argument of <code>use</code> can be options. With <code>keep: true</code> the page is made once and stays: another route hides it, and coming back (a link, the back button) shows it again as it was, without rendering it again. Each time, <code>window</code> gets the event <code>lupine-kept</code> (<code>detail.pushed</code>: true for a link, false for the back / forward buttons).</p>
+<pre><code class="language-tsx">pageRouter.use(&#39;/note/:id&#39;, NotePage); // a page of the site, rendered on the server
+pageRouter.use(&#39;*&#39;, AppPage, { keep: true }); // the app of lupine.native.components follows the address itself
+</code></pre>
+<p>This is for a page that follows the address with its own router, such as the app of the templates (<code>router.followUrl()</code> of lupine.native.components, see <a href="javascript:lpPressLoad('/en/native/web-target')">The web and SSR</a>). <code>keep</code> is for the routes of the router of <code>bindRouter</code>, not inside a frame page.</p>
+<h2 id="not-found"><a class="header-anchor" href="#not-found">#</a>Not found</h2><p>An address without a route shows a short error, and the server answers with status 404. A <code>*</code> route at the end shows your own page; set the status there:</p>
+<pre><code class="language-tsx">import { getRequestContext, isFrontEnd } from &#39;lupine.web&#39;;
+
+const NotFound = () =&gt; {
+  if (!isFrontEnd()) getRequestContext().statusCode = 404;
+  return &lt;h1&gt;Page not found&lt;/h1&gt;;
+};
+pageRouter.use(&#39;*&#39;, NotFound);
+</code></pre>
+<h2 id="links-and-going-to-a-page"><a class="header-anchor" href="#links-and-going-to-a-page">#</a>Links and going to a page</h2><p>A click on <code>&lt;a href&gt;</code> to a page of the same site runs the router in the page; the document is not loaded again. One listener on the document does it for all links, also for those of <code>rawHtml</code>. These are left to the browser:</p>
+<ul>
+<li><code>target=&quot;_blank&quot;</code>, <code>download</code>, <code>rel=&quot;external&quot;</code>, <code>data-bypass</code></li>
+<li>other sites, <code>mailto:</code>, <code>javascript:</code></li>
+<li>clicks with Ctrl, Cmd, Shift or Alt (a new tab or window)</li>
+</ul>
+<p><code>href=&quot;#id&quot;</code> scrolls to the element with that id.</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>initializePage(url?)</code></td>
+<td>goes to a path of the site and adds it to the history; without <code>url</code> it renders the current address again</td>
+</tr>
+<tr>
+<td><code>refreshPage(url?)</code></td>
+<td>loads <code>url</code> (or this page) in the browser, as a new document</td>
+</tr>
+<tr>
+<td><code>&lt;Redirect url title? delaySeconds? /&gt;</code></td>
+<td>shows <code>title</code> (default <code>redirect...</code>), then <code>refreshPage(url)</code> after <code>delaySeconds</code> (default 0)</td>
+</tr>
+<tr>
+<td><code>isNavigableUrl(url)</code></td>
+<td>true for a path, <code>http(s):</code>, <code>mailto:</code>, <code>tel:</code>; <code>refreshPage</code> refuses other schemes</td>
+</tr>
+<tr>
+<td><code>isSafeRedirectUrl(url)</code></td>
+<td>the url if it is a path of this site, else <code>undefined</code>; for addresses from a query</td>
+</tr>
+</tbody></table>
+<pre><code class="language-tsx">import { initializePage } from &#39;lupine.web&#39;;
+
+const Search = () =&gt; {
+  let input!: HTMLInputElement;
+  const go = () =&gt; initializePage(`/search?q=${encodeURIComponent(input.value)}`);
+  return (
+    &lt;div&gt;
+      &lt;input ref={(el) =&gt; (input = el)} /&gt;
+      &lt;button onClick={go}&gt;Search&lt;/button&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p>When the first page is opened with <code>?redirect=/path</code> (or <code>#redirect=/path</code>), the browser goes to that path of the site. The <code>404.html</code> of the templates for static hosting uses this.</p>
+<h2 id="title-and-meta-tags"><a class="header-anchor" href="#title-and-meta-tags">#</a>Title and meta tags</h2><table>
+<thead>
+<tr>
+<th>Function</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>setDefaultPageTitle(text)</code></td>
+<td>the title of pages that set none; call it in the entry file</td>
+</tr>
+<tr>
+<td><code>setTitle(text)</code></td>
+<td>the title of this page (lupine.core; also the window title of a desktop app)</td>
+</tr>
+<tr>
+<td><code>setPageTitle(text)</code></td>
+<td>the same for lupine.web pages only</td>
+</tr>
+<tr>
+<td><code>setMeta(name, content)</code></td>
+<td>a meta tag: <code>description</code>, <code>og:title</code> (a property), <code>http-equiv:refresh</code>; <code>undefined</code> removes it</td>
+</tr>
+</tbody></table>
+<pre><code class="language-tsx">import { PageProps, setMeta, setTitle } from &#39;lupine.web&#39;;
+
+const Product = async (props: PageProps) =&gt; {
+  const { json } = await props.renderPageFunctions.fetchData(`/api/products/${props.urlParameters[&#39;id&#39;]}`);
+  setTitle(json.name);
+  setMeta(&#39;description&#39;, json.summary);
+  setMeta(&#39;og:image&#39;, json.image);
+  return &lt;h1&gt;{json.name}&lt;/h1&gt;;
+};
+</code></pre>
+<p>On the server they go into the HTML of the page; in the browser they change the document. Each new page starts with the default title.</p>
+<h2 id="errors-and-sub-folders"><a class="header-anchor" href="#errors-and-sub-folders">#</a>Errors and sub folders</h2><pre><code class="language-tsx">pageRouter.setErrorHandler(async (error, path) =&gt; &lt;p&gt;{`${path}: ${error.message}`}&lt;/p&gt;);
+pageRouter.setSubDir(&#39;/my-app&#39;); // the site is under example.com/my-app/
+</code></pre>
+<p>A page that throws is logged; the error handler shows something in its place. <code>setSubDir</code> removes the folder from the address before the routes are compared.</p>
+<p>See also: <a href="javascript:lpPressLoad('/en/lupine.web/ssr')">SSR</a>, <a href="javascript:lpPressLoad('/en/lupine.web/overview')">Overview</a>.</p>

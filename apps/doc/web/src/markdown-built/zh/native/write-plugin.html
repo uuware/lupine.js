@@ -32,20 +32,31 @@ export const Battery = {
 <table>
 <thead>
 <tr>
-<th></th>
-<th></th>
+<th>键</th>
+<th>内容</th>
 </tr>
 </thead>
 <tbody><tr>
 <td><code>android</code></td>
-<td><code>sources</code>、<code>res</code>、<code>manifest</code>（合并）、<code>modules</code>（类名）、<code>dependencies</code>（Maven）</td>
+<td><code>sources</code>（Kotlin、Java）、<code>res</code>、<code>manifest</code>（合并进应用的 manifest）、<code>modules</code>（类名）、<code>dependencies</code>（Maven）</td>
 </tr>
 <tr>
 <td><code>ios</code> <code>macos</code></td>
-<td><code>sources</code>、<code>frameworks</code>、<code>libraries</code>、<code>flags</code>、<code>xcframeworks</code>（<code>name url sha256 path embed resources</code>）、<code>urlSchemes</code>、<code>queriesSchemes</code>、<code>plist</code>、<code>entitlements</code></td>
+<td><code>sources</code>（Objective-C++、Swift、C）、<code>frameworks</code>、<code>libraries</code>、<code>flags</code>、<code>xcframeworks</code>（<code>{ name, url, sha256, path, embed, resources }</code>，会下载并校验）、<code>urlSchemes</code>、<code>queriesSchemes</code>、<code>plist</code>、<code>entitlements</code></td>
+</tr>
+<tr>
+<td><code>macos</code> <code>windows</code></td>
+<td><code>packages</code>：<code>[{ name, url, sha256, files: { &quot;包内路径&quot;: &quot;程序旁边的文件名&quot; } }]</code>；路径里的 <code>{arch}</code> 是 <code>x64</code> 或 <code>arm64</code></td>
+</tr>
+<tr>
+<td><code>cpp</code></td>
+<td>四个原生平台共用的 C++：<code>{ sources, register: &quot;lupineRegisterMy&quot; }</code>，函数 <code>void lupineRegisterMy(lupine::Modules&amp;)</code> 的写法见 <a href="javascript:lpPressLoad('/zh/native/cpp-modules')">C++ 模块</a></td>
 </tr>
 </tbody></table>
-<p><code>{{选项}}</code>、<code>{{id}}</code>、<code>{{name}}</code> 会替换成应用的设置，源文件里也一样。</p>
+<p><code>{{选项}}</code>、<code>{{id}}</code>、<code>{{name}}</code> 会替换成应用的选项和设置，源文件里也一样；列表里的条目（URL scheme、framework）或 manifest 如果用到了没有提供的选项，就会被去掉。插件不支持的平台会跳过它。</p>
+<p>应用用路径或包名引用它：不含 <code>.</code> 或 <code>/</code> 的名字指的是 <code>lupine.native.plugins</code> 里的文件夹。</p>
+<pre><code class="language-json">&quot;lupineNative&quot;: { &quot;plugins&quot;: { &quot;./plugins/my-battery&quot;: {}, &quot;@me/battery&quot;: { &quot;key&quot;: &quot;...&quot; } } }
+</code></pre>
 <h2 id="android-kotlin"><a class="header-anchor" href="#android-kotlin">#</a>Android (Kotlin)</h2><pre><code class="language-kotlin">package com.example.battery
 
 import android.content.Context
@@ -101,7 +112,7 @@ export const Map = nativeView&lt;MapProps&gt;(&#39;my.map&#39;);
 
 const Page = () =&gt; &lt;Map latitude={52.5} longitude={13.4} style={{ flex: 1 }} onMove={(text) =&gt; console.log(text)} /&gt;;
 </code></pre>
-<h2 id="网页与-windows"><a class="header-anchor" href="#网页与-windows">#</a>网页与 Windows</h2><p>网页上在入口文件里登记：</p>
+<h2 id="网页"><a class="header-anchor" href="#网页">#</a>网页</h2><p>网页上在入口文件里登记函数和视图：</p>
 <pre><code class="language-ts">// src/index.web.tsx
 import { addFunction, addView } from &#39;lupine.native.core/web&#39;;
 
@@ -111,4 +122,5 @@ addView(&#39;my.map&#39;, () =&gt; {
   return { el, setProp: (name, value) =&gt; el.setAttribute(`data-${name}`, String(value)) };
 });
 </code></pre>
-<p>Windows 没有按插件加载的代码；用应用的 <a href="javascript:lpPressLoad('/zh/native/cpp-modules')">C++ 模块</a>。</p>
+<p>耗时的工作可以放进 web worker：worker 调用 <code>lupine.native.core/web/worker</code> 的 <code>serveFunctions({ &#39;my.work&#39;: (data) =&gt; ... })</code>，应用调用 <code>lupine.native.core/web</code> 的 <code>addWorker(&#39;/worker.js&#39;, [&#39;my.work&#39;])</code>；之后 <code>native.call(&#39;my.work&#39;, data)</code> 就交给 worker 处理，worker 在第一次调用时启动。worker 文件是单独的 bundle（例如 <code>lupine.json</code> 里 <code>webEntryPoints</code> 的一项）。<code>onnx</code> 插件就是这样做的。</p>
+<h2 id="windows"><a class="header-anchor" href="#windows">#</a>Windows</h2><p>Windows 没有 Kotlin 或 Objective-C 部分：插件提供 C++（<code>cpp</code>）以及放在程序旁边的库（<code>packages</code>），或者由应用自己的 <a href="javascript:lpPressLoad('/zh/native/cpp-modules')">C++ 模块</a> 实现。</p>

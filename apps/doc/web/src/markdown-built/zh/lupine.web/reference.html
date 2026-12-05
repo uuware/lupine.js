@@ -1,186 +1,340 @@
-<h1 id="接口一览"><a class="header-anchor" href="#接口一览">#</a>接口一览</h1><p>下面的内容都可以从 <code>lupine.web</code> 或 <code>lupine.web.components</code> 导入。</p>
-<h2 id="signal"><a class="header-anchor" href="#signal">#</a>Signal</h2><table>
+<h1 id="参考"><a class="header-anchor" href="#参考">#</a>参考</h1><p>下面的内容都从 <code>lupine.web</code> 导入。它还重新导出了整个 <code>lupine.core</code>（见最后一个表），所以网页里一个 import 就够了。</p>
+<h2 id="路由与页面"><a class="header-anchor" href="#路由与页面">#</a>路由与页面</h2><table>
 <thead>
 <tr>
-<th></th>
+<th>导出</th>
 <th></th>
 </tr>
 </thead>
 <tbody><tr>
-<td><code>createSignal(value, { equals })</code></td>
-<td><code>[读, 写]</code></td>
+<td><code>PageRouter</code></td>
+<td><code>use(path, ...handlers, options?)</code>、<code>setFilter</code>、<code>setFramePage</code>、<code>setErrorHandler</code>、<code>setSubDir</code>（<a href="javascript:lpPressLoad('/zh/lupine.web/routing')">路由</a>）</td>
 </tr>
 <tr>
-<td><code>createMemo(fn)</code></td>
-<td>缓存的派生值</td>
-</tr>
-<tr>
-<td><code>createEffect(fn)</code></td>
-<td>页面更新后运行，变化后再运行；SSR 不运行</td>
-</tr>
-<tr>
-<td><code>onMount(fn)</code></td>
-<td>进入页面后运行一次；SSR 不运行</td>
-</tr>
-<tr>
-<td><code>onCleanup(fn)</code></td>
-<td>移除时，或 effect 再次运行前</td>
-</tr>
-<tr>
-<td><code>untrack(fn)</code></td>
-<td>读，但不跟随</td>
-</tr>
-<tr>
-<td><code>flush()</code></td>
-<td>立即更新页面</td>
-</tr>
-<tr>
-<td><code>createRoot((dispose) =&gt; ...)</code></td>
-<td>自己管理的作用域</td>
-</tr>
-</tbody></table>
-<h2 id="jsx"><a class="header-anchor" href="#jsx">#</a>JSX</h2><table>
-<thead>
-<tr>
-<th></th>
-<th></th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>&lt;Show when fallback&gt;</code></td>
-<td>条件</td>
-</tr>
-<tr>
-<td><code>&lt;For each fallback&gt;</code></td>
-<td>按身份保留行的列表</td>
-</tr>
-<tr>
-<td><code>rawHtml(html)</code></td>
-<td>不转义的 HTML</td>
-</tr>
-<tr>
-<td><code>dynamicNode(fn)</code></td>
-<td><code>{fn}</code> 背后的函数，写库时用</td>
-</tr>
-<tr>
-<td><code>mountInnerComponent(selector, jsx)</code></td>
-<td>把组件放进元素</td>
-</tr>
-</tbody></table>
-<h2 id="页面与路由"><a class="header-anchor" href="#页面与路由">#</a>页面与路由</h2><table>
-<thead>
-<tr>
-<th></th>
-<th></th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>PageRouter</code> <code>bindRouter(router)</code></td>
-<td><a href="javascript:lpPressLoad('/zh/essentials/page-route')">路由</a></td>
+<td><code>bindRouter(router)</code></td>
+<td>绑定入口的路由；在浏览器中启动页面，并让服务器能渲染它</td>
 </tr>
 <tr>
 <td><code>initializePage(url?)</code></td>
-<td>页内跳转；没有参数时重新渲染当前页</td>
+<td>跳转到本站的一个路径；不带 <code>url</code> 时重新渲染当前地址（<a href="javascript:lpPressLoad('/zh/lupine.web/routing')">路由</a>）</td>
 </tr>
 <tr>
 <td><code>getRenderPageProps()</code></td>
-<td>当前页面的 <code>PageProps</code></td>
+<td>正在渲染的页面的 <code>PageProps</code></td>
 </tr>
 <tr>
 <td><code>bindRenderPageFunctions({ fetchData, baseUrl })</code></td>
-<td>浏览器里的请求函数</td>
+<td>浏览器中使用的 <code>fetchData</code>（<a href="javascript:lpPressLoad('/zh/lupine.web/ssr')">服务器端渲染</a>）</td>
 </tr>
 <tr>
-<td><code>isFrontEnd()</code></td>
-<td>在浏览器里？</td>
+<td><code>isSafeRedirectUrl(url)</code></td>
+<td>是本站路径时返回它，否则返回 <code>undefined</code></td>
 </tr>
 <tr>
-<td><code>setDefaultPageTitle(text)</code> <code>addMetaDataTags(name, text)</code></td>
-<td>默认标题、meta（<code>addMetaDataTags</code> 就是 <code>setMeta</code>：文本会被转义）</td>
-</tr>
-<tr>
-<td><code>setTitle(text)</code> <code>setMeta(name, content)</code></td>
-<td>这个页面的标题和 meta（<code>og:title</code>、<code>description</code> ...）</td>
-</tr>
-<tr>
-<td><code>&lt;Redirect url title? delaySeconds? /&gt;</code> <code>refreshPage(url?)</code></td>
-<td>跳转到别的页面：路径、http(s)、mailto: 或 tel:（<code>isNavigableUrl</code>；<code>javascript:</code> 地址会被拒绝）。来自查询参数的地址先用 <code>isSafeRedirectUrl</code> 检查（只允许本站路径）</td>
+<td><code>PageProps</code> <code>PageRouterOptions</code> <code>PageRouterCallback</code> <code>IPageRouter</code> <code>FramePageProps</code> <code>RenderPageFunctionsProps</code></td>
+<td>类型</td>
 </tr>
 </tbody></table>
-<h2 id="样式与主题"><a class="header-anchor" href="#样式与主题">#</a>样式与主题</h2><table>
+<h2 id="链接与跳转"><a class="header-anchor" href="#链接与跳转">#</a>链接与跳转</h2><table>
 <thead>
 <tr>
+<th>导出</th>
 <th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>bindLinks()</code></td>
+<td>本站链接在当前页面中打开；<code>bindRouter</code> 会调用它</td>
+</tr>
+<tr>
+<td><code>refreshPage(url?)</code></td>
+<td>把一个地址（或当前页面）作为新文档加载</td>
+</tr>
+<tr>
+<td><code>isNavigableUrl(url)</code></td>
+<td>路径、<code>http(s):</code>、<code>mailto:</code> 或 <code>tel:</code></td>
+</tr>
+<tr>
+<td><code>Redirect</code></td>
+<td><code>&lt;Redirect url title? delaySeconds? /&gt;</code></td>
+</tr>
+</tbody></table>
+<h2 id="渲染"><a class="header-anchor" href="#渲染">#</a>渲染</h2><table>
+<thead>
+<tr>
+<th>导出</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Show</code> <code>For</code></td>
+<td>条件和列表（<a href="javascript:lpPressLoad('/zh/essentials/rendering')">组件与渲染</a>、<a href="javascript:lpPressLoad('/zh/essentials/lists')">列表</a>）</td>
+</tr>
+<tr>
+<td><code>mountInnerComponent(selector, vnode)</code></td>
+<td>用组件替换元素的内容，并停止原来的内容</td>
+</tr>
+<tr>
+<td><code>mountOuterComponent(selector, vnode)</code></td>
+<td>用组件替换元素本身</td>
+</tr>
+<tr>
+<td><code>callUnload(el)</code> <code>disposeNodes(nodes)</code> <code>removeNodes(nodes)</code></td>
+<td>停止元素中的组件（并移除元素）</td>
+</tr>
+<tr>
+<td><code>replaceInnerhtml(el, html)</code></td>
+<td>先停止元素中的内容，再写入 HTML</td>
+</tr>
+<tr>
+<td><code>rawHtml(html)</code></td>
+<td>原样输出 HTML，不转义；不要用于用户输入的文字</td>
+</tr>
+<tr>
+<td><code>dynamicNode(fn, onUpdate?)</code></td>
+<td>把 <code>{fn}</code> 变成节点，供库使用</td>
+</tr>
+<tr>
+<td><code>renderToHtml(vnode)</code></td>
+<td>组件的 HTML，与服务器生成的相同</td>
+</tr>
+<tr>
+<td><code>evaluateComponent(fn, props)</code> <code>attachOwner(node, owner)</code></td>
+<td>运行一个（异步）组件并管理它自己的 effect；供路由和库使用</td>
+</tr>
+<tr>
+<td><code>VNode</code> <code>CssProps</code> <code>CSS</code> <code>ComponentChildren</code> ...</td>
+<td>JSX 类型</td>
+</tr>
+</tbody></table>
+<h2 id="页面标题和-meta"><a class="header-anchor" href="#页面标题和-meta">#</a>页面标题和 meta</h2><table>
+<thead>
+<tr>
+<th>导出</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>setDefaultPageTitle(text)</code></td>
+<td>没有设置标题的页面使用的标题</td>
+</tr>
+<tr>
+<td><code>setPageTitle(text)</code> <code>getPageTitle()</code></td>
+<td>当前页面的标题</td>
+</tr>
+<tr>
+<td><code>addMetaDataTags(name, content)</code></td>
+<td>与 <code>setMeta</code> 相同</td>
+</tr>
+<tr>
+<td><code>getMetaDataTags()</code> <code>getMetaDataObject()</code></td>
+<td>当前页面的 meta 标签</td>
+</tr>
+</tbody></table>
+<p><code>setTitle</code> 和 <code>setMeta</code> 来自 lupine.core（<a href="javascript:lpPressLoad('/zh/lupine.web/routing')">路由</a>）。</p>
+<h2 id="样式"><a class="header-anchor" href="#样式">#</a>样式</h2><table>
+<thead>
+<tr>
+<th>导出</th>
 <th></th>
 </tr>
 </thead>
 <tbody><tr>
 <td><code>bindGlobalStyle(name, css, force?, noTopClassName?)</code></td>
-<td>一次写入 <code>&lt;head&gt;</code>，在组件里调用</td>
+<td>当前页面放进 <code>&lt;head&gt;</code> 的样式，在组件中调用</td>
+</tr>
+<tr>
+<td><code>bindAppGlobalStyle(name, css, force?, noTopClassName?)</code></td>
+<td>整个应用的样式，在入口文件中调用</td>
 </tr>
 <tr>
 <td><code>getGlobalStylesId(css)</code></td>
-<td>全局样式的名字；元素上写 <code>css={id}</code> 或 <code>css={[id, own]}</code></td>
+<td>全局样式的类名</td>
 </tr>
 <tr>
-<td><code>bindAppGlobalStyle(...)</code></td>
-<td>同上，用于整个应用</td>
+<td><code>processStyle(className, css)</code></td>
+<td><code>css</code> 对象对应的 CSS 文本</td>
 </tr>
 <tr>
-<td><code>domUniqueId()</code></td>
-<td>页面内唯一的 id</td>
+<td><code>generateAllGlobalStyles()</code></td>
+<td>页面的 <code>&lt;style&gt;</code> 标签（SSR 使用）</td>
 </tr>
 <tr>
-<td><code>bindTheme</code> <code>getCurrentTheme</code> <code>updateTheme</code></td>
-<td><a href="javascript:lpPressLoad('/zh/essentials/theme')">主题</a></td>
+<td><code>domUniqueId()</code> <code>globalStyleUniqueId()</code></td>
+<td>唯一 id</td>
 </tr>
 <tr>
-<td><code>baseThemes</code> <code>lightThemes</code> <code>darkThemes</code> <code>webThemeVars(theme)</code> <code>deriveWebTheme(name, colors)</code></td>
-<td>主题的 CSS 变量，由 lupine.core 的颜色生成</td>
+<td><code>sanitizeUrlAttr</code> <code>isSafeAttrName</code> <code>sanitizeAttr</code></td>
+<td>渲染器检查属性所用的函数</td>
 </tr>
 <tr>
-<td><code>&lt;Icon name size? fill? /&gt;</code></td>
-<td><code>lupine.core/icons</code> 的图标（<a href="javascript:lpPressLoad('/zh/essentials/icons')">图标</a>）</td>
-</tr>
-<tr>
-<td><code>blendColor(a, b, weight, alpha?)</code> <code>hexToRgb</code> <code>rgbToHex</code></td>
-<td>颜色计算</td>
+<td><code>CssStyles</code></td>
+<td><code>css</code> 属性支持的 CSS 属性</td>
 </tr>
 </tbody></table>
-<h2 id="环境"><a class="header-anchor" href="#环境">#</a>环境</h2><table>
+<p>见 <a href="javascript:lpPressLoad('/zh/essentials/styles')">样式</a>。</p>
+<h2 id="主题"><a class="header-anchor" href="#主题">#</a>主题</h2><table>
 <thead>
 <tr>
-<th></th>
+<th>导出</th>
 <th></th>
 </tr>
 </thead>
 <tbody><tr>
-<td><code>webEnv(name, default)</code></td>
-<td><code>.env</code> 中 <code>WEB.</code> 的变量</td>
+<td><code>bindTheme(defaultName, themes)</code></td>
+<td>网站的主题（<a href="javascript:lpPressLoad('/zh/essentials/themes')">主题</a>）</td>
 </tr>
 <tr>
-<td><code>WebConfig.get(name, default)</code></td>
-<td>可以随时修改的配置（异步）</td>
+<td><code>getCurrentTheme()</code></td>
+<td><code>{ themeName, themes }</code></td>
 </tr>
 <tr>
-<td><code>getEitherCookie(name)</code> <code>setCookie(name, value)</code></td>
-<td>读 cookie（两边都能用）、写 cookie（浏览器）</td>
+<td><code>updateTheme(name, save?)</code></td>
+<td>显示一个主题；<code>save</code>（默认 true）把它保存到 Cookie</td>
 </tr>
 <tr>
-<td><code>bindLang</code> <code>getCurrentLangText</code></td>
-<td>多语言文字</td>
+<td><code>baseThemes</code> <code>lightThemes</code> <code>darkThemes</code> <code>sharedThemes</code></td>
+<td>内置主题的 CSS 变量</td>
 </tr>
 <tr>
-<td><code>Logger</code></td>
-<td>带级别的日志</td>
+<td><code>webThemeVars(theme)</code> <code>deriveWebTheme(name, { bg, text?, primary? })</code></td>
+<td>由 lupine.core 的主题生成 CSS 变量</td>
+</tr>
+<tr>
+<td><code>computeThemeVars(mode, bg, text)</code></td>
+<td>由背景色和文字色推导出的颜色</td>
+</tr>
+<tr>
+<td><code>themeCookieName</code> <code>themeAttributeName</code> <code>updateThemeEventName</code></td>
+<td><code>&#39;theme&#39;</code>、<code>&#39;data-theme&#39;</code>、<code>&#39;updateTheme&#39;</code>（<code>window</code> 上的事件）</td>
+</tr>
+<tr>
+<td><code>ThemeProps</code> <code>ThemesProps</code></td>
+<td>类型</td>
 </tr>
 </tbody></table>
-<h2 id="lupine-core"><a class="header-anchor" href="#lupine-core">#</a>lupine.core</h2><p>signal 和普通工具函数，没有 DOM，可以在任何 JavaScript 环境使用；<code>lupine.web</code> 把它全部转出：</p>
-<pre><code class="language-ts">import { createEffect, createSignal, flush } from &#39;lupine.web&#39;;
-
-const [n, setN] = createSignal(1);
-createEffect(() =&gt; console.log(n()));
-flush(); // 1
-setN(2);
-flush(); // 2
-</code></pre>
+<h2 id="多语言-简单版"><a class="header-anchor" href="#多语言-简单版">#</a>多语言（简单版）</h2><table>
+<thead>
+<tr>
+<th>导出</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>bindLang({ en: {...}, zh: {...} })</code></td>
+<td>每种语言的文字</td>
+</tr>
+<tr>
+<td><code>getCurrentLang()</code> <code>getCurrentLangText(key)</code></td>
+<td>网站第一种语言的文字（异步）</td>
+</tr>
+<tr>
+<td><code>getSiteLangs()</code> <code>getDefaultSiteLang()</code></td>
+<td>网页设置 <code>siteLangs</code> 中的语言（<code>en:English,zh:中文</code>）</td>
+</tr>
+</tbody></table>
+<p>需要跟随用户语言的文字时，用 lupine.core 的 <code>t</code>、<code>setLanguages</code>、<code>setLang</code>（<a href="javascript:lpPressLoad('/zh/essentials/languages')">多语言</a>）。</p>
+<h2 id="服务器-请求与环境"><a class="header-anchor" href="#服务器-请求与环境">#</a>服务器、请求与环境</h2><table>
+<thead>
+<tr>
+<th>导出</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>isFrontEnd()</code></td>
+<td>在浏览器中为 true</td>
+</tr>
+<tr>
+<td><code>getRequestContext()</code></td>
+<td>本次请求的数据（标题、meta、主题、<code>statusCode</code>、<code>devData</code>）（<a href="javascript:lpPressLoad('/zh/lupine.web/ssr')">服务器端渲染</a>）</td>
+</tr>
+<tr>
+<td><code>bindRequestContext(getter)</code></td>
+<td><code>getRequestContext</code> 从哪里取数据（由 lupine.web 设置）</td>
+</tr>
+<tr>
+<td><code>getEitherCookie(name)</code></td>
+<td>在服务器或浏览器中读取 Cookie</td>
+</tr>
+<tr>
+<td><code>getServerCookie(name)</code></td>
+<td>读取请求的 Cookie</td>
+</tr>
+<tr>
+<td><code>setCookie(name, value, days?, path?, domain?, secure?, sameSite?)</code> <code>getCookie</code> <code>clearCookie</code> <code>cookie</code></td>
+<td>浏览器中的 Cookie</td>
+</tr>
+<tr>
+<td><code>webEnv(name, default)</code> <code>initWebEnv(values)</code></td>
+<td><code>.env</code> 中的 <code>WEB.</code> 变量</td>
+</tr>
+<tr>
+<td><code>WebConfig.get(name, default)</code> <code>bindWebConfigApi(url)</code></td>
+<td>服务器运行时可修改的网页设置</td>
+</tr>
+<tr>
+<td><code>bindDomLoadedEvent(fn)</code></td>
+<td>在浏览器中、第一个页面之前运行一次</td>
+</tr>
+<tr>
+<td><code>debugWatch()</code></td>
+<td>开发时构建变化就重新加载页面；<code>NODE_ENV</code> 为 <code>development</code> 时自动启动</td>
+</tr>
+<tr>
+<td><code>appData</code> <code>defaultLang</code> <code>defaultTheme</code></td>
+<td><code>bindTheme</code> 和 <code>bindLang</code> 填写的共享设置</td>
+</tr>
+<tr>
+<td><code>IRequestContextProps</code> <code>IToClientDelivery</code> <code>PageResultProps</code></td>
+<td>lupine.api 使用的类型</td>
+</tr>
+</tbody></table>
+<h2 id="表单与图标"><a class="header-anchor" href="#表单与图标">#</a>表单与图标</h2><table>
+<thead>
+<tr>
+<th>导出</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>createField(initial)</code></td>
+<td>带 <code>input</code> 和 <code>check</code> 属性的 signal（<a href="javascript:lpPressLoad('/zh/lupine.web/forms')">表单</a>）</td>
+</tr>
+<tr>
+<td><code>Icon</code></td>
+<td><code>&lt;Icon name={icons.close} size? fill? /&gt;</code>，<code>lupine.core/icons</code> 中的图标（<a href="javascript:lpPressLoad('/zh/essentials/icons')">图标</a>）</td>
+</tr>
+</tbody></table>
+<h2 id="来自-lupine-core"><a class="header-anchor" href="#来自-lupine-core">#</a>来自 lupine.core</h2><table>
+<thead>
+<tr>
+<th>分组</th>
+<th>导出</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>signal</td>
+<td><code>createSignal</code> <code>createMemo</code> <code>createEffect</code> <code>onMount</code> <code>onCleanup</code> <code>untrack</code> <code>flush</code> <code>createRoot</code>（<a href="javascript:lpPressLoad('/zh/essentials/signals')">Signal</a>）</td>
+</tr>
+<tr>
+<td>页面 meta</td>
+<td><code>setTitle</code> <code>setMeta</code></td>
+</tr>
+<tr>
+<td>主题、颜色</td>
+<td><code>defaultThemes</code> <code>deriveTheme</code> <code>blendColor</code> <code>hexToRgb</code> <code>rgbToHex</code> <code>withAlpha</code> <code>contrastText</code>（<a href="javascript:lpPressLoad('/zh/essentials/themes')">主题</a>）</td>
+</tr>
+<tr>
+<td>多语言</td>
+<td><code>t</code> <code>tr</code> <code>addTexts</code> <code>setLanguages</code> <code>lang</code> <code>setLang</code>（<a href="javascript:lpPressLoad('/zh/essentials/languages')">多语言</a>）</td>
+</tr>
+<tr>
+<td>断点</td>
+<td><code>MediaQueryMaxWidth</code> <code>MediaQueryRange</code> <code>adjustedMediaQueryRange</code>（<a href="javascript:lpPressLoad('/zh/lupine.web/responsive')">响应式页面</a>）</td>
+</tr>
+<tr>
+<td>工具</td>
+<td><code>DateUtils</code> <code>formatBytes</code> <code>uploadFile</code> <code>downloadFile</code> <code>SimpleStorage</code> <code>pathUtils</code> <code>deepMerge</code> <code>encodeHtml</code> <code>Logger</code> ...（<a href="javascript:lpPressLoad('/zh/lupine.web.components/utilities')">工具</a>）</td>
+</tr>
+</tbody></table>

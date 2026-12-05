@@ -4,7 +4,15 @@ title: 标准组件
 
 # 标准组件
 
-从 `lupine.native.core` 导入，五个平台都有。几乎每个属性都可以是值，也可以是函数（跟随 signal）。更高层的组件见 [原生组件](../native-components/overview)。
+从 `lupine.native.core` 导入，五个平台都有。几乎每个属性都可以是值，也可以是函数（跟随 signal）。建立在它们之上的组件（主题风格的按钮、表单、页面、弹出面板）见 [原生组件](../native-components/overview)。
+
+| 组件 | |
+| --- | --- |
+| `View` `ScrollView` `List` | 容器、滚动、长列表 |
+| `Text` `TextInput` | 文字、输入框和多行文本框 |
+| `Button` `Switch` `Slider` `Spinner` | 系统控件 |
+| `Image` `Icon` `Svg` `Canvas` `GL` | 图片、路径图标、SVG、2D 绘图、WebGL 2 |
+| `Video` `Camera` `WebView` | 媒体和网页 |
 
 ## 共有的属性
 
@@ -13,8 +21,9 @@ title: 标准组件
 | `style` | [样式](style) |
 | `transition` | 毫秒：透明度、平移、缩放的变化变成动画 |
 | `ref` | `focus()` `blur()` `scrollTo()` `measure()` `command()` |
-| `onLayout` | `{ x, y, width, height }` |
-| `testID` | 测试用的名字 |
+| `onLayout` | `{ x, y, width, height }`，位置或大小改变时调用 |
+| `testID` | 测试用的名字（网页上是 `data-testid`） |
+| `href` | `View` 和 `Text`：网页上是 `<a href>`（便于搜索引擎收录、在新标签页打开）；点击仍然是 `onPress`。其他平台上没有作用 |
 
 ## View
 
@@ -61,7 +70,7 @@ const Terms = () => (
 ## 控件
 
 ```tsx
-import { Button, createSignal, Slider, Spinner, Switch, View } from 'lupine.native.core';
+import { Button, createSignal, Icon, Slider, Spinner, Switch, View } from 'lupine.native.core';
 
 const Controls = () => {
   const [on, setOn] = createSignal(true);
@@ -72,12 +81,13 @@ const Controls = () => {
       <Switch value={on} onValueChange={setOn} />
       <Slider value={volume} min={0} max={1} step={0.05} onValueChange={setVolume} />
       <Spinner size='large' style={{ color: '#1677ff' }} />
+      <Icon path='M12 2L2 22h20Z' fill style={{ width: 24, height: 24, color: '#e5383b' }} />
     </View>
   );
 };
 ```
 
-`Button` 是系统的按钮；带主题外观的按钮在 `lupine.native.components`。
+`Button` 是系统的按钮；带主题外观的按钮是 `lupine.native.components` 的 `Button`。`Icon` 用自己的 `color` 绘制 24 × 24 的路径数据（`fill`、`strokeWidth`）；按名字使用的图标是 `lupine.native.components` 的 `Icon`，见 [画布、SVG、图标](canvas)。
 
 ## ScrollView
 

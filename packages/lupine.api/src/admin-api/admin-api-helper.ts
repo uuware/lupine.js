@@ -27,6 +27,7 @@ import {
   DEV_ADMIN_USER_KEY_NAME,
   verifyDevAdminToken,
 } from '../lib/utils/dev-session';
+import { getDefaultLogConfig } from '../models/logger-props';
 
 // TEMPORARY_DEV_ADMIN: true turns on the shell (as DEV_ENABLE_SHELL=true) and the server and project files (as
 // DEV_ENABLE_FILES=true) of the dev admin, whatever the .env says, and adds the root folder of the machine to the Files
@@ -43,6 +44,8 @@ export const isDevShellEnabled = () => TEMPORARY_DEV_ADMIN || process.env.DEV_EN
 export const isDevFilesEnabled = () => TEMPORARY_DEV_ADMIN || process.env.DEV_ENABLE_FILES === 'true';
 /** the root folder of the machine (/, or the drive of the server on Windows): only with TEMPORARY_DEV_ADMIN */
 export const machineRootDir = () => (TEMPORARY_DEV_ADMIN ? path.parse(process.cwd()).root : '');
+/** the folder the logger writes to: LOG_FOLDER (from the folder the server runs in), ./log/ without it */
+export const logFolder = () => path.resolve(getDefaultLogConfig().folder);
 
 /*
 dev-admin uses different authentication method from frontend.

@@ -1,8 +1,11 @@
 <h1 id="网页与-ssr"><a class="header-anchor" href="#网页与-ssr">#</a>网页与 SSR</h1><h2 id="构建"><a class="header-anchor" href="#构建">#</a>构建</h2><p>应用的网页版通常就是 lupine.api 的网站（<code>npm run dev</code>）：页面 import 应用，在服务器上渲染，在浏览器里启动，见下面的「应用作为网站的页面」。</p>
+<img src="/lupine.js/assets/doc/templates/responsive-starter-web-1.png" width="560" alt="浏览器里的 responsive-starter 模板">
+
+<p>浏览器里的 <code>responsive-starter</code> 模板：窗口较宽时，标签栏变成侧边菜单，和桌面上一样。</p>
 <p><code>lupine-native web</code> 生成一个不需要服务器的静态页面，用于只有文件的网站和测量：</p>
 <pre><code class="language-bash">npx lupine-native web --app=apps/my-app --release
 </code></pre>
-<p><code>dist/native/&lt;应用&gt;/web</code> 里是 <code>index.html</code>（它自己生成：应用的标题、图标和 manifest）、<code>app.js</code> 和 <code>assets</code>，放到任何静态服务器或直接作为文件打开都可以。<code>--watch</code> 在开发时自动重新打包。</p>
+<p><code>&lt;nativeOut&gt;/&lt;package.json 的 name&gt;/web</code> 里是 <code>index.html</code>（它自己生成，带应用的标题；有 <code>lupineNative.icon</code> 时还有图标和 manifest）、<code>app.js</code> 和 <code>assets</code>，放到任何静态服务器或直接作为文件打开都可以。<code>--watch</code> 在开发时自动重新打包。</p>
 <ul>
 <li>布局是 CSS flexbox，组件是真实的 DOM 元素；文字可以选择，输入框是原生的。</li>
 <li><code>runApp(App, element)</code> 把应用放进页面的一部分；返回的函数移除它。</li>
@@ -110,7 +113,11 @@ pageRouter.use(&#39;*&#39;, AppPage, { keep: true });
 </tr>
 <tr>
 <td>标题、meta 标签</td>
-<td>lupine.native.core 的 <code>setTitle(&#39;...&#39;)</code>、<code>setMeta(&#39;og:title&#39;, &#39;...&#39;)</code>；在浏览器里改 <code>document.title</code> 和 meta 标签；macOS、Windows 上 <code>setTitle</code> 改窗口的标题</td>
+<td>lupine.native.core 的 <code>setTitle(&#39;...&#39;)</code>、<code>setMeta(&#39;og:title&#39;, &#39;...&#39;)</code>（或路由的 <code>title</code>）；在浏览器里改 <code>document.title</code> 和 meta 标签；macOS、Windows 上 <code>setTitle</code> 改窗口的标题</td>
+</tr>
+<tr>
+<td>状态码</td>
+<td>lupine.native.core 的 <code>setStatus(404)</code>；路由在 <code>notFound</code> 时会自动设置</td>
 </tr>
 </tbody></table>
 <p>在 web 上，<code>storage</code> 把 <code>AppKeys</code> 存在 cookie 里，名字和 lupine.web 用的一样，所以服务器知道。浏览器把页面和里面的应用再渲染一次。所有模板和 <code>apps/native-demo</code>（带 <code>/note/:id</code>）都用 <code>keep</code>。</p>

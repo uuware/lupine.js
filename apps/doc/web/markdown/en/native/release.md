@@ -5,19 +5,23 @@ title: Release
 # Release
 
 ```bash
-npx lupine-native android --app=apps/my-app --release --bundle      # .aab, Google Play
-npx lupine-native android --app=apps/my-app --release --abis=arm64-v8a # .apk
-npx lupine-native ios     --app=apps/my-app --release --device --team=ABCDE12345
-npx lupine-native macos   --app=apps/my-app --release
-npx lupine-native windows --app=apps/my-app --release
-npx lupine-native web     --app=apps/my-app --release
+npx lupine-native bump    --app=my-app                                         # 1.1.0 -> 1.1.1, build + 1
+npx lupine-native android --app=my-app --release --bundle --env=.env.mobile    # .aab for Google Play
+npx lupine-native android --app=my-app --release --env=.env.mobile             # .apk, other stores
+npx lupine-native ios     --app=my-app --release --device --team=ABCDE12345 --env=.env.mobile
+npx lupine-native macos   --app=my-app --release --env=.env.mobile
+npx lupine-native windows --app=my-app --release --env=.env.mobile
 ```
 
-Increase `lupineNative.build` with each release, and change `version`.
+- `--release` minifies the bundle, compiles it with optimizations and leaves out what `process.env.NODE_ENV === 'development'` guards.
+- Stores want a higher build number for each upload: `lupine-native bump` raises the last number of `version` and `lupineNative.build` in the app's `package.json`, and changes nothing else in the file. `--bump` does the same right before a build. The code sees both as `APP_VERSION` and `APP_BUILD`.
+- An app that calls your server needs its address: `WEB.API_BASE_URL` in `.env.mobile` (see [Configuration](config)); without `--env` a release build takes `.env.production`.
+- The icons and the splash screen of every platform come from `lupineNative.icon` and `splash`. `lupine-native icons` makes the icons of the web site from the same picture.
+- The web site (the page with the app and its API) is released with lupine-build: `npm run release` makes a folder for the server, see [Deploy](../lupine.api/deploy).
 
 ## Signing for Android
 
-`lupineNative.android.signing` names a properties file; its paths are relative to the file. **Don't commit it**:
+`lupineNative.android.signing` names a properties file (relative to the app's folder); the paths in it are relative to that file. Keep it and the keystore out of git:
 
 ```ini
 storeFile=my-release.keystore
@@ -30,33 +34,29 @@ keyPassword=...
 keytool -genkeypair -v -keystore my-release.keystore -alias my-app -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-Without it the app is signed with the debug key, which is only for trying it out.
+Without it a release build is signed with the debug key, which is only for trying it out. With Google Play App Signing this key is the upload key. Release builds refuse plain `http://` and `ws://`; debug builds allow them, for the server on your computer.
 
 ## iOS, macOS
 
-- `--device --team=<id>` signs with the certificates and profiles of this Mac; `--provision` lets Xcode register with Apple.
-- App Store: there is an Xcode project in `dist/native/<app>/ios/build-device`; archive and upload with it.
-- Usage texts and other entries of Info.plist belong in `lupineNative.ios.plist`, capabilities in `entitlements`.
-- Sign and notarize a macOS program with `codesign` and `notarytool` after the build.
+- `--device --team=<id>` signs with the certificates and profiles that are on this Mac; `--provision` lets Xcode register the app id and the device with Apple.
+- For the App Store, the build folder `<nativeOut>/<app>/ios/build-device` has the Xcode project that CMake made; archive and upload with Xcode.
+- Usage texts and other entries of Info.plist belong in `lupineNative.ios.plist` (`macos.plist`), capabilities in `entitlements`. Plugins add their own.
+- Sign and notarize a macOS program with `codesign` and `notarytool` after the build. Files of `macos.files` that are programs are signed ad hoc by the build.
 
 ## Windows
 
-`--release` puts the bytecode and the app's assets (pictures, fonts, sounds, videos, web pages) into the exe, which reads them from itself and unpacks nothing; with `--no-one-file` they are next to it.
+A release build puts the bytecode and the app's assets (pictures, fonts, sounds, videos, web pages) into the `.exe`, which reads them from itself and unpacks nothing; with `--no-one-file` they stay next to it.
 
-Libraries are not put into it: a program that writes a library and loads it looks like malware to virus scanners. So there may be `hermes.dll` (only with `--hermes=prebuilt`; by default Hermes is linked into the exe), `WebView2Loader.dll` (apps with a `<WebView>`), the dlls of plugins and what `windows.files` names. Zip the folder or give it to an installer. No runtime has to be installed.
-
-The plugin `onnx` brings four dlls of the VC++ runtime (from Microsoft's own package, which may be distributed with programs): a fresh Windows doesn't have them, and `onnxruntime.dll` needs them.
-
-Assets in the exe can't simply be replaced, but they are not encrypted; sign the exe, and the signature breaks when somebody changes it.
+Libraries are never put into it, because a program that writes a library and loads it looks like malware to virus scanners. So next to the `.exe` there may be `hermes.dll` (only with `--hermes=prebuilt`), `WebView2Loader.dll` (apps with a `WebView`), the libraries of plugins (`onnx` brings `onnxruntime.dll` and the VC++ runtime, which a fresh Windows doesn't have) and the folders of `windows.files`. Zip the folder or give it to an installer; no runtime has to be installed. Sign the `.exe`: the assets in it are not encrypted, but the signature breaks when somebody changes them.
 
 ## Variants for stores
 
-Settings of a variant replace those of the same name; code sees `APP_VARIANT`:
+Settings of a variant replace those of the same name; the code sees `APP_VARIANT`:
 
 ```json
 "lupineNative": {
   "id": "com.example.myapp",
-  "plugins": { "wechat": { "appId": "..." } },
+  "plugins": { "wechat": { "appId": "wx0000000000000000" } },
   "variants": {
     "googleplay": { "plugins": { "purchases": {} } },
     "demo": { "id": "com.example.myapp.demo", "title": "My App Demo" }
@@ -65,12 +65,18 @@ Settings of a variant replace those of the same name; code sees `APP_VARIANT`:
 ```
 
 ```bash
-npx lupine-native android --app=apps/my-app --release --bundle --variant=googleplay
+npx lupine-native android --app=my-app --release --bundle --variant=googleplay
 ```
 
 ```ts
+declare const APP_VARIANT: string;
 const payBy = APP_VARIANT === 'googleplay' ? 'store' : 'wechat';
-if (process.env.NODE_ENV === 'development') console.log(payBy); // not in release builds
 ```
 
-`--id=com.example.myapp.test` makes a test app that can be installed beside the released one.
+A variant is built into its own folder (`android-googleplay`). `--id=com.example.myapp.beta` makes an app that can be installed beside the released one.
+
+## Before an upload
+
+- `lupine-native test <platform>` on each platform, see [Testing](testing); a real Windows for the Windows version.
+- Try the release build on a device: `npx lupine-native android --app=my-app --release --install --run`.
+- Remove test ad units and test keys; check that `.env.mobile` has the address of your server.

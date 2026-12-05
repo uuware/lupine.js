@@ -1,0 +1,203 @@
+<h1 id="实时通信"><a class="header-anchor" href="#实时通信">#</a>实时通信</h1><p>WebSocket 也是应用路由器里的路由：<code>ws(path, ...handlers)</code> 接收某个路径的升级请求，处理函数用 <code>MiniWebSocket</code> 接管这个 socket。</p>
+<pre><code class="language-ts">import { ApiRouter, MiniWebSocket, ServerRequest } from &#39;lupine.api&#39;;
+
+const echo = new MiniWebSocket(
+  (text, socket) =&gt; echo.sendMessage(socket, `echo: ${text}`),
+  (socket, status, code, reason) =&gt; console.log(&#39;closed&#39;, code, reason),
+  { pingInterval: 30000, onBinary: (data, socket) =&gt; echo.sendBinary(socket, data) }
+);
+
+const api = new ApiRouter();
+api.ws(&#39;/echo&#39;, async (req: ServerRequest) =&gt; echo.accept(req)); // api 挂在 /api 下时：ws(s)://&lt;host&gt;/api/echo
+</code></pre>
+<p>浏览器里：</p>
+<pre><code class="language-ts">const ws = new WebSocket(`${location.protocol === &#39;https:&#39; ? &#39;wss&#39; : &#39;ws&#39;}://${location.host}/api/echo`);
+ws.onmessage = (e) =&gt; console.log(e.data);
+ws.onopen = () =&gt; ws.send(&#39;你好&#39;);
+</code></pre>
+<p>原生应用见 <a href="javascript:lpPressLoad('/zh/native/files-network')">文件和网络</a>。</p>
+<h2 id="升级请求经过的环节"><a class="header-anchor" href="#升级请求经过的环节">#</a>升级请求经过的环节</h2><ol>
+<li>和其他请求一样，由主机名决定应用。</li>
+<li>如果有 <code>Origin</code>，它必须是这个主机本身或 <code>DOMAINS:&lt;app&gt;</code> 中的一个，否则 403。没有 <code>Origin</code> 的请求（原生应用、程序）可以通过。</li>
+<li>一个应用的 socket 数量在所有 worker 之间统一限制：总数 <code>WS_MAX_CONNECTIONS</code>（200），来自同一地址的 <code>WS_MAX_PER_IP</code>（20，IPv6 地址按 /64 计算），超过返回 503。</li>
+<li>应用的路由器：只走 <code>ws()</code> 路由，以及 <code>use()</code> 的路由器和它们的 filter，所以 filter 可以用 HTTP 应答（401、403）拒绝。<code>use()</code> 的普通函数是给 HTTP 用的，会被跳过。</li>
+<li>处理函数接管（<code>accept(req)</code>、<code>rooms.join(...)</code>）并返回 <code>true</code>，或者用 HTTP 应答。没有人接管：404。</li>
+</ol>
+<p>管理后台的维护模式同样会拒绝 socket。</p>
+<h2 id="miniwebsocket"><a class="header-anchor" href="#miniwebsocket">#</a>MiniWebSocket</h2><p><code>new MiniWebSocket(onMessage, onClose?, options?)</code>：一个对象管理多个 socket。</p>
+<table>
+<thead>
+<tr>
+<th>选项</th>
+<th>默认值</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>protocols</code></td>
+<td></td>
+<td>服务器支持的子协议；选客户端请求的第一个（<code>protocol(socket)</code>）</td>
+</tr>
+<tr>
+<td><code>onOpen(socket, req)</code></td>
+<td></td>
+<td>新的 socket</td>
+</tr>
+<tr>
+<td><code>onBinary(data, socket)</code></td>
+<td></td>
+<td>二进制消息；没有它时收到二进制消息会关闭 socket（1003）</td>
+</tr>
+<tr>
+<td><code>onPong(data, socket)</code></td>
+<td></td>
+<td>对 ping 的回应</td>
+</tr>
+<tr>
+<td><code>maxPayload</code></td>
+<td>10 MB</td>
+<td>最大的消息</td>
+</tr>
+<tr>
+<td><code>pingInterval</code></td>
+<td>0（不发）</td>
+<td>每隔多少毫秒发一次 ping；上一次没回应的 socket 被关闭</td>
+</tr>
+<tr>
+<td><code>maxBuffered</code></td>
+<td>16 MB</td>
+<td>慢客户端最多可以积压多少待发数据，超过就断开</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>accept(req)</code></td>
+<td>接管请求的 socket；不是 WebSocket 请求时返回 <code>false</code></td>
+</tr>
+<tr>
+<td><code>sendMessage(socket, text)</code>、<code>sendBinary(socket, buffer)</code></td>
+<td>发给一个 socket</td>
+</tr>
+<tr>
+<td><code>broadcast(text)</code></td>
+<td>发给这个对象<strong>在当前 worker 里</strong>的所有 socket</td>
+</tr>
+<tr>
+<td><code>ping(socket)</code>、<code>close(socket, code?, reason?)</code>、<code>closeAll(code?, reason?)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>clients</code></td>
+<td>当前 worker 里打开的 socket（<code>Set</code>）</td>
+</tr>
+</tbody></table>
+<h2 id="跨所有-worker-的房间"><a class="header-anchor" href="#跨所有-worker-的房间">#</a>跨所有 worker 的房间</h2><p>socket 留在接管它的 worker 里，而服务器每个 CPU 核有一个 worker：<code>broadcast</code> 只能发到一个 worker 的 socket。<code>WsRooms</code> 能发给房间里的所有人，不管在哪个 worker：</p>
+<pre><code class="language-ts">import { ApiRouter, ServerRequest, WsRooms } from &#39;lupine.api&#39;;
+
+const chat = new WsRooms(&#39;chat&#39;, {
+  maxPerRoom: 20,
+  onMessage: (client, text) =&gt; {
+    if (text.length &gt; 500) return;
+    chat.publish(client.room, JSON.stringify({ from: client.info.name, text }), client); // 不发回给发送者
+  },
+  // 有人进来或离开后：每个成员收到的文字
+  onMembers: (room, members) =&gt; JSON.stringify({ members: members.map((m) =&gt; m.info?.name) }),
+});
+
+const api = new ApiRouter();
+api.ws(&#39;/chat/:room&#39;, async (req: ServerRequest) =&gt; {
+  const room = req.locals.urlParameters.get(&#39;room&#39;, &#39;&#39;);
+  if (!/^[\w-]{1,32}$/.test(room)) return false;
+  const name = (req.locals.query.get(&#39;name&#39;) || &#39;游客&#39;).slice(0, 20);
+  const client = await chat.join(req, room, { name });
+  client?.send(JSON.stringify({ welcome: name }));
+  return true;
+});
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>选项</th>
+<th>默认值</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>maxPerRoom</code></td>
+<td>10</td>
+<td>一个房间的成员数，所有 worker 合计</td>
+</tr>
+<tr>
+<td><code>maxPayload</code></td>
+<td>1 MB</td>
+<td>最大的消息</td>
+</tr>
+<tr>
+<td><code>pingInterval</code></td>
+<td>30 秒</td>
+<td>不回应的客户端被关闭</td>
+</tr>
+<tr>
+<td><code>protocols</code></td>
+<td></td>
+<td>子协议</td>
+</tr>
+<tr>
+<td><code>onMessage(client, text)</code></td>
+<td></td>
+<td>成员发来的消息</td>
+</tr>
+<tr>
+<td><code>onClose(client, code, reason)</code></td>
+<td></td>
+<td>成员离开</td>
+</tr>
+<tr>
+<td><code>onMembers(room, members)</code></td>
+<td></td>
+<td>成员变化后，返回发给成员的文字</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>await join(req, room, info?)</code></td>
+<td>把 socket 加入房间；房间已满或不是 WebSocket 请求时返回 <code>undefined</code></td>
+</tr>
+<tr>
+<td><code>publish(room, text, except?)</code></td>
+<td>发给房间里所有 worker 上的所有人，<code>except</code> 这个客户端（或它的 id）除外</td>
+</tr>
+<tr>
+<td><code>sendLocal(room, text, except?)</code></td>
+<td>只发给当前 worker 上的成员</td>
+</tr>
+<tr>
+<td><code>await members(room)</code></td>
+<td><code>[{ id, info }]</code></td>
+</tr>
+<tr>
+<td><code>closeAll(code?, reason?)</code></td>
+<td></td>
+</tr>
+</tbody></table>
+<p>客户端（<code>WsClient</code>）有 <code>id</code>、<code>room</code>、<code>info</code>（其他人看到的信息）、<code>send(text)</code> 和 <code>close(code?, reason?)</code>。</p>
+<ul>
+<li>房间满了：socket 先被接管，再以 <code>4013</code> <code>&#39;full&#39;</code> 关闭（<code>WS_ROOM_FULL</code>）。自己的关闭码请用 4000–4999：Apple 的网络客户端会把 1012–3999 报告成 1005。</li>
+<li>API 重新加载时（<code>npm run dev</code> 里的一次打包、管理后台的“refresh cache”），<code>WsRooms</code> 的 socket 会以 1012 <code>&#39;restart&#39;</code> 关闭，客户端应该重新连接。</li>
+</ul>
+<h2 id="实时中心"><a class="header-anchor" href="#实时中心">#</a>实时中心</h2><p>主进程保存所有房间的状态：谁在哪个房间、在哪个 worker 上，以及每个应用、每个地址有多少个 socket。<code>publish</code> 先到主进程，主进程再转给有该房间成员的 worker，各 worker 发给自己的 socket。worker 死掉时，它占的名额会被释放。</p>
+<p>所有 worker 都需要的值（白板上的笔画、最近的消息）请用 <code>apiStorage</code> 的临时值（<a href="javascript:lpPressLoad('/zh/lupine.api/database')">数据库</a>），它们同样保存在主进程里。</p>
+<p><code>apps/native-demo/api/src/service/board-api.ts</code> 就是这样做的多人白板。</p>
+<p>放在 nginx 后面时，代理必须转发升级请求的头（<a href="javascript:lpPressLoad('/zh/lupine.api/deploy')">部署</a>）。</p>

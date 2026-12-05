@@ -8,13 +8,17 @@ title: 网页与 SSR
 
 应用的网页版通常就是 lupine.api 的网站（`npm run dev`）：页面 import 应用，在服务器上渲染，在浏览器里启动，见下面的「应用作为网站的页面」。
 
+<img src="/lupine.js/assets/doc/templates/responsive-starter-web-1.png" width="560" alt="浏览器里的 responsive-starter 模板">
+
+浏览器里的 `responsive-starter` 模板：窗口较宽时，标签栏变成侧边菜单，和桌面上一样。
+
 `lupine-native web` 生成一个不需要服务器的静态页面，用于只有文件的网站和测量：
 
 ```bash
 npx lupine-native web --app=apps/my-app --release
 ```
 
-`dist/native/<应用>/web` 里是 `index.html`（它自己生成：应用的标题、图标和 manifest）、`app.js` 和 `assets`，放到任何静态服务器或直接作为文件打开都可以。`--watch` 在开发时自动重新打包。
+`<nativeOut>/<package.json 的 name>/web` 里是 `index.html`（它自己生成，带应用的标题；有 `lupineNative.icon` 时还有图标和 manifest）、`app.js` 和 `assets`，放到任何静态服务器或直接作为文件打开都可以。`--watch` 在开发时自动重新打包。
 
 - 布局是 CSS flexbox，组件是真实的 DOM 元素；文字可以选择，输入框是原生的。
 - `runApp(App, element)` 把应用放进页面的一部分；返回的函数移除它。
@@ -128,7 +132,8 @@ pageRouter.use('*', AppPage, { keep: true });
 | 页面（一个 tab，和上面的页面） | 地址；应用不认识的地址：`notFound`，状态码 404 |
 | 主题 | cookie `theme`（lupine.core 的 `AppKeys.theme`）；`system` 按浏览器写的 cookie `color-scheme`；都没有就是浅色 |
 | 语言 | cookie `lang`（`AppKeys.lang`），没有就用浏览器要的（`Accept-Language`），再没有就是 `setLanguages` 的第一个 |
-| 标题、meta 标签 | lupine.native.core 的 `setTitle('...')`、`setMeta('og:title', '...')`；在浏览器里改 `document.title` 和 meta 标签；macOS、Windows 上 `setTitle` 改窗口的标题 |
+| 标题、meta 标签 | lupine.native.core 的 `setTitle('...')`、`setMeta('og:title', '...')`（或路由的 `title`）；在浏览器里改 `document.title` 和 meta 标签；macOS、Windows 上 `setTitle` 改窗口的标题 |
+| 状态码 | lupine.native.core 的 `setStatus(404)`；路由在 `notFound` 时会自动设置 |
 
 在 web 上，`storage` 把 `AppKeys` 存在 cookie 里，名字和 lupine.web 用的一样，所以服务器知道。浏览器把页面和里面的应用再渲染一次。所有模板和 `apps/native-demo`（带 `/note/:id`）都用 `keep`。
 

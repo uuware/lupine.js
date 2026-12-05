@@ -1,9 +1,178 @@
-<h1 id="navigation-components"><a class="header-anchor" href="#navigation-components">#</a>Navigation components</h1><p>For pages, tab bar, side bar and going back see <a href="javascript:lpPressLoad('/en/native/navigation')">Navigation</a>.</p>
-<h2 id="tabs"><a class="header-anchor" href="#tabs">#</a>Tabs</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+<h1 id="navigation"><a class="header-anchor" href="#navigation">#</a>Navigation</h1><h2 id="the-router"><a class="header-anchor" href="#the-router">#</a>The router</h2><p><code>Pages</code> is a set of tabs with a stack of pages over them. On phones a pushed page slides in from the right and can be dragged back from the left edge; on wide windows pages change without animation.</p>
+<pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
+import { col, NavBar, NavItem, OverlayHost, Pages, Route, router, Row, Screen, Section } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const items: NavItem[] = [
+  { key: &#39;/&#39;, label: &#39;Home&#39;, icon: icons.home, testID: &#39;tab-home&#39; },
+  { key: &#39;/inbox&#39;, label: &#39;Inbox&#39;, icon: icons.bell, badge: () =&gt; 3, testID: &#39;tab-inbox&#39; },
+  { key: &#39;/me&#39;, label: &#39;Me&#39;, icon: icons.user, testID: &#39;tab-me&#39; },
+];
+
+const Home = () =&gt; (
+  &lt;Screen title=&#39;Home&#39; grouped&gt;
+    &lt;Section&gt;
+      &lt;Row label=&#39;First item&#39; onPress={() =&gt; router.push(&#39;/item/1&#39;, { from: &#39;home&#39; })} /&gt;
+    &lt;/Section&gt;
+  &lt;/Screen&gt;
+);
+const Item = (p: { id: string; from?: string }) =&gt; (
+  &lt;Screen title={`#${p.id}`} onBack={router.back} padded&gt;
+    &lt;Text&gt;{p.from}&lt;/Text&gt;
+  &lt;/Screen&gt;
+);
+const routes: Route[] = [
+  { path: &#39;/item/:id&#39;, page: (p) =&gt; &lt;Item id={p.id} from={p.from} /&gt;, title: (p) =&gt; `Item ${p.id}` },
+  { path: &#39;/settings&#39;, page: () =&gt; &lt;Screen title=&#39;Settings&#39; onBack={router.back} /&gt; },
+];
+
+export const App = () =&gt; (
+  &lt;View style={{ flex: 1, backgroundColor: col(&#39;bg&#39;) }}&gt;
+    &lt;Pages
+      side={240}
+      title=&#39;My app&#39;
+      tabs={[
+        { path: &#39;/&#39;, page: Home },
+        { path: &#39;/inbox&#39;, page: () =&gt; &lt;Screen title=&#39;Inbox&#39; /&gt;, title: &#39;Inbox&#39; },
+        { path: &#39;/me&#39;, page: () =&gt; &lt;Screen title=&#39;Me&#39; /&gt; },
+      ]}
+      routes={routes}
+      notFound={() =&gt; &lt;Screen title=&#39;Not found&#39; onBack={router.back} /&gt;}
+    &gt;
+      &lt;NavBar items={items} active={router.tab} onPress={router.navigate} width={240} /&gt;
+    &lt;/Pages&gt;
+    &lt;OverlayHost /&gt;
+  &lt;/View&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th><code>Pages</code> prop</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>tabs</code></td>
+<td><code>{ path, page, title? }[]</code>: the tabs; a tab is created on its first visit and kept</td>
+</tr>
+<tr>
+<td><code>routes</code></td>
+<td><code>{ path, page(params), title?, swipe? }[]</code>: pages that are pushed over the tabs</td>
+</tr>
+<tr>
+<td><code>notFound</code></td>
+<td>the page for a path that no route has</td>
+</tr>
+<tr>
+<td><code>children</code></td>
+<td>below the pages, covered by pushed pages: the tab bar</td>
+</tr>
+<tr>
+<td><code>side</code></td>
+<td>on wide windows the children are a column of this width on the left, beside the pages</td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>the title when the page or tab has none</td>
+</tr>
+</tbody></table>
+<p>A route path has parameters (<code>&#39;/item/:id&#39;</code>); <code>&#39;*&#39;</code> takes any path (put it last; <code>params.path</code> is the path). The query of a pushed path becomes parameters too: <code>router.push(&#39;/item/1&#39;, { from: &#39;home&#39; })</code> opens <code>/item/1?from=home</code>, and the page gets <code>{ id: &#39;1&#39;, from: &#39;home&#39; }</code>. <code>swipe: false</code> turns off the drag back from the edge for a route.</p>
+<p>The <code>title</code> of the page shown (else of <code>Pages</code>) is set with <code>setTitle</code>: the tab of the browser, the page that the server renders, and the window on macOS and Windows. A page without <code>title</code> can call <code>setTitle</code> itself.</p>
+<table>
+<thead>
+<tr>
+<th><code>router.</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>push(path, params?)</code></td>
+<td>opens a page over the current one; a path of a tab switches to that tab</td>
+</tr>
+<tr>
+<td><code>replace(path, params?)</code></td>
+<td>instead of the page on top</td>
+</tr>
+<tr>
+<td><code>back()</code></td>
+<td>closes the page on top; <code>false</code> if there is none</td>
+</tr>
+<tr>
+<td><code>navigate(path)</code></td>
+<td>switches to a tab and closes all pages</td>
+</tr>
+<tr>
+<td><code>path()</code> <code>tab()</code></td>
+<td>the path shown and the current tab (signals)</td>
+</tr>
+<tr>
+<td><code>canGoBack()</code></td>
+<td>is there a page to go back from</td>
+</tr>
+<tr>
+<td><code>followUrl(options?)</code></td>
+<td>the address bar of the browser follows the app, see below</td>
+</tr>
+</tbody></table>
+<p>The back button of Android calls <code>router.back()</code>; when there is no page left, the app&#39;s own <code>onBack</code> handlers decide (<a href="javascript:lpPressLoad('/en/native/navigation')">Navigation</a>). A pushed page is removed when you go back, and its <code>onCleanup</code> runs.</p>
+<pre><code class="language-tsx">import { createEffect, setTitle } from &#39;lupine.native.core&#39;;
+import { Screen, useShown } from &#39;lupine.native.components&#39;;
+
+export const Inbox = () =&gt; {
+  const shown = useShown(); // call it while the page is created
+  createEffect(() =&gt; shown() &amp;&amp; setTitle(&#39;Inbox&#39;));
+  return &lt;Screen title=&#39;Inbox&#39; /&gt;;
+};
+</code></pre>
+<p><code>useShown()</code> tells whether this page (or tab) is the one on screen; tabs are kept, so this runs again each time you come back. <code>useFocused()</code> is the same for a pushed page only. <code>openLink(href)</code> opens a path in the router or an address outside, as <code>href</code> of <code>Row</code>, <code>T</code> and <code>Button</code> does; <code>webHref(href)</code> passes <code>href</code> on only on the web, for <code>&lt;a href&gt;</code> in components of your own.</p>
+<h2 id="addresses-on-the-web"><a class="header-anchor" href="#addresses-on-the-web">#</a>Addresses on the web</h2><p>On the web, <code>router.followUrl()</code> connects the router to the address bar: it shows the path of the page (<code>/item/1</code>), the back and forward buttons of the browser move in the app, and an address that is opened shows its page. Call it once; it returns a function that stops it.</p>
+<pre><code class="language-tsx">import { router } from &#39;lupine.native.components&#39;;
+
+router.followUrl(); // the page of a site of lupine.api: the server gives the page for every path
+router.followUrl({ paths: true, base: &#39;/my-project&#39; }); // a static page, e.g. on GitHub Pages under /my-project
+</code></pre>
+<p>It does nothing on the other platforms. On a static page without a server that knows the paths it needs <code>paths: true</code>; <code>base</code> is the folder of the page on its site (the app&#39;s paths stay without it), and a <code>?redirect=</code> of a 404 page is opened. In a page that lupine.web keeps (<code>pageRouter.use(&#39;*&#39;, AppPage, { keep: true })</code>) it also follows the links of the site to the app. See <a href="javascript:lpPressLoad('/en/native-components/overview')">Overview</a> for the whole setup of the templates.</p>
+<h2 id="tab-bar-and-side-bar"><a class="header-anchor" href="#tab-bar-and-side-bar">#</a>Tab bar and side bar</h2><p><code>NavBar</code> is the menu of the tabs for every width: a tab bar at the bottom on phones, a column with names on the left on wide windows. Put it into <code>Pages side={width}</code> with the same <code>width</code> (default 240), as above.</p>
+<table>
+<thead>
+<tr>
+<th><code>NavItem</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>key</code></td>
+<td>the path of the tab</td>
+</tr>
+<tr>
+<td><code>label</code> <code>icon</code></td>
+<td>its name and icon</td>
+</tr>
+<tr>
+<td><code>badge</code></td>
+<td>a function with a number; 0 shows nothing</td>
+</tr>
+<tr>
+<td><code>raised</code></td>
+<td>a round button that stands out of the tab bar (Create, Scan)</td>
+</tr>
+<tr>
+<td><code>testID</code></td>
+<td>required: the name for tests</td>
+</tr>
+</tbody></table>
+<p><code>NavBar</code> props: <code>items</code>, <code>active</code> (usually <code>router.tab</code>), <code>onPress</code> (usually <code>router.navigate</code>), <code>header</code> (above the items on wide windows), <code>width</code>. <code>BottomTabBar</code> and <code>Sidebar</code> are the two halves with the same props, for layouts of your own.</p>
+<table><tr>
+<td><img src="/lupine.js/assets/doc/templates/fullstack-note-ios-1-home.png" width="220" alt="NavBar as a tab bar with a raised button on a phone"></td>
+<td><img src="/lupine.js/assets/doc/templates/fullstack-note-macos-1-home.png" width="480" alt="NavBar as a side column on a wide window"></td>
+</tr></table>
+
+<h2 id="tabs-in-a-page"><a class="header-anchor" href="#tabs-in-a-page">#</a>Tabs in a page</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { SlideTabs, T, Tabs } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
-const Page = () =&gt; {
+export const News = () =&gt; {
   const [active, setActive] = createSignal(&#39;new&#39;);
   return (
     &lt;&gt;
@@ -18,26 +187,57 @@ const Page = () =&gt; {
       &lt;SlideTabs
         style={{ flex: 1 }}
         tabs={[
-          { key: &#39;a&#39;, title: &#39;A&#39;, content: () =&gt; &lt;T&gt;Swipe&lt;/T&gt; },
-          { key: &#39;b&#39;, title: &#39;B&#39;, content: () =&gt; &lt;T&gt;...&lt;/T&gt; },
+          { key: &#39;a&#39;, title: &#39;Swipe&#39;, content: () =&gt; &lt;T&gt;A&lt;/T&gt; },
+          { key: &#39;b&#39;, title: &#39;Me&#39;, content: () =&gt; &lt;T&gt;B&lt;/T&gt; },
         ]}
       /&gt;
     &lt;/&gt;
   );
 };
 </code></pre>
-<p>Content is created when it is shown for the first time, and kept. Tabs to add, close, rename and drag (as in editors) are <code>EditableTabs</code>.</p>
+<p><code>Tabs</code>: a strip of tabs (<code>key</code>, <code>title</code>, <code>icon</code>, <code>badge</code>) with their <code>content</code> below; <code>active</code> and <code>onChange</code> are optional (without them it keeps its own). <code>SlideTabs</code> are tabs whose pages are swiped; they need a bounded height, such as <code>flex: 1</code>. The content of a tab is created when it is first shown, and kept.</p>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { EditableTab, EditableTabs, T } from &#39;lupine.native.components&#39;;
+
+export const Editor = () =&gt; {
+  const [tabs, setTabs] = createSignal&lt;EditableTab[]&gt;([{ key: &#39;1&#39;, title: &#39;notes.md&#39; }, { key: &#39;2&#39;, title: &#39;todo.md&#39;, dirty: true }]);
+  const [active, setActive] = createSignal&lt;string | null&gt;(&#39;1&#39;);
+  let next = 3;
+  return (
+    &lt;EditableTabs
+      tabs={tabs}
+      active={active}
+      onChange={(list, key) =&gt; (setTabs(list), setActive(key))}
+      onAdd={() =&gt; (setTabs([...tabs(), { key: String(next), title: `new ${next}` }]), setActive(String(next++)))}
+      content={(tab) =&gt; &lt;T&gt;{tab.title}&lt;/T&gt;}
+      style={{ flex: 1 }}
+    /&gt;
+  );
+};
+</code></pre>
+<p><code>EditableTabs</code> are tabs as in an editor: a double tap renames, a drag moves (on phones after a long press), × closes. The list belongs to you: <code>onChange(tabs, active)</code> gets the new one. Also <code>onClose(key)</code>, <code>rename={false}</code>, <code>right</code>, and per tab <code>icon</code>, <code>dirty</code> (a dot) and <code>closable</code>.</p>
+<p><img src="/lupine.js/assets/doc/demo/tabs.png" width="280" alt="Tabs"> <img src="/lupine.js/assets/doc/demo/slide.png" width="280" alt="SlideTabs"> <img src="/lupine.js/assets/doc/demo/editable.png" width="280" alt="EditableTabs"></p>
 <h2 id="menus"><a class="header-anchor" href="#menus">#</a>Menus</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
 import { Breadcrumb, MenuBar, MenuItem, NavTree, onShortcut } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
+const open = () =&gt; console.log(&#39;open&#39;);
 const items: MenuItem[] = [
-  { key: &#39;file&#39;, label: &#39;File&#39;, items: [{ key: &#39;open&#39;, label: &#39;Open&#39;, icon: icons.folder, shortcut: &#39;mod+o&#39;, onPress: () =&gt; console.log(&#39;open&#39;) }, { key: &#39;line&#39;, label: &#39;&#39;, divider: true }, { key: &#39;quit&#39;, label: &#39;Quit&#39; }] },
-  { key: &#39;help&#39;, label: &#39;Help&#39; },
+  {
+    key: &#39;file&#39;,
+    label: &#39;File&#39;,
+    items: [
+      { key: &#39;open&#39;, label: &#39;Open&#39;, icon: icons.folder, shortcut: &#39;mod+o&#39;, onPress: open },
+      { key: &#39;line&#39;, label: &#39;&#39;, divider: true },
+      { key: &#39;quit&#39;, label: &#39;Quit&#39; },
+    ],
+  },
+  { key: &#39;help&#39;, label: &#39;Help&#39;, icon: icons.help },
 ];
-const Desktop = () =&gt; {
-  const [active, setActive] = createSignal(&#39;open&#39;);
-  onShortcut({ &#39;mod+o&#39;: () =&gt; console.log(&#39;open&#39;) });
+
+export const Desktop = () =&gt; {
+  const [active, setActive] = createSignal&lt;string | null&gt;(&#39;open&#39;);
+  onShortcut({ &#39;mod+o&#39;: open });
   return (
     &lt;View&gt;
       &lt;MenuBar items={items} onSelect={(item) =&gt; console.log(item.key)} /&gt;
@@ -47,29 +247,50 @@ const Desktop = () =&gt; {
   );
 };
 </code></pre>
-<h2 id="drawers-and-panes"><a class="header-anchor" href="#drawers-and-panes">#</a>Drawers and panes</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
-import { Button, DrawerLayout, Splitter, T } from &#39;lupine.native.components&#39;;
-
-const Layout = () =&gt; {
-  const [open, setOpen] = createSignal(false);
-  return (
-    &lt;DrawerLayout open={open} onChange={setOpen} kind=&#39;push&#39; width={280} drawer={&lt;T&gt;Menu&lt;/T&gt;}&gt;
-      &lt;Button title=&#39;Menu&#39; onPress={() =&gt; setOpen(true)} /&gt;
-      &lt;Splitter size=&#39;30%&#39; min={120} first={&lt;T&gt;Left&lt;/T&gt;} second={&lt;T&gt;Right&lt;/T&gt;} style={{ flex: 1 }} /&gt;
-    &lt;/DrawerLayout&gt;
-  );
-};
-</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>MenuItem</code></td>
+<td><code>key</code>, <code>label</code>, <code>icon</code>, <code>onPress</code>, <code>items</code> (a submenu or group), <code>disabled</code>, <code>hidden</code>, <code>divider</code>, <code>badge</code>, <code>shortcut</code></td>
+</tr>
+<tr>
+<td><code>MenuBar</code></td>
+<td>a menu bar for desktops; arrows, Enter and Escape work. On narrow windows a menu button opens the same items as a tree (<code>collapse=&#39;never&#39;</code> keeps the bar). Props: <code>items</code>, <code>onSelect</code>, <code>active</code>, <code>left</code>, <code>right</code></td>
+</tr>
+<tr>
+<td><code>NavTree</code></td>
+<td>a menu of several levels; groups open and close, the groups of the <code>active</code> item are open. Props: <code>items</code>, <code>active</code>, <code>onSelect</code>, <code>open</code> (keys, or <code>&#39;all&#39;</code>), <code>accordion</code> (one group open), <code>indent</code></td>
+</tr>
+<tr>
+<td><code>Breadcrumb</code></td>
+<td><code>items</code> (<code>label</code>, <code>icon</code>, <code>onPress</code>), <code>onSelect(index)</code>, <code>separator</code> (<code>&#39;chevron&#39;</code> or <code>&#39;slash&#39;</code>), <code>max</code>, <code>narrowMax</code> (3): the middle becomes &quot;…&quot;</td>
+</tr>
+</tbody></table>
+<h3 id="keyboard-shortcuts"><a class="header-anchor" href="#keyboard-shortcuts">#</a>Keyboard shortcuts</h3><p><code>onShortcut({ &#39;mod+s&#39;: save, escape: close })</code> runs while the component lives; <code>mod</code> is ⌘ on Apple systems and Ctrl elsewhere. <code>onKey(fn)</code> gets every key of a hardware keyboard (<code>key</code>, <code>ctrl</code>, <code>meta</code>, <code>alt</code>, <code>shift</code>), not the text typed into a field. <code>shortcutText(&#39;mod+shift+s&#39;)</code> is how a menu shows it (⇧⌘S or Ctrl+Shift+S), <code>matchShortcut(shortcut, key)</code> tests one.</p>
 <h2 id="steps"><a class="header-anchor" href="#steps">#</a>Steps</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
-import { Steps, T, Wizard } from &#39;lupine.native.components&#39;;
+import { Steps, T, TextField, Wizard } from &#39;lupine.native.components&#39;;
 
-const Order = () =&gt; {
-  const [step, setStep] = createSignal(1);
+export const Order = () =&gt; {
+  const [step, setStep] = createSignal(1); // from 0
+  const [name, setName] = createSignal(&#39;&#39;);
   return (
     &lt;&gt;
       &lt;Steps titles={[&#39;Address&#39;, &#39;Payment&#39;, &#39;Done&#39;]} step={step} onPress={setStep} /&gt;
-      &lt;Wizard steps={[{ title: &#39;1&#39;, content: () =&gt; &lt;T&gt;...&lt;/T&gt;, valid: () =&gt; true }, { title: &#39;2&#39;, content: () =&gt; &lt;T&gt;...&lt;/T&gt; }]} onDone={() =&gt; console.log(&#39;done&#39;)} /&gt;
+      &lt;Wizard
+        steps={[
+          { title: &#39;Name&#39;, content: () =&gt; &lt;TextField label=&#39;Name&#39; value={name} onChangeText={setName} /&gt;, valid: () =&gt; !!name() },
+          { title: &#39;Check&#39;, content: () =&gt; &lt;T&gt;{name}&lt;/T&gt; },
+        ]}
+        onDone={() =&gt; console.log(&#39;done&#39;)}
+      /&gt;
     &lt;/&gt;
   );
 };
 </code></pre>
+<p><code>Steps</code> shows where you are (<code>titles</code>, <code>step</code> from 0, <code>error</code>); done steps can be pressed (<code>onPress</code>). <code>Wizard</code> adds the content of the current step and Back / Next buttons; Next waits for <code>valid</code>, the last one is <code>doneText</code> (default &quot;Finish&quot;) and calls <code>onDone</code>.</p>
+<h2 id="lower-level"><a class="header-anchor" href="#lower-level">#</a>Lower level</h2><p><code>createSwipeBack({ back })</code> is the drag from the left edge that <code>Pages</code> uses, for stacks of your own: it returns <code>x()</code> (the drag, <code>null</code> without a finger) and an <code>Edge</code> component. <code>latch(fn)</code> is a memo that stays <code>true</code> once <code>fn</code> was true (content created on first visit).</p>

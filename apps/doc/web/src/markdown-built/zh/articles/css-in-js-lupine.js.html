@@ -1,115 +1,82 @@
-<h1 id="零依赖-lupine-js-如何实现原生-css-in-js"><a class="header-anchor" href="#零依赖-lupine-js-如何实现原生-css-in-js">#</a>零依赖，Lupine.js 如何实现原生 CSS-in-JS？</h1><p>在现代前端开发中，我们常常面临一个两难的选择：是忍受 CSS 文件分离带来的维护痛苦，还是引入庞大的 CSS-in-JS 库（如 Styled-components 或 Emotion）导致包体积剧增？</p>
-<p><strong>Lupine.js 选择了一条不同的路。</strong></p>
-<p>它内置了一个超轻量级的 CSS-in-JS 引擎，<strong>无需任何额外依赖</strong>，即可让你在组件内部舒适地编写样式。它不仅支持嵌套、媒体查询、关键帧动画，还拥有极高的运行效率。</p>
-<p>让我们来看看它是如何工作的，以及如何在你的项目中优雅地使用它。</p>
-<p><img src="/lupine.js/assets/css-in-js.png" alt="Lupine.js CSS-in-JS"></p>
-<h2 id="1-告别-classname-的烦恼"><a class="header-anchor" href="#1-告别-classname-的烦恼">#</a>1. 告别 className 的烦恼</h2><p>传统的 CSS 开发往往需要你在 <code>.css</code> 文件和 <code>.tsx</code> 文件之间反复横跳，还要挖空心思给 class 起名。而在 Lupine.js 中，一切都在组件内部解决。</p>
-<p>你只需要定义一个简单的对象，传递给 <code>css</code> 属性：</p>
-<pre><code class="language-tsx">const MyButton = () =&gt; {
-  const btnStyle = {
+<h1 id="lupine-web-的-css-in-js-不需要额外的库"><a class="header-anchor" href="#lupine-web-的-css-in-js-不需要额外的库">#</a>lupine.web 的 CSS-in-JS：不需要额外的库</h1><p>网页的样式通常写在单独的 CSS 文件里，或者交给 styled-components、Emotion 这类 CSS-in-JS 库，后者会让打包体积变大。lupine.web 自带一个小巧的 CSS-in-JS 引擎：在元素的 <code>css</code> 属性里写一个普通对象，支持嵌套、媒体查询和关键帧，并且和页面一起在服务器上渲染。</p>
+<p><img src="/lupine.js/assets/css-in-js.png" alt="lupine.web 的 CSS-in-JS"></p>
+<h2 id="1-css-属性里的对象"><a class="header-anchor" href="#1-css-属性里的对象">#</a>1. css 属性里的对象</h2><pre><code class="language-tsx">import { CssProps } from &#39;lupine.web&#39;;
+
+export const LaunchButton = () =&gt; {
+  const css: CssProps = {
     backgroundColor: &#39;#0070f3&#39;,
     color: &#39;white&#39;,
     padding: &#39;10px 20px&#39;,
     borderRadius: &#39;5px&#39;,
     border: &#39;none&#39;,
     cursor: &#39;pointer&#39;,
-
-    // 像 SCSS 一样嵌套！
-    &#39;&amp;:hover&#39;: {
-      backgroundColor: &#39;#0051a2&#39;,
-    },
-
-    // 轻松搞定伪元素
-    &#39;&amp;::before&#39;: {
-      content: &#39;&quot;🚀 &quot;&#39;,
-    },
+    &#39;&amp;:hover&#39;: { backgroundColor: &#39;#0051a2&#39; },
+    &#39;&amp;::before&#39;: { content: &#39;&quot;&gt; &quot;&#39; },
   };
-
-  return &lt;button css={btnStyle}&gt;点击发射&lt;/button&gt;;
+  return &lt;button css={css}&gt;发射&lt;/button&gt;;
 };
 </code></pre>
-<p>Lupine 会自动为你生成一个唯一的 Class ID（类似于 <code>.L12345</code>），并将样式注入到页面中，你完全不用担心全局样式冲突。</p>
-<h2 id="2-像-scss-一样强大的嵌套功能"><a class="header-anchor" href="#2-像-scss-一样强大的嵌套功能">#</a>2. 像 SCSS 一样强大的嵌套功能</h2><p>Lupine 的样式引擎深受 SCSS/Less 的启发，支持强大的 <code>&amp;</code> 符号引用父级。</p>
-<h3 id="嵌套子元素"><a class="header-anchor" href="#嵌套子元素">#</a>嵌套子元素</h3><p>不要再写又臭又长的 <code>div &gt; span &gt; a</code> 了：</p>
-<pre><code class="language-tsx">const cardStyle = {
+<p>元素会得到一个专属的 class，规则都写在这个 class 上。驼峰写法的键会变成 CSS 名称（<code>backgroundColor</code> 即 <code>background-color</code>）。两个组件不会意外共用同一个 class。</p>
+<h2 id="2-嵌套"><a class="header-anchor" href="#2-嵌套">#</a>2. 嵌套</h2><p><code>&amp;</code> 表示元素本身。不带 <code>&amp;</code> 的键是元素内部的选择器。</p>
+<pre><code class="language-tsx">const cardCss: CssProps = {
   padding: &#39;20px&#39;,
   boxShadow: &#39;0 4px 14px rgba(0,0,0,0.1)&#39;,
-
-  // 只有当 h3 在这个组件内时才生效
-  h3: {
-    marginTop: 0,
-    color: &#39;#333&#39;,
-  },
-
-  // 选中特定的 class
-  &#39;.description&#39;: {
-    color: &#39;#666&#39;,
-    fontSize: &#39;14px&#39;,
-  },
+  h3: { marginTop: 0 },                       // 卡片里的 h3
+  &#39;.description&#39;: { color: &#39;#666&#39; },          // 卡片里的 .description
+  &#39;&amp;.active&#39;: { borderColor: &#39;#0070f3&#39; },     // 卡片带有 active 这个 class 时
+  &#39;.item&#39;: { &#39;&amp;:hover&#39;: { color: &#39;red&#39; } },   // 卡片里的 .item:hover
 };
 
-&lt;div css={cardStyle}&gt;
+&lt;div css={cardCss} class=&#39;active&#39;&gt;
   &lt;h3&gt;标题&lt;/h3&gt;
-  &lt;p class=&#39;description&#39;&gt;这是描述内容...&lt;/p&gt;
+  &lt;p class=&#39;description&#39;&gt;说明文字&lt;/p&gt;
 &lt;/div&gt;;
 </code></pre>
-<h3 id="组合选择器"><a class="header-anchor" href="#组合选择器">#</a>组合选择器</h3><p>这在处理复杂的组件状态时非常有用：</p>
-<pre><code class="language-tsx">const itemStyle = {
-  color: &#39;#888&#39;,
-
-  // 当同时拥有 .active 类时
-  &#39;&amp;.active&#39;: {
-    color: &#39;#0070f3&#39;,
-    fontWeight: &#39;bold&#39;,
-  },
+<p>内部元素的 class 名里的 <code>&amp;</code> 代表最近一个 <code>css</code> 属性的 class。像 <code>&amp;-title</code> 这样的名字不会和其他组件冲突：</p>
+<pre><code class="language-tsx">const css: CssProps = {
+  &#39;.&amp;-title&#39;: { fontWeight: &#39;bold&#39; },
+  &#39;.&amp;-text&#39;: { color: &#39;var(--secondary-color)&#39; },
 };
+
+&lt;div css={css}&gt;
+  &lt;div class=&#39;&amp;-title&#39;&gt;标题&lt;/div&gt;
+  &lt;div class=&#39;&amp;-text&#39;&gt;正文&lt;/div&gt;
+&lt;/div&gt;;
 </code></pre>
-<h2 id="3-响应式设计-媒体查询从未如此简单"><a class="header-anchor" href="#3-响应式设计-媒体查询从未如此简单">#</a>3. 响应式设计：媒体查询从未如此简单</h2><p>在 Lupine 中，媒体查询不再是游离于组件之外的代码块。你可以将它们直接把它们写在需要生效的属性旁边。</p>
-<pre><code class="language-tsx">const responsiveBox = {
+<h2 id="3-媒体查询就写在属性旁边"><a class="header-anchor" href="#3-媒体查询就写在属性旁边">#</a>3. 媒体查询就写在属性旁边</h2><pre><code class="language-tsx">import { CssProps, MediaQueryRange } from &#39;lupine.web&#39;;
+
+const boxCss: CssProps = {
   width: &#39;100%&#39;,
-  padding: &#39;20px&#39;,
-  backgroundColor: &#39;lightblue&#39;,
-
-  // 针对桌面端的样式
   &#39;@media (min-width: 768px)&#39;: {
-    width: &#39;50%&#39;, // 在大屏上变为一半宽度
-    backgroundColor: &#39;lightgreen&#39;,
-
-    // 甚至可以在媒体查询里继续嵌套！
-    &#39;&amp;:hover&#39;: {
-      backgroundColor: &#39;green&#39;,
-    },
+    width: &#39;50%&#39;,
+    &#39;&amp;:hover&#39;: { backgroundColor: &#39;lightgreen&#39; },
   },
+  [MediaQueryRange.MobileBelow]: { padding: &#39;8px&#39; },
 };
 </code></pre>
-<p>这种写法让“组件在不同屏幕下的表现”这一逻辑高度内聚，维护起来非常舒服。</p>
-<h2 id="4-动画大师-内置-keyframes-支持"><a class="header-anchor" href="#4-动画大师-内置-keyframes-支持">#</a>4. 动画大师：内置 Keyframes 支持</h2><p>以前为了写个简单的动画，你可能得去全局 CSS 里定义 <code>@keyframes</code>。Lupine 让你直接在组件里定义关键帧：</p>
-<pre><code class="language-tsx">const spinnerStyle = {
+<p><code>MediaQueryRange</code> 提供常用宽度的查询：<code>ExtraSmallBelow</code>、<code>MobileBelow</code>、<code>MobileAbove</code>、<code>TabletBelow</code>、<code>TabletAbove</code>、<code>DesktopBelow</code>、<code>DesktopAbove</code> 等。</p>
+<h2 id="4-关键帧"><a class="header-anchor" href="#4-关键帧">#</a>4. 关键帧</h2><pre><code class="language-tsx">const spinnerCss: CssProps = {
   width: &#39;40px&#39;,
   height: &#39;40px&#39;,
   border: &#39;4px solid #f3f3f3&#39;,
   borderTop: &#39;4px solid #3498db&#39;,
   borderRadius: &#39;50%&#39;,
-
-  // 直接定义 Keyframes
-  &#39;@keyframes spin&#39;: {
+  &#39;@keyframes my-spin&#39;: {
     &#39;0%&#39;: { transform: &#39;rotate(0deg)&#39; },
     &#39;100%&#39;: { transform: &#39;rotate(360deg)&#39; },
   },
-
-  // 直接引用上面定义的名字
-  animation: &#39;spin 1s linear infinite&#39;,
+  animation: &#39;my-spin 1s linear infinite&#39;,
 };
 </code></pre>
-<p>关键帧的名字在 CSS 里是全局的，请加上前缀，例如 <code>my-spin</code>。</p>
-<h2 id="5-动态样式更新"><a class="header-anchor" href="#5-动态样式更新">#</a>5. 动态样式更新</h2><p>会变的样式交给 signal：切换类名，或使用行内样式。连 hover 颜色也可以——让它读一个 CSS 变量：</p>
+<p>CSS 里关键帧的名字是全局的：请加上前缀。</p>
+<h2 id="5-会变化的样式"><a class="header-anchor" href="#5-会变化的样式">#</a>5. 会变化的样式</h2><p><code>css</code> 对象只应用一次。变化的部分交给 signal：切换 class，或者在 <code>style</code> 里设置 CSS 变量。悬停颜色也会跟着变，因为它读取的是变量：</p>
 <pre><code class="language-tsx">import { createSignal, CssProps } from &#39;lupine.web&#39;;
 
-const DynamicComponent = () =&gt; {
+export const ColorBox = () =&gt; {
   const [color, setColor] = createSignal(&#39;blue&#39;);
   const css: CssProps = {
     color: &#39;var(--my-color)&#39;,
-    &#39;&amp;:hover&#39;: { color: &#39;black&#39;, borderColor: &#39;var(--my-color)&#39; },
+    &#39;&amp;:hover&#39;: { borderColor: &#39;var(--my-color)&#39; },
     &#39;&amp;.large&#39;: { fontSize: &#39;24px&#39; },
   };
   return (
@@ -119,38 +86,55 @@ const DynamicComponent = () =&gt; {
       style={() =&gt; `--my-color: ${color()}`}
       onClick={() =&gt; setColor(color() === &#39;red&#39; ? &#39;blue&#39; : &#39;red&#39;)}
     &gt;
-      点我改变颜色（包括 hover）
+      点击切换颜色
     &lt;/div&gt;
   );
 };
 </code></pre>
-<h2 id="6-全局样式-bindglobalstyle"><a class="header-anchor" href="#6-全局样式-bindglobalstyle">#</a>6. 全局样式：bindGlobalStyle</h2><p>虽然组件化很好，但有时我们确实需要全局样式（比如 Reset CSS、全局字体定义等）。<code>bindGlobalStyle</code> 可以确保你的全局样式只被注入一次，哪怕组件被渲染了多次。</p>
-<pre><code class="language-tsx">import { bindGlobalStyle } from &#39;lupine.web&#39;;
+<p>要让颜色跟随浅色/深色模式，请使用主题变量（<code>var(--primary-color)</code>、<code>var(--primary-bg-color)</code>……），见 <a href="javascript:lpPressLoad('/zh/essentials/themes')">主题</a>。</p>
+<h2 id="6-全局样式"><a class="header-anchor" href="#6-全局样式">#</a>6. 全局样式</h2><p>对整个页面有效的规则，例如工具类：</p>
+<pre><code class="language-tsx">import { bindAppGlobalStyle } from &#39;lupine.web&#39;;
 
-// 比如定义一个全局的工具类
-const globalUtils = {
-  &#39;.text-center&#39;: { textAlign: &#39;center&#39; },
-  &#39;.flex-center&#39;: { display: &#39;flex&#39;, justifyContent: &#39;center&#39; },
-};
-
-// 注入到 &lt;head&gt; 中，ID 为 &#39;global-utils&#39;
-// 第四个参数 noTopClassName = true 确保不会在选择器前面拼装 .global-utils 前缀
-bindGlobalStyle(&#39;global-utils&#39;, globalUtils, false, true);
+bindAppGlobalStyle(
+  &#39;global-utils&#39;,
+  {
+    &#39;.text-center&#39;: { textAlign: &#39;center&#39; },
+    &#39;.flex-center&#39;: { display: &#39;flex&#39;, justifyContent: &#39;center&#39; },
+  },
+  false, // forceUpdate
+  true,  // noTopClassName：选择器原样输出，不放在 .global-utils 之下
+);
 </code></pre>
-<h2 id="7-传统派-导入-css-文件"><a class="header-anchor" href="#7-传统派-导入-css-文件">#</a>7. 传统派：导入 .css 文件</h2><p>当然，Lupine.js 并没有忘记这一最基础的需求。如果你有一个庞大的旧项目需要迁移，或者就是喜欢写 <code>.css</code> 文件，完全没有问题。</p>
-<p>你可以在任何 <code>.tsx</code> 文件中直接导入 CSS 文件：</p>
-<pre><code class="language-tsx">// 在入口文件 index.tsx 中
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>在哪里调用</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>bindAppGlobalStyle(id, css, forceUpdate?, noTopClassName?)</code></td>
+<td>模块顶层</td>
+<td>对所有页面、所有访问者有效</td>
+</tr>
+<tr>
+<td><code>bindGlobalStyle(id, css, forceUpdate?, noTopClassName?)</code></td>
+<td>组件里</td>
+<td>对正在渲染的页面有效；同一个 <code>id</code> 只写入一次</td>
+</tr>
+</tbody></table>
+<p>服务器会把这些样式放进它渲染的页面的 <code>&lt;head&gt;</code> 里。</p>
+<h2 id="7-css-文件"><a class="header-anchor" href="#7-css-文件">#</a>7. CSS 文件</h2><p>普通的 <code>.css</code> 文件同样可以用，在 TSX 文件里导入即可：</p>
+<pre><code class="language-tsx">// web/src/index.tsx
 import &#39;./styles/global.css&#39;;
 import &#39;./styles/app.css&#39;;
-
-// 顺序很重要：global.css 的样式会先被加载
 </code></pre>
-<p>构建系统会自动将所有导入的 CSS 提取并压缩成一个文件。对于生产环境构建，Lupine 会自动在 <code>index.html</code> 中注入类似 <code>&lt;link rel=&quot;stylesheet&quot; href=&quot;/index.css?t=...&quot; /&gt;</code> 的标签，确保你的样式被正确加载和缓存。</p>
-<h2 id="总结"><a class="header-anchor" href="#总结">#</a>总结</h2><p>Lupine.js 的 CSS-in-JS 引擎并不是为了取代所有 CSS 写法，而是提供了一种<strong>零负担、高性能且开发体验极佳</strong>的选择。</p>
-<ul>
-<li><strong>零依赖</strong>：不需要安装任何额外的包。</li>
-<li><strong>高性能</strong>：样式在 SSR 阶段即可生成，无运行时闪烁。</li>
-<li><strong>全功能</strong>：嵌套、媒体查询、动画一应俱全。</li>
-<li><strong>开发爽</strong>：强类型的 TypeScript 支持，写 CSS 也有代码提示。</li>
+<p>构建会把导入的 CSS 合并成一个文件 <code>index.css</code>，放在 <code>index.js</code> 旁边，页面用 <code>&lt;link&gt;</code> 加载它。导入的顺序就是文件里的顺序。</p>
+<h2 id="小结"><a class="header-anchor" href="#小结">#</a>小结</h2><ul>
+<li>不用再装包，引擎是 lupine.web（和 lupine.core）的一部分。</li>
+<li>服务器把页面的样式渲染进 HTML，第一次绘制就带着样式。</li>
+<li>嵌套、媒体查询和关键帧写在同一个对象里，紧挨着它所修饰的元素。</li>
+<li><code>CssProps</code> 是 TypeScript 类型，编辑器可以补全键名。</li>
 </ul>
-<p>下次构建 UI 时，不妨试试直接在组件里 <code>const css = { ... }</code>，体验一下这种“原生”的流畅感吧！</p>
+<p>更多内容见 <a href="javascript:lpPressLoad('/zh/essentials/styles')">样式</a>。</p>

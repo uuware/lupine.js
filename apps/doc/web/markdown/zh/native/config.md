@@ -4,131 +4,169 @@ title: 配置参考
 
 # 配置参考
 
-## package.json
+## 应用的 package.json
 
-应用的设置都在 `package.json` 的 `lupineNative` 里；版本号取自 `version`。
+应用的所有设置都在它的 `package.json` 的 `lupineNative` 里；版本号是 `version`。
 
 ```json
 {
-  "name": "my-app",
+  "name": "my-app-app",
   "version": "1.2.0",
   "lupineNative": {
     "name": "MyApp",
     "title": "My App",
     "id": "com.example.myapp",
     "build": 12,
+    "entry": { "native": "src/index.native.tsx", "test": "src/index.test.tsx", "web": "src/index.web.tsx" },
     "scheme": "myapp",
     "icon": "assets/icon.png",
     "splash": { "image": "assets/logo.png", "backgroundColor": "#1677ff" },
-    "permissions": ["camera", "microphone", "location", "notifications"],
-    "entry": { "native": "src/index.native.tsx", "test": "src/index.test.tsx", "web": "src/index.web.tsx" },
-    "plugins": { "wechat": { "appId": "..." } },
-    "modules": "native",
+    "orientation": "portrait",
     "window": "1200x800",
-    "variants": { "store": { "id": "com.example.myapp.store" } },
-    "android": { "signing": "keys/signing.properties" },
-    "ios": { "plist": { "UIRequiresFullScreen": true }, "entitlements": {} },
-    "macos": { "plist": {}, "files": { "tools": "bin/macos" } },
-    "windows": { "files": { "tools": "bin/windows" } }
+    "permissions": ["camera", "microphone", "location", "notifications"],
+    "plugins": { "wechat": { "appId": "wx0000000000000000" } },
+    "modules": "native",
+    "variants": { "demo": { "id": "com.example.myapp.demo", "title": "My App Demo" } },
+    "android": { "signing": "../keys/android.properties" },
+    "ios": { "plist": { "NSCameraUsageDescription": "用来扫码" }, "entitlements": {} },
+    "macos": { "plist": {}, "entitlements": {}, "files": { "tools": "bin/macos" } },
+    "windows": { "files": { "tools": "bin/windows" }, "webp": true }
   }
 }
 ```
 
-| | |
-| --- | --- |
-| `name` | 程序的文件名，只用字母和数字 |
-| `title` | 显示的名字，默认同 `name` |
-| `id` | 应用 id（bundle id、applicationId） |
-| `build` | 构建号（versionCode、CFBundleVersion），默认 1 |
-| `scheme` | 打开应用的链接 `scheme://...`，默认由 `id` 得出 |
-| `icon` | 一张正方形 PNG，最好 1024 像素；各平台需要的都由它生成 |
-| `splash` | 启动画面：`image`、`backgroundColor` |
-| `permissions` | 见下 |
-| `entry` | 原生、测试、网页的入口文件 |
-| `plugins` | [插件](plugins) 和它们的选项 |
-| `modules` | 应用自己的 [C++ 代码](cpp-modules) 文件夹 |
-| `window` | 桌面窗口的初始大小 |
-| `variants` | 商店或渠道的变体，见 [发布](release) |
-| `android.signing` | 签名文件，见 [发布](release) |
-| `ios` `macos`：`plist` `entitlements` | 写进 Info.plist 和 entitlements 的值 |
-| `macos` `windows`：`files` | 随程序带上的文件夹，见 [桌面](desktop) |
-| `windows.webp` | `true`：Windows 上能读网络来的 WebP。应用自带 `.webp` 图片时自动加入解码器（libwebp），别的应用和别的平台不受影响 |
+| 键 | 默认值 | 含义 |
+| --- | --- | --- |
+| `name` | `LupineApp` | 程序的文件名：只用字母和数字 |
+| `title` | `name` | 图标下方和标题栏里显示的名字 |
+| `id` | `com.example.lupine` | bundle id（Apple）、applicationId（Android） |
+| `build` | 1 | 构建号：versionCode、CFBundleVersion；`lupine-native bump` 会把它加一 |
+| `entry` | | 入口文件：`native`（iOS、Android、macOS、Windows）、`test`（供 `--test` 使用）、`web` |
+| `scheme` | 由 `id` 生成 | `scheme://...` 链接会打开应用，见 [导航](navigation) 里的 `onURL` |
+| `icon` | | 一张正方形 PNG，最好 1024 像素；各平台需要的图标都由它生成 |
+| `splash` | | 应用启动时显示：`image`、`backgroundColor` |
+| `orientation` | 横竖都可以 | 手机上固定为 `portrait` 或 `landscape`；iPad 总是可以旋转 |
+| `window` | | 桌面上窗口的初始大小，例如 `"1200x800"` |
+| `permissions` | | 见下文 |
+| `plugins` | | [插件](plugins) 和它们的选项 |
+| `modules` | | 应用自己的 [C++ 代码](cpp-modules) 所在的文件夹 |
+| `engine` | `hermes` | `quickjs`：改用 QuickJS（iOS、macOS、Windows） |
+| `hermes` | `source` | `prebuilt`：使用 Meta 和 Microsoft 预编译的库，见 [快速上手](started) |
+| `variants` | | 某个商店或某个版本专用的设置，用 `--variant` 选择，见 [发布](release) |
+| `android.signing` | | 存放发布密钥信息的属性文件，见 [发布](release) |
+| `ios`、`macos`：`plist`、`entitlements` | | 加到 Info.plist 和 entitlements 里 |
+| `macos`、`windows`：`files` | | `{ "文件夹": "源文件夹" }`：随程序一起发布的文件夹，见 [桌面](desktop) |
+| `windows.webp` | | `true`：Windows 上可以显示来自网络的 WebP 图片。应用里有 `.webp` 文件时会自动加入解码器 |
 
 ### permissions
 
-`microphone` `camera` `location` `notifications` `biometrics` `motion` `photos`。其他名字当作 Android 权限（如 `BLUETOOTH_CONNECT`）。iOS 和 macOS 的用途说明有默认文字，用 `ios.plist` 换成自己的：
+| 名字 | Android | iOS、macOS |
+| --- | --- | --- |
+| `microphone` | `RECORD_AUDIO` | 用途说明（总是有） |
+| `camera` | `CAMERA` | 用途说明（总是有） |
+| `photos` | | 保存到相册（总是有） |
+| `location` | `ACCESS_FINE_LOCATION`、`ACCESS_COARSE_LOCATION` | 用途说明 |
+| `notifications` | `POST_NOTIFICATIONS`、`RECEIVE_BOOT_COMPLETED` | |
+| `biometrics` | `USE_BIOMETRIC` | Face ID 用途说明 |
+| `motion` | | 用途说明 |
 
-```json
-"ios": { "plist": { "NSCameraUsageDescription": "扫描二维码" } }
-```
+其他名字都当作 Android 权限，例如 `BLUETOOTH_CONNECT`。用途说明默认是英文（"MyApp uses your location."）；在 `ios.plist` / `macos.plist` 里写上你自己的文字。运行时用 `requestPermission` 申请权限（见 [设备功能](device)）。
 
-## 命令行
+## 项目的 lupine.json
+
+`lupine-native` 会读取应用所在文件夹或其上级文件夹里的 `lupine.json`（lupine-build 的配置文件）中的三个键：
+
+| 键 | 含义 |
+| --- | --- |
+| `nativeApp` | 项目里应用所在的文件夹，默认 `app`：`--app=my-app` 会找到 `apps/my-app/app` |
+| `nativeOut` | 构建结果放在哪里，默认 `dist/native` |
+| `markdownEntryPoints` | `{ indir, outdir }`：打包前先构建 lupine.press 网站的 Markdown（`doc-starter` 模板，`lupine.press/native`） |
+
+## 命令
 
 ```text
-lupine-native <web|macos|ios|android|windows> [options]
+lupine-native <web|macos|ios|android|windows> [选项]
 ```
 
-| | |
+| 选项 | 含义 |
 | --- | --- |
-| `--app=<目录>` | 应用，默认当前目录；也可以是 `apps/` 下的名字：`apps/<名字>/<nativeApp>`（其 `lupine.json` 的 `nativeApp`，默认 `app`），或 `apps/<名字>` |
-| `--out=<目录>` | 输出，默认 `<nativeOut>/<应用>/<平台>[-<变体>]`；`nativeOut` 取自应用目录或其上层的 `lupine.json`（lupine-build 的配置），相对项目目录，默认 `dist/native` |
-| `--run` | 构建后运行（手机：安装并运行） |
-| `--install` | Android、iOS：装到连接的手机上。已有构建时可直接用（会询问，源码更新过会提示）；`--rebuild` / `--no-build` 不询问。只有一台设备就装到这台，多台会询问，或用 `--serial`。加 `--run` 同时启动 |
-| `--in=<目录或文件>` | 配合 `--install`：另一个输出目录（`--out` 用过的），或 `.apk` / `.app`，不构建（也可写 `--install=<…>`） |
-| `--bump` | 构建前先升级版本，见 `lupine-native bump` |
-| `--release` | 发布版：压缩、字节码；用 `.env.production` 代替 `.env.development` |
-| `--test` | 用 `entry.test`，并打开测试接口，见 [测试](testing) |
-| `--variant=<名字>` | 用 `variants` 里的设置，代码里是 `APP_VARIANT` |
-| `--env=<文件>` | lupine-build 的 env 文件，其中的 `NODE_ENV` 和 `WEB.*` 编进 bundle；默认 `--release` 时是 `.env.production`，否则 `.env.development`，在应用的文件夹或上层文件夹里找 |
-| `--define=NAME=value` | 代码里的常量（字符串），例如 `apps/native-demo` 测试用的 `SUITE` |
-| `--id=<id>` | 换一个应用 id，和正式版并存 |
-| `--watch` | 网页：源码变化时重新打包 |
-| `--device` `--team=<id>` `--provision` | iOS 真机、签名团队、让 Xcode 登记 |
-| `--simulator=<名字>` | iOS 模拟器，默认已启动的 |
-| `--serial=<id>` | 真机：设备 id（adb、udid）或名字的一部分 |
-| `--abis=<列表>` | Android：默认 `arm64-v8a,x86_64` |
-| `--bundle` | Android：生成 `.aab`（Google Play） |
-| `--llvm-mingw=<目录>` | 在 Mac 或 Linux 上编译 Windows 程序时，不用自动下载的 llvm-mingw，用这里的（或环境变量 `LLVM_MINGW`） |
-| `--engine=quickjs` | 用 QuickJS 代替 Hermes（iOS、macOS、Windows）：更小，JS 较慢；也可写在 `lupineNative.engine` |
-| `--hermes=source` `--hermes=prebuilt` | Hermes 从源码编译、链接进程序（默认），或用编好的动态库，见[开始](started)；也可写在 `lupineNative.hermes` |
-| `--one-file` `--no-one-file` | Windows：字节码和资源放不放进 exe；发布版默认放 |
-| `--jobs=<n>` | 同时编译的数量，默认 8 |
+| `--app=<文件夹或名字>` | 应用：一个 `package.json` 里有 `lupineNative` 的文件夹，或一个项目（`apps/<名字>` 和它的 `nativeApp`）；默认是当前文件夹 |
+| `--out=<文件夹>` | 默认 `<nativeOut>/<package.json 的 name>/<平台>[-<variant>]` |
+| `--run` | 构建后运行；iOS：在模拟器里；Android、iOS `--device`：安装并启动 |
+| `--release` | 压缩并优化；用 `.env.production` 代替 `.env.development` |
+| `--env=<文件>` | 把这个 env 文件的 `NODE_ENV` 和 `WEB.*` 放进 bundle（见下文） |
+| `--variant=<名字>` | 使用 `lupineNative.variants.<名字>` 的设置；代码里是 `APP_VARIANT` |
+| `--define=NAME=value` | bundle 里的一个常量（字符串），例如 `native-demo` 测试用的 `SUITE` |
+| `--id=<id>` | 换一个应用 id，可以和正式版装在一起 |
+| `--bump` | 构建前先升级版本号，和 `lupine-native bump` 一样 |
+| `--install` | Android、iOS：安装到连接的设备；`--rebuild`、`--no-build`、`--in=<文件夹、.apk 或 .app>`（不构建） |
+| `--serial=<id>` | 设备：它的 id（adb、udid）或名字的一部分 |
+| `--device` `--team=<id>` `--provision` | iOS：为真机构建、负责签名的团队、让 Xcode 登记应用 id 和设备 |
+| `--simulator=<名字或 udid>` | iOS：默认是已启动的那个 |
+| `--abis=<列表>` | Android，默认 `arm64-v8a,x86_64` |
+| `--bundle` | Android：生成供 Google Play 使用的 `.aab`，而不是 `.apk` |
+| `--one-file`、`--no-one-file` | Windows：把字节码和资源放进 `.exe`；发布版默认这样做 |
+| `--llvm-mingw=<文件夹>` | 在 Mac 或 Linux 上构建 Windows 程序时，使用另一个 llvm-mingw（或环境变量 `LLVM_MINGW`） |
+| `--engine=quickjs` | 用 QuickJS 代替 Hermes（Android 除外） |
+| `--hermes=source\|prebuilt` | 在本机编译 Hermes 并链接进程序（默认），或使用预编译的库 |
+| `--watch` | 网页：源码改动后重新打包 |
+| `--test` | 使用 `test` 入口并打开外壳的测试接口，见 [测试](testing) |
+| `--jobs=<n>` | 并行编译数，默认 8 |
 
 其他命令：
 
-```bash
-npx lupine-native devices                    # 连接的手机和平板：Android 和（Mac 上的）iOS，显示 id、名字、状态
-npx lupine-native bump --app=my-site         # 上架用：版本 1.1.0 -> 1.1.1，lupineNative.build + 1
-npx lupine-native android --app=my-site --release --install   # 装到连接的手机上
-```
-
-代码里可以用这些常量（lupine-build 编译的页面里也一样）：
-
-| | |
+| 命令 | |
 | --- | --- |
-| `process.env.NODE_ENV` | env 文件的 `NODE_ENV`；没有 env 文件时 `--release` 是 `production`，否则 `development` |
-| `APP_VARIANT` | `--variant`，没有时是 `''` |
-| `APP_VERSION` | 应用 package.json 的 `version` |
-| `APP_BUILD` | `lupineNative.build` |
+| `lupine-native test <macos\|ios\|android\|windows> --app=...` | 构建测试入口、运行并显示结果，见 [测试](testing) |
+| `lupine-native bump --app=...` | `version` 1.1.0 → 1.1.1，`lupineNative.build` 加一 |
+| `lupine-native icons --app=... [--out=<文件夹>]` | 用 `lupineNative.icon` 生成网站的 favicon、触屏图标和 `site.webmanifest`，放进 `web/assets`；并打印要加进 `web/src/index.html` 的 `<link>` 标签 |
+| `lupine-native devices` | 连接的手机和平板（Android；在 Mac 上还有 iOS） |
+| `lupine-native doctor [平台]` | 这台电脑还缺什么 |
+| `lupine-native docker <android\|windows\|web> ...` | 在容器里做同样的构建 |
+| `lupine-native hermes [--update[=版本\|tested]]` | Hermes 的版本，见 [快速上手](started) |
+
+## env 文件和常量
+
+bundle 里有这些常量（lupine-build 也给页面同样的常量）：
+
+| 常量 | 值 |
+| --- | --- |
+| `process.env.NODE_ENV` | env 文件里的 `NODE_ENV`；没有时 `--release` 为 `production`，否则为 `development` |
+| `APP_VARIANT` | `--variant`，没有时为 `''` |
+| `APP_VERSION` | 应用 `package.json` 的 `version` |
+| `APP_BUILD` | `lupineNative.build`（数字） |
 
 ```ts
-if (process.env.NODE_ENV === 'development') console.log('调试版'); // production 编译时不在 bundle 里
+declare const APP_VERSION: string;
+if (process.env.NODE_ENV === 'development') console.log('调试版', APP_VERSION); // 生产版的 bundle 里没有这行
 ```
 
-`lupine.native.core` 的 `webEnv('API_BASE_URL', '')` 读取 env 文件里的 `WEB.*`（和 `<应用>.WEB.*`），和 `lupine.web` 的 `webEnv` 一样：这些是公开的，bundle 里有它们。在网站的页面里用服务器给的较新的值。
+env 文件由 `--env=<文件>` 指定，否则 `--release` 时用 `.env.production`，不带时用 `.env.development`，在应用所在的文件夹及其上级中查找。格式和 lupine-build 相同（`KEY=value`、`#!import .env`）。以 `WEB.` 开头的键（以及只给某个应用的 `<lupine.json 的 name>.WEB.`）会放进 bundle，用 `webEnv` 读取：
 
-调用你服务器 API 的应用需要知道服务器地址，网站不需要（它调用自己所在的服务器）。create-lupine 的项目为此准备了 `.env.mobile`：它导入 `.env`，并设置 `WEB.API_BASE_URL=https://your-server/`。上架用的应用用它来编译：`npm run native -- android --app=my-app --release --env=.env.mobile`。
+```ts
+import { webEnv } from 'lupine.native.core';
+
+const base = webEnv('API_BASE_URL', ''); // WEB.API_BASE_URL；webEnv('API_PORT', 80) 返回数字
+```
+
+这些值是公开的：拿到应用的人都能读到。密钥要放在服务器的 `.env` 里，不要加 `WEB.`。在网站的页面里，服务器会发送它自己的 `WEB.*` 值，代替 bundle 里的值。
+
+调用你的服务器 API 的应用需要知道服务器地址；网站不需要（它调用自己所在的服务器）。create-lupine 的项目为此准备了 `.env.mobile`：它导入 `.env`，并设置 `WEB.API_BASE_URL=https://your-server/`。用它构建商店版本：
+
+```bash
+npx lupine-native android --app=my-app --release --env=.env.mobile
+```
 
 ## 导入文件
 
-图片、字体、音频、视频导入后是地址（原生 `asset:/...`，网页 URL）；`.svg` `.txt` 是文字。
+图片、声音、视频、字体和其他二进制文件导入后是一个地址（原生平台上是 `asset:/...`，网页上是页面旁边的 URL）；文本文件导入后是字符串。
 
 ```tsx
 import { Image, Svg } from 'lupine.native.core';
 import photo from './photo.jpg';
 import logo from './logo.svg';
 
-const Pictures = () => (
+export const Pictures = () => (
   <>
     <Image src={photo} style={{ width: 120, height: 80 }} />
     <Svg markup={logo} style={{ width: 40, height: 40 }} />
@@ -136,4 +174,9 @@ const Pictures = () => (
 );
 ```
 
-格式：`png jpg webp gif mp3 m4a aac ogg wav mp4 ttf otf bin`。
+| 导入为 | 扩展名 |
+| --- | --- |
+| 地址 | `png jpg jpeg webp gif mp3 m4a aac ogg wav mp4 ttf otf wasm bin onnx` |
+| 文本 | `svg txt vjs html md` |
+
+打包进应用的文件可以读取（`files.read('asset:/...')`），但不能写入。

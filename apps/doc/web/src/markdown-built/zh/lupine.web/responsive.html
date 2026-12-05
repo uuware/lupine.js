@@ -1,0 +1,139 @@
+<h1 id="响应式页面"><a class="header-anchor" href="#响应式页面">#</a>响应式页面</h1><p>媒体查询写在 <code>css</code> 属性里。lupine.core 把断点定义成常量，页面、组件和原生应用使用同样的宽度。</p>
+<pre><code class="language-tsx">import { CssProps, MediaQueryMaxWidth, MediaQueryRange } from &#39;lupine.web&#39;;
+
+const css: CssProps = {
+  display: &#39;flex&#39;,
+  gap: &#39;24px&#39;,
+  maxWidth: MediaQueryMaxWidth.DesktopMax,
+  margin: &#39;0 auto&#39;,
+  &#39;.side&#39;: { width: &#39;240px&#39;, flexShrink: 0 },
+  [MediaQueryRange.TabletBelow]: {
+    flexDirection: &#39;column&#39;,
+    &#39;.side&#39;: { width: &#39;auto&#39; },
+  },
+  [MediaQueryRange.ExtraSmallBelow]: { padding: &#39;8px&#39; },
+};
+
+export const Layout = () =&gt; (
+  &lt;div css={css}&gt;
+    &lt;nav class=&#39;side&#39;&gt;菜单&lt;/nav&gt;
+    &lt;main&gt;内容&lt;/main&gt;
+  &lt;/div&gt;
+);
+</code></pre>
+<p>CSS 是服务器发送的 HTML 的一部分，所以在任何脚本运行之前布局就是对的。</p>
+<h2 id="断点"><a class="header-anchor" href="#断点">#</a>断点</h2><table>
+<thead>
+<tr>
+<th>名称</th>
+<th>最大宽度</th>
+<th><code>...Below</code></th>
+<th><code>...Above</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ExtraSmall</code></td>
+<td>480px</td>
+<td>竖屏的小手机</td>
+<td>比它宽的</td>
+</tr>
+<tr>
+<td><code>Mobile</code></td>
+<td>767px</td>
+<td>手机</td>
+<td>平板及更宽</td>
+</tr>
+<tr>
+<td><code>Tablet</code></td>
+<td>991px</td>
+<td>平板和手机</td>
+<td>小桌面及更宽</td>
+</tr>
+<tr>
+<td><code>Desktop</code></td>
+<td>1399px</td>
+<td>桌面及以下</td>
+<td>大屏幕</td>
+</tr>
+</tbody></table>
+<ul>
+<li><code>MediaQueryMaxWidth.MobileMax</code> 等是宽度值（<code>&#39;767px&#39;</code>）；<code>MediaQueryRange.MobileBelow</code> 是 <code>@media only screen and (max-width: 767px)</code>，<code>MediaQueryRange.MobileAbove</code> 是 <code>@media only screen and (min-width: 767px)</code>。</li>
+<li>同名的 <code>...Below</code> 和 <code>...Above</code> 都包含这个宽度本身。需要不含这一像素的范围时：<code>adjustedMediaQueryRange(MediaQueryDirection.Above, MediaQueryMaxWidth.MobileMax, 1)</code> 得到 <code>(min-width: 768px)</code>。</li>
+<li>修改宽度要在入口文件开头、生成样式之前做一次：<code>MediaQueryMaxWidth.MobileMax = &#39;800px&#39;</code>。原生组件的 <code>media()</code> 和 <code>isWide()</code> 也会跟着变。</li>
+</ul>
+<h2 id="手机和桌面布局"><a class="header-anchor" href="#手机和桌面布局">#</a>手机和桌面布局</h2><p>优先用 CSS：两部分都渲染，按宽度隐藏其中一个。两者都在 HTML 里，浏览器接管时不会跳动。</p>
+<pre><code class="language-tsx">import { CssProps, MediaQueryRange } from &#39;lupine.web&#39;;
+
+const css: CssProps = {
+  &#39;.menu-bar&#39;: { display: &#39;flex&#39;, gap: &#39;16px&#39; },
+  &#39;.menu-button&#39;: { display: &#39;none&#39; },
+  [MediaQueryRange.MobileBelow]: {
+    &#39;.menu-bar&#39;: { display: &#39;none&#39; },
+    &#39;.menu-button&#39;: { display: &#39;block&#39; },
+  },
+};
+
+export const Header = () =&gt; (
+  &lt;header css={css}&gt;
+    &lt;nav class=&#39;menu-bar&#39;&gt;
+      &lt;a href=&#39;/&#39;&gt;首页&lt;/a&gt; &lt;a href=&#39;/docs&#39;&gt;文档&lt;/a&gt;
+    &lt;/nav&gt;
+    &lt;button class=&#39;menu-button&#39;&gt;菜单&lt;/button&gt;
+  &lt;/header&gt;
+);
+</code></pre>
+<p>当代码必须知道宽度时（换一个组件，而不只是换样式），只在浏览器中读取。服务器不知道窗口大小，所以先渲染默认内容，在 <code>onMount</code> 中再切换：</p>
+<pre><code class="language-tsx">import { createSignal, MediaQueryRange, onCleanup, onMount } from &#39;lupine.web&#39;;
+
+const useNarrow = () =&gt; {
+  const [narrow, setNarrow] = createSignal(false);
+  onMount(() =&gt; {
+    const query = matchMedia(MediaQueryRange.MobileBelow.replace(&#39;@media &#39;, &#39;&#39;));
+    const update = () =&gt; setNarrow(query.matches);
+    update();
+    query.addEventListener(&#39;change&#39;, update);
+    onCleanup(() =&gt; query.removeEventListener(&#39;change&#39;, update));
+  });
+  return narrow;
+};
+</code></pre>
+<h2 id="像应用一样的页面"><a class="header-anchor" href="#像应用一样的页面">#</a>像应用一样的页面</h2><p>需要页头、手机上的底部标签栏、宽屏上的侧边栏、滑入的页面和侧边菜单时，在页面中使用 <a href="javascript:lpPressLoad('/zh/native-components/overview')">lupine.native.components</a>。它们自己随宽度变化，服务器用 CSS 规则渲染它们，所以首个 HTML 就是正确的布局：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>NavBar</code></td>
+<td>宽窗口上是一列项目，手机上是底部标签栏</td>
+</tr>
+<tr>
+<td><code>Pages</code> 加 <code>side={240}</code></td>
+<td>应用的页面；宽窗口上 <code>NavBar</code> 是旁边的一列，手机上是下方的标签栏</td>
+</tr>
+<tr>
+<td><code>Columns</code></td>
+<td>宽时并排，手机上上下排列</td>
+</tr>
+<tr>
+<td><code>isWide()</code></td>
+<td>宽于 <code>MediaQueryMaxWidth.MobileMax</code></td>
+</tr>
+<tr>
+<td><code>media({ base, mobileAbove, tabletAbove, desktopAbove })</code></td>
+<td>按宽度取样式值（lupine.native.core）</td>
+</tr>
+</tbody></table>
+<p>responsive-starter 模板就是这样做的：一份代码，手机上是标签栏或侧边菜单，宽窗口上是一列导航，浏览器和原生应用都一样。</p>
+<img src="/lupine.js/assets/doc/templates/responsive-starter-web-1.png" width="560" alt="宽浏览器窗口中的 responsive-starter">
+<img src="/lupine.js/assets/doc/templates/responsive-starter-ios-3-notes.png" width="220" alt="手机上的 responsive-starter">
+
+<p>见 <a href="javascript:lpPressLoad('/zh/native-components/layout')">布局</a> 和 <a href="javascript:lpPressLoad('/zh/native-components/navigation')">导航</a>。</p>
+<h2 id="视口"><a class="header-anchor" href="#视口">#</a>视口</h2><ul>
+<li><code>index.html</code> 需要 <code>&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;</code>，否则手机会按桌面宽度显示页面。</li>
+<li>加上 <code>viewport-fit=cover</code> 后，页面会延伸到刘海和圆角下面；用 <code>padding: env(safe-area-inset-top)</code>（以及 <code>-bottom</code>、<code>-left</code>、<code>-right</code>）让内容留在安全区域内。</li>
+<li>要占满手机屏幕的高度，用 <code>100dvh</code>，它会随浏览器地址栏变化；<code>100vh</code> 不会。</li>
+</ul>
+<p>另见：<a href="javascript:lpPressLoad('/zh/essentials/styles')">样式</a>、<a href="javascript:lpPressLoad('/zh/essentials/themes')">主题</a>。</p>

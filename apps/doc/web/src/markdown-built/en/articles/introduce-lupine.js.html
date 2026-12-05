@@ -1,51 +1,128 @@
-<h1 id="introducing-lupine-js-the-unreasonably-efficient-web-framework"><a class="header-anchor" href="#introducing-lupine-js-the-unreasonably-efficient-web-framework">#</a>Introducing Lupine.js: The &quot;Unreasonably&quot; Efficient Web Framework</h1><p>In a world dominated by massive meta-frameworks and complex build chains, <strong>Lupine.js</strong> asks a simple question: <em>What if we could have the power of a modern full-stack framework without the bloat?</em></p>
-<p>Lupine.js is a <strong>lightweight (10kb gzipped)</strong>, <strong>full-stack</strong> web framework that combines a React-like frontend with an Express-like backend. It is designed from scratch for speed, simplicity, and efficiency.</p>
-<p><img src="/lupine.js/assets/og-image.png" alt="Lupine.js"></p>
-<h2 id="why-lupine-js"><a class="header-anchor" href="#why-lupine-js">#</a>Why Lupine.js?</h2><h3 id="1-extremely-lightweight-frontend"><a class="header-anchor" href="#1-extremely-lightweight-frontend">#</a>1. 🪶 Extremely Lightweight Frontend</h3><p>The <code>lupine.web</code> frontend package is tiny—just <strong>10kb gzipped</strong>. Yet, it retains the developer experience you know and love: <strong>TSX syntax</strong> (React JSX), components and signals. There is no heavy runtime to download, meaning your pages load instantly even on slow connections.</p>
-<h3 id="2-built-in-server-side-rendering-ssr"><a class="header-anchor" href="#2-built-in-server-side-rendering-ssr">#</a>2. ⚡ Built-in Server-Side Rendering (SSR)</h3><p>Most frameworks treat SSR as an add-on. In Lupine, SSR is a <strong>first-class citizen</strong>. The <code>lupine.api</code> backend is optimized to render your frontend pages on the server automatically.</p>
-<ul>
-<li><strong>No FOUC</strong>: Critical CSS is injected server-side.</li>
-<li><strong>Zero-Config SEO</strong>: Meta tags (<code>og:image</code>, <code>description</code>) are calculated before the page leaves the server.</li>
-<li><strong>Sharing Ready</strong>: Your links look great on Twitter/Facebook out of the box.</li>
-</ul>
-<h3 id="3-native-css-in-js-engine"><a class="header-anchor" href="#3-native-css-in-js-engine">#</a>3. 🎨 Native CSS-in-JS Engine</h3><p>Say goodbye to configuring PostCSS, Tailwind, or styled-components. Lupine includes a powerful CSS-in-JS engine built right in.</p>
-<ul>
-<li><strong>Scoped Styles</strong>: Styles are automatically scoped to your component.</li>
-<li><strong>Nesting</strong>: Support for <code>.parent &amp;</code> syntax.</li>
-<li><strong>Performance</strong>: Styles are extracted and injected efficiently during SSR.</li>
-</ul>
-<pre><code class="language-tsx">const Button = () =&gt; {
-  const css = {
-    backgroundColor: &#39;#0ac92a&#39;,
-    &#39;&amp;:hover&#39;: {
-      backgroundColor: &#39;#08a823&#39;,
-    },
+<h1 id="introducing-lupine-js"><a class="header-anchor" href="#introducing-lupine-js">#</a>Introducing lupine.js</h1><p>lupine.js is one TypeScript code base for web sites, Node.js back ends and native apps on iOS, Android, macOS and Windows. State is kept in signals instead of a virtual DOM, apps use the controls of each platform instead of a web view, and there is no compiler of its own: TSX is bundled by esbuild.</p>
+<p><img src="/lupine.js/assets/og-image.png" alt="lupine.js"></p>
+<h2 id="a-page"><a class="header-anchor" href="#a-page">#</a>A page</h2><pre><code class="language-tsx">import { createSignal, CssProps } from &#39;lupine.web&#39;;
+
+export const Counter = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  const css: CssProps = {
+    padding: &#39;24px&#39;,
+    button: { padding: &#39;8px 16px&#39;, &#39;&amp;:hover&#39;: { opacity: 0.8 } },
   };
-  return &lt;button css={css}&gt;Click Me&lt;/button&gt;;
+  return (
+    &lt;div css={css}&gt;
+      &lt;h1&gt;Hello&lt;/h1&gt;
+      &lt;button onClick={() =&gt; setCount(count() + 1)}&gt;count: {count}&lt;/button&gt;
+    &lt;/div&gt;
+  );
 };
 </code></pre>
-<h3 id="4-full-stack-in-one-place"><a class="header-anchor" href="#4-full-stack-in-one-place">#</a>4. 🚀 Full-Stack in One Place</h3><p>Lupine isn&#39;t just a frontend library; it&#39;s a complete app solution.</p>
-<ul>
-<li><strong>Backend (<code>lupine.api</code>)</strong>: An efficient, minimalist Node.js framework similar to Express.</li>
-<li><strong>Frontend (<code>lupine.web</code>)</strong>: A reactive UI library.</li>
-<li><strong>Dev Experience</strong>: Run <code>npm run dev</code> and debug both frontend and backend in a single VS Code session.</li>
-</ul>
-<h2 id="quick-start"><a class="header-anchor" href="#quick-start">#</a>Quick Start</h2><p>Ready to give it a try? You can scaffold a new project in seconds.</p>
-<h3 id="step-1-create-a-project"><a class="header-anchor" href="#step-1-create-a-project">#</a>Step 1: Create a Project</h3><p>Use our CLI tool to create a new app.</p>
-<pre><code class="language-bash">npx create-lupine@latest my-awesome-app
+<p>The component function runs once. <code>{count}</code> connects the signal with the one text node that shows it; a click writes the new number there and nothing else is rendered again. The <code>css</code> object becomes a style for a class of this element, with nesting (<code>button</code>, <code>&amp;:hover</code>) and media queries.</p>
+<h2 id="an-app"><a class="header-anchor" href="#an-app">#</a>An app</h2><pre><code class="language-tsx">import { createSignal, Text, View } from &#39;lupine.native.core&#39;;
+import { Button } from &#39;lupine.native.components&#39;;
+
+export const App = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  return (
+    &lt;View style={{ flex: 1, alignItems: &#39;center&#39;, justifyContent: &#39;center&#39;, gap: 12 }}&gt;
+      &lt;Text style={{ fontSize: 24 }}&gt;{() =&gt; `count: ${count()}`}&lt;/Text&gt;
+      &lt;Button title=&#39;Add&#39; kind=&#39;primary&#39; onPress={() =&gt; setCount(count() + 1)} /&gt;
+    &lt;/View&gt;
+  );
+};
 </code></pre>
-<h3 id="step-2-run-it"><a class="header-anchor" href="#step-2-run-it">#</a>Step 2: Run it</h3><p>Enter the directory and start the dev server.</p>
-<pre><code class="language-bash">cd my-awesome-app
+<p>The same signals, the same TSX. <code>View</code> is a <code>UIView</code> on iOS, an Android view, an <code>NSView</code> on macOS, a painted box on Windows and a <code>div</code> on the web.</p>
+<h2 id="the-packages"><a class="header-anchor" href="#the-packages">#</a>The packages</h2><table>
+<thead>
+<tr>
+<th>Package</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lupine.core</code></td>
+<td>signals, rendering, themes, languages, icons: shared by the web and the apps</td>
+</tr>
+<tr>
+<td><code>lupine.web</code></td>
+<td>web front ends: TSX, the page router, CSS-in-JS, server-side rendering together with lupine.api</td>
+</tr>
+<tr>
+<td><code>lupine.web.components</code></td>
+<td>web editors: rich text, images, PDF</td>
+</tr>
+<tr>
+<td><code>lupine.native.core</code></td>
+<td>the native primitives, the platform functions (files, network, audio, camera ...), the <code>lupine-native</code> command</td>
+</tr>
+<tr>
+<td><code>lupine.native.components</code></td>
+<td>components for all five platforms, also in web pages: forms, pickers, overlays, lists, charts, media, games</td>
+</tr>
+<tr>
+<td><code>lupine.native.plugins</code></td>
+<td>ads, purchases, sign-in with Apple and Google, payments, ONNX, PDF</td>
+</tr>
+<tr>
+<td><code>lupine.api</code></td>
+<td>the back end: several apps and domains in one server, routes, static files, rendering of pages, databases, sessions, an admin console, WebSocket rooms, the build</td>
+</tr>
+<tr>
+<td><code>lupine.press</code></td>
+<td>documentation sites from Markdown, as a web site or as an app (this site)</td>
+</tr>
+<tr>
+<td><code>create-lupine</code></td>
+<td><code>npx create-lupine my-app</code>: a new project from a template</td>
+</tr>
+</tbody></table>
+<h2 id="what-it-aims-at"><a class="header-anchor" href="#what-it-aims-at">#</a>What it aims at</h2><ul>
+<li><strong>Small</strong>: the smallest web page is 6.5 KB compressed, with signals, rendering and CSS-in-JS. A native release build is 4 to 6 MB with its JavaScript engine (Hermes).</li>
+<li><strong>Few dependencies</strong>: Hermes and Yoga (the flexbox layout) in the apps, esbuild for the build, a few libraries on the server.</li>
+<li><strong>Server-side rendering built in</strong>: lupine.api renders the first page with its styles, theme and meta tags; the browser then takes over.</li>
+<li><strong>Five targets from one Mac</strong>: iOS, Android, macOS, Windows (cross-compiled) and the web.</li>
+<li><strong>Tested in use</strong>: our own apps, a music app with its web site and admin console and some forty games and tools, are made with it, each for iOS, Android, macOS, Windows and the web.</li>
+</ul>
+<h2 id="start"><a class="header-anchor" href="#start">#</a>Start</h2><pre><code class="language-bash">npx create-lupine@latest my-app
+cd my-app
 npm install
-npm run dev
+npm run dev                                   # the site, http://localhost:11080
+npm run native -- macos --app=my-app --run    # the app: ios, android, windows, web
 </code></pre>
-<p>Visit <code>http://localhost:11080</code> and you&#39;ll see your first Lupine app running!</p>
-<h2 id="code-frequency-activity"><a class="header-anchor" href="#code-frequency-activity">#</a>Code Frequency &amp; Activity</h2><p>Lupine is actively developed. You can check our code frequency and contributions directly on GitHub:
-👉 <a href="https://github.com/uuware/lupine.js">https://github.com/uuware/lupine.js</a></p>
-<h2 id="conclusion"><a class="header-anchor" href="#conclusion">#</a>Conclusion</h2><p>Lupine.js is perfect for developers who want:</p>
-<ul>
-<li><strong>Control</strong>: Understand every part of your stack.</li>
-<li><strong>Speed</strong>: Deliver the fastest possible experience to users.</li>
-<li><strong>Simplicity</strong>: No hidden magic, just clean code.</li>
+<table>
+<thead>
+<tr>
+<th>Template</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>doc-starter</code></td>
+<td>documentation from Markdown: sidebar, languages, themes</td>
+</tr>
+<tr>
+<td><code>cv-starter</code></td>
+<td>a CV from Markdown in several languages</td>
+</tr>
+<tr>
+<td><code>responsive-starter-tabs</code>, <code>responsive-starter-sidemenu</code></td>
+<td>an app with tabs or a side menu: notes on the device, finance, tools, settings</td>
+</tr>
+<tr>
+<td><code>fullstack-note</code></td>
+<td>an app with sign-in and notes kept on the server</td>
+</tr>
+<tr>
+<td><code>fullstack-starter</code></td>
+<td>an app with accounts, an API with a database and an admin site</td>
+</tr>
+</tbody></table>
+<p>Every template is an app for the five platforms and a web site with its server.</p>
+<img src="/lupine.js/assets/doc/templates/fullstack-note-macos-1-home.png" width="100%" alt="fullstack-note on macOS">
+
+<p><img src="/lupine.js/assets/doc/templates/fullstack-note-ios-1-home.png" width="200" alt="fullstack-note on iOS"> <img src="/lupine.js/assets/doc/templates/responsive-starter-android-8-finance.png" width="200" alt="responsive-starter on Android"> <img src="/lupine.js/assets/doc/templates/cv-starter-ios-3-chinese.png" width="200" alt="cv-starter on iOS"></p>
+<h2 id="read-on"><a class="header-anchor" href="#read-on">#</a>Read on</h2><ul>
+<li><a href="javascript:lpPressLoad('/en/guide/quick-start')">Quick start</a> and <a href="javascript:lpPressLoad('/en/guide/templates')">Templates</a></li>
+<li><a href="javascript:lpPressLoad('/en/essentials/signals')">Signals</a>, the base of everything</li>
+<li><a href="javascript:lpPressLoad('/en/lupine.web/overview')">lupine.web</a>, <a href="javascript:lpPressLoad('/en/native/overview')">native apps</a>, <a href="javascript:lpPressLoad('/en/lupine.api/overview')">lupine.api</a></li>
+<li>The source: <a href="https://github.com/uuware/lupine.js">github.com/uuware/lupine.js</a></li>
 </ul>
-<p>Give <strong>Lupine.js</strong> a star on GitHub and try it for your next project!</p>

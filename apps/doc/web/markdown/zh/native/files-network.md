@@ -17,7 +17,20 @@ await secureStorage.get('token');
 await secureStorage.remove('token');
 ```
 
-网页上的 `storage` 是 `localStorage`，lupine.core 的 `AppKeys`（`theme`、`lang`）同时存在 cookie 里，名字和 lupine.web 用的一样：服务器按它们渲染页面（[SSR](./web-target)）。服务器渲染页面时，`storage` 里只有这些 cookie。`secureStorage` 只是 `localStorage`。
+网页上的 `storage` 是 `localStorage`，lupine.core 的 `AppKeys`（`theme`、`lang`）同时存在 cookie 里，名字和 lupine.web 用的一样：服务器按它们渲染页面（[SSR](web-target)）。服务器渲染页面时，`storage` 里只有这些 cookie。`secureStorage` 只是 `localStorage`。
+
+以前在 WebView 外壳里运行的网页应用（例如 Capacitor）可以接管原来保存的数据：`readWebStorage('https://localhost')`（Android）或 `readWebStorage('capacitor://localhost')`（iOS）返回应用自己的 WebView 存储中该地址的 `localStorage`，从来没有过时返回 `{}`。
+
+```ts
+import { Platform, readWebStorage, storage } from 'lupine.native.core';
+
+const migrate = async () => {
+  if (storage.get('migrated')) return;
+  const old = await readWebStorage(Platform.OS === 'ios' ? 'capacitor://localhost' : 'https://localhost');
+  for (const key in old) storage.set(key, old[key]);
+  storage.set('migrated', '1');
+};
+```
 
 ## 文件
 
@@ -83,6 +96,6 @@ const load = async () => {
 ```
 
 - 没有 `Blob`、`FileReader`、`XMLHttpRequest`；二进制用 `arrayBuffer()`。
-- 自己的服务器用的 close code：1000–1011 或 4000–4999，其他的在 iOS 和 macOS 上收到的是 1005。服务器端：[lupine.api](../lupine.api/api) 的 `api.ws` 和 `WsRooms`。
+- 自己的服务器用的 close code：1000–1011 或 4000–4999，其他的在 iOS 和 macOS 上收到的是 1005。服务器端：lupine.api 的 `ApiRouter.ws()` 和 `WsRooms`，见 [实时通信](../lupine.api/realtime)。
 - `networkState()` 是 signal：`{ online, kind: 'wifi' | 'cellular' | 'ethernet' | 'none' | 'unknown' }`。
 - Android 的发布版不允许明文 `http://` 和 `ws://`，调试版允许。

@@ -36,7 +36,7 @@ const beep = (frequency: number) =&gt; {
 </code></pre>
 <ul>
 <li><code>createAudioContext</code> 在没有声音设备时返回 <code>null</code>。整个应用用一个上下文。</li>
-<li>可以解码 WAV、MP3、FLAC（网页上是浏览器支持的格式）。</li>
+<li>WAV、MP3 和 FLAC 由框架自己解码，其他格式（AAC、M4A 等）用系统的解码器；网页上取决于浏览器。</li>
 <li>变速不变调：<code>audio.createBufferSource({ pitchCorrection: true })</code>，再设 <code>playbackRate</code>（原生平台）。</li>
 <li>离线渲染：<code>createOfflineAudioContext(声道, 采样数, 采样率)</code>，<code>await context.startRendering()</code> 得到缓冲。</li>
 <li>游戏的音效、背景音乐见 <a href="javascript:lpPressLoad('/zh/native-components/game')">游戏</a>。</li>

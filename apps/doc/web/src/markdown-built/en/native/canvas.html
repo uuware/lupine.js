@@ -23,8 +23,8 @@ const Wave = () =&gt; {
 </code></pre>
 <ul>
 <li>Coordinates are density independent pixels, so there is no scale of the screen to think of; the canvas is empty before each painting.</li>
-<li>There are: paths, <code>Path2D</code> (<code>createPath(d)</code>), gradients, text, pictures, transformations, clipping, shadows, dashes, <code>globalAlpha</code>, blend modes, <code>getImageData</code> and <code>putImageData</code>.</li>
-<li>There are no <code>filter</code> and no patterns.</li>
+<li>There are: paths (<code>arc</code>, <code>arcTo</code>, <code>ellipse</code>, <code>roundRect</code>, curves), <code>Path2D</code> (<code>createPath(d)</code>), linear and radial gradients, <code>fillText</code> / <code>strokeText</code> / <code>measureText</code>, <code>drawImage</code>, transformations, clipping, shadows, <code>setLineDash</code>, <code>globalAlpha</code>, <code>globalCompositeOperation</code>, <code>imageSmoothingEnabled</code>, <code>createImageData</code> / <code>getImageData</code> / <code>putImageData</code>.</li>
+<li>There are no <code>filter</code>, no patterns and no conic gradients.</li>
 <li>Touches: <code>onTouch</code>, as on a View.</li>
 </ul>
 <h2 id="pictures-and-offscreen-canvases"><a class="header-anchor" href="#pictures-and-offscreen-canvases">#</a>Pictures and offscreen canvases</h2><pre><code class="language-tsx">import { Canvas, CanvasImage, createOffscreen, createSignal, loadImage, paintPng } from &#39;lupine.native.core&#39;;
@@ -51,7 +51,17 @@ const Scene = () =&gt; (
 // the bytes of a PNG file
 const save = () =&gt; paintPng(300, 200, 2, (ctx) =&gt; ctx.fillRect(0, 0, 100, 100));
 </code></pre>
-<p><code>createImage({ width, height, data })</code> makes a picture of pixels (from a decoder or filter of your own).</p>
+<p><code>createImage({ width, height, data })</code> makes a picture of pixels (from a decoder or filter of your own). <code>paintPixels(width, height, paint)</code> gives the RGBA bytes of a painting instead of a PNG.</p>
+<h2 id="pictures-as-pixels"><a class="header-anchor" href="#pictures-as-pixels">#</a>Pictures as pixels</h2><p><code>decodeImage</code> gives the pixels of a picture file (JPEG, PNG, WebP, HEIC: what the system knows), turned as the camera was held; <code>encodeImage</code> makes a file of pixels. Nothing of them is kept, so files of any size work:</p>
+<pre><code class="language-ts">import { createImage, decodeImage, encodeImage, files } from &#39;lupine.native.core&#39;;
+
+const thumbnail = async (photo: string) =&gt; {
+  const image = await decodeImage(photo, { max: 400 }); // not larger than 400 on its longer side
+  const jpeg = await encodeImage(image, &#39;image/jpeg&#39;, 0.8); // png; webp on Android and some browsers
+  await files.write(`${files.cache}/thumb.jpg`, jpeg);
+  return createImage(image); // for ctx.drawImage
+};
+</code></pre>
 <h2 id="svg"><a class="header-anchor" href="#svg">#</a>Svg</h2><pre><code class="language-tsx">import { Svg } from &#39;lupine.native.core&#39;;
 
 const Heart = () =&gt; &lt;Svg color=&#39;#e5383b&#39; markup=&#39;&lt;svg viewBox=&quot;0 0 24 24&quot;&gt;&lt;path fill=&quot;currentColor&quot; d=&quot;M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z&quot;/&gt;&lt;/svg&gt;&#39; style={{ width: 48, height: 48 }} /&gt;;

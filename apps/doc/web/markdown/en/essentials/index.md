@@ -1,17 +1,16 @@
 ---
+title: Essentials
 sidebar:
-  - text: Essentials
-    items:
+  - items:
       - /en/essentials/signals
       - /en/essentials/rendering
-      - /en/essentials/forms
-      - /en/essentials/list
-      - /en/essentials/ssr
-      - /en/essentials/page-route
-      - /en/essentials/css-in-js
-      - /en/essentials/theme
-      - /en/essentials/mobile-desktop
-      - /en/essentials/api
-      - /en/essentials/dashboard
+      - /en/essentials/lists
+      - /en/essentials/styles
+      - /en/essentials/themes
+      - /en/essentials/languages
       - /en/essentials/icons
 ---
+
+# Essentials
+
+What web pages and native apps share (`lupine.core`): signals, components and rendering, lists, themes, texts in several languages and icons. Styles are where the two differ most. `lupine.web` and `lupine.native.core` re-export all of `lupine.core`, so you import from those.

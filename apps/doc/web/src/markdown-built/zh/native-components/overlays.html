@@ -1,78 +1,216 @@
-<h1 id="弹层与提示"><a class="header-anchor" href="#弹层与提示">#</a>弹层与提示</h1><p>应用最外层的最后要有 <code>&lt;OverlayHost /&gt;</code>。</p>
-<h2 id="提示与询问"><a class="header-anchor" href="#提示与询问">#</a>提示与询问</h2><pre><code class="language-tsx">import { ActionSheet, Banner, Button, Loading, MessageBox, Toast } from &#39;lupine.native.components&#39;;
+<h1 id="弹层"><a class="header-anchor" href="#弹层">#</a>弹层</h1><p>底部面板、对话框、消息和菜单都显示在页面上方。在应用里，它们由根组件最后一个子元素 <code>&lt;OverlayHost /&gt;</code> 显示（见<a href="javascript:lpPressLoad('/zh/native-components/overview')">概览</a>）。在没有 <code>OverlayHost</code> 的 lupine.web 页面里，第一个弹层会自己在页面上方建一层。</p>
+<h2 id="询问"><a class="header-anchor" href="#询问">#</a>询问</h2><pre><code class="language-tsx">import { ActionSheet, Button, MessageBox, Toast } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
 const run = async () =&gt; {
-  Toast.success(&#39;已保存&#39;);
-  Banner.show({ title: &#39;新消息&#39;, text: &#39;Hello&#39;, icon: icons.chat, onPress: () =&gt; {} });
+  if (await MessageBox.confirm({ title: &#39;删除&#39;, message: &#39;删除后无法恢复&#39;, okText: &#39;删除&#39;, destructive: true })) Toast.success(&#39;已删除&#39;);
 
-  if (await MessageBox.confirm({ title: &#39;删除&#39;, message: &#39;不能撤销&#39;, destructive: true })) {
-    await Loading.during(new Promise((done) =&gt; setTimeout(done, 1000)), &#39;请稍候…&#39;);
-  }
-  const choice = await ActionSheet.select({
-    title: &#39;排序&#39;,
+  const sort = await ActionSheet.select({
+    title: &#39;排序方式&#39;,
     selected: &#39;date&#39;,
-    options: [{ label: &#39;日期&#39;, value: &#39;date&#39; }, { label: &#39;名称&#39;, value: &#39;name&#39; }],
-  }); // 取消时是 null
-  await MessageBox.alert({ message: String(choice) });
-};
-const Page = () =&gt; &lt;Button title=&#39;运行&#39; onPress={run} /&gt;;
-</code></pre>
-<p><code>options</code> 是文字时，结果是下标（取消是 <code>-1</code>）；带输入框的问题用 <code>MessageBox.prompt</code>：</p>
-<pre><code class="language-tsx">const index = await ActionSheet.select({ title: &#39;照片&#39;, options: [&#39;拍照&#39;, &#39;从相册选择&#39;, &#39;删除&#39;], destructive: 2 });
-const name = await MessageBox.prompt({ title: &#39;名字&#39;, value: &#39;小明&#39;, placeholder: &#39;你的名字&#39;, required: true }); // 取消是 null
-</code></pre>
-<p>需要一些时间的事（比如上传）可以用 <code>showProgress</code>：底部显示一个进度框，页面照样能用：</p>
-<pre><code class="language-tsx">const box = showProgress(&#39;photo.jpg&#39;);
-await uploadFile(file, &#39;/api/upload&#39;, { onProgress: (part) =&gt; box.set(part) }); // 0..1
-box.close();
-</code></pre>
-<p>在 lupine.web 的页面里（没有 <code>OverlayHost</code>），它们会在页面上面自己建一个，所以网站也能用。</p>
-<h2 id="面板"><a class="header-anchor" href="#面板">#</a>面板</h2><p>由 signal 打开和关闭：</p>
-<pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
-import { BottomSheet, Button, Dialog, DragSheet, SideMenu, SlidePanel, T } from &#39;lupine.native.components&#39;;
+    options: [{ label: &#39;日期&#39;, value: &#39;date&#39;, icon: icons.calendar }, { label: &#39;名称&#39;, value: &#39;name&#39; }],
+  }); // 所选的值，或 null
 
-const Page = () =&gt; {
+  const index = await ActionSheet.select({ title: &#39;照片&#39;, options: [&#39;拍照&#39;, &#39;从相册选择&#39;, &#39;删除&#39;], destructive: 2 }); // 序号，或 -1
+
+  const name = await MessageBox.prompt({ title: &#39;名字&#39;, value: &#39;小明&#39;, placeholder: &#39;你的名字&#39;, required: true }); // 文字，或 null
+  await MessageBox.alert({ message: `${sort} ${index} ${name}` });
+};
+
+export const Page = () =&gt; &lt;Button title=&#39;询问&#39; onPress={run} /&gt;;
+</code></pre>
+<p>它们都是从底部弹出的面板，在所有平台上样式相同。</p>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>返回</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>MessageBox.alert({ message, okText? })</code></td>
+<td>关闭时</td>
+</tr>
+<tr>
+<td><code>MessageBox.confirm({ title?, message, okText?, cancelText?, destructive? })</code></td>
+<td>点“确定”时为 <code>true</code></td>
+</tr>
+<tr>
+<td><code>MessageBox.prompt({ title?, message?, value?, placeholder?, okText?, cancelText?, secure?, multiline?, required?, maxLength? })</code></td>
+<td>输入的文字，或 <code>null</code></td>
+</tr>
+<tr>
+<td><code>ActionSheet.select({ title?, options: string[], selected?, destructive?, cancelText? })</code></td>
+<td>序号，或 <code>-1</code></td>
+</tr>
+<tr>
+<td><code>ActionSheet.select({ title?, options: { label, value, icon? }[], selected?, destructive?, cancelText? })</code></td>
+<td>值，或 <code>null</code></td>
+</tr>
+</tbody></table>
+<p><code>selected</code> 的选项打勾，<code>destructive</code> 的选项显示为红色（序号或值）。没有给出的文字（确定、取消）使用当前语言。</p>
+<p><img src="/lupine.js/assets/doc/demo/sheet-actionsheet.png" width="220" alt="ActionSheet.select"> <img src="/lupine.js/assets/doc/demo/sheet-confirm.png" width="220" alt="MessageBox.confirm"></p>
+<h2 id="消息"><a class="header-anchor" href="#消息">#</a>消息</h2><pre><code class="language-tsx">import { Banner, Loading, showProgress, Toast } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const save = async (upload: (onProgress: (part: number) =&gt; void) =&gt; Promise&lt;void&gt;) =&gt; {
+  Toast.success(&#39;已保存&#39;);
+  Banner.show({ title: &#39;新消息&#39;, text: &#39;你好&#39;, icon: icons.chat, onPress: () =&gt; {} });
+
+  await Loading.during(new Promise((done) =&gt; setTimeout(done, 1000)), &#39;请稍候…&#39;);
+
+  const box = showProgress(&#39;photo.jpg&#39;);
+  await upload((part) =&gt; box.set(part)); // 0..1
+  box.close();
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Toast.info/success/warning/error(text, ms?)</code></td>
+<td>顶部的简短消息；同时只显示一个，显示时长随文字长度变化</td>
+</tr>
+<tr>
+<td><code>Banner.show({ title?, text, icon?, ms?, onPress? })</code></td>
+<td>顶部的通知，自己消失或向上推走；返回隐藏它的函数</td>
+</tr>
+<tr>
+<td><code>Loading.show(text?)</code> / <code>Loading.hide()</code></td>
+<td>屏幕中间的加载框，期间不能触摸；<code>show</code> 返回隐藏它的函数</td>
+</tr>
+<tr>
+<td><code>Loading.during(promise, text?)</code></td>
+<td>promise 运行期间显示加载框；返回它的结果</td>
+</tr>
+<tr>
+<td><code>showProgress(title?)</code></td>
+<td>底部带百分比的进度框，页面仍可使用：<code>set(fraction, title?)</code>、<code>close()</code></td>
+</tr>
+</tbody></table>
+<h2 id="面板"><a class="header-anchor" href="#面板">#</a>面板</h2><p>面板由 signal 控制打开和关闭：</p>
+<pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { BottomSheet, Button, Dialog, SideMenu, SlidePanel, T } from &#39;lupine.native.components&#39;;
+
+export const Panels = () =&gt; {
   const [open, setOpen] = createSignal(&#39;&#39;);
   const close = () =&gt; setOpen(&#39;&#39;);
   return (
-    &lt;View style={{ flex: 1 }}&gt;
-      &lt;Button title=&#39;Sheet&#39; onPress={() =&gt; setOpen(&#39;sheet&#39;)} /&gt;
+    &lt;View style={{ flex: 1, gap: 8 }}&gt;
+      &lt;Button title=&#39;面板&#39; onPress={() =&gt; setOpen(&#39;sheet&#39;)} /&gt;
+      &lt;Button title=&#39;对话框&#39; onPress={() =&gt; setOpen(&#39;dialog&#39;)} /&gt;
       &lt;BottomSheet visible={() =&gt; open() === &#39;sheet&#39;} onClose={close}&gt;
-        &lt;View style={{ padding: 20 }}&gt;&lt;T&gt;...&lt;/T&gt;&lt;/View&gt;
+        &lt;View style={{ padding: 20 }}&gt;&lt;T&gt;向下拖动关闭&lt;/T&gt;&lt;/View&gt;
       &lt;/BottomSheet&gt;
       &lt;SlidePanel visible={() =&gt; open() === &#39;panel&#39;} onClose={close} title=&#39;设置&#39;&gt;&lt;T&gt;...&lt;/T&gt;&lt;/SlidePanel&gt;
       &lt;SideMenu visible={() =&gt; open() === &#39;menu&#39;} onClose={close}&gt;&lt;T&gt;...&lt;/T&gt;&lt;/SideMenu&gt;
-      &lt;Dialog visible={() =&gt; open() === &#39;dialog&#39;} onClose={close} title=&#39;评分&#39; buttons={[{ title: &#39;OK&#39;, kind: &#39;primary&#39;, onPress: close }]}&gt;
-        &lt;T&gt;...&lt;/T&gt;
+      &lt;Dialog visible={() =&gt; open() === &#39;dialog&#39;} onClose={close} title=&#39;评分&#39; buttons={[{ title: &#39;好&#39;, kind: &#39;primary&#39;, onPress: close }, { title: &#39;以后再说&#39;, onPress: close }]}&gt;
+        &lt;T&gt;你喜欢这个应用吗？&lt;/T&gt;
       &lt;/Dialog&gt;
-      &lt;DragSheet heights={[0.15, 0.5, 0.9]} at={0} onChange={(index) =&gt; console.log(index)}&gt;&lt;T&gt;拖到不同的高度&lt;/T&gt;&lt;/DragSheet&gt;
     &lt;/View&gt;
   );
 };
 </code></pre>
-<h2 id="菜单-说明-引导"><a class="header-anchor" href="#菜单-说明-引导">#</a>菜单、说明、引导</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
-import { Button, PopupMenu, startTour, T, Tooltip, TourTarget } from &#39;lupine.native.components&#39;;
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>BottomSheet</code></td>
+<td>从底部弹出的面板，内容随意；向下拖动顶部或点变暗的页面关闭。另有 <code>head</code>、<code>color</code>、<code>maxWidth</code>、<code>maxHeight</code></td>
+</tr>
+<tr>
+<td><code>Dialog</code></td>
+<td>带 <code>title</code>、任意内容和 <code>buttons</code>（<code>title</code>、<code>kind</code>、<code>disabled</code>、<code>onPress</code>）的面板</td>
+</tr>
+<tr>
+<td><code>SlidePanel</code></td>
+<td>从右边滑入的页面，带标题栏（<code>title</code>）和可滚动的内容</td>
+</tr>
+<tr>
+<td><code>SideMenu</code></td>
+<td>从左边滑出的抽屉</td>
+</tr>
+</tbody></table>
+<p>它们都接受 <code>visible</code>（函数）、<code>onClose</code> 和 <code>testID</code>；Android 的返回键会关闭它们。需要返回值的面板用 <code>openSheet</code>（见<a href="javascript:lpPressLoad('/zh/native-components/pickers')">选择器</a>）。</p>
+<pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { DragSheet, T } from &#39;lupine.native.components&#39;;
+
+export const MapPage = () =&gt; {
+  const [at, setAt] = createSignal(0);
+  return (
+    &lt;View style={{ flex: 1 }}&gt;
+      {/* ……地图…… */}
+      &lt;DragSheet heights={[0.15, 0.5, 0.9]} at={at} onChange={setAt}&gt;
+        &lt;T&gt;拖到三个高度之一&lt;/T&gt;
+      &lt;/DragSheet&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<p><code>DragSheet</code> 是放在页面前面（页面的最后一个子元素）的面板，停在 <code>heights</code> 中的某个高度（页面高度的比例）；<code>at</code> 是序号，<code>mask</code> 让页面变暗，<code>head</code> 替换拖动把手，内容可以滚动。</p>
+<p><img src="/lupine.js/assets/doc/demo/sheet-dragsheet.png" width="220" alt="DragSheet"> <img src="/lupine.js/assets/doc/demo/sheet-dialog.png" width="220" alt="Dialog"></p>
+<h2 id="菜单-提示-引导"><a class="header-anchor" href="#菜单-提示-引导">#</a>菜单、提示、引导</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { Button, Icon, PopupMenu, startTour, T, Tooltip, TourTarget } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
-const Page = () =&gt; (
-  &lt;View&gt;
+export const Toolbar = () =&gt; (
+  &lt;View style={{ flexDirection: &#39;row&#39;, gap: 12, alignItems: &#39;center&#39; }}&gt;
     &lt;PopupMenu items={[{ label: &#39;编辑&#39;, value: &#39;edit&#39;, icon: icons.edit }, { label: &#39;删除&#39;, value: &#39;delete&#39;, destructive: true }]} onSelect={(value) =&gt; console.log(value)}&gt;
-      &lt;T&gt;⋯&lt;/T&gt;
+      &lt;Icon name={icons.more} /&gt;
     &lt;/PopupMenu&gt;
-    &lt;Tooltip text=&#39;长按显示&#39; placement=&#39;top&#39;&gt;&lt;T&gt;?&lt;/T&gt;&lt;/Tooltip&gt;
-    &lt;TourTarget id=&#39;save&#39;&gt;&lt;Button title=&#39;保存&#39; /&gt;&lt;/TourTarget&gt;
-    &lt;Button title=&#39;引导&#39; onPress={() =&gt; startTour([{ target: &#39;save&#39;, title: &#39;保存&#39;, text: &#39;在这里保存&#39; }, { text: &#39;完成&#39; }])} /&gt;
+    &lt;Tooltip text=&#39;长按时显示&#39; placement=&#39;bottom&#39;&gt;
+      &lt;Icon name={icons.help} /&gt;
+    &lt;/Tooltip&gt;
+    &lt;TourTarget id=&#39;save&#39;&gt;
+      &lt;Button title=&#39;保存&#39; /&gt;
+    &lt;/TourTarget&gt;
+    &lt;Button title=&#39;引导&#39; onPress={() =&gt; startTour([{ target: &#39;save&#39;, title: &#39;保存&#39;, text: &#39;保存你的工作&#39; }, { text: &#39;就这些&#39; }])} /&gt;
   &lt;/View&gt;
 );
 </code></pre>
-<h2 id="浮动窗口"><a class="header-anchor" href="#浮动窗口">#</a>浮动窗口</h2><pre><code class="language-tsx">import { Button, openWindow, T } from &#39;lupine.native.components&#39;;
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>PopupMenu</code></td>
+<td>点击子元素时在旁边弹出菜单：<code>items</code>（<code>label</code>、<code>value</code>、<code>icon</code>、<code>destructive</code>、<code>disabled</code>、<code>selected</code>）、<code>onSelect</code>、<code>placement</code>（<code>&#39;top&#39;</code>、<code>&#39;bottom&#39;</code>、<code>&#39;left&#39;</code>、<code>&#39;right&#39;</code>）、<code>align</code>、<code>width</code></td>
+</tr>
+<tr>
+<td><code>showPopup(rect, items, options?)</code></td>
+<td>在窗口的某个矩形旁弹出同样的菜单；返回值或 <code>null</code></td>
+</tr>
+<tr>
+<td><code>Tooltip</code></td>
+<td>长按子元素时显示提示（<code>trigger=&#39;press&#39;</code>：点击时），鼠标停在上面时也会显示；<code>text</code>、<code>placement</code>、<code>ms</code></td>
+</tr>
+<tr>
+<td><code>TourTarget</code> / <code>startTour(steps)</code></td>
+<td>依次指向各个目标的卡片：<code>target</code>（<code>TourTarget</code> 的 <code>id</code>；没有时卡片显示在中间）、<code>title</code>、<code>text</code>、<code>placement</code>、<code>before</code>（例如先滚动到那里）；走完全程时返回 <code>true</code></td>
+</tr>
+</tbody></table>
+<h2 id="窗口"><a class="header-anchor" href="#窗口">#</a>窗口</h2><pre><code class="language-tsx">import { Button, openWindow, T } from &#39;lupine.native.components&#39;;
 
-const Page = () =&gt; &lt;Button title=&#39;窗口&#39; onPress={() =&gt; openWindow({ title: &#39;工具&#39;, x: 40, y: 80, width: 300, height: 200, resizable: true, content: (close) =&gt; &lt;T&gt;...&lt;/T&gt; })} /&gt;;
+export const Tools = () =&gt; (
+  &lt;Button title=&#39;窗口&#39; onPress={() =&gt; openWindow({ title: &#39;工具&#39;, x: 40, y: 80, width: 300, height: 200, content: (close) =&gt; &lt;T onPress={close}&gt;关闭我&lt;/T&gt; })} /&gt;
+);
 </code></pre>
-<h2 id="自己的弹层"><a class="header-anchor" href="#自己的弹层">#</a>自己的弹层</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
-import { openOverlay } from &#39;lupine.native.components&#39;;
+<p><code>openWindow</code> 在页面上方打开一个窗口，拖标题栏移动，拖右下角改变大小；最后触摸的窗口在最前面。选项：<code>title</code>、<code>content(close)</code>、<code>footer</code>、<code>x</code>、<code>y</code>、<code>width</code>、<code>height</code>、<code>minWidth</code>、<code>minHeight</code>、<code>resizable</code>（默认 true）、<code>onClose</code>。它返回关闭窗口的函数。<code>FloatingWindow</code>（<code>visible</code> 加同样的选项，子元素作为内容）在 signal 为真时显示窗口。</p>
+<h2 id="自己做弹层"><a class="header-anchor" href="#自己做弹层">#</a>自己做弹层</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { col, openOverlay } from &#39;lupine.native.components&#39;;
 
-const show = () =&gt;
-  openOverlay((remove) =&gt; &lt;View onPress={remove} style={{ position: &#39;absolute&#39;, top: 0, left: 0, right: 0, bottom: 0, backgroundColor: &#39;rgba(0,0,0,0.5)&#39; }} /&gt;);
+export const dim = () =&gt;
+  openOverlay((remove) =&gt; &lt;View onPress={remove} style={{ position: &#39;absolute&#39;, top: 0, left: 0, right: 0, bottom: 0, backgroundColor: col(&#39;mask&#39;) }} /&gt;);
 </code></pre>
+<p><code>openOverlay(render)</code> 把任意内容放在最上层，返回移除它的函数。<code>openSoft((shown, close) =&gt; ...)</code> 作用相同，另外提供 <code>shown()</code> signal 用于淡入淡出。<code>placeNear(anchor, size, area, placement)</code> 计算一个方块放在某个矩形旁边的位置。</p>

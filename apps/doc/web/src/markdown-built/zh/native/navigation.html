@@ -49,12 +49,16 @@ export const App = () =&gt; (
 <td>打开页面，<code>params</code> 成为查询参数</td>
 </tr>
 <tr>
-<td><code>router.replace(path)</code></td>
+<td><code>router.replace(path, params?)</code></td>
 <td>替换当前页</td>
 </tr>
 <tr>
 <td><code>router.back()</code></td>
 <td>返回；没有可返回时为 <code>false</code></td>
+</tr>
+<tr>
+<td><code>router.canGoBack()</code></td>
+<td>标签页上面是否叠着页面</td>
 </tr>
 <tr>
 <td><code>router.navigate(path)</code></td>
@@ -65,10 +69,15 @@ export const App = () =&gt; (
 <td>当前路径、标签（signal）</td>
 </tr>
 <tr>
-<td><code>useFocused()</code></td>
-<td>这个页面是否在最上面；在创建页面时调用</td>
+<td><code>router.followUrl()</code></td>
+<td>网页：地址栏跟随页面，见 <a href="javascript:lpPressLoad('/zh/native/web-target')">网页与 SSR</a></td>
+</tr>
+<tr>
+<td><code>useFocused()</code> <code>useShown()</code></td>
+<td>这个页面是否在最上面 / 是否正在显示（包括保留的标签页）；在创建页面时调用</td>
 </tr>
 </tbody></table>
+<p>路由可以有 <code>title</code>（字符串，或参数的函数：浏览器标签、服务器渲染的页面和桌面窗口的标题）和 <code>swipe: false</code>（不能从边缘拖动返回）。</p>
 <p>路由 <code>&#39;*&#39;</code> 接受任何路径（放在最后；<code>params.path</code> 是路径）：层数不固定的页面，比如 <code>lupine.press/native</code> 的 <code>/en/guide/start</code>。</p>
 <p>标签页第一次访问时创建，之后保留；叠放的页面返回时移除，它的 <code>onCleanup</code> 会运行。<code>OverlayHost</code> 显示弹层和提示，放在最后。</p>
 <p><code>NavBar</code> 是各种宽度通用的 tab 菜单，每一项只渲染一次：手机上是底部的 tab 栏（打开的页面会盖住它），宽窗口（<code>mobileAbove</code>，和 <code>isWide()</code> 一样）是左边一列，带名字和 <code>header</code>。宽度由 css 决定（<code>media()</code>），所以服务器渲染的页面一开始就是对的。<code>Pages side={240}</code> 给它位置：<code>Pages</code> 的 children 在手机上放在页面下面，宽窗口放在旁边这么宽的一列里。<code>BottomTabBar</code> 和 <code>Sidebar</code> 是它的两半，用于别的布局。</p>
@@ -86,32 +95,14 @@ const Root = () =&gt; {
   return &lt;View /&gt;;
 };
 </code></pre>
-<h2 id="链接"><a class="header-anchor" href="#链接">#</a>链接</h2><pre><code class="language-tsx">import { onURL, openURL } from &#39;lupine.native.core&#39;;
+<h2 id="链接"><a class="header-anchor" href="#链接">#</a>链接</h2><pre><code class="language-tsx">import { canOpenURL, onURL, openURL } from &#39;lupine.native.core&#39;;
 import { router } from &#39;lupine.native.components&#39;;
 
 // myapp://item/3
 onURL((url) =&gt; router.push(url.replace(/^\w+:\//, &#39;&#39;)));
 openURL(&#39;https://example.com&#39;);
+canOpenURL(&#39;weixin://&#39;).then((yes) =&gt; console.log(yes)); // 有没有能打开它的应用
 </code></pre>
-<h2 id="网页地址"><a class="header-anchor" href="#网页地址">#</a>网页地址</h2><p>网页入口可以让地址栏跟随路由：</p>
-<pre><code class="language-tsx">// src/index.web.tsx
-import { createEffect, createRoot } from &#39;lupine.native.core&#39;;
-import { router } from &#39;lupine.native.components&#39;;
-import { runApp } from &#39;lupine.native.core/web&#39;;
-import { App } from &#39;./app&#39;;
-
-const start = location.hash.slice(1);
-if (start) router.push(start);
-createRoot(() =&gt; {
-  createEffect(() =&gt; {
-    const path = router.path();
-    if (location.hash.slice(1) !== path) history.pushState(null, &#39;&#39;, `#${path}`);
-  });
-});
-addEventListener(&#39;popstate&#39;, () =&gt; {
-  const path = location.hash.slice(1) || &#39;/&#39;;
-  if (path !== router.path() &amp;&amp; !router.back()) router.push(path);
-});
-runApp(App);
-</code></pre>
+<p>在 iOS 上，<code>canOpenURL</code> 只对列在 <code>LSApplicationQueriesSchemes</code>（<code>lupineNative.ios.plist</code>）里的 scheme 给出答案。应用的 scheme 是 <code>lupineNative.scheme</code>（默认由 id 生成）。<code>lupine.native.components</code> 的 <code>openLink(href)</code> 用外部程序打开网址，用路由打开路径。</p>
+<h2 id="网页地址"><a class="header-anchor" href="#网页地址">#</a>网页地址</h2><p>在网页上，<code>router.followUrl()</code> 让地址栏显示页面的路径（<code>/item/1</code>），让浏览器的前进后退在应用里移动，并能直接打开某个地址对应的页面。模板在 <code>src/index.web.tsx</code> 里调用它；应用作为网站页面以及静态页面（GitHub Pages）的用法见 <a href="javascript:lpPressLoad('/zh/native/web-target')">网页与 SSR</a>。</p>
 <p>更多导航组件（标签、菜单、抽屉、面包屑）见 <a href="javascript:lpPressLoad('/zh/native-components/navigation')">导航组件</a>。</p>

@@ -1,0 +1,303 @@
+<h1 id="项目结构"><a class="header-anchor" href="#项目结构">#</a>项目结构</h1><p><code>create-lupine</code> 生成的项目：</p>
+<pre><code class="language-text">my-app/
+  apps/
+    my-app/                 一个应用（用 npx create-lupine --add-app 可以再加）
+      app/                  应用（lupine.native）：iOS、Android、macOS、Windows、网页
+        package.json        &quot;lupineNative&quot;：名字、id、入口
+        src/                app.tsx、pages/、shell/、index.native.tsx、index.web.tsx、index.test.tsx
+      web/                  网站的页面（lupine.web）
+        src/index.tsx       页面入口：导入应用的网页版
+        src/index.html
+        assets/             favicon 等文件，原样复制
+      api/                  API（lupine.api），只有全栈模板有
+        src/index.ts
+        resources/          SQL 文件等数据，复制到数据文件夹
+      lupine.json           lupine-build 为这个应用构建的内容
+    server/                 运行所有应用的服务器（lupine.api）
+      src/index.ts          读取 .env，找到 APPS 里的应用和它们的域名，启动服务器
+      src/server-loader.ts  重新构建后重启服务器
+  dev/cp-folder.js          npm run cp-docs 用到
+  .agents/skills/           给 AI 助手用的技能
+  .env  .env.development  .env.production  .env.mobile
+  package.json  tsconfig.json
+  dist/                     构建结果（不放进 git）
+</code></pre>
+<p>一个服务器可以运行多个应用：每个应用在 <code>apps/</code> 里有自己的文件夹、自己的 <code>lupine.json</code>，在 <code>.env</code> 里有自己的域名。</p>
+<h2 id="lupine-json"><a class="header-anchor" href="#lupine-json">#</a>lupine.json</h2><pre><code class="language-json">{
+  &quot;name&quot;: &quot;my-app&quot;,
+  &quot;nativeApp&quot;: &quot;app&quot;,
+  &quot;nativeOut&quot;: &quot;dist/native&quot;,
+  &quot;webEntryPoints&quot;: [
+    { &quot;index&quot;: &quot;web/src/index.tsx&quot;, &quot;html&quot;: &quot;web/src/index.html&quot;, &quot;outdir&quot;: &quot;/&quot; },
+    { &quot;index&quot;: &quot;web/src/admin/index.tsx&quot;, &quot;html&quot;: &quot;web/src/admin/index.html&quot;, &quot;outdir&quot;: &quot;/admin&quot; }
+  ],
+  &quot;apiEntryPoint&quot;: &quot;api/src/index.ts&quot;,
+  &quot;copyFiles&quot;: [
+    { &quot;env&quot;: &quot;all&quot;, &quot;from&quot;: &quot;web/assets&quot;, &quot;to&quot;: &quot;web/assets&quot; },
+    { &quot;env&quot;: &quot;all&quot;, &quot;from&quot;: &quot;api/resources&quot;, &quot;to&quot;: &quot;data/resources&quot; }
+  ]
+}
+</code></pre>
+<p>路径都相对于应用的文件夹。</p>
+<table>
+<thead>
+<tr>
+<th>键</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>name</code></td>
+<td>应用的名字：决定构建结果里的 <code>&lt;name&gt;_web</code>、<code>&lt;name&gt;_api</code>、<code>&lt;name&gt;_data</code> 文件夹，也是写在 <code>APPS</code> 里的名字</td>
+</tr>
+<tr>
+<td><code>webEntryPoints</code></td>
+<td>网页。每项有 <code>index</code>（入口文件）、<code>html</code>（HTML 模板）、<code>outdir</code>（网站上的路径：<code>/</code>、<code>/admin</code>），可选 <code>env</code>（默认 <code>all</code>，也可以是 <code>web</code>，或用于 <code>--mobile=1</code> 构建的 <code>mobile</code>）和 <code>format</code>（<code>esm</code> 表示一个有导出、用 <code>import(url)</code> 加载的包；默认 <code>iife</code>）</td>
+</tr>
+<tr>
+<td><code>apiEntryPoint</code></td>
+<td>应用的 API。没有时，lupine-build 使用默认 API：提供网页文件并在服务器上渲染页面</td>
+</tr>
+<tr>
+<td><code>markdownEntryPoints</code></td>
+<td><code>{ &quot;indir&quot;: &quot;app/markdown&quot;, &quot;outdir&quot;: &quot;app/src/markdown-built&quot; }</code>：在打包之前把 Markdown 文件变成 lupine.press 的页面；<code>npm run dev</code> 时 <code>.md</code> 文件改动后会重新生成</td>
+</tr>
+<tr>
+<td><code>copyFiles</code></td>
+<td>复制到构建结果里的文件和文件夹：<code>from</code>（应用里的路径，或 <code>{node_modules}/&lt;包&gt;/...</code>）、<code>to</code>（必须以 <code>web/</code>、<code>api/</code> 或 <code>data/</code> 开头）、<code>env</code>（同上）、<code>ignore</code>（<code>{ &quot;web&quot;: [...], &quot;mobile&quot;: [...] }</code>：文件名或 <code>*.扩展名</code>）</td>
+</tr>
+<tr>
+<td><code>watchFiles</code></td>
+<td><code>npm run dev</code> 额外监视的文件（glob）；有改动时刷新浏览器</td>
+</tr>
+<tr>
+<td><code>nativeApp</code></td>
+<td>网页入口所导入的原生应用的文件夹（<code>&quot;app&quot;</code>）。网页构建会从 lupine.native.core 取得相应设置：<code>.web.tsx</code> 优先于 <code>.tsx</code>、文件的 loader、常量</td>
+</tr>
+<tr>
+<td><code>nativeOut</code></td>
+<td><code>lupine-native</code> 放应用构建结果的地方：<code>&lt;nativeOut&gt;/&lt;app/package.json 的 name&gt;/&lt;平台&gt;</code>（默认 <code>dist/native</code>）</td>
+</tr>
+<tr>
+<td><code>externals</code></td>
+<td>不打进包里、运行时再加载的包</td>
+</tr>
+<tr>
+<td><code>customLoaders</code></td>
+<td>额外的 esbuild loader，如 <code>{ &quot;.txt&quot;: &quot;text&quot; }</code></td>
+</tr>
+<tr>
+<td><code>skipObfuscateFiles</code></td>
+<td>不让 <code>--obfuscate=1</code> 混淆的路径</td>
+</tr>
+<tr>
+<td><code>webVersionFile</code></td>
+<td>每次网页构建时写入 <code>export const version = &quot;&lt;构建时间&gt;&quot;</code> 的文件</td>
+</tr>
+</tbody></table>
+<h2 id="环境文件"><a class="header-anchor" href="#环境文件">#</a>环境文件</h2><table>
+<thead>
+<tr>
+<th>文件</th>
+<th>谁使用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>.env</code></td>
+<td>所有场合：端口、应用和域名、密钥、数据库、日志。里面有密钥，不放进 git</td>
+</tr>
+<tr>
+<td><code>.env.development</code></td>
+<td><code>npm run dev</code>。开头是 <code>#!import .env</code>，然后是 <code>NODE_ENV=development</code>、<code>WEB.NODE_ENV=development</code>、<code>LOG_LEVEL=debug</code></td>
+</tr>
+<tr>
+<td><code>.env.production</code></td>
+<td><code>npm run build</code>、<code>npm run start-production</code>、<code>npm run release</code>；<code>lupine-native ... --release</code></td>
+</tr>
+<tr>
+<td><code>.env.mobile</code></td>
+<td>要调用你服务器的应用商店版本：<code>npm run native -- android --app=my-app --release --env=.env.mobile</code>。里面有 <code>WEB.API_BASE_URL</code></td>
+</tr>
+</tbody></table>
+<p>格式是每行一个 <code>KEY=value</code>，<code>#</code> 开头是注释。<code>#!import .env</code> 先读入另一个文件，后面的行会覆盖它。<code>KEY+=more</code> 在已有值后追加；<code>KEY*=END</code> 开始一个多行的值，直到某一行是 <code>END</code> 为止。进程环境里已有的变量不会被覆盖。</p>
+<h3 id="给浏览器和应用的键-web"><a class="header-anchor" href="#给浏览器和应用的键-web">#</a>给浏览器和应用的键：WEB.</h3><p>以 <code>WEB.</code> 开头的键是公开的：它们会进入网页和应用的包里。<code>WEB.API_BASE_URL=https://example.com/</code> 用 <code>webEnv(&#39;API_BASE_URL&#39;, &#39;&#39;)</code> 读取（网页从 <code>lupine.web</code> 导入，应用从 <code>lupine.native.core</code> 导入）。<code>my-app.WEB.API_BASE_URL</code> 作用相同，但只对 <code>my-app</code> 这个应用有效。其他键都只留在服务器上。</p>
+<h3 id="主要的键"><a class="header-anchor" href="#主要的键">#</a>主要的键</h3><table>
+<thead>
+<tr>
+<th>键</th>
+<th>新项目里的值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HTTP_PORT</code></td>
+<td><code>11080</code></td>
+<td>服务器端口；<code>0</code> 表示关闭 HTTP</td>
+</tr>
+<tr>
+<td><code>HTTPS_PORT</code></td>
+<td><code>11083</code></td>
+<td>HTTPS 端口；<code>0</code> 表示关闭</td>
+</tr>
+<tr>
+<td><code>BIND_IP</code></td>
+<td><code>0.0.0.0</code></td>
+<td>监听的地址（<code>127.0.0.1</code>，<code>::</code> 表示全部）</td>
+</tr>
+<tr>
+<td><code>SSL_KEY_PATH</code>、<code>SSL_CRT_PATH</code></td>
+<td></td>
+<td>HTTPS 证书；<code>SSL_KEY_PATH:&lt;应用&gt;</code>、<code>SSL_CRT_PATH:&lt;应用&gt;</code> 用于某个应用的域名</td>
+</tr>
+<tr>
+<td><code>SERVER_ROOT_PATH</code></td>
+<td><code>dist/server_root</code></td>
+<td>构建输出、服务器读取的位置</td>
+</tr>
+<tr>
+<td><code>APPS</code></td>
+<td><code>my-app</code></td>
+<td>要构建和运行的应用，逗号分隔（<code>apps/</code> 里的文件夹名）</td>
+</tr>
+<tr>
+<td><code>DOMAINS:&lt;应用&gt;</code></td>
+<td>空</td>
+<td>应用的主机名，逗号分隔；一个名字也匹配它的子域名。空或 <code>*</code>：没有被其他应用占用的主机名（只有一个应用时就是全部）</td>
+</tr>
+<tr>
+<td><code>ADMIN_USER</code>、<code>ADMIN_PASS</code></td>
+<td><code>admin</code>、一个哈希</td>
+<td>应用的管理员；密码写成 <code>scrypt2$...</code> 哈希</td>
+</tr>
+<tr>
+<td><code>DEV_ADMIN_USER</code>、<code>DEV_ADMIN_PASS</code></td>
+<td><code>admin</code>、一个哈希</td>
+<td>开发者，在管理后台里还能看到开发工具</td>
+</tr>
+<tr>
+<td><code>CRYPTO_KEY</code>、<code>DEV_CRYPTO_KEY</code></td>
+<td>随机</td>
+<td>会话和加密数据用的密钥</td>
+</tr>
+<tr>
+<td><code>DEV_TOKEN</code></td>
+<td>随机</td>
+<td>让 <code>npm run dev</code> 能重启服务器、刷新浏览器</td>
+</tr>
+<tr>
+<td><code>DB_TYPE</code>、<code>DB_TYPE:&lt;应用&gt;</code></td>
+<td><code>sqlite</code></td>
+<td>数据库，见<a href="javascript:lpPressLoad('/zh/lupine.api/database')">数据库</a></td>
+</tr>
+<tr>
+<td><code>LOG_FOLDER</code>、<code>LOG_LEVEL</code> 等</td>
+<td><code>./dist/log</code></td>
+<td>日志</td>
+</tr>
+<tr>
+<td><code>WEB.API_PORT</code>、<code>WEB.API_BASE_URL</code></td>
+<td><code>11080</code>、空</td>
+<td>原生应用到哪里找 API</td>
+</tr>
+</tbody></table>
+<p>一个服务器运行多个应用：</p>
+<pre><code class="language-ini">APPS=my-app,other-app
+DOMAINS:my-app=my-app.example.com,www.my-app.example.com
+DOMAINS:other-app=*
+</code></pre>
+<p>想在本机试用这些域名，把它们加进 hosts 文件（<code>/etc/hosts</code>，Windows 上是 <code>C:\Windows\System32\drivers\etc\hosts</code>），例如 <code>127.0.0.1 my-app.example.com</code>。<code>.localhost</code> 下的名字（<code>my-app.localhost</code>）在大多数浏览器里不用改 hosts 也能用。</p>
+<p>管理员、会话和安全相关的键见 <a href="javascript:lpPressLoad('/zh/lupine.api/security')">lupine.api：安全</a>。</p>
+<h3 id="在本机使用-https"><a class="header-anchor" href="#在本机使用-https">#</a>在本机使用 HTTPS</h3><pre><code class="language-bash">mkcert -install
+mkcert example.com &quot;*.example.com&quot; localhost 127.0.0.1 ::1
+</code></pre>
+<p>把生成的两个文件放到 <code>dist/</code>（或别的文件夹），然后设置：</p>
+<pre><code class="language-ini">SSL_KEY_PATH=dist/example.com+4-key.pem
+SSL_CRT_PATH=dist/example.com+4.pem
+</code></pre>
+<p>新项目的 <code>.env.development</code> 里有 <code>NODE_TLS_REJECT_UNAUTHORIZED=0</code>，开发时服务器可以调用使用这种证书的 API。不要把它放进 <code>.env</code>：<code>.env.production</code> 会导入 <code>.env</code>。</p>
+<h2 id="package-json"><a class="header-anchor" href="#package-json">#</a>package.json</h2><table>
+<thead>
+<tr>
+<th>脚本</th>
+<th>命令</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>dev</code></td>
+<td><code>lupine-build --env=.env.development --dev=1 --cmd=start-dev</code></td>
+<td>构建、监视、运行服务器</td>
+</tr>
+<tr>
+<td><code>build</code></td>
+<td><code>lupine-build --env=.env.production --dev=0 --obfuscate=0</code></td>
+<td>生产构建，输出到 <code>dist/server_root</code></td>
+</tr>
+<tr>
+<td><code>start-dev</code></td>
+<td><code>node dist/server_root/server/server-loader.js --env=.env.development</code></td>
+<td>开发服务器，由 <code>dev</code> 启动</td>
+</tr>
+<tr>
+<td><code>start-production</code></td>
+<td><code>node dist/server_root/server/server-loader.js --env=.env.production</code></td>
+<td>运行生产构建</td>
+</tr>
+<tr>
+<td><code>release</code></td>
+<td><code>lupine-build ... --release=dist/release/my-app</code></td>
+<td>只包含服务器所需内容的文件夹</td>
+</tr>
+<tr>
+<td><code>native</code></td>
+<td><code>lupine-native</code></td>
+<td><code>npm run native -- &lt;平台&gt; --app=my-app ...</code></td>
+</tr>
+<tr>
+<td><code>run-mac</code>、<code>run-ios</code>、<code>run-android</code>、<code>run-exe</code></td>
+<td><code>lupine-native &lt;平台&gt; [--install] --run --app=my-app</code></td>
+<td>构建并启动应用</td>
+</tr>
+<tr>
+<td><code>build-android</code></td>
+<td><code>lupine-native android --release --app=my-app</code></td>
+<td>应用商店用的 Android 构建</td>
+</tr>
+<tr>
+<td><code>bump</code></td>
+<td><code>lupine-native bump --app=my-app</code></td>
+<td>下一个版本号（1.1.0 变成 1.1.1，build 加 1）</td>
+</tr>
+<tr>
+<td><code>icons</code></td>
+<td><code>lupine-native icons --app=my-app</code></td>
+<td>用应用图标生成网站的图标</td>
+</tr>
+<tr>
+<td><code>cp-docs</code></td>
+<td><code>node dev/cp-folder.js dist/server_root/my-app_web/github-pj-name docs</code></td>
+<td>把 GitHub Pages 副本复制到 <code>docs/</code></td>
+</tr>
+<tr>
+<td><code>format</code></td>
+<td><code>prettier --write ...</code></td>
+<td>格式化代码</td>
+</tr>
+</tbody></table>
+<p>依赖是 lupine 的各个包（<code>lupine.api</code>、<code>lupine.core</code>、<code>lupine.web</code>、<code>lupine.web.components</code>、<code>lupine.native.core</code>、<code>lupine.native.components</code>，Markdown 模板还有 <code>lupine.press</code>）。<code>npx create-lupine --update-version</code> 把它们更新到最新版本。项目是一个 npm workspace（<code>apps/*</code>、<code>apps/*/*</code>、<code>packages/*</code>）。</p>
+<h2 id="dist"><a class="header-anchor" href="#dist">#</a>dist/</h2><pre><code class="language-text">dist/
+  server_root/              SERVER_ROOT_PATH
+    server/                 index.js、server-loader.js（来自 apps/server）
+    my-app_web/             网页：index.html、index.js、pub_assets/、复制来的文件
+    my-app_api/             index.js（API）
+    my-app_data/            应用的数据：sqlite 数据库、resources/、应用写入的内容
+  native/my-app-app/&lt;平台&gt;/  lupine-native 的应用构建结果（nativeOut）
+  log/                      日志
+  release/my-app/           npm run release 的结果
+</code></pre>
+<p>生产构建会先删除 <code>&lt;应用&gt;_web</code> 和 <code>&lt;应用&gt;_api</code>；<code>&lt;应用&gt;_data</code> 永远不会被删除。</p>
+<h2 id="另见"><a class="header-anchor" href="#另见">#</a>另见</h2><ul>
+<li><a href="javascript:lpPressLoad('/zh/guide/dev-build')">开发与构建</a>：<code>npm run dev</code> 和 <code>npm run build</code> 做了什么</li>
+<li><a href="javascript:lpPressLoad('/zh/native/config')">原生应用：配置</a>：<code>app/package.json</code> 里的 <code>lupineNative</code></li>
+<li><a href="javascript:lpPressLoad('/zh/lupine.api/app')">lupine.api：应用</a>：API 入口和路由</li>
+</ul>

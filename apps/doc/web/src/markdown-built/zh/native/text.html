@@ -47,7 +47,7 @@ const Login = () =&gt; {
 </code></pre>
 <ul>
 <li>受控：<code>value</code> 是 signal，<code>onChangeText</code> 写回，可以在输入时改写（例如转大写），光标保留，不打断输入法。</li>
-<li><code>keyboardType</code>：<code>default number email</code>；<code>returnKey</code>：<code>done search send next go</code>。</li>
+<li><code>keyboardType</code>：<code>default</code>、<code>number</code>（数字）、<code>decimal</code>（还有正负号和小数点）、<code>email</code>；<code>returnKey</code>：<code>done search send next go</code>。</li>
 <li><code>autoFocus</code>、<code>editable</code>、<code>onFocus</code>、<code>onBlur</code>、<code>placeholderColor</code>。</li>
 <li><code>bare</code>：没有自己的边框和背景，用来做自己的外观。</li>
 <li>点击输入框以外的地方会收起键盘。键盘遮住的高度在 <code>insets().bottom</code> 里；<code>KeyboardScrollView</code>（<code>lupine.native.components</code>）会把焦点所在的输入框滚到可见处。</li>
@@ -55,9 +55,11 @@ const Login = () =&gt; {
 <p>带标签、错误提示和主题外观的输入框、表单和校验见 <a href="javascript:lpPressLoad('/zh/native-components/forms')">表单组件</a>。</p>
 <h2 id="字体"><a class="header-anchor" href="#字体">#</a>字体</h2><p>每个粗细是一个文件，用自己的名字：</p>
 <pre><code class="language-tsx">import { loadFont, Text } from &#39;lupine.native.core&#39;;
+import regular from &#39;./Inter-Regular.ttf&#39;;
+import bold from &#39;./Inter-Bold.ttf&#39;;
 
-// import regular from &#39;./Inter-Regular.ttf&#39;; import bold from &#39;./Inter-Bold.ttf&#39;;
-await Promise.all([loadFont(&#39;Inter&#39;, regular), loadFont(&#39;Inter-Bold&#39;, bold)]);
+// 在 runApp 之前或任何地方调用：已经显示的文字会重新排版
+Promise.all([loadFont(&#39;Inter&#39;, regular), loadFont(&#39;Inter-Bold&#39;, bold)]);
 
 const Title = () =&gt; &lt;Text style={{ fontFamily: &#39;Inter-Bold&#39;, fontSize: 24 }}&gt;Hello&lt;/Text&gt;;
 </code></pre>

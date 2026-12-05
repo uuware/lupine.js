@@ -1,50 +1,48 @@
-<h1 id="探索-lupine-notes-tools-只属于你的纯前端个人效率中心"><a class="header-anchor" href="#探索-lupine-notes-tools-只属于你的纯前端个人效率中心">#</a>探索 Lupine Notes &amp; Tools：只属于你的纯前端个人效率中心</h1><p>在如今 SaaS 产品满天飞的时代，把私人日记、财务数据和生活习惯交给第三方服务器总让人有一些隐私方面的担忧。而且，为了不同的需求（记账、待办、专注、打卡），我们往往要在好几个甚至十几个 App 之间来回切换，数据更是无从互通。</p>
-<p>基于这一痛点，我们使用超轻量的 <strong>Lupine.js</strong> 框架开发了 <strong>Lupine Notes &amp; Tools</strong>。这不仅仅是一个效率工具的合集，更是一个贯彻“数据完全由用户掌控”理念的纯前端（Serverless）生产力应用。</p>
-<p><img src="/lupine.js/assets/notes-cover.png" alt="Lupine.Press"></p>
-<p>欢迎在此体验在线 Demo：</p>
+<h1 id="lupine-笔记与工具"><a class="header-anchor" href="#lupine-笔记与工具">#</a>Lupine 笔记与工具</h1><p>日记、财务和习惯都是个人数据，却常常分散在好几个不同应用的服务器上。Lupine 笔记与工具把它们放进同一个网页应用，而且它没有自己的服务器：数据留在浏览器里，或者从浏览器直接存到你选择的云存储。它是用 lupine.js 开发的开源示例应用。</p>
+<img src="/lupine.js/assets/notes-cover.png" width="240" alt="Lupine 笔记与工具">
+
 <ul>
-<li>🎮 <strong>在线 Live Demo</strong>：<a href="https://uuware.github.io/lupine-notes-and-tools/">https://uuware.github.io/lupine-notes-and-tools/</a></li>
+<li>在线演示：<a href="https://uuware.github.io/lupine-notes-and-tools/">uuware.github.io/lupine-notes-and-tools</a></li>
+<li>源代码：<a href="https://github.com/uuware/lupine-notes-and-tools">github.com/uuware/lupine-notes-and-tools</a></li>
 </ul>
-<p>下面是开源源码仓库：</p>
+<h2 id="笔记和记账"><a class="header-anchor" href="#笔记和记账">#</a>笔记和记账</h2><p><img src="/lupine.js/assets/notes-diary.png" width="240" alt="日记"> <img src="/lupine.js/assets/notes-finance.png" width="240" alt="记账"></p>
 <ul>
-<li>💻 <strong>源码仓库 (GitHub)</strong>：<a href="https://github.com/uuware/lupine-notes-and-tools">https://github.com/uuware/lupine-notes-and-tools</a></li>
+<li><strong>日记</strong>：每天的记录和灵感。</li>
+<li><strong>记账</strong>：收入和支出。</li>
 </ul>
-<hr>
-<h2 id="主力模块-生活所需-一应俱全"><a class="header-anchor" href="#主力模块-生活所需-一应俱全">#</a>🛠️ 主力模块：生活所需，一应俱全</h2><p>Lupine Notes &amp; Tools 以组件化的方式集成了生活和工作中最常用的生产力模块，界面清爽却功能硬核：</p>
-<h3 id="1-记事与财务系统"><a class="header-anchor" href="#1-记事与财务系统">#</a>1. 记事与财务系统</h3><p><img src="/lupine.js/assets/notes-diary.png" alt="Lupine.Press"></p>
-<p><img src="/lupine.js/assets/notes-finance.png" alt="Lupine.Press"></p>
+<h2 id="工具"><a class="header-anchor" href="#工具">#</a>工具</h2><img src="/lupine.js/assets/notes-tools.png" width="240" alt="工具">
+
 <ul>
-<li><strong>日记本 (Diary)</strong>：记录每日随笔与灵感。</li>
-<li><strong>财务记账 (Finance)</strong>：轻量化追踪日常收支状态，理清你的财务流水。</li>
+<li><strong>待办</strong>：带标题、多行描述的列表，可标记完成或未完成。</li>
+<li><strong>习惯打卡</strong>：类似 GitHub 贡献图的日历，显示当前连续天数。</li>
+<li><strong>专注计时</strong>：带动画（沙漏、蜡烛、焚香）的计时器。它用浏览器的 Wake Lock API 保持屏幕常亮，可以暂停和重置。</li>
+<li><strong>倒数日</strong>：距离某个日期还有或已过多少天，可以是一次性的，也可以每月或每年重复。</li>
 </ul>
-<h3 id="2-百宝箱般的实用工具箱"><a class="header-anchor" href="#2-百宝箱般的实用工具箱">#</a>2. 百宝箱般的实用工具箱</h3><p><img src="/lupine.js/assets/notes-tools.png" alt="Lupine.Press">
-除了基础的记笔记与记账，系统内置了一个高度集成化的工具箱（Tools），满足不同的自我管理需求：</p>
-<ul>
-<li>✅ <strong>待办事项 (To-Do)</strong>：清晰的待办列表视图，支持标题、多行详细描述记录以及快速的状态切换（完成/待办），将任务管理做到极致精简。</li>
-<li>📅 <strong>习惯打卡 (Habit Tracker)</strong>：内置仿 GitHub 贡献图样式的可视化日历，无论你是回顾过去的打卡记录，还是查看当下的连续打卡天数（Streak）都一目了然。支持一键清理数据，全盘掌握习惯养成。</li>
-<li>⏳ <strong>专注时钟 (Focus Timer)</strong>：沉浸式的白噪音与专注时钟。支持沙漏、蜡烛、线香等多种精美的动画主题（Progress Animation）。底层调用了原生的 Wake Lock API 保持屏幕常亮，支持随时暂停和重置，让你随时随地进入深度工作状态。</li>
-</ul>
-<p><img src="/lupine.js/assets/notes-study.png" alt="Lupine.Press"></p>
-<p><img src="/lupine.js/assets/notes-stydy2.png" alt="Lupine.Press"></p>
-<ul>
-<li>🗓️ <strong>倒数日/纪念日 (Days Matter)</strong>：精准帮你计算距离目标日期的天数，支持单次计算，以及“每月”、“每年”的周期性循环提醒，让你不再错过任何一个重要日子。</li>
-</ul>
-<hr>
-<h2 id="真正意义上的数据主权-多云端直连"><a class="header-anchor" href="#真正意义上的数据主权-多云端直连">#</a>☁️ 真正意义上的数据主权：多云端直连</h2><p><img src="/lupine.js/assets/notes-cloud.png" alt="Lupine.Press"></p>
-<p>Lupine Notes &amp; Tools 最具颠覆性的特性在于其 <strong>全端无后端的云同步能力 (Cloud Config)</strong>。你的数据绝不会经过任何我们提供的中转服务器，而是由浏览器直接与各大云服务提供商对话：</p>
-<ul>
-<li><strong>Local Storage (Offline)</strong>：开箱即用，数据完全存在本地浏览器，绝对的安全隐蔽。</li>
-<li><strong>GitHub Repository</strong>：通过私有 Token，把加密数据作为文件存在你的私有代码仓库里，不仅安全，还能自带版本控制。</li>
-<li><strong>Dropbox / Google Drive</strong>：内置了完整的各大公有云盘 OAuth 鉴权及 Refresh Token（刷新令牌）授权机制，只需输入对应的 API Key 即可全平台无缝同步你的配置和日记。</li>
-</ul>
-<p>这也就意味着，<strong>只要云盘还在，你的数据就永远属于你自己，不再有应用关停或被锁定的风险。</strong></p>
-<hr>
-<h2 id="性能基石-轻量化的-lupine-js"><a class="header-anchor" href="#性能基石-轻量化的-lupine-js">#</a>🚀 性能基石：轻量化的 Lupine.js</h2><p>得益于底层 <strong>Lupine.js</strong> （核心包仅 10kb）的支持：</p>
-<ul>
-<li>项目以极致轻量的体积实现了极其丰富的交互视图体验（弹窗、侧滑页、精美的动画绘制等）。</li>
-<li>所有组件采用原生标准的 TSX 编写，没有沉重的 Virtual DOM 开销，无论在移动端浏览器还是桌面端运行，都如同原生应用般顺滑。</li>
-</ul>
-<p>如果你希望拥有一个集成了日记、记账、专注、打卡等多合一，且数据不受第三方约束的效率应用，或者你想看看如何用纯前端技术优雅地实现云盘直连，欢迎体验 <strong>Lupine Notes &amp; Tools</strong>！</p>
-<blockquote>
-<p>🌈 开源不易，如果这个项目有帮助到你，欢迎在 <a href="https://github.com/uuware/lupine.js">GitHub - Lupine.js</a> 留下你的 ⭐ <strong>Star</strong>！这会是对作者最大的鼓励！</p>
-</blockquote>
+<p><img src="/lupine.js/assets/notes-study.png" width="240" alt="专注计时"> <img src="/lupine.js/assets/notes-stydy2.png" width="240" alt="专注计时，另一种主题"></p>
+<h2 id="你的数据-你的存储"><a class="header-anchor" href="#你的数据-你的存储">#</a>你的数据，你的存储</h2><img src="/lupine.js/assets/notes-cloud.png" width="240" alt="云存储设置">
+
+<p>应用直接从浏览器访问存储，中间没有我们的服务器。</p>
+<table>
+<thead>
+<tr>
+<th>存储</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>浏览器</td>
+<td>默认：数据只在这台设备上</td>
+</tr>
+<tr>
+<td>GitHub 仓库</td>
+<td>使用 token，数据是你私有仓库里的一个文件，带有历史记录</td>
+</tr>
+<tr>
+<td>Dropbox、Google Drive</td>
+<td>通过 OAuth 登录，数据在你的各个设备之间同步</td>
+</tr>
+</tbody></table>
+<p>只要你的存储还在，数据就属于你，不受应用本身的影响。</p>
+<h2 id="做成五平台应用"><a class="header-anchor" href="#做成五平台应用">#</a>做成五平台应用</h2><p>Lupine 笔记与工具是一个网页应用。如果想要一个在 iOS、Android、macOS、Windows 和网页上都能运行的笔记、记账和工具应用，可以从 create-lupine 的 <code>responsive-starter</code> 模板开始（保存在设备上的笔记、记账、工具、带主题和多语言的设置），需要登录并把笔记保存在服务器上则用 <code>fullstack-note</code>：</p>
+<p><img src="/lupine.js/assets/doc/templates/responsive-starter-ios-3-notes.png" width="200" alt="responsive-starter，iOS：笔记"> <img src="/lupine.js/assets/doc/templates/responsive-starter-android-8-finance.png" width="200" alt="responsive-starter，Android：记账"> <img src="/lupine.js/assets/doc/templates/responsive-starter-ios-14-drawer.png" width="200" alt="responsive-starter，iOS：侧边菜单"></p>
+<p>见 <a href="javascript:lpPressLoad('/zh/guide/templates')">模板</a>。</p>

@@ -1,4 +1,32 @@
-<h1 id="standard-components"><a class="header-anchor" href="#standard-components">#</a>Standard components</h1><p>Imported from <code>lupine.native.core</code>, available on all five platforms. Nearly every property is a value or a function (which follows signals). For components on top of these see <a href="javascript:lpPressLoad('/en/native-components/overview')">Native components</a>.</p>
+<h1 id="standard-components"><a class="header-anchor" href="#standard-components">#</a>Standard components</h1><p>Imported from <code>lupine.native.core</code>, available on all five platforms. Nearly every property is a value or a function (which follows signals). For components on top of these (buttons in the look of the theme, forms, pages, sheets) see <a href="javascript:lpPressLoad('/en/native-components/overview')">Native components</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>View</code> <code>ScrollView</code> <code>List</code></td>
+<td>boxes, scrolling, long lists</td>
+</tr>
+<tr>
+<td><code>Text</code> <code>TextInput</code></td>
+<td>text, fields and text areas</td>
+</tr>
+<tr>
+<td><code>Button</code> <code>Switch</code> <code>Slider</code> <code>Spinner</code></td>
+<td>controls of the system</td>
+</tr>
+<tr>
+<td><code>Image</code> <code>Icon</code> <code>Svg</code> <code>Canvas</code> <code>GL</code></td>
+<td>pictures, path icons, SVG, 2D drawing, WebGL 2</td>
+</tr>
+<tr>
+<td><code>Video</code> <code>Camera</code> <code>WebView</code></td>
+<td>media and web pages</td>
+</tr>
+</tbody></table>
 <h2 id="properties-of-all"><a class="header-anchor" href="#properties-of-all">#</a>Properties of all</h2><table>
 <thead>
 <tr>
@@ -20,11 +48,15 @@
 </tr>
 <tr>
 <td><code>onLayout</code></td>
-<td><code>{ x, y, width, height }</code></td>
+<td><code>{ x, y, width, height }</code>, when the place or size changes</td>
 </tr>
 <tr>
 <td><code>testID</code></td>
-<td>a name for tests</td>
+<td>a name for tests (<code>data-testid</code> on the web)</td>
+</tr>
+<tr>
+<td><code>href</code></td>
+<td><code>View</code> and <code>Text</code>: on the web an <code>&lt;a href&gt;</code> (crawlers, a new tab); a click is still <code>onPress</code>. Nothing elsewhere</td>
 </tr>
 </tbody></table>
 <h2 id="view"><a class="header-anchor" href="#view">#</a>View</h2><pre><code class="language-tsx">import { createSignal, Text, View } from &#39;lupine.native.core&#39;;
@@ -83,7 +115,7 @@ const Terms = () =&gt; (
   &lt;/Text&gt;
 );
 </code></pre>
-<h2 id="controls"><a class="header-anchor" href="#controls">#</a>Controls</h2><pre><code class="language-tsx">import { Button, createSignal, Slider, Spinner, Switch, View } from &#39;lupine.native.core&#39;;
+<h2 id="controls"><a class="header-anchor" href="#controls">#</a>Controls</h2><pre><code class="language-tsx">import { Button, createSignal, Icon, Slider, Spinner, Switch, View } from &#39;lupine.native.core&#39;;
 
 const Controls = () =&gt; {
   const [on, setOn] = createSignal(true);
@@ -94,11 +126,12 @@ const Controls = () =&gt; {
       &lt;Switch value={on} onValueChange={setOn} /&gt;
       &lt;Slider value={volume} min={0} max={1} step={0.05} onValueChange={setVolume} /&gt;
       &lt;Spinner size=&#39;large&#39; style={{ color: &#39;#1677ff&#39; }} /&gt;
+      &lt;Icon path=&#39;M12 2L2 22h20Z&#39; fill style={{ width: 24, height: 24, color: &#39;#e5383b&#39; }} /&gt;
     &lt;/View&gt;
   );
 };
 </code></pre>
-<p><code>Button</code> is the one of the system; a button in the look of the theme is in <code>lupine.native.components</code>.</p>
+<p><code>Button</code> is the one of the system; a button in the look of the theme is <code>Button</code> of <code>lupine.native.components</code>. <code>Icon</code> paints path data of 24 × 24 in its <code>color</code> (<code>fill</code>, <code>strokeWidth</code>); icons by name are <code>Icon</code> of <code>lupine.native.components</code>, see <a href="javascript:lpPressLoad('/en/native/canvas')">Canvas, SVG, icons</a>.</p>
 <h2 id="scrollview"><a class="header-anchor" href="#scrollview">#</a>ScrollView</h2><pre><code class="language-tsx">import { createSignal, ScrollView, Text, View } from &#39;lupine.native.core&#39;;
 
 const Pages = () =&gt; {

@@ -25,4 +25,4 @@ const Fps = () =&gt; {
   return &lt;Text&gt;{() =&gt; `${fps()} fps`}&lt;/Text&gt;;
 };
 </code></pre>
-<p>Measure release builds on devices: debug builds have no bytecode, simulators no real GPU.</p>
+<p>Measure release builds on devices: debug bytecode is compiled without optimizations and isn&#39;t minified, and simulators have no real GPU. <code>apps/native-bench</code> measures the engine, the framework and drawing on every platform.</p>

@@ -92,6 +92,7 @@ const writeFrames = async (encoder: Process, count: number) => {
 
 ## 窗口
 
-- 初始大小：`lupineNative.window`，如 `"1200x800"`。
+- 初始大小：`lupineNative.window`，如 `"1200x800"`；标题是 `title`，用 lupine.native.core 的 `setTitle('...')` 修改（lupine.native.components 的路由会设置路由的 `title`）。
+- `launchArgs()` 返回程序的启动参数（例如用它打开的文件）。
 - 布局跟随 `windowInfo()`；菜单栏用 `MenuBar`，快捷键用 `onShortcut`（见 [手势](touch)）。
 - 可移动的浮动窗口：`openWindow`（`lupine.native.components`）。

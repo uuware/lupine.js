@@ -1,9 +1,9 @@
-<h1 id="表单"><a class="header-anchor" href="#表单">#</a>表单</h1><h2 id="一个表单"><a class="header-anchor" href="#一个表单">#</a>一个表单</h2><p><code>createForm</code> 保存值和错误；错误在字段改动后或 <code>validate()</code> 后才显示。</p>
+<h1 id="表单"><a class="header-anchor" href="#表单">#</a>表单</h1><h2 id="一个表单"><a class="header-anchor" href="#一个表单">#</a>一个表单</h2><p><code>createForm</code> 保存表单的值并检查它们。某个字段被修改过，或调用过 <code>validate()</code> 之后，它的错误才会显示。</p>
 <pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { Button, Checkbox, createForm, DatePicker, Field, PasswordField, rules, SegmentedControl, Select, Stepper, TextField, Toast } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
-const SignUp = () =&gt; {
+export const SignUp = () =&gt; {
   const form = createForm(
     { email: &#39;&#39;, password: &#39;&#39;, plan: &#39;free&#39;, seats: 1, country: &#39;&#39;, birthday: null as Date | null, agree: false },
     { email: [rules.required(), rules.email()], password: [rules.required(), rules.min(8)], country: rules.required(), agree: rules.required(&#39;请先同意&#39;) }
@@ -13,11 +13,11 @@ const SignUp = () =&gt; {
   };
   return (
     &lt;View style={{ gap: 14, padding: 16 }}&gt;
-      &lt;TextField label=&#39;Email&#39; icon={icons.user} keyboardType=&#39;email&#39; {...form.text(&#39;email&#39;)} /&gt;
+      &lt;TextField label=&#39;邮箱&#39; icon={icons.mail} keyboardType=&#39;email&#39; {...form.text(&#39;email&#39;)} /&gt;
       &lt;PasswordField label=&#39;密码&#39; hint=&#39;至少 8 个字符&#39; {...form.text(&#39;password&#39;)} /&gt;
       &lt;SegmentedControl options={[&#39;free&#39;, &#39;pro&#39;]} {...form.field(&#39;plan&#39;)} /&gt;
       &lt;Stepper min={1} max={10} {...form.field(&#39;seats&#39;)} /&gt;
-      &lt;Select label=&#39;国家&#39; search options={[&#39;China&#39;, &#39;Germany&#39;, &#39;Japan&#39;]} {...form.field(&#39;country&#39;)} /&gt;
+      &lt;Select label=&#39;国家&#39; search options={[&#39;中国&#39;, &#39;德国&#39;, &#39;日本&#39;]} {...form.field(&#39;country&#39;)} /&gt;
       &lt;DatePicker label=&#39;生日&#39; {...form.field(&#39;birthday&#39;)} /&gt;
       &lt;Field error={() =&gt; form.error(&#39;agree&#39;)}&gt;
         &lt;Checkbox label=&#39;我同意&#39; {...form.field(&#39;agree&#39;)} /&gt;
@@ -31,62 +31,155 @@ const SignUp = () =&gt; {
 <table>
 <thead>
 <tr>
-<th></th>
-<th></th>
+<th><code>form.</code></th>
+<th>说明</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><code>form.text(name)</code> <code>form.field(name)</code></td>
-<td>文本框、其他控件的属性</td>
+<td><code>text(name)</code></td>
+<td>给文本框用的 <code>value</code>、<code>onChangeText</code> 和 <code>error</code></td>
 </tr>
 <tr>
-<td><code>form.value(name)</code> <code>form.set(name, v)</code> <code>form.values()</code></td>
-<td></td>
+<td><code>field(name)</code></td>
+<td>给其他控件用的 <code>value</code>、<code>onChange</code> 和 <code>error</code></td>
 </tr>
 <tr>
-<td><code>form.error(name)</code> <code>form.valid()</code> <code>form.validate()</code> <code>form.reset()</code></td>
-<td></td>
+<td><code>value(name)</code> <code>set(name, v)</code> <code>values()</code></td>
+<td>读和写</td>
 </tr>
 <tr>
-<td><code>rules.required() email() pattern(re) min(n) max(n)</code></td>
-<td>最后一个参数是自己的提示</td>
+<td><code>error(name)</code></td>
+<td>修改过的字段（或 <code>validate()</code> 之后）的错误信息</td>
+</tr>
+<tr>
+<td><code>valid()</code></td>
+<td>所有值是否都正确（不显示错误）</td>
+</tr>
+<tr>
+<td><code>validate()</code></td>
+<td>显示所有错误；没有错误时返回 <code>true</code></td>
+</tr>
+<tr>
+<td><code>reset()</code></td>
+<td>恢复初始值，清除错误</td>
 </tr>
 </tbody></table>
-<p>没有标签的控件（<code>Checkbox</code>、<code>Stepper</code>、<code>Chips</code> 等）自己不显示错误，用 <code>Field</code> 包起来。除 <code>required</code> 外，规则对空文字都通过。</p>
-<p>自己的规则是一个函数：接收值，返回错误文字；没有错误就什么也不返回。</p>
-<h2 id="单独使用"><a class="header-anchor" href="#单独使用">#</a>单独使用</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
-import { Checkbox, Chips, EditableLabel, InputNumber, Radio, RadioGroup, RangeSlider, SearchInput, Stars, TagInput, TextField } from &#39;lupine.native.components&#39;;
+<p><code>rules.required()</code>、<code>rules.email()</code>、<code>rules.pattern(regexp)</code>、<code>rules.min(n)</code>、<code>rules.max(n)</code>（<code>min</code>/<code>max</code> 用于数字，或文字的长度）；每个规则的最后一个参数可以是自定义的错误信息。除了 <code>required</code>，空值都算通过。自定义规则是一个接收值的函数，返回错误信息或什么都不返回：<code>(v: string) =&gt; v.includes(&#39; &#39;) &amp;&amp; &#39;不能有空格&#39;</code>。</p>
+<p>没有标签的控件（<code>Checkbox</code>、<code>Stepper</code>、<code>Chips</code>、<code>SegmentedControl</code>……）自己不显示错误：把它们放进 <code>Field</code>（<code>label</code>、<code>error</code>、<code>hint</code>）。</p>
+<img src="/lupine.js/assets/doc/demo/form.png" width="320" alt="createForm">
 
-const Controls = () =&gt; {
-  const [text, setText] = createSignal(&#39;&#39;);
-  const [count, setCount] = createSignal(1);
-  const [tags, setTags] = createSignal([&#39;red&#39;]);
-  const [size, setSize] = createSignal&lt;string | null&gt;(&#39;m&#39;);
-  const [range, setRange] = createSignal&lt;readonly [number, number]&gt;([20, 60]);
-  const [stars, setStars] = createSignal(3);
+<h2 id="文本框"><a class="header-anchor" href="#文本框">#</a>文本框</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { EditableLabel, PasswordField, SearchInput, TextField } from &#39;lupine.native.components&#39;;
+
+export const Fields = () =&gt; {
+  const [query, setQuery] = createSignal(&#39;&#39;);
+  const [note, setNote] = createSignal(&#39;&#39;);
+  const [name, setName] = createSignal(&#39;未命名&#39;);
   return (
     &lt;View style={{ gap: 12 }}&gt;
-      &lt;SearchInput value={text} onChangeText={setText} /&gt;
-      &lt;TextField label=&#39;备注&#39; multiline clearable value={text} onChangeText={setText} error={() =&gt; (text().length &gt; 100 ? &#39;太长&#39; : null)} /&gt;
-      &lt;InputNumber label=&#39;重量&#39; unit=&#39;kg&#39; value={count} onChange={setCount} min={0} max={200} step={0.5} /&gt;
-      &lt;TagInput label=&#39;标签&#39; value={tags} onChange={setTags} max={5} /&gt;
-      &lt;RadioGroup options={[{ label: &#39;中&#39;, value: &#39;m&#39; }, { label: &#39;大&#39;, value: &#39;l&#39; }]} value={size} onChange={setSize} horizontal /&gt;
-      &lt;Radio on={() =&gt; size() === &#39;m&#39;} onPress={() =&gt; setSize(&#39;m&#39;)} label=&#39;M&#39; /&gt;
-      &lt;RangeSlider value={range} onChange={setRange} min={0} max={100} step={5} minDistance={10} format={(v) =&gt; `${v} €`} /&gt;
-      &lt;Stars value={stars} onChange={setStars} /&gt;
-      &lt;Checkbox value={() =&gt; count() &gt; 0} onChange={(on) =&gt; setCount(on ? 1 : 0)} label=&#39;启用&#39; /&gt;
-      &lt;EditableLabel value={text} onSave={(v) =&gt; void setText(v)} placeholder=&#39;点击编辑&#39; required /&gt;
+      &lt;SearchInput value={query} onChangeText={setQuery} /&gt;
+      &lt;TextField label=&#39;备注&#39; multiline clearable value={note} onChangeText={setNote} error={() =&gt; (note().length &gt; 100 ? &#39;太长了&#39; : null)} hint=&#39;最多 100 个字符&#39; /&gt;
+      &lt;PasswordField label=&#39;密码&#39; /&gt;
+      &lt;EditableLabel value={name} onSave={(v) =&gt; void setName(v)} required placeholder=&#39;点击编辑&#39; /&gt;
     &lt;/View&gt;
   );
 };
 </code></pre>
-<h2 id="chips"><a class="header-anchor" href="#chips">#</a>Chips</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
-import { Chips } from &#39;lupine.native.components&#39;;
+<p><code>TextField</code> 接受 <code>TextInput</code> 的属性（<code>value</code>、<code>onChangeText</code>、<code>placeholder</code>、<code>keyboardType</code>、<code>multiline</code>、<code>secureTextEntry</code>……），另有 <code>label</code>、<code>error</code>、<code>hint</code>、<code>icon</code>、<code>clearable</code>、<code>right</code> 和 <code>containerStyle</code>。<code>SearchInput</code> 是带搜索图标和清除按钮的 <code>TextField</code>，<code>PasswordField</code> 带一个显示密码的眼睛图标。<code>EditableLabel</code> 是一段文字，点击后变成输入框；<code>onSave</code> 可以返回 <code>false</code>（或返回它的 promise）来保留原来的文字。</p>
+<h2 id="数字"><a class="header-anchor" href="#数字">#</a>数字</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { InputNumber, RangeSlider, Stepper } from &#39;lupine.native.components&#39;;
 
-const Filter = () =&gt; {
-  const [chosen, setChosen] = createSignal&lt;readonly string[]&gt;([]);
-  return &lt;Chips multiple options={[&#39;A&#39;, &#39;B&#39;, &#39;C&#39;]} value={chosen} onChange={setChosen} /&gt;;
+export const Numbers = () =&gt; {
+  const [count, setCount] = createSignal(1);
+  const [weight, setWeight] = createSignal(70);
+  const [range, setRange] = createSignal&lt;readonly [number, number]&gt;([20, 60]);
+  return (
+    &lt;&gt;
+      &lt;Stepper value={count} onChange={setCount} min={0} max={10} /&gt;
+      &lt;InputNumber label=&#39;体重&#39; unit=&#39;kg&#39; value={weight} onChange={setWeight} min={0} max={200} step={0.5} /&gt;
+      &lt;RangeSlider value={range} onChange={setRange} min={0} max={100} step={5} minDistance={10} format={(v) =&gt; `${v} 元`} /&gt;
+    &lt;/&gt;
+  );
 };
 </code></pre>
-<p><code>Stars</code> 的 value 给数字（不是 signal）时，按下的值它自己记住：<code>&lt;Stars value={item.level} onChange={(v) =&gt; (item.level = v)} /&gt;</code>。</p>
-<p>键盘不会遮住输入框：<code>Screen</code> 里的内容会自动滚动；自己的页面用 <code>KeyboardScrollView</code>。</p>
+<p><code>Stepper</code>：<code>value</code>、<code>onChange</code>、<code>min</code>、<code>max</code>、<code>step</code>、<code>format</code>。<code>InputNumber</code> 是可以输入的数字框，两边有 − 和 +（<code>label</code>、<code>unit</code>、<code>error</code>、<code>hint</code>、<code>min</code>、<code>max</code>、<code>step</code>）；离开输入框时，不是数字的内容会被丢掉。<code>RangeSlider</code> 有两个滑块：<code>value</code>（<code>[from, to]</code>）、<code>onChange</code>、<code>min</code>（0）、<code>max</code>（100）、<code>step</code>、<code>minDistance</code>、<code>format</code>（上方的标签）、<code>onEnd</code>。单个滑块用 lupine.native.core 的 <code>Slider</code>。</p>
+<h2 id="选项"><a class="header-anchor" href="#选项">#</a>选项</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { Checkbox, Chips, Radio, RadioGroup, SegmentedControl, Stars } from &#39;lupine.native.components&#39;;
+
+export const Choices = () =&gt; {
+  const [on, setOn] = createSignal(true);
+  const [size, setSize] = createSignal&lt;string | null&gt;(&#39;m&#39;);
+  const [view, setView] = createSignal(&#39;list&#39;);
+  const [tags, setTags] = createSignal&lt;readonly string[]&gt;([]);
+  const [stars, setStars] = createSignal(3);
+  return (
+    &lt;View style={{ gap: 12 }}&gt;
+      &lt;Checkbox value={on} onChange={setOn} label=&#39;记住我&#39; /&gt;
+      &lt;RadioGroup options={[{ label: &#39;中&#39;, value: &#39;m&#39; }, { label: &#39;大&#39;, value: &#39;l&#39; }]} value={size} onChange={setSize} horizontal /&gt;
+      &lt;Radio on={() =&gt; size() === &#39;s&#39;} onPress={() =&gt; setSize(&#39;s&#39;)} label=&#39;小&#39; /&gt;
+      &lt;SegmentedControl options={[{ label: &#39;列表&#39;, value: &#39;list&#39; }, { label: &#39;网格&#39;, value: &#39;grid&#39; }]} value={view} onChange={setView} /&gt;
+      &lt;Chips multiple options={[&#39;红&#39;, &#39;绿&#39;, &#39;蓝&#39;]} value={tags} onChange={setTags} /&gt;
+      &lt;Stars value={stars} onChange={setStars} size={28} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<p><code>RadioGroup</code>、<code>SegmentedControl</code>、<code>Chips</code> 和 <code>Select</code> 的 <code>options</code> 可以是值（<code>[&#39;a&#39;, &#39;b&#39;]</code>），也可以是 <code>{ label, value, icon?, disabled? }</code>。<code>Chips</code> 选一个（<code>value</code> 是一个值），加上 <code>multiple</code> 可以选多个（<code>value</code> 是数组）。<code>Checkbox</code> 和 <code>Radio</code> 接受 <code>label</code>、<code>disabled</code> 和子元素。<code>Stars</code> 的 <code>value</code> 给普通数字而不是 signal 时，它自己记住点击的值：<code>&lt;Stars value={item.level} onChange={(v) =&gt; save(v)} /&gt;</code>。</p>
+<h2 id="标签"><a class="header-anchor" href="#标签">#</a>标签</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { TagInput } from &#39;lupine.native.components&#39;;
+
+export const Tags = () =&gt; {
+  const [tags, setTags] = createSignal&lt;readonly string[]&gt;([&#39;红色&#39;]);
+  return &lt;TagInput label=&#39;标签&#39; value={tags} onChange={setTags} max={5} validate={(tag) =&gt; tag.length &lt;= 20} /&gt;;
+};
+</code></pre>
+<p>回车或逗号（包括中文逗号、顿号）会把输入的内容加为标签；重复的标签会被忽略。另有 <code>placeholder</code>、<code>error</code>、<code>hint</code>。</p>
+<h2 id="下拉选择"><a class="header-anchor" href="#下拉选择">#</a>下拉选择</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Select } from &#39;lupine.native.components&#39;;
+
+export const Languages = () =&gt; {
+  const [one, setOne] = createSignal&lt;string | null&gt;(null);
+  const [some, setSome] = createSignal&lt;readonly string[]&gt;([]);
+  const options = [{ label: &#39;English&#39;, value: &#39;en&#39; }, { label: &#39;中文&#39;, value: &#39;zh&#39; }, { label: &#39;日本語&#39;, value: &#39;ja&#39; }];
+  return (
+    &lt;&gt;
+      &lt;Select label=&#39;语言&#39; options={options} value={one} onChange={setOne} placeholder=&#39;请选择&#39; /&gt;
+      &lt;Select label=&#39;会说的语言&#39; multiple search options={options} value={some} onChange={setSome} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p>选项显示在从底部弹出的面板里；<code>search</code> 在上方加一个搜索框，<code>multiple</code> 加一个“完成”按钮。另有 <code>title</code>、<code>error</code>、<code>hint</code>、<code>disabled</code>。更多选择器（滚轮、日期、颜色、多级）见<a href="javascript:lpPressLoad('/zh/native-components/pickers')">选择器</a>。</p>
+<h2 id="自己做控件用的部件"><a class="header-anchor" href="#自己做控件用的部件">#</a>自己做控件用的部件</h2><table>
+<thead>
+<tr>
+<th>名称</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Field</code></td>
+<td>任意控件上方的标签、下方的错误或提示</td>
+</tr>
+<tr>
+<td><code>InputBox</code></td>
+<td>输入框的外框（<code>focused</code>、<code>error</code>、<code>disabled</code>、<code>onPress</code>）</td>
+</tr>
+<tr>
+<td><code>SelectBox</code></td>
+<td>显示 <code>text()</code> 并在点击时调用 <code>onPress</code> 的字段：<code>Select</code> 和各种选择器的基础</td>
+</tr>
+<tr>
+<td><code>toOptions(list)</code></td>
+<td>值或选项 → <code>{ label, value }[]</code></td>
+</tr>
+<tr>
+<td><code>clamp(v, min, max)</code>、<code>snapTo(v, min, max, step)</code></td>
+<td>滑块和步进器用的数字处理</td>
+</tr>
+<tr>
+<td><code>trackGesture</code>、<code>trackThumb</code></td>
+<td><code>RangeSlider</code> 的触摸处理和滑块</td>
+</tr>
+</tbody></table>
+<p><img src="/lupine.js/assets/doc/demo/choices.png" width="280" alt="Checkbox, RadioGroup"> <img src="/lupine.js/assets/doc/demo/numbers.png" width="280" alt="Stepper, InputNumber"> <img src="/lupine.js/assets/doc/demo/range.png" width="280" alt="RangeSlider"></p>

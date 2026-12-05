@@ -49,11 +49,15 @@ export const App = () => (
 | | |
 | --- | --- |
 | `router.push(path, params?)` | opens a page; `params` become the query |
-| `router.replace(path)` | instead of the current one |
+| `router.replace(path, params?)` | instead of the current one |
 | `router.back()` | back; `false` if there is nothing |
+| `router.canGoBack()` | is there a page over the tabs? |
 | `router.navigate(path)` | switch to a tab, close all pages |
 | `router.path()` `router.tab()` | current path and tab (signals) |
-| `useFocused()` | is this page on top? Call it while the page is created |
+| `router.followUrl()` | web: the address bar follows the pages, see [The web and SSR](web-target) |
+| `useFocused()` `useShown()` | is this page on top / is it the one shown (also a kept tab)? Call them while the page is created |
+
+A route may have `title` (a string or a function of the params: the title of the browser tab, of the page the server renders, of the window on desktops) and `swipe: false` (no going back by dragging from the edge).
 
 A route `'*'` takes any path (put it last; `params.path` is the path): pages of a depth that varies, such as `/en/guide/start` of `lupine.press/native`.
 
@@ -83,38 +87,19 @@ const Root = () => {
 ## Links
 
 ```tsx
-import { onURL, openURL } from 'lupine.native.core';
+import { canOpenURL, onURL, openURL } from 'lupine.native.core';
 import { router } from 'lupine.native.components';
 
 // myapp://item/3
 onURL((url) => router.push(url.replace(/^\w+:\//, '')));
 openURL('https://example.com');
+canOpenURL('weixin://').then((yes) => console.log(yes)); // is there an app for it?
 ```
+
+On iOS `canOpenURL` answers only for schemes listed in `LSApplicationQueriesSchemes` (`lupineNative.ios.plist`). The scheme of the app is `lupineNative.scheme` (default: made from the id). `openLink(href)` of `lupine.native.components` opens an address outside and a path in the router.
 
 ## Addresses on the web
 
-The entry for the web can let the address bar follow the router:
-
-```tsx dom
-// src/index.web.tsx
-import { createEffect, createRoot } from 'lupine.native.core';
-import { router } from 'lupine.native.components';
-import { runApp } from 'lupine.native.core/web';
-import { App } from './app';
-
-const start = location.hash.slice(1);
-if (start) router.push(start);
-createRoot(() => {
-  createEffect(() => {
-    const path = router.path();
-    if (location.hash.slice(1) !== path) history.pushState(null, '', `#${path}`);
-  });
-});
-addEventListener('popstate', () => {
-  const path = location.hash.slice(1) || '/';
-  if (path !== router.path() && !router.back()) router.push(path);
-});
-runApp(App);
-```
+On the web `router.followUrl()` lets the address bar show the path of the page (`/item/1`), lets the back and forward buttons of the browser move in the app, and opens the page of an address. The templates call it in `src/index.web.tsx`; see [The web and SSR](web-target) for the app as the page of a site and for static pages (GitHub Pages).
 
 More for navigation (tabs, menus, drawers, breadcrumbs): [Navigation components](../native-components/navigation).

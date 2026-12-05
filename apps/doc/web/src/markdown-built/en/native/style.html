@@ -64,7 +64,7 @@ const Row = () =&gt; (
 <td>the layout doesn&#39;t change; translations may be <code>&#39;100%&#39;</code>, rotation is in degrees</td>
 </tr>
 </tbody></table>
-<p>What isn&#39;t supported is an error of TypeScript.</p>
+<p>A border on one side only (<code>borderBottomWidth</code>, <code>borderBottomColor</code>) is drawn as a line inside the view, so it doesn&#39;t change the layout. What isn&#39;t supported (<code>borderStyle</code>, <code>filter</code>, 3D transforms) is an error of TypeScript.</p>
 <h2 id="wide-and-narrow"><a class="header-anchor" href="#wide-and-narrow">#</a>Wide and narrow</h2><pre><code class="language-tsx">import { media, View } from &#39;lupine.native.core&#39;;
 import { Columns, Grid, screenSize, ShowWhen } from &#39;lupine.native.components&#39;;
 

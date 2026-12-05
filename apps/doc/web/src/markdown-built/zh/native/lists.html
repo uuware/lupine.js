@@ -47,11 +47,50 @@ const Names = () =&gt; {
   );
 };
 </code></pre>
-<p>只有可见的行存在。<code>ScrollView</code> 的 <code>onScroll</code>、<code>refreshing</code> 等也可以用。</p>
-<h2 id="virtuallist"><a class="header-anchor" href="#virtuallist">#</a>VirtualList</h2><pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
+<p>只有看得见的行才存在。</p>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>items</code></td>
+<td></td>
+<td>数组，或返回数组的 signal</td>
+</tr>
+<tr>
+<td><code>itemHeight</code></td>
+<td></td>
+<td>每一行的高度</td>
+</tr>
+<tr>
+<td><code>overscan</code></td>
+<td>6</td>
+<td>在可见区域上下各多保留几行</td>
+</tr>
+<tr>
+<td><code>header</code> <code>footer</code> <code>empty</code></td>
+<td></td>
+<td>行的上方、下方、没有任何行时显示的内容</td>
+</tr>
+<tr>
+<td><code>children</code></td>
+<td></td>
+<td><code>(item, index) =&gt; 行</code>；<code>index</code> 是 signal</td>
+</tr>
+</tbody></table>
+<p><code>ScrollView</code> 的属性同样可用（<code>onScroll</code>、<code>refreshing</code>、<code>onRefresh</code> 等）。</p>
+<h2 id="virtuallist"><a class="header-anchor" href="#virtuallist">#</a>VirtualList</h2><pre><code class="language-tsx">import { createSignal, Text, View } from &#39;lupine.native.core&#39;;
 import { VirtualList, VirtualListHandle } from &#39;lupine.native.components&#39;;
 
+interface Message { id: number; text: string; date?: string }
+
 const Chat = () =&gt; {
+  const [messages, setMessages] = createSignal&lt;Message[]&gt;([{ id: 1, text: &#39;今天&#39;, date: &#39;2026-12-06&#39; }, { id: 2, text: &#39;你好&#39; }]);
+  const loadOlder = () =&gt; setMessages([...messages(), { id: messages().length + 1, text: &#39;更早的&#39; }]); // 快到末尾时
   let list: VirtualListHandle;
   return (
     &lt;VirtualList items={messages} keyOf={(m) =&gt; m.id} estimatedHeight={60} sticky={(m) =&gt; !!m.date} onEnd={loadOlder} ref={(h) =&gt; (list = h)} style={{ flex: 1 }}&gt;
@@ -80,6 +119,7 @@ const Contacts = () =&gt; (
 <h2 id="infinitelist"><a class="header-anchor" href="#infinitelist">#</a>InfiniteList</h2><pre><code class="language-tsx">import { Text } from &#39;lupine.native.core&#39;;
 import { InfiniteList } from &#39;lupine.native.components&#39;;
 
+interface Post { title: string }
 const load = async (page: number): Promise&lt;Post[]&gt; =&gt; (await fetch(`https://example.com/posts?page=${page}`)).json();
 const Posts = () =&gt; (
   &lt;InfiniteList load={load} pageSize={20} pullToRefresh style={{ flex: 1 }}&gt;
@@ -107,3 +147,4 @@ const Tasks = () =&gt; {
   );
 };
 </code></pre>
+<p>更多列表组件及其属性见 <a href="javascript:lpPressLoad('/zh/native-components/data')">数据组件</a>。</p>

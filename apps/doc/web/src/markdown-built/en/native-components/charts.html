@@ -1,32 +1,142 @@
-<h1 id="charts"><a class="header-anchor" href="#charts">#</a>Charts</h1><p>Painted on a <code>Canvas</code>, in colors for light and dark. A touch shows the values, the legend switches series. If the data is a signal, the chart follows it.</p>
+<h1 id="charts"><a class="header-anchor" href="#charts">#</a>Charts</h1><p>Charts are painted on a <code>Canvas</code>, in colors that suit light and dark themes. A touch shows the values, the legend switches series on and off, and when the data is a signal the chart follows it.</p>
 <pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
-import { AreaChart, BarChart, ChartData, ColumnChart, DonutChart, formatCompact, Gauge, HeatMap, LineChart, PieChart, RadarChart, ScatterChart, Sparkline } from &#39;lupine.native.components/charts&#39;;
+import { AreaChart, BarChart, ChartData, ColumnChart, formatCompact, LineChart } from &#39;lupine.native.components/charts&#39;;
 
-const Charts = () =&gt; {
+export const Sales = () =&gt; {
   const [data] = createSignal&lt;ChartData&gt;({
     categories: [&#39;Q1&#39;, &#39;Q2&#39;, &#39;Q3&#39;, &#39;Q4&#39;],
     series: [
-      { name: &#39;This year&#39;, values: [12, 19, null, 24] },
-      { name: &#39;Last year&#39;, values: [10, 14, 13, 18] },
+      { name: &#39;This year&#39;, values: [12000, 19000, null, 24000] }, // null: a gap
+      { name: &#39;Last year&#39;, values: [10000, 14000, 13000, 18000] },
     ],
   });
-  const slices = [{ label: &#39;A&#39;, value: 30 }, { label: &#39;B&#39;, value: 70 }];
   return (
     &lt;&gt;
       &lt;LineChart title=&#39;Sales&#39; data={data} height={220} curved formatValue={(v) =&gt; formatCompact(v)} onSelect={(index) =&gt; console.log(index)} /&gt;
       &lt;AreaChart data={data} stacked /&gt;
       &lt;ColumnChart data={data} showValues /&gt;
       &lt;BarChart data={data} /&gt;
-      &lt;PieChart data={slices} labels=&#39;percent&#39; /&gt;
-      &lt;DonutChart data={slices} centerLabel=&#39;Total&#39; /&gt;
-      &lt;Gauge value={72} min={0} max={100} label=&#39;km/h&#39; bands={[{ to: 60, color: &#39;#00b894&#39; }, { to: 100, color: &#39;#f47230&#39; }]} needle /&gt;
-      &lt;RadarChart data={data} max={30} /&gt;
-      &lt;ScatterChart data={[{ name: &#39;A&#39;, points: [{ x: 1, y: 2, size: 4 }, { x: 3, y: 1 }] }]} xLabel=&#39;x&#39; yLabel=&#39;y&#39; /&gt;
-      &lt;HeatMap rows={[&#39;Mo&#39;, &#39;Tu&#39;]} columns={[&#39;1&#39;, &#39;2&#39;, &#39;3&#39;]} values={[[1, 2, 3], [4, 5, 6]]} /&gt;
-      &lt;Sparkline values={[1, 4, 2, 6]} kind=&#39;area&#39; width={120} height={32} /&gt;
     &lt;/&gt;
   );
 };
 </code></pre>
-<p>All have <code>title height aspectRatio colors legend showValues interactive formatValue onSelect animate</code>. For colors of your own: <code>setChartPalette({ light, dark })</code>.</p>
-<p><code>Gauge</code> with <code>onChange</code> is a dial: touch or drag it to set the value (<code>step</code>, default 1): <code>&lt;Gauge value={volume} min={0} max={100} onChange={setVolume} needle /&gt;</code>.</p>
+<p><img src="/lupine.js/assets/doc/demo/line.png" width="240" alt="LineChart, AreaChart"> <img src="/lupine.js/assets/doc/demo/column.png" width="240" alt="ColumnChart, BarChart"> <img src="/lupine.js/assets/doc/demo/round.png" width="240" alt="PieChart, DonutChart"> <img src="/lupine.js/assets/doc/demo/gauge.png" width="240" alt="Gauge"></p>
+<h2 id="all-charts"><a class="header-anchor" href="#all-charts">#</a>All charts</h2><table>
+<thead>
+<tr>
+<th>Chart</th>
+<th>Data and own props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>LineChart</code> <code>AreaChart</code> <code>ColumnChart</code> <code>BarChart</code></td>
+<td><code>data: { categories, series: { name, values, color? }[] }</code>; <code>stacked</code>, <code>curved</code>, <code>points</code>, <code>grid</code>, <code>zero</code>, <code>min</code>, <code>max</code>, <code>ticks</code>, <code>formatAxis</code></td>
+</tr>
+<tr>
+<td><code>PieChart</code> <code>DonutChart</code></td>
+<td><code>data: { label, value, color? }[]</code>; <code>labels</code> (<code>&#39;percent&#39;</code>, <code>&#39;value&#39;</code>, <code>&#39;none&#39;</code>), <code>inner</code>, <code>centerValue</code>, <code>centerLabel</code>, <code>startAngle</code></td>
+</tr>
+<tr>
+<td><code>Gauge</code></td>
+<td><code>value</code>, <code>min</code>, <code>max</code>, <code>label</code>, <code>color</code>, <code>bands: { to, color }[]</code>, <code>sweep</code> (240°), <code>needle</code>, <code>onChange</code>, <code>step</code></td>
+</tr>
+<tr>
+<td><code>RadarChart</code></td>
+<td><code>data</code> as a line chart (at least 3 categories: the axes); <code>max</code>, <code>levels</code>, <code>axis</code></td>
+</tr>
+<tr>
+<td><code>ScatterChart</code></td>
+<td><code>data: { name, points: { x, y, size?, label? }[], color? }[]</code>; <code>xLabel</code>, <code>yLabel</code>, <code>zero</code>, <code>ticks</code>, <code>radius</code> (bubbles with <code>size</code>)</td>
+</tr>
+<tr>
+<td><code>HeatMap</code></td>
+<td><code>rows</code>, <code>columns</code>, <code>values[row][column]</code>; <code>min</code>, <code>max</code>, <code>color</code>, <code>diverging</code>, <code>cellHeight</code></td>
+</tr>
+<tr>
+<td><code>Sparkline</code></td>
+<td><code>values</code>, <code>kind</code> (<code>&#39;line&#39;</code>, <code>&#39;area&#39;</code>, <code>&#39;column&#39;</code>), <code>color</code>, <code>width</code>, <code>height</code>: a small chart without axes</td>
+</tr>
+</tbody></table>
+<p>Every chart except <code>Sparkline</code> also takes:</p>
+<table>
+<thead>
+<tr>
+<th>Prop</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>title</code></td>
+<td>above the chart</td>
+</tr>
+<tr>
+<td><code>height</code> / <code>aspectRatio</code></td>
+<td>its size</td>
+</tr>
+<tr>
+<td><code>colors</code></td>
+<td>the colors of the series</td>
+</tr>
+<tr>
+<td><code>legend</code></td>
+<td>default: with two or more series</td>
+</tr>
+<tr>
+<td><code>showValues</code></td>
+<td>numbers at the marks</td>
+</tr>
+<tr>
+<td><code>interactive</code></td>
+<td>a touch shows the values (default <code>true</code>)</td>
+</tr>
+<tr>
+<td><code>formatValue</code></td>
+<td>how numbers are written</td>
+</tr>
+<tr>
+<td><code>onSelect(index, series?)</code></td>
+<td>what was touched; <code>null</code> when nothing is</td>
+</tr>
+<tr>
+<td><code>animate</code></td>
+<td>ms of the animation at the start, 0 for none</td>
+</tr>
+<tr>
+<td><code>empty</code></td>
+<td>the text without data</td>
+</tr>
+<tr>
+<td><code>fontSize</code> <code>style</code> <code>testID</code></td>
+<td></td>
+</tr>
+</tbody></table>
+<h2 id="round-charts"><a class="header-anchor" href="#round-charts">#</a>Round charts</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { DonutChart, Gauge, PieChart } from &#39;lupine.native.components/charts&#39;;
+
+export const Shares = () =&gt; {
+  const [volume, setVolume] = createSignal(40);
+  const slices = [{ label: &#39;Rent&#39;, value: 900 }, { label: &#39;Food&#39;, value: 400 }, { label: &#39;Other&#39;, value: 300 }];
+  return (
+    &lt;&gt;
+      &lt;PieChart data={slices} labels=&#39;percent&#39; /&gt;
+      &lt;DonutChart data={slices} centerLabel=&#39;Total&#39; /&gt;
+      &lt;Gauge value={72} label=&#39;km/h&#39; bands={[{ to: 60, color: &#39;#00b894&#39; }, { to: 100, color: &#39;#f47230&#39; }]} needle /&gt;
+      &lt;Gauge value={volume} min={0} max={100} onChange={setVolume} needle /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p>With <code>onChange</code> a <code>Gauge</code> is a dial: touch or drag it to set the value in steps of <code>step</code> (default 1). With <code>sweep={359}</code> and <code>max={360}</code> it sets an angle.</p>
+<h2 id="scatter-heat-map-radar"><a class="header-anchor" href="#scatter-heat-map-radar">#</a>Scatter, heat map, radar</h2><pre><code class="language-tsx">import { HeatMap, RadarChart, ScatterChart, Sparkline } from &#39;lupine.native.components/charts&#39;;
+
+export const More = () =&gt; (
+  &lt;&gt;
+    &lt;ScatterChart data={[{ name: &#39;A&#39;, points: [{ x: 1, y: 2, size: 4 }, { x: 3, y: 1, size: 9 }] }]} xLabel=&#39;Price&#39; yLabel=&#39;Sales&#39; /&gt;
+    &lt;HeatMap rows={[&#39;Mon&#39;, &#39;Tue&#39;]} columns={[&#39;8&#39;, &#39;12&#39;, &#39;16&#39;]} values={[[1, 5, 3], [4, 2, 6]]} /&gt;
+    &lt;RadarChart data={{ categories: [&#39;Speed&#39;, &#39;Power&#39;, &#39;Range&#39;], series: [{ name: &#39;A&#39;, values: [8, 6, 9] }] }} max={10} /&gt;
+    &lt;Sparkline values={[1, 4, 2, 6, 5]} kind=&#39;area&#39; width={120} height={32} /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<h2 id="colors-and-numbers"><a class="header-anchor" href="#colors-and-numbers">#</a>Colors and numbers</h2><p><code>setChartPalette({ light: [...], dark: [...] })</code> replaces the eight default colors of the series (chosen to stay apart for color-blind readers). <code>formatNumber(v, maxDecimals?)</code> writes 12,345.68, <code>formatCompact(v)</code> 15k or 2M, <code>formatPercent(fraction, decimals?)</code> 12.5%.</p>
+<p>A line chart of thousands of values stays fast: the points are thinned to what the width can show.</p>
