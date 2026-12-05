@@ -1,0 +1,28 @@
+<h1 id="性能"><a class="header-anchor" href="#性能">#</a>性能</h1><ul>
+<li><strong>更新很便宜</strong>：一次 signal 写入只改一个控件属性。不需要 memo 组件，也没有重新渲染。</li>
+<li><strong>JS 在 UI 线程</strong>：一帧 16 毫秒（120 Hz 屏幕 8 毫秒）。耗时的计算放进 <a href="javascript:lpPressLoad('/zh/native/cpp-modules')">C++ 模块</a>（<code>native.call</code> 在自己的线程），或用 <code>setTimeout</code> 分段。</li>
+<li><strong>动画</strong>：能用 <code>transition</code> 就用它，由平台执行；逐帧的值只改 <code>translateX/Y</code>、<code>scale</code>、<code>rotate</code>、<code>opacity</code>，它们不引起布局。</li>
+<li><strong>列表</strong>：长列表用 <code>List</code>（等高最快）或 <code>VirtualList</code>；更新时保留没有变化的对象。</li>
+<li><strong>样式</strong>：<code>style={{ color: () =&gt; ... }}</code> 比 <code>style={() =&gt; ({...})}</code> 少写其他属性；公共样式放常量。</li>
+<li><strong>画布</strong>：不变的部分画到 <code>createOffscreen</code> 上；一帧里上千个图形也没问题，文字最贵；用 <code>measureText</code> 的缓存。</li>
+<li><strong>图片</strong>：给出实际需要的大小；列表里用缩略图。</li>
+<li><strong>memo</strong>：昂贵的派生值用 <code>createMemo</code>，它只在依赖变化时计算。</li>
+<li><strong>清理</strong>：定时器、<code>onFrame</code>、事件用 <code>onCleanup</code>；页面返回时会移除，忘记清理的会继续运行。</li>
+</ul>
+<h2 id="测量"><a class="header-anchor" href="#测量">#</a>测量</h2><pre><code class="language-tsx">import { createSignal, onFrame, Text } from &#39;lupine.native.core&#39;;
+
+const Fps = () =&gt; {
+  const [fps, setFps] = createSignal(0);
+  let frames = 0;
+  let since = performance.now();
+  onFrame((now) =&gt; {
+    frames++;
+    if (now - since &lt; 1000) return;
+    setFps(Math.round((frames * 1000) / (now - since)));
+    frames = 0;
+    since = now;
+  });
+  return &lt;Text&gt;{() =&gt; `${fps()} fps`}&lt;/Text&gt;;
+};
+</code></pre>
+<p>用发布版在真机上测量：调试版没有字节码，模拟器没有真实的 GPU。</p>

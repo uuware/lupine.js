@@ -4,67 +4,74 @@ title: 概览
 
 # lupine.web
 
-**lupine.web** 是一个类似 React、极快、小巧且轻量级的前端框架，专为现代 Web 开发而设计。它专注于性能、简单性，并与 `lupine.api` 搭配使用时提供全栈体验。
+## 没有虚拟 DOM
 
-## 为什么选择 lupine.web?
-
-### 🚀 零依赖且轻量级 (Zero-Dependency & Lightweight)
-
-我们相信保持简单。`lupine.web` **没有外部依赖**，因此包体积极小，加载速度极快。它使用 TSX 语法，所以如果你熟悉 React，你会感到非常亲切。
-
-### 🎨 内置 CSS-in-JS (Built-in CSS-in-JS) [🔗](../essentials/css-in-js)
-
-不用再设置复杂的 CSS 加载器或外部样式库了。`lupine.web` 自带了一个强大的内置 CSS-in-JS 解决方案。
-
-- **作用域样式 (Scoped Styles)**: 样式自动限定在组件作用域内，以防止冲突。
-- **嵌套支持 (Nesting Support)**: 使用嵌套选择器编写更清晰的 CSS（例如，`&:hover`，`& > span`）。
-- **主题支持 (Theming)**: 原生支持亮/暗模式和自定义主题。
+组件只运行一次：在浏览器里创建元素，在服务器上生成页面的 html。以后只有读过某个 signal 的那些位置会更新。渲染器是 `lupine.core/render` 的，lupine.native 在每个平台上也用它，所以页面里也可以放 lupine.native 的组件（[网页与 SSR](../native/web-target)）。[🔗](../essentials/signals)
 
 ```tsx
-const MyButton = (props) => (
-  <button
-    css={{
-      backgroundColor: 'blue',
-      color: 'white',
-      '&:hover': { backgroundColor: 'darkblue' },
-      [MediaQueryRange.Mobile]: { width: '100%' },
-    }}
-  >
-    {props.children}
-  </button>
-);
+import { createMemo, createSignal, For } from 'lupine.web';
+
+const Todo = () => {
+  const [items, setItems] = createSignal(['Read', 'Write']);
+  const left = createMemo(() => items().length);
+  return (
+    <section>
+      <p>{() => `${left()} 项`}</p>
+      <For each={items}>{(text) => <p onClick={() => setItems(items().filter((i) => i !== text))}>{text}</p>}</For>
+    </section>
+  );
+};
 ```
 
-### 🛣️ 强大的路由 (Powerful Router) [🔗](../essentials/page-route)
+## 服务端渲染
 
-我们的函数式路由专为灵活性和控制力而设计。
+每个页面都可以由服务器输出完整的 HTML、样式和 meta，不需要另外的框架。[🔗](../essentials/ssr)
 
-- **路由守卫 (Route Guards)**: 轻松实现身份验证检查或权限控制。
-- **嵌套路由 (Nested Routes)**: 使用子路由组织应用程序，实现模块化架构。
-- **SSR 就绪 (SSR Ready)**: 路由在服务器和客户端上都能无缝工作。
+## CSS-in-JS
 
-```typescript
+嵌套、伪类、媒体查询、作用域类名，SSR 时一起输出。[🔗](../essentials/css-in-js)
+
+```tsx
+import { CssProps, VNode } from 'lupine.web';
+import { MediaQueryRange } from 'lupine.web';
+
+const MyButton = (props: { children?: VNode }) => {
+  const css: CssProps = {
+    backgroundColor: 'var(--primary-accent-color)',
+    '&:hover': { opacity: 0.8 },
+    [MediaQueryRange.MobileBelow]: { width: '100%' },
+  };
+  return <button css={css}>{props.children}</button>;
+};
+```
+
+## 路由
+
+嵌套、参数、过滤器、布局，服务器和浏览器共用。[🔗](../essentials/page-route)
+
+```tsx
+import { bindRouter, PageRouter } from 'lupine.web';
+import { Redirect } from 'lupine.web';
+
+const Dashboard = async () => <h1>Dashboard</h1>;
 const pageRouter = new PageRouter();
-// 中间件/守卫示例
-pageRouter.setFilter(async (props) => {
-  if (!checkAuth(props)) return <Redirect to='/login' />;
-  return null; // Pass
-});
-pageRouter.use('/dashboard/*', DashboardRouter);
+pageRouter.setFilter(async (props) => (isLoggedIn() ? null : <Redirect url='/login' />));
+pageRouter.use('/dashboard', Dashboard);
+bindRouter(pageRouter);
 ```
 
-### ⚡ 服务端渲染 (SSR) 优先 (Server-Side Rendering First) [🔗](../essentials/ssr)
+## 主题、环境变量、配置
 
-视觉性能至关重要。`lupine.web` 从第一天起就是为 SSR 构建的。
+主题是 CSS 变量，随 cookie 保存 [🔗](../essentials/theme)；`webEnv` 和 `WebConfig` 把服务器的设置带到前端 [🔗](../essentials/ssr)。
 
-- **无闪烁 (No Flashing)**: 内容在服务器上渲染，确保用户立即看到页面。
-- **SEO 友好**: 完全可定制的元数据 (Metadata) 和 Open Graph (OG) 标签，用于社交分享。
-- **水合 (Hydration)**: 客户端平滑接管，无需重新渲染整个树。
+## 多语言
 
-### 🌍 国际化 (i18n)
+```tsx
+import { bindLang, getCurrentLangText } from 'lupine.web';
 
-轻松迈向全球。内置对多语言应用程序的支持，允许通过上下文动态切换语言，无需复杂配置。
+bindLang({ en: { hello: 'Hello' }, zh: { hello: '你好' } }); // index.tsx
 
-### 🛠️ 环境配置 (Environment Configuration)
+const Hello = async () => <p>{await getCurrentLangText('hello')}</p>;
+```
 
-高效管理您的应用程序环境。`lupine.web` 支持加载环境变量（通过 `lupine.api` 从 `.env` 文件加载）并将经过严格过滤的配置注入到前端。
+当前语言是站点语言列表的第一个：`WebConfig` 的 `siteLangs`（如 `zh:中文,en:English`），没有时为英语。

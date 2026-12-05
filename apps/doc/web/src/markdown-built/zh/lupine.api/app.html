@@ -1,48 +1,48 @@
-<h1 id="server-src-app"><a class="header-anchor" href="#server-src-app">#</a>Server (<code>src/app</code>)</h1><p>服务器组件负责处理传入的网络请求，管理 SSL 证书，并根据域名配置将请求分发到相应的应用程序。它支持集群逻辑，以高效利用多核 CPU。</p>
-<h2 id="主要特性-key-features"><a class="header-anchor" href="#主要特性-key-features">#</a>主要特性 (Key Features)</h2><ul>
-<li><strong>多应用和多域名</strong>: 在单个服务器实例上托管多个独立的应用程序，根据域名路由流量。</li>
-<li><strong>集群支持</strong>: 自动 fork 工作进程以匹配 CPU 核心数，实现高性能。</li>
-<li><strong>SSL/TLS</strong>: 内置支持带有自定义证书路径的 HTTPS。</li>
-<li><strong>环境管理</strong>: 从 <code>.env</code> 文件加载配置。</li>
-</ul>
-<h2 id="使用示例-usage-example"><a class="header-anchor" href="#使用示例-usage-example">#</a>使用示例 (Usage Example)</h2><p>完整示例请参见 <code>apps/server/src/index.ts</code>。</p>
-<pre><code class="language-typescript">import { appStart, loadEnv, ServerEnvKeys } from &#39;lupine.api&#39;;
+<h1 id="服务器"><a class="header-anchor" href="#服务器">#</a>服务器</h1><p>一个服务器实例可以服务多个应用：按域名找到应用，加载它的 API 模块、网页和数据。多核 CPU 上会启动多个工作进程。</p>
+<h2 id="配置"><a class="header-anchor" href="#配置">#</a>配置</h2><p>模板里的 <code>apps/server</code> 已经按 <code>.env</code> 启动，通常不需要修改：</p>
+<pre><code class="language-ini">HTTP_PORT=11080
+HTTPS_PORT=11083
+BIND_IP=::
+SERVER_ROOT_PATH=dist/server_root
+
+APPS=my-app,other-app
+DOMAINS:my-app=my-app.example.com,127.0.0.1
+DOMAINS:other-app=*
+
+SSL_KEY_PATH=dist/example.com+4-key.pem
+SSL_CRT_PATH=dist/example.com+4.pem
+
+DB_TYPE=sqlite
+SQLITE_FILENAME=sqlite3.db
+# 只对一个应用有效
+DB_TYPE:my-app=sqlite
+</code></pre>
+<p>应用的构建结果在 <code>SERVER_ROOT_PATH</code> 下：<code>my-app_web</code>（网页）、<code>my-app_api</code>（后端）、<code>my-app_data</code>（数据，不会被构建覆盖）。</p>
+<h2 id="自己启动"><a class="header-anchor" href="#自己启动">#</a>自己启动</h2><pre><code class="language-ts">import { appStart, getAppDbConfig, loadEnv } from &#39;lupine.api/server&#39;;
 import * as path from &#39;path&#39;;
 
-const initAndStartServer = async () =&gt; {
-  // 1. 加载环境变量
+const start = async () =&gt; {
   await loadEnv(&#39;.env&#39;);
-
-  // 2. 配置应用程序
-  const serverRootPath = path.resolve(process.env[ServerEnvKeys.SERVER_ROOT_PATH]!);
-  const webRootMap = [
-    {
-      appName: &#39;demo&#39;,
-      hosts: [&#39;localhost&#39;, &#39;example.com&#39;],
-      // lupine.api 期望的标准目录结构
-      webPath: path.join(serverRootPath, &#39;demo_web&#39;),
-      dataPath: path.join(serverRootPath, &#39;demo_data&#39;),
-      apiPath: path.join(serverRootPath, &#39;demo_api&#39;),
-      dbType: &#39;sqlite&#39;,
-      dbConfig: { filename: &#39;sqlite3.db&#39; },
-    },
-  ];
-
-  // 3. 启动服务器
+  const root = path.resolve(process.env[&#39;SERVER_ROOT_PATH&#39;]!);
   await appStart.start({
-    debug: process.env.NODE_ENV === &#39;development&#39;,
+    debug: process.env[&#39;NODE_ENV&#39;] === &#39;development&#39;,
+    devToken: &#39;&#39;,
+    appEnvFile: &#39;.env&#39;,
     apiConfig: {
-      serverRoot: serverRootPath,
-      webHostMap: webRootMap,
+      serverRoot: root,
+      webHostMap: [
+        {
+          appName: &#39;my-app&#39;,
+          hosts: [&#39;localhost&#39;, &#39;my-app.example.com&#39;],
+          webPath: path.join(root, &#39;my-app_web&#39;),
+          dataPath: path.join(root, &#39;my-app_data&#39;),
+          apiPath: path.join(root, &#39;my-app_api&#39;),
+          dbConfig: getAppDbConfig(&#39;my-app&#39;),
+        },
+      ],
     },
-    serverConfig: {
-      httpPort: 8080,
-      httpsPort: 8443,
-      // sslKeyPath: &#39;...&#39;,
-      // sslCrtPath: &#39;...&#39;,
-    },
+    serverConfig: { bindIp: &#39;::&#39;, httpPort: 8080, httpsPort: 0, sslKeyPath: &#39;&#39;, sslCrtPath: &#39;&#39;, domainCerts: {} }, // 0：关闭
   });
 };
-
-initAndStartServer();
+start();
 </code></pre>

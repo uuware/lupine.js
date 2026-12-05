@@ -1,0 +1,10 @@
+{
+  "name": "hello-world",
+  "webEntryPoints": [
+    {
+      "index": "web/src/index.tsx",
+      "html": "web/src/index.html",
+      "outdir": "/"
+    }
+  ]
+}

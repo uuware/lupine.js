@@ -41,4 +41,5 @@ export interface IRequestContextProps {
   coreData: { [key: string]: any }; // for core development
   devData: { [key: string]: any }; // for secondary development
   serverCookies?: ISimpleStorage; // per-request cookies for SSR (concurrency safe)
+  statusCode?: number; // SSR: the status of the page (404: an app of lupine.native that doesn't know the path)
 }

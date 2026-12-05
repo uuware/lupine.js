@@ -1,9 +1,17 @@
-<h2 id="图标字体定制"><a class="header-anchor" href="#图标字体定制">#</a>图标字体定制</h2><p>Lupine.js 可以完美集成我的另一个独立项目 <a href="https://github.com/uuware/icons-font-customization">Icons Font Customization</a> ，为您提供超过 78,000 个高质量的免费图标。</p>
-<p><a href="https://github.com/uuware/icons-font-customization">Icons Font Customization</a> 是一个强大的图标集合和工具，它允许您：</p>
-<ul>
-<li><strong>海量资源</strong>：访问来自 Font Awesome, Material Design 等多达 78,000+ 个图标。</li>
-<li><strong>自由定制</strong>：您可以混合使用不同来源的图标，只选择您真正需要的图标，从而极大减小字体文件的大小。</li>
-<li><strong>自定义样式</strong>：支持在生成前调整图标的颜色、背景和大小。</li>
-<li><strong>自动化生成</strong>：一键生成字体文件（woff2, woff, ttf）和配套的 CSS/HTML。</li>
-</ul>
-<p>请访问项目查看文档和所有图标：<a href="https://github.com/uuware/icons-font-customization">Icons Font Customization</a>。</p>
+<h1 id="图标"><a class="header-anchor" href="#图标">#</a>图标</h1><p>lupine.web 的 <code>Icon</code> 显示 <code>lupine.core/icons</code> 的图标（24 × 24，线条），和原生应用是同一套图标。页面里只包含导入了的图标：</p>
+<pre><code class="language-tsx">import { Icon } from &#39;lupine.web&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+&lt;Icon name={icons.close} onClick={close} /&gt;   // 1em，文字的颜色
+&lt;Icon name={icons.star} size={20} fill /&gt;
+const mine = { mine: &#39;M4 4L20 20&#39; };          // 自己的图标：路径数据
+&lt;Icon name={mine} class=&#39;big&#39; /&gt;
+</code></pre>
+<p>图标字体也可以用，按类名显示：<code>&lt;i class=&#39;ifc-icon ma-close&#39;&gt;&lt;/i&gt;</code>。用 <a href="https://github.com/uuware/icons-font-customization">Icons Font Customization</a> 生成：从 78,000 多个免费图标里挑选需要的，生成字体（woff2、woff、ttf）和 CSS，只包含选中的图标。</p>
+<p>SVG 文件导入后是文本；<code>sanitizeSvgContent</code> 会去掉脚本和事件属性：</p>
+<pre><code class="language-tsx">import { sanitizeSvgContent } from &#39;lupine.web&#39;;
+import logo from &#39;./logo.svg&#39;;
+
+const Logo = () =&gt; &lt;span class=&#39;logo&#39; dangerouslySetInnerHTML={sanitizeSvgContent(logo)}&gt;&lt;/span&gt;;
+</code></pre>
+<p>原生应用里用 <a href="javascript:lpPressLoad('/zh/native/canvas')">图标</a>。</p>

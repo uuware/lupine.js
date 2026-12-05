@@ -1,0 +1,92 @@
+import { PropValue } from 'lupine.native.core/host';
+import { camelToHyphens } from 'lupine.core';
+
+// The base styles make CSS behave like Yoga on the native platforms (column, border-box, no shrinking).
+export const baseCss = `
+:root{--ln-inset-top:env(safe-area-inset-top,0px);--ln-inset-right:env(safe-area-inset-right,0px);--ln-inset-bottom:env(safe-area-inset-bottom,0px);--ln-inset-left:env(safe-area-inset-left,0px)}
+@property --ln-x{syntax:"*";inherits:false}@property --ln-y{syntax:"*";inherits:false}@property --ln-r{syntax:"*";inherits:false}@property --ln-s{syntax:"*";inherits:false}
+.ln-root{display:flex;flex-direction:column;height:100%}
+.ln{box-sizing:border-box;margin:0;min-width:0;min-height:0;flex-shrink:0;position:relative;border:0 solid #000;font:14px system-ui,sans-serif}
+.ln-view,.ln-scroll{display:flex;flex-direction:column}
+a.ln{color:inherit;text-decoration:none;cursor:pointer}
+.ln-scroll{overflow-y:auto}
+.ln-row{flex-direction:row;overflow:auto hidden;scrollbar-width:none}
+.ln-paging{scroll-snap-type:x mandatory}
+.ln-paging>*{scroll-snap-align:start;scroll-snap-stop:always}
+.ln-text{white-space:pre-wrap;overflow-wrap:break-word}
+.ln-press{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
+.ln-view.ln-press:not(.ln-calm):active{filter:opacity(.6)}
+button.ln{padding:6px 14px;border:1px solid #8888;border-radius:6px;background:#8882;color:inherit;cursor:pointer}
+button.ln:disabled{opacity:.5;cursor:default}
+input.ln-bare.ln-bare{padding:0;border:0;outline:0;border-radius:0}
+input.ln-input{padding:6px 8px;border:1px solid #8888;border-radius:6px;background:transparent;color:inherit}
+.ln-lines{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+.ln-icon{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;display:block}
+.ln::placeholder{color:var(--ln-placeholder,#9a9aa0)}
+.ln-slider{width:100%}
+textarea.ln-textarea{padding:6px 8px;border:1px solid #8888;border-radius:6px;background:transparent;color:inherit;resize:none}
+textarea.ln-bare.ln-bare{padding:0;border:0;outline:0;border-radius:0}
+.ln-image{object-fit:cover}
+.ln-canvas,.ln-video,.ln-webview,.ln-image{display:block}
+.ln-canvas,.ln-image{contain:size}
+.ln-none>*{pointer-events:auto}.ln-none,.ln-through,.ln-through *{pointer-events:none}
+.ln:has(>.ln-z){isolation:isolate}
+.ln-grab,.ln-grab-x,.ln-grab-y{-webkit-user-select:none;user-select:none}.ln-grab{touch-action:none}.ln-grab-x{touch-action:pan-y}.ln-grab-y{touch-action:pan-x}
+.ln-selectable{user-select:text}
+.ln-bars{scrollbar-width:none}
+.ln-spinner{width:20px;height:20px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:ln-spin .8s linear infinite;align-self:center}
+.ln-spinner-large{width:36px;height:36px;border-width:3px}
+@keyframes ln-spin{to{transform:rotate(360deg)}}
+.ln-switch{appearance:none;-webkit-appearance:none;width:44px;height:26px;margin:0;border-radius:13px;background:#8886;cursor:pointer;flex-shrink:0;transition:background .15s}
+.ln-switch::after{content:"";display:block;width:22px;height:22px;margin:2px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0005;transition:transform .15s}
+.ln-switch:checked{background:#34c759}.ln-switch:checked::after{transform:translateX(18px)}
+.ln-switch:disabled{opacity:.5;cursor:default}
+`.trim();
+
+export const tags: { [type: string]: string } = {
+  view: 'div',
+  text: 'div',
+  button: 'button',
+  input: 'input',
+  scroll: 'div',
+  switch: 'input',
+  slider: 'input',
+  icon: 'svg',
+  textarea: 'textarea',
+  image: 'img',
+  canvas: 'canvas',
+  spinner: 'div',
+  webview: 'iframe',
+  video: 'video',
+};
+
+/** translateX / translateY are custom properties, so that each can change alone */
+export const translateCss = 'translate(var(--ln-x,0px),var(--ln-y,0px)) rotate(var(--ln-r,0deg)) scale(var(--ln-s,1))';
+export const transforms: { [name: string]: string } = { translateX: '--ln-x', translateY: '--ln-y', rotate: '--ln-r', scale: '--ln-s' };
+
+const unitless = new Set(['flex', 'flexGrow', 'flexShrink', 'opacity', 'aspectRatio', 'fontWeight', 'zIndex']);
+const renamed: { [name: string]: string } = { textDecorationLine: 'text-decoration' };
+const pairs: { [name: string]: string[] } = {
+  marginHorizontal: ['margin-left', 'margin-right'],
+  marginVertical: ['margin-top', 'margin-bottom'],
+  paddingHorizontal: ['padding-left', 'padding-right'],
+  paddingVertical: ['padding-top', 'padding-bottom'],
+};
+
+/** One style entry -> CSS declarations. null: remove. */
+export const toCss = (name: string, value: PropValue): [string, string | null][] => {
+  // Yoga: flex: n means grow n, shrink 1, basis 0
+  const css =
+    value === undefined || value === null
+      ? null
+      : name === 'flex'
+      ? value === 0
+        ? '0 0 auto'
+        : `${value} 1 0px`
+      : typeof value === 'number' && !unitless.has(name)
+      ? `${value}px`
+      : String(value);
+  if (name in transforms) return [[transforms[name], value === undefined || value === null ? null : name === 'rotate' ? `${value}deg` : name === 'scale' ? String(value) : css]];
+  const names = pairs[name] || [renamed[name] || camelToHyphens(name)];
+  return names.map((n) => [n, css] as [string, string | null]);
+};

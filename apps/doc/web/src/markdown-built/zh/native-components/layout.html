@@ -1,0 +1,80 @@
+<h1 id="布局"><a class="header-anchor" href="#布局">#</a>布局</h1><h2 id="页面"><a class="header-anchor" href="#页面">#</a>页面</h2><pre><code class="language-tsx">import { createSignal, Switch } from &#39;lupine.native.core&#39;;
+import { IconButton, router, Row, Screen, Section } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const Settings = () =&gt; {
+  const [push, setPush] = createSignal(true);
+  return (
+    &lt;Screen title=&#39;设置&#39; onBack={router.back} grouped right={&lt;IconButton name={icons.help} onPress={() =&gt; {}} /&gt;}&gt;
+      &lt;Section title=&#39;通用&#39;&gt;
+        &lt;Row label=&#39;语言&#39; value=&#39;English&#39; icon={icons.language} onPress={() =&gt; router.push(&#39;/language&#39;)} /&gt;
+        &lt;Row label=&#39;通知&#39; icon={icons.bell} iconColor=&#39;#e5383b&#39; right={&lt;Switch value={push} onValueChange={setPush} /&gt;} /&gt;
+      &lt;/Section&gt;
+      &lt;Section&gt;
+        &lt;Row label=&#39;退出登录&#39; destructive onPress={() =&gt; {}} /&gt;
+      &lt;/Section&gt;
+    &lt;/Screen&gt;
+  );
+};
+</code></pre>
+<p><code>Screen</code> 有标题栏和可以滚动的内容，宽窗口里内容居中，键盘出现时滚动到输入框。<code>padded</code> 加边距，<code>grouped</code> 是分组列表的背景，<code>onRefresh</code> 下拉刷新。</p>
+<h2 id="宽与窄"><a class="header-anchor" href="#宽与窄">#</a>宽与窄</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { Card, Columns, Grid, isWide, screenSize, ShowWhen, T } from &#39;lupine.native.components&#39;;
+
+const Page = () =&gt; (
+  &lt;&gt;
+    &lt;Grid minWidth={160} gap={12}&gt;
+      {[&#39;A&#39;, &#39;B&#39;, &#39;C&#39;].map((name) =&gt; &lt;Card&gt;&lt;T&gt;{name}&lt;/T&gt;&lt;/Card&gt;)}
+    &lt;/Grid&gt;
+    &lt;Columns flex={[2, 1]} gap={16}&gt;
+      &lt;Card&gt;&lt;T&gt;主要&lt;/T&gt;&lt;/Card&gt;
+      &lt;Card&gt;&lt;T&gt;旁边，窄窗口里在下面&lt;/T&gt;&lt;/Card&gt;
+    &lt;/Columns&gt;
+    &lt;ShowWhen wide fallback={&lt;T&gt;窄&lt;/T&gt;}&gt;&lt;T&gt;宽&lt;/T&gt;&lt;/ShowWhen&gt;
+    &lt;T&gt;{() =&gt; `${screenSize()} ${isWide()}`}&lt;/T&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Grid</code></td>
+<td>等宽的格子：能放几列放几列（<code>minWidth</code>），或固定 <code>columns</code></td>
+</tr>
+<tr>
+<td><code>Columns</code></td>
+<td>宽窗口里并排，否则上下</td>
+</tr>
+<tr>
+<td><code>screenSize()</code></td>
+<td><code>phone</code>（≤ 767）<code>tablet</code>（≤ 991）<code>desktop</code>：lupine.core 的 <code>MediaQueryMaxWidth</code>，和网页的断点一样</td>
+</tr>
+<tr>
+<td><code>isWide()</code></td>
+<td>宽于 767（<code>MediaQueryMaxWidth.MobileMax</code>）</td>
+</tr>
+<tr>
+<td><code>Splitter</code> <code>DrawerLayout</code></td>
+<td><a href="javascript:lpPressLoad('/zh/native-components/navigation')">导航组件</a></td>
+</tr>
+</tbody></table>
+<h2 id="会动的标题"><a class="header-anchor" href="#会动的标题">#</a>会动的标题</h2><pre><code class="language-tsx">import { Image, Text, View } from &#39;lupine.native.core&#39;;
+import { Header, ParallaxHeader, router, ScrollHideHeader, T } from &#39;lupine.native.components&#39;;
+
+const Article = () =&gt; (
+  &lt;ParallaxHeader title=&#39;Hello&#39; height={240} onBack={router.back} background={&lt;Image src=&#39;https://example.com/cover.jpg&#39; style={{ width: &#39;100%&#39;, height: &#39;100%&#39; }} /&gt;}&gt;
+    &lt;T style={{ padding: 16 }}&gt;...&lt;/T&gt;
+  &lt;/ParallaxHeader&gt;
+);
+const Feed = () =&gt; (
+  &lt;ScrollHideHeader header={&lt;Header title=&#39;Feed&#39; /&gt;}&gt;
+    &lt;View style={{ height: 2000 }}&gt;&lt;Text&gt;...&lt;/Text&gt;&lt;/View&gt;
+  &lt;/ScrollHideHeader&gt;
+);
+</code></pre>
+<p><code>ParallaxHeader</code>：图片滚动得慢，下拉放大，收成标题栏。<code>ScrollHideHeader</code>：向下滚动时收起，向上滚动时出现。</p>

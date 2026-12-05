@@ -43,7 +43,7 @@ Full-stack state management ensures that every editing step is traceable. Drew a
 
 In the same vein as `Lupine Image Editor`, **Lupine.js** injects an ultra-lightweight soul into the PDF editor.
 
-As a full-stack micro-framework with a core of only **7kb**:
+As a full-stack micro-framework with a core of only **10kb**:
 - It abandons the heavy historical baggage of the virtual DOM, greatly improving the performance of a large number of Canvas graphic interactions and overlapping elements.
 - Minimalist componentization (TSX) keeps the code of complex rich-interaction applications like `PEditor` clear and readable.
 - Truly "plug and play", the out-of-the-box responsive system makes it easily adapt to mobile and desktop terminals.
@@ -70,6 +70,6 @@ npm run dev
 
 ## Conclusion
 
-If you are looking for a lightweight, dependency-free web-based PDF editor, or if you are interested in this **Lupine.js** framework with a 7kb minimalist core, why not click into the project to see the source code.
+If you are looking for a lightweight, dependency-free web-based PDF editor, or if you are interested in this **Lupine.js** framework with a 10kb minimalist core, why not click into the project to see the source code.
 
 > 🌈 Open source is not easy. If this project helps you, leaving a ⭐ **Star** at [GitHub - Lupine.js](https://github.com/uuware/lupine.js) is always appreciated! It’s the highest form of encouragement for the author!

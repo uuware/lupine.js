@@ -210,7 +210,7 @@ type CachedHtmlProps = {
   metaIndexStart: number;
   metaIndexEnd: number;
   containerIndex: number;
-  _lupineJs: _LupineJs;
+  _lupineJs?: _LupineJs;
 };
 const pendingSsrLoads = new Map<string, Promise<CachedHtmlProps>>();
 
@@ -244,16 +244,15 @@ export const serverSideRenderPage = async (
             store.webSetting = webSetting;
           }
           const content = await fs.promises.readFile(path.join(nearRoot, 'index.html'));
-          let _lupineJs: _LupineJs;
+          let _lupineJs: _LupineJs | undefined;
           try {
             const gThis = await RuntimeRequire.loadModuleIsolated(path.join(nearRoot, 'index.js'), {
               _lupineJs: null,
               __SSR_ALS_PROPS__: asyncLocalStorage,
             });
-            if (!gThis || !gThis._lupineJs) {
-              throw new Error('_lupineJs is not defined');
-            }
-            _lupineJs = gThis._lupineJs() as _LupineJs;
+            // a page without the router of lupine.web (bindRouter) is only made in the browser: index.html as it is
+            if (gThis && typeof gThis._lupineJs === 'function') _lupineJs = gThis._lupineJs() as _LupineJs;
+            else logger.debug(`${nearRoot}: no bindRouter, the page isn't rendered on the server`);
           } catch (e: any) {
             logger.error(e.stack || e.message);
             throw e;

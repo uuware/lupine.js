@@ -1,8 +1,10 @@
-import { CssProps, RefProps } from 'lupine.components';
+import { createSignal, onMount } from 'lupine.core';
+import { CssProps } from 'lupine.web';
 import { pressLoad, pressProcessUrl } from '../services/press-load';
 
 export const PressSidemenu = (props: { sidebar: any[] }) => {
-  const ref: RefProps = {};
+  const [current, setCurrent] = createSignal('');
+  const items = new Map<string, HTMLElement>();
   const css: CssProps = {
     width: '100%',
     padding: '0 8px 8px',
@@ -39,31 +41,19 @@ export const PressSidemenu = (props: { sidebar: any[] }) => {
     },
   };
 
-  const highlight = (targetLink?: string) => {
-    const link = targetLink || window.location.href;
-    const items = ref.$all('&-item');
-    if (items) {
-      items.forEach((el: Element) => {
-        el.classList.remove('active');
-        const dataLink = el.getAttribute('data-link');
-        if (dataLink && link.endsWith(dataLink)) {
-          el.classList.add('active');
-          el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
-      });
-    }
+  const isActive = (link: string) => !!link && current().endsWith(link);
+  const highlight = (link: string) => {
+    setCurrent(link);
+    items.forEach((el, itemLink) => isActive(itemLink) && el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
   };
-
-  ref.onLoad = async () => {
-    highlight();
-  };
+  onMount(() => highlight(window.location.href));
 
   // Expecting props.sidebar to be already flattened by parent
   const flatList = props.sidebar || [];
   const basePadding = 1; // rem
 
   return (
-    <aside css={css} ref={ref}>
+    <aside css={css}>
       {flatList.map((item, index) => {
         const style = { paddingLeft: `${item.level * basePadding}rem` };
 
@@ -77,10 +67,10 @@ export const PressSidemenu = (props: { sidebar: any[] }) => {
           const target = pressProcessUrl(item.link);
           return (
             <a
-              class='&-item'
+              ref={(el) => items.set(target, el)}
+              class={() => `&-item ${isActive(target) ? 'active' : ''}`}
               style={style}
               href='javascript:void(0)'
-              data-link={target}
               onClick={() => {
                 highlight(target);
                 pressLoad(target);

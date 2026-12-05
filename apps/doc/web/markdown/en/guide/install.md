@@ -2,184 +2,154 @@
 title: Installation
 ---
 
-# Installation2
+# Installation
 
-Lupine.js is a full-featured web application framework that includes both frontend and backend. The frontend, Lupine.web, is an extremely lightweight framework using React TSX syntax. The backend, Lupine.api, is a highly efficient and minimalistic framework similar to Express.
-
-## Quick Start
-
-### 1. Create a Project
-
-The simplest way is to use the `create-lupine` command to create a new application. You can choose a template during creation.
+## Create a project
 
 ```bash
 npx create-lupine@latest my-app
 ```
 
-If you want to understand lupine.js more deeply, you can clone the repository from github, which makes it easier to view the core code locally.
+Choose a template: doc-starter (documentation), cv-starter (a CV), responsive-starter (an app with tabs or a side menu), fullstack-note (an app with sign-in and notes on the server) or fullstack-starter (an app with accounts, an API and an admin site). Each is an app for the web, iOS, Android, macOS and Windows from one code base, with its site and server: `npm run dev` for the site, `npm run native -- macos --app=my-app --run` for the app.
+
+Or clone the repository to have the sources of the framework at hand:
 
 ```bash
 git clone https://github.com/uuware/lupine.js.git
 ```
 
-### 2. Install dependencies
+## Run
 
 ```bash
 npm install
+npm run dev
 ```
 
-### 3. Configure Environment
+Open [http://localhost:11080](http://localhost:11080).
 
-If you created the project using `create-lupine`, the `.env` file is already generated.
+Projects made by `create-lupine` have an `.env`. In a clone, copy `.env.sample` to `.env` and generate these values with the commands in it:
 
-If you created the project using `git clone`, you need to configure the environment.
-
-Copy the `.env.sample` file to a new file named `.env`.
-
-For projects created using `git clone`, you also need to use the sample script in the `.env` file to generate keys for the following variables:
-
-```properties
+```ini
 ADMIN_PASS=
 CRYPTO_KEY=
 DEV_ADMIN_PASS=
 DEV_CRYPTO_KEY=
 ```
 
-### 4. Run the development application
+## Commands
 
-```bash
-npm run dev
+| | |
+| --- | --- |
+| `npm run dev` | development: watch, build, start the server |
+| `npm run build` | production build, in `dist/server_root` |
+| `npm run start-production` | start the server with it |
+| `npm run run-mac` | build and start the app (also `run-ios`, `run-android`, `run-exe`; `build-android`: the apk for the store; `bump`: the next version; `icons`: the icons of the site from the icon of the app) |
+| `npm run release` | a folder for the server in `dist/release/<name>` ([To a server](#to-a-server)) |
+| `npx create-lupine --update-version` | update the framework packages in `package.json` (then `npm install`) |
+| `npx create-lupine --add-app` | one more app from a template ([Several apps on one server](#several-apps-on-one-server)) |
+
+## Folders
+
+```text
+apps/my-app/
+  lupine.json        entry points, files to copy
+  web/src/index.tsx  front end
+  api/src/index.ts   back end
+.env                 ports, domains, databases, keys
+dist/server_root/    what the build makes
 ```
 
-You can now verify the development application at [http://localhost:11080](http://localhost:11080).
+## HTTPS on your machine
 
----
-
-## Local HTTPS Setup
-
-For local HTTPS support, we recommend using [mkcert](https://github.com/FiloSottile/mkcert).
-
-1.  Download `mkcert` (e.g., `mkcert-v1.4.4-windows-amd64.exe`).
-2.  Open an admin console and run:
-    ```bash
-    ./mkcert-v1.4.4-windows-amd64 -install
-    ```
-3.  Generate the certificate (for new setups):
-    ```bash
-    mkcert example.com "*.example.com" localhost 127.0.0.1 ::1
-    ```
-4.  Copy the generated certificate files to the `/dev` folder.
-5.  Update your `.env` file to allow local API calls with self-signed certificates:
-    ```properties
-    NODE_TLS_REJECT_UNAUTHORIZED=0
-    ```
-
-### Alternative: Self-Signed Certificate via OpenSSL
-
-If you prefer OpenSSL:
+Use [mkcert](https://github.com/FiloSottile/mkcert):
 
 ```bash
-openssl req -x509 -nodes -days 3650 -newkey rsa:2048 -keyout cert.key -out cert.pem -sha256
+mkcert -install
+mkcert example.com "*.example.com" localhost 127.0.0.1 ::1
 ```
 
-On Windows, you might use:
-`"C:\Program Files\Git\usr\bin\openssl.exe"`
+Put the files into the folder `dev` and set in `.env`:
 
----
+```ini
+HTTPS_PORT=11083
+SSL_KEY_PATH=dist/example.com+4-key.pem
+SSL_CRT_PATH=dist/example.com+4.pem
+```
+
+If the server calls APIs that have such a certificate, set in `.env.development` (never in `.env`: `.env.production` imports it, and `lupine-build --deploy` refuses to send its key when certificates are not checked):
+
+```ini
+NODE_TLS_REJECT_UNAUTHORIZED=0
+```
 
 ## Debugging
 
-### Debug Backend Only
+- Back end: run `npm run dev` in the **JavaScript Debug Terminal** of VS Code.
+- Both: choose **Lupine.js: Frontend & Backend** in **Run and Debug**.
+- With `NODE_ENV=development` (`.env.development`) the pages reload by themselves when the build changes (lupine.web does it, nothing to call).
 
-Open a **Javascript Debug Terminal** in VS Code and run:
+## To a server
+
+`npm run release` (`lupine-build --env=.env.production --dev=0 --release=dist/release/<name>`) builds the apps into a folder with only what the server needs: `dist/server_root`, the `.env` files, the certificates of `.env` (relative paths) and a `package.json` with `start-production` and the packages the bundles load. Copy it to the server and run there:
 
 ```bash
-npm run dev
+npm install --omit=dev
+npm run start-production
 ```
 
-### Debug Frontend & Backend
+Building again keeps what is in the folder already (`.env` files, certificates, the data of the apps). `--set=KEY=VALUE` changes lines of its `.env`, e.g. to try it on the same computer: `--set=HTTP_PORT=11085 --set=BIND_IP=127.0.0.1`.
 
-1.  Go to the **Run and Debug** sidebar in VS Code.
-2.  Select **"Lupine.js: Frontend & Backend"** from the dropdown.
-3.  Set breakpoints in your FE or BE code and start debugging.
+Later the Release page of the admin sends new builds, or `lupine-build --deploy` from the command line. It only sends: restart the server (or refresh the cache) on its Release page when you have checked it.
 
----
+```bash
+# the web files and the API of an app (--parts=web,api,server,env; --to=<the app's name there>)
+lupine-build --env=.env.production --deploy=https://my-app.example.com --app=my-app
+# one file into a folder of the app: web, data, log (server, project: only with DEV_ENABLE_FILES=true there)
+lupine-build --env=.env.production --deploy=https://my-app.example.com --put=logo.png --to=web:/assets/logo.png --overwrite
+```
 
-## Adding a New App
+The address is a domain of the app. The key: `RELEASE_TOKEN` in the environment or `--token-file=<file>`, either a token of the Tokens page of that server or `<DEV_ADMIN_USER>:<password>`; not on the command line.
 
-Lupine can run multiple apps under the same port. To add a new app locally:
+## Several apps on one server
 
-1.  **Copy**: Duplicate any app folder under `/apps` and rename it.
-2.  **Update Config**: Update the `apps\<your-app>\lupine.json` file with the new app name.
-3.  **Register App**: Add the new app name to `APPS=` in your `.env` file.
-4.  **Virtual Domain**: Add a virtual domain for the app in `DOMAINS@[APP-NAME]=` in your `.env` file.
-5.  **Build**: The new app's source will be built to `dist\server_root`.
+1. `npx create-lupine --add-app other-app` in the project makes `apps/other-app` from a template, with its scripts (`npm run other-app:run-mac` ...), and prints what to add to `.env`. Or copy an app of `apps`, rename it, and change `name` in its `lupine.json`.
+2. Register it in `.env`:
 
-### Local Virtual Domain Setup
+```ini
+APPS=my-app,other-app
+DOMAINS:my-app=my-app.example.com
+DOMAINS:other-app=*
+```
 
-To access multiple apps on the same port (e.g., `app1.sample-domain.com`), modify your hosts file:
+`*` gets the requests for all other domains. To test it, add a line to the hosts file (`/etc/hosts`, on Windows `C:\Windows\System32\drivers\etc\hosts`):
 
 ```text
-127.0.0.1 app1.sample-domain.com
+127.0.0.1 my-app.example.com
 ```
 
-**Hosts file location:**
+## Several entry points of an app
 
-- **Windows**: `C:\Windows\System32\Drivers\etc\hosts`
-- **Linux/macOS**: `/etc/hosts`
+Another front end under `/admin`, for example the admin pages: put `index.html` and `index.tsx` into `web/src/admin` and add to `webEntryPoints` of `lupine.json`:
 
-### Creating a Sub-folder App
-
-To create a sub-application within an existing app (e.g., `admin_dev`):
-
-1.  Create a folder: `apps\[your-app-name]\web\src\admin_dev`
-2.  Add `index.html` and `index.tsx`.
-3.  Update `apps\[your-app-name]\lupine.json` entries:
-    ```json
-    {
-      "index": "web/src/admin_dev/index.tsx",
-      "html": "web/src/admin_dev/index.html",
-      "outdir": "/admin_dev"
-    }
-    ```
-
----
-
-## Important: Global Variables in SSR
-
-Since Lupine uses Server Side Rendering (SSR), global variables in frontend code are **shared by all users**. Use them with extreme caution.
-
-**Bad Practice:**
-The following code is dangerous because `cacheUser` is shared:
-
-```typescript
-const cacheUser: { user: null | Promise<UserInfoType | null> } = { user: null };
-export const getUserInfo = (refresh?: boolean): Promise<UserInfoType | null> => {
-  if (!cacheUser.user || refresh) {
-    cacheUser.user = new Promise(async (resolve, reject) => {
-      // ...
-    });
-  }
-  return cacheUser.user;
-};
+```json
+{
+  "index": "web/src/admin/index.tsx",
+  "html": "web/src/admin/index.html",
+  "outdir": "/admin"
+}
 ```
 
-**Good Practice:**
-Initialize user-specific data within component lifecycle events (like `onLoad`) which only execute on the client-side.
+## Global variables on the server
+
+SSR runs front-end code on the server, where variables at the top of a module are shared by **all users**. Write the data of a user in the browser only:
 
 ```tsx
-const cacheUser: { user: null | Promise<UserInfoType | null> } = { user: null };
-export const UserInfo = (props?: any) => {
-  const ref: RefProps = {
-    onLoad: async () => {
-      // Safe to assign here for the client
-      cacheUser.user = ...
-    },
-  };
-  return (
-    <div css={css} class='user-info-box' ref={ref}>
-      ...
-    </div>
-  );
+import { createSignal, onMount } from 'lupine.web';
+
+const [user, setUser] = createSignal<{ name: string } | null>(null);
+
+const UserName = () => {
+  onMount(async () => void setUser(await fetchUser())); // doesn't run on the server
+  return <b>{() => user()?.name || ''}</b>;
 };
 ```

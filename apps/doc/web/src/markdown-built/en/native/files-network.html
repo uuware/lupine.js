@@ -1,0 +1,67 @@
+<h1 id="files-storage-network"><a class="header-anchor" href="#files-storage-network">#</a>Files, storage, network</h1><h2 id="small-values"><a class="header-anchor" href="#small-values">#</a>Small values</h2><pre><code class="language-ts">import { secureStorage, storage } from &#39;lupine.native.core&#39;;
+
+storage.set(&#39;lang&#39;, &#39;en&#39;); // synchronous, survives a restart
+storage.get(&#39;lang&#39;); // string | null
+
+await secureStorage.set(&#39;token&#39;, &#39;...&#39;); // Keychain, Keystore, Windows data protection
+await secureStorage.get(&#39;token&#39;);
+await secureStorage.remove(&#39;token&#39;);
+</code></pre>
+<p>On the web, <code>storage</code> is <code>localStorage</code>, and <code>AppKeys</code> of lupine.core (<code>theme</code>, <code>lang</code>) are cookies, too, with the names that lupine.web uses: the server renders the page with them (<a href="javascript:lpPressLoad('/en/native/web-target')">SSR</a>). While the server renders a page, <code>storage</code> has only those cookies. <code>secureStorage</code> is only <code>localStorage</code>.</p>
+<h2 id="files"><a class="header-anchor" href="#files">#</a>Files</h2><pre><code class="language-ts">import { files } from &#39;lupine.native.core&#39;;
+
+const dir = `${files.documents}/notes`; // files.cache: the system may remove it
+await files.mkdir(dir);
+await files.write(`${dir}/a.txt`, &#39;Hello&#39;);
+await files.append(`${dir}/a.txt`, &#39; world&#39;);
+const text = await files.readText(`${dir}/a.txt`);
+const bytes = await files.read(`${dir}/a.txt`); // Uint8Array
+for (const name of await files.list(dir)) {
+  const info = await files.stat(`${dir}/${name}`);
+  console.log(name, info?.size, info?.modified);
+}
+await files.copy(`${dir}/a.txt`, `${dir}/b.txt`);
+await files.move(`${dir}/b.txt`, `${dir}/c.txt`);
+if (await files.exists(`${dir}/c.txt`)) await files.remove(dir); // with everything in it
+await files.download(&#39;https://example.com/a.pdf&#39;, `${files.cache}/a.pdf`);
+</code></pre>
+<ul>
+<li>Files in the app are read by the address that the import gives (<code>asset:/...</code>); they can&#39;t be written.</li>
+<li><code>readBase64</code>, <code>writeBase64</code>; <code>Image</code>, <code>Video</code> and <code>loadImage</code> take paths.</li>
+<li>On the web, files are kept in IndexedDB.</li>
+</ul>
+<h2 id="pick-share-save"><a class="header-anchor" href="#pick-share-save">#</a>Pick, share, save</h2><pre><code class="language-ts">import { clipboard, files, openURL, pickFiles, pickImages, print, saveImage, share } from &#39;lupine.native.core&#39;;
+
+const [photo] = await pickImages({ camera: true }); // paths; empty if cancelled
+const songs = await pickFiles({ types: &#39;audio/*&#39;, multiple: true });
+await saveImage(photo); // photo library; the Pictures folder on desktops
+await share({ text: &#39;Hello&#39;, url: &#39;https://example.com&#39;, file: photo });
+await clipboard.set(&#39;text&#39;);
+await print(`${files.documents}/report.pdf`);
+await openURL(&#39;mailto:a@example.com&#39;);
+</code></pre>
+<h2 id="network"><a class="header-anchor" href="#network">#</a>Network</h2><p><code>fetch</code>, <code>Headers</code>, <code>FormData</code>, <code>AbortController</code>, <code>URL</code>, <code>WebSocket</code>, <code>TextEncoder</code> and timers are globals on all platforms.</p>
+<pre><code class="language-tsx">import { createSignal, networkState, onCleanup, Text } from &#39;lupine.native.core&#39;;
+
+const Live = () =&gt; {
+  const [message, setMessage] = createSignal(&#39;&#39;);
+  const socket = new WebSocket(&#39;wss://example.com/live&#39;);
+  socket.binaryType = &#39;arraybuffer&#39;;
+  socket.onmessage = (e) =&gt; setMessage(String(e.data));
+  onCleanup(() =&gt; socket.close());
+  return &lt;Text&gt;{() =&gt; (networkState().online ? message() : &#39;offline&#39;)}&lt;/Text&gt;;
+};
+
+const load = async () =&gt; {
+  const abort = new AbortController();
+  setTimeout(() =&gt; abort.abort(), 10000);
+  const res = await fetch(&#39;https://example.com/api&#39;, { method: &#39;POST&#39;, headers: { &#39;Content-Type&#39;: &#39;application/json&#39; }, body: JSON.stringify({ a: 1 }), signal: abort.signal });
+  return res.ok ? res.json() : null;
+};
+</code></pre>
+<ul>
+<li>There are no <code>Blob</code>, <code>FileReader</code>, <code>XMLHttpRequest</code>; for binary data use <code>arrayBuffer()</code>.</li>
+<li>Close codes of your own server: 1000–1011 or 4000–4999. On iOS and macOS the others arrive as 1005. The server side: <code>api.ws</code> and <code>WsRooms</code> of <a href="javascript:lpPressLoad('/en/lupine.api/api')">lupine.api</a>.</li>
+<li><code>networkState()</code> is a signal: <code>{ online, kind: &#39;wifi&#39; | &#39;cellular&#39; | &#39;ethernet&#39; | &#39;none&#39; | &#39;unknown&#39; }</code>.</li>
+<li>Release builds for Android refuse plain <code>http://</code> and <code>ws://</code>; debug builds allow them.</li>
+</ul>

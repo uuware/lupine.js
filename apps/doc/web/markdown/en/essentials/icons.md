@@ -1,16 +1,30 @@
 ---
-title: Icons Font Customization
+title: Icons
 ---
 
-## Icons Font Customization
+# Icons
 
-Lupine.js seamlessly integrates with my other independent project, [Icons Font Customization](https://github.com/uuware/icons-font-customization), to provide you with over 78,000 high-quality free icons.
+`Icon` of lupine.web shows an icon of `lupine.core/icons` (24 × 24, strokes), the same icons as in native apps. A page has only the icons that it imports:
 
-[Icons Font Customization](https://github.com/uuware/icons-font-customization) is a powerful icon collection and tool that allows you to:
+```tsx
+import { Icon } from 'lupine.web';
+import * as icons from 'lupine.core/icons';
 
-- **Massive Collection**: Access over 78,000+ icons from sources like Font Awesome, Material Design, and more.
-- **Full Customization**: Mix and match icons from different sources, selecting only what you truly need, thereby drastically reducing the font file size.
-- **Custom Styles**: Adjust icon color, background, and size before generation.
-- **Automatic Generation**: Generate font files (woff2, woff, ttf) and accompanying CSS/HTML with a single click.
+<Icon name={icons.close} onClick={close} />   // 1em, the color of the text
+<Icon name={icons.star} size={20} fill />
+const mine = { mine: 'M4 4L20 20' };          // an icon of your own: path data
+<Icon name={mine} class='big' />
+```
 
-Please visit the project to view documentation and all available icons: [Icons Font Customization](https://github.com/uuware/icons-font-customization).
+An icon font works as well, by class names: `<i class='ifc-icon ma-close'></i>`. [Icons Font Customization](https://github.com/uuware/icons-font-customization) makes one: pick what you need from more than 78,000 free icons and get a font (woff2, woff, ttf) and CSS with nothing else in it.
+
+An SVG file is imported as text; `sanitizeSvgContent` leaves out scripts and event handlers:
+
+```tsx
+import { sanitizeSvgContent } from 'lupine.web';
+import logo from './logo.svg';
+
+const Logo = () => <span class='logo' dangerouslySetInnerHTML={sanitizeSvgContent(logo)}></span>;
+```
+
+In native apps see [Icons](../native/canvas).

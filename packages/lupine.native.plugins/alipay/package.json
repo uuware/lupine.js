@@ -1,0 +1,51 @@
+{
+  "private": true,
+  "description": "Alipay app payment for lupine native apps (Android, iOS). Options: scheme (iOS: how Alipay comes back).",
+  "lupineNative": {
+    "android": {
+      "sources": "android/java",
+      "manifest": "android/AndroidManifest.xml",
+      "modules": [
+        "com.uuware.lupine.alipay.AlipayModule"
+      ],
+      "dependencies": [
+        "com.alipay.sdk:alipaysdk-android:15.8.40"
+      ]
+    },
+    "ios": {
+      "sources": "ios",
+      "xcframeworks": [
+        {
+          "name": "alipay-ios",
+          "url": "https://mdn.alipayobjects.com/mobilecashier_res/afts/file/lEoLQ64WOGAAAAAAAAAAAAAADnW6AQBr",
+          "type": ".zip",
+          "sha256": "9391ce3555c86321d19a67eaf6b8a04702582476a90e19e3b75e141a33d98e70",
+          "path": "AlipaySDK.xcframework",
+          "resources": [
+            "AlipaySDK.bundle"
+          ]
+        }
+      ],
+      "frameworks": [
+        "CFNetwork",
+        "SystemConfiguration",
+        "CoreMotion",
+        "CoreTelephony",
+        "CoreText",
+        "WebKit"
+      ],
+      "libraries": [
+        "c++",
+        "z"
+      ],
+      "urlSchemes": [
+        "{{scheme}}"
+      ],
+      "queriesSchemes": [
+        "alipay",
+        "alipays",
+        "alipayshare"
+      ]
+    }
+  }
+}

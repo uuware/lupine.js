@@ -62,6 +62,23 @@ export class ApiSharedStorage {
     const appName = apiCache.getAppName();
     return this.getAppSharedStorage().setApi(appName, key, value);
   }
+
+  /** A value of this app for all workers that is never saved: undefined when there is none or it expired. */
+  getTemp(key: string): Promise<string | undefined> {
+    return this.getAppSharedStorage().getTemp(this.appNameAnywhere(), key);
+  }
+  /** Kept for ttlSeconds (an hour), in memory of the primary process; undefined removes it. */
+  setTemp(key: string, value: string | undefined, ttlSeconds?: number) {
+    return this.getAppSharedStorage().setTemp(this.appNameAnywhere(), key, value, ttlSeconds);
+  }
+  /** The temporary values whose keys start with prefixKey, the oldest written first. */
+  getTempWithPrefix(prefixKey: string): Promise<SimpleStorageDataProps> {
+    return this.getAppSharedStorage().getTempWithPrefix(this.appNameAnywhere(), prefixKey);
+  }
+  // also outside a request (a WebSocket's message, a timer): the app of this API
+  private appNameAnywhere() {
+    return apiCache.getAppData()?.appName || apiCache.getAppName();
+  }
 }
 
 // this can be used in app, but in api, it should use getAppStorage()

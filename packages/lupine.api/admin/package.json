@@ -10,6 +10,10 @@
   "types": "index.ts",
   "license": "MIT",
   "dependencies": {
-    "lupine.web": "^1.0.0"
+    "lupine.core": "^1.0.0",
+    "lupine.web": "^1.2.0",
+    "lupine.web.components": "^1.2.0",
+    "lupine.native.core": "^1.1.0",
+    "lupine.native.components": "^1.1.0"
   }
 }

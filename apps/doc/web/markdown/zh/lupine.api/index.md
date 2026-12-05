@@ -1,26 +1,19 @@
 ---
 title: Lupine.api
 sidebar:
-  - text: Core Concepts
+  - text: 核心
     items:
       - /zh/lupine.api/app
       - /zh/lupine.api/api
-  - text: Tools
+  - text: 工具
     items:
       - /zh/lupine.api/dashboard
 ---
 
 # lupine.api
 
-lupine.api is a fast, lightweight, and flexible node.js based server framework. It is designed to work seamlessly with [lupine.web](https://github.com/uuware/lupine.web) to provide Server-Side Rendering (SSR) and modern API capabilities.
+lupine.api 是基于 Node.js 的轻量服务器框架，为 [lupine.web](../lupine.web/overview) 提供服务端渲染和 API。
 
-The project consists of two main parts:
-
-1.  **Server (`src/app`)**: A robust HTTP/HTTPS server that manages multiple applications, domains, and processes.
-2.  **API Module (`src/api`)**: A framework for building the backend logic for individual applications.
-
-Explore the documentation:
-
-- [Server Architecture](app)
-- [API Framework](api)
-- [Admin Dashboard](dashboard)
+- [服务器](app)：HTTP / HTTPS，多个应用、域名和进程
+- [API 模块](api)：一个应用的后端
+- [管理面板](dashboard)

@@ -12,7 +12,7 @@ lang:
 hero:
   name: Lupine.js
   text: Approachable, Fast, Full-stack
-  tagline: A full-featured web application framework includes both Front-End and Back-End services.
+  tagline: Web sites, back ends and native apps with signals and TSX.
   actions:
     - theme: brand
       text: Get Started
@@ -24,6 +24,8 @@ hero:
 nav:
   - text: Guide
     link: /en/guide/started
+  - text: Native
+    link: /en/native/overview
   - text: Demo
     link: /demo
     target: _blank
@@ -33,6 +35,14 @@ sidebar:
     items:
       - /en/guide/started
       - /en/guide/install
+  - submenu: /en/essentials
+  - submenu: /en/native
+  - submenu: /en/native-components
+  - submenu: /en/lupine.web
+  - submenu: /en/lupine.web.components
+  - submenu: /en/lupine.web.components-libs
+  - submenu: /en/lupine.api
+  - submenu: /en/lupine.press
   - text: Articles
     items:
       - /en/articles/introduce-lupine.js
@@ -46,22 +56,30 @@ sidebar:
       - /en/articles/lupine-image-editor
       - /en/articles/lupine-pdf-editor
       - /en/articles/lupine-notes-and-tools
-  - submenu: /en/essentials
-  - submenu: /en/lupine.web
-  - submenu: /en/lupine.components
-  - submenu: /en/lupine.components-libs
-  - submenu: /en/lupine.api
-  - submenu: /en/lupine.press
 
 styles:
   ':root': { '--primary-accent-color': '#0ac92a' }
   # body: { font-family: var(--font-family-base); }
+  '.markdown-body ul': { list-style: disc, padding-left: 1.5rem }
+  '.markdown-body ol': { list-style: decimal, padding-left: 1.5rem }
+  '.markdown-body table': { display: block, overflow-x: auto, border-collapse: collapse, margin: 1rem 0 }
+  '.markdown-body th, .markdown-body td': { padding: 6px 12px, text-align: left, vertical-align: top, border-bottom: 'var(--primary-border)' }
+  '.markdown-body th': { font-weight: bold }
+  '.markdown-body thead:not(:has(th:not(:empty)))': { display: none }
+  '.markdown-body blockquote': { margin: 1rem 0, padding: 0.25rem 1rem, border-left: 4px solid var(--primary-accent-color) }
+  '.markdown-body :not(pre) > code': { padding: 1px 5px, border-radius: 4px, background-color: var(--secondary-bg-color) }
 
 features:
-  - title: Front-End (lupine.web)
-    details: Extremely lightweight framework (7kb gzipped for a hello-world project with all core features) using React TSX syntax. No heavy runtime.
-  - title: Back-End (lupine.api)
-    details: Efficient and simplified framework similar to Express. Optimized for SSR.
-  - title: Zero-dependency
-    details: Minimal dependency tree ensuring fast build times and reliable deployments.
+  - title: Reactive, no virtual DOM
+    details: 'A component function runs once; when a signal changes, only the places that have read it are updated. No compiler of its own; the smallest page is 6.5 KB gzipped.'
+  - title: Full stack with SSR
+    details: 'lupine.api is a back end in the style of Express with server-side rendering: the first page is complete HTML with styles and theme.'
+  - title: Five platforms
+    details: 'lupine.native makes iOS, Android, macOS, Windows and web apps from the same TSX, with native controls.'
+  - title: Components
+    details: 'For the web and for native apps: forms, overlays, charts, tables, editors, light and dark themes, languages.'
+  - title: Hardly any dependencies
+    details: 'No huge tree of packages: fast builds, simple deployment.'
+  - title: Documentation sites
+    details: 'lupine.press turns Markdown into documentation in several languages, which GitHub Pages hosts for free.'
 ---

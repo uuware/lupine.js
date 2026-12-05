@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <queries>
+    <package android:name="com.tencent.mm" />
+  </queries>
+  <application>
+    <activity android:name="{{id}}.wxapi.WXEntryActivity" android:exported="true" android:launchMode="singleTask" android:taskAffinity="{{id}}" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    <activity android:name="{{id}}.wxapi.WXPayEntryActivity" android:exported="true" android:launchMode="singleTop" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+  </application>
+</manifest>

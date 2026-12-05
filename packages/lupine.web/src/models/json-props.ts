@@ -1,8 +1,2 @@
-export type JsonKeyValue = {
-  [key: string]: string | number | boolean | null | undefined | string[] | number[] | JsonKeyValue | JsonKeyValue[];
-};
-export type JsonObject =
-  | JsonKeyValue[]
-  | {
-      [key: string]: string | number | boolean | null | undefined | string[] | number[] | JsonKeyValue | JsonKeyValue[];
-    };
+// in lupine.core: the same everywhere
+export type { JsonKeyValue, JsonObject } from 'lupine.core';

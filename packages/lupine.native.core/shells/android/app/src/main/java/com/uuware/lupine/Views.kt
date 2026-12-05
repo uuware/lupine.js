@@ -1,0 +1,343 @@
+package com.uuware.lupine
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.TextureView
+import android.view.View
+import android.view.ViewConfiguration
+import android.widget.HorizontalScrollView
+import android.widget.ScrollView
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** Draws a 24 x 24 path (absolute M L C Z) in one color. */
+class Icon(context: Context) : View(context) {
+  private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    strokeCap = Paint.Cap.ROUND
+    strokeJoin = Paint.Join.ROUND
+    style = Paint.Style.STROKE
+    strokeWidth = 2f
+  }
+  private var path = Path()
+
+  var color: Int
+    get() = paint.color
+    set(value) {
+      paint.color = value
+      invalidate()
+    }
+
+  fun setFill(fill: Boolean) {
+    paint.style = if (fill) Paint.Style.FILL else Paint.Style.STROKE
+    invalidate()
+  }
+
+  fun setStrokeWidth(width: Float) {
+    paint.strokeWidth = width
+    invalidate()
+  }
+
+  fun setPath(text: String) {
+    path = Path()
+    var i = 0
+    val v = FloatArray(6)
+    while (i < text.length) {
+      val command = text[i++]
+      val start = i
+      while (i < text.length && text[i] !in "MLCZ") i++
+      val numbers = text.substring(start, i).trim()
+      if (numbers.isNotEmpty()) numbers.split(' ').forEachIndexed { n, t -> v[n] = t.toFloat() }
+      when (command) {
+        'M' -> path.moveTo(v[0], v[1])
+        'L' -> path.lineTo(v[0], v[1])
+        'C' -> path.cubicTo(v[0], v[1], v[2], v[3], v[4], v[5])
+        'Z' -> path.close()
+      }
+    }
+    invalidate()
+  }
+
+  override fun onDraw(canvas: Canvas) {
+    val scale = min(width, height) / 24f
+    canvas.scale(scale, scale)
+    canvas.drawPath(path, paint)
+  }
+}
+
+/** Horizontal scrolling; with paging it stops at multiples of its width. */
+class Pager(context: Context) : HorizontalScrollView(context) {
+  var paging = false
+  var locked = false
+  var onPage: ((Int) -> Unit)? = null
+  var onScroll: (() -> Unit)? = null
+  val stops = Snap(this, true)
+  private var page = 0
+  private var touched = false
+  private var flung = false
+
+  init {
+    isHorizontalScrollBarEnabled = false
+  }
+
+  fun show(to: Int) {
+    page = to
+    touched = false
+    post { if (isLaidOut) smoothScrollTo(page * width, 0) else scrollTo(page * width, 0) }
+  }
+
+  private fun snap(to: Int) {
+    val last = ((getChildAt(0)?.width ?: 0) / width.coerceAtLeast(1) - 1).coerceAtLeast(0)
+    smoothScrollTo(to.coerceIn(0, last) * width, 0)
+  }
+
+  override fun fling(velocityX: Int) {
+    if (stops.step > 0) return stops.fling(velocityX)
+    if (!paging) return super.fling(velocityX)
+    flung = true
+    snap(if (velocityX > 0) scrollX / width + 1 else scrollX / width)
+  }
+
+  override fun computeScroll() {
+    if (!stops.move()) super.computeScroll()
+  }
+
+  override fun onInterceptTouchEvent(event: MotionEvent) = !locked && (stops.catches(event) || super.onInterceptTouchEvent(event))
+
+  override fun onTouchEvent(event: MotionEvent): Boolean {
+    if (locked) return false
+    if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE) {
+      touched = true
+      flung = false
+    }
+    val result = super.onTouchEvent(event)
+    if (paging && !flung && (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL))
+      snap((scrollX / width.toFloat()).roundToInt())
+    stops.released(event)
+    return result
+  }
+
+  override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+    super.onScrollChanged(l, t, oldl, oldt)
+    onScroll?.invoke()
+    if (!touched || width == 0) return
+    val now = (l / width.toFloat()).roundToInt()
+    if (now != page) {
+      page = now
+      onPage?.invoke(now)
+    }
+  }
+}
+
+class Scroller(context: Context) : ScrollView(context) {
+  var locked = false
+  var onScroll: (() -> Unit)? = null
+  val stops = Snap(this, false)
+
+  init {
+    isNestedScrollingEnabled = true // in another one
+  }
+
+  override fun fling(velocityY: Int) = if (stops.step > 0) stops.fling(velocityY) else super.fling(velocityY)
+  override fun computeScroll() {
+    if (!stops.move()) super.computeScroll()
+  }
+  override fun onInterceptTouchEvent(event: MotionEvent) = !locked && (stops.catches(event) || super.onInterceptTouchEvent(event))
+  override fun onTouchEvent(event: MotionEvent) = !locked && super.onTouchEvent(event).also { stops.released(event) }
+  override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+    super.onScrollChanged(l, t, oldl, oldt)
+    onScroll?.invoke()
+  }
+}
+
+/** Reports every finger, whatever the views inside do with them. */
+class Touches(private val view: View, private val density: Float) {
+  var send: ((String) -> Unit)? = null
+  /** 1: a touch that moves anyhow, 'x' or 'y': that way */
+  var grab = 0
+  private val place = IntArray(2)
+  private var startX = 0f
+  private var startY = 0f
+  private var decided = false
+
+  /** Keeps scroll views from taking it over. */
+  private fun claim(e: MotionEvent) {
+    if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+      startX = e.rawX
+      startY = e.rawY
+      decided = false
+    }
+    var ours = grab == 1
+    if (grab > 1 && !decided && e.actionMasked == MotionEvent.ACTION_MOVE) {
+      val dx = abs(e.rawX - startX)
+      val dy = abs(e.rawY - startY)
+      decided = max(dx, dy) > ViewConfiguration.get(view.context).scaledTouchSlop / 2 // earlier than they do
+      ours = decided && (dx > dy) == (grab == 'x'.code)
+    }
+    if (ours) view.parent?.requestDisallowInterceptTouchEvent(true)
+  }
+
+  fun handle(e: MotionEvent) {
+    val send = send ?: return
+    val type = when (e.actionMasked) {
+      MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> "start"
+      MotionEvent.ACTION_MOVE -> "move"
+      MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> "end"
+      MotionEvent.ACTION_CANCEL -> "cancel"
+      else -> return
+    }
+    claim(e)
+    view.getLocationInWindow(place)
+    val list = StringBuilder()
+    for (i in 0 until e.pointerCount) {
+      if (i > 0) list.append(';')
+      val x = e.getX(i)
+      val y = e.getY(i)
+      list.append(e.getPointerId(i)).append(',').append(x / density).append(',').append(y / density)
+        .append(',').append((x + place[0]) / density).append(',').append((y + place[1]) / density)
+    }
+    // a move is about all of them
+    val from = if (type == "move") 0 else e.actionIndex
+    send("$type,${e.eventTime},$from|$list")
+    if (type == "move") for (i in 1 until e.pointerCount) send("$type,${e.eventTime},$i|$list")
+    if (type == "cancel") for (i in 1 until e.pointerCount) send("$type,${e.eventTime},0|${list.split(';').drop(i).joinToString(";")}")
+  }
+}
+
+class CanvasView(context: Context, private val images: Images, private val density: Float) : View(context) {
+  val touches = Touches(this, density)
+  var through = false
+  // What stays the same for a while is kept as a picture: else all of its commands run again in every frame in which
+  // something moves over it.
+  private val keep = Runnable { if (width in 1..4096 && height in 1..4096 && (drawing?.size ?: 0) > 400) setLayerType(LAYER_TYPE_HARDWARE, null) }
+  var drawing: Drawing? = null
+    set(value) {
+      field = value
+      if (layerType != LAYER_TYPE_NONE) setLayerType(LAYER_TYPE_NONE, null)
+      removeCallbacks(keep)
+      postDelayed(keep, 150)
+      invalidate()
+    }
+
+  override fun onDraw(canvas: Canvas) {
+    canvas.scale(density, density)
+    drawing?.paint(canvas, images, false)
+  }
+
+  override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+    if (through) return false
+    if (touches.send == null) return super.dispatchTouchEvent(event)
+    touches.handle(event)
+    super.dispatchTouchEvent(event)
+    return true
+  }
+}
+
+class VideoView(context: Context) : TextureView(context), TextureView.SurfaceTextureListener {
+  var onLoad: ((Int, Int) -> Unit)? = null
+  var onEnd: (() -> Unit)? = null
+  var onError: ((String) -> Unit)? = null
+  var paused = false
+    set(value) {
+      field = value
+      if (ready) if (value) player?.pause() else player?.start()
+    }
+  var muted = false
+    set(value) {
+      field = value
+      player?.setVolume(if (value) 0f else 1f, if (value) 0f else 1f)
+    }
+  var loop = false
+    set(value) {
+      field = value
+      player?.isLooping = value
+    }
+  var cover = false
+    set(value) {
+      field = value
+      fit()
+    }
+  private var player: MediaPlayer? = null
+  private var ready = false
+  private var src = ""
+  private var headers = ""
+
+  init {
+    surfaceTextureListener = this
+    isOpaque = false
+  }
+
+  fun open(source: String, requestHeaders: String) {
+    src = source
+    headers = requestHeaders
+    start()
+  }
+
+  private fun start() {
+    release()
+    if (src.isEmpty() || !isAvailable) return
+    player = MediaPlayer().apply {
+      try {
+        if (src.startsWith("asset:/")) context.assets.openFd(src.substring(7)).use { setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+        else if (headers.isNotEmpty()) setDataSource(context, android.net.Uri.parse(src), headerMap(headers))
+        else setDataSource(src)
+      } catch (e: Exception) {
+        onError?.invoke(e.message ?: e.toString())
+        return
+      }
+      setSurface(Surface(surfaceTexture))
+      isLooping = loop
+      setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f)
+      setOnPreparedListener {
+        ready = true
+        fit()
+        onLoad?.invoke(videoWidth, videoHeight)
+        if (!paused) start()
+      }
+      setOnCompletionListener { onEnd?.invoke() }
+      setOnErrorListener { _, what, _ ->
+        onError?.invoke("error $what")
+        true
+      }
+      prepareAsync()
+    }
+  }
+
+  fun play() {
+    paused = false
+  }
+  fun pause() {
+    paused = true
+  }
+  fun seek(seconds: Double) = player?.takeIf { ready }?.seekTo((seconds * 1000).toInt())
+  fun release() {
+    ready = false
+    player?.release()
+    player = null
+  }
+
+  private fun fit() {
+    val p = player ?: return
+    if (!ready || p.videoWidth == 0 || width == 0) return
+    val kx = width / p.videoWidth.toFloat()
+    val ky = height / p.videoHeight.toFloat()
+    val k = if (cover) max(kx, ky) else min(kx, ky)
+    setTransform(Matrix().apply { setScale(k / kx, k / ky, width / 2f, height / 2f) })
+  }
+
+  override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) = start()
+  override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) = fit()
+  override fun onSurfaceTextureUpdated(s: SurfaceTexture) {}
+  override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean {
+    release()
+    return true
+  }
+}

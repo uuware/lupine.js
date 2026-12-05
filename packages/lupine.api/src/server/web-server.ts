@@ -51,8 +51,11 @@ export class WebServer {
       }
     }
     if (!matched) {
-      logger.debug(`Unexpected web socket access: ${safeUrl} from ${clientIp}`);
-      if (!socket.destroyed) socket.destroy();
+      // the app of the host (api.ws)
+      this.webListener.upgrade(req, socket, head).catch((err) => {
+        logger.error(`Web socket access: ${safeUrl} from ${clientIp}: `, err);
+        if (!socket.destroyed) socket.destroy();
+      });
     }
   }
 
@@ -68,9 +71,18 @@ export class WebServer {
     }
   }
 
+  // A slow client can't keep a place for long (a request counts in MAX_REQUEST_COUNT until it ends): the whole request,
+  // headers and body, within REQUEST_TIMEOUT_SECONDS (120), the headers within 20 s. The answer may take longer.
+  private limitSlowRequests(server: http.Server | https.Server) {
+    const seconds = parseInt(process.env['REQUEST_TIMEOUT_SECONDS'] || '', 10);
+    server.requestTimeout = (seconds > 0 ? seconds : 120) * 1000;
+    server.headersTimeout = Math.min(20 * 1000, server.requestTimeout);
+  }
+
   startHttp(httpPort: number, bindIp?: string, timeout?: number) {
     const httpServer = http.createServer(this.listenerWrap.bind(this));
     if (typeof timeout === 'number') httpServer.setTimeout(timeout);
+    this.limitSlowRequests(httpServer);
 
     httpServer.on('upgrade', this.handleUpgrade.bind(this));
 
@@ -200,6 +212,7 @@ export class WebServer {
     if (typeof timeout === 'number') {
       httpsServer.setTimeout(timeout);
     }
+    this.limitSlowRequests(httpsServer);
     httpsServer.listen(httpsPort, bindIp, () => {
       logger.info(`Https Server ${cluster.worker ? cluster.worker.id : -1} is started: https://localhost:${httpsPort}`);
     });

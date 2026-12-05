@@ -1,93 +1,56 @@
 ---
-title: API 参考
+title: 后端 API
 ---
 
-### 🏗️ 架构与工作流 (Architecture & Workflow)
+# 后端 API
 
-Lupine.js 运行一个单例服务器实例，可以同时服务多个域名和应用程序。
+## 一次请求
 
-**1. 应用定义 (App Definition)**
-应用在 `.env` 文件中通过 `APPS` 变量定义（例如 `APPS=doc,demo`）。域名映射也在 `.env` 中配置（例如 `DOMAINS@demo=example.com`）。
+1. **找到应用**：服务器按域名找到应用（`.env` 的 `APPS`、`DOMAINS:应用名`）。
+2. **加载模块**：应用的 `apiModule`。
+3. **路由**：`ApiRouter` 依次尝试，返回 `true` 的处理函数结束请求。
+4. **静态文件与 SSR**：都没有匹配时由 `StaticServer` 处理——有文件就发送文件，没有就由 [SSR](ssr) 生成页面。
 
-**2. 编译 (Compilation)**
-在构建/开发期间，`dev-watch.js` 读取每个应用目录下的 `lupine.json` 以找到 `webEntryPoints` 并进行编译。
+构建时 `lupine-build` 读取每个应用的 `lupine.json`：
 
-**3. 请求流程 (Request Flow)**
-当请求到达时：
+- `webEntryPoints`：前端入口。`"format": "esm"` 生成可以 export 的 bundle，用 `import(url)` 加载（例如大的第三方库；默认 `iife`）。没有 `html` 的入口只是一个脚本。
+- `apiEntryPoint`：后端入口。没有时应用会得到一个默认的 API，负责提供文件和服务器端渲染页面。
+- `copyFiles`：编译后复制的文件。`"{node_modules}/three/build/three.module.min.js"` 从 npm 包的安装位置取文件。
+- `nativeApp`（默认 `app`）：前端 import 的原生应用（lupine.native）所在的文件夹，页面和应用编译成一个 bundle。这时编译从 lupine.native.core 取设置：`.web.tsx` 优先于 `.tsx`（没有 `nativeApp` 的网站前端也是这样）、文件的 loader（声音、视频、字体、`.wasm`）和常量；`lupine-native --app=my-app` 也据此找到应用。`nativeOut`（默认 `dist/native`，相对项目目录）是 lupine-native 构建原生应用的目录。
 
-1.  **应用解析**: `AppHelper` 根据请求的主机名识别目标应用。
-2.  **模块加载**: 加载对应的 `ApiModule` (在 `api/src/index.ts` 中定义)。
-3.  **路由**: `RootApi` 尝试匹配 API 路由。如果未匹配，则回退到 `StaticServer`。
+所有前端都有这些常量：`process.env.NODE_ENV`（env 文件的 `NODE_ENV`）、`APP_VARIANT`（`''`）、`APP_VERSION` 和 `APP_BUILD`（原生应用 package.json 的 `version` 和 `lupineNative.build`，没有原生应用时取 `web/package.json`）。
 
-**4. 静态服务与 SSR**
-`StaticServer`:
+## 前后端一起
 
-- 检查请求的静态文件是否存在。
-- 如果未找到，它将触发 **SSR** (`serverSideRenderPage`)。
+```ts
+// api/src/index.ts
+import { ApiHelper, ApiModule, ApiRouter, IApiBase, StaticServer } from 'lupine.api';
 
-这确保了一个单一入口点可以无缝处理 API、静态资源和 SSR 页面生成。
-
-后端服务的主模块。每一个有后端的 App 都必须实装一个 `ApiModule`。
-
-```typescript
-import { ApiModule } from 'lupine.api';
-import { RootApi } from './service/root-api';
-
-export const apiModule = new ApiModule(new RootApi());
-```
-
-### 🌳 RootApi 与 StaticServer
-
-`RootApi` 是应用程序逻辑的入口点。它通常挂载特定的 API 以及 `StaticServer` 来处理文件请求和 SSR 回退。
-
-```typescript
-// src/service/root-api.ts
-import { IApiBase, ApiRouter, StaticServer } from 'lupine.api';
-
-export class RootApi implements IApiBase {
-  protected router = new ApiRouter();
-
+class RootApi implements IApiBase {
+  private router = new ApiRouter();
   constructor() {
-    this.mountRoutes();
-  }
-
-  protected mountRoutes() {
-    // 1. 挂载你的 App API
-    this.router.use('/api', new Api().getRouter());
-
-    // 2. 挂载静态服务器 (Static Server) (处理静态文件 + SSR)
-    // 重要：必须放在最后以捕获非 API 请求
+    this.router.get('/api/health', async (req, res) => {
+      ApiHelper.sendJson(req, res, { status: 'ok', uptime: process.uptime() });
+      return true;
+    });
     const staticServer = new StaticServer();
     this.router.use('*', staticServer.processRequest.bind(staticServer));
   }
-}
-```
-
-### 🏥 健康检查示例 (Health Check)
-
-这是一个简单的 API 端点示例（例如用于健康检查）。
-
-```typescript
-// src/service/api.ts
-import { IApiBase, ApiRouter, ServerRequest } from 'lupine.api';
-import { ServerResponse } from 'http';
-
-export class Api implements IApiBase {
-  protected router = new ApiRouter();
-
-  constructor() {
-    this.router.use('/health-check', this.healthCheck.bind(this));
-  }
-
-  async healthCheck(req: ServerRequest, res: ServerResponse) {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.write(JSON.stringify({ status: 'OK', uptime: process.uptime() }));
-    res.end();
-    return true; // 返回 true 表示请求已被处理
-  }
-
-  public getRouter() {
+  getRouter() {
     return this.router;
   }
 }
+export const apiModule = new ApiModule(new RootApi());
 ```
+
+```tsx
+// web/src/pages/health.tsx
+import { PageProps } from 'lupine.web';
+
+export const HealthPage = async (props: PageProps) => {
+  const { json } = await props.renderPageFunctions.fetchData('/api/health');
+  return <p>{`${json.status} ${json.uptime}`}</p>;
+};
+```
+
+更多见 [API 模块](../lupine.api/api) 和 [服务器](../lupine.api/app)。

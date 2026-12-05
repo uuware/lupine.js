@@ -1,11 +1,14 @@
-import { FloatWindow, HEditor, RefProps, NotificationMessage, NotificationColor, MediaQueryRange, ActionSheetSelectPromise } from 'lupine.components';
+import { onMount } from 'lupine.core';
+import { MediaQueryRange } from 'lupine.web';
+import { HEditor } from 'lupine.web.components';
+import { buttonDialog } from '../ui/admin-ui';
+import { ActionSheet, Toast } from 'lupine.native.components';
 import { DesignNode } from './design-store';
 import { getAccessLevelOptions } from '../admin-props';
 import { ComponentRegistry } from './component-registry';
 import { buildCssVariables } from './css-variable-utils';
 
 export const DesignUtils = {
-
   getHiddenCss: (p: any, mq: string, defaultDisplay?: string) => {
     const val = p[`hidden${mq}`];
     return val !== undefined ? { display: val ? 'none' : defaultDisplay } : {};
@@ -14,7 +17,7 @@ export const DesignUtils = {
   parseInlineCss: (cssStr?: string) => {
     if (!cssStr) return {};
     const obj: any = {};
-    cssStr.split(';').forEach(rule => {
+    cssStr.split(';').forEach((rule) => {
       const idx = rule.indexOf(':');
       if (idx > 0) {
         const key = rule.substring(0, idx).trim();
@@ -45,18 +48,18 @@ export const DesignUtils = {
     return {
       ...DesignUtils.getHiddenCss(p, mq, defaultDisplay),
       ...DesignUtils.getStandardCss(p, mq),
-      ...DesignUtils.parseInlineCss(p[`customCss${mq}`])
+      ...DesignUtils.parseInlineCss(p[`customCss${mq}`]),
     };
   },
 
   compileResponsiveCssForNode: (node: DesignNode, defaultDisplay?: string) => {
     const defaultProps = ComponentRegistry[node.type]?.defaultProps || {};
-    const p = node.props = { ...defaultProps, ...(node.props || {}) };
+    const p = (node.props = { ...defaultProps, ...(node.props || {}) });
     const sysCss: any = {
       ...DesignUtils.getStandardCss(p, ''),
       ...DesignUtils.parseInlineCss(p.customCss),
     };
-    
+
     const pruneInheritedCss = (css: any, inheritedCss: any) => {
       const optimizedCss: any = {};
       Object.keys(css).forEach((key) => {
@@ -67,7 +70,7 @@ export const DesignUtils = {
       return optimizedCss;
     };
     let inheritedResponsiveCss = { ...sysCss };
-    
+
     const mqs = [
       { key: MediaQueryRange.DesktopBelow, suffix: 'DesktopBelow' },
       { key: MediaQueryRange.TabletBelow, suffix: 'TabletBelow' },
@@ -80,21 +83,22 @@ export const DesignUtils = {
     const isPage = node.type === 'block-page';
     const isScrollableX = (overflowX: any) => overflowX === 'auto' || overflowX === 'scroll';
     const isScrollableY = (overflowY: any) => overflowY === 'auto' || overflowY === 'scroll';
-    const hasScrollablePlaceholderChildX = (mq: string = '') => node.children?.some((child) => {
-      if (child.type !== 'block-placeholder') return false;
-      const childProps = child.props || {};
-      return isScrollableX(childProps[`overflowX${mq}`] || childProps.overflowX || childProps._sys_css?.overflowX);
-    }) === true;
-    const hasScrollablePlaceholderChildY = (mq: string = '') => node.children?.some((child) => {
-      if (child.type !== 'block-placeholder') return false;
-      const childProps = child.props || {};
-      return isScrollableY(childProps[`overflowY${mq}`] || childProps.overflowY || childProps._sys_css?.overflowY);
-    }) === true;
-    const normalizeGridTemplate = (template: any, shouldConstrainRows: boolean) => (
+    const hasScrollablePlaceholderChildX = (mq: string = '') =>
+      node.children?.some((child) => {
+        if (child.type !== 'block-placeholder') return false;
+        const childProps = child.props || {};
+        return isScrollableX(childProps[`overflowX${mq}`] || childProps.overflowX || childProps._sys_css?.overflowX);
+      }) === true;
+    const hasScrollablePlaceholderChildY = (mq: string = '') =>
+      node.children?.some((child) => {
+        if (child.type !== 'block-placeholder') return false;
+        const childProps = child.props || {};
+        return isScrollableY(childProps[`overflowY${mq}`] || childProps.overflowY || childProps._sys_css?.overflowY);
+      }) === true;
+    const normalizeGridTemplate = (template: any, shouldConstrainRows: boolean) =>
       shouldConstrainRows && typeof template === 'string'
         ? template.replace(/\b(\d*\.?\d+)fr\b/g, 'minmax(0, $1fr)')
-        : template
-    );
+        : template;
 
     if (isFlex) {
       sysCss.flexDirection = p.flexDirection || 'column';
@@ -110,13 +114,22 @@ export const DesignUtils = {
       //   return childOverflowY === 'auto' || childOverflowY === 'scroll';
       // }) === true;
       // const normalizeRootRows = (rows: any) => typeof rows === 'string' ? rows.replace(/(^|\s)1fr(?=\s|$)/g, '$1auto') : rows;
-      const isVertical = isGrid ? (p.layoutDirection === 'vertical') : (p.layoutDirection === 'vertical' || !p.layoutDirection);
+      const isVertical = isGrid
+        ? p.layoutDirection === 'vertical'
+        : p.layoutDirection === 'vertical' || !p.layoutDirection;
       const defaultLayout = isGrid ? '1fr 1fr' : '100px 1fr 50px';
       const shouldConstrainRows = !isScrollableY(sysCss.overflowY || p.overflowY) && hasScrollablePlaceholderChildY();
-      const shouldConstrainColumns = !isScrollableX(sysCss.overflowX || p.overflowX) && hasScrollablePlaceholderChildX();
-      
-      sysCss.gridTemplateRows = normalizeGridTemplate(isVertical ? (p.gridTemplate || defaultLayout) : '1fr', shouldConstrainRows);
-      sysCss.gridTemplateColumns = normalizeGridTemplate(!isVertical ? (p.gridTemplate || defaultLayout) : '1fr', shouldConstrainColumns);
+      const shouldConstrainColumns =
+        !isScrollableX(sysCss.overflowX || p.overflowX) && hasScrollablePlaceholderChildX();
+
+      sysCss.gridTemplateRows = normalizeGridTemplate(
+        isVertical ? p.gridTemplate || defaultLayout : '1fr',
+        shouldConstrainRows
+      );
+      sysCss.gridTemplateColumns = normalizeGridTemplate(
+        !isVertical ? p.gridTemplate || defaultLayout : '1fr',
+        shouldConstrainColumns
+      );
       if (isNestedPage) {
         sysCss.gridTemplateRows = 'auto';
         sysCss.height = 'auto';
@@ -127,59 +140,98 @@ export const DesignUtils = {
       }
     }
 
-    mqs.forEach(mq => {
-       const mqCss: any = {
-         ...DesignUtils.getResponsiveCss(p, mq.suffix, defaultDisplay),
-         ...buildCssVariables(p[`cssVars${mq.suffix}`]),
-       };
+    mqs.forEach((mq) => {
+      const mqCss: any = {
+        ...DesignUtils.getResponsiveCss(p, mq.suffix, defaultDisplay),
+        ...buildCssVariables(p[`cssVars${mq.suffix}`]),
+      };
 
-       if (isFlex) {
-         const getFlexCascade = (propName: string, defaultVal: string) => {
-            if (mq.suffix === 'DesktopBelow') return p[`${propName}DesktopBelow`] || p[propName] || defaultVal;
-            if (mq.suffix === 'TabletBelow') return p[`${propName}TabletBelow`] || p[`${propName}DesktopBelow`] || p[propName] || defaultVal;
-            if (mq.suffix === 'MobileBelow') return p[`${propName}MobileBelow`] || p[`${propName}TabletBelow`] || p[`${propName}DesktopBelow`] || p[propName] || defaultVal;
-            if (mq.suffix === 'ExtraSmallBelow') return p[`${propName}ExtraSmallBelow`] || p[`${propName}MobileBelow`] || p[`${propName}TabletBelow`] || p[`${propName}DesktopBelow`] || p[propName] || defaultVal;
-         };
-         mqCss.flexDirection = getFlexCascade('flexDirection', 'column');
-         mqCss.alignItems = getFlexCascade('alignItems', 'stretch');
-         mqCss.justifyContent = getFlexCascade('justifyContent', 'flex-start');
-         mqCss.gap = getFlexCascade('gap', '0');
-       } else if (isGrid || isPage) {
-          const isNestedPage = isPage && p.isRoot !== true;
-          const defaultLayout = isGrid ? '1fr 1fr' : '100px 1fr 50px';
-         
-         const getGridCascade = (propName: string, defaultVal: string) => {
-            if (mq.suffix === 'DesktopBelow') return p[`${propName}DesktopBelow`] || p[propName] || defaultVal;
-            if (mq.suffix === 'TabletBelow') return p[`${propName}TabletBelow`] || p[`${propName}DesktopBelow`] || p[propName] || defaultVal;
-            if (mq.suffix === 'MobileBelow') return p[`${propName}MobileBelow`] || p[`${propName}TabletBelow`] || p[`${propName}DesktopBelow`] || p[propName] || defaultVal;
-            if (mq.suffix === 'ExtraSmallBelow') return p[`${propName}ExtraSmallBelow`] || p[`${propName}MobileBelow`] || p[`${propName}TabletBelow`] || p[`${propName}DesktopBelow`] || p[propName] || defaultVal;
-         };
-         
-         const cascadeDirection = getGridCascade('layoutDirection', isGrid ? 'horizontal' : 'vertical');
-         const cascadeLayout = getGridCascade('gridTemplate', defaultLayout);
-         const cascadeOverflowX = getGridCascade('overflowX', '');
-         const cascadeOverflowY = getGridCascade('overflowY', '');
-         const mqIsVertical = isGrid ? (cascadeDirection === 'vertical') : (cascadeDirection === 'vertical' || !cascadeDirection);
-         const shouldConstrainRows = !isScrollableY(mqCss.overflowY || cascadeOverflowY) && hasScrollablePlaceholderChildY(mq.suffix);
-         const shouldConstrainColumns = !isScrollableX(mqCss.overflowX || cascadeOverflowX) && hasScrollablePlaceholderChildX(mq.suffix);
-         
-         mqCss.gridTemplateRows = normalizeGridTemplate(mqIsVertical ? cascadeLayout : '1fr', shouldConstrainRows);
-         mqCss.gridTemplateColumns = normalizeGridTemplate(!mqIsVertical ? cascadeLayout : '1fr', shouldConstrainColumns);
-         if (isNestedPage) {
-           mqCss.gridTemplateRows = 'auto';
-           mqCss.height = 'auto';
-           mqCss.gridAutoRows = 'max-content';
-           mqCss.alignContent = 'start';
-           mqCss.alignSelf = 'flex-start';
-           mqCss.overflowY = 'visible';
-         }
-       }
+      if (isFlex) {
+        const getFlexCascade = (propName: string, defaultVal: string) => {
+          if (mq.suffix === 'DesktopBelow') return p[`${propName}DesktopBelow`] || p[propName] || defaultVal;
+          if (mq.suffix === 'TabletBelow')
+            return p[`${propName}TabletBelow`] || p[`${propName}DesktopBelow`] || p[propName] || defaultVal;
+          if (mq.suffix === 'MobileBelow')
+            return (
+              p[`${propName}MobileBelow`] ||
+              p[`${propName}TabletBelow`] ||
+              p[`${propName}DesktopBelow`] ||
+              p[propName] ||
+              defaultVal
+            );
+          if (mq.suffix === 'ExtraSmallBelow')
+            return (
+              p[`${propName}ExtraSmallBelow`] ||
+              p[`${propName}MobileBelow`] ||
+              p[`${propName}TabletBelow`] ||
+              p[`${propName}DesktopBelow`] ||
+              p[propName] ||
+              defaultVal
+            );
+        };
+        mqCss.flexDirection = getFlexCascade('flexDirection', 'column');
+        mqCss.alignItems = getFlexCascade('alignItems', 'stretch');
+        mqCss.justifyContent = getFlexCascade('justifyContent', 'flex-start');
+        mqCss.gap = getFlexCascade('gap', '0');
+      } else if (isGrid || isPage) {
+        const isNestedPage = isPage && p.isRoot !== true;
+        const defaultLayout = isGrid ? '1fr 1fr' : '100px 1fr 50px';
 
-       const optimizedMqCss = pruneInheritedCss(mqCss, inheritedResponsiveCss);
-       inheritedResponsiveCss = { ...inheritedResponsiveCss, ...mqCss };
-       if (Object.keys(optimizedMqCss).length > 0) {
-          sysCss[mq.key] = optimizedMqCss;
-       }
+        const getGridCascade = (propName: string, defaultVal: string) => {
+          if (mq.suffix === 'DesktopBelow') return p[`${propName}DesktopBelow`] || p[propName] || defaultVal;
+          if (mq.suffix === 'TabletBelow')
+            return p[`${propName}TabletBelow`] || p[`${propName}DesktopBelow`] || p[propName] || defaultVal;
+          if (mq.suffix === 'MobileBelow')
+            return (
+              p[`${propName}MobileBelow`] ||
+              p[`${propName}TabletBelow`] ||
+              p[`${propName}DesktopBelow`] ||
+              p[propName] ||
+              defaultVal
+            );
+          if (mq.suffix === 'ExtraSmallBelow')
+            return (
+              p[`${propName}ExtraSmallBelow`] ||
+              p[`${propName}MobileBelow`] ||
+              p[`${propName}TabletBelow`] ||
+              p[`${propName}DesktopBelow`] ||
+              p[propName] ||
+              defaultVal
+            );
+        };
+
+        const cascadeDirection = getGridCascade('layoutDirection', isGrid ? 'horizontal' : 'vertical');
+        const cascadeLayout = getGridCascade('gridTemplate', defaultLayout);
+        const cascadeOverflowX = getGridCascade('overflowX', '');
+        const cascadeOverflowY = getGridCascade('overflowY', '');
+        const mqIsVertical = isGrid
+          ? cascadeDirection === 'vertical'
+          : cascadeDirection === 'vertical' || !cascadeDirection;
+        const shouldConstrainRows =
+          !isScrollableY(mqCss.overflowY || cascadeOverflowY) && hasScrollablePlaceholderChildY(mq.suffix);
+        const shouldConstrainColumns =
+          !isScrollableX(mqCss.overflowX || cascadeOverflowX) && hasScrollablePlaceholderChildX(mq.suffix);
+
+        mqCss.gridTemplateRows = normalizeGridTemplate(mqIsVertical ? cascadeLayout : '1fr', shouldConstrainRows);
+        mqCss.gridTemplateColumns = normalizeGridTemplate(
+          !mqIsVertical ? cascadeLayout : '1fr',
+          shouldConstrainColumns
+        );
+        if (isNestedPage) {
+          mqCss.gridTemplateRows = 'auto';
+          mqCss.height = 'auto';
+          mqCss.gridAutoRows = 'max-content';
+          mqCss.alignContent = 'start';
+          mqCss.alignSelf = 'flex-start';
+          mqCss.overflowY = 'visible';
+        }
+      }
+
+      const optimizedMqCss = pruneInheritedCss(mqCss, inheritedResponsiveCss);
+      inheritedResponsiveCss = { ...inheritedResponsiveCss, ...mqCss };
+      if (Object.keys(optimizedMqCss).length > 0) {
+        sysCss[mq.key] = optimizedMqCss;
+      }
     });
 
     if (Object.keys(sysCss).length > 0) {
@@ -192,19 +244,17 @@ export const DesignUtils = {
   },
 
   showJsonTree: (tree: DesignNode) => {
-    FloatWindow.show({
+    void buttonDialog({
       title: 'Node Tree JSON',
       buttons: ['OK'],
-      contentMinWidth: '80%',
-      noModal: false,
-      closeWhenClickOutside: true,
+      width: '80%',
       handleClicked: (index: number, close: any) => {
         close();
       },
       children: (
         <textarea
           readonly
-          style="width:100%;height:400px;background:#f5f5f5;border:1px solid #ddd;padding:12px;font-family:monospace;font-size:13px;outline:none;resize:none;"
+          style='width:100%;height:400px;background:#f5f5f5;border:1px solid #ddd;padding:12px;font-family:monospace;font-size:13px;outline:none;resize:none;'
         >
           {JSON.stringify(tree, null, 2)}
         </textarea>
@@ -214,18 +264,26 @@ export const DesignUtils = {
 
   openHtmlEditor: (initialValue: string, onSave: (html: string) => void) => {
     let edt: HEditor | undefined;
-    const ref: RefProps = {
-      onLoad: async () => {
-        const container = ref.$('.edit-view-box');
-        if (container) {
-          edt = HEditor.getEditor(container, initialValue);
-        }
-      },
+    const Editor = () => {
+      let container!: HTMLElement;
+      onMount(() => {
+        edt = HEditor.getEditor(container as any, initialValue);
+      });
+      return (
+        <div
+          style={{ width: '100%', boxSizing: 'border-box', height: '500px', display: 'flex', flexDirection: 'column' }}
+        >
+          <div
+            ref={(el) => (container = el)}
+            style={{ flex: 1, border: '1px solid var(--primary-border)', borderRadius: '4px', overflow: 'hidden' }}
+          ></div>
+        </div>
+      );
     };
 
-    FloatWindow.show({
+    void buttonDialog({
       title: 'Edit HTML Content',
-      contentMinWidth: '80%',
+      width: '80%',
       buttons: ['Cancel', 'Save'],
       handleClicked: (index: number, close: any) => {
         if (index === 1 && edt) {
@@ -233,22 +291,15 @@ export const DesignUtils = {
         }
         close();
       },
-      children: (
-        <div ref={ref} style={{ width: '100%', boxSizing: 'border-box', height: '500px', display: 'flex', flexDirection: 'column' }}>
-          <div
-            class="edit-view-box"
-            style={{ flex: 1, border: '1px solid var(--primary-border)', borderRadius: '4px', overflow: 'hidden' }}
-          ></div>
-        </div>
-      ),
+      children: <Editor />,
     });
   },
 
   openCssEditor: (initialValue: string, onSave: (css: string) => void) => {
     let currentVal = initialValue;
-    FloatWindow.show({
+    void buttonDialog({
       title: 'Edit Custom Inline CSS',
-      contentMinWidth: '80%',
+      width: '80%',
       buttons: ['Cancel', 'Save'],
       handleClicked: (index: number, close: any) => {
         if (index === 1) {
@@ -289,7 +340,17 @@ export const DesignUtils = {
     };
   },
 
-  saveComponent: async (pageid: string, name: string, packageId: string, accesslevel: string, remark: string, tree: DesignNode, isComponent: boolean = true, overwrite: boolean = false, originalUpdatetime?: number): Promise<{status: 'ok' | 'ID_EXISTS' | 'MODIFIED_BY_OTHER' | 'error', newUpdatetime?: number}> => {
+  saveComponent: async (
+    pageid: string,
+    name: string,
+    packageId: string,
+    accesslevel: string,
+    remark: string,
+    tree: DesignNode,
+    isComponent: boolean = true,
+    overwrite: boolean = false,
+    originalUpdatetime?: number
+  ): Promise<{ status: 'ok' | 'ID_EXISTS' | 'MODIFIED_BY_OTHER' | 'error'; newUpdatetime?: number }> => {
     try {
       const payload = {
         pageid: pageid.trim(),
@@ -300,13 +361,13 @@ export const DesignUtils = {
         is_component: isComponent ? 1 : 0,
         json: DesignUtils.stripSavedComponentTrees(tree),
         checkExists: !overwrite,
-        originalUpdatetime: originalUpdatetime
+        originalUpdatetime: originalUpdatetime,
       };
 
       const res = await fetch('/api/admin/page/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (data.status === 'ok') return { status: 'ok', newUpdatetime: data.newUpdatetime };
@@ -319,7 +380,25 @@ export const DesignUtils = {
     }
   },
 
-  showSaveDialog: (initialId: string, initialName: string, initialPackage: string, initialAccesslevel: string, initialRemark: string, initialIsComponent: boolean, initialUpdatetime: number, astClone: any, onSuccess: (newId: string, newName: string, newPackage: string, newAccesslevel: string, newRemark: string, isComponent: boolean, newStamp: number) => void) => {
+  showSaveDialog: (
+    initialId: string,
+    initialName: string,
+    initialPackage: string,
+    initialAccesslevel: string,
+    initialRemark: string,
+    initialIsComponent: boolean,
+    initialUpdatetime: number,
+    astClone: any,
+    onSuccess: (
+      newId: string,
+      newName: string,
+      newPackage: string,
+      newAccesslevel: string,
+      newRemark: string,
+      isComponent: boolean,
+      newStamp: number
+    ) => void
+  ) => {
     let compId = initialId;
     let compName = initialName;
     let compPackage = initialPackage || 'default';
@@ -327,55 +406,73 @@ export const DesignUtils = {
     let compRemark = initialRemark || '';
     let isComponentCtx = initialIsComponent;
 
-    FloatWindow.show({
+    void buttonDialog({
       title: 'Save Page',
       buttons: ['Cancel', 'Save'],
-      contentMinWidth: '400px',
+      width: '400px',
       handleClicked: (index: number, close: any) => {
         if (index === 1) {
           compId = compId.trim().toLowerCase();
           if (!compId) {
-            NotificationMessage.sendMessage('Page ID is required', NotificationColor.Warning);
+            Toast.warning('Page ID is required');
             return;
           }
           if (!/^[a-z0-9_\-#]+$/.test(compId)) {
-            NotificationMessage.sendMessage('Page ID can only contain lowercase letters, numbers, and underscores.', NotificationColor.Warning);
+            Toast.warning('Page ID can only contain lowercase letters, numbers, and underscores.');
             return;
           }
 
           const executeSave = async (overwrite: boolean) => {
-              const isSameId = (compId.trim() === initialId.trim() && initialUpdatetime !== 0);
-              const passUpdatetime = isSameId ? initialUpdatetime : undefined;
+            const isSameId = compId.trim() === initialId.trim() && initialUpdatetime !== 0;
+            const passUpdatetime = isSameId ? initialUpdatetime : undefined;
 
-              const result = await DesignUtils.saveComponent(compId, compName, compPackage, compAccesslevel, compRemark, astClone, isComponentCtx, overwrite, passUpdatetime);
-              if (result.status === 'ok') {
-                 NotificationMessage.sendMessage(`${isComponentCtx ? 'Component' : 'Page'} saved!`, NotificationColor.Success);
-                 onSuccess(compId, compName, compPackage, compAccesslevel, compRemark, isComponentCtx, result.newUpdatetime || 0);
-                 close();
-              } else if (result.status === 'ID_EXISTS') {
-                 const idx = await ActionSheetSelectPromise({
-                   title: `A record with ID "${compId}" already exists. Overwrite?`,
-                   options: ['Overwrite'],
-                   cancelButtonText: 'Cancel'
-                 });
-                 if (idx === 0) {
-                    executeSave(true);
-                 }
-              } else if (result.status === 'MODIFIED_BY_OTHER') {
-                 const idx = await ActionSheetSelectPromise({
-                   title: `The page "${compId}" has just been modified by someone else! Do you want to force overwrite?`,
-                   options: ['Force Overwrite'],
-                   cancelButtonText: 'Cancel'
-                 });
-                 if (idx === 0) {
-                    executeSave(true);
-                 }
-              } else {
-                 NotificationMessage.sendMessage(`Failed to save ${isComponentCtx ? 'Component' : 'Page'}.`, NotificationColor.Error);
-                 close();
+            const result = await DesignUtils.saveComponent(
+              compId,
+              compName,
+              compPackage,
+              compAccesslevel,
+              compRemark,
+              astClone,
+              isComponentCtx,
+              overwrite,
+              passUpdatetime
+            );
+            if (result.status === 'ok') {
+              Toast.success(`${isComponentCtx ? 'Component' : 'Page'} saved!`);
+              onSuccess(
+                compId,
+                compName,
+                compPackage,
+                compAccesslevel,
+                compRemark,
+                isComponentCtx,
+                result.newUpdatetime || 0
+              );
+              close();
+            } else if (result.status === 'ID_EXISTS') {
+              const idx = await ActionSheet.select({
+                title: `A record with ID "${compId}" already exists. Overwrite?`,
+                options: ['Overwrite'],
+                cancelText: 'Cancel',
+              });
+              if (idx === 0) {
+                executeSave(true);
               }
+            } else if (result.status === 'MODIFIED_BY_OTHER') {
+              const idx = await ActionSheet.select({
+                title: `The page "${compId}" has just been modified by someone else! Do you want to force overwrite?`,
+                options: ['Force Overwrite'],
+                cancelText: 'Cancel',
+              });
+              if (idx === 0) {
+                executeSave(true);
+              }
+            } else {
+              Toast.error(`Failed to save ${isComponentCtx ? 'Component' : 'Page'}.`);
+              close();
+            }
           };
-          
+
           executeSave(false);
           return;
         }
@@ -383,50 +480,97 @@ export const DesignUtils = {
       },
       children: (
         <div style={{ padding: '20px' }}>
-          <label style={{ display: 'block', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>Page ID:</label>
-          <input 
-            type="text" 
-            value={compId} 
-            onInput={(e: any) => compId = e.target.value}
-            style={{ width: '100%', padding: '10px', border: '1px solid #ddd', borderRadius: '4px', marginBottom: '16px' }}
+          <label style={{ display: 'block', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>
+            Page ID:
+          </label>
+          <input
+            type='text'
+            value={compId}
+            onInput={(e: any) => (compId = e.target.value)}
+            style={{
+              width: '100%',
+              padding: '10px',
+              border: '1px solid #ddd',
+              borderRadius: '4px',
+              marginBottom: '16px',
+            }}
           />
-          <label style={{ display: 'block', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>Page Name:</label>
-          <input 
-            type="text" 
-            value={compName} 
-            onInput={(e: any) => compName = e.target.value}
-            style={{ width: '100%', padding: '10px', border: '1px solid #ddd', borderRadius: '4px', marginBottom: '16px' }}
+          <label style={{ display: 'block', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>
+            Page Name:
+          </label>
+          <input
+            type='text'
+            value={compName}
+            onInput={(e: any) => (compName = e.target.value)}
+            style={{
+              width: '100%',
+              padding: '10px',
+              border: '1px solid #ddd',
+              borderRadius: '4px',
+              marginBottom: '16px',
+            }}
           />
-          <label style={{ display: 'block', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>Package:</label>
-          <input 
-            type="text" 
-            value={compPackage} 
-            onInput={(e: any) => compPackage = e.target.value}
-            style={{ width: '100%', padding: '10px', border: '1px solid #ddd', borderRadius: '4px', marginBottom: '16px' }}
+          <label style={{ display: 'block', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>
+            Package:
+          </label>
+          <input
+            type='text'
+            value={compPackage}
+            onInput={(e: any) => (compPackage = e.target.value)}
+            style={{
+              width: '100%',
+              padding: '10px',
+              border: '1px solid #ddd',
+              borderRadius: '4px',
+              marginBottom: '16px',
+            }}
           />
-          <label style={{ display: 'block', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>Access Level:</label>
+          <label style={{ display: 'block', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>
+            Access Level:
+          </label>
           <select
             value={compAccesslevel}
-            onChange={(e: any) => compAccesslevel = e.target.value}
-            style={{ width: '100%', padding: '10px', border: '1px solid #ddd', borderRadius: '4px', marginBottom: '16px' }}
+            onChange={(e: any) => (compAccesslevel = e.target.value)}
+            style={{
+              width: '100%',
+              padding: '10px',
+              border: '1px solid #ddd',
+              borderRadius: '4px',
+              marginBottom: '16px',
+            }}
           >
             {getAccessLevelOptions(compAccesslevel).map((al) => (
-              <option value={al.value} selected={al.selected}>{al.label}</option>
+              <option value={al.value} selected={al.selected}>
+                {al.label}
+              </option>
             ))}
           </select>
           <label style={{ display: 'block', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>Remark:</label>
-          <input 
-            type="text" 
-            value={compRemark} 
-            onInput={(e: any) => compRemark = e.target.value}
-            style={{ width: '100%', padding: '10px', border: '1px solid #ddd', borderRadius: '4px', marginBottom: '16px' }}
+          <input
+            type='text'
+            value={compRemark}
+            onInput={(e: any) => (compRemark = e.target.value)}
+            style={{
+              width: '100%',
+              padding: '10px',
+              border: '1px solid #ddd',
+              borderRadius: '4px',
+              marginBottom: '16px',
+            }}
           />
-          <div class="row-box" style={{ gap: '8px' }}>
-             <input type="checkbox" id="chkcmp" checked={isComponentCtx} onChange={(e: any) => isComponentCtx = e.target.checked} />
-             <label for="chkcmp" style={{ fontSize: '13px' }}>Save as Reusable Component</label>
+          <div class='row-box' style={{ gap: '8px' }}>
+            <input
+              type='checkbox'
+              id='chkcmp'
+              checked={isComponentCtx}
+              onChange={(e: any) => (isComponentCtx = e.target.checked)}
+            />
+            <label for='chkcmp' style={{ fontSize: '13px' }}>
+              Save as Reusable Component
+            </label>
           </div>
         </div>
-      )
+      ),
     });
   },
 
@@ -443,15 +587,15 @@ export const DesignUtils = {
       const res = await fetch('/api/admin/page/list', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ids: ids })
+        body: JSON.stringify({ ids: ids }),
       });
       const data = await res.json();
       if (data.status === 'ok' && Array.isArray(data.results)) {
-         return data.results.map((row: any) => ({
-            pageid: row.pageid,
-            name: row.name,
-            savedAt: row.updatetime || 0
-         }));
+        return data.results.map((row: any) => ({
+          pageid: row.pageid,
+          name: row.name,
+          savedAt: row.updatetime || 0,
+        }));
       }
       return [];
     } catch (e) {

@@ -36,8 +36,8 @@ Angular has moved towards "Destructive Hydration" (replaying events) and partial
 Lupine takes a fundamentally different approach. It is designed as a **Full-Stack Component Framework** from line one.
 
 - **Mechanism**: The `serverSideRenderPage` function (in `lupine.api`) executes the component logic directly. It identifies "slots" for critical resources (CSS, Meta, Title).
-- **No VDOM**: Lupine doesn't use a Virtual DOM. On the server, it concatenates strings efficiently. On the client, it binds directly to the DOM nodes.
-- **The Result**: The server sends a fully styled HTML page. The client script (~7kb) loads and simply "binds" to the existing elements. There is no heavy "re-calculation" of a component tree because there is no VDOM to rebuild.
+- **No VDOM**: Lupine doesn't use a Virtual DOM. On the server, it concatenates strings efficiently. In the browser, events and signals are bound to real elements.
+- **The Result**: The server sends a fully styled HTML page. When the script has loaded, it renders the route once more, replaces the content and binds its events. There is no VDOM to rebuild and nothing to compare; later on, only the places that read a signal are updated.
 
 ## 2. Dealing with "The FOUC" (Flash of Unstyled Content)
 
@@ -51,7 +51,7 @@ Next.js collects styles (e.g., from CSS Modules or Tailwind) and injects them. H
 
 ### Lupine.js
 
-Lupine's `BindStyles` and `CssProps` engine collects all static and dynamic styles used during the server render pass.
+Lupine's `bindGlobalStyle` and `CssProps` engine collects all static and dynamic styles used during the server render pass.
 It automatically generates a critical CSS block and injects it into the `<head>` of the initial HTML response.
 **Result**: The page is paint-perfect from the very first byte. No JS is needed for the layout to look correct.
 
@@ -61,7 +61,7 @@ How do you get data from the DB to the screen?
 
 ### React (Next.js App Router)
 
-```tsx
+```tsx nocheck
 // Server Component
 async function Page() {
   const data = await db.query();
@@ -81,9 +81,9 @@ Lupine allows `async` components at the page level, which works seamlessly on bo
 export const ProductPage = async (props: PageProps) => {
   // SSR: Fetches on server, sends HTML.
   // CSR: Fetches on client, updates DOM.
-  const data = await fetch(`/api/products/${props.urlParameters.id}`);
+  const { json } = await props.renderPageFunctions.fetchData(`/api/products/${props.urlParameters['id']}`);
 
-  return <div>{data.title}</div>;
+  return <div>{json.title}</div>;
 };
 ```
 
@@ -95,7 +95,7 @@ This is the starkest difference.
 
 | Metric                 | Next.js / React            | Angular                | Lupine.js                    |
 | :--------------------- | :------------------------- | :--------------------- | :--------------------------- |
-| **Hello World Size**   | ~70kb - 200kb              | ~100kb+                | **~7kb**                     |
+| **Hello World Size**   | ~70kb - 200kb              | ~100kb+                | **~10kb**                     |
 | **Hydration Strategy** | VDOM Reconciliation        | Zone.js / Event Replay | **Direct Node Binding**      |
 | **Complexity**         | High (Server Actions, RSC) | High (Modules, DI)     | **Low (Functions, Signals)** |
 

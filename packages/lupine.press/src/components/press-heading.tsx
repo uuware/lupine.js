@@ -1,4 +1,4 @@
-import { CssProps } from 'lupine.components';
+import { CssProps } from 'lupine.web';
 
 export const PageHeading = (props: { headings: any[] }) => {
   if (props.headings.length === 0) return null;

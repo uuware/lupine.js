@@ -4,11 +4,16 @@ import crypto from 'crypto';
 import { parseCookies } from '../lib/utils/cookie-util';
 import { WebProcessor } from './web-processor';
 import { handler403, handler404, handler500, handler503, SimpleStorage } from '../shared';
-import { JsonObject, AsyncStorageProps, ServerRequest, SetCookieProps } from '../models';
+import { JsonObject, AsyncStorageProps, ServerRequest, SetCookieProps, HostToPathProps, LocalsProps, AppCacheKeys, getAppCache } from '../models';
+import { Duplex } from 'stream';
+import { extractHostFromOrigin, isHostExplicitlyTrusted } from '../lib/utils/cors-helper';
+import { getRealtimeWorker } from './realtime';
+import { UpgradeResponse } from './upgrade-response';
 import { HostToPath } from './host-to-path';
 import { parseFormData } from '../lib/utils/form-data-parser';
 import { serializeCookie } from '../lib/utils/cookie-util';
 import { sanitizeUrlForLog } from '../lib/utils/safe-path';
+import { getClientIp, ipLimitKey } from '../lib/utils/client-ip';
 
 const logger = new Logger('listener');
 
@@ -106,6 +111,51 @@ export const setServerName = (serverName: string) => {
   SERVER_NAME = serverName;
 };
 
+
+const createLocals = (req: ServerRequest, res: ServerResponse, uuid: string, host: string, hostPath: HostToPathProps): LocalsProps => {
+  const url = req.url || '';
+  const urlSplit = url.split('?');
+  return {
+    uuid,
+    host,
+    url,
+    hostPath,
+    query: new URLSearchParams(urlSplit[1] || ''),
+    urlWithoutQuery: urlSplit[0],
+    urlParameters: new SimpleStorage({}),
+    body: undefined,
+    json: () => parseJsonBody(req, logger),
+    text: async () => {
+      return (req.locals.body || Buffer.alloc(0)).toString('utf8');
+    },
+    formData: async () => {
+      if (!req.locals._formData) {
+        if (!req.locals.body) throw new Error('Request body is empty');
+        req.locals._formData = await parseFormData(req, req.locals.body);
+      }
+      return req.locals._formData;
+    },
+    cookies: () => getCookiesStorage(req),
+    setCookie: (name: string, value: string, options?: Partial<SetCookieProps>) => applySetCookie(req, res, name, value, options),
+    clearCookie: (name: string, path = '/') => {
+      applySetCookie(req, res, name, '', { expireDays: -1, path });
+    },
+  };
+};
+
+/**
+ * A WebSocket may come from the page's own site (Origin with the same host), from the hosts of the app (DOMAINS), or
+ * without an Origin (native apps and programs, which a browser's page can't pretend to be).
+ */
+export const isUpgradeOriginAllowed = (req: IncomingMessage, hostPath: HostToPathProps): boolean => {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  const originHost = extractHostFromOrigin(origin);
+  if (!originHost) return false;
+  if (originHost === String(req.headers.host || '').toLowerCase()) return true;
+  return isHostExplicitlyTrusted(parseHostHeader(originHost), hostPath.hosts || []);
+};
+
 export type ServerMiddleware = (req: ServerRequest, res: ServerResponse, next: () => Promise<void>) => Promise<void>;
 
 let lastRequestTime = new Date().getTime();
@@ -179,6 +229,66 @@ export class WebListener {
     }
   }
 
+  /**
+   * A WebSocket request that no handler of the server took (WebServer.onUpgrade): the app of the host gets it, by its
+   * api.ws. The sockets of an app are limited (WS_MAX_CONNECTIONS, WS_MAX_PER_IP), the Origin is checked.
+   */
+  async upgrade(reqOrigin: IncomingMessage, socket: Duplex, head: Buffer) {
+    const req = reqOrigin as ServerRequest;
+    const refuse = (status: number, message: string) => {
+      const res = new UpgradeResponse(socket);
+      res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end(message);
+    };
+    socket.on('error', () => socket.destroy());
+    const uuid = crypto.randomUUID();
+    const safeLogUrl = sanitizeUrlForLog(req.url || '');
+    const host = parseHostHeader(req.headers.host);
+    const hostPath = HostToPath.findHostPath(host);
+    if (!hostPath || !hostPath.appName) {
+      logger.debug(`WebSocket for an unknown host: ${host}, url: ${safeLogUrl}`);
+      return refuse(404, 'Not Found');
+    }
+    if (!isUpgradeOriginAllowed(req, hostPath)) {
+      logger.warn(`WebSocket from a foreign site refused: ${String(req.headers.origin)}, url: ${safeLogUrl}`);
+      return refuse(403, 'Forbidden');
+    }
+    const api = getAppCache().get(hostPath.appName, AppCacheKeys.API_MODULE);
+    if (!api || typeof api.processUpgrade !== 'function') return refuse(404, 'Not Found');
+
+    const ip = ipLimitKey(getClientIp(req));
+    const hub = getRealtimeWorker();
+    // a socket that closes while the primary answers must still give its place back
+    let closed = false;
+    socket.once('close', () => (closed = true));
+    if (!(await hub.reserve(hostPath.appName, ip))) {
+      logger.warn(`Too many WebSockets of ${hostPath.appName} (or from ${ip}), url: ${safeLogUrl}`);
+      return refuse(503, 'Too many connections');
+    }
+    if (closed || socket.destroyed) return hub.release(hostPath.appName, ip);
+    socket.once('close', () => hub.release(hostPath.appName, ip));
+
+    const res = new UpgradeResponse(socket);
+    req.locals = createLocals(req, res as unknown as ServerResponse, uuid, host, hostPath);
+    req.locals.body = Buffer.alloc(0);
+    req.locals.upgrade = { socket, head, done: () => res.accepted() };
+    const store: AsyncStorageProps = {
+      uuid,
+      hostPath,
+      appName: hostPath.appName,
+      locals: req.locals,
+      lang: req.locals.cookies().get('lang', 'en') || 'en',
+      req,
+    };
+    try {
+      const done = await api.processUpgrade(store, req.locals.urlWithoutQuery, req, res);
+      if (!done && !res.writableEnded && !req.locals.upgrade.accepted) refuse(404, 'Not Found');
+    } catch (err: any) {
+      logger.error(`WebSocket ${safeLogUrl}: `, err);
+      if (!res.writableEnded && !req.locals.upgrade.accepted) refuse(500, 'Internal Server Error');
+    }
+  }
+
   private async handleRequestInternal(reqOrigin: IncomingMessage, res: ServerResponse) {
     if (res.writableEnded || res.headersSent) {
       return;
@@ -207,7 +317,6 @@ export class WebListener {
       }, url: ${safeLogUrl}, time: ${new Date().toISOString()}, from: ${req.socket.remoteAddress}`
     );
 
-    const urlSplit = url.split('?');
     req.setTimeout(REQUEST_TIMEOUT);
     req.on('timeout', () => {
       // REQUEST_COUNT decremented safely via res.on('close') cascading when socket destroys
@@ -215,33 +324,7 @@ export class WebListener {
       req.destroy(new Error('timeout handling'));
     });
 
-    req.locals = {
-      uuid,
-      host,
-      url,
-      hostPath,
-      // urlSections: urlSplit[0].split('/').filter((i) => !!i),
-      query: new URLSearchParams(urlSplit[1] || ''),
-      urlWithoutQuery: urlSplit[0],
-      urlParameters: new SimpleStorage({}),
-      body: undefined,
-      json: () => parseJsonBody(req, logger),
-      text: async () => {
-        return (req.locals.body || Buffer.alloc(0)).toString('utf8');
-      },
-      formData: async () => {
-        if (!req.locals._formData) {
-          if (!req.locals.body) throw new Error('Request body is empty');
-          req.locals._formData = await parseFormData(req, req.locals.body);
-        }
-        return req.locals._formData;
-      },
-      cookies: () => getCookiesStorage(req),
-      setCookie: (name: string, value: string, options?: Partial<SetCookieProps>) => applySetCookie(req, res, name, value, options),
-      clearCookie: (name: string, path = '/') => {
-        applySetCookie(req, res, name, '', { expireDays: -1, path });
-      },
-    };
+    req.locals = createLocals(req, res, uuid, host, hostPath);
 
     let bigRequest = false;
     let totalLength = 0;

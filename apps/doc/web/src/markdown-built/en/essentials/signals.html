@@ -1,0 +1,165 @@
+<h1 id="signals"><a class="header-anchor" href="#signals">#</a>Signals</h1><p>State in Lupine.js is a <strong>signal</strong>: a value that remembers who has read it. When it changes, only the texts, attributes and list rows that read it are updated. A component function runs <strong>once</strong>; there is no virtual DOM and no re-rendering of components.</p>
+<p>The web (<code>lupine.web</code>) and native apps (<code>lupine.native.core</code>) share the same signal code, so this page applies to both.</p>
+<h2 id="createsignal"><a class="header-anchor" href="#createsignal">#</a>createSignal</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.web&#39;;
+
+const Counter = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  return (
+    &lt;div&gt;
+      &lt;p&gt;Clicks: {count}&lt;/p&gt;
+      &lt;button onClick={() =&gt; setCount(count() + 1)}&gt;Add one&lt;/button&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<ul>
+<li><code>count()</code> reads; <code>setCount(1)</code> or <code>setCount((c) =&gt; c + 1)</code> writes.</li>
+<li>A write is visible to reads <strong>at once</strong>; the page is updated in the next microtask, so several writes are one update. <code>flush()</code> updates it now.</li>
+<li>Nothing happens if the value is the same (<code>Object.is</code>). Objects and arrays have to be new ones: <code>setList([...list(), item])</code>.</li>
+<li>To store a function, write <code>setFn(() =&gt; fn)</code>, because a function is taken as an updater.</li>
+<li>It can be called anywhere: in a component, at the top of a module, in an event handler. A signal at the top of a module is global state.</li>
+</ul>
+<pre><code class="language-tsx">// always notify: the value may be changed in place
+const [cells, setCells] = createSignal(new Uint8Array(81), { equals: false });
+
+// your own idea of &quot;equal&quot;
+const [point, setPoint] = createSignal({ x: 0, y: 0 }, { equals: (a, b) =&gt; a.x === b.x &amp;&amp; a.y === b.y });
+</code></pre>
+<blockquote>
+<p>On a server, a signal at the top of a module is shared by all users. Keep the data of one user in components, or write it in <code>onMount</code> only.</p>
+</blockquote>
+<h2 id="no-compiler-pass-a-function-not-its-value"><a class="header-anchor" href="#no-compiler-pass-a-function-not-its-value">#</a>No compiler: pass a function, not its value</h2><p>A place in JSX follows its signals if you give it a <strong>function</strong>. <code>{count()}</code> is read once, when it is created, and never changes.</p>
+<pre><code class="language-tsx">const Examples = () =&gt; (
+  &lt;div&gt;
+    &lt;p&gt;{count}&lt;/p&gt; {/* follows */}
+    &lt;p&gt;{() =&gt; count() * 2}&lt;/p&gt; {/* follows */}
+    &lt;p&gt;{count()}&lt;/p&gt; {/* read once */}
+    &lt;p class={() =&gt; (on() ? &#39;active&#39; : &#39;&#39;)}&gt;...&lt;/p&gt;
+    &lt;p style={() =&gt; ({ color: on() ? &#39;red&#39; : &#39;gray&#39; })}&gt;...&lt;/p&gt;
+    &lt;button disabled={() =&gt; count() &gt; 9}&gt;...&lt;/button&gt;
+    {() =&gt; (user() ? &lt;b&gt;{user()!.name}&lt;/b&gt; : &lt;i&gt;signed out&lt;/i&gt;)}
+  &lt;/div&gt;
+);
+</code></pre>
+<p>For the same reason, <code>if (count() &gt; 3) return ...</code> at the top of a component decides only once. Use <code>{() =&gt; ...}</code> or <a href="javascript:lpPressLoad('/en/essentials/rendering')"><code>Show</code></a>.</p>
+<p>Props work alike: pass a function (<code>title={() =&gt; name()}</code>) if it may change, and let the child put that function into its JSX.</p>
+<h2 id="creatememo"><a class="header-anchor" href="#creatememo">#</a>createMemo</h2><p>A cached derived value: computed on the first read, and again only after something it read has changed.</p>
+<pre><code class="language-tsx">import { createMemo, createSignal } from &#39;lupine.web&#39;;
+
+const [items, setItems] = createSignal([{ price: 3, count: 2 }]);
+const total = createMemo(() =&gt; items().reduce((sum, i) =&gt; sum + i.price * i.count, 0));
+
+const Total = () =&gt; &lt;p&gt;Total: {total}&lt;/p&gt;;
+</code></pre>
+<p>Cheap ones don&#39;t need it, a plain function is enough: <code>const double = () =&gt; count() * 2</code>.</p>
+<h2 id="createeffect"><a class="header-anchor" href="#createeffect">#</a>createEffect</h2><p>Runs after the page is updated, and again after any signal it read has changed. It is for keeping the outside world in step: timers, <code>localStorage</code>, canvases, third party libraries. It doesn&#39;t run in SSR.</p>
+<pre><code class="language-tsx">import { createEffect, createSignal, onCleanup, untrack } from &#39;lupine.web&#39;;
+
+const Clock = (props: { running: () =&gt; boolean }) =&gt; {
+  const [seconds, setSeconds] = createSignal(0);
+  createEffect(() =&gt; {
+    if (!props.running()) return;
+    const timer = setInterval(() =&gt; setSeconds((s) =&gt; s + 1), 1000);
+    onCleanup(() =&gt; clearInterval(timer)); // before it runs again, and when the component is removed
+  });
+  createEffect(() =&gt; {
+    if (seconds() === 10) console.log(&#39;running:&#39;, untrack(props.running)); // read, but don&#39;t follow
+  });
+  return &lt;p&gt;{seconds}&lt;/p&gt;;
+};
+</code></pre>
+<p>What can be computed by a memo or a function shouldn&#39;t be written to another signal by an effect.</p>
+<h2 id="onmount-and-oncleanup"><a class="header-anchor" href="#onmount-and-oncleanup">#</a>onMount and onCleanup</h2><ul>
+<li><code>onMount(fn)</code>: runs once, in the browser, when the component is in the page. This is the place to load data, measure elements or listen to global events. It doesn&#39;t run in SSR.</li>
+<li><code>onCleanup(fn)</code>: runs when the component is removed (inside an effect: before it runs again).</li>
+</ul>
+<pre><code class="language-tsx">import { createSignal, onCleanup, onMount } from &#39;lupine.web&#39;;
+
+const WindowWidth = () =&gt; {
+  const [width, setWidth] = createSignal(0);
+  onMount(() =&gt; {
+    const update = () =&gt; setWidth(window.innerWidth);
+    update();
+    window.addEventListener(&#39;resize&#39;, update);
+    onCleanup(() =&gt; window.removeEventListener(&#39;resize&#39;, update));
+  });
+  return &lt;p&gt;{() =&gt; `${width()} px`}&lt;/p&gt;;
+};
+</code></pre>
+<h2 id="async-components-and-scope"><a class="header-anchor" href="#async-components-and-scope">#</a>Async components and scope</h2><p><code>createEffect</code>, <code>createMemo</code>, <code>onMount</code> and <code>onCleanup</code> belong to the component that calls them and are disposed with it. In an async component, call them <strong>before the first <code>await</code></strong>: after it they don&#39;t know whom they belong to.</p>
+<p>When a request comes back, the component may be gone:</p>
+<pre><code class="language-tsx">const Name = (props: { id: number }) =&gt; {
+  const [name, setName] = createSignal(&#39;…&#39;);
+  let gone = false;
+  onCleanup(() =&gt; (gone = true));
+  onMount(async () =&gt; {
+    const value = await loadName(props.id);
+    if (!gone) setName(value);
+  });
+  return &lt;b&gt;{name}&lt;/b&gt;;
+};
+</code></pre>
+<p>For code that manages its own life (effects outside of components): <code>createRoot((dispose) =&gt; { ... })</code> makes a scope; <code>dispose()</code> ends everything in it.</p>
+<h2 id="global-state"><a class="header-anchor" href="#global-state">#</a>Global state</h2><p>No context, no store library: a module that exports signals and the functions that change them.</p>
+<pre><code class="language-ts">// cart.ts
+import { createMemo, createSignal } from &#39;lupine.web&#39;;
+
+export interface Item {
+  id: number;
+  name: string;
+  price: number;
+}
+const [items, setItems] = createSignal&lt;Item[]&gt;([]);
+export const cart = items;
+export const total = createMemo(() =&gt; items().reduce((sum, i) =&gt; sum + i.price, 0));
+export const addToCart = (item: Item) =&gt; void setItems([...items(), item]);
+export const removeFromCart = (id: number) =&gt; void setItems(items().filter((i) =&gt; i.id !== id));
+</code></pre>
+<h2 id="in-short"><a class="header-anchor" href="#in-short">#</a>In short</h2><table>
+<thead>
+<tr>
+<th>What you want</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>a text that changes</td>
+<td><code>{name}</code> <code>{() =&gt; ...}</code></td>
+</tr>
+<tr>
+<td>an attribute that changes</td>
+<td><code>class={() =&gt; ...}</code> <code>value={name}</code></td>
+</tr>
+<tr>
+<td>a condition</td>
+<td><code>&lt;Show when={on}&gt;</code> or <code>{() =&gt; on() &amp;&amp; &lt;A /&gt;}</code></td>
+</tr>
+<tr>
+<td>a list</td>
+<td><code>&lt;For each={items}&gt;{(item) =&gt; ...}&lt;/For&gt;</code></td>
+</tr>
+<tr>
+<td>a derived value</td>
+<td>a function, or <code>createMemo</code></td>
+</tr>
+<tr>
+<td>once, when it is in the page</td>
+<td><code>onMount</code></td>
+</tr>
+<tr>
+<td>when something changes</td>
+<td><code>createEffect</code></td>
+</tr>
+<tr>
+<td>when it is removed</td>
+<td><code>onCleanup</code></td>
+</tr>
+<tr>
+<td>read without following</td>
+<td><code>untrack(fn)</code></td>
+</tr>
+<tr>
+<td>an element</td>
+<td><code>ref={(el) =&gt; ...}</code></td>
+</tr>
+</tbody></table>

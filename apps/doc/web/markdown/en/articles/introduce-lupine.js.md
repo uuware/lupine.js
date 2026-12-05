@@ -7,7 +7,7 @@ description: The Lightweight Fast Frontend & Efficient Easy Backend Framework.
 
 In a world dominated by massive meta-frameworks and complex build chains, **Lupine.js** asks a simple question: _What if we could have the power of a modern full-stack framework without the bloat?_
 
-Lupine.js is a **lightweight (7kb gzipped)**, **full-stack** web framework that combines a React-like frontend with an Express-like backend. It is designed from scratch for speed, simplicity, and efficiency.
+Lupine.js is a **lightweight (10kb gzipped)**, **full-stack** web framework that combines a React-like frontend with an Express-like backend. It is designed from scratch for speed, simplicity, and efficiency.
 
 ![Lupine.js](/lupine.js/assets/og-image.png)
 
@@ -15,7 +15,7 @@ Lupine.js is a **lightweight (7kb gzipped)**, **full-stack** web framework that 
 
 ### 1. 🪶 Extremely Lightweight Frontend
 
-The `lupine.web` frontend package is tiny—just **7kb gzipped**. Yet, it retains the developer experience you know and love: **TSX syntax** (React JSX), components, and hooks. There is no heavy runtime to download, meaning your pages load instantly even on slow connections.
+The `lupine.web` frontend package is tiny—just **10kb gzipped**. Yet, it retains the developer experience you know and love: **TSX syntax** (React JSX), components and signals. There is no heavy runtime to download, meaning your pages load instantly even on slow connections.
 
 ### 2. ⚡ Built-in Server-Side Rendering (SSR)
 

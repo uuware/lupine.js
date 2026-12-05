@@ -4,115 +4,108 @@ title: SSR (服务端渲染)
 
 # SSR (服务端渲染)
 
-Lupine.js 从一开始就将 **服务端渲染 (SSR)** 视为一等公民。大多数 SPA 框架将 SSR 视为事后的补充，或者需要复杂的元框架（如 React 的 Next.js）支持，而 Lupine 则直接将 SSR 集成到其核心架构中（`lupine.api` 和 `lupine.web`）。
+服务端渲染是 `lupine.api` 和 `lupine.web` 自带的：任何不对应静态文件的 URL 都由服务器运行你的前端代码，返回完整的 HTML。
 
-## 1. ⚙️ 工作原理
+## 流程
 
-当用户请求一个不对应静态文件（如图片或 JS 文件）的 URL 时，`serverSideRenderPage` 函数就会接管处理。
+1. 请求没有匹配的 API 和静态文件，`StaticServer` 调用 `serverSideRenderPage`。
+2. 服务器在隔离的上下文里运行页面路由，等待异步组件完成，得到 HTML。
+3. HTML 里一并注入：当前主题和组件样式（没有样式闪烁）、标题和 meta、`WEB.` 开头的环境变量、`WebConfig` 的配置。
+4. 浏览器加载脚本后，用同样的路由再渲染一遍，**替换** `.lupine-root` 的内容并绑定事件。没有 hydration 的比对步骤。
 
-### 流程：
+## Signal 在服务器上
 
-1.  **请求拦截**: 服务端拦截 HTTP 请求。
-2.  **环境注入**: 它将服务端环境变量（以 `WEB.` 开头）注入到运行时。
-3.  **页面生成**: 它调用 `_lupineJs.generatePage` **在服务端** 执行你的前端逻辑。
-4.  **HTML 构建**: 它将最终的 HTML 拼接在一起，包括：
-    - **主题与样式**: 关键 CSS 和当前主题被直接注入，防止“内容无样式闪烁” (FOUC)。
-    - **元数据**: 计算并插入 SEO 标题和描述。
-    - **状态注水 (Hydration)**: 页面被加载之后，前端会自动绑定事件。
-
-## 2. 🔍 零配置 SEO
-
-Lupine SSR 的最大好处之一是自动支持 SEO。通过使用 `MetaData` 等组件，你的页面在客户端运行任何 JavaScript **之前**，就已经告诉了搜索引擎它们需要知道的确切内容。
-
-### 示例：社交分享 (OpenGraph)
-
-在 `share-content.tsx` 中，你可以根据正在查看的内容动态设置 meta 标签：
+- signal 只读当前值，不订阅；写入可见，但不会再更新已输出的 HTML。
+- `createMemo` 每次读都计算；`createEffect`、`onMount` **不运行**。
+- 所以服务器上要出现的数据，用异步组件获取；只在浏览器里需要的数据（`localStorage`、窗口大小、登录后的内容）放 `onMount`。
+- 模块顶层的变量和 signal 由**所有用户共用**，不要放某个用户的数据。
 
 ```tsx
-export const ShareContentPage = async (props: PageProps) => {
-  // 1. 获取数据 (在服务端也可行！)
-  const record = await fetchRecord(props.urlParameters['id']);
+import { createSignal, onMount, PageProps, setMeta, setTitle } from 'lupine.web';
 
-  // 2. 定义 SEO/社交媒体元数据
+export const ProductPage = async (props: PageProps) => {
+  const [visits, setVisits] = createSignal(0);
+  // 先调用 onMount，再 await
+  onMount(() => {
+    const n = Number(localStorage.getItem('visits') || 0) + 1;
+    localStorage.setItem('visits', String(n));
+    setVisits(n);
+  });
+  // 服务器和浏览器都会运行
+  const { json } = await props.renderPageFunctions.fetchData(`/api/products/${props.urlParameters['id']}`);
+  setTitle(json.name);
+  setMeta('og:title', json.name);
+  setMeta('og:image', json.image);
   return (
     <div>
-      <MetaData property='og:title' content={record.title} />
-      <MetaData property='og:description' content={record.description} />
-      <MetaData property='og:image' content={record.imageUrl} />
-      <MetaData property='og:url' content={props.url} />
-
-      <h1>{record.title}</h1>
-      {/* ... 内容 ... */}
+      <h1>{json.name}</h1>
+      <p>{() => (visits() ? `你看过 ${visits()} 次` : '')}</p>
     </div>
   );
 };
 ```
 
-## 3. 🛠️ 环境变量
+## fetchData
 
-Lupine 自动将你的服务端环境桥接到前端。
+`props.renderPageFunctions.fetchData(url, body?)` 两边都能用，返回 `{ json }`（不是 JSON 时为 `{ text }`）。服务器上框架已经提供：它在进程内调用自己的 API，并带上当前请求的 cookie。浏览器里的实现由应用绑定：
 
-### 定义变量
+```ts
+import { bindRenderPageFunctions, webEnv } from 'lupine.web';
 
-在 `.env` 文件中，以 `WEB.` 开头的变量被标记为前端可用：
-
-```ini
-# .env
-WEB.API_BASE_URL=https://api.example.com
-WEB.SITE_NAME=My Awesome App
-SECRET_KEY=xxxx  <-- 这个保留在服务端！
+const baseUrl = (url?: string) => webEnv('API_BASE_URL', '') + (url || '/');
+const fetchData = async (url: string, body?: string | object) => {
+  const res = await fetch(baseUrl(url), body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) });
+  const text = await res.text();
+  try {
+    return { json: JSON.parse(text) };
+  } catch {
+    return { text };
+  }
+};
+bindRenderPageFunctions({ fetchData, baseUrl }); // index.tsx
 ```
 
-### 访问变量
+自己用 `fetch` 时，服务器上需要完整地址。
 
-在 SSR 期间（以及随后的浏览器中），可以通过 `getWebEnv()` 访问这些变量：
-
-```typescript
-// 任意组件
-import { getWebEnv } from 'lupine.web';
-
-const env = getWebEnv();
-console.log(env.API_BASE_URL); // "https://api.example.com"
-```
-
-## 4. ⚙️ WebConfig: 动态运行时配置
-
-有时你需要一些可以在运行时更改的配置（例如管理后台的“每页最大行数”或“维护模式”），而无需重新部署。Lupine 为此提供了 `WebConfig`。
-
-**机制：**
-
-1.  **SSR 注入**: 在首次加载页面时，服务端获取这些配置并将其注入到一个 `<script id="web-setting">` 标签中。
-2.  **注水 (Hydration)**: `WebConfig.init()` (自动调用) 读取此脚本标签，有效地同步“注水”配置。
-3.  **异步回退**: 如果应用作为纯 SPA 运行（仅客户端导航），且缓存缺失，`WebConfig.get()` 会从 API 获取配置。
-
-### 用法
-
-**绑定 API (入口点):**
+组件里拿不到 props 时用 `getRenderPageProps()`：
 
 ```tsx
-// src/index.tsx
-bindWebConfigApi('/api/admin/web-config');
-```
+import { getRenderPageProps, isFrontEnd } from 'lupine.web';
 
-**使用配置 (组件):**
-
-```tsx
-// admin-poster-page.tsx
-const PosterList = async () => {
-  // 异步访问确保数据已就绪
-  const maxRows = await WebConfig.get('poster_max_rows', 10);
-  const category = await WebConfig.get('current_category', 'default');
-
-  // ... 使用配置 ...
+const Where = () => {
+  const { url, query } = getRenderPageProps();
+  return <p>{`${url} ${query['page'] || ''} ${isFrontEnd() ? 'browser' : 'server'}`}</p>;
 };
 ```
 
-> [!IMPORTANT]
-> 由于 `WebConfig` 可能需要获取数据（在客户端导航时），它被设计为 **异步 API**。请始终使用 `await WebConfig.get(...)`。
+## 环境变量
 
-## 5. ⚡ 智能缓存与性能
+`.env` 里以 `WEB.` 开头的变量会到前端，其他的留在服务器：
 
-Lupine 的 SSR 不仅仅是为了渲染，更是为了速度。
+```ini
+WEB.API_BASE_URL=https://api.example.com
+WEB.SITE_NAME=My App
+SECRET_KEY=...
+```
 
-- **模板缓存**: 服务端缓存 `index.html` 的结构以减少文件系统读取。它识别标题、Meta、CSS 和内容的“插槽” (`packages/lupine.api/src/api/server-render.ts`)。
-- **CSS 与主题注入**: 通过在服务端计算关键 CSS (`generateAllGlobalStyles`)，浏览器可以立即接收到一个样式完整的页面。即使用户禁用了 JavaScript 或加载缓慢，他们也能看到完美的 UI。
+```ts
+import { webEnv } from 'lupine.web';
+
+const base = webEnv('API_BASE_URL', '');
+const debug = webEnv('DEBUG', false); // 类型由默认值决定
+```
+
+## WebConfig：不用重新发布就能改的配置
+
+服务器把配置写进首个页面的 `<script id="web-setting">`，前端读取；没有 SSR 的壳子里则从绑定的 API 获取，所以是异步的。
+
+```tsx
+import { bindWebConfigApi, WebConfig } from 'lupine.web';
+
+bindWebConfigApi('/api/admin/web-config'); // index.tsx
+
+const PosterList = async () => {
+  const rows = await WebConfig.get('poster_max_rows', 10);
+  return <p>{rows}</p>;
+};
+```

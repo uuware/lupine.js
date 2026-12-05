@@ -47,7 +47,7 @@ export const getDefaultSiteLang = async (): Promise<string> => {
 //     return;
 //   }
 
-//   setCookie(langCookieName, langName);
+//   setCookie(AppKeys.lang, langName);
 //   // document.documentElement.setAttribute(langAttributeName, langName);
 
 //   // // update lang for all iframe

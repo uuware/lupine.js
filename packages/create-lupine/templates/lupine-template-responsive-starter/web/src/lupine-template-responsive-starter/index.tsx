@@ -1,32 +1,13 @@
-// css order is important
-import '../styles/global.css';
-import '../styles/app.css';
+// lupine.native.core/web first: the storage of the browser, which the controls read when they start
+import { runApp } from 'lupine.native.core/web';
+import { router } from 'lupine.native.components';
+import { App } from '../../../app/src/index.web';
 
-import {
-  bindRouter,
-  PageRouter,
-  bindTheme,
-  setDefaultPageTitle,
-  isFrontEnd,
-  debugWatch,
-  webEnv,
-  bindGlobalStyle,
-} from 'lupine.components';
-import { themes } from '../styles/theme';
-import { baseCss } from '../styles/base-css';
-import { AppResponsiveFrame } from '../frames/app-responsive-frame';
-import { HomePage } from '../pages/home-page';
-
-if (isFrontEnd() && webEnv('NODE_ENV', '') === 'development') {
-  debugWatch(webEnv('API_PORT', 0));
+// The copy for GitHub Pages (https://uuware.github.io/lupine-template-responsive-starter/): the app alone, without a
+// server. The address bar follows its pages under the folder of the project; 404.html sends an address that GitHub
+// doesn't have back to this page (?redirect=), and the router opens it. The server of the site only loads this file,
+// so the app starts in the browser.
+if (typeof document === 'object') {
+  router.followUrl({ paths: true, base: '/lupine-template-responsive-starter' });
+  runApp(App, document.querySelector('.lupine-root') as HTMLElement);
 }
-bindTheme('light', themes);
-bindGlobalStyle('comm-css', baseCss, false, true);
-setDefaultPageTitle('Lupine Template Responsive Starter');
-
-const pageRouter = new PageRouter();
-pageRouter.setFramePage({ component: AppResponsiveFrame, placeholderClassname: 'user-page-placeholder' });
-pageRouter.setSubDir('/lupine-template-responsive-starter');
-pageRouter.use('*', HomePage);
-
-bindRouter(pageRouter);

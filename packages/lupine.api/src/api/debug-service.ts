@@ -5,7 +5,11 @@ import { ShellService } from './shell-service';
 import { parseCookies } from '../lib/utils/cookie-util';
 import { CryptoUtils } from '../lib/utils/crypto';
 import { DEV_ADMIN_SESSION_NAME, verifyDevAdminToken } from '../lib/utils/dev-session';
+import { Logger } from '../lib/logger';
 import { getAppCache, AppCacheGlobal, AppCacheKeys } from '../models/app-cache-props';
+import { isDevShellEnabled } from '../admin-api/admin-api-helper';
+
+const logger = new Logger('shell');
 
 type DebugSocketAuth = {
   isDebug: boolean;
@@ -96,7 +100,7 @@ export class DebugService {
           })
         );
       } else if (json.message === 'shell') {
-        if (!auth.isDevAdmin || process.env.DEV_ENABLE_SHELL !== 'true') {
+        if (!auth.isDevAdmin || !isDevShellEnabled()) {
           this.miniWebSocket.sendMessage(
             socket,
             JSON.stringify({
@@ -107,7 +111,7 @@ export class DebugService {
           return;
         }
         let shell: ShellService;
-        if (this.shellMap.has(socket)) {
+        if (this.shellMap.get(socket)?.isRunning()) {
           shell = this.shellMap.get(socket)!;
         } else {
           shell = new ShellService(socket, this.miniWebSocket);
@@ -117,7 +121,11 @@ export class DebugService {
             this.shellMap.delete(socket);
           });
         }
-        shell.cmd(json.cmd);
+        logger.info(`cmd: ${String(json.cmd).slice(0, 500)}`);
+        shell.cmd(String(json.cmd), json.mark === true);
+      } else if (json.message === 'shell-stop') {
+        this.shellMap.get(socket)?.stop();
+        this.shellMap.delete(socket);
       }
     } catch (error) {
       console.error(error);

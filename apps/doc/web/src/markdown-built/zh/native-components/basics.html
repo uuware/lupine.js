@@ -1,0 +1,68 @@
+<h1 id="按钮与显示"><a class="header-anchor" href="#按钮与显示">#</a>按钮与显示</h1><h2 id="按钮"><a class="header-anchor" href="#按钮">#</a>按钮</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { Button, Fab, FloatingIconMenu, IconButton } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const Buttons = () =&gt; {
+  const [busy, setBusy] = createSignal(false);
+  return (
+    &lt;View style={{ gap: 8, flex: 1 }}&gt;
+      &lt;Button title=&#39;保存&#39; kind=&#39;primary&#39; icon={icons.check} loading={busy} onPress={() =&gt; setBusy(true)} /&gt;
+      &lt;Button title=&#39;取消&#39; kind=&#39;outline&#39; size=&#39;small&#39; /&gt;
+      &lt;Button title=&#39;删除&#39; kind=&#39;destructive&#39; block disabled={busy} /&gt;
+      &lt;IconButton name={icons.settings} onPress={() =&gt; {}} /&gt;
+      &lt;Fab icon={icons.plus} label=&#39;新建&#39; onPress={() =&gt; {}} /&gt;
+      &lt;FloatingIconMenu at={{ left: 20, bottom: 20 }} items={[{ key: &#39;photo&#39;, icon: icons.camera, label: &#39;拍照&#39;, onPress: () =&gt; {} }]} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<p><code>kind</code>：<code>primary secondary outline ghost destructive</code>；<code>size</code>：<code>small medium large</code>。<code>Fab</code> 和 <code>FloatingIconMenu</code> 是页面的最后一个子元素。</p>
+<p><code>selected</code> 让按钮保持按下的样子，用作开关：<code>&lt;Button title=&#39;播放&#39; selected={playing} icon={() =&gt; (playing() ? icons.pause : icons.play)} onPress={() =&gt; setPlaying(!playing())} /&gt;</code>（<code>IconButton</code> 也有）。<code>href</code> 让它成为链接：应用里的路径打开那一页（<code>router.push</code>），带协议的地址用浏览器打开（<code>openURL</code>）；在 web 上它是 <code>&lt;a href&gt;</code>，按着修饰键点击会在新标签页打开。<code>Row</code> 和 <code>T</code> 也有 <code>href</code>。</p>
+<h2 id="文字与图标"><a class="header-anchor" href="#文字与图标">#</a>文字与图标</h2><pre><code class="language-tsx">import { Icon, T } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const Texts = () =&gt; (
+  &lt;&gt;
+    &lt;T kind=&#39;title&#39;&gt;标题&lt;/T&gt;
+    &lt;T kind=&#39;secondary&#39; numberOfLines={2}&gt;说明&lt;/T&gt;
+    &lt;Icon name={icons.star} size={20} fill color=&#39;#f2a600&#39; /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p><code>kind</code>：<code>title subtitle body secondary caption</code>。图标来自 <code>lupine.core/icons</code>（见<a href="javascript:lpPressLoad('/zh/native/canvas')">图标</a>）。</p>
+<h2 id="卡片-徽标-空白"><a class="header-anchor" href="#卡片-徽标-空白">#</a>卡片、徽标、空白</h2><pre><code class="language-tsx">import { Avatar, Badge, Card, EmptyView, Skeleton, Stars, T } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const Show = () =&gt; (
+  &lt;&gt;
+    &lt;Card onPress={() =&gt; {}} style={{ flexDirection: &#39;row&#39;, gap: 12, alignItems: &#39;center&#39; }}&gt;
+      &lt;Avatar name=&#39;Ada Lovelace&#39; size={44} /&gt;
+      &lt;T kind=&#39;subtitle&#39;&gt;Ada&lt;/T&gt;
+      &lt;Badge count={3} /&gt;
+    &lt;/Card&gt;
+    &lt;Skeleton width=&#39;60%&#39; height={16} /&gt;
+    &lt;Stars value={3.5} /&gt;
+    &lt;EmptyView icon={icons.folder} title=&#39;没有文件&#39; action=&#39;新建&#39; onAction={() =&gt; {}} /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<h2 id="进度"><a class="header-anchor" href="#进度">#</a>进度</h2><pre><code class="language-tsx">import { createSignal, Spinner } from &#39;lupine.native.core&#39;;
+import { Progress, ProgressRing, T } from &#39;lupine.native.components&#39;;
+
+const Loading = () =&gt; {
+  const [value] = createSignal(0.4); // 0 到 1
+  return (
+    &lt;&gt;
+      &lt;Progress value={value} height={6} /&gt;
+      &lt;ProgressRing value={value} size={64}&gt;
+        &lt;T kind=&#39;caption&#39;&gt;{() =&gt; `${Math.round(value() * 100)}%`}&lt;/T&gt;
+      &lt;/ProgressRing&gt;
+      &lt;Spinner /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<h2 id="复制"><a class="header-anchor" href="#复制">#</a>复制</h2><pre><code class="language-tsx">import { CopyButton } from &#39;lupine.native.components&#39;;
+
+const Code = () =&gt; &lt;CopyButton text=&#39;ABC-123&#39; label=&#39;复制&#39; /&gt;;
+</code></pre>

@@ -1,4 +1,4 @@
-import { PopupMenuWithButton, PopupMenuWithLabel } from 'lupine.components';
+import { Redesign } from './redesign';
 import { callUnload, CssProps, refreshPage } from 'lupine.web';
 import { DesignNode, getDesignStore } from './design-store';
 
@@ -9,12 +9,14 @@ type PopupListItem = {
 
 const normalizeList = (list: any): PopupListItem[] => {
   if (Array.isArray(list)) {
-    return list.map((item) => {
-      if (typeof item === 'string') {
-        return { text: item, url: '' };
-      }
-      return { text: item?.text || item?.label || '', url: item?.url || item?.href || '' };
-    }).filter((item) => item.text || item.url);
+    return list
+      .map((item) => {
+        if (typeof item === 'string') {
+          return { text: item, url: '' };
+        }
+        return { text: item?.text || item?.label || '', url: item?.url || item?.href || '' };
+      })
+      .filter((item) => item.text || item.url);
   }
 
   if (typeof list === 'string') {
@@ -77,19 +79,13 @@ export const BlockPopup = (props: { node: DesignNode }) => {
     defaultValue: p.defaultValue || '',
     tips: p.tips || '',
     noUpdateLabel: p.noUpdateLabel === true || p.noUpdateLabel === 'true',
-    align: p.align === 'left' ? 'left' as const : 'right' as const,
+    align: p.align === 'left' ? ('left' as const) : ('right' as const),
     handleSelected,
   };
 
   return (
     <div css={css} class='block-popup' data-design-id={props.node.id}>
-      <div class='block-popup-control'>
-        {type === 'label' ? (
-          <PopupMenuWithLabel {...commonProps} />
-        ) : (
-          <PopupMenuWithButton {...commonProps} />
-        )}
-      </div>
+      <div class='block-popup-control'>{type === 'label' ? <Redesign name='Menu' /> : <Redesign name='Menu' />}</div>
     </div>
   );
 };

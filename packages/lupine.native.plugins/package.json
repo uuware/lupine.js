@@ -1,0 +1,51 @@
+{
+  "name": "lupine.native.plugins",
+  "version": "1.0.1",
+  "license": "MIT",
+  "author": "uuware.com",
+  "homepage": "https://github.com/uuware/lupine.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/uuware/lupine.js.git",
+    "directory": "packages/lupine.native.plugins"
+  },
+  "description": "Plugins of lupine.native: ads, payments, sign-in, PDF, ONNX. Only those that an app names are compiled.",
+  "sideEffects": false,
+  "engines": {
+    "node": ">= 20"
+  },
+  "exports": {
+    "./admob": "./admob/src/index.ts",
+    "./admob/package.json": "./admob/package.json",
+    "./alipay": "./alipay/src/index.ts",
+    "./alipay/package.json": "./alipay/package.json",
+    "./apple-signin": "./apple-signin/src/index.ts",
+    "./apple-signin/package.json": "./apple-signin/package.json",
+    "./google-signin": "./google-signin/src/index.ts",
+    "./google-signin/package.json": "./google-signin/package.json",
+    "./onnx": "./onnx/src/index.ts",
+    "./onnx/worker": "./onnx/src/worker.ts",
+    "./onnx/package.json": "./onnx/package.json",
+    "./pdf": "./pdf/src/index.ts",
+    "./pdf/package.json": "./pdf/package.json",
+    "./purchases": "./purchases/src/index.ts",
+    "./purchases/package.json": "./purchases/package.json",
+    "./wechat": "./wechat/src/index.ts",
+    "./wechat/package.json": "./wechat/package.json"
+  },
+  "dependencies": {
+    "lupine.core": "^1.0.0",
+    "lupine.native.core": "^1.0.1"
+  },
+  "peerDependencies": {
+    "onnxruntime-web": "^1.24.0"
+  },
+  "peerDependenciesMeta": {
+    "onnxruntime-web": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "npm-publish": "npm publish --access public"
+  }
+}

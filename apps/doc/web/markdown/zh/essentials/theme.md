@@ -1,84 +1,90 @@
 ---
-title: Theme (主题)
+title: 主题
 ---
 
-# 🌗 Theme (主题)
+# 主题
 
-Lupine.js 内置了对多主题（如亮色/暗色模式）的支持，并完美集成了 SSR。
-
-## 1. 🏁 设置 (Setup)
-
-你需要在应用程序入口点（通常是 `index.tsx`）绑定你的主题。
-
-### `bindTheme`
-
-将你的主题定义连接到 Lupine 运行时。
+## 设置
 
 ```tsx
-// src/index.tsx
 import { bindTheme } from 'lupine.web';
-import { lightThemes, darkThemes } from './themes';
+import { darkThemes, lightThemes } from 'lupine.web';
 
-// 绑定默认主题和可用主题
+// 默认主题的名字，和所有主题
 bindTheme('light', {
-  light: lightThemes,
-  dark: darkThemes,
+  light: { ...lightThemes, '--primary-accent-color': '#0a8f2a' },
+  dark: { ...darkThemes, '--primary-accent-color': '#0ac92a' },
 });
 ```
 
-- **目的**: 让系统知道有哪些可用主题以及默认主题是什么。
-- **位置**: 在渲染应用之前调用。
+`lightThemes` 和 `darkThemes` 由 lupine.core 的颜色生成，和 native 应用（`lupine.native.components`）是同一套颜色。别的主题只要给背景色和文字色，其他颜色由它们混合出来：
 
-## 2. 🎮 用法 (Usage)
+```tsx
+import { bindTheme, deriveTheme } from 'lupine.web';
+import { darkThemes, deriveWebTheme, lightThemes, webThemeVars } from 'lupine.web';
 
-### 访问与更新
+bindTheme('light', {
+  light: lightThemes,
+  dark: darkThemes,
+  sepia: deriveWebTheme('sepia', { bg: '#f4ecd8', text: '#5b4636' }),
+  // 和同一个网站的 native 应用一样的主题
+  night: webThemeVars(deriveTheme('night', { bg: '#101418', primary: '#36c2f0' })),
+});
+```
 
-你可以使用提供的辅助函数获取当前主题或切换主题。
+主题是 CSS 变量的集合，放在 `[data-theme="..."]` 下。样式里只用变量，换主题时不需要更新任何组件：
+
+```tsx
+const css: CssProps = {
+  color: 'var(--primary-color)',
+  backgroundColor: 'var(--primary-bg-color)',
+  border: 'var(--primary-border)',
+};
+```
+
+| 变量 | 用途 |
+| --- | --- |
+| `--primary-bg-color` `--secondary-bg-color` | 页面背景、浮起的面板背景 |
+| `--primary-color` `--secondary-color` | **文字**颜色 |
+| `--primary-accent-color` | 品牌色：主按钮的背景、选中 |
+| `--primary-border` `--secondary-border-color` | 边框 |
+| `--success-color` `--warning-color` `--error-color`（及 `-bg-color`） | 状态 |
+
+## 切换
 
 ```tsx
 import { getCurrentTheme, updateTheme } from 'lupine.web';
 
-// 获取当前主题信息
-const { themeName, themes } = getCurrentTheme();
-
-// 切换到暗色模式
-const onSwitch = () => {
-  updateTheme('dark');
-};
-```
-
-### `ThemeSelector` 组件
-
-Lupine 提供了一个内置的 `ThemeSelector` 组件，用于方便地切换主题。
-
-```tsx
-import { ThemeSelector } from 'lupine.components';
-
 const Header = () => (
   <header>
-    <h1>我的应用</h1>
-    <ThemeSelector />
+    <button onClick={() => updateTheme(getCurrentTheme().themeName === 'dark' ? 'light' : 'dark')}>☾</button>
+    <select onChange={(e: any) => updateTheme(e.target.value)}>
+      {Object.keys(getCurrentTheme().themes).map((name) => (
+        <option selected={name === getCurrentTheme().themeName}>{name}</option>
+      ))}
+    </select>
   </header>
 );
 ```
 
-## 3. ⚡ 服务端渲染 (SSR)
+`updateTheme(name)` 把名字存进 cookie `theme`（lupine.core 的 `AppKeys.theme`），服务器读它；`updateTheme(name, false)` 只显示不保存。同一个站点里的 lupine.native 应用也把主题存在这个 cookie 里；站点没有的名字会显示站点的默认主题，cookie 不变。
 
-Lupine 最强大的功能之一是在 SSR 期间支持 **无闪烁 (FOUC-free)** 主题。
-
-- **Cookie 注入**: 当前主题存储在 Cookie 中。
-- **服务端处理**: 在 SSR 期间，服务端读取此 Cookie。
-- **样式注入**: 服务端生成当前活动主题的 CSS 变量，并将其直接注入到 HTML 的 `<style>` 标签中。
-
-这确保了当用户加载页面时，在客户端运行任何 JavaScript 之前，页面就已经具有正确的样式（例如暗色背景）。
-
-## 4. 🛠️ 管理工具 (Admin Tools)
-
-为了可视化你的主题和调试颜色，你可以使用后台管理辅助组件。
+需要在代码里跟随主题（例如画布），监听事件：
 
 ```tsx
-// 用于列出所有主题颜色以进行对比的辅助工具
-import { TestThemes } from 'lupine.api/admin';
+import { createSignal, getCurrentTheme, onCleanup, onMount, updateThemeEventName } from 'lupine.web';
+
+const ThemeName = () => {
+  const [name, setName] = createSignal(getCurrentTheme().themeName);
+  onMount(() => {
+    const update = (e: any) => setName(e.detail);
+    window.addEventListener(updateThemeEventName, update);
+    onCleanup(() => window.removeEventListener(updateThemeEventName, update));
+  });
+  return <span>{name}</span>;
+};
 ```
 
-此组件渲染一个网格，显示你定义的颜色在不同主题下的外观，帮助你找到正确的键值和对比度。
+## SSR
+
+主题的名字存在 cookie 里。服务器按它输出变量和 `data-theme`，所以暗色页面从第一个字节起就是暗色的。

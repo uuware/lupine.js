@@ -1,0 +1,99 @@
+<h1 id="styles-and-layout"><a class="header-anchor" href="#styles-and-layout">#</a>Styles and layout</h1><p>A style is an object, and each value may be a function. There are no style sheets and nothing is inherited: keep common styles in constants and merge them with <code>...</code>.</p>
+<pre><code class="language-tsx">import { createSignal, Text, TextStyle, View, ViewStyle } from &#39;lupine.native.core&#39;;
+
+const card: ViewStyle = { padding: 12, borderRadius: 12, backgroundColor: &#39;#ffffff&#39;, boxShadow: &#39;0 2px 8px rgba(0,0,0,0.15)&#39; };
+const title: TextStyle = { fontSize: 18, fontWeight: &#39;700&#39; };
+
+const Card = () =&gt; {
+  const [on, setOn] = createSignal(false);
+  return (
+    &lt;View style={{ ...card, opacity: () =&gt; (on() ? 1 : 0.6) }} onPress={() =&gt; setOn(!on())}&gt;
+      &lt;Text style={[title, { color: &#39;#333333&#39; }]}&gt;Title&lt;/Text&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<h2 id="layout"><a class="header-anchor" href="#layout">#</a>Layout</h2><p>Flexbox, <strong>from top to bottom</strong> by default. Numbers are density independent pixels.</p>
+<ul>
+<li>Sizes: <code>width height minWidth maxWidth minHeight maxHeight</code>: numbers, <code>&#39;50%&#39;</code> or <code>&#39;auto&#39;</code>; <code>aspectRatio</code>.</li>
+<li>Direction: <code>flexDirection flexWrap justifyContent alignItems alignSelf gap</code>.</li>
+<li>Growing: <code>flex flexGrow flexShrink flexBasis</code>. <code>flex: 1</code> takes the space that is left.</li>
+<li>Space: <code>margin padding</code>, also with <code>Top Right Bottom Left Horizontal Vertical</code>.</li>
+<li><code>position: &#39;absolute&#39;</code> with <code>top right bottom left</code>; <code>display: &#39;none&#39;</code> hides.</li>
+</ul>
+<pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
+
+const Row = () =&gt; (
+  &lt;View style={{ flexDirection: &#39;row&#39;, alignItems: &#39;center&#39;, gap: 12, padding: 16 }}&gt;
+    &lt;View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: &#39;#1677ff&#39; }} /&gt;
+    &lt;Text style={{ flex: 1 }} numberOfLines={1}&gt;takes what is between&lt;/Text&gt;
+    &lt;Text&gt;12:30&lt;/Text&gt;
+    &lt;View style={{ position: &#39;absolute&#39;, right: 8, top: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: &#39;red&#39; }} /&gt;
+  &lt;/View&gt;
+);
+</code></pre>
+<h2 id="look"><a class="header-anchor" href="#look">#</a>Look</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>backgroundColor</code></td>
+<td><code>#rgb #rrggbb #rrggbbaa rgb() rgba()</code> and some names</td>
+</tr>
+<tr>
+<td><code>backgroundImage</code></td>
+<td><code>linear-gradient(135deg, #fff 0%, #000 100%)</code></td>
+</tr>
+<tr>
+<td><code>borderWidth borderColor borderRadius</code></td>
+<td>each corner and side may differ</td>
+</tr>
+<tr>
+<td><code>boxShadow</code></td>
+<td><code>0 2px 6px rgba(0,0,0,0.3)</code></td>
+</tr>
+<tr>
+<td><code>opacity</code> <code>overflow: &#39;hidden&#39;</code> <code>zIndex</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>translateX translateY scale rotate</code></td>
+<td>the layout doesn&#39;t change; translations may be <code>&#39;100%&#39;</code>, rotation is in degrees</td>
+</tr>
+</tbody></table>
+<p>What isn&#39;t supported is an error of TypeScript.</p>
+<h2 id="wide-and-narrow"><a class="header-anchor" href="#wide-and-narrow">#</a>Wide and narrow</h2><pre><code class="language-tsx">import { media, View } from &#39;lupine.native.core&#39;;
+import { Columns, Grid, screenSize, ShowWhen } from &#39;lupine.native.components&#39;;
+
+const Page = () =&gt; (
+  &lt;View style={{ padding: media({ base: 12, mobileAbove: 24 }) }}&gt;
+    &lt;Grid minWidth={160} gap={12}&gt;
+      &lt;View /&gt;
+      &lt;View /&gt;
+      &lt;View /&gt;
+    &lt;/Grid&gt;
+    &lt;Columns flex={[2, 1]} gap={16}&gt;
+      &lt;View /&gt;
+      &lt;View /&gt;
+    &lt;/Columns&gt;
+    &lt;ShowWhen wide&gt;
+      &lt;View /&gt;
+    &lt;/ShowWhen&gt;
+    {() =&gt; (screenSize() === &#39;phone&#39; ? &lt;View /&gt; : null)}
+  &lt;/View&gt;
+);
+</code></pre>
+<p><code>media({ base, mobileAbove, tabletAbove, desktopAbove })</code> is a style value by the width of the window, with the breakpoints of the web pages (<code>MediaQueryMaxWidth</code> of lupine.core: wider than 767, 991 and 1399 pixels); its values may be functions such as <code>col(&#39;text&#39;)</code>. It follows the window, and in a page that a server renders it is css (<code>@media</code>), right before any script runs. Prefer it to <code>windowInfo().width</code>, <code>isWide()</code>, <code>screenSize()</code> and <code>ShowWhen</code>, which the server can only guess (see <a href="javascript:lpPressLoad('/en/native/web-target')">SSR</a>). <code>Columns</code> uses it unless it gets <code>wide</code>; <code>Grid</code> measures its width, so the server&#39;s page may have other columns.</p>
+<h2 id="themes"><a class="header-anchor" href="#themes">#</a>Themes</h2><p>Don&#39;t write colors down; use the theme of <code>lupine.native.components</code>: <code>col(&#39;text&#39;)</code> is a function, so it follows the theme. See <a href="javascript:lpPressLoad('/en/native-components/overview')">Themes</a>.</p>
+<pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
+import { col } from &#39;lupine.native.components&#39;;
+
+const Panel = () =&gt; (
+  &lt;View style={{ backgroundColor: col(&#39;bgElevated&#39;) }}&gt;
+    &lt;Text style={{ color: col(&#39;text&#39;) }}&gt;...&lt;/Text&gt;
+  &lt;/View&gt;
+);
+</code></pre>

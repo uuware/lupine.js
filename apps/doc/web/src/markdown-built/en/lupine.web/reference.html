@@ -1,0 +1,186 @@
+<h1 id="reference"><a class="header-anchor" href="#reference">#</a>Reference</h1><p>Everything below can be imported from <code>lupine.web</code> or <code>lupine.web.components</code>.</p>
+<h2 id="signal"><a class="header-anchor" href="#signal">#</a>Signal</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>createSignal(value, { equals })</code></td>
+<td><code>[get, set]</code></td>
+</tr>
+<tr>
+<td><code>createMemo(fn)</code></td>
+<td>cached derived value</td>
+</tr>
+<tr>
+<td><code>createEffect(fn)</code></td>
+<td>runs after the page is updated and after changes; not in SSR</td>
+</tr>
+<tr>
+<td><code>onMount(fn)</code></td>
+<td>once, when it is in the page; not in SSR</td>
+</tr>
+<tr>
+<td><code>onCleanup(fn)</code></td>
+<td>when it is removed, or before an effect runs again</td>
+</tr>
+<tr>
+<td><code>untrack(fn)</code></td>
+<td>read without following</td>
+</tr>
+<tr>
+<td><code>flush()</code></td>
+<td>update the page now</td>
+</tr>
+<tr>
+<td><code>createRoot((dispose) =&gt; ...)</code></td>
+<td>a scope of your own</td>
+</tr>
+</tbody></table>
+<h2 id="jsx"><a class="header-anchor" href="#jsx">#</a>JSX</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>&lt;Show when fallback&gt;</code></td>
+<td>condition</td>
+</tr>
+<tr>
+<td><code>&lt;For each fallback&gt;</code></td>
+<td>list; rows are kept by identity</td>
+</tr>
+<tr>
+<td><code>rawHtml(html)</code></td>
+<td>HTML as it is</td>
+</tr>
+<tr>
+<td><code>dynamicNode(fn)</code></td>
+<td>what <code>{fn}</code> becomes, for libraries</td>
+</tr>
+<tr>
+<td><code>mountInnerComponent(selector, jsx)</code></td>
+<td>put a component into an element</td>
+</tr>
+</tbody></table>
+<h2 id="pages-and-router"><a class="header-anchor" href="#pages-and-router">#</a>Pages and router</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>PageRouter</code> <code>bindRouter(router)</code></td>
+<td><a href="javascript:lpPressLoad('/en/essentials/page-route')">router</a></td>
+</tr>
+<tr>
+<td><code>initializePage(url?)</code></td>
+<td>go to a page; without an address the current one is rendered again</td>
+</tr>
+<tr>
+<td><code>getRenderPageProps()</code></td>
+<td><code>PageProps</code> of the current page</td>
+</tr>
+<tr>
+<td><code>bindRenderPageFunctions({ fetchData, baseUrl })</code></td>
+<td>how the browser gets data</td>
+</tr>
+<tr>
+<td><code>isFrontEnd()</code></td>
+<td>in the browser?</td>
+</tr>
+<tr>
+<td><code>setDefaultPageTitle(text)</code> <code>addMetaDataTags(name, text)</code></td>
+<td>default title, meta tags (<code>addMetaDataTags</code> is <code>setMeta</code>: the text is escaped)</td>
+</tr>
+<tr>
+<td><code>setTitle(text)</code> <code>setMeta(name, content)</code></td>
+<td>the title and meta tags of this page (<code>og:title</code>, <code>description</code> ...)</td>
+</tr>
+<tr>
+<td><code>&lt;Redirect url title? delaySeconds? /&gt;</code> <code>refreshPage(url?)</code></td>
+<td>goes to another page: a path, http(s), mailto: or tel: (<code>isNavigableUrl</code>; a <code>javascript:</code> url is refused). A url from a query goes through <code>isSafeRedirectUrl</code> (paths of this site)</td>
+</tr>
+</tbody></table>
+<h2 id="styles-and-themes"><a class="header-anchor" href="#styles-and-themes">#</a>Styles and themes</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>bindGlobalStyle(name, css, force?, noTopClassName?)</code></td>
+<td>once into <code>&lt;head&gt;</code>, called in components</td>
+</tr>
+<tr>
+<td><code>getGlobalStylesId(css)</code></td>
+<td>the name of a global style; <code>css={id}</code> or <code>css={[id, own]}</code> on an element</td>
+</tr>
+<tr>
+<td><code>bindAppGlobalStyle(...)</code></td>
+<td>the same for the whole app</td>
+</tr>
+<tr>
+<td><code>domUniqueId()</code></td>
+<td>an id that is unique in the page</td>
+</tr>
+<tr>
+<td><code>bindTheme</code> <code>getCurrentTheme</code> <code>updateTheme</code></td>
+<td><a href="javascript:lpPressLoad('/en/essentials/theme')">themes</a></td>
+</tr>
+<tr>
+<td><code>baseThemes</code> <code>lightThemes</code> <code>darkThemes</code> <code>webThemeVars(theme)</code> <code>deriveWebTheme(name, colors)</code></td>
+<td>the CSS variables of the themes, from the colors of lupine.core</td>
+</tr>
+<tr>
+<td><code>&lt;Icon name size? fill? /&gt;</code></td>
+<td>an icon of <code>lupine.core/icons</code> (<a href="javascript:lpPressLoad('/en/essentials/icons')">icons</a>)</td>
+</tr>
+<tr>
+<td><code>blendColor(a, b, weight, alpha?)</code> <code>hexToRgb</code> <code>rgbToHex</code></td>
+<td>colors</td>
+</tr>
+</tbody></table>
+<h2 id="environment"><a class="header-anchor" href="#environment">#</a>Environment</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>webEnv(name, default)</code></td>
+<td><code>WEB.</code> variables of <code>.env</code></td>
+</tr>
+<tr>
+<td><code>WebConfig.get(name, default)</code></td>
+<td>settings that can be changed at any time (async)</td>
+</tr>
+<tr>
+<td><code>getEitherCookie(name)</code> <code>setCookie(name, value)</code></td>
+<td>read a cookie (both sides), write one (browser)</td>
+</tr>
+<tr>
+<td><code>bindLang</code> <code>getCurrentLangText</code></td>
+<td>texts in several languages</td>
+</tr>
+<tr>
+<td><code>Logger</code></td>
+<td>log with levels</td>
+</tr>
+</tbody></table>
+<h2 id="lupine-core"><a class="header-anchor" href="#lupine-core">#</a>lupine.core</h2><p>Signals and plain helpers, without DOM, for any JavaScript environment; <code>lupine.web</code> passes all of it on:</p>
+<pre><code class="language-ts">import { createEffect, createSignal, flush } from &#39;lupine.web&#39;;
+
+const [n, setN] = createSignal(1);
+createEffect(() =&gt; console.log(n()));
+flush(); // 1
+setN(2);
+flush(); // 2
+</code></pre>

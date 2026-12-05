@@ -1,16 +1,7 @@
-import {
-  CssProps,
-  HtmlVar,
-  RefProps,
-  PopupMenu,
-  NotificationMessage,
-  NotificationColor,
-  PopupMenuWithButton,
-  ActionSheetColorPicker,
-  ActionSheetThemePicker,
-  ToggleButton,
-  ActionSheetSelectPromise,
-} from 'lupine.components';
+import { createSignal, onCleanup, onMount } from 'lupine.core';
+import { CssProps } from 'lupine.web';
+import { ActionSheet, pickColor, Toast } from 'lupine.native.components';
+import { getCurrentTheme } from 'lupine.web';
 import { DesignStore } from './design-store';
 import { LayerTreePanel } from './layer-tree-panel';
 import { DesignUtils } from './design-utils';
@@ -20,9 +11,29 @@ import { AdminSelectPage } from '../admin-page-list';
 import { AdminSelectMenu } from '../admin-menu-list';
 import { AdminSelectImage } from '../admin-images';
 import { AdminSelectImageAsset } from '../admin-images-asset';
+import { adminFrameHelper } from '../admin-frame-helper';
 import { baseUrl } from '../service';
+import { ActionMenu } from '../ui/admin-ui';
+import { bindAdminUiCss } from '../ui/admin-ui-css';
 
-// HtmlVars remain inside because they might belong strictly to the render cycle.
+/** a variable of the themes of the site: var(--name) */
+const pickThemeVar = async (value: string, title: string) => {
+  const { themeName, themes } = getCurrentTheme();
+  const keys = [...new Set(Object.values(themes || {}).flatMap((theme: any) => Object.keys(theme || {})))]
+    .filter((key) => key.startsWith('--'))
+    .sort();
+  const selected = /var\((--[^),\s]+)/.exec(value || '')?.[1];
+  return ActionSheet.select({
+    title,
+    selected: selected && `var(${selected})`,
+    options: keys.map((key) => ({
+      label: `${key}  ${(themes as any)?.[themeName]?.[key] ?? ''}`,
+      value: `var(${key})`,
+    })),
+  });
+};
+
+// The signals remain inside because they might belong strictly to the render cycle.
 // State must be within AdminDesignControl to allow multiple instances (tabs) to isolate data.
 
 export const CmsDesignControl = (props: { pageId?: string }) => {
@@ -69,7 +80,7 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
       ids = ids.filter((id) => id !== pageid);
       localStorage.setItem('lupine_design_pinned_components', JSON.stringify(ids));
       await fetchSavedComponents();
-    } catch (err) { }
+    } catch (err) {}
   };
 
   const loadMoreComponents = async () => {
@@ -86,7 +97,7 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
           await fetchSavedComponents();
         },
       });
-    } catch (err) { }
+    } catch (err) {}
   };
 
   const renderSavedComponentsContent = () => (
@@ -151,14 +162,14 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
     renderSavedComponents();
   };
 
-  const historyNavDom = new HtmlVar(<></>);
-  const propertyPanelDom = new HtmlVar(<></>);
-  const sidebarTabsDom = new HtmlVar(<></>);
-  const sidebarContentDom = new HtmlVar(<></>);
-  const headerDom = new HtmlVar('');
+  const [historyNavDom, setHistoryNavDom] = createSignal<any>(<></>);
+  const [propertyPanelDom, setPropertyPanelDom] = createSignal<any>(<></>);
+  const [sidebarTabsDom, setSidebarTabsDom] = createSignal<any>(<></>);
+  const [sidebarContentDom, setSidebarContentDom] = createSignal<any>(<></>);
+  const [headerDom, setHeaderDom] = createSignal<any>('');
 
   const renderHeader = () => {
-    headerDom.value = (
+    setHeaderDom(
       <div
         class='admin-sub-title'
         style={{ margin: '0', flex: '1', display: 'flex', alignItems: 'center', gap: '16px' }}
@@ -215,8 +226,9 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
   };
 
   const renderComponentGroup = (groupName: string) => {
-    const components = Object.values(ComponentRegistry)
-      .filter((comp) => comp.type !== 'block-page' && comp.type !== 'block-registered-component' && comp.group === groupName);
+    const components = Object.values(ComponentRegistry).filter(
+      (comp) => comp.type !== 'block-page' && comp.type !== 'block-registered-component' && comp.group === groupName
+    );
     if (components.length === 0) {
       return null;
     }
@@ -252,17 +264,18 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
           <span>{groupName}</span>
           <span style={{ fontSize: '12px', color: '#aaa' }}>{isOpen ? '▾' : '▸'}</span>
         </div>
-        {isOpen && components.map((comp) => (
-          <div class='tool-item' draggable={true} onDragStart={(e: any) => handleDragStart(e, comp.type)}>
-            {comp.label}
-          </div>
-        ))}
+        {isOpen &&
+          components.map((comp) => (
+            <div class='tool-item' draggable={true} onDragStart={(e: any) => handleDragStart(e, comp.type)}>
+              {comp.label}
+            </div>
+          ))}
       </div>
     );
   };
 
   const renderSidebarState = () => {
-    sidebarTabsDom.value = (
+    setSidebarTabsDom(
       <div class='sidebar-tabs'>
         <div
           class={`tab-btn ${activeSidebarTab === 'components' ? 'active' : ''}`}
@@ -285,7 +298,7 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
       </div>
     );
 
-    sidebarContentDom.value = (
+    setSidebarContentDom(
       <>
         {activeSidebarTab === 'components' && (
           <div class='toolbox'>
@@ -322,7 +335,7 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
     const canUndo = store.historyIndex > 0;
     const canRedo = store.historyIndex < store.history.length - 1;
 
-    historyNavDom.value = (
+    setHistoryNavDom(
       <div
         class='row-box'
         style={{ gap: '4px', marginRight: '16px', borderRight: '1px solid #ddd', paddingRight: '16px' }}
@@ -369,19 +382,19 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
 
   const renderPropertyPanel = () => {
     if (!store.selectedNodeId) {
-      propertyPanelDom.value = <div class='p-m text-center color-gray'>Select a component to edit properties</div>;
+      setPropertyPanelDom(<div class='p-m text-center color-gray'>Select a component to edit properties</div>);
       return;
     }
 
     const node = store.findNode(store.tree, store.selectedNodeId);
     if (!node) {
-      propertyPanelDom.value = <div class='p-m text-center'>Node not found</div>;
+      setPropertyPanelDom(<div class='p-m text-center'>Node not found</div>);
       return;
     }
 
     const compDef = ComponentRegistry[node.type];
     if (!compDef) {
-      propertyPanelDom.value = <div class='p-m'>Unknown component type</div>;
+      setPropertyPanelDom(<div class='p-m'>Unknown component type</div>);
       return;
     }
 
@@ -392,13 +405,13 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
       }
     };
 
-    propertyPanelDom.value = (
+    setPropertyPanelDom(
       <div class='property-form'>
         <div class='property-header'>
           <strong>{compDef.label}</strong>
           <div class='property-id'>#{node.id}</div>
         </div>
-        {(['block-page', 'block-grid', 'block-flex'].includes(node.type)) && (
+        {['block-page', 'block-grid', 'block-flex'].includes(node.type) && (
           <div
             class='prop-row'
             style={{
@@ -414,13 +427,22 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
                 value={node.props.componentMode || (node.type === 'block-flex' ? 'flex' : 'grid')}
                 onChange={(e: any) => store.setNodeComponentMode(node.id, e.target.value)}
               >
-                <option value='grid' selected={(node.props.componentMode || (node.type === 'block-flex' ? 'flex' : 'grid')) === 'grid'}>
+                <option
+                  value='grid'
+                  selected={(node.props.componentMode || (node.type === 'block-flex' ? 'flex' : 'grid')) === 'grid'}
+                >
                   Grid Layout
                 </option>
-                <option value='flex' selected={(node.props.componentMode || (node.type === 'block-flex' ? 'flex' : 'grid')) === 'flex'}>
+                <option
+                  value='flex'
+                  selected={(node.props.componentMode || (node.type === 'block-flex' ? 'flex' : 'grid')) === 'flex'}
+                >
                   Flex Container
                 </option>
-                <option value='html' selected={(node.props.componentMode || (node.type === 'block-flex' ? 'flex' : 'grid')) === 'html'}>
+                <option
+                  value='html'
+                  selected={(node.props.componentMode || (node.type === 'block-flex' ? 'flex' : 'grid')) === 'html'}
+                >
                   HTML Mode
                 </option>
               </select>
@@ -561,21 +583,15 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
                 };
 
                 const openColorPicker = async () => {
-                  const result = await ActionSheetColorPicker({
-                    value: val,
-                    title: `Select ${editor.label}`,
-                  });
-                  if (result !== undefined) {
+                  const result = await pickColor({ value: val, title: `Select ${editor.label}` });
+                  if (result) {
                     commitColorValue(result);
                   }
                 };
 
                 const openThemePicker = async () => {
-                  const result = await ActionSheetThemePicker({
-                    value: val,
-                    title: `Select Theme for ${editor.label}`,
-                  });
-                  if (result !== undefined) {
+                  const result = await pickThemeVar(val, `Select Theme for ${editor.label}`);
+                  if (result) {
                     commitColorValue(result);
                   }
                 };
@@ -749,13 +765,28 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
                   const newCards = [...cards];
                   newCards[index] = { ...newCards[index], ...newCardData };
                   handlePropChange(actualKey, newCards, true);
-                  setTimeout(() => { store.commitHistory(); store.emit('TREE_UPDATE'); }, 150);
+                  setTimeout(() => {
+                    store.commitHistory();
+                    store.emit('TREE_UPDATE');
+                  }, 150);
                 };
 
                 const addCard = () => {
-                  const newCards = [...cards, { id: 'c_' + Math.random().toString(36).substring(2, 9), src: '', href: '', target: '_self', description: '' }];
+                  const newCards = [
+                    ...cards,
+                    {
+                      id: 'c_' + Math.random().toString(36).substring(2, 9),
+                      src: '',
+                      href: '',
+                      target: '_self',
+                      description: '',
+                    },
+                  ];
                   handlePropChange(actualKey, newCards, true);
-                  setTimeout(() => { store.commitHistory(); store.emit('TREE_UPDATE'); }, 150);
+                  setTimeout(() => {
+                    store.commitHistory();
+                    store.emit('TREE_UPDATE');
+                  }, 150);
                 };
 
                 const moveCard = (index: number, direction: number) => {
@@ -765,14 +796,20 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
                   newCards[index] = newCards[index + direction];
                   newCards[index + direction] = temp;
                   handlePropChange(actualKey, newCards, true);
-                  setTimeout(() => { store.commitHistory(); store.emit('TREE_UPDATE'); }, 150);
+                  setTimeout(() => {
+                    store.commitHistory();
+                    store.emit('TREE_UPDATE');
+                  }, 150);
                 };
 
                 const deleteCard = (index: number) => {
                   const newCards = [...cards];
                   newCards.splice(index, 1);
                   handlePropChange(actualKey, newCards, true);
-                  setTimeout(() => { store.commitHistory(); store.emit('TREE_UPDATE'); }, 150);
+                  setTimeout(() => {
+                    store.commitHistory();
+                    store.emit('TREE_UPDATE');
+                  }, 150);
                 };
 
                 inputEl = (
@@ -782,69 +819,192 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
                       let isDirtyHref = false;
 
                       return (
-                        <div key={card.id || index} style={{ border: '1px solid var(--primary-border)', borderRadius: '6px', padding: '12px', backgroundColor: 'var(--secondary-bg-color)' }}>
+                        <div
+                          key={card.id || index}
+                          style={{
+                            border: '1px solid var(--adm-line)',
+                            borderRadius: '6px',
+                            padding: '12px',
+                            backgroundColor: 'var(--secondary-bg-color)',
+                          }}
+                        >
                           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                            <strong style={{ fontSize: '12px', color: 'var(--primary-color)' }}>Card {index + 1}</strong>
+                            <strong style={{ fontSize: '12px', color: 'var(--primary-color)' }}>
+                              Card {index + 1}
+                            </strong>
                             <div style={{ display: 'flex', gap: '4px' }}>
-                              <button class='button-base' style={{ padding: '2px 6px', fontSize: '12px' }} onClick={() => moveCard(index, -1)} disabled={index === 0}>↑</button>
-                              <button class='button-base' style={{ padding: '2px 6px', fontSize: '12px' }} onClick={() => moveCard(index, 1)} disabled={index === cards.length - 1}>↓</button>
-                              <button class='button-base color-red' style={{ padding: '2px 6px', fontSize: '12px', backgroundColor: 'transparent', border: '1px solid var(--error-color)' }} onClick={() => deleteCard(index)}>✕</button>
+                              <button
+                                class='button-base'
+                                style={{ padding: '2px 6px', fontSize: '12px' }}
+                                onClick={() => moveCard(index, -1)}
+                                disabled={index === 0}
+                              >
+                                ↑
+                              </button>
+                              <button
+                                class='button-base'
+                                style={{ padding: '2px 6px', fontSize: '12px' }}
+                                onClick={() => moveCard(index, 1)}
+                                disabled={index === cards.length - 1}
+                              >
+                                ↓
+                              </button>
+                              <button
+                                class='button-base color-red'
+                                style={{
+                                  padding: '2px 6px',
+                                  fontSize: '12px',
+                                  backgroundColor: 'transparent',
+                                  border: '1px solid var(--error-color)',
+                                }}
+                                onClick={() => deleteCard(index)}
+                              >
+                                ✕
+                              </button>
                             </div>
                           </div>
 
                           <div style={{ marginBottom: '8px' }}>
                             {card.src ? (
-                              <img src={card.src} style={{ width: '100%', height: '80px', objectFit: 'contain', backgroundColor: 'var(--primary-bg-color)', marginBottom: '8px', borderRadius: '4px', border: '1px solid var(--primary-border)' }} />
+                              <img
+                                src={card.src}
+                                style={{
+                                  width: '100%',
+                                  height: '80px',
+                                  objectFit: 'contain',
+                                  backgroundColor: 'var(--primary-bg-color)',
+                                  marginBottom: '8px',
+                                  borderRadius: '4px',
+                                  border: '1px solid var(--adm-line)',
+                                }}
+                              />
                             ) : (
-                              <div style={{ width: '100%', height: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--primary-bg-color)', marginBottom: '8px', borderRadius: '4px', color: '#999', fontSize: '12px', border: '1px solid var(--primary-border)' }}>No Image</div>
+                              <div
+                                style={{
+                                  width: '100%',
+                                  height: '80px',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  backgroundColor: 'var(--primary-bg-color)',
+                                  marginBottom: '8px',
+                                  borderRadius: '4px',
+                                  color: '#999',
+                                  fontSize: '12px',
+                                  border: '1px solid var(--adm-line)',
+                                }}
+                              >
+                                No Image
+                              </div>
                             )}
                             <div style={{ display: 'flex', gap: '8px' }}>
-                              <button class='button-base' style={{ flex: 1, fontSize: '11px' }} onClick={async () => {
-                                await AdminSelectImage({
-                                  handleSelectedUrl: (url) => {
-                                    const finalUrl = url.startsWith('/api/') ? baseUrl(url) : baseUrl(`/api/image/${url}`);
-                                    updateCard(index, { src: finalUrl });
-                                  }
-                                });
-                              }}>Virtual Album</button>
-                              <button class='button-base' style={{ flex: 1, fontSize: '11px' }} onClick={async () => {
-                                await AdminSelectImageAsset({
-                                  handleSelectedUrl: (url) => {
-                                    updateCard(index, { src: url });
-                                  }
-                                });
-                              }}>Public Asset</button>
+                              <button
+                                class='button-base'
+                                style={{ flex: 1, fontSize: '11px' }}
+                                onClick={async () => {
+                                  await AdminSelectImage({
+                                    handleSelectedUrl: (url) => {
+                                      const finalUrl = url.startsWith('/api/')
+                                        ? baseUrl(url)
+                                        : baseUrl(`/api/image/${url}`);
+                                      updateCard(index, { src: finalUrl });
+                                    },
+                                  });
+                                }}
+                              >
+                                Virtual Album
+                              </button>
+                              <button
+                                class='button-base'
+                                style={{ flex: 1, fontSize: '11px' }}
+                                onClick={async () => {
+                                  await AdminSelectImageAsset({
+                                    handleSelectedUrl: (url) => {
+                                      updateCard(index, { src: url });
+                                    },
+                                  });
+                                }}
+                              >
+                                Public Asset
+                              </button>
                             </div>
                           </div>
 
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '8px' }}>
-                            <label style={{ fontSize: '11px', color: 'var(--primary-color-dim, #666)' }}>Link URL</label>
-                            <input type='text' class='prop-input' style={{ fontSize: '12px', padding: '6px' }} value={card.href || ''}
-                              onInput={(e: any) => { isDirtyHref = true; const newCards = [...cards]; newCards[index].href = e.target.value; handlePropChange(actualKey, newCards, false, true); }}
-                              onBlur={() => { if (isDirtyHref) { isDirtyHref = false; setTimeout(() => { store.commitHistory(); store.emit('TREE_UPDATE'); }, 150); } }}
+                            <label style={{ fontSize: '11px', color: 'var(--primary-color-dim, #666)' }}>
+                              Link URL
+                            </label>
+                            <input
+                              type='text'
+                              class='prop-input'
+                              style={{ fontSize: '12px', padding: '6px' }}
+                              value={card.href || ''}
+                              onInput={(e: any) => {
+                                isDirtyHref = true;
+                                const newCards = [...cards];
+                                newCards[index].href = e.target.value;
+                                handlePropChange(actualKey, newCards, false, true);
+                              }}
+                              onBlur={() => {
+                                if (isDirtyHref) {
+                                  isDirtyHref = false;
+                                  setTimeout(() => {
+                                    store.commitHistory();
+                                    store.emit('TREE_UPDATE');
+                                  }, 150);
+                                }
+                              }}
                               onKeyDown={(e: any) => e.key === 'Enter' && e.target.blur()}
                             />
                           </div>
 
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '8px' }}>
-                            <label style={{ fontSize: '11px', color: 'var(--primary-color-dim, #666)' }}>Link Target</label>
-                            <select class='prop-input' style={{ fontSize: '12px', padding: '6px' }} value={card.target || '_self'} onChange={(e: any) => updateCard(index, { target: e.target.value })}>
+                            <label style={{ fontSize: '11px', color: 'var(--primary-color-dim, #666)' }}>
+                              Link Target
+                            </label>
+                            <select
+                              class='prop-input'
+                              style={{ fontSize: '12px', padding: '6px' }}
+                              value={card.target || '_self'}
+                              onChange={(e: any) => updateCard(index, { target: e.target.value })}
+                            >
                               <option value='_self'>Same Window</option>
                               <option value='_blank'>New Window</option>
                             </select>
                           </div>
 
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                            <label style={{ fontSize: '11px', color: 'var(--primary-color-dim, #666)' }}>Description (HTML)</label>
-                            <textarea class='prop-input' rows={3} style={{ fontSize: '12px', padding: '6px', resize: 'vertical' }} value={card.description || ''}
-                              onInput={(e: any) => { isDirtyDesc = true; const newCards = [...cards]; newCards[index].description = e.target.value; handlePropChange(actualKey, newCards, false, true); }}
-                              onBlur={() => { if (isDirtyDesc) { isDirtyDesc = false; setTimeout(() => { store.commitHistory(); store.emit('TREE_UPDATE'); }, 150); } }}
+                            <label style={{ fontSize: '11px', color: 'var(--primary-color-dim, #666)' }}>
+                              Description (HTML)
+                            </label>
+                            <textarea
+                              class='prop-input'
+                              rows={3}
+                              style={{ fontSize: '12px', padding: '6px', resize: 'vertical' }}
+                              value={card.description || ''}
+                              onInput={(e: any) => {
+                                isDirtyDesc = true;
+                                const newCards = [...cards];
+                                newCards[index].description = e.target.value;
+                                handlePropChange(actualKey, newCards, false, true);
+                              }}
+                              onBlur={() => {
+                                if (isDirtyDesc) {
+                                  isDirtyDesc = false;
+                                  setTimeout(() => {
+                                    store.commitHistory();
+                                    store.emit('TREE_UPDATE');
+                                  }, 150);
+                                }
+                              }}
                             />
                           </div>
                         </div>
                       );
                     })}
-                    <button class='button-base button-d' style={{ padding: '8px', fontSize: '13px' }} onClick={addCard}>+ Add Card</button>
+                    <button class='button-base button-d' style={{ padding: '8px', fontSize: '13px' }} onClick={addCard}>
+                      + Add Card
+                    </button>
                   </div>
                 );
               } else if (editor.type === 'popup-list') {
@@ -852,7 +1012,10 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
 
                 const commitPopupItems = (newItems: any[]) => {
                   handlePropChange(actualKey, newItems, true);
-                  setTimeout(() => { store.commitHistory(); store.emit('TREE_UPDATE'); }, 150);
+                  setTimeout(() => {
+                    store.commitHistory();
+                    store.emit('TREE_UPDATE');
+                  }, 150);
                 };
 
                 const updatePopupItem = (index: number, patch: any, requiresRender: boolean = false) => {
@@ -878,31 +1041,95 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
                       let isDirtyUrl = false;
 
                       return (
-                        <div key={index} style={{ border: '1px solid var(--primary-border)', borderRadius: '6px', padding: '10px', backgroundColor: 'var(--secondary-bg-color)' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', alignItems: 'center' }}>
-                            <strong style={{ fontSize: '12px', color: 'var(--primary-color)' }}>Item {index + 1}</strong>
-                            <button class='button-base color-red' style={{ padding: '2px 6px', fontSize: '12px', backgroundColor: 'transparent', border: '1px solid var(--error-color)' }} onClick={() => deletePopupItem(index)}>✕</button>
+                        <div
+                          key={index}
+                          style={{
+                            border: '1px solid var(--adm-line)',
+                            borderRadius: '6px',
+                            padding: '10px',
+                            backgroundColor: 'var(--secondary-bg-color)',
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              marginBottom: '8px',
+                              alignItems: 'center',
+                            }}
+                          >
+                            <strong style={{ fontSize: '12px', color: 'var(--primary-color)' }}>
+                              Item {index + 1}
+                            </strong>
+                            <button
+                              class='button-base color-red'
+                              style={{
+                                padding: '2px 6px',
+                                fontSize: '12px',
+                                backgroundColor: 'transparent',
+                                border: '1px solid var(--error-color)',
+                              }}
+                              onClick={() => deletePopupItem(index)}
+                            >
+                              ✕
+                            </button>
                           </div>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '8px' }}>
                             <label style={{ fontSize: '11px', color: 'var(--primary-color-dim, #666)' }}>Text</label>
-                            <input type='text' class='prop-input' style={{ fontSize: '12px', padding: '6px' }} value={item.text || ''}
-                              onInput={(e: any) => { isDirtyText = true; updatePopupItem(index, { text: e.target.value }); }}
-                              onBlur={() => { if (isDirtyText) { isDirtyText = false; setTimeout(() => { store.commitHistory(); store.emit('TREE_UPDATE'); }, 150); } }}
+                            <input
+                              type='text'
+                              class='prop-input'
+                              style={{ fontSize: '12px', padding: '6px' }}
+                              value={item.text || ''}
+                              onInput={(e: any) => {
+                                isDirtyText = true;
+                                updatePopupItem(index, { text: e.target.value });
+                              }}
+                              onBlur={() => {
+                                if (isDirtyText) {
+                                  isDirtyText = false;
+                                  setTimeout(() => {
+                                    store.commitHistory();
+                                    store.emit('TREE_UPDATE');
+                                  }, 150);
+                                }
+                              }}
                               onKeyDown={(e: any) => e.key === 'Enter' && e.target.blur()}
                             />
                           </div>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                             <label style={{ fontSize: '11px', color: 'var(--primary-color-dim, #666)' }}>URL</label>
-                            <input type='text' class='prop-input' style={{ fontSize: '12px', padding: '6px' }} value={item.url || ''}
-                              onInput={(e: any) => { isDirtyUrl = true; updatePopupItem(index, { url: e.target.value }); }}
-                              onBlur={() => { if (isDirtyUrl) { isDirtyUrl = false; setTimeout(() => { store.commitHistory(); store.emit('TREE_UPDATE'); }, 150); } }}
+                            <input
+                              type='text'
+                              class='prop-input'
+                              style={{ fontSize: '12px', padding: '6px' }}
+                              value={item.url || ''}
+                              onInput={(e: any) => {
+                                isDirtyUrl = true;
+                                updatePopupItem(index, { url: e.target.value });
+                              }}
+                              onBlur={() => {
+                                if (isDirtyUrl) {
+                                  isDirtyUrl = false;
+                                  setTimeout(() => {
+                                    store.commitHistory();
+                                    store.emit('TREE_UPDATE');
+                                  }, 150);
+                                }
+                              }}
                               onKeyDown={(e: any) => e.key === 'Enter' && e.target.blur()}
                             />
                           </div>
                         </div>
                       );
                     })}
-                    <button class='button-base button-d' style={{ padding: '8px', fontSize: '13px' }} onClick={addPopupItem}>+ Add Item</button>
+                    <button
+                      class='button-base button-d'
+                      style={{ padding: '8px', fontSize: '13px' }}
+                      onClick={addPopupItem}
+                    >
+                      + Add Item
+                    </button>
                   </div>
                 );
               } else if (editor.type === 'css-vars') {
@@ -916,7 +1143,10 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
 
                 const commitCssVars = (newItems: any[]) => {
                   handlePropChange(actualKey, newItems, true);
-                  setTimeout(() => { store.commitHistory(); store.emit('TREE_UPDATE'); }, 150);
+                  setTimeout(() => {
+                    store.commitHistory();
+                    store.emit('TREE_UPDATE');
+                  }, 150);
                 };
 
                 const commitCssVarValue = (index: number, patch: any) => {
@@ -939,14 +1169,48 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%' }}>
                     {items.map((item: any, index: number) => {
                       return (
-                        <div key={index} style={{ border: '1px solid var(--primary-border)', borderRadius: '6px', padding: '10px', backgroundColor: 'var(--secondary-bg-color)' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', alignItems: 'center' }}>
-                            <strong style={{ fontSize: '12px', color: 'var(--primary-color)' }}>CSS Variable {index + 1}</strong>
-                            <button class='button-base color-red' style={{ padding: '2px 6px', fontSize: '12px', backgroundColor: 'transparent', border: '1px solid var(--error-color)' }} onClick={() => deleteCssVar(index)}>✕</button>
+                        <div
+                          key={index}
+                          style={{
+                            border: '1px solid var(--adm-line)',
+                            borderRadius: '6px',
+                            padding: '10px',
+                            backgroundColor: 'var(--secondary-bg-color)',
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              marginBottom: '8px',
+                              alignItems: 'center',
+                            }}
+                          >
+                            <strong style={{ fontSize: '12px', color: 'var(--primary-color)' }}>
+                              CSS Variable {index + 1}
+                            </strong>
+                            <button
+                              class='button-base color-red'
+                              style={{
+                                padding: '2px 6px',
+                                fontSize: '12px',
+                                backgroundColor: 'transparent',
+                                border: '1px solid var(--error-color)',
+                              }}
+                              onClick={() => deleteCssVar(index)}
+                            >
+                              ✕
+                            </button>
                           </div>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '8px' }}>
-                            <label style={{ fontSize: '11px', color: 'var(--primary-color-dim, #666)' }}>Variable Name</label>
-                            <input type='text' class='prop-input' style={{ fontSize: '12px', padding: '6px', fontFamily: 'monospace' }} defaultValue={item.name || ''}
+                            <label style={{ fontSize: '11px', color: 'var(--primary-color-dim, #666)' }}>
+                              Variable Name
+                            </label>
+                            <input
+                              type='text'
+                              class='prop-input'
+                              style={{ fontSize: '12px', padding: '6px', fontFamily: 'monospace' }}
+                              defaultValue={item.name || ''}
                               onBlur={(e: any) => {
                                 const normalizedName = normalizeVarName(e.target.value);
                                 if (normalizedName !== (item.name || '')) {
@@ -959,7 +1223,11 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
                           </div>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                             <label style={{ fontSize: '11px', color: 'var(--primary-color-dim, #666)' }}>Value</label>
-                            <input type='text' class='prop-input' style={{ fontSize: '12px', padding: '6px', fontFamily: 'monospace' }} defaultValue={item.value || ''}
+                            <input
+                              type='text'
+                              class='prop-input'
+                              style={{ fontSize: '12px', padding: '6px', fontFamily: 'monospace' }}
+                              defaultValue={item.value || ''}
                               onBlur={(e: any) => {
                                 const nextValue = e.target.value;
                                 if (nextValue !== (item.value || '')) {
@@ -973,16 +1241,41 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
                       );
                     })}
                     {items.length === 0 && (
-                      <div style={{ padding: '12px', textAlign: 'center', fontSize: '12px', color: 'var(--secondary-text, #999)', border: '1px dashed var(--primary-border)', borderRadius: '6px' }}>
+                      <div
+                        style={{
+                          padding: '12px',
+                          textAlign: 'center',
+                          fontSize: '12px',
+                          color: 'var(--secondary-text, #999)',
+                          border: '1px dashed var(--primary-border)',
+                          borderRadius: '6px',
+                        }}
+                      >
                         No CSS variables defined.
                       </div>
                     )}
-                    <button class='button-base button-d' style={{ padding: '8px', fontSize: '13px' }} onClick={addCssVar}>+ Add CSS Variable</button>
+                    <button
+                      class='button-base button-d'
+                      style={{ padding: '8px', fontSize: '13px' }}
+                      onClick={addCssVar}
+                    >
+                      + Add CSS Variable
+                    </button>
                   </div>
                 );
               } else if (editor.type === 'chart-data') {
                 const sampleDataMap: Record<string, string> = {
-                  default: JSON.stringify({ labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'], series: [{ name: 'Series 1', data: [31, 40, 28, 51, 42, 109, 100] }, { name: 'Series 2', data: [11, 32, 45, 32, 34, 52, 41] }] }, null, 2),
+                  default: JSON.stringify(
+                    {
+                      labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'],
+                      series: [
+                        { name: 'Series 1', data: [31, 40, 28, 51, 42, 109, 100] },
+                        { name: 'Series 2', data: [11, 32, 45, 32, 34, 52, 41] },
+                      ],
+                    },
+                    null,
+                    2
+                  ),
                   gauge: JSON.stringify({ value: 65, min: 0, max: 100 }, null, 2),
                 };
 
@@ -991,7 +1284,10 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
                   const currentChartType = node.props.chartType || 'pie';
                   const sample = currentChartType === 'gauge' ? sampleDataMap.gauge : sampleDataMap.default;
                   handlePropChange(actualKey, sample, true);
-                  setTimeout(() => { store.commitHistory(); store.emit('TREE_UPDATE'); }, 150);
+                  setTimeout(() => {
+                    store.commitHistory();
+                    store.emit('TREE_UPDATE');
+                  }, 150);
                 };
 
                 inputEl = (
@@ -1013,7 +1309,9 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
                           }, 150);
                         }
                       }}
-                    >{typeof val === 'string' ? val : JSON.stringify(val, null, 2)}</textarea>
+                    >
+                      {typeof val === 'string' ? val : JSON.stringify(val, null, 2)}
+                    </textarea>
                     <button class='button-base' style={{ fontSize: '12px' }} onClick={loadSampleData}>
                       Load Sample Data
                     </button>
@@ -1103,19 +1401,14 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
                   borderRadius: '4px',
                 }}
               >
-                <PopupMenu
-                  defaultValue='+ Add Media Override'
-                  noTriangleIcon={true}
-                  noUpdateLabel={true}
-                  list={MediaRanges.map((m) => m.label)}
-                  handleSelected={(label: string) => {
+                <ActionMenu
+                  label='+ Add Media Override'
+                  items={MediaRanges.map((m) => m.label)}
+                  onSelect={(label: string) => {
                     const m = MediaRanges.find((x) => x.label === label);
                     if (m) {
                       if (activeMediaRanges.includes(m)) {
-                        NotificationMessage.sendMessage(
-                          'Same responsive configuration (Query) already exists!',
-                          NotificationColor.Error
-                        );
+                        Toast.error('Same responsive configuration (Query) already exists!');
                         return;
                       }
 
@@ -1146,17 +1439,20 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
           if (node.id === 'root-page' || isChildOfGrid) return null;
 
           return (
-            <button class='btn-delete mt-l' onClick={async () => {
-              const index = await ActionSheetSelectPromise({
-                title: 'Delete component?',
-                options: ['OK'],
-                cancelButtonText: 'Cancel',
-              });
-              if (index !== 0) {
-                return;
-              }
-              store.removeNode(node.id);
-            }}>
+            <button
+              class='btn-delete mt-l'
+              onClick={async () => {
+                const index = await ActionSheet.select({
+                  title: 'Delete component?',
+                  options: ['OK'],
+                  cancelText: 'Cancel',
+                });
+                if (index !== 0) {
+                  return;
+                }
+                store.removeNode(node.id);
+              }}
+            >
               Delete Component
             </button>
           );
@@ -1165,6 +1461,7 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
     );
   };
 
+  bindAdminUiCss();
   const css: CssProps = {
     display: 'flex',
     flexDirection: 'column',
@@ -1179,13 +1476,13 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
       width: '300px',
       display: 'flex',
       flexDirection: 'column',
-      borderRight: '1px solid var(--primary-border)',
+      borderRight: '1px solid var(--adm-line)',
       backgroundColor: 'var(--secondary-bg-color)',
     },
     '.sidebar-tabs': {
       display: 'flex',
       flexDirection: 'row',
-      borderBottom: '1px solid var(--primary-border)',
+      borderBottom: '1px solid var(--adm-line)',
     },
     '.tab-btn': {
       flex: 1,
@@ -1204,7 +1501,7 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
     },
     '.toolbox': {
       flex: '1',
-      borderBottom: '1px solid var(--primary-border)',
+      borderBottom: '1px solid var(--adm-line)',
       overflowY: 'auto',
       padding: '16px',
     },
@@ -1217,7 +1514,7 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
     },
     '.tool-item': {
       padding: '8px 12px',
-      border: '1px solid var(--primary-border)',
+      border: '1px solid var(--adm-line)',
       borderRadius: '4px',
       marginBottom: '8px',
       backgroundColor: 'var(--primary-bg-color)',
@@ -1243,7 +1540,7 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
       alignItems: 'center',
       padding: '0 16px',
       backgroundColor: 'var(--secondary-bg-color)',
-      borderBottom: '1px solid var(--primary-border)',
+      borderBottom: '1px solid var(--adm-line)',
       justifyContent: 'space-between',
     },
     '.canvas-body': {
@@ -1260,7 +1557,7 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
       height: '100%',
       backgroundColor: 'white',
       boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
-      border: '1px solid var(--primary-border)',
+      border: '1px solid var(--adm-line)',
       transition: 'width 0.3s ease',
     },
     '.property-form': {
@@ -1271,7 +1568,7 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
     '.property-header': {
       marginBottom: '8px',
       paddingBottom: '8px',
-      borderBottom: '1px solid var(--primary-border)',
+      borderBottom: '1px solid var(--adm-line)',
       display: 'flex',
       justifyContent: 'space-between',
     },
@@ -1288,7 +1585,7 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
     '.prop-input': {
       width: '100%',
       padding: '6px',
-      border: '1px solid var(--primary-border)',
+      border: '1px solid var(--adm-line)',
       borderRadius: '4px',
     },
     '.btn-delete': {
@@ -1301,108 +1598,121 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
     },
   };
 
-  const ref: RefProps = {
-    onLoad: async () => {
-      const ifr = ref.$('.iframe-wrapper iframe') as HTMLIFrameElement;
-      ifr.onload = () => {
-        const cw = ifr.contentWindow as any;
-        cw._lj_designStore = store;
-        if (typeof cw._lj_designInit === 'function') {
-          cw._lj_designInit(store);
-        }
-      };
-      ifr.src = `/admin_dev/cms`;
-      store.on('NODE_SELECTED', renderPropertyPanel);
-      store.on('HISTORY_CHANGED', renderHistoryNav);
-      store.on('COMPONENT_SAVED', fetchSavedComponents);
-      // Remove TREE_UPDATE to prevent focus loss during typing
-      renderPropertyPanel();
-      renderHistoryNav();
-      renderSidebarState();
-      renderHeader();
-      fetchSavedComponents();
+  let ifr!: HTMLIFrameElement;
+  const [maxWidth, setMaxWidth] = createSignal('100%');
+  onMount(() => {
+    ifr.onload = () => {
+      const cw = ifr.contentWindow as any;
+      cw._lj_designStore = store;
+      if (typeof cw._lj_designInit === 'function') {
+        cw._lj_designInit(store);
+      }
+    };
+    ifr.src = `${adminFrameHelper.getBase()}/cms`;
+    store.on('NODE_SELECTED', renderPropertyPanel);
+    store.on('HISTORY_CHANGED', renderHistoryNav);
+    store.on('COMPONENT_SAVED', fetchSavedComponents);
+    // Remove TREE_UPDATE to prevent focus loss during typing
+    renderPropertyPanel();
+    renderHistoryNav();
+    renderSidebarState();
+    renderHeader();
+    fetchSavedComponents();
 
-      currentContextName = 'New Page';
-      currentContextIsComponent = false;
-      currentUpdatetime = 0;
+    currentContextName = 'New Page';
+    currentContextIsComponent = false;
+    currentUpdatetime = 0;
 
-      if (props.pageId) {
-        fetch(`/api/admin/page/get/${props.pageId}`)
-          .then((r) => r.json())
-          .then((data) => {
-            if (data.status === 'ok' && data.result) {
-              // Set the name and component type unconditionally if the page exists in db
-              currentContextId = data.result.pageid || '';
-              currentContextName = data.result.name || '';
-              currentContextPackage = data.result.package || 'default';
-              currentContextAccesslevel = data.result.accesslevel || '0';
-              currentContextRemark = data.result.remark || '';
-              currentContextIsComponent = data.result.is_component === 1;
-              currentUpdatetime = data.result.updatetime || 0;
-              renderHeader();
+    if (props.pageId) {
+      fetch(`/api/admin/page/get/${props.pageId}`)
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.status === 'ok' && data.result) {
+            // Set the name and component type unconditionally if the page exists in db
+            currentContextId = data.result.pageid || '';
+            currentContextName = data.result.name || '';
+            currentContextPackage = data.result.package || 'default';
+            currentContextAccesslevel = data.result.accesslevel || '0';
+            currentContextRemark = data.result.remark || '';
+            currentContextIsComponent = data.result.is_component === 1;
+            currentUpdatetime = data.result.updatetime || 0;
+            renderHeader();
 
-              // Then try loading the nodes tree
-              if (data.result.json) {
-                try {
-                  const tree = typeof data.result.json === 'string' ? JSON.parse(data.result.json) : data.result.json;
-                  const computeCss = (n: any) => {
-                    if (n.props) {
-                      Object.keys(n.props).forEach(k => {
-                        if (n.props[k] === '') {
-                          delete n.props[k];
-                        }
-                      });
-                    }
-                    DesignUtils.compileResponsiveCssForNode(n, n.type === 'block-flex' ? 'flex' : (n.type === 'block-grid' || n.type === 'block-page' ? 'grid' : undefined));
-                    if (n.children) {
-                      n.children.forEach(computeCss);
-                    }
-                  };
-                  computeCss(tree);
-                  store.setTree(tree);
-                } catch (e) {
-                  console.error('Failed to parse page json', e);
-                }
+            // Then try loading the nodes tree
+            if (data.result.json) {
+              try {
+                const tree = typeof data.result.json === 'string' ? JSON.parse(data.result.json) : data.result.json;
+                const computeCss = (n: any) => {
+                  if (n.props) {
+                    Object.keys(n.props).forEach((k) => {
+                      if (n.props[k] === '') {
+                        delete n.props[k];
+                      }
+                    });
+                  }
+                  DesignUtils.compileResponsiveCssForNode(
+                    n,
+                    n.type === 'block-flex'
+                      ? 'flex'
+                      : n.type === 'block-grid' || n.type === 'block-page'
+                      ? 'grid'
+                      : undefined
+                  );
+                  if (n.children) {
+                    n.children.forEach(computeCss);
+                  }
+                };
+                computeCss(tree);
+                store.setTree(tree);
+              } catch (e) {
+                console.error('Failed to parse page json', e);
               }
             }
-          })
-          .catch((e) => console.error('Failed to fetch page', e));
-      }
-    },
-    onUnload: async () => {
-      store.off('NODE_SELECTED', renderPropertyPanel);
-      store.off('HISTORY_CHANGED', renderHistoryNav);
-      store.off('COMPONENT_SAVED', fetchSavedComponents);
-    },
-  };
+          }
+        })
+        .catch((e) => console.error('Failed to fetch page', e));
+    }
+  });
+  onCleanup(() => {
+    store.off('NODE_SELECTED', renderPropertyPanel);
+    store.off('HISTORY_CHANGED', renderHistoryNav);
+    store.off('COMPONENT_SAVED', fetchSavedComponents);
+  });
 
   return (
-    <div css={css} ref={ref}>
+    <div css={css} class='adm adm-page'>
       <div
         class='admin-design-header'
         style={{
           display: 'flex',
           alignItems: 'center',
           padding: '8px 16px',
-          borderBottom: '1px solid var(--primary-border)',
+          borderBottom: '1px solid var(--adm-line)',
         }}
       >
-        {headerDom.node}
+        {headerDom}
         <div class='row-box' style={{ gap: '12px' }}>
-          {historyNavDom.node}
+          {historyNavDom}
           <button
             class='button-base'
             onClick={() => {
               const astClone = JSON.parse(JSON.stringify(store.tree));
               const computeCss = (n: any) => {
                 if (n.props) {
-                  Object.keys(n.props).forEach(k => {
+                  Object.keys(n.props).forEach((k) => {
                     if (n.props[k] === '') {
                       delete n.props[k];
                     }
                   });
                 }
-                DesignUtils.compileResponsiveCssForNode(n, n.type === 'block-flex' ? 'flex' : (n.type === 'block-grid' || n.type === 'block-page' ? 'grid' : undefined));
+                DesignUtils.compileResponsiveCssForNode(
+                  n,
+                  n.type === 'block-flex'
+                    ? 'flex'
+                    : n.type === 'block-grid' || n.type === 'block-page'
+                    ? 'grid'
+                    : undefined
+                );
                 if (n.children) {
                   n.children.forEach(computeCss);
                 }
@@ -1446,31 +1756,30 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
           >
             Save...
           </button>
-          <ToggleButton
-            text='Preview'
-            checked={store.isPreviewMode}
-            onClick={() => {
-              store.isPreviewMode = !store.isPreviewMode;
-              store.emit('PREVIEW_TOGGLED');
-            }}
-          />
-          <PopupMenuWithButton
+          <label class='adm-check'>
+            <input
+              type='checkbox'
+              checked={store.isPreviewMode}
+              onChange={() => {
+                store.isPreviewMode = !store.isPreviewMode;
+                store.emit('PREVIEW_TOGGLED');
+              }}
+            />
+            Preview
+          </label>
+          <ActionMenu
             label='View'
-            list={['Desktop', 'Tablet', 'Mobile']}
-            noUpdateLabel={true}
-            handleSelected={(device: string) => {
-              const wrapper = ref.$('.iframe-wrapper') as HTMLElement;
-              if (!wrapper) return;
-              if (device === 'Desktop') wrapper.style.maxWidth = '100%';
-              if (device === 'Tablet') wrapper.style.maxWidth = '768px';
-              if (device === 'Mobile') wrapper.style.maxWidth = '375px';
+            items={['Desktop', 'Tablet', 'Mobile']}
+            onSelect={(device: string) => {
+              if (device === 'Desktop') setMaxWidth('100%');
+              if (device === 'Tablet') setMaxWidth('768px');
+              if (device === 'Mobile') setMaxWidth('375px');
             }}
           />
-          <PopupMenuWithButton
+          <ActionMenu
             label='Page Options'
-            list={['Page Properties', 'View JSON']}
-            noUpdateLabel={true}
-            handleSelected={(label: string) => {
+            items={['Page Properties', 'View JSON']}
+            onSelect={(label: string) => {
               if (label === 'Page Properties') {
                 store.selectNode('root-page');
               } else if (label === 'View JSON') {
@@ -1482,18 +1791,18 @@ export const CmsDesignControl = (props: { pageId?: string }) => {
       </div>
       <div class='admin-design-body'>
         <div class='sidebar'>
-          {sidebarTabsDom.node}
-          {sidebarContentDom.node}
+          {sidebarTabsDom}
+          {sidebarContentDom}
 
           <div class='properties'>
             <div class='toolbox-title'>Properties</div>
-            {propertyPanelDom.node}
+            {propertyPanelDom}
           </div>
         </div>
         <div class='canvas'>
           <div class='canvas-body'>
-            <div class='iframe-wrapper'>
-              <iframe class='w-100p h-100p' style='border:none'></iframe>
+            <div class='iframe-wrapper' style={() => ({ maxWidth: maxWidth() })}>
+              <iframe ref={(el) => (ifr = el)} class='w-100p h-100p' style='border:none'></iframe>
             </div>
           </div>
         </div>

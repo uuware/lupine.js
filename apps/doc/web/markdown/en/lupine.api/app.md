@@ -2,59 +2,63 @@
 title: Server
 ---
 
-# Server (`src/app`)
+# Server
 
-The server component is responsible for handling incoming network requests, managing SSL certificates, and dispatching requests to the appropriate application based on domain configuration. It supports clustering logic to utilize multi-core CPUs efficiently.
+One server instance serves several apps: the domain selects the app with its API module, web files and data. On several CPU cores it starts several worker processes.
 
-## Key Features
+## Configuration
 
-- **Multi-App & Multi-Domain**: Host multiple independent applications on a single server instance, routing traffic based on domain names.
-- **Cluster Support**: Automatically forks worker processes to match CPU cores for high performance.
-- **SSL/TLS**: Built-in support for HTTPS with custom certificate paths.
-- **Environment Management**: Loads configuration from `.env` files.
+`apps/server` of the templates starts from `.env`, so usually nothing has to be changed:
 
-## Usage Example
+```ini
+HTTP_PORT=11080
+HTTPS_PORT=11083
+BIND_IP=::
+SERVER_ROOT_PATH=dist/server_root
 
-See `apps/server/src/index.ts` for a complete example.
+APPS=my-app,other-app
+DOMAINS:my-app=my-app.example.com,127.0.0.1
+DOMAINS:other-app=*
 
-```typescript
-import { appStart, loadEnv, ServerEnvKeys } from 'lupine.api';
+SSL_KEY_PATH=dist/example.com+4-key.pem
+SSL_CRT_PATH=dist/example.com+4.pem
+
+DB_TYPE=sqlite
+SQLITE_FILENAME=sqlite3.db
+# for one app only
+DB_TYPE:my-app=sqlite
+```
+
+What the build makes of an app is in `SERVER_ROOT_PATH`: `my-app_web` (web), `my-app_api` (back end), `my-app_data` (data; the build doesn't touch it).
+
+## Starting it yourself
+
+```ts
+import { appStart, getAppDbConfig, loadEnv } from 'lupine.api/server';
 import * as path from 'path';
 
-const initAndStartServer = async () => {
-  // 1. Load Environment Variables
+const start = async () => {
   await loadEnv('.env');
-
-  // 2. Configure Applications
-  const serverRootPath = path.resolve(process.env[ServerEnvKeys.SERVER_ROOT_PATH]!);
-  const webRootMap = [
-    {
-      appName: 'demo',
-      hosts: ['localhost', 'example.com'],
-      // Standard directory structure expected by lupine.api
-      webPath: path.join(serverRootPath, 'demo_web'),
-      dataPath: path.join(serverRootPath, 'demo_data'),
-      apiPath: path.join(serverRootPath, 'demo_api'),
-      dbType: 'sqlite',
-      dbConfig: { filename: 'sqlite3.db' },
-    },
-  ];
-
-  // 3. Start Server
+  const root = path.resolve(process.env['SERVER_ROOT_PATH']!);
   await appStart.start({
-    debug: process.env.NODE_ENV === 'development',
+    debug: process.env['NODE_ENV'] === 'development',
+    devToken: '',
+    appEnvFile: '.env',
     apiConfig: {
-      serverRoot: serverRootPath,
-      webHostMap: webRootMap,
+      serverRoot: root,
+      webHostMap: [
+        {
+          appName: 'my-app',
+          hosts: ['localhost', 'my-app.example.com'],
+          webPath: path.join(root, 'my-app_web'),
+          dataPath: path.join(root, 'my-app_data'),
+          apiPath: path.join(root, 'my-app_api'),
+          dbConfig: getAppDbConfig('my-app'),
+        },
+      ],
     },
-    serverConfig: {
-      httpPort: 8080,
-      httpsPort: 8443,
-      // sslKeyPath: '...',
-      // sslCrtPath: '...',
-    },
+    serverConfig: { bindIp: '::', httpPort: 8080, httpsPort: 0, sslKeyPath: '', sslCrtPath: '', domainCerts: {} }, // 0: off
   });
 };
-
-initAndStartServer();
+start();
 ```

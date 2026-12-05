@@ -5,7 +5,6 @@ import { AdminMenu } from './admin-menu';
 import { devAdminAuth, devAdminLogout, needDevAdminSession } from './admin-auth';
 import { AdminPerformance } from './admin-performance';
 import { AdminRelease } from './admin-release';
-import { AdminResources } from './admin-resources';
 import { AdminTokens } from './admin-tokens';
 import { AdminConfig } from './admin-config';
 import { Logger, IApiBase, ServerRequest, ApiRouter } from 'lupine.api';
@@ -16,6 +15,12 @@ import { AdminImageApi, serveUploadImage } from './admin-image-api';
 import { AdminImageAssetApi } from './admin-image-asset-api';
 import { readWebSetting, writeWebSetting, readApiSetting, writeApiSetting } from './admin-setting-api';
 import { AdminData } from './admin-data';
+import { AdminAudit } from './admin-audit';
+import { AdminBackup } from './admin-backup';
+import { AdminFiles } from './admin-files';
+import { AdminLogs } from './admin-logs';
+import { AdminMaintenance } from './admin-maintenance';
+import { AdminServer } from './admin-server';
 
 const logger = new Logger('admin-api');
 
@@ -50,9 +55,6 @@ export class AdminApi implements IApiBase {
     // as some endpoints check the token, so add needDevAdminSession inside
     this.router.use('/release', adminRelease.getRouter());
 
-    const adminResources = new AdminResources();
-    this.router.use('/resources', needDevAdminSession, adminResources.getRouter());
-
     const adminConfig = new AdminConfig();
     this.router.use('/config', needDevAdminSession, adminConfig.getRouter());
 
@@ -67,6 +69,13 @@ export class AdminApi implements IApiBase {
 
     const adminData = new AdminData();
     this.router.use('/data', needDevAdminSession, adminData.getRouter());
+
+    this.router.use('/audit', needDevAdminSession, new AdminAudit().getRouter());
+    this.router.use('/backup', needDevAdminSession, new AdminBackup().getRouter());
+    this.router.use('/files', needDevAdminSession, new AdminFiles().getRouter());
+    this.router.use('/logs', needDevAdminSession, new AdminLogs().getRouter());
+    this.router.use('/maintenance', needDevAdminSession, new AdminMaintenance().getRouter());
+    this.router.use('/server', needDevAdminSession, new AdminServer().getRouter());
 
     const adminImageApi = new AdminImageApi();
     this.router.use('/image', needDevAdminSession, adminImageApi.getRouter());

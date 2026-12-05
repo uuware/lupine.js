@@ -16,6 +16,8 @@ export class ShellService {
       const shellCmd: string = ShellService.getDefaultShell();
       this._shell = spawn(shellCmd, [], {
         stdio: ['pipe', 'pipe', 'pipe'],
+        // an own process group, so that stop() also ends what the shell has started
+        detached: os.platform() !== 'win32',
       });
     } catch (error) {
       console.error(error);
@@ -49,7 +51,12 @@ export class ShellService {
   }
 
   public stop() {
-    this._shell?.kill();
+    try {
+      if (this._shell?.pid && os.platform() !== 'win32') process.kill(-this._shell.pid, 'SIGKILL');
+      else this._shell?.kill();
+    } catch {
+      // it has ended already
+    }
     this._shell = undefined;
   }
 
@@ -61,7 +68,11 @@ export class ShellService {
     return this._shell;
   }
 
-  public cmd(cmd: string) {
+  // mark: the end of the output is followed by a line with the exit code and the folder: \x01<code>\x01<folder>\x01
+  public cmd(cmd: string, mark = false) {
+    if (mark && os.platform() !== 'win32') {
+      cmd = `eval '${cmd.replace(/'/g, `'\\''`)}'; printf '\\n\\001%s\\001%s\\001\\n' "$?" "$PWD"`;
+    }
     if (this._shell && this._shell.stdin.writable) {
       this._shell.stdin.write(cmd + '\n');
     } else {

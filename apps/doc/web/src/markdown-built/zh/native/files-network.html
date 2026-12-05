@@ -1,0 +1,67 @@
+<h1 id="文件-存储-网络"><a class="header-anchor" href="#文件-存储-网络">#</a>文件、存储、网络</h1><h2 id="小的值"><a class="header-anchor" href="#小的值">#</a>小的值</h2><pre><code class="language-ts">import { secureStorage, storage } from &#39;lupine.native.core&#39;;
+
+storage.set(&#39;lang&#39;, &#39;en&#39;); // 同步，重启后还在
+storage.get(&#39;lang&#39;); // string | null
+
+await secureStorage.set(&#39;token&#39;, &#39;...&#39;); // Keychain, Keystore, Windows 数据保护
+await secureStorage.get(&#39;token&#39;);
+await secureStorage.remove(&#39;token&#39;);
+</code></pre>
+<p>网页上的 <code>storage</code> 是 <code>localStorage</code>，lupine.core 的 <code>AppKeys</code>（<code>theme</code>、<code>lang</code>）同时存在 cookie 里，名字和 lupine.web 用的一样：服务器按它们渲染页面（<a href="javascript:lpPressLoad('/zh/native/web-target')">SSR</a>）。服务器渲染页面时，<code>storage</code> 里只有这些 cookie。<code>secureStorage</code> 只是 <code>localStorage</code>。</p>
+<h2 id="文件"><a class="header-anchor" href="#文件">#</a>文件</h2><pre><code class="language-ts">import { files } from &#39;lupine.native.core&#39;;
+
+const dir = `${files.documents}/notes`; // files.cache：系统可能清理
+await files.mkdir(dir);
+await files.write(`${dir}/a.txt`, &#39;Hello&#39;);
+await files.append(`${dir}/a.txt`, &#39; world&#39;);
+const text = await files.readText(`${dir}/a.txt`);
+const bytes = await files.read(`${dir}/a.txt`); // Uint8Array
+for (const name of await files.list(dir)) {
+  const info = await files.stat(`${dir}/${name}`);
+  console.log(name, info?.size, info?.modified);
+}
+await files.copy(`${dir}/a.txt`, `${dir}/b.txt`);
+await files.move(`${dir}/b.txt`, `${dir}/c.txt`);
+if (await files.exists(`${dir}/c.txt`)) await files.remove(dir); // 连同里面的内容
+await files.download(&#39;https://example.com/a.pdf&#39;, `${files.cache}/a.pdf`);
+</code></pre>
+<ul>
+<li>打包进应用的文件用导入得到的地址（<code>asset:/...</code>）读取，只读。</li>
+<li><code>readBase64</code> / <code>writeBase64</code>；<code>Image</code>、<code>Video</code>、<code>loadImage</code> 直接接受路径。</li>
+<li>网页上文件存在 IndexedDB 里。</li>
+</ul>
+<h2 id="选择-分享-保存"><a class="header-anchor" href="#选择-分享-保存">#</a>选择、分享、保存</h2><pre><code class="language-ts">import { clipboard, files, openURL, pickFiles, pickImages, print, saveImage, share } from &#39;lupine.native.core&#39;;
+
+const [photo] = await pickImages({ camera: true }); // 路径；取消时是空数组
+const songs = await pickFiles({ types: &#39;audio/*&#39;, multiple: true });
+await saveImage(photo); // 相册，桌面上是“图片”文件夹
+await share({ text: &#39;Hello&#39;, url: &#39;https://example.com&#39;, file: photo });
+await clipboard.set(&#39;text&#39;);
+await print(`${files.documents}/report.pdf`);
+await openURL(&#39;mailto:a@example.com&#39;);
+</code></pre>
+<h2 id="网络"><a class="header-anchor" href="#网络">#</a>网络</h2><p><code>fetch</code>、<code>Headers</code>、<code>FormData</code>、<code>AbortController</code>、<code>URL</code>、<code>WebSocket</code>、<code>TextEncoder</code>、定时器在所有平台都是全局的。</p>
+<pre><code class="language-tsx">import { createSignal, networkState, onCleanup, Text } from &#39;lupine.native.core&#39;;
+
+const Live = () =&gt; {
+  const [message, setMessage] = createSignal(&#39;&#39;);
+  const socket = new WebSocket(&#39;wss://example.com/live&#39;);
+  socket.binaryType = &#39;arraybuffer&#39;;
+  socket.onmessage = (e) =&gt; setMessage(String(e.data));
+  onCleanup(() =&gt; socket.close());
+  return &lt;Text&gt;{() =&gt; (networkState().online ? message() : &#39;离线&#39;)}&lt;/Text&gt;;
+};
+
+const load = async () =&gt; {
+  const abort = new AbortController();
+  setTimeout(() =&gt; abort.abort(), 10000);
+  const res = await fetch(&#39;https://example.com/api&#39;, { method: &#39;POST&#39;, headers: { &#39;Content-Type&#39;: &#39;application/json&#39; }, body: JSON.stringify({ a: 1 }), signal: abort.signal });
+  return res.ok ? res.json() : null;
+};
+</code></pre>
+<ul>
+<li>没有 <code>Blob</code>、<code>FileReader</code>、<code>XMLHttpRequest</code>；二进制用 <code>arrayBuffer()</code>。</li>
+<li>自己的服务器用的 close code：1000–1011 或 4000–4999，其他的在 iOS 和 macOS 上收到的是 1005。服务器端：<a href="javascript:lpPressLoad('/zh/lupine.api/api')">lupine.api</a> 的 <code>api.ws</code> 和 <code>WsRooms</code>。</li>
+<li><code>networkState()</code> 是 signal：<code>{ online, kind: &#39;wifi&#39; | &#39;cellular&#39; | &#39;ethernet&#39; | &#39;none&#39; | &#39;unknown&#39; }</code>。</li>
+<li>Android 的发布版不允许明文 <code>http://</code> 和 <code>ws://</code>，调试版允许。</li>
+</ul>

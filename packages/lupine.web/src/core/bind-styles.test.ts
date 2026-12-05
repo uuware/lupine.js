@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { processStyle } from './bind-styles';
+import { bindGlobalStyle, processStyle } from './bind-styles';
+import { appData } from './use-request-context';
 
 describe('CSS-in-JS Engine (bind-styles)', () => {
 
@@ -120,5 +121,16 @@ describe('CSS-in-JS Engine (bind-styles)', () => {
     };
     const result = processStyle('xss-test', cssObj);
     assert.ok(!result[0].includes('</style>'));
+  });
+
+  it('bindGlobalStyle outside of a page (top of a module, on the server) becomes a style of the app', () => {
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      assert.doesNotThrow(() => bindGlobalStyle('outside-test', { color: 'red' }));
+    } finally {
+      console.warn = warn;
+    }
+    assert.ok(appData.appGlobalStyles.has('outside-test'));
   });
 });

@@ -1,17 +1,7 @@
 import { CssProps } from 'lupine.web';
 import { DesignNode, getDesignStore } from './design-store';
 import { DesignUtils } from './design-utils';
-import { 
-  PieChart, 
-  DonutChart, 
-  ColumnChart, 
-  BarChart, 
-  LineChart, 
-  AreaChart, 
-  RadarChart, 
-  ScatterChart, 
-  GaugeChart 
-} from 'lupine.components';
+import { Redesign } from './redesign';
 
 export const BlockChart = (props: { node: DesignNode }) => {
   const store = getDesignStore();
@@ -41,8 +31,8 @@ export const BlockChart = (props: { node: DesignNode }) => {
       textAlign: 'center',
       fontSize: '12px',
       border: '1px solid var(--error-border-color, #ef9a9a)',
-      borderRadius: '4px'
-    }
+      borderRadius: '4px',
+    },
   };
 
   let parsedData: any = null;
@@ -58,11 +48,11 @@ export const BlockChart = (props: { node: DesignNode }) => {
 
   const renderChart = () => {
     if (parseError) {
-      return <div class="chart-error">{parseError}</div>;
+      return <div class='chart-error'>{parseError}</div>;
     }
 
     if (!parsedData) {
-      return <div class="chart-error">No data provided.</div>;
+      return <div class='chart-error'>No data provided.</div>;
     }
 
     const commonProps = {
@@ -74,36 +64,26 @@ export const BlockChart = (props: { node: DesignNode }) => {
 
     switch (p.chartType) {
       case 'pie':
-        return <PieChart data={parsedData} {...commonProps} />;
+        return <Redesign name='Chart' />;
       case 'donut':
-        return <DonutChart data={parsedData} {...commonProps} />;
+        return <Redesign name='Chart' />;
       case 'column':
-        return <ColumnChart data={parsedData} {...commonProps} />;
+        return <Redesign name='Chart' />;
       case 'bar':
-        return <BarChart data={parsedData} {...commonProps} />;
+        return <Redesign name='Chart' />;
       case 'line':
-        return <LineChart data={parsedData} {...commonProps} />;
+        return <Redesign name='Chart' />;
       case 'area':
-        return <AreaChart data={parsedData} {...commonProps} />;
+        return <Redesign name='Chart' />;
       case 'radar':
-        return <RadarChart data={parsedData} {...commonProps} />;
+        return <Redesign name='Chart' />;
       case 'scatter':
-        return <ScatterChart data={parsedData} {...commonProps} />;
+        return <Redesign name='Chart' />;
       case 'gauge':
         // Gauge chart has different data format
-        return (
-          <GaugeChart 
-            value={parsedData.value ?? 0} 
-            min={parsedData.min} 
-            max={parsedData.max} 
-            color={p.gaugeColor} 
-            title={p.chartTitle}
-            width="100%"
-            height="100%"
-          />
-        );
+        return <Redesign name='Chart' />;
       default:
-        return <PieChart data={parsedData} {...commonProps} />;
+        return <Redesign name='Chart' />;
     }
   };
 

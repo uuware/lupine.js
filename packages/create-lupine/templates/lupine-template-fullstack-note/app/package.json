@@ -1,0 +1,19 @@
+{
+  "name": "lupine-template-fullstack-note-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Notes kept on the server, with accounts: a lupine.native app (tabs, pages, themes, languages, sign-in) for iOS, Android, macOS, Windows and the web.",
+  "lupineNative": {
+    "name": "LupineNotes",
+    "id": "com.uuware.lupine.notes",
+    "entry": {
+      "native": "src/index.native.tsx",
+      "test": "src/index.test.tsx",
+      "web": "src/index.web.tsx"
+    }
+  },
+  "dependencies": {
+    "lupine.native.components": "^1.1.0",
+    "lupine.native.core": "^1.1.0"
+  }
+}

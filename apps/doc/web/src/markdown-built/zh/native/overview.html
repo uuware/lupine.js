@@ -1,0 +1,59 @@
+<h1 id="lupine-native"><a class="header-anchor" href="#lupine-native">#</a>lupine.native</h1><p>用同一份 TSX 写 iOS、Android、macOS、Windows 和网页应用。状态是 <a href="javascript:lpPressLoad('/zh/essentials/signals')">signal</a>，界面是每个平台的原生控件。</p>
+<pre><code class="language-tsx">import { createSignal, insets, Text, TextInput, View } from &#39;lupine.native.core&#39;;
+import { Button } from &#39;lupine.native.components&#39;;
+
+export const App = () =&gt; {
+  const [name, setName] = createSignal(&#39;&#39;);
+  const [greetings, setGreetings] = createSignal&lt;string[]&gt;([]);
+  return (
+    &lt;View style={{ flex: 1, padding: 16, gap: 12, paddingTop: () =&gt; insets().top + 16 }}&gt;
+      &lt;TextInput value={name} onChangeText={setName} placeholder=&#39;名字&#39; /&gt;
+      &lt;Button title=&#39;问好&#39; kind=&#39;primary&#39; disabled={() =&gt; !name()} onPress={() =&gt; setGreetings([...greetings(), name()])} /&gt;
+      &lt;Text style={{ fontSize: 16 }}&gt;{() =&gt; `${greetings().length}: ${greetings().join(&#39;, &#39;)}`}&lt;/Text&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<h2 id="特点"><a class="header-anchor" href="#特点">#</a>特点</h2><ul>
+<li><strong>没有虚拟 DOM</strong>：组件函数运行一次，建立“signal → 控件属性”的连接。更新就是把新值写到那一个控件上。</li>
+<li><strong>没有专用编译器</strong>：普通的 TSX，用 esbuild 打包。所以写 <code>{count}</code>，不写 <code>{count()}</code>。</li>
+<li><strong>小</strong>：外来部件只有 Hermes（JavaScript 引擎）和 Yoga（flexbox 布局）。</li>
+<li><strong>同步</strong>：JS 在 UI 线程运行，一次事件里的所有改动合并成一次布局，输入框和手势不会“慢一拍”。</li>
+<li><strong>同样的行为</strong>：组件、样式、手势、画布、音频在五个平台上一致，平台差异写在 <a href="javascript:lpPressLoad('/zh/native/platforms')">各平台的限制</a>。</li>
+</ul>
+<h2 id="组成"><a class="header-anchor" href="#组成">#</a>组成</h2><pre><code class="language-text">TSX --esbuild--&gt; app.js (+ assets)
+  lupine.native.components   主题、多语言、路由、弹层、表单、图表、游戏
+  lupine.core                signal
+  lupine.native.core         渲染器、标准组件、平台接口
+    shells/ios         UIKit
+    shells/macos       AppKit
+    shells/android     Android widgets
+    shells/windows     一个窗口，自己绘制
+    shells/web      DOM, SSR
+</code></pre>
+<ul>
+<li>iOS、macOS、Android、Windows 运行同一种 Hermes 字节码，引擎静态链接在程序里。</li>
+<li>应用代码没有 DOM：<code>document</code>、<code>window</code>、<code>lupine.web</code>、<code>lupine.web.components</code> 在原生打包时会报错。只有网页入口文件可以用 DOM。</li>
+<li>signal 从 <code>lupine.native.core</code> 导入，和网页上的相同。</li>
+</ul>
+<h2 id="例子"><a class="header-anchor" href="#例子">#</a>例子</h2><p>仓库的 <code>apps</code> 里，starter 和 demo 都能在 iOS、Android、macOS、Windows 和网页上运行：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lupine-template-fullstack-note</code></td>
+<td>标签栏、侧边菜单、页面、主题、多语言、登录和存在服务器上的笔记：create-lupine 的模板（<code>fullstack-note</code>）</td>
+</tr>
+<tr>
+<td><code>native-demo</code></td>
+<td>全部功能，启动后用菜单选择：基础、<code>lupine.native.components</code> 的全部组件、每个平台接口、three.js、插件（<code>--variant=plugins</code>）。只测某一部分：<code>test &lt;平台&gt; --app=apps/native-demo --define=SUITE=components</code>（basics、components、gallery（默认）、three、plugins）</td>
+</tr>
+<tr>
+<td><code>native-bench</code></td>
+<td>在各平台测量引擎、框架和绘制，见它的 README</td>
+</tr>
+</tbody></table>

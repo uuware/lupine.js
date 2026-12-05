@@ -1,15 +1,10 @@
-import {
-  CssProps,
-  PageProps,
-  webEnv,
-  NotificationColor,
-  NotificationMessage,
-  setCookie,
-  RefProps,
-  refreshPage,
-} from 'lupine.components';
+import { CssProps, PageProps, refreshPage } from 'lupine.web';
+import { createField } from 'lupine.web';
 import { adminCss } from './admin-css';
 import { adminFrameHelper } from './admin-frame-helper';
+import { adminText } from './ui/admin-lang';
+import { Field, toastError } from './ui/admin-ui';
+import { bindAdminUiCss } from './ui/admin-ui-css';
 
 const fetchLogin = async (props: PageProps, username: string, password: string) => {
   const data = await props.renderPageFunctions.fetchData('/api/admin/auth', {
@@ -19,93 +14,53 @@ const fetchLogin = async (props: PageProps, username: string, password: string) 
   return data.json;
 };
 
-export const AdminLoginPage = async (props: PageProps) => {
+const AdminLogin = (props: PageProps) => {
+  bindAdminUiCss();
+  const username = createField('');
+  const password = createField('');
+  const onLogin = async (e: Event) => {
+    e.preventDefault();
+    const auth = await fetchLogin(props, username(), password());
+    if (!auth || auth.status !== 'ok') {
+      toastError((auth && auth.message) || 'Login failed');
+      return;
+    }
+    if (auth.devLogin || (await adminFrameHelper.getAppAdminHookCheckLogin()?.(auth))) {
+      await refreshPage(adminFrameHelper.getBase());
+    }
+  };
   const css: CssProps = {
     ...adminCss,
-    display: 'flex',
-    flexDirection: 'column',
     width: '100%',
     minHeight: '100%',
     overflowY: 'auto',
-    '.&header': {
-      padding: '50px 0',
-      margin: 'auto',
-      fontSize: '200%',
-    },
-    '.&content': {
-      flex: '1',
-      padding: '8px 16px',
-      margin: 'auto',
-      '.&button, .&tip': {
-        justifyContent: 'center',
-      },
-      '.&button button': {
-        width: '80%',
-        fontSize: '150%',
-        height: '40px',
-      },
-      '.&tip': {
-        color: 'gray',
-        fontSize: '90%',
-      },
-      '.&label': {
-        width: '100px',
-      },
-      '.row-box': {
-        marginBottom: '8px',
-      },
-    },
-    '.&footer': {
-      padding: '16px 16px 4px 16px',
-      margin: 'auto',
-    },
+    backgroundColor: 'var(--adm-back)',
+    '.&-box': { width: '380px', maxWidth: 'calc(100% - 32px)', margin: '12vh auto 16px', padding: '28px' },
+    '.adm-card-title': { fontSize: '20px', marginBottom: '16px' },
+    '.adm-btn': { width: '100%', height: '40px' },
   };
-
-  const onLogin = async () => {
-    const auth = await fetchLogin(props, ref.$('.&name')!.value, ref.$('.&pass')!.value);
-    if (!auth || auth.status !== 'ok') {
-      NotificationMessage.sendMessage((auth && auth.message) || 'Login failed', NotificationColor.Error);
-      return;
-    }
-    if (auth.devLogin) {
-      await refreshPage('/admin_dev');
-    }
-    const appAdminHookCheckLogin = adminFrameHelper.getAppAdminHookCheckLogin();
-    if (appAdminHookCheckLogin) {
-      if (await appAdminHookCheckLogin(auth)) {
-        await refreshPage('/admin_dev');
-      }
-    }
-  };
-  const ref: RefProps = {};
   return (
-    <div ref={ref} css={css} class='admin-login'>
-      <div class='&header'>
-        <div class='&title'>Site Management (Lupine.JS 1.0)</div>
-      </div>
-      <div class='&content'>
-        <div class='row-box'>
-          <div class='&label'>Username:</div>
-          <input class='input-base &name' type='text' />
-        </div>
-        <div class='row-box'>
-          <div class='&label'>Password:</div>
-          <input class='input-base &pass' type='password' />
-        </div>
-        <div class='row-box &button'>
-          <button onClick={() => onLogin()} class='button-base'>
-            Login
-          </button>
-        </div>
-        <div class='row-box &tip'>* Login after using the system.</div>
-      </div>
-      <div class='&footer'>
-        Copyright© 2023-2025 Lupine.JS{' '}
-        <a href={`http://localhost:${webEnv('API_PORT', 11080)}/`} target='_blank'>
-          http://localhost:{webEnv('API_PORT', 11080)}/
-        </a>
-        . All Rights Reserved.
-      </div>
+    <div css={css} class='adm admin-login'>
+      <form class='&-box adm-card' onSubmit={onLogin}>
+        <h1 class='adm-card-title'>{adminFrameHelper.getConsoleTitle()}</h1>
+        <Field label={adminText('Username')}>
+          <input class='adm-input' type='text' name='username' autocomplete='username' autofocus {...username.input} />
+        </Field>
+        <Field label={adminText('Password')}>
+          <input
+            class='adm-input'
+            type='password'
+            name='password'
+            autocomplete='current-password'
+            {...password.input}
+          />
+        </Field>
+        <button class='adm-btn primary' type='submit'>
+          {adminText('Login')}
+        </button>
+      </form>
     </div>
   );
 };
+
+export const AdminLoginPage = async (props: PageProps) => <AdminLogin {...props} />;

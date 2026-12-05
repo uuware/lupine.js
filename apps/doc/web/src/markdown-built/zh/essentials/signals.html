@@ -1,0 +1,165 @@
+<h1 id="signal-响应式"><a class="header-anchor" href="#signal-响应式">#</a>Signal 响应式</h1><p>Lupine.js 的状态是 <strong>signal</strong>：一个值，加上“谁读过它”的记录。值改变时，只更新读过它的那几处文字、属性或列表行；组件函数<strong>只运行一次</strong>，没有虚拟 DOM，没有整个组件的重新渲染。</p>
+<p>Web（<code>lupine.web</code>）和原生（<code>lupine.native.core</code>）用的是同一份 signal 代码，这一页的内容两边都适用。</p>
+<h2 id="createsignal"><a class="header-anchor" href="#createsignal">#</a>createSignal</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.web&#39;;
+
+const Counter = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  return (
+    &lt;div&gt;
+      &lt;p&gt;点击次数：{count}&lt;/p&gt;
+      &lt;button onClick={() =&gt; setCount(count() + 1)}&gt;加一&lt;/button&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<ul>
+<li><code>count()</code> 读，<code>setCount(1)</code> 或 <code>setCount((c) =&gt; c + 1)</code> 写。</li>
+<li>写入后<strong>立即</strong>能读到新值；页面在下一个微任务里一起更新，所以连续写几个 signal 只更新一次。需要马上更新时调用 <code>flush()</code>。</li>
+<li>值没有变（<code>Object.is</code>）时什么也不会发生。对象和数组要换一个新的：<code>setList([...list(), item])</code>。</li>
+<li>想保存一个函数时，用 <code>setFn(() =&gt; fn)</code>，因为函数会被当成更新器。</li>
+<li>可以在任何地方调用：组件里、模块顶层、事件里。模块顶层的 signal 就是全局状态。</li>
+</ul>
+<pre><code class="language-tsx">// 总是通知：值可以原地修改
+const [cells, setCells] = createSignal(new Uint8Array(81), { equals: false });
+
+// 自定义“相等”
+const [point, setPoint] = createSignal({ x: 0, y: 0 }, { equals: (a, b) =&gt; a.x === b.x &amp;&amp; a.y === b.y });
+</code></pre>
+<blockquote>
+<p>服务器会同时服务很多用户，模块顶层的 signal 会被所有用户共用。用户自己的数据放在组件里，或只在 <code>onMount</code> 里写入。</p>
+</blockquote>
+<h2 id="没有编译器-传函数-不要传值"><a class="header-anchor" href="#没有编译器-传函数-不要传值">#</a>没有编译器：传函数，不要传值</h2><p>JSX 里放的是<strong>函数</strong>，这个位置才会跟着更新。<code>{count()}</code> 在创建时读一次，以后不再变。</p>
+<pre><code class="language-tsx">const Examples = () =&gt; (
+  &lt;div&gt;
+    &lt;p&gt;{count}&lt;/p&gt; {/* 跟随 */}
+    &lt;p&gt;{() =&gt; count() * 2}&lt;/p&gt; {/* 跟随 */}
+    &lt;p&gt;{count()}&lt;/p&gt; {/* 只读一次 */}
+    &lt;p class={() =&gt; (on() ? &#39;active&#39; : &#39;&#39;)}&gt;...&lt;/p&gt;
+    &lt;p style={() =&gt; ({ color: on() ? &#39;red&#39; : &#39;gray&#39; })}&gt;...&lt;/p&gt;
+    &lt;button disabled={() =&gt; count() &gt; 9}&gt;...&lt;/button&gt;
+    {() =&gt; (user() ? &lt;b&gt;{user()!.name}&lt;/b&gt; : &lt;i&gt;未登录&lt;/i&gt;)}
+  &lt;/div&gt;
+);
+</code></pre>
+<p>同样的道理，函数组件的顶层不要用 <code>if (count() &gt; 3) return ...</code> 决定显示什么——它只判断一次。用 <code>{() =&gt; ...}</code> 或 <a href="javascript:lpPressLoad('/zh/essentials/rendering')"><code>Show</code></a>。</p>
+<p>传给子组件的 props 也一样：要会变的就传函数 <code>title={() =&gt; name()}</code>，子组件里照样把函数放进 JSX。</p>
+<h2 id="creatememo"><a class="header-anchor" href="#creatememo">#</a>createMemo</h2><p>缓存的派生值：第一次读时计算，之后只有它读过的 signal 变了才重新计算。</p>
+<pre><code class="language-tsx">import { createMemo, createSignal } from &#39;lupine.web&#39;;
+
+const [items, setItems] = createSignal([{ price: 3, count: 2 }]);
+const total = createMemo(() =&gt; items().reduce((sum, i) =&gt; sum + i.price * i.count, 0));
+
+const Total = () =&gt; &lt;p&gt;合计：{total}&lt;/p&gt;;
+</code></pre>
+<p>便宜的计算不需要 memo，写成普通函数就行：<code>const double = () =&gt; count() * 2</code>。</p>
+<h2 id="createeffect"><a class="header-anchor" href="#createeffect">#</a>createEffect</h2><p>页面更新之后运行，它读过的任何 signal 变化后再运行。用于和外面的世界同步：定时器、<code>localStorage</code>、画布、第三方库。SSR 时不运行。</p>
+<pre><code class="language-tsx">import { createEffect, createSignal, onCleanup, untrack } from &#39;lupine.web&#39;;
+
+const Clock = (props: { running: () =&gt; boolean }) =&gt; {
+  const [seconds, setSeconds] = createSignal(0);
+  createEffect(() =&gt; {
+    if (!props.running()) return;
+    const timer = setInterval(() =&gt; setSeconds((s) =&gt; s + 1), 1000);
+    onCleanup(() =&gt; clearInterval(timer)); // 再次运行之前，以及组件移除时
+  });
+  createEffect(() =&gt; {
+    if (seconds() === 10) console.log(&#39;running:&#39;, untrack(props.running)); // untrack：读，但不跟随
+  });
+  return &lt;p&gt;{seconds}&lt;/p&gt;;
+};
+</code></pre>
+<p>能用 <code>createMemo</code> 或函数算出来的，不要用 effect 写到另一个 signal。</p>
+<h2 id="onmount-与-oncleanup"><a class="header-anchor" href="#onmount-与-oncleanup">#</a>onMount 与 onCleanup</h2><ul>
+<li><code>onMount(fn)</code>：组件进入页面后在浏览器里运行一次。加载数据、读取元素尺寸、绑定全局事件都放这里。SSR 时不运行。</li>
+<li><code>onCleanup(fn)</code>：组件被移除时运行（在 effect 里则是再次运行前）。</li>
+</ul>
+<pre><code class="language-tsx">import { createSignal, onCleanup, onMount } from &#39;lupine.web&#39;;
+
+const WindowWidth = () =&gt; {
+  const [width, setWidth] = createSignal(0);
+  onMount(() =&gt; {
+    const update = () =&gt; setWidth(window.innerWidth);
+    update();
+    window.addEventListener(&#39;resize&#39;, update);
+    onCleanup(() =&gt; window.removeEventListener(&#39;resize&#39;, update));
+  });
+  return &lt;p&gt;{() =&gt; `${width()} px`}&lt;/p&gt;;
+};
+</code></pre>
+<h2 id="异步组件与作用域"><a class="header-anchor" href="#异步组件与作用域">#</a>异步组件与作用域</h2><p><code>createEffect</code>、<code>createMemo</code>、<code>onMount</code>、<code>onCleanup</code> 属于调用它们的组件，组件移除时自动清理。异步组件里要在<strong>第一个 <code>await</code> 之前</strong>调用；<code>await</code> 之后它们不知道自己属于谁。</p>
+<p>不确定什么时候回来的请求，回来后组件可能已经不在了：</p>
+<pre><code class="language-tsx">const Name = (props: { id: number }) =&gt; {
+  const [name, setName] = createSignal(&#39;…&#39;);
+  let gone = false;
+  onCleanup(() =&gt; (gone = true));
+  onMount(async () =&gt; {
+    const value = await loadName(props.id);
+    if (!gone) setName(value);
+  });
+  return &lt;b&gt;{name}&lt;/b&gt;;
+};
+</code></pre>
+<p>只用于自己管理生命周期的代码（页面之外的 effect）：<code>createRoot((dispose) =&gt; { ... })</code> 建一个作用域，调用 <code>dispose()</code> 时全部清理。</p>
+<h2 id="全局状态"><a class="header-anchor" href="#全局状态">#</a>全局状态</h2><p>不需要 context 或 store 库：一个模块导出 signal 和修改它的函数。</p>
+<pre><code class="language-ts">// cart.ts
+import { createMemo, createSignal } from &#39;lupine.web&#39;;
+
+export interface Item {
+  id: number;
+  name: string;
+  price: number;
+}
+const [items, setItems] = createSignal&lt;Item[]&gt;([]);
+export const cart = items;
+export const total = createMemo(() =&gt; items().reduce((sum, i) =&gt; sum + i.price, 0));
+export const addToCart = (item: Item) =&gt; void setItems([...items(), item]);
+export const removeFromCart = (id: number) =&gt; void setItems(items().filter((i) =&gt; i.id !== id));
+</code></pre>
+<h2 id="规则小结"><a class="header-anchor" href="#规则小结">#</a>规则小结</h2><table>
+<thead>
+<tr>
+<th>想做的事</th>
+<th>写法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>会变的文字</td>
+<td><code>{name}</code> <code>{() =&gt; ...}</code></td>
+</tr>
+<tr>
+<td>会变的属性</td>
+<td><code>class={() =&gt; ...}</code> <code>value={name}</code></td>
+</tr>
+<tr>
+<td>条件</td>
+<td><code>&lt;Show when={on}&gt;</code> 或 <code>{() =&gt; on() &amp;&amp; &lt;A /&gt;}</code></td>
+</tr>
+<tr>
+<td>列表</td>
+<td><code>&lt;For each={items}&gt;{(item) =&gt; ...}&lt;/For&gt;</code></td>
+</tr>
+<tr>
+<td>派生值</td>
+<td>函数，或 <code>createMemo</code></td>
+</tr>
+<tr>
+<td>进入页面后做一次</td>
+<td><code>onMount</code></td>
+</tr>
+<tr>
+<td>变化时做</td>
+<td><code>createEffect</code></td>
+</tr>
+<tr>
+<td>移除时做</td>
+<td><code>onCleanup</code></td>
+</tr>
+<tr>
+<td>读但不跟随</td>
+<td><code>untrack(fn)</code></td>
+</tr>
+<tr>
+<td>元素</td>
+<td><code>ref={(el) =&gt; ...}</code></td>
+</tr>
+</tbody></table>

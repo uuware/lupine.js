@@ -1,0 +1,126 @@
+<h1 id="the-web-and-ssr"><a class="header-anchor" href="#the-web-and-ssr">#</a>The web and SSR</h1><h2 id="build"><a class="header-anchor" href="#build">#</a>Build</h2><p>The web version of an app is normally the site of lupine.api (<code>npm run dev</code>): the page imports the app, renders it on the server and starts it in the browser, see &quot;The app as the page of a site&quot; below.</p>
+<p><code>lupine-native web</code> makes a static page without a server, for a site that is only files and for measurements:</p>
+<pre><code class="language-bash">npx lupine-native web --app=apps/my-app --release
+</code></pre>
+<p><code>dist/native/&lt;app&gt;/web</code> has <code>index.html</code> (made by it: the title of the app, its icons and a manifest), <code>app.js</code> and <code>assets</code>, ready for any static server or as a file. <code>--watch</code> bundles again while you work.</p>
+<ul>
+<li>Layout is CSS flexbox and components are DOM elements; text can be selected, inputs are native.</li>
+<li><code>runApp(App, element)</code> puts the app into a part of a page; the function that it returns removes it.</li>
+</ul>
+<h2 id="ssr"><a class="header-anchor" href="#ssr">#</a>SSR</h2><pre><code class="language-tsx">import { renderToString } from &#39;lupine.native.core/web/server&#39;;
+import { App } from &#39;./app&#39;;
+
+const { html, css } = await renderToString(App);
+const page = `&lt;!doctype html&gt;&lt;style&gt;${css}&lt;/style&gt;&lt;body&gt;${html}&lt;script src=&quot;/app.js&quot;&gt;&lt;/script&gt;&lt;/body&gt;`;
+</code></pre>
+<p><code>renderToString</code> waits for async components, so data that a component gets while it is created is in the page. Effects and <code>onMount</code> don&#39;t run. (In a site of lupine.web the page renders the app, see below.) In the browser <code>runApp</code> renders the app again and binds the events (there is no hydration), so the page must look the same before and after:</p>
+<ul>
+<li><strong>Widths by css.</strong> A style value <code>media({ base: &#39;column&#39;, mobileAbove: &#39;row&#39; })</code> has the breakpoints of the web pages (<code>MediaQueryMaxWidth</code> of lupine.core: <code>mobileAbove</code> is wider than 767px, as <code>isWide()</code>, then <code>tabletAbove</code>, <code>desktopAbove</code>). On native platforms and in the browser it follows the window; in the page of the server it is a css rule (<code>@media</code>), so the right value shows before any script runs. <code>isWide()</code> and <code>windowInfo()</code> can only guess on the server (the width of a phone). <code>NavBar</code>, <code>Pages side</code> and <code>Columns</code> of lupine.native.components work this way.</li>
+<li><strong>Data, two ways.</strong> Most apps get it in <code>onMount</code>: the page of the server is without it, and the browser fills it in. For a better first page get it while rendering, in an async component; the server waits for it:</li>
+</ul>
+<pre><code class="language-tsx">import { fetchData, Text } from &#39;lupine.native.core&#39;;
+
+const Note = async (p: { id: string }) =&gt; {
+  const data = await fetchData&lt;{ note: { text: string } }&gt;(`/api/notes/${p.id}`);
+  return &lt;Text&gt;{data?.note.text ?? &#39;No such note&#39;}&lt;/Text&gt;;
+};
+</code></pre>
+<p>  While the server renders the page, <code>fetchData</code> calls the API of the app directly (no network, the cookies of the request); in the browser it is <code>fetch</code> to the same server; elsewhere pass the whole address.</p>
+<ul>
+<li><strong>No user data in variables of modules.</strong> The server renders every request with the same code, so modules and their signals are shared by all of them. What belongs to a request is in <code>serverRequest()</code>: its address (<code>url</code>), its cookies, the languages of the browser, and <code>data</code> for values of this request. The router, the theme and the language of lupine.native.components read it there.</li>
+<li><strong>Side effects</strong> (timers, subscriptions, the DOM, storage) only in <code>onMount</code> or effects.</li>
+</ul>
+<h2 id="in-a-site-of-lupine-web"><a class="header-anchor" href="#in-a-site-of-lupine-web">#</a>In a site of lupine.web</h2><p>lupine.web and lupine.native render with the same renderer (that of <code>lupine.core/render</code>), so native components are ordinary components of a page, and html elements can be inside them. Two imports bring the primitives (View, Text ...) to the page: <code>lupine.native.core/web</code> for the browser, <code>lupine.native.core/web/server</code> for the page that the server renders (one bundle has both). Without them the console says which one is missing.</p>
+<pre><code class="language-tsx">import &#39;lupine.native.core/web&#39;;
+import &#39;lupine.native.core/web/server&#39;;
+import { Text, View } from &#39;lupine.native.core&#39;;
+import { Chart } from &#39;./chart&#39;; // a component made with lupine.native.core
+
+export const SalesPage = () =&gt; (
+  &lt;section&gt;
+    &lt;h2&gt;Sales&lt;/h2&gt;
+    &lt;View style={{ height: 300 }}&gt;
+      &lt;Chart /&gt;
+      &lt;Text&gt;
+        By month, &lt;a href=&#39;/sales/2026&#39;&gt;2026&lt;/a&gt;
+      &lt;/Text&gt;
+    &lt;/View&gt;
+  &lt;/section&gt;
+);
+</code></pre>
+<ul>
+<li>The server renders them with the page, with the css they need (the base styles and the rules of <code>media()</code>) before them; the browser renders the page again, as every page of lupine.web.</li>
+<li>The <code>ref</code> of a primitive is its handle (<code>measure()</code>, <code>focus()</code>, <code>scrollTo()</code>), of an html element the element.</li>
+<li>Text directly in a <code>View</code> works only on the web: native platforms need <code>&lt;Text&gt;</code>.</li>
+<li>A whole app without a site: <code>runApp(App, element)</code> of <code>lupine.native.core/web</code>, as <code>lupine-native web</code> does.</li>
+</ul>
+<h2 id="the-app-as-the-page-of-a-site"><a class="header-anchor" href="#the-app-as-the-page-of-a-site">#</a>The app as the page of a site</h2><p>A site of lupine.api (<code>npm run dev</code>) can have the app as its page: <code>AppPage</code> of <code>app/src/index.web.tsx</code> is a page of the router with <code>keep: true</code>. lupine.web makes it once, and it stays. When the address changes (a page of the app, the back button of the browser), the app is not rendered again; <code>followAddress()</code> (<code>router.followUrl()</code> of lupine.native.components) moves it to the page of the address (real paths, <code>/me</code>; a static page of <code>lupine-native web</code> keeps its address). What was typed, the places of the scroll views and the pages that are open stay as they were.</p>
+<pre><code class="language-tsx">// app/src/index.web.tsx
+import { onCleanup, serverRequest, View } from &#39;lupine.native.core&#39;;
+import { router } from &#39;lupine.native.components&#39;;
+import { App } from &#39;./app&#39;;
+
+export const followAddress = () =&gt; router.followUrl();
+
+// the app as a page of the site; in the browser it follows the address
+export const AppPage = () =&gt; {
+  if (!serverRequest()) onCleanup(followAddress());
+  return (
+    &lt;View style={{ height: &#39;100%&#39; }}&gt;
+      &lt;App /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<pre><code class="language-tsx">// web/src/index.tsx of apps/my-app (&quot;nativeApp&quot;: &quot;app&quot; in lupine.json): the page and the app are one bundle
+import { bindRouter, PageRouter } from &#39;lupine.web&#39;;
+import { AppPage } from &#39;../../app/src/index.web&#39;;
+import &#39;lupine.native.core/web/server&#39;;
+
+const pageRouter = new PageRouter();
+pageRouter.use(&#39;*&#39;, AppPage, { keep: true });
+bindRouter(pageRouter);
+</code></pre>
+<p>Without <code>keep</code>, lupine.web makes the app again each time the browser goes back or forward: what was typed and the places of the scroll views are gone, and the app loads its data again.</p>
+<p><code>keep</code> only matters on the web: iOS, Android, macOS and Windows have no PageRouter, and <code>runApp</code> makes the app once. Pages of the site itself, and filters such as a sign-in check, go into the same router before the app; while one of them is shown, the app is hidden, and the places of the history of the browser that belong to them are theirs. When a link of lupine.web (<code>&lt;a href=&#39;/&#39;&gt;</code> in a page of the site) or the back button shows the app again, lupine.web tells it (the event <code>lupine-kept</code> on <code>window</code>), and <code>router.followUrl()</code> opens the page of the address:</p>
+<pre><code class="language-tsx">const pageRouter = new PageRouter();
+pageRouter.use(&#39;/note/:id&#39;, NotePage); // a page of the site itself, rendered on the server; &lt;a href=&#39;/&#39;&gt; back to the app
+pageRouter.use(&#39;*&#39;, AppPage, { keep: true });
+</code></pre>
+<p>An app that follows the address by itself (a hash, its own router) listens to <code>lupine-kept</code> too, as <code>apps/native-demo</code> does with its <code>#part</code>.</p>
+<p>On the server the app is rendered for the request (see SSR above):</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>from</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>the page (a tab, pages over it)</td>
+<td>the address; one that the app doesn&#39;t know: <code>notFound</code>, status 404</td>
+</tr>
+<tr>
+<td>the theme</td>
+<td>the cookie <code>theme</code> (<code>AppKeys.theme</code> of lupine.core); <code>system</code> by the cookie <code>color-scheme</code>, which the browser writes; otherwise light</td>
+</tr>
+<tr>
+<td>the language</td>
+<td>the cookie <code>lang</code> (<code>AppKeys.lang</code>), else what the browser asks for (<code>Accept-Language</code>), else the first of <code>setLanguages</code></td>
+</tr>
+<tr>
+<td>the title, meta tags</td>
+<td><code>setTitle(&#39;...&#39;)</code>, <code>setMeta(&#39;og:title&#39;, &#39;...&#39;)</code> of lupine.native.core; in the browser they change <code>document.title</code> and the meta tags; <code>setTitle</code> on macOS and Windows: the title of the window</td>
+</tr>
+</tbody></table>
+<p>On the web <code>storage</code> keeps <code>AppKeys</code> in cookies, with the names that lupine.web uses, so the server knows them. The browser renders the page, and the app in it, again. All templates and <code>apps/native-demo</code> (with <code>/note/:id</code>) have the app with <code>keep</code>.</p>
+<h2 id="a-static-page-in-a-folder-github-pages"><a class="header-anchor" href="#a-static-page-in-a-folder-github-pages">#</a>A static page in a folder (GitHub Pages)</h2><p>A page without the server (<code>lupine-native web</code>, or a webEntryPoint of lupine-build with its own <code>index.html</code>) can follow the address, too, with <code>paths: true</code>. <code>base</code> is its folder: the paths of the app stay without it (<code>/me</code> is <code>/my-project/me</code> in the address bar).</p>
+<pre><code class="language-tsx">// web/src/my-project/index.tsx: the page for https://&lt;user&gt;.github.io/my-project/
+import { router } from &#39;lupine.native.components&#39;;
+import { runApp } from &#39;lupine.native.core/web&#39;;
+import { App } from &#39;../../../app/src/app&#39;;
+
+router.followUrl({ paths: true, base: &#39;/my-project&#39; });
+runApp(App, document.querySelector&lt;HTMLElement&gt;(&#39;.lupine-root&#39;) || document.body);
+</code></pre>
+<p>GitHub Pages answers an address that it doesn&#39;t have with <code>404.html</code>; the one of the templates sends it to the page as <code>/my-project/?redirect=/my-project/me</code>, and <code>followUrl</code> opens that page. The templates of <code>npx create-lupine</code> have such a page (<code>web/src/github-pj-name</code>, <code>npm run build</code>, <code>npm run cp-docs</code>).</p>

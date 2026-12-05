@@ -4,167 +4,151 @@ title: CSS-in-JS
 
 # CSS-in-JS
 
-Lupine.js features a built-in, lightweight **CSS-in-JS** engine. It supports powerful features like nesting, pseudo-selectors, media queries, and scoped animations, all without needing external libraries like styled-components or emotion.
+The `css` attribute of an element takes an object. The framework makes a unique class name and the styles for it; in SSR they are part of the HTML.
 
-## 1. 🐣 Basic Usage
-
-You can pass a CSS object directly to the `css` prop of any element. Lupine will automatically generate a unique class ID, preventing style conflicts.
+## Basics
 
 ```tsx
-const MyComponent = () => {
+import { CssProps } from 'lupine.web';
+
+const Card = () => {
   const css: CssProps = {
-    // Basic properties use camelCase
-    backgroundColor: '#f0f0f0',
     padding: '20px',
+    backgroundColor: 'var(--secondary-bg-color)', // camel case or with hyphens
     borderRadius: '8px',
-
-    // Nested selectors
-    h1: {
-      color: 'blue',
-    },
-
-    // Pseudo-classes
-    '&:hover': {
-      backgroundColor: '#e0e0e0',
-    },
+    h1: { color: 'var(--primary-accent-color)' }, // descendants
+    '.note': { fontSize: '12px' },
+    '&:hover': { opacity: 0.9 }, // the element itself
+    '&.active': { border: '1px solid currentColor' },
+    '.a, .b': { margin: 0 },
   };
-
   return (
     <div css={css}>
       <h1>Hello</h1>
+      <p class='note'>...</p>
     </div>
   );
 };
 ```
 
-## 2. 🚀 Advanced Features
+For styles that change use `class={() => ...}` or `style={() => ({ ... })}`; `css` is processed once.
 
-### 2.1 🎎 Nesting & Parent Selector (`&`)
+## Class names of your own: &
 
-Similar to SCSS/Less, use `&` to refer to the parent selector.
+`&` stands for the unique class name of the element. Write `.&-title` in the styles and `class='&-title'` in JSX: both become something like `l12-title`, which can't clash with other components. It holds for all descendants, also in child components without a `css` of their own.
+
+```tsx
+import { createSignal, CssProps } from 'lupine.web';
+
+const Accordion = (props: { title: string; text: string }) => {
+  const [open, setOpen] = createSignal(false);
+  const css: CssProps = {
+    border: 'var(--primary-border)',
+    '.&-title': { padding: '8px', fontWeight: 'bold', cursor: 'pointer' },
+    '.&-title.open': { color: 'var(--primary-accent-color)' },
+    '.&-body': { padding: '8px' },
+  };
+  return (
+    <section css={css}>
+      <div class={() => (open() ? '&-title open' : '&-title')} onClick={() => setOpen(!open())}>
+        {props.title}
+      </div>
+      {() => open() && <div class='&-body'>{props.text}</div>}
+    </section>
+  );
+};
+```
+
+## One style sheet for many instances
+
+A component with `css` that is shown 100 times has 100 style elements. For those that repeat use `bindGlobalStyle`: styles of one name are put into `<head>` once.
+
+```tsx
+import { bindGlobalStyle, CssProps } from 'lupine.web';
+
+const css: CssProps = {
+  display: 'flex',
+  gap: '8px',
+  '.my-tag-name': { fontWeight: 'bold' }, // .my-tag .my-tag-name
+  '&.small': { fontSize: '12px' }, // .my-tag.small
+};
+const Tag = (props: { name: string; small?: boolean }) => {
+  bindGlobalStyle('my-tag', css);
+  return (
+    <div class={props.small ? 'my-tag small' : 'my-tag'}>
+      <span class='my-tag-name'>{props.name}</span>
+    </div>
+  );
+};
+```
+
+- The first argument is a name, which is also the outermost class; the styles have to be static.
+- `true` as the fourth argument leaves that class out, for selectors such as `:root`, `body`, `[data-theme="dark" i]`.
+- Styles of the whole app: `bindAppGlobalStyle('app', css, false, true)` in `index.tsx`; it may be called outside of components.
+
+```tsx
+import { bindAppGlobalStyle } from 'lupine.web';
+
+bindAppGlobalStyle('app-css', { body: { margin: 0 }, '.warning': { color: 'var(--warning-color)' } }, false, true);
+```
+
+`&` works here too: take the name from `getGlobalStylesId` and give it to the element as `css`. An array adds styles of this one element, which win:
+
+```tsx
+import { bindGlobalStyle, CssProps, getGlobalStylesId } from 'lupine.web';
+
+const css: CssProps = {
+  padding: '8px',
+  '.&-title': { fontWeight: 'bold' },
+};
+const Card = (props: { title: string; style?: CssProps }) => {
+  const id = getGlobalStylesId(css);
+  bindGlobalStyle(id, css);
+  return (
+    <div css={[id, props.style]}>
+      <div class='&-title'>{props.title}</div>
+    </div>
+  );
+};
+
+const App = () => <Card title='Hello' style={{ '.&-title': { color: 'red' } }} />;
+```
+
+## Media queries
+
+```tsx
+import { CssProps } from 'lupine.web';
+import { MediaQueryRange } from 'lupine.web';
+
+const css: CssProps = {
+  width: '50%',
+  [MediaQueryRange.MobileBelow]: {
+    width: '100%',
+    '&:hover': { opacity: 1 },
+  },
+  '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+};
+```
+
+## Keyframes
 
 ```tsx
 const css: CssProps = {
-  color: 'black',
-
-  // Target children
-  '.child': { fontWeight: 'bold' },
-
-  // Self state
-  '&:hover': { color: 'red' },
-
-  // Multiple selectors
-  '&:hover, &.active': {
-    border: '1px solid blue',
-  },
-};
-```
-
-### 2.2 🛡️ Scoping with `&` (Dynamic Component ID)
-
-Lupine uses a clever substitution system for `&` (or `$`).
-
-1.  **Prefixing**: If a selector starts with `&` (e.g., `&-item`), it is effectively treating the component's unique ID as a prefix.
-
-    - `&-item` -> `.LUPINE_ID-item`
-    - This is great for BEM-like naming without long manual names.
-
-2.  **Replacement**: If `&` is used elsewhere (e.g., `.parent &`), it inserts the unique ID there.
-
-```tsx
-// Using "$-item" or "&-item" pattern for scoped classes
-const css = {
-  // Defines a scoped class like .L123-item
-  '&-item': {
-    color: 'gray',
-  },
-
-  // You can also reference it as .&-item, meaning .L123 .L123-item (nested)
-  '.&-item': {
-    color: 'black', // stronger specificity if needed
-  },
-};
-
-return (
-  <div css={css}>
-    {/* Apply the scoped class */}
-    <a class='&-item'>Link</a>
-  </div>
-);
-```
-
-### 2.3 ⚡ One-Line Multiple Definitions
-
-You can define multiple properties in one line for simpler syntax in some cases, or handle multiple selectors in one key.
-
-```tsx
-const css = {
-  // Multiple selectors sharing styles
-  '.header, .footer': {
-    background: '#333',
-    color: 'white',
-  },
-};
-```
-
-### 2.4 📱 Media Queries (`@media`)
-
-Media queries can be nested _inside_ the selector or used at the top level.
-
-```tsx
-const css = {
-  fontSize: '16px',
-
-  // Nested inside component logic
-  '@media (max-width: 600px)': {
-    fontSize: '14px',
-    padding: '10px',
-  },
-};
-// Or use helper constants like [MediaQueryRange.DesktopAbove]
-```
-
-### 2.5 🎬 Keyframes (`@keyframes`)
-
-Define animations locally within the component.
-
-```tsx
-const css = {
-  '@keyframes slide-in': {
+  '@keyframes my-slide-in': {
     '0%': { transform: 'translateX(-100%)' },
     '100%': { transform: 'translateX(0)' },
   },
-  animation: 'slide-in 0.5s ease-out',
+  animation: 'my-slide-in 0.5s ease-out',
 };
 ```
 
-## 3. 🌏 Global Styles (`bindGlobalStyle`)
+Names of keyframes are global: give them a prefix.
 
-Sometimes you want styles that are **reused** or **global**, but you still want to define them in TypeScript/JS. `bindGlobalStyle` ensures the style is generated only once and injected into `<head>`, even if the component is used multiple times.
+## CSS files
 
-> **Ideal for:** Animations, Utility classes, Reset CSS.
+`.css` files can be imported too; the build makes one file of them:
 
 ```tsx
-import { bindGlobalStyle } from 'lupine.web';
-
-const TextWave = () => {
-  // 1. Define Style
-  const css = {
-    '@keyframes wave': {
-      /* ... */
-    },
-    '.wave-text': { animation: 'wave 1s infinite' },
-  };
-
-  // 2. Bind it globally with a unique key 'text-wave-style'
-  // This ensures it's only injected ONCE in the page
-  bindGlobalStyle('text-wave-style', css);
-
-  return (
-    // 3. Use the classes defined above
-    <div class='text-wave-style'>
-      <span class='wave-text'>Hello</span>
-    </div>
-  );
-};
+import './styles/global.css';
+import './styles/app.css';
 ```

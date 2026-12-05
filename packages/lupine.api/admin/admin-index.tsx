@@ -1,4 +1,4 @@
-import { PageProps, PageRouter, Redirect } from 'lupine.components';
+import { PageProps, PageRouter, refreshPage } from 'lupine.web';
 import { adminFrameHelper } from './admin-frame-helper';
 import { AdminLoginPage } from './admin-login';
 import { AdminMenuSinglePage } from './admin-menu-list';
@@ -17,39 +17,17 @@ export const checkAuth = async (props: PageProps) => {
   }
 
   const json = await fetchAuth(props);
-  if ((typeof json === 'undefined' || !json.result) && props.url !== '/admin_dev/login') {
-    return Redirect({ url: '/admin_dev/login' });
+  const login = `${adminFrameHelper.getBase()}/login`;
+  if ((typeof json === 'undefined' || !json.result) && props.url !== login) {
+    setTimeout(() => refreshPage(login), 0);
+    return <div>redirect...</div>;
   }
   adminFrameHelper.setIsDevAdmin(Boolean(json?.devLogin));
   return null;
 };
 
-// export const bindAdmin = async (props: PageProps) => {
-//   MetaData({ name: 'robots', content: 'noindex, nofollow' });
-
-//   if (typeof document === 'undefined') {
-//     // no ssr for admin pages
-//     return <div></div>;
-//   }
-
-//   const json = await fetchAuth(props);
-//   console.log('======auth', json);
-//   if ((typeof json === 'undefined' || !json.result) && props.url !== '/admin_dev/login') {
-//     return Redirect({ url: '/admin_dev/login' });
-//   }
-
-//   if (props.urlSections[1] === 'login') {
-//     if (json && json.result) {
-//       return Redirect({ url: '/admin_dev' });
-//     }
-//     return await AdminLoginPage(props);
-//   }
-
-//   return await AdminIndexPage(props);
-// };
-
 export const AdminIndexPage = async (props: PageProps) => {
-  return <AdminFrame title='Welcome...' />;
+  return <AdminFrame />;
 };
 
 const devAdminPageRouter = new PageRouter();

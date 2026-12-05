@@ -1,0 +1,286 @@
+package com.uuware.lupine
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.hardware.fingerprint.FingerprintManager
+import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.text.format.DateFormat
+import android.util.Base64
+import java.security.KeyStore
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.Executors
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+// What the device can do, see device.ts.
+
+class DeviceModule(host: ModuleHost) : Module(host) {
+  override val area = "device"
+  private val context = host.activity
+
+  override fun callSync(name: String, args: Array<Any?>): Any? {
+    if (name != "info") return super.callSync(name, args)
+    val config = context.resources.configuration
+    val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    return listOf(
+      Build.VERSION.RELEASE, Build.MODEL, Build.MANUFACTURER, version, context.packageName, if (config.smallestScreenWidthDp >= 600) 1 else 0,
+      context.resources.displayMetrics.density, TimeZone.getDefault().id, if (DateFormat.is24HourFormat(context)) 1 else 0, config.fontScale
+    ).joinToString("\n")
+  }
+
+  @Suppress("DEPRECATION")
+  override fun call(name: String, args: Array<Any?>, answer: (Boolean, Any?) -> Unit): Boolean {
+    val window = context.window
+    when (name) {
+      "vibrate" -> {
+        val vibrator = context.getSystemService(Vibrator::class.java)
+        val pattern = args.text(0).split(',').map { it.toDouble().toLong() }
+        if (pattern.sum() == 0L) vibrator.cancel()
+        else if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0) + pattern, -1))
+        else vibrator.vibrate(longArrayOf(0) + pattern, -1)
+        answer(true, null)
+      }
+      "brightness" -> {
+        val own = window.attributes.screenBrightness
+        answer(true, if (own >= 0) own.toDouble() else Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255.0)
+      }
+      "setBrightness" -> {
+        window.attributes = window.attributes.apply { screenBrightness = args.number(0).toFloat() }
+        answer(true, null)
+      }
+      "volume" -> {
+        val audio = context.getSystemService(AudioManager::class.java)
+        answer(true, audio.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble() / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
+      }
+      "openSettings" -> {
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+        answer(true, null)
+      }
+      else -> return false
+    }
+    return true
+  }
+}
+
+class NetworkModule(host: ModuleHost) : Module(host) {
+  override val area = "network"
+
+  private fun kind(c: NetworkCapabilities?) = when {
+    c == null || !c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> "none"
+    c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+    c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+    c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+    else -> "unknown"
+  }
+
+  // watch, called once
+  override fun callSync(name: String, args: Array<Any?>): Any? {
+    val manager = host.activity.getSystemService(ConnectivityManager::class.java)
+    val send = { kind: String -> host.activity.runOnUiThread { host.emit("network", kind) } }
+    manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+      override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = send(kind(capabilities))
+      override fun onLost(network: Network) = send("none")
+    })
+    return kind(manager.getNetworkCapabilities(manager.activeNetwork))
+  }
+}
+
+/** Preferences, encrypted with a key that never leaves the keystore. */
+class SecureModule(host: ModuleHost) : Module(host) {
+  override val area = "secure"
+  private val thread = Executors.newSingleThreadExecutor()
+  private val store by lazy { host.activity.getSharedPreferences("lupine.secure", Context.MODE_PRIVATE) }
+  private val key: SecretKey by lazy {
+    KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey("lupine", null) as? SecretKey
+      ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+        init(
+          KeyGenParameterSpec.Builder("lupine", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build()
+        )
+        generateKey()
+      }
+  }
+
+  private fun cipher() = Cipher.getInstance("AES/GCM/NoPadding")
+  private fun get(name: String): String? {
+    val data = Base64.decode(store.getString(name, null) ?: return null, Base64.DEFAULT)
+    return cipher().run {
+      init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, data, 0, 12))
+      String(doFinal(data, 12, data.size - 12))
+    }
+  }
+  private fun set(name: String, value: String) = cipher().run {
+    init(Cipher.ENCRYPT_MODE, key)
+    store.edit().putString(name, Base64.encodeToString(iv + doFinal(value.toByteArray()), Base64.NO_WRAP)).apply()
+  }
+
+  override fun call(name: String, args: Array<Any?>, answer: (Boolean, Any?) -> Unit): Boolean {
+    thread.execute {
+      val (ok, value) = try {
+        true to when (name) {
+          "get" -> get(args.text(0))
+          "set" -> set(args.text(0), args.text(1)).let { null }
+          else -> store.edit().remove(args.text(0)).apply().let { null }
+        }
+      } catch (e: Exception) {
+        false to (e.message ?: e.toString())
+      }
+      host.activity.runOnUiThread { answer(ok, value) }
+    }
+    return true
+  }
+}
+
+class BiometricsModule(host: ModuleHost) : Module(host) {
+  override val area = "biometrics"
+  private val context = host.activity
+
+  @Suppress("DEPRECATION")
+  private fun enrolled() = when {
+    Build.VERSION.SDK_INT >= 30 -> context.getSystemService(BiometricManager::class.java).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+    Build.VERSION.SDK_INT >= 29 -> context.getSystemService(BiometricManager::class.java).canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
+    Build.VERSION.SDK_INT >= 28 -> context.getSystemService(FingerprintManager::class.java)?.hasEnrolledFingerprints() == true
+    else -> false
+  }
+
+  override fun call(name: String, args: Array<Any?>, answer: (Boolean, Any?) -> Unit): Boolean {
+    val has = { feature: String -> context.packageManager.hasSystemFeature(feature) }
+    if (name == "available") answer(true, if (!enrolled()) "none" else if (has(PackageManager.FEATURE_FINGERPRINT)) "fingerprint" else if (has(PackageManager.FEATURE_FACE)) "face" else "other")
+    else if (Build.VERSION.SDK_INT < 28) return false
+    else BiometricPrompt.Builder(context).setTitle(args.text(0))
+      .setNegativeButton(context.getString(android.R.string.cancel), context.mainExecutor) { _, _ -> answer(true, false) }
+      .build().authenticate(CancellationSignal(), context.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = answer(true, true)
+        override fun onAuthenticationError(code: Int, message: CharSequence) = when (code) {
+          BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, BiometricPrompt.BIOMETRIC_ERROR_CANCELED, BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT -> answer(true, false)
+          else -> answer(false, message.toString())
+        }
+      })
+    return true
+  }
+}
+
+class SpeechModule(host: ModuleHost) : Module(host) {
+  override val area = "speech"
+  private var voice: TextToSpeech? = null
+  private var ready = false
+  private val early = ArrayList<() -> Unit>()
+  private val waiting = HashMap<String, (Boolean, Any?) -> Unit>()
+
+  private fun end(id: String, error: String? = null) = host.activity.runOnUiThread { waiting.remove(id)?.invoke(error == null, error) }
+
+  private fun open() {
+    voice = TextToSpeech(host.activity) { status ->
+      host.activity.runOnUiThread {
+        ready = status == TextToSpeech.SUCCESS
+        voice?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+          override fun onStart(id: String) {}
+          override fun onDone(id: String) = end(id)
+          override fun onStop(id: String, interrupted: Boolean) = end(id)
+          @Deprecated("")
+          override fun onError(id: String) = end(id, "cannot speak")
+        })
+        if (ready) early.forEach { it() }
+        else {
+          voice = null
+          waiting.keys.toList().forEach { end(it, "no speech engine") }
+        }
+        early.clear()
+      }
+    }
+  }
+
+  // speak: number, text, language, rate, pitch, volume
+  override fun call(name: String, args: Array<Any?>, answer: (Boolean, Any?) -> Unit): Boolean {
+    val id = args.number(0).toLong().toString()
+    waiting[id] = answer
+    val speak = {
+      voice!!.run {
+        language = if (args.text(2).isEmpty()) Locale.getDefault() else Locale.forLanguageTag(args.text(2))
+        setSpeechRate(args.number(3, 1.0).toFloat())
+        setPitch(args.number(4, 1.0).toFloat())
+        val options = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, args.number(5, 1.0).toFloat()) }
+        if (speak(args.text(1), TextToSpeech.QUEUE_ADD, options, id) != TextToSpeech.SUCCESS) end(id, "cannot speak")
+      }
+    }
+    if (voice == null) open()
+    if (ready) speak() else early.add(speak)
+    return true
+  }
+
+  // stop
+  override fun callSync(name: String, args: Array<Any?>): Any? {
+    early.clear()
+    voice?.stop()
+    waiting.keys.toList().forEach { end(it) }
+    return null
+  }
+}
+
+class MotionModule(host: ModuleHost) : Module(host), SensorEventListener {
+  override val area = "motion"
+  private val manager by lazy { host.activity.getSystemService(SensorManager::class.java) }
+  private val acceleration = FloatArray(3)
+  private val gravity = FloatArray(3)
+  private val turning = FloatArray(3)
+  private val matrix = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)
+  private var interval = 0 // ms
+  private var last = 0L
+
+  override fun call(name: String, args: Array<Any?>, answer: (Boolean, Any?) -> Unit): Boolean {
+    if (name == "start" && manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) == null) answer(false, "no motion sensors")
+    else {
+      // faster needs a permission
+      interval = if (name == "start") args.number(0).toInt().coerceAtLeast(5) else 0
+      listen()
+      answer(true, null)
+    }
+    return true
+  }
+
+  private fun listen() {
+    manager.unregisterListener(this)
+    if (interval > 0) listOf(Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GYROSCOPE, Sensor.TYPE_LINEAR_ACCELERATION, Sensor.TYPE_ACCELEROMETER)
+      .mapNotNull(manager::getDefaultSensor).forEach { manager.registerListener(this, it, interval * 1000) }
+  }
+  override fun onPause() = manager.unregisterListener(this)
+  override fun onResume() = listen()
+
+  override fun onSensorChanged(e: SensorEvent) {
+    when (e.sensor.type) {
+      Sensor.TYPE_ROTATION_VECTOR -> return SensorManager.getRotationMatrixFromVector(matrix, e.values)
+      Sensor.TYPE_GYROSCOPE -> return e.values.copyInto(turning, 0, 0, 3).let {}
+      Sensor.TYPE_LINEAR_ACCELERATION -> return e.values.copyInto(acceleration, 0, 0, 3).let {}
+    }
+    e.values.copyInto(gravity, 0, 0, 3)
+    // sensors are often faster than what was asked for
+    if (e.timestamp - last < interval * 800_000L) return
+    last = e.timestamp
+    host.emit("motion", (acceleration + gravity + turning.map { Math.toDegrees(it.toDouble()).toFloat() } + matrix.asList()).joinToString(","))
+  }
+  override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) {}
+}

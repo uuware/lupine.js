@@ -1,0 +1,49 @@
+<h1 id="媒体与文档"><a class="header-anchor" href="#媒体与文档">#</a>媒体与文档</h1><h2 id="图片查看"><a class="header-anchor" href="#图片查看">#</a>图片查看</h2><pre><code class="language-tsx">import { Image, View } from &#39;lupine.native.core&#39;;
+import { openImages, Zoomable } from &#39;lupine.native.components&#39;;
+
+const photos = [&#39;https://example.com/1.jpg&#39;, &#39;https://example.com/2.jpg&#39;];
+const Gallery = () =&gt; (
+  &lt;View style={{ flexDirection: &#39;row&#39;, gap: 4 }}&gt;
+    {photos.map((src, index) =&gt; (
+      &lt;Image src={src} onPress={() =&gt; openImages({ images: photos, index })} style={{ width: 100, height: 100 }} /&gt;
+    ))}
+    &lt;View style={{ width: 200, height: 200 }}&gt;
+      &lt;Zoomable max={4}&gt;
+        &lt;Image src={photos[0]} style={{ width: 200, height: 200 }} /&gt;
+      &lt;/Zoomable&gt;
+    &lt;/View&gt;
+  &lt;/View&gt;
+);
+</code></pre>
+<p>全屏查看：左右滑动、双指或双击缩放、向下拖关闭。</p>
+<h2 id="markdown-html"><a class="header-anchor" href="#markdown-html">#</a>Markdown, HTML</h2><pre><code class="language-tsx">import { Html, Markdown } from &#39;lupine.native.components/markdown&#39;;
+
+const Article = () =&gt; (
+  &lt;&gt;
+    &lt;Markdown text={&#39;# Hello\n\n- **bold**\n- [link](https://example.com)\n- [x] done&#39;} fontSize={16} onLink={(url) =&gt; console.log(url)} /&gt;
+    &lt;Html html=&#39;&lt;p&gt;Text with &lt;b&gt;bold&lt;/b&gt; parts&lt;/p&gt;&#39; /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p>标题、列表、任务、粗斜体、链接、代码、图片、引用、表格。HTML 只取文字的结构，样式和脚本会忽略。</p>
+<h2 id="二维码-条形码"><a class="header-anchor" href="#二维码-条形码">#</a>二维码、条形码</h2><pre><code class="language-tsx">import { Barcode, encodeQR, QRCode } from &#39;lupine.native.components/qrcode&#39;;
+
+const Codes = () =&gt; (
+  &lt;&gt;
+    &lt;QRCode value=&#39;https://example.com&#39; size={180} ecLevel=&#39;M&#39; radius={0.3} /&gt;
+    &lt;Barcode value=&#39;ABC-12345&#39; height={60} text /&gt;
+  &lt;/&gt;
+);
+const matrix = encodeQR(&#39;Hello&#39;); // 自己绘制时：matrix.size, matrix.isDark(x, y)
+</code></pre>
+<p>扫码用 <a href="javascript:lpPressLoad('/zh/native/camera-video')">Camera</a>。</p>
+<h2 id="视频-地图"><a class="header-anchor" href="#视频-地图">#</a>视频、地图</h2><pre><code class="language-tsx">import { MapView, YouTubePlayer } from &#39;lupine.native.components&#39;;
+
+const Places = () =&gt; (
+  &lt;&gt;
+    &lt;YouTubePlayer src=&#39;https://youtu.be/aqz-KE-bpKQ&#39; controls /&gt;
+    &lt;MapView lat={52.52} lng={13.4} zoom={13} height={300} /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p><code>YouTubePlayer</code> 接受 YouTube 的地址（视频、播放列表，<code>?t=</code> 是开始的时间）或视频的 id，还有 <code>autoplay controls loop muted</code>；比例是 16:9。<code>MapView</code> 显示 OpenStreetMap 和一个标记（<code>marker={false}</code>：不要标记）。两个都是网页：web 上是 iframe，应用里是 WebView。网页里显示 PDF 见 <a href="javascript:lpPressLoad('/zh/lupine.web.components/media')">PdfViewer</a>。</p>

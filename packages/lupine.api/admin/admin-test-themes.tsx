@@ -1,4 +1,4 @@
-import { CssProps, darkThemes, lightThemes } from 'lupine.components';
+import { CssProps, darkThemes, lightThemes } from 'lupine.web';
 
 const TestThemes = () => {
   const lightNames = Object.keys(lightThemes);

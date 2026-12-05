@@ -4,6 +4,9 @@ import { DbOracle, DbOracleTransaction } from './db-oracle';
 import { DbHelper } from './db-helper';
 import { getDefaultDbConfig } from './db-helper';
 
+// the parts that connect need an Oracle server: only with ORACLE_HOST (without it the connection can wait for ever)
+const live = !!process.env['ORACLE_HOST'];
+
 test('Test DbOracle Driver and Dialect Encapsulation', async (t) => {
   const oracleConfig = {
     ...getDefaultDbConfig(),
@@ -53,6 +56,7 @@ test('Test DbOracle Driver and Dialect Encapsulation', async (t) => {
     assert.ok(instance instanceof DbOracle);
     assert.strictEqual(instance.type, 'oracle');
 
+    if (!live) return;
     try {
       const helperInstance = await DbHelper.createInstance(oracleConfig);
       assert.ok(helperInstance instanceof DbOracle);
@@ -69,6 +73,11 @@ test('Test DbOracle Driver and Dialect Encapsulation', async (t) => {
     assert.strictEqual(trxDb.type, 'oracle');
     assert.strictEqual(trxDb.escapeId('status'), '"status"');
   });
+
+  if (!live) {
+    t.diagnostic('ORACLE_HOST is not set: the live Oracle tests are skipped.');
+    return;
+  }
 
   // Pre-check if real Oracle instance is reachable
   let isOracleReachable = false;

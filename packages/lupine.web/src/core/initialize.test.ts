@@ -55,7 +55,7 @@ describe('Server Side Component Engine (SSR) - generatePage', () => {
     delete (globalThis as any).__SSR_ALS_PROPS__;
   });
 
-  const mockVNode = (type: any, props: any, children: any[] = []): VNode<any> => ({ type, props: { ...props, children }, html: [] });
+  const mockVNode = (type: any, props: any, children: any[] = []): VNode<any> => ({ $$typeof: Symbol.for('lupine.vnode'), type, props: { ...props, children }, html: [] }) as any;
 
   it('should flawlessly establish SSR context, resolve the router, evaluate async components, and bundle global CSS', async () => {
     const dummyProps: PageProps = {

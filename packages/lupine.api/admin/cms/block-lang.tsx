@@ -1,5 +1,5 @@
-import { PopupMenuWithButton, PopupMenuWithLabel, getSiteLangs, WebConfig } from 'lupine.components';
-import { callUnload, CssProps, refreshPage } from 'lupine.web';
+import { getSiteLangs, WebConfig, callUnload, CssProps, refreshPage } from 'lupine.web';
+import { Redesign } from './redesign';
 import { DesignNode, getDesignStore } from './design-store';
 
 const getCmsPageParts = async (url: string, langCodes: string[]) => {
@@ -7,8 +7,8 @@ const getCmsPageParts = async (url: string, langCodes: string[]) => {
   const defaultLang = langCodes[0] || 'en';
   const firstPart = urlParts[0] || '';
   const hasLangPrefix = langCodes.includes(firstPart);
-  const frameId = (hasLangPrefix ? urlParts[1] : urlParts[0]) || await WebConfig.get('cmsPageDefault', '');
-  const contentId = (hasLangPrefix ? urlParts[2] : urlParts[1]) || await WebConfig.get('cmsContentDefault', '');
+  const frameId = (hasLangPrefix ? urlParts[1] : urlParts[0]) || (await WebConfig.get('cmsPageDefault', ''));
+  const contentId = (hasLangPrefix ? urlParts[2] : urlParts[1]) || (await WebConfig.get('cmsContentDefault', ''));
 
   return {
     langId: hasLangPrefix ? firstPart : defaultLang,
@@ -64,19 +64,13 @@ export const BlockLang = async (props: { node: DesignNode }) => {
     defaultValue: p.defaultValue || currentParts.langId,
     tips: p.tips || '',
     noUpdateLabel: p.noUpdateLabel === true || p.noUpdateLabel === 'true',
-    align: p.align === 'left' ? 'left' as const : 'right' as const,
+    align: p.align === 'left' ? ('left' as const) : ('right' as const),
     handleSelected,
   };
 
   return (
     <div css={css} class='block-lang' data-design-id={props.node.id}>
-      <div class='block-lang-control'>
-        {type === 'label' ? (
-          <PopupMenuWithLabel {...commonProps} />
-        ) : (
-          <PopupMenuWithButton {...commonProps} />
-        )}
-      </div>
+      <div class='block-lang-control'>{type === 'label' ? <Redesign name='Menu' /> : <Redesign name='Menu' />}</div>
     </div>
   );
 };

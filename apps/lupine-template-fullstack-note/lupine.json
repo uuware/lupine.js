@@ -1,0 +1,40 @@
+{
+  "name": "lupine-template-fullstack-note",
+  "nativeOut": "dist/native",
+  "nativeApp": "app",
+  "webEntryPoints": [
+    {
+      "index": "web/src/index.tsx",
+      "html": "web/src/index.html",
+      "outdir": "/"
+    },
+    {
+      "index": "web/src/lupine-template-fullstack-note/index.tsx",
+      "html": "web/src/lupine-template-fullstack-note/index.html",
+      "outdir": "/lupine-template-fullstack-note"
+    }
+  ],
+  "apiEntryPoint": "api/src/index.ts",
+  "copyFiles": [
+    {
+      "env": "all",
+      "from": "web/assets",
+      "to": "web/assets"
+    },
+    {
+      "env": "all",
+      "from": "api/resources",
+      "to": "data/resources"
+    },
+    {
+      "env": "all",
+      "from": "web/src/lupine-template-fullstack-note/assets",
+      "to": "web/lupine-template-fullstack-note/assets"
+    },
+    {
+      "env": "all",
+      "from": "web/src/lupine-template-fullstack-note/404.html",
+      "to": "web/lupine-template-fullstack-note/404.html"
+    }
+  ]
+}

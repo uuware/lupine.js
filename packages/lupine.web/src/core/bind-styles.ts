@@ -1,143 +1,12 @@
 import { CssProps } from '../jsx';
 import { uniqueIdGenerator } from '../lib/unique-id';
 import { getCurrentTheme, themeCookieName } from './bind-theme';
-import { camelToHyphens } from './camel-to-hyphens';
+import { processStyle } from 'lupine.core/html';
 // import { bindPageResetEvent } from './page-reset-events';
 import { bindDomLoadedEvent } from './page-loaded-event';
 
-const sanitizeCssText = (cssText: string): string => {
-  return cssText.replace(/<\/style/gi, '\\3c /style');
-};
-
-const wrapCss = (className: string, cssText: string, mediaQuery?: string) => {
-  // if (!className) {
-  //   console.warn(`No class name is provided for ${cssText}`);
-  // }
-  let cssTextWrap = className ? `${className}{${cssText}}` : cssText;
-  if (mediaQuery) {
-    cssTextWrap = `${mediaQuery}{${cssTextWrap}}`;
-  }
-  return cssTextWrap;
-};
-
-const processStyleValue = (style: CssProps) => {
-  return Object.keys(style)
-    .map((key) => key.trim())
-    .map((key) => {
-      const noOutput =
-        style[key] === null ||
-        typeof style[key] === 'undefined' ||
-        style[key] === '' ||
-        typeof style[key] === 'object';
-      return noOutput ? '' : `${camelToHyphens(key)}:${style[key]};`;
-    })
-    .join('');
-};
-
-const updateOneBlock = (css: string[], cssTemp: string[], className: string, mediaQuery?: string) => {
-  if (cssTemp.length > 0) {
-    const cssText = wrapCss(className, cssTemp.join(''), mediaQuery);
-    css.push(cssText);
-    cssTemp.length = 0;
-  }
-};
-
-const processStyleSub = (
-  topUniqueClassName: string,
-  classSelector: string,
-  style: CssProps,
-  mediaQuery?: string
-): string[] => {
-  const outClassName = classSelector
-    .split(',')
-    .map((key0) => key0.trim())
-    .map((key0) => {
-      return (key0.startsWith('&') ? `${classSelector}${key0.substring(1)}` : key0).replace(/&/g, topUniqueClassName);
-    })
-    .join(',');
-  const css: string[] = [];
-  const cssTemp: string[] = [];
-  for (let i in style) {
-    const value = style[i];
-    if (value === null || typeof value !== 'object') {
-      if (value !== '' && value !== null && typeof value !== 'undefined') {
-        if (!classSelector) {
-          console.warn(`No className is defined for: ${camelToHyphens(i)}:${value};`);
-        }
-        cssTemp.push(`${camelToHyphens(i)}:${value};`);
-      }
-    } else {
-      updateOneBlock(css, cssTemp, outClassName, mediaQuery);
-
-      if (i.startsWith('@keyframes')) {
-        const cssText = Object.keys(value)
-          .map((stageKey) => stageKey + '{' + processStyleValue(value[stageKey] as CssProps) + '}')
-          .join('');
-        css.push(`${i}{${cssText}}`);
-      } else if (i.startsWith('@media')) {
-        const ret = processStyleSub(topUniqueClassName, classSelector, value, i);
-        css.push(...ret);
-      } else {
-        // '&:hover, &.open': {
-        //     '>.d1, .d2': {...},
-        // }, ==>
-        // &:hover >.d1, &:hover >.d2, &.open >.d1, &.open .d2
-
-        // '.aa': {
-        //     '&:hover': {...},
-        //     '.bb': {...},
-        // }, ==>
-        // .aa:hover, .aa .bb
-        const newClassSelector = !classSelector
-          ? i
-          : classSelector
-            .split(',')
-            .map((key0) => key0.trim())
-            .map((key0) => {
-              return i
-                .split(',')
-                .map((key) => key.trim())
-                .map((key) => {
-                  // not needed to "+" as them share same parents?
-                  // return key.split('+').map(key2 => key2.startsWith('&') ? key0 + key2.substring(1) : key0 + ' ' + key2).join('+');
-                  // return key.startsWith('&') ? key0 + key.substring(1) : key0 + ' ' + key;
-                  const newKey = key.startsWith('&') ? key0 + key.substring(1) : key0 + ' ' + key;
-                  return newKey.replace(/&/g, topUniqueClassName);
-                })
-                .join(',');
-            })
-            .join(',');
-        const ret = processStyleSub(topUniqueClassName, newClassSelector, value, mediaQuery);
-        css.push(...ret);
-      }
-    }
-  }
-  updateOneBlock(css, cssTemp, outClassName, mediaQuery);
-  return css;
-};
-// topUniqueClassName is used to replace '&' in className, and '.' + topUniqueClassName is used as selector in styles ".xxx {}"
-export const processStyle = (topUniqueClassName: string, style: CssProps, noTopClassName = false): string[] => {
-  return processStyleSub(topUniqueClassName, !noTopClassName && topUniqueClassName ? `.${topUniqueClassName}` : '', style).map(sanitizeCssText);
-};
-
-// mount-components has the same name `sty-`
-export const updateStyles = (topUniqueClassName: string, style: CssProps) => {
-  const el = topUniqueClassName && document.querySelector(`.${topUniqueClassName}`);
-  if (el) {
-    const cssText = processStyle(topUniqueClassName, style).join('');
-    // if the first child is style, then update it
-    if (el.firstChild && el.firstChild.nodeName === 'STYLE') {
-      (el.firstChild as any).textContent = cssText;
-    } else {
-      const style = document.createElement('style');
-      style.textContent = cssText;
-      // style.id = `sty-${selector}`; // sty means style, this is different from mount-components.renderComponent
-      el.prepend(style);
-    }
-  } else {
-    console.warn(`Can't find "${topUniqueClassName}" to update styles.`);
-  }
-};
+// the css text of CSS in JS: lupine.core/html, which the renderer uses for css props, too
+export { processStyle };
 
 const updateCssDom = (uniqueStyleId: string, cssText: string, cssDom: HTMLElement | null) => {
   if (!cssDom) {
@@ -145,7 +14,7 @@ const updateCssDom = (uniqueStyleId: string, cssText: string, cssDom: HTMLElemen
     cssDom.id = `sty-${uniqueStyleId}`;
     document.head.appendChild(cssDom);
   }
-  cssDom.innerText = cssText;
+  cssDom.textContent = cssText;
 };
 
 /*
@@ -169,7 +38,9 @@ For example, it can be like this for all elements:
 
 For themes like [data-theme="dark" i], the topUniqueClassName should be empty
 */
-export const globalStyleUniqueId = /* @__PURE__ */ uniqueIdGenerator('g'); // g means global style
+// g means global style; on the server others, so that the ids of a page from the server and those that the browser makes
+// afterwards can't be the same
+export const globalStyleUniqueId = /* @__PURE__ */ uniqueIdGenerator(typeof document === 'undefined' ? 'gs' : 'g');
 // const _globalStyleIds = new Map<CssProps, string>();
 export const getGlobalStylesId = (style: CssProps): string => {
   if (!getRequestContext().globalStyleIds.has(style)) {
@@ -215,7 +86,14 @@ export const bindGlobalStyle = (
       updateCssDom(topUniqueClassName, processStyle(topUniqueClassName, style, noTopClassName).join(''), cssDom);
     }
   } else {
-    const _globalStyle = getRequestContext().globalStyles;
+    let _globalStyle;
+    try {
+      _globalStyle = getRequestContext().globalStyles;
+    } catch {
+      // called outside of a page (at the top of a module): then it is a style of the app
+      console.warn(`bindGlobalStyle('${topUniqueClassName}') outside of a component: use bindAppGlobalStyle`);
+      return bindAppGlobalStyle(topUniqueClassName, style, forceUpdate, noTopClassName);
+    }
     if (!_globalStyle.has(topUniqueClassName) || forceUpdate) {
       // don't overwrite it to have the same behavior as in the Browser
       _globalStyle.set(topUniqueClassName, { topUniqueClassName, noTopClassName, style });

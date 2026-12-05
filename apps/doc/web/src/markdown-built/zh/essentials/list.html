@@ -1,85 +1,101 @@
-<h1 id="高性能列表渲染与编辑"><a class="header-anchor" href="#高性能列表渲染与编辑">#</a>高性能列表渲染与编辑</h1><p>Lupine.js 采用了一种独特的 <strong>&quot;组件级渲染 (Component-Level Rendering)&quot;</strong> 策略，这与 React 或 Vue 等传统的虚拟 DOM 框架有显著不同。这种方法在处理大型列表和复杂数据表格（例如管理后台 Admin Panel）时特别强大。</p>
-<h2 id="1-为什么它很快"><a class="header-anchor" href="#1-为什么它很快">#</a>1. ⚡ 为什么它很快？</h2><p>在传统框架（如 React）中，当你更新列表中的某一项时：</p>
-<ol>
-<li>你调用 <code>setState</code>。</li>
-<li>框架重新渲染 <strong>整个列表组件 (List Component)</strong>。</li>
-<li>它运行“Diff 算法”，将包含 100 多个项目的新虚拟树与旧树进行对比。</li>
-<li>最后，它更新那一个发生变化的 DOM 元素。</li>
-</ol>
-<p><strong>在 Lupine.js 中，我们完全跳过了第 2 步和第 3 步。</strong></p>
-<p>因为 Lupine 使用 <strong>手动响应式 (HtmlVar<a href="javascript:lpPressLoad('/zh/lupine.components/html-var')">🔗</a>)</strong>，你可以直接通过 <code>dom.value = &lt;&gt;...&lt;/&gt;</code> 来更新特定的 DOM 元素，而无需触发自上而下的重渲染。这类似于在 React 中使用极其优化的 <code>React.memo</code> 组件，但在 Lupine.js 中，这是 <strong>默认行为</strong>，而非一种可选的优化手段。</p>
-<h2 id="2-点对点更新-spot-update-策略"><a class="header-anchor" href="#2-点对点更新-spot-update-策略">#</a>2. 🎯 &quot;点对点更新 (Spot-Update)&quot; 策略</h2><p>列表中的每一行都充当一个孤岛。它拥有自己的 <code>HtmlVar</code> 和 <code>ref</code>。当数据发生变化时，你只需在该特定行的变量上调用 <code>.value = ...</code>。页面的其余部分保持为静态的 HTML 字符串，维护成本为 <strong>零</strong>。</p>
-<h3 id="优势"><a class="header-anchor" href="#优势">#</a>优势</h3><ul>
-<li><strong>零 Diff 成本</strong>：改变一行的开销是 <code>O(1)</code>，而不是 <code>O(N)</code>（N 为列表大小）。</li>
-<li><strong>可预测的性能</strong>：没有“浪费的渲染 (wasted renders)”。</li>
-<li><strong>低内存占用</strong>：我们不需要为列表的静态部分在内存中维护一棵沉重的虚拟 DOM 树。</li>
-</ul>
-<hr>
-<h2 id="3-代码示例-可编辑列表"><a class="header-anchor" href="#3-代码示例-可编辑列表">#</a>3. 💻 代码示例：可编辑列表</h2><p>下面展示了如何实现一个高性能的可编辑列表。</p>
-<h3 id="第一步-列表容器-父组件"><a class="header-anchor" href="#第一步-列表容器-父组件">#</a>📦 第一步：列表容器（父组件）</h3><p>父组件负责初始化渲染列表，但当子项发生变化时，<strong>不需要</strong>重新渲染。</p>
-<pre><code class="language-tsx">// BookList.tsx
-export const BookList = () =&gt; {
-  // 1. 初始数据加载
-  let items = getSampleData();
+<h1 id="列表渲染与编辑"><a class="header-anchor" href="#列表渲染与编辑">#</a>列表渲染与编辑</h1><h2 id="按身份保留行"><a class="header-anchor" href="#按身份保留行">#</a>按身份保留行</h2><p><code>For</code> 为每个元素创建一行，行函数只调用一次。列表变化时，同一个对象的行被保留并移动，只有新增的行会创建、消失的行会移除。没有比较两棵树的过程，修改一行的开销与列表长度无关。</p>
+<pre><code class="language-tsx">import { createSignal, For } from &#39;lupine.web&#39;;
 
-  // 2. 渲染静态列表
-  // 注意：如果我们只是编辑项目，我们不需要为整个列表维护 State！
-  return (
-    &lt;div class=&#39;list&#39;&gt;
-      {items.map((item) =&gt; (
-        &lt;BookShowItem key={item.id} item={item} /&gt;
-      ))}
-    &lt;/div&gt;
-  );
-};
+interface Book {
+  id: number;
+  name: string;
+}
+const [books, setBooks] = createSignal&lt;Book[]&gt;([
+  { id: 1, name: &#39;Dune&#39; },
+  { id: 2, name: &#39;Emma&#39; },
+]);
+
+const add = (name: string) =&gt; setBooks([...books(), { id: Date.now(), name }]);
+const remove = (book: Book) =&gt; setBooks(books().filter((b) =&gt; b !== book));
+const sort = () =&gt; setBooks([...books()].sort((a, b) =&gt; a.name.localeCompare(b.name)));
+
+const BookList = () =&gt; (
+  &lt;div&gt;
+    &lt;button onClick={sort}&gt;排序&lt;/button&gt;
+    &lt;For each={books}&gt;{(book) =&gt; &lt;BookRow book={book} onRemove={() =&gt; remove(book)} /&gt;}&lt;/For&gt;
+  &lt;/div&gt;
+);
+const BookRow = (props: { book: Book; onRemove: () =&gt; void }) =&gt; (
+  &lt;div class=&#39;row-box&#39;&gt;
+    &lt;span&gt;{props.book.name}&lt;/span&gt;
+    &lt;button onClick={props.onRemove}&gt;删除&lt;/button&gt;
+  &lt;/div&gt;
+);
 </code></pre>
-<h3 id="第二步-优化后的行-子组件"><a class="header-anchor" href="#第二步-优化后的行-子组件">#</a>⚡ 第二步：优化后的行（子组件）</h3><p>子组件将内容包裹在 <code>HtmlVar</code> 中。这允许它独立地“重绘”自己。</p>
-<pre><code class="language-tsx">// BookShowItem.tsx
-import { HtmlVar, RefProps } from &#39;lupine.components&#39;;
+<blockquote>
+<p>每次都 <code>map</code> 出新对象（例如 <code>each={() =&gt; books().map((b) =&gt; ({ ...b }))}</code>）会让所有行重建。派生列表用 <code>filter</code>、<code>slice</code>、<code>sort</code> 的副本，它们保留原来的对象。</p>
+</blockquote>
+<h2 id="修改一行"><a class="header-anchor" href="#修改一行">#</a>修改一行</h2><p>让一行里会变的东西是 signal，修改就只更新这一处：</p>
+<pre><code class="language-tsx">import { createField, createSignal, Show } from &#39;lupine.web&#39;;
 
-export const BookShowItem = (props: { item: SampleDataProps }) =&gt; {
-  const ref: RefProps = { id: &#39;&#39; };
-
-  // 1. 定义内部渲染逻辑
-  const makeDom = (item: SampleDataProps) =&gt; (
+const EditableRow = (props: { name: string; onSave: (name: string) =&gt; void }) =&gt; {
+  const [editing, setEditing] = createSignal(false);
+  const [name, setName] = createSignal(props.name);
+  const field = createField(props.name);
+  const save = () =&gt; {
+    setName(field());
+    setEditing(false);
+    props.onSave(field());
+  };
+  return (
     &lt;div class=&#39;row-box&#39;&gt;
-      &lt;div&gt;Name: {item.name}&lt;/div&gt;
-      &lt;button onClick={onEdit}&gt;编辑&lt;/button&gt;
+      &lt;Show
+        when={editing}
+        fallback={
+          &lt;&gt;
+            &lt;span&gt;{name}&lt;/span&gt;
+            &lt;button onClick={() =&gt; setEditing(true)}&gt;编辑&lt;/button&gt;
+          &lt;/&gt;
+        }
+      &gt;
+        &lt;input class=&#39;input-base&#39; {...field.input} /&gt;
+        &lt;button onClick={save}&gt;保存&lt;/button&gt;
+      &lt;/Show&gt;
     &lt;/div&gt;
   );
+};
+</code></pre>
+<p>如果数据放在列表里，也可以用新对象替换那一个元素，只有这一行会重建：</p>
+<pre><code class="language-tsx">const rename = (book: Book, name: string) =&gt; setBooks(books().map((b) =&gt; (b === book ? { ...b, name } : b)));
+</code></pre>
+<p>频繁变化的字段（选中、进度）可以在元素里直接放 signal：</p>
+<pre><code class="language-tsx">const newTask = (name: string) =&gt; {
+  const [progress, setProgress] = createSignal(0);
+  return { name, progress, setProgress };
+};
+const tasks = [newTask(&#39;a.zip&#39;), newTask(&#39;b.zip&#39;)];
+const Tasks = () =&gt; &lt;For each={tasks}&gt;{(t) =&gt; &lt;p&gt;{() =&gt; `${t.name}: ${t.progress()}%`}&lt;/p&gt;}&lt;/For&gt;;
 
-  // 2. 为这一行创建一个 &quot;响应式盒子 (Reactive Box)&quot;
-  const dom = new HtmlVar(makeDom(props.item));
+tasks[0].setProgress(50); // 只更新这一处文字
+</code></pre>
+<h2 id="查询-分页与加载"><a class="header-anchor" href="#查询-分页与加载">#</a>查询、分页与加载</h2><pre><code class="language-tsx">import { createEffect, createField, createMemo, createSignal, For } from &#39;lupine.web&#39;;
+import { Paging } from &#39;lupine.native.components&#39;;
 
-  // 3. 更新逻辑：只更新这一个 DOM！
-  const update = (newItem: SampleDataProps) =&gt; {
-    // 手动触发仅针对此行的更新
-    dom.value = makeDom(newItem);
-  };
+const pageSize = 20;
 
-  const onEdit = () =&gt; {
-    // 显示模态框，获取新数据，然后调用 update(newItem)
-    showEditModal(props.item, (newItem) =&gt; {
-      update(newItem);
-    });
-  };
-
+const Users = (props: { users: () =&gt; { id: number; name: string }[] }) =&gt; {
+  const query = createField(&#39;&#39;);
+  const [page, setPage] = createSignal(0);
+  const found = createMemo(() =&gt; props.users().filter((u) =&gt; u.name.includes(query())));
+  const shown = createMemo(() =&gt; found().slice(page() * pageSize, (page() + 1) * pageSize));
+  createEffect(() =&gt; {
+    query();
+    setPage(0); // 条件变了，回到第一页
+  });
   return (
-    &lt;div ref={ref} class=&#39;sample-data-row&#39;&gt;
-      {dom.node} {/* 使用 dom.node 嵌入响应式插槽 */}
+    &lt;div&gt;
+      &lt;input class=&#39;input-base&#39; {...query.input} /&gt;
+      &lt;For each={shown} fallback={&lt;p&gt;没有找到&lt;/p&gt;}&gt;
+        {(u) =&gt; &lt;p&gt;{u.name}&lt;/p&gt;}
+      &lt;/For&gt;
+      &lt;Paging page={() =&gt; page() + 1} pages={() =&gt; Math.max(1, Math.ceil(found().length / pageSize))} onChange={(p) =&gt; setPage(p - 1)} /&gt;
     &lt;/div&gt;
   );
 };
 </code></pre>
-<h3 id="第三步-行内编辑-进阶"><a class="header-anchor" href="#第三步-行内编辑-进阶">#</a>✏️ 第三步：行内编辑（进阶）</h3><p>你甚至可以完全为单行切换“查看模式”与“编辑模式”，而不影响其他行。</p>
-<pre><code class="language-tsx">// BookShowItem 内部
-const onToggleEdit = () =&gt; {
-  if (isEditing) {
-    dom.value = makeViewMode(item);
-  } else {
-    dom.value = makeEditMode(item);
-  }
-  isEditing = !isEditing;
-};
-</code></pre>
-<h2 id="总结"><a class="header-anchor" href="#总结">#</a>总结</h2><p>虽然这种方法需要编写稍微多一点的“显式”代码（定义 <code>HtmlVar</code> 和 <code>makeDom</code>），但它为你提供了在重数据应用中难以匹敌的 <strong>控制力</strong> 和 <strong>高性能</strong>。实际上，你就像是自己的“编译器”，精确地告诉浏览器在何时更新什么内容。</p>
+<p>原生应用的长列表见 <a href="javascript:lpPressLoad('/zh/native/lists')">原生：列表</a>。</p>

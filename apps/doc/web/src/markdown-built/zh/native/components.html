@@ -1,0 +1,199 @@
+<h1 id="标准组件"><a class="header-anchor" href="#标准组件">#</a>标准组件</h1><p>从 <code>lupine.native.core</code> 导入，五个平台都有。几乎每个属性都可以是值，也可以是函数（跟随 signal）。更高层的组件见 <a href="javascript:lpPressLoad('/zh/native-components/overview')">原生组件</a>。</p>
+<h2 id="共有的属性"><a class="header-anchor" href="#共有的属性">#</a>共有的属性</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>style</code></td>
+<td><a href="javascript:lpPressLoad('/zh/native/style')">样式</a></td>
+</tr>
+<tr>
+<td><code>transition</code></td>
+<td>毫秒：透明度、平移、缩放的变化变成动画</td>
+</tr>
+<tr>
+<td><code>ref</code></td>
+<td><code>focus()</code> <code>blur()</code> <code>scrollTo()</code> <code>measure()</code> <code>command()</code></td>
+</tr>
+<tr>
+<td><code>onLayout</code></td>
+<td><code>{ x, y, width, height }</code></td>
+</tr>
+<tr>
+<td><code>testID</code></td>
+<td>测试用的名字</td>
+</tr>
+</tbody></table>
+<h2 id="view"><a class="header-anchor" href="#view">#</a>View</h2><pre><code class="language-tsx">import { createSignal, Text, View } from &#39;lupine.native.core&#39;;
+
+const Box = () =&gt; {
+  const [on, setOn] = createSignal(false);
+  return (
+    &lt;View
+      onPress={() =&gt; setOn(!on())}
+      onLongPress={() =&gt; setOn(false)}
+      style={{ padding: 16, borderRadius: 12, backgroundColor: () =&gt; (on() ? &#39;#1677ff&#39; : &#39;#eeeeee&#39;) }}
+    &gt;
+      &lt;Text style={{ color: () =&gt; (on() ? &#39;#ffffff&#39; : &#39;#222222&#39;) }}&gt;{() =&gt; (on() ? &#39;开&#39; : &#39;关&#39;)}&lt;/Text&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>onPress</code> <code>onLongPress</code></td>
+<td>点击、长按</td>
+</tr>
+<tr>
+<td><code>feedback={false}</code></td>
+<td>按下时外观不变</td>
+</tr>
+<tr>
+<td><code>onTouch</code> <code>grabTouches</code></td>
+<td><a href="javascript:lpPressLoad('/zh/native/touch')">手势</a></td>
+</tr>
+<tr>
+<td><code>pointerEvents</code></td>
+<td><code>&#39;none&#39;</code>：连同里面的内容不接收触摸；<code>&#39;box-none&#39;</code>：只有自己不接收</td>
+</tr>
+<tr>
+<td><code>catchTouches</code></td>
+<td>触摸不会落到后面的页面</td>
+</tr>
+<tr>
+<td><code>onHover</code></td>
+<td>鼠标进入或离开（桌面、网页）</td>
+</tr>
+</tbody></table>
+<h2 id="text"><a class="header-anchor" href="#text">#</a>Text</h2><p>文字必须放在 <code>Text</code> 里。见 <a href="javascript:lpPressLoad('/zh/native/text')">文字与输入</a>。</p>
+<pre><code class="language-tsx">import { Text } from &#39;lupine.native.core&#39;;
+
+const Terms = () =&gt; (
+  &lt;Text style={{ fontSize: 15 }} numberOfLines={2}&gt;
+    我同意 &lt;Text style={{ color: &#39;#1677ff&#39;, textDecorationLine: &#39;underline&#39; }} onPress={() =&gt; console.log(&#39;terms&#39;)}&gt;条款&lt;/Text&gt;
+  &lt;/Text&gt;
+);
+</code></pre>
+<h2 id="控件"><a class="header-anchor" href="#控件">#</a>控件</h2><pre><code class="language-tsx">import { Button, createSignal, Slider, Spinner, Switch, View } from &#39;lupine.native.core&#39;;
+
+const Controls = () =&gt; {
+  const [on, setOn] = createSignal(true);
+  const [volume, setVolume] = createSignal(0.5);
+  return (
+    &lt;View style={{ gap: 12 }}&gt;
+      &lt;Button title={() =&gt; (on() ? &#39;停止&#39; : &#39;开始&#39;)} onPress={() =&gt; setOn(!on())} /&gt;
+      &lt;Switch value={on} onValueChange={setOn} /&gt;
+      &lt;Slider value={volume} min={0} max={1} step={0.05} onValueChange={setVolume} /&gt;
+      &lt;Spinner size=&#39;large&#39; style={{ color: &#39;#1677ff&#39; }} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<p><code>Button</code> 是系统的按钮；带主题外观的按钮在 <code>lupine.native.components</code>。</p>
+<h2 id="scrollview"><a class="header-anchor" href="#scrollview">#</a>ScrollView</h2><pre><code class="language-tsx">import { createSignal, ScrollView, Text, View } from &#39;lupine.native.core&#39;;
+
+const Pages = () =&gt; {
+  const [page, setPage] = createSignal(0);
+  const [busy, setBusy] = createSignal(false);
+  const refresh = async () =&gt; {
+    setBusy(true);
+    await new Promise((done) =&gt; setTimeout(done, 1000));
+    setBusy(false);
+  };
+  return (
+    &lt;View style={{ flex: 1 }}&gt;
+      &lt;ScrollView horizontal paging page={page} onPage={setPage} style={{ height: 160 }}&gt;
+        {[&#39;1&#39;, &#39;2&#39;, &#39;3&#39;].map((n) =&gt; (
+          &lt;View style={{ width: &#39;100%&#39;, height: &#39;100%&#39;, alignItems: &#39;center&#39;, justifyContent: &#39;center&#39; }}&gt;
+            &lt;Text&gt;{n}&lt;/Text&gt;
+          &lt;/View&gt;
+        ))}
+      &lt;/ScrollView&gt;
+      &lt;ScrollView style={{ flex: 1 }} refreshing={busy} onRefresh={refresh} onScroll={(p) =&gt; console.log(p.y)}&gt;
+        &lt;Text style={{ height: 2000 }}&gt;...&lt;/Text&gt;
+      &lt;/ScrollView&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<ul>
+<li>必须有限定的大小，例如 <code>flex: 1</code>。</li>
+<li><code>paging</code> 按页停；<code>snapInterval</code> + <code>onSnap</code> 按距离停；<code>scrollEnabled</code>、<code>showsIndicator</code>。</li>
+<li><code>ref</code> 的 <code>scrollTo({ y: 0, animated: true })</code>。</li>
+<li>长列表见 <a href="javascript:lpPressLoad('/zh/native/lists')">列表</a>。</li>
+</ul>
+<h2 id="image"><a class="header-anchor" href="#image">#</a>Image</h2><pre><code class="language-tsx">import { Image } from &#39;lupine.native.core&#39;;
+
+const Photo = () =&gt; (
+  &lt;Image
+    src=&#39;https://example.com/photo.jpg&#39;
+    headers={{ Authorization: &#39;Bearer ...&#39; }}
+    resizeMode=&#39;cover&#39;
+    onLoad={(p) =&gt; console.log(p.width, p.height)}
+    onError={(message) =&gt; console.log(message)}
+    style={{ width: &#39;100%&#39;, aspectRatio: 1.5, borderRadius: 12 }}
+  /&gt;
+);
+</code></pre>
+<p><code>src</code>：<code>http(s)</code>、<code>data:</code>、导入的文件或文件路径。要有大小，或宽度加 <code>aspectRatio</code>。<code>tintColor</code> 用一种颜色绘制。</p>
+<h2 id="条件与列表"><a class="header-anchor" href="#条件与列表">#</a>条件与列表</h2><p><code>Show</code>、<code>For</code> 和 JSX 里的函数与网页上相同，见 <a href="javascript:lpPressLoad('/zh/essentials/rendering')">组件与渲染</a>：</p>
+<pre><code class="language-tsx">import { createSignal, For, Show, Text, View } from &#39;lupine.native.core&#39;;
+
+const Todos = () =&gt; {
+  const [items, setItems] = createSignal([{ text: &#39;A&#39; }, { text: &#39;B&#39; }]);
+  return (
+    &lt;View&gt;
+      &lt;For each={items}&gt;
+        {(item, index) =&gt; &lt;Text onPress={() =&gt; setItems(items().filter((i) =&gt; i !== item))}&gt;{() =&gt; `${index() + 1}. ${item.text}`}&lt;/Text&gt;}
+      &lt;/For&gt;
+      &lt;Show when={() =&gt; !items().length}&gt;
+        &lt;Text&gt;全部完成&lt;/Text&gt;
+      &lt;/Show&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<h2 id="其他"><a class="header-anchor" href="#其他">#</a>其他</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Canvas</code> <code>Svg</code> <code>Icon</code></td>
+<td><a href="javascript:lpPressLoad('/zh/native/canvas')">画布与图标</a></td>
+</tr>
+<tr>
+<td><code>GL</code></td>
+<td><a href="javascript:lpPressLoad('/zh/native/gl')">WebGL 与 three.js</a></td>
+</tr>
+<tr>
+<td><code>Video</code> <code>WebView</code> <code>Camera</code></td>
+<td><a href="javascript:lpPressLoad('/zh/native/camera-video')">相机、视频、网页</a></td>
+</tr>
+<tr>
+<td><code>List</code></td>
+<td><a href="javascript:lpPressLoad('/zh/native/lists')">长列表</a></td>
+</tr>
+<tr>
+<td><code>nativeView</code></td>
+<td><a href="javascript:lpPressLoad('/zh/native/write-plugin')">插件的视图</a></td>
+</tr>
+</tbody></table>
+<h2 id="窗口"><a class="header-anchor" href="#窗口">#</a>窗口</h2><pre><code class="language-tsx">import { insets, View, windowInfo } from &#39;lupine.native.core&#39;;
+
+const Page = () =&gt; (
+  &lt;View style={{ flex: 1, paddingTop: () =&gt; insets().top, paddingBottom: () =&gt; insets().bottom, flexDirection: () =&gt; (windowInfo().width &gt; 768 ? &#39;row&#39; : &#39;column&#39;) }} /&gt;
+);
+</code></pre>
+<p><code>insets()</code> 是状态栏、刘海和键盘遮住的部分，<code>windowInfo()</code> 有 <code>width height insets dark</code>，都跟随变化。</p>

@@ -3,6 +3,8 @@ import { appStorage } from './app-shared-storage';
 
 export const _exitApp = {
   isExiting: false,
+  // the primary is stopping its workers (shutdown): one that exits is not replaced
+  isStopping: false,
 };
 
 const shutdownClosers: Array<() => Promise<void>> = [];

@@ -1,7 +1,7 @@
-import cluster from 'cluster';
+import cluster, { Worker } from 'cluster';
 import { Logger, LogWriter, LogWriterMessageId } from '../lib';
 import { processDebugMessage, sendRestartAppMsgToLoader } from './process-dev-requests';
-import { cleanupAndExit } from './cleanup-exit';
+import { _exitApp, cleanupAndExit } from './cleanup-exit';
 
 export type AppMessageProps = {
   id: string;
@@ -11,7 +11,7 @@ export type AppMessageProps = {
 };
 const _savedMessageHandler: {
   fromPrimary: { [messageId: string]: (msgObject: AppMessageProps) => void };
-  fromWorker: { [messageId: string]: (msgObject: AppMessageProps) => void };
+  fromWorker: { [messageId: string]: (msgObject: AppMessageProps, worker?: Worker) => void };
 } = {
   fromPrimary: {},
   fromWorker: {},
@@ -21,7 +21,10 @@ export const registerMessageHandlerFromPrimary = (messageId: string, handler: (m
   _savedMessageHandler.fromPrimary[messageId] = handler;
 };
 
-export const registerMessageHandlerFromWorker = (messageId: string, handler: (msgObject: AppMessageProps) => void) => {
+export const registerMessageHandlerFromWorker = (
+  messageId: string,
+  handler: (msgObject: AppMessageProps, worker?: Worker) => void
+) => {
   _savedMessageHandler.fromWorker[messageId] = handler;
 };
 
@@ -57,7 +60,7 @@ export const processMessageFromPrimary = (msgObject: AppMessageProps) => {
 };
 
 // this is primary, msg is from a client
-export const processMessageFromWorker = (msgObject: AppMessageProps) => {
+export const processMessageFromWorker = (msgObject: AppMessageProps, worker?: Worker) => {
   if (!msgObject || !msgObject.id) {
     if (msgObject['watch:require']) return;
     logger.warn(`Unknown message from work: ${cluster.worker?.id}`);
@@ -66,7 +69,7 @@ export const processMessageFromWorker = (msgObject: AppMessageProps) => {
 
   const workerFn = _savedMessageHandler.fromWorker[msgObject.id];
   if (workerFn) {
-    workerFn(msgObject);
+    workerFn(msgObject, worker);
     return;
   }
 
@@ -84,6 +87,7 @@ export const processMessageFromWorker = (msgObject: AppMessageProps) => {
     } else if (msgObject.message === 'refresh' || msgObject.message === 'reloadCerts') {
       broadcast(msgObject);
     } else if (msgObject.message === 'shutdown') {
+      _exitApp.isStopping = true;
       // Create a trackable flush queue for the broadcast
       const flushPromises: Promise<void>[] = [];
       const exitPromises: Promise<void>[] = [];

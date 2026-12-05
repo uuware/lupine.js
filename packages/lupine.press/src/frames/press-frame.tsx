@@ -1,13 +1,5 @@
-import {
-  VNode,
-  CssProps,
-  MediaQueryRange,
-  bindLinks,
-  RefProps,
-  MediaQueryMaxWidth,
-  isFrontEnd,
-  isSafeAreaSupported,
-} from 'lupine.components';
+import { onMount } from 'lupine.core';
+import { VNode, CssProps, bindLinks, isFrontEnd, MediaQueryRange, MediaQueryMaxWidth } from 'lupine.web';
 import { pressLoad } from '../services/press-load';
 import { getSidebarScroll, setSidebarScroll } from '../services';
 
@@ -96,7 +88,7 @@ export const PressFrame = (props: PressFrameProps) => {
       maxWidth: MediaQueryMaxWidth.DesktopMax,
       margin: 'auto',
       // trick: to put two padding-top properties
-      'padding-top': isSafeAreaSupported() ? 'env(safe-area-inset-top)' : '',
+      'padding-top': 'env(safe-area-inset-top)',
     },
     '.press-frame-header': {
       display: 'flex',
@@ -150,25 +142,27 @@ export const PressFrame = (props: PressFrameProps) => {
     },
   };
 
-  const ref: RefProps = {
-    onLoad: async (el: Element) => {
-      bindLinks(el);
-      const sidemenu = el.querySelector('.press-frame-sidemenu');
-      if (sidemenu) {
-        sidemenu.scrollTop = getSidebarScroll();
-        sidemenu.addEventListener('scroll', () => {
-          setSidebarScroll(sidemenu.scrollTop);
-        });
-      }
-    },
-  };
+  let frame!: HTMLElement;
+  let sidemenu: HTMLElement | undefined;
+  onMount(() => {
+    bindLinks(frame);
+    if (sidemenu) sidemenu.scrollTop = getSidebarScroll();
+  });
 
   return (
-    <div ref={ref} css={cssContainer} class='press-frame'>
+    <div ref={(el) => (frame = el)} css={cssContainer} class='press-frame'>
       <div class='press-frame-box'>
         <div class='press-frame-header'>{props.header}</div>
         <div class='press-frame-main'>
-          {!props.hideSidemenu && <div class='press-frame-sidemenu'>{props.sidemenu}</div>}
+          {!props.hideSidemenu && (
+            <div
+              ref={(el) => (sidemenu = el)}
+              class='press-frame-sidemenu'
+              onScroll={() => setSidebarScroll(sidemenu!.scrollTop)}
+            >
+              {props.sidemenu}
+            </div>
+          )}
           <div class='press-frame-content'>{props.content}</div>
         </div>
       </div>

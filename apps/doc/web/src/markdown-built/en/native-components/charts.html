@@ -1,0 +1,32 @@
+<h1 id="charts"><a class="header-anchor" href="#charts">#</a>Charts</h1><p>Painted on a <code>Canvas</code>, in colors for light and dark. A touch shows the values, the legend switches series. If the data is a signal, the chart follows it.</p>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { AreaChart, BarChart, ChartData, ColumnChart, DonutChart, formatCompact, Gauge, HeatMap, LineChart, PieChart, RadarChart, ScatterChart, Sparkline } from &#39;lupine.native.components/charts&#39;;
+
+const Charts = () =&gt; {
+  const [data] = createSignal&lt;ChartData&gt;({
+    categories: [&#39;Q1&#39;, &#39;Q2&#39;, &#39;Q3&#39;, &#39;Q4&#39;],
+    series: [
+      { name: &#39;This year&#39;, values: [12, 19, null, 24] },
+      { name: &#39;Last year&#39;, values: [10, 14, 13, 18] },
+    ],
+  });
+  const slices = [{ label: &#39;A&#39;, value: 30 }, { label: &#39;B&#39;, value: 70 }];
+  return (
+    &lt;&gt;
+      &lt;LineChart title=&#39;Sales&#39; data={data} height={220} curved formatValue={(v) =&gt; formatCompact(v)} onSelect={(index) =&gt; console.log(index)} /&gt;
+      &lt;AreaChart data={data} stacked /&gt;
+      &lt;ColumnChart data={data} showValues /&gt;
+      &lt;BarChart data={data} /&gt;
+      &lt;PieChart data={slices} labels=&#39;percent&#39; /&gt;
+      &lt;DonutChart data={slices} centerLabel=&#39;Total&#39; /&gt;
+      &lt;Gauge value={72} min={0} max={100} label=&#39;km/h&#39; bands={[{ to: 60, color: &#39;#00b894&#39; }, { to: 100, color: &#39;#f47230&#39; }]} needle /&gt;
+      &lt;RadarChart data={data} max={30} /&gt;
+      &lt;ScatterChart data={[{ name: &#39;A&#39;, points: [{ x: 1, y: 2, size: 4 }, { x: 3, y: 1 }] }]} xLabel=&#39;x&#39; yLabel=&#39;y&#39; /&gt;
+      &lt;HeatMap rows={[&#39;Mo&#39;, &#39;Tu&#39;]} columns={[&#39;1&#39;, &#39;2&#39;, &#39;3&#39;]} values={[[1, 2, 3], [4, 5, 6]]} /&gt;
+      &lt;Sparkline values={[1, 4, 2, 6]} kind=&#39;area&#39; width={120} height={32} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p>All have <code>title height aspectRatio colors legend showValues interactive formatValue onSelect animate</code>. For colors of your own: <code>setChartPalette({ light, dark })</code>.</p>
+<p><code>Gauge</code> with <code>onChange</code> is a dial: touch or drag it to set the value (<code>step</code>, default 1): <code>&lt;Gauge value={volume} min={0} max={100} onChange={setVolume} needle /&gt;</code>.</p>

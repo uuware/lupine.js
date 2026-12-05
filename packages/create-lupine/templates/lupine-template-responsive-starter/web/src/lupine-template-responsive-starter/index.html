@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html data-theme="<!--META-THEME-->">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title><!--META-TITLE--></title>
+    <title>Lupine Template Responsive Starter</title>
     <meta
       name="description"
-      content="Lupine Image Editor - Powered by Lupine.js, The Lightweight Frontend & Efficient Backend. 7kb gzipped, React TSX syntax, SSR, Page Router, and CSS-in-JS. Build faster with less overhead."
+      content="Lupine Template Responsive Starter - one code base for iOS, Android, macOS, Windows and the web: notes kept on the device with search and editing, finance, tools, settings with themes and languages. Powered by Lupine.js."
     />
 
     <!-- Open Graph / Facebook -->
@@ -28,12 +28,18 @@
       content="https://uuware.github.io/lupine-template-responsive-starter/assets/og-image.png"
     />
 
-    <link rel="icon" type="image/x-icon" href="{SUBDIR}/assets/favicon.ico" type="image/x-icon" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <!--META-ENV-START-->
     <!--META-ENV-END-->
     <link rel="shortcut icon" href="{SUBDIR}/assets/favicon.ico?t={hash}" type="image/x-icon" />
-    <link rel="stylesheet" type="text/css" href="{SUBDIR}/index.css?t={hash}" />
+    <style>
+      html,
+      body,
+      .lupine-root {
+        height: 100%;
+        margin: 0;
+      }
+    </style>
     <script defer src="{SUBDIR}/index.js?t={hash}"></script>
     <!-- Remove Cloudflare Web Analytics if you clone this project -->
     <script

@@ -1,4 +1,5 @@
-import { bindGlobalStyle, isFrontEnd, PageProps, refreshPage } from 'lupine.components';
+import { encodeHtml } from 'lupine.core';
+import { bindGlobalStyle, isFrontEnd, PageProps, refreshPage } from 'lupine.web';
 import { PressLayout } from '../components';
 import { getPressData, getPressSubDir, setPressLangs } from '../services/cache';
 
@@ -31,7 +32,7 @@ export const PressPage = async (props: PageProps) => {
   const langName = supportedLangs.includes(pathLang) ? pathLang : supportedLangs[0] || 'en';
 
   // // Sync global state with URL language
-  // import('lupine.components').then((m) => {
+  // import('lupine.web.components').then((m) => {
   //   if (m.getCurrentLang().langName !== langName) {
   //     m.updateLang(langName);
   //   }
@@ -57,7 +58,7 @@ export const PressPage = async (props: PageProps) => {
       return;
     }
   }
-  const content = config ? config.html : `<h1>404 - Page Not Found</h1><p>Path: ${currentPath}</p>`;
+  const content = config ? config.html : `<h1>404 - Page Not Found</h1><p>Path: ${encodeHtml(currentPath)}</p>`;
 
   // Get localized configuration from lang index
   const rootIndex = markdownConfig[`/${langName}/index`]?.data || {};

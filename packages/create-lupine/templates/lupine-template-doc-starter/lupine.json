@@ -1,8 +1,10 @@
 {
   "name": "lupine-template-doc-starter",
+  "nativeOut": "dist/native",
+  "nativeApp": "app",
   "markdownEntryPoints": {
-    "indir": "web/markdown",
-    "outdir": "web/src/markdown-built"
+    "indir": "app/markdown",
+    "outdir": "app/src/markdown-built"
   },
   "webEntryPoints": [
     {
@@ -16,9 +18,8 @@
       "outdir": "/lupine-template-doc-starter"
     }
   ],
-  "apiEntryPoint": "api/src/index.ts",
   "watchFiles": [
-    "web/markdown/**/*.md"
+    "app/markdown/**/*.md"
   ],
   "copyFiles": [
     {
@@ -33,8 +34,8 @@
     },
     {
       "env": "all",
-      "from": "api/resources",
-      "to": "data/resources"
+      "from": "web/src/lupine-template-doc-starter/assets",
+      "to": "web/lupine-template-doc-starter/assets"
     }
   ]
 }

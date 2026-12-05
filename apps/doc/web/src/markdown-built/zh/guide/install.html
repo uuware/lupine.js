@@ -1,110 +1,116 @@
-<h1 id="安装说明"><a class="header-anchor" href="#安装说明">#</a>安装说明</h1><p>Lupine.js 是一个功能齐全的 Web 应用程序框架，包含前端和后端。前端 Lupine.web 是一个极其轻量级的框架，使用 React TSX 语法。后端 Lupine.api 是一个类似 Express 的高效极简框架。</p>
-<h2 id="快速开始"><a class="header-anchor" href="#快速开始">#</a>快速开始</h2><h3 id="1-创建项目"><a class="header-anchor" href="#1-创建项目">#</a>1. 创建项目</h3><p>最简单的方式就是使用 <code>create-lupine</code> 命令来创建一个新的应用程序。在创建的时候您可以选择模版。</p>
-<pre><code class="language-bash">npx create-lupine@latest my-app
+<h1 id="安装说明"><a class="header-anchor" href="#安装说明">#</a>安装说明</h1><h2 id="创建项目"><a class="header-anchor" href="#创建项目">#</a>创建项目</h2><pre><code class="language-bash">npx create-lupine@latest my-app
 </code></pre>
-<p>如果您像更深入的了解 lupine.js，您可以从 github 上克隆仓库，这样更方便的本地查看核心代码。</p>
+<p>按提示选择模板：doc-starter（文档站）、cv-starter（简历）、responsive-starter（标签栏或侧边菜单的应用）、fullstack-note（登录、笔记存在服务器上的应用）、fullstack-starter（带账号、API 和管理后台的应用）。每个模板都是一套代码的网页、iOS、Android、macOS、Windows 应用，带站点和服务器：<code>npm run dev</code> 运行站点，<code>npm run native -- macos --app=my-app --run</code> 运行应用。</p>
+<p>也可以克隆仓库，直接查看框架源码：</p>
 <pre><code class="language-bash">git clone https://github.com/uuware/lupine.js.git
 </code></pre>
-<h3 id="2-安装依赖"><a class="header-anchor" href="#2-安装依赖">#</a>2. 安装依赖</h3><pre><code class="language-bash">npm install
+<h2 id="运行"><a class="header-anchor" href="#运行">#</a>运行</h2><pre><code class="language-bash">npm install
+npm run dev
 </code></pre>
-<h3 id="3-配置环境"><a class="header-anchor" href="#3-配置环境">#</a>3. 配置环境</h3><p>如果使用 <code>create-lupine</code> 创建的项目， <code>.env</code> 文件已经生成。</p>
-<p>如果使用 <code>git clone</code> 创建的项目，则需要配置环境。</p>
-<p>将 <code>.env.sample</code> 文件复制为名为 <code>.env</code> 的新文件。</p>
-<p>使用 <code>git clone</code> 创建的项目，还需要使用 <code>.env</code> 文件中的示例脚本为以下变量生成密钥：</p>
-<pre><code class="language-properties">ADMIN_PASS=
+<p>打开 <a href="http://localhost:11080">http://localhost:11080</a>。</p>
+<p>用 <code>create-lupine</code> 创建的项目已有 <code>.env</code>。克隆的仓库需要把 <code>.env.sample</code> 复制为 <code>.env</code>，并按其中的命令生成这几个值：</p>
+<pre><code class="language-ini">ADMIN_PASS=
 CRYPTO_KEY=
 DEV_ADMIN_PASS=
 DEV_CRYPTO_KEY=
 </code></pre>
-<h3 id="4-运行开发应用程序"><a class="header-anchor" href="#4-运行开发应用程序">#</a>4. 运行开发应用程序</h3><pre><code class="language-bash">npm run dev
+<h2 id="常用命令"><a class="header-anchor" href="#常用命令">#</a>常用命令</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>npm run dev</code></td>
+<td>开发：监视、编译、启动服务器</td>
+</tr>
+<tr>
+<td><code>npm run build</code></td>
+<td>生产版本，输出到 <code>dist/server_root</code></td>
+</tr>
+<tr>
+<td><code>npm run start-production</code></td>
+<td>用生产版本启动服务器</td>
+</tr>
+<tr>
+<td><code>npm run run-mac</code></td>
+<td>编译并启动应用（还有 <code>run-ios</code>、<code>run-android</code>、<code>run-exe</code>；<code>build-android</code>：上架用的 apk；<code>bump</code>：下一个版本；<code>icons</code>：用应用的图标生成网站的图标）</td>
+</tr>
+<tr>
+<td><code>npm run release</code></td>
+<td>给服务器用的目录，在 <code>dist/release/&lt;名字&gt;</code>（<a href="#%E5%8F%91%E5%B8%83%E5%88%B0%E6%9C%8D%E5%8A%A1%E5%99%A8">发布到服务器</a>）</td>
+</tr>
+<tr>
+<td><code>npx create-lupine --update-version</code></td>
+<td>更新 <code>package.json</code> 里框架包的版本（随后 <code>npm install</code>）</td>
+</tr>
+<tr>
+<td><code>npx create-lupine --add-app</code></td>
+<td>用模板再加一个应用（<a href="#%E4%B8%80%E4%B8%AA%E6%9C%8D%E5%8A%A1%E5%99%A8-%E5%A4%9A%E4%B8%AA%E5%BA%94%E7%94%A8">一个服务器，多个应用</a>）</td>
+</tr>
+</tbody></table>
+<h2 id="目录"><a class="header-anchor" href="#目录">#</a>目录</h2><pre><code class="language-text">apps/my-app/
+  lupine.json        构建入口、要复制的文件
+  web/src/index.tsx  前端
+  api/src/index.ts   后端
+.env                 端口、域名、数据库、密钥
+dist/server_root/    构建结果
 </code></pre>
-<p>现在，您可以通过 <a href="http://localhost:11080">http://localhost:11080</a> 访问开发应用程序。</p>
-<hr>
-<h2 id="本地-https-设置"><a class="header-anchor" href="#本地-https-设置">#</a>本地 HTTPS 设置</h2><p>对于本地 HTTPS 支持，建议使用 <a href="https://github.com/FiloSottile/mkcert">mkcert</a>。</p>
-<ol>
-<li>下载 <code>mkcert</code> (例如 <code>mkcert-v1.4.4-windows-amd64.exe</code>)。</li>
-<li>打开管理员控制台并运行：<pre><code class="language-bash">./mkcert-v1.4.4-windows-amd64 -install
+<h2 id="本地-https"><a class="header-anchor" href="#本地-https">#</a>本地 HTTPS</h2><p>推荐 <a href="https://github.com/FiloSottile/mkcert">mkcert</a>：</p>
+<pre><code class="language-bash">mkcert -install
+mkcert example.com &quot;*.example.com&quot; localhost 127.0.0.1 ::1
 </code></pre>
-</li>
-<li>生成证书（针对新设置）：<pre><code class="language-bash">mkcert example.com &quot;*.example.com&quot; localhost 127.0.0.1 ::1
+<p>把生成的文件放进 <code>dev</code> 文件夹，并在 <code>.env</code> 中设置：</p>
+<pre><code class="language-ini">HTTPS_PORT=11083
+SSL_KEY_PATH=dist/example.com+4-key.pem
+SSL_CRT_PATH=dist/example.com+4.pem
 </code></pre>
-</li>
-<li>将生成的证书文件复制到 <code>/dev</code> 文件夹。</li>
-<li>更新您的 <code>.env</code> 文件，以允许使用自签名证书进行本地 API 调用：<pre><code class="language-properties">NODE_TLS_REJECT_UNAUTHORIZED=0
+<p>如果服务器要调用使用这种证书的 API，在 <code>.env.development</code> 里设置（不要放在 <code>.env</code>：<code>.env.production</code> 会导入它，而且证书不校验时 <code>lupine-build --deploy</code> 会拒绝发送密钥）：</p>
+<pre><code class="language-ini">NODE_TLS_REJECT_UNAUTHORIZED=0
 </code></pre>
-</li>
-</ol>
-<h3 id="替代方案-通过-openssl-生成自签名证书"><a class="header-anchor" href="#替代方案-通过-openssl-生成自签名证书">#</a>替代方案：通过 OpenSSL 生成自签名证书</h3><p>如果您更喜欢 OpenSSL：</p>
-<pre><code class="language-bash">openssl req -x509 -nodes -days 3650 -newkey rsa:2048 -keyout cert.key -out cert.pem -sha256
-</code></pre>
-<p>在 Windows 上，您可能需要使用：
-<code>&quot;C:\Program Files\Git\usr\bin\openssl.exe&quot;</code></p>
-<hr>
-<h2 id="调试"><a class="header-anchor" href="#调试">#</a>调试</h2><h3 id="仅调试后端"><a class="header-anchor" href="#仅调试后端">#</a>仅调试后端</h3><p>在 VS Code 中打开 <strong>Javascript Debug Terminal</strong> 并运行：</p>
-<pre><code class="language-bash">npm run dev
-</code></pre>
-<h3 id="调试前端和后端"><a class="header-anchor" href="#调试前端和后端">#</a>调试前端和后端</h3><ol>
-<li>转到 VS Code 中的 <strong>Run and Debug</strong> 侧边栏。</li>
-<li>从下拉列表中选择 <strong>&quot;Lupine.js: Frontend &amp; Backend&quot;</strong>。</li>
-<li>在您的前端或后端代码中设置断点并开始调试。</li>
-</ol>
-<hr>
-<h2 id="添加新应用"><a class="header-anchor" href="#添加新应用">#</a>添加新应用</h2><p>Lupine 可以在同一端口下运行多个应用程序。要在本地添加新应用：</p>
-<ol>
-<li><strong>复制</strong>：复制 <code>/apps</code> 下的任何应用文件夹并重命名。</li>
-<li><strong>更新配置</strong>：使用新应用名称更新 <code>apps\&lt;your-app&gt;\lupine.json</code> 文件。</li>
-<li><strong>注册应用</strong>：将新应用名称添加到 <code>.env</code> 文件中的 <code>APPS=</code>。</li>
-<li><strong>虚拟域名</strong>：在 <code>.env</code> 文件中的 <code>DOMAINS@[APP-NAME]=</code> 添加该应用的虚拟域名。</li>
-<li><strong>构建</strong>：新应用的源代码将构建到 <code>dist\server_root</code>。</li>
-</ol>
-<h3 id="本地虚拟域名设置"><a class="header-anchor" href="#本地虚拟域名设置">#</a>本地虚拟域名设置</h3><p>要在同一端口访问多个应用（例如 <code>app1.sample-domain.com</code>），请修改您的 hosts 文件：</p>
-<pre><code class="language-text">127.0.0.1 app1.sample-domain.com
-</code></pre>
-<p><strong>Hosts 文件位置：</strong></p>
-<ul>
-<li><strong>Windows</strong>: <code>C:\Windows\System32\Drivers\etc\hosts</code></li>
-<li><strong>Linux/macOS</strong>: <code>/etc/hosts</code></li>
+<h2 id="调试"><a class="header-anchor" href="#调试">#</a>调试</h2><ul>
+<li>只调试后端：在 VS Code 的 <strong>JavaScript Debug Terminal</strong> 里运行 <code>npm run dev</code>。</li>
+<li>前后端一起：在 <strong>Run and Debug</strong> 里选择 <strong>Lupine.js: Frontend &amp; Backend</strong>。</li>
+<li><code>NODE_ENV=development</code>（<code>.env.development</code>）时，编译结果变了页面会自己刷新（lupine.web 自动做，不用调用什么）。</li>
 </ul>
-<h3 id="创建子文件夹应用"><a class="header-anchor" href="#创建子文件夹应用">#</a>创建子文件夹应用</h3><p>要在现有应用中创建子应用程序（例如 <code>admin_dev</code>）：</p>
-<ol>
-<li>创建文件夹：<code>apps\[your-app-name]\web\src\admin_dev</code></li>
-<li>添加 <code>index.html</code> 和 <code>index.tsx</code>。</li>
-<li>更新 <code>apps\[your-app-name]\lupine.json</code> 条目：<pre><code class="language-json">{
-  &quot;index&quot;: &quot;web/src/admin_dev/index.tsx&quot;,
-  &quot;html&quot;: &quot;web/src/admin_dev/index.html&quot;,
-  &quot;outdir&quot;: &quot;/admin_dev&quot;
+<h2 id="发布到服务器"><a class="header-anchor" href="#发布到服务器">#</a>发布到服务器</h2><p><code>npm run release</code>（<code>lupine-build --env=.env.production --dev=0 --release=dist/release/&lt;名字&gt;</code>）把应用编译到一个目录，里面只有服务器需要的东西：<code>dist/server_root</code>、<code>.env</code> 文件、<code>.env</code> 里的证书（相对路径时）、一个 <code>package.json</code>（<code>start-production</code> 和 bundle 用到的包）。拷到服务器上，在那里运行：</p>
+<pre><code class="language-bash">npm install --omit=dev
+npm run start-production
+</code></pre>
+<p>再编译一次时，目录里已有的东西保留（<code>.env</code> 文件、证书、应用的数据）。<code>--set=KEY=VALUE</code> 修改它的 <code>.env</code> 里的行，例如在同一台电脑上试：<code>--set=HTTP_PORT=11085 --set=BIND_IP=127.0.0.1</code>。</p>
+<p>以后用管理后台的“发布”页面发送新的编译结果，或者在命令行用 <code>lupine-build --deploy</code>。它只发送：检查过以后，在那台服务器的“发布”页面重启（或刷新缓存）。</p>
+<pre><code class="language-bash"># 一个应用的网页文件和 API（--parts=web,api,server,env；--to=&lt;它在那边的名字&gt;）
+lupine-build --env=.env.production --deploy=https://my-app.example.com --app=my-app
+# 一个文件放到应用的目录：web、data、log（server、project：那边要 DEV_ENABLE_FILES=true）
+lupine-build --env=.env.production --deploy=https://my-app.example.com --put=logo.png --to=web:/assets/logo.png --overwrite
+</code></pre>
+<p>地址是应用的域名。密钥：环境变量 <code>RELEASE_TOKEN</code> 或 <code>--token-file=&lt;文件&gt;</code>，内容是那台服务器“Tokens”页面的令牌，或者 <code>&lt;DEV_ADMIN_USER&gt;:&lt;密码&gt;</code>；不要写在命令行上。</p>
+<h2 id="一个服务器-多个应用"><a class="header-anchor" href="#一个服务器-多个应用">#</a>一个服务器，多个应用</h2><ol>
+<li>在项目里运行 <code>npx create-lupine --add-app other-app</code>：用模板生成 <code>apps/other-app</code> 和它的脚本（<code>npm run other-app:run-mac</code> ...），并打印 <code>.env</code> 里要加什么。或者复制 <code>apps</code> 下的一个应用并改名，修改它的 <code>lupine.json</code> 里的 <code>name</code>。</li>
+<li>在 <code>.env</code> 中登记：</li>
+</ol>
+<pre><code class="language-ini">APPS=my-app,other-app
+DOMAINS:my-app=my-app.example.com
+DOMAINS:other-app=*
+</code></pre>
+<p><code>*</code> 接收其他域名的请求。本地测试时在 hosts 文件里加一行（macOS / Linux：<code>/etc/hosts</code>；Windows：<code>C:\Windows\System32\drivers\etc\hosts</code>）：</p>
+<pre><code class="language-text">127.0.0.1 my-app.example.com
+</code></pre>
+<h2 id="一个应用-多个入口"><a class="header-anchor" href="#一个应用-多个入口">#</a>一个应用，多个入口</h2><p>例如在 <code>/admin</code> 下的另一个前端（管理页面）：在 <code>web/src/admin</code> 里放 <code>index.html</code> 和 <code>index.tsx</code>，并在 <code>lupine.json</code> 的 <code>webEntryPoints</code> 里增加：</p>
+<pre><code class="language-json">{
+  &quot;index&quot;: &quot;web/src/admin/index.tsx&quot;,
+  &quot;html&quot;: &quot;web/src/admin/index.html&quot;,
+  &quot;outdir&quot;: &quot;/admin&quot;
 }
 </code></pre>
-</li>
-</ol>
-<hr>
-<h2 id="重要提示-ssr-中的全局变量"><a class="header-anchor" href="#重要提示-ssr-中的全局变量">#</a>重要提示：SSR 中的全局变量</h2><p>由于 Lupine 使用服务器端渲染 (SSR)，前端代码中的全局变量由<strong>所有用户共享</strong>。请极其谨慎地使用它们。</p>
-<p><strong>错误做法：</strong>
-以下代码很危险，因为 <code>cacheUser</code> 是共享的：</p>
-<pre><code class="language-typescript">const cacheUser: { user: null | Promise&lt;UserInfoType | null&gt; } = { user: null };
-export const getUserInfo = (refresh?: boolean): Promise&lt;UserInfoType | null&gt; =&gt; {
-  if (!cacheUser.user || refresh) {
-    cacheUser.user = new Promise(async (resolve, reject) =&gt; {
-      // ...
-    });
-  }
-  return cacheUser.user;
-};
-</code></pre>
-<p><strong>正确做法：</strong>
-在组件生命周期事件（如 <code>onLoad</code>）中初始化特定于用户的数据，这些事件仅在客户端执行。</p>
-<pre><code class="language-tsx">const cacheUser: { user: null | Promise&lt;UserInfoType | null&gt; } = { user: null };
-export const UserInfo = (props?: any) =&gt; {
-  const ref: RefProps = {
-    onLoad: async () =&gt; {
-      // 在此处赋值对于客户端是安全的
-      cacheUser.user = ...
-    },
-  };
-  return (
-    &lt;div css={css} class=&#39;user-info-box&#39; ref={ref}&gt;
-      ...
-    &lt;/div&gt;
-  );
+<h2 id="服务器上的全局变量"><a class="header-anchor" href="#服务器上的全局变量">#</a>服务器上的全局变量</h2><p>SSR 在服务器上运行前端代码，模块顶层的变量由<strong>所有用户共用</strong>。用户自己的数据只在浏览器里写入：</p>
+<pre><code class="language-tsx">import { createSignal, onMount } from &#39;lupine.web&#39;;
+
+const [user, setUser] = createSignal&lt;{ name: string } | null&gt;(null);
+
+const UserName = () =&gt; {
+  onMount(async () =&gt; void setUser(await fetchUser())); // 服务器上不运行
+  return &lt;b&gt;{() =&gt; user()?.name || &#39;&#39;}&lt;/b&gt;;
 };
 </code></pre>

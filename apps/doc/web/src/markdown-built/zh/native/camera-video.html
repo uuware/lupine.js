@@ -1,0 +1,58 @@
+<h1 id="相机-视频-网页"><a class="header-anchor" href="#相机-视频-网页">#</a>相机、视频、网页</h1><h2 id="camera"><a class="header-anchor" href="#camera">#</a>Camera</h2><p>取景、拍照、录像、扫码。需要 <code>permissions</code> 里的 <code>camera</code>（录像的声音要 <code>microphone</code>）。</p>
+<pre><code class="language-tsx">import { Camera, CameraHandle, createSignal, Text, View } from &#39;lupine.native.core&#39;;
+
+const Scanner = () =&gt; {
+  let camera: CameraHandle;
+  const [code, setCode] = createSignal(&#39;&#39;);
+  const [front, setFront] = createSignal(false);
+  return (
+    &lt;View style={{ flex: 1 }}&gt;
+      &lt;Camera
+        style={{ flex: 1 }}
+        facing={() =&gt; (front() ? &#39;front&#39; : &#39;back&#39;)}
+        torch={false}
+        ref={(c) =&gt; (camera = c)}
+        onBarcode={(b) =&gt; setCode(`${b.format}: ${b.text}`)}
+        onError={(message) =&gt; console.log(message)}
+      /&gt;
+      &lt;Text onPress={() =&gt; setFront(!front())}&gt;切换&lt;/Text&gt;
+      &lt;Text onPress={async () =&gt; console.log(await camera.takePhoto())}&gt;拍照&lt;/Text&gt;
+      &lt;Text&gt;{code}&lt;/Text&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<p><code>startVideo()</code> 开始，<code>stopVideo()</code> 返回文件路径。<code>onBarcode</code> 在画面里有码时反复调用；Windows 没有扫码。只需要一张照片时用 <code>pickImages({ camera: true })</code>。</p>
+<h2 id="video"><a class="header-anchor" href="#video">#</a>Video</h2><pre><code class="language-tsx">import { createSignal, Handle, Text, Video, View } from &#39;lupine.native.core&#39;;
+
+const Movie = () =&gt; {
+  const [paused, setPaused] = createSignal(false);
+  let video: Handle;
+  return (
+    &lt;View&gt;
+      &lt;Video src=&#39;https://example.com/a.mp4&#39; paused={paused} controls resizeMode=&#39;contain&#39; ref={(h) =&gt; (video = h)} onEnd={() =&gt; setPaused(true)} style={{ width: &#39;100%&#39;, aspectRatio: 16 / 9 }} /&gt;
+      &lt;Text onPress={() =&gt; video.command(&#39;seek&#39;, 30)}&gt;00:30&lt;/Text&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<p><code>muted</code>、<code>loop</code>、<code>headers</code>（需要登录的地址）、<code>onLoad</code>、<code>onError</code>。</p>
+<h2 id="webview"><a class="header-anchor" href="#webview">#</a>WebView</h2><pre><code class="language-tsx">import { Handle, WebView } from &#39;lupine.native.core&#39;;
+
+const page = `&lt;button onclick=&quot;lupine.postMessage(&#39;clicked&#39;)&quot;&gt;Click&lt;/button&gt;`;
+const Page = () =&gt; {
+  let view: Handle;
+  return (
+    &lt;WebView
+      html={page}
+      ref={(h) =&gt; (view = h)}
+      onMessage={(text) =&gt; {
+        console.log(text);
+        view.command(&#39;eval&#39;, &#39;document.body.style.background = &quot;#eef&quot;&#39;);
+      }}
+      style={{ flex: 1 }}
+    /&gt;
+  );
+};
+</code></pre>
+<p><code>src</code> 显示网址。Windows 需要系统的 WebView2。</p>

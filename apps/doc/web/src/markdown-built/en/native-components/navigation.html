@@ -1,0 +1,75 @@
+<h1 id="navigation-components"><a class="header-anchor" href="#navigation-components">#</a>Navigation components</h1><p>For pages, tab bar, side bar and going back see <a href="javascript:lpPressLoad('/en/native/navigation')">Navigation</a>.</p>
+<h2 id="tabs"><a class="header-anchor" href="#tabs">#</a>Tabs</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { SlideTabs, T, Tabs } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const Page = () =&gt; {
+  const [active, setActive] = createSignal(&#39;new&#39;);
+  return (
+    &lt;&gt;
+      &lt;Tabs
+        active={active}
+        onChange={setActive}
+        tabs={[
+          { key: &#39;new&#39;, title: &#39;Latest&#39;, icon: icons.clock, content: () =&gt; &lt;T&gt;...&lt;/T&gt; },
+          { key: &#39;best&#39;, title: &#39;Best&#39;, badge: () =&gt; 3, content: () =&gt; &lt;T&gt;...&lt;/T&gt; },
+        ]}
+      /&gt;
+      &lt;SlideTabs
+        style={{ flex: 1 }}
+        tabs={[
+          { key: &#39;a&#39;, title: &#39;A&#39;, content: () =&gt; &lt;T&gt;Swipe&lt;/T&gt; },
+          { key: &#39;b&#39;, title: &#39;B&#39;, content: () =&gt; &lt;T&gt;...&lt;/T&gt; },
+        ]}
+      /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p>Content is created when it is shown for the first time, and kept. Tabs to add, close, rename and drag (as in editors) are <code>EditableTabs</code>.</p>
+<h2 id="menus"><a class="header-anchor" href="#menus">#</a>Menus</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { Breadcrumb, MenuBar, MenuItem, NavTree, onShortcut } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const items: MenuItem[] = [
+  { key: &#39;file&#39;, label: &#39;File&#39;, items: [{ key: &#39;open&#39;, label: &#39;Open&#39;, icon: icons.folder, shortcut: &#39;mod+o&#39;, onPress: () =&gt; console.log(&#39;open&#39;) }, { key: &#39;line&#39;, label: &#39;&#39;, divider: true }, { key: &#39;quit&#39;, label: &#39;Quit&#39; }] },
+  { key: &#39;help&#39;, label: &#39;Help&#39; },
+];
+const Desktop = () =&gt; {
+  const [active, setActive] = createSignal(&#39;open&#39;);
+  onShortcut({ &#39;mod+o&#39;: () =&gt; console.log(&#39;open&#39;) });
+  return (
+    &lt;View&gt;
+      &lt;MenuBar items={items} onSelect={(item) =&gt; console.log(item.key)} /&gt;
+      &lt;NavTree items={items} active={active} onSelect={(item) =&gt; setActive(item.key)} open=&#39;all&#39; /&gt;
+      &lt;Breadcrumb items={[{ label: &#39;Home&#39; }, { label: &#39;Posts&#39; }, { label: &#39;Hello&#39; }]} onSelect={(index) =&gt; console.log(index)} max={4} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<h2 id="drawers-and-panes"><a class="header-anchor" href="#drawers-and-panes">#</a>Drawers and panes</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Button, DrawerLayout, Splitter, T } from &#39;lupine.native.components&#39;;
+
+const Layout = () =&gt; {
+  const [open, setOpen] = createSignal(false);
+  return (
+    &lt;DrawerLayout open={open} onChange={setOpen} kind=&#39;push&#39; width={280} drawer={&lt;T&gt;Menu&lt;/T&gt;}&gt;
+      &lt;Button title=&#39;Menu&#39; onPress={() =&gt; setOpen(true)} /&gt;
+      &lt;Splitter size=&#39;30%&#39; min={120} first={&lt;T&gt;Left&lt;/T&gt;} second={&lt;T&gt;Right&lt;/T&gt;} style={{ flex: 1 }} /&gt;
+    &lt;/DrawerLayout&gt;
+  );
+};
+</code></pre>
+<h2 id="steps"><a class="header-anchor" href="#steps">#</a>Steps</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Steps, T, Wizard } from &#39;lupine.native.components&#39;;
+
+const Order = () =&gt; {
+  const [step, setStep] = createSignal(1);
+  return (
+    &lt;&gt;
+      &lt;Steps titles={[&#39;Address&#39;, &#39;Payment&#39;, &#39;Done&#39;]} step={step} onPress={setStep} /&gt;
+      &lt;Wizard steps={[{ title: &#39;1&#39;, content: () =&gt; &lt;T&gt;...&lt;/T&gt;, valid: () =&gt; true }, { title: &#39;2&#39;, content: () =&gt; &lt;T&gt;...&lt;/T&gt; }]} onDone={() =&gt; console.log(&#39;done&#39;)} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>

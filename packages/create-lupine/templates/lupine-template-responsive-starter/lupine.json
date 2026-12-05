@@ -1,5 +1,7 @@
 {
   "name": "lupine-template-responsive-starter",
+  "nativeOut": "dist/native",
+  "nativeApp": "app",
   "webEntryPoints": [
     {
       "index": "web/src/index.tsx",
@@ -12,7 +14,6 @@
       "outdir": "/lupine-template-responsive-starter"
     }
   ],
-  "apiEntryPoint": "api/src/index.ts",
   "copyFiles": [
     {
       "env": "all",
@@ -21,13 +22,13 @@
     },
     {
       "env": "all",
-      "from": "web/src/lupine-template-responsive-starter/404.html",
-      "to": "web/lupine-template-responsive-starter/404.html"
+      "from": "web/src/lupine-template-responsive-starter/assets",
+      "to": "web/lupine-template-responsive-starter/assets"
     },
     {
       "env": "all",
-      "from": "api/resources",
-      "to": "data/resources"
+      "from": "web/src/lupine-template-responsive-starter/404.html",
+      "to": "web/lupine-template-responsive-starter/404.html"
     }
   ]
 }

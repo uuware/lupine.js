@@ -1,0 +1,100 @@
+<h1 id="lupine-native-components"><a class="header-anchor" href="#lupine-native-components">#</a>lupine.native.components</h1><p>Components for native apps. They look the same on five platforms and work on the <a href="javascript:lpPressLoad('/en/native/web-target')">web</a>, too. Colors follow the theme, texts the language, and there is a dark mode.</p>
+<table>
+<thead>
+<tr>
+<th>Entry</th>
+<th>Has</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lupine.native.components</code></td>
+<td>themes, languages, router, layout, forms, pickers, lists, navigation, overlays, motion</td>
+</tr>
+<tr>
+<td><code>.../charts</code></td>
+<td><a href="javascript:lpPressLoad('/en/native-components/charts')">charts</a></td>
+</tr>
+<tr>
+<td><code>.../table</code></td>
+<td><a href="javascript:lpPressLoad('/en/native-components/data')">data table</a></td>
+</tr>
+<tr>
+<td><code>.../markdown</code></td>
+<td><a href="javascript:lpPressLoad('/en/native-components/media')">Markdown, HTML</a></td>
+</tr>
+<tr>
+<td><code>.../qrcode</code></td>
+<td><a href="javascript:lpPressLoad('/en/native-components/media')">QR codes, bar codes</a></td>
+</tr>
+<tr>
+<td><code>.../game</code></td>
+<td><a href="javascript:lpPressLoad('/en/native-components/game')">games</a></td>
+</tr>
+</tbody></table>
+<p><code>apps/native-demo</code> (Components) shows all of them. Most properties take functions: <code>value={name}</code>, <code>title={() =&gt; ...}</code>.</p>
+<h3 id="examples"><a class="header-anchor" href="#examples">#</a>Examples</h3><p>The examples of all components, with their code, are in <code>lupine.native.components/examples</code>: <code>&lt;ExampleBrowser /&gt;</code> is a page with groups, a search, the code of each example, and on a wide screen the width of a phone or a tablet, a theme and a language. apps/native-demo shows it on five platforms, this site at <a href="javascript:lpPressLoad('/demo')">/demo</a>, and the admin of lupine.api under Test &gt; Components. The examples have tests: <code>runExampleTests()</code> of <code>lupine.native.components/examples/run</code> runs them (through the test hook of the native apps, through DOM events on the web).</p>
+<h2 id="the-frame-of-an-app"><a class="header-anchor" href="#the-frame-of-an-app">#</a>The frame of an app</h2><pre><code class="language-tsx">import { createEffect, untrack, View } from &#39;lupine.native.core&#39;;
+import { col, OverlayHost, Screen, setLanguages, syncAppearance } from &#39;lupine.native.components&#39;;
+
+setLanguages([&#39;en&#39;, &#39;zh-Hans&#39;]);
+
+export const App = () =&gt; {
+  untrack(syncAppearance); // the system&#39;s controls follow the theme
+  createEffect(syncAppearance);
+  return (
+    &lt;View style={{ flex: 1, backgroundColor: col(&#39;bg&#39;) }}&gt;
+      &lt;Screen title=&#39;Hello&#39; padded /&gt;
+      &lt;OverlayHost /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<p><code>OverlayHost</code> shows sheets and messages: put it last. For pages and tabs see <a href="javascript:lpPressLoad('/en/native/navigation')">Navigation</a>.</p>
+<h2 id="themes"><a class="header-anchor" href="#themes">#</a>Themes</h2><pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
+import { addThemes, col, deriveTheme, setThemePref, theme, themePref, themes } from &#39;lupine.native.components&#39;;
+
+// at the start: a theme from a background, its text (optional) and a main color
+addThemes({ forest: deriveTheme(&#39;forest&#39;, { bg: &#39;#10231a&#39;, primary: &#39;#3ccf65&#39; }) });
+addThemes({ sepia: deriveTheme(&#39;sepia&#39;, { bg: &#39;#f4ecd8&#39;, text: &#39;#5b4636&#39; }) });
+// or other colors for the default theme
+addThemes({ light: { ...themes.light, c: { ...themes.light.c, primary: &#39;#0a8f2a&#39; } } });
+
+const Panel = () =&gt; (
+  &lt;View style={{ backgroundColor: col(&#39;bgElevated&#39;), borderColor: () =&gt; (theme().mode === &#39;dark&#39; ? &#39;#333333&#39; : &#39;#dddddd&#39;) }}&gt;
+    &lt;Text style={{ color: col(&#39;text&#39;) }} onPress={() =&gt; setThemePref(&#39;dark&#39;)}&gt;
+      {() =&gt; `${themePref()} ${theme().name}`}
+    &lt;/Text&gt;
+  &lt;/View&gt;
+);
+</code></pre>
+<ul>
+<li><code>col(&#39;primary&#39;)</code> is a function for styles; in code take <code>theme().c.primary</code>.</li>
+<li><code>setThemePref(&#39;system&#39; | &#39;light&#39; | &#39;dark&#39; | ...)</code> is remembered; <code>system</code> follows the system.</li>
+<li>There are <code>light dark ocean sand</code>.</li>
+<li>Colors: <code>primary onPrimary bg bgSecondary bgElevated text textSecondary textTertiary border separator link success warning error ...</code></li>
+<li>To calculate with colors: <code>blendColor</code>, <code>withAlpha</code>, <code>contrastText</code>, <code>isDark</code>.</li>
+<li>The colors, <code>deriveTheme</code> and these functions are in lupine.core: a site of lupine.web has the same colors as CSS variables (<code>webThemeVars</code> of lupine.web, see <a href="javascript:lpPressLoad('/en/essentials/theme')">Themes</a>).</li>
+<li><code>pickTheme()</code> and <code>pickLanguage()</code> ask in a sheet and set the choice; <code>ThemeRow</code> and <code>LanguageRow</code> are rows of a page of settings that do the same.</li>
+</ul>
+<h2 id="languages"><a class="header-anchor" href="#languages">#</a>Languages</h2><pre><code class="language-tsx">import { Text } from &#39;lupine.native.core&#39;;
+import { addTexts, lang, languages, setLang, setLanguages, t, tr } from &#39;lupine.native.components&#39;;
+
+addTexts(&#39;zh-Hans&#39;, { home: { title: &#39;首页&#39;, items: &#39;{n} 项&#39; } }); // or flat: { &#39;home.title&#39;: &#39;首页&#39; }
+setLanguages([&#39;en&#39;, &#39;zh-Hans&#39;]); // the first one is the fallback; names from languageNames
+
+const Title = () =&gt; (
+  &lt;&gt;
+    &lt;Text&gt;{tr(&#39;home.title&#39;, &#39;Home&#39;)}&lt;/Text&gt;
+    &lt;Text&gt;{() =&gt; t(&#39;home.items&#39;, &#39;{n} items&#39;, { n: 3 })}&lt;/Text&gt;
+    &lt;Text onPress={() =&gt; setLang(&#39;zh-Hans&#39;)}&gt;{() =&gt; languages.find((l) =&gt; l.code === lang())!.name}&lt;/Text&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p>English is in the code, the second argument, so there is always a text; the other languages are added. <code>tr(key, english)</code> is a function: in JSX it follows the language. <code>t(key, english)</code> is the text now. It starts with the language of the system; <code>setLang</code> is remembered. While the server renders a page: the language of the request (the cookie <code>lang</code>, else <code>Accept-Language</code>).</p>
+<ul>
+<li>A text that a language doesn&#39;t have: that of its base language (<code>pt</code> for <code>pt-BR</code>), then of the first of <code>setLanguages</code>, then English (of <code>addTexts(&#39;en&#39;, ...)</code>, which can change that of the code, else that of the code).</li>
+<li><code>zh-CN</code> and <code>zh-Hans</code> are one language, as are <code>zh-TW</code>, <code>zh-HK</code> and <code>zh-Hant</code>: texts and choices under either fit.</li>
+<li><code>setLanguages</code> takes codes (<code>&#39;ja&#39;</code>), or <code>{ code, name }</code>; <code>languageNames</code> has the names of about 30 languages in their own language, <code>languageName(code)</code> one of them.</li>
+<li>The controls have their texts (group <code>ln</code>) in English, in their code. Chinese and Japanese are in lupine.core, in an app that turns them on (a page has only what it uses): <code>addLnTexts({ &#39;zh-Hans&#39;: lnZhHans, ja: lnJa })</code>. Another language: <code>addLnTexts({ fr: { ln: { ok: &#39;OK&#39;, cancel: &#39;Annuler&#39;, ... } } })</code> with the keys of <code>lnZhHans</code>; the rest is English.</li>
+<li>It is lupine.core: a page of lupine.web uses the same <code>addTexts</code>, <code>t</code>, <code>tr</code> (<code>import { t } from &#39;lupine.web&#39;</code>); in the browser the choice is the cookie <code>lang</code>.</li>
+</ul>

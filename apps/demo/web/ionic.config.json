@@ -1,7 +1,0 @@
-{
-  "name": "lupine.dev",
-  "integrations": {
-    "capacitor": {}
-  },
-  "type": "custom"
-}

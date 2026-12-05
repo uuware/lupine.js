@@ -1,55 +1,63 @@
 ---
 name: lupine-framework
 description: >-
-  Development guide and architectural conventions for the Lupine.js full-stack and frontend framework.
-  Use this skill when writing, modifying, or refactoring Lupine.js pages/components, managing state with
-  useState or HtmlVar, manipulating DOM via RefProps, using CssProps with the & scoped styling pattern,
-  configuring routes (pageRouter/initializePage), integrating mobile layouts (SliderFrame/ResponsiveFrame/ActionSheet),
-  or interacting with lupine.web / lupine.api / lupine.cms.
+  How to write code for Lupine.js: web sites with lupine.web (TSX, signals, router, CSS-in-JS, SSR), Node back ends
+  with lupine.api, and native apps for iOS, Android, macOS, Windows and the web with lupine.native. Use it when writing,
+  changing or reviewing pages, components, routes, styles, API handlers or native screens of a Lupine.js project, or
+  when building, testing or running native apps with the lupine-native tool.
 ---
 
-# Lupine.js Framework Skill Guide
+# Lupine.js
 
-This project is built on top of the custom TypeScript full-stack framework `Lupine.js`.
+One TypeScript code base for web sites, Node.js back ends and native apps. State is **signals**; a component function runs **once**; there is no virtual DOM, no compiler of its own and no React hooks.
 
----
+## Which package
 
-## 🛑 UI Updates & State Management Hierarchy
+| Writing | Import from | Never in that code |
+| --- | --- | --- |
+| a web page or web component | `lupine.web` (signals, `CssProps`, router, SSR, `Icon`, `Redirect`, themes), `lupine.web.components` (editors, PDF viewer), components of `lupine.native.components` (they work in web pages) | `lupine.native.*` (except as in references/native-apps.md, "native components in a web page") |
+| a native screen (iOS, Android, macOS, Windows, web) | `lupine.native.core` (signals, View, Text, platform functions), `lupine.native.components` (themes, router, forms, overlays) | `document`, `window`, `localStorage`, `lupine.web`, `lupine.web.components`: there is no DOM. Only `src/index.web.tsx` may use the DOM |
+| a back end | `lupine.api` | DOM, browser APIs |
 
-1. 🥇 **Most Recommended (Default Choice): Precise DOM Manipulation with `ref.$()` / `ref.$all()`**
-   - In event callbacks (e.g. button clicks, data updates), use `ref.$('.&-xxx')` to query a single descendant element or `ref.$all('.&-xxx')` to query a list of descendants, and directly modify DOM properties/content (such as `el.innerHTML`, `el.classList`, `el.value`).
-   - 🚨 **Strictly Forbidden: Native `element.querySelector('.&-xxx')`**: The browser's native DOM API cannot recognize the `&` symbol and will fail to locate elements! (`ref.$` automatically resolves `&` to the isolated CSS scoped class name of the current component).
-   - **Advantage**: Zero unnecessary full component re-renders, maximum performance, and completely predictable state.
-2. 🥈 **Secondary Choice: `HtmlVar` (For dynamic structures, lists, and async large content blocks)**
-   - Used to wrap dynamic DOM regions (list rendering, conditional sections).
-   - Pattern: `const dom = new HtmlVar(<div>...</div>)` -> embed in JSX via `{dom.node}` -> update content via `dom.value = <div>...</div>`.
-   - Replaces only the localized DOM tree without triggering a parent component re-render.
-3. 🥉 **Last Resort: `useState` (Only for small, isolated, simple components without scrollbars or cursor focus concerns)**
-   - ⚠️ **Notice**: Invoking `setValue()` causes the **entire component to re-render from scratch**, which can cause uncontrolled child component state, scroll position, or cursor focus to be lost.
-   - ⚠️ **`useState` must be called before any `await`**: In `async` component functions, all `useState()` calls must be placed before the first `await`, otherwise a runtime crash will occur.
-   ⚠️ **Note that both `HtmlVar` (when replacing containers) and `useState` re-render elements which can reset scroll positions or blur inputs, so `ref.$()` is always the preferred default!**
+Signals come from the framework package (`lupine.web` or `lupine.native.core`); both pass on all of `lupine.core`. Don't add `lupine.core` to an app.
 
----
+## The rules that matter most
 
-## ⚠️ Critical Warnings
+1. **State is a signal**: `const [count, setCount] = createSignal(0)`. Plain variables don't update the page.
+2. **Pass a function, not its result**: `{count}` or `{() => count() + 1}` is updated; `{count()}` is read once and never again. The same for props and styles: `class={() => (on() ? 'a' : 'b')}`, `style={{ opacity: () => (on() ? 1 : 0.5) }}`.
+3. **A component runs once**: no re-rendering, no dependency arrays. Derived values: `createMemo`. Side effects: `createEffect` (not on the server). Once, when shown: `onMount`. When removed: `onCleanup`. In an async component call them before the first `await`.
+4. **Lists and conditions**: `<For each={items}>{(item) => ...}</For>` keeps rows by identity; `<Show when={on} fallback={...}>`.
+5. **Look before you change**: read the file and the code around it first; change the smallest part that does the job; don't rewrite what you weren't asked to touch.
 
-- 🚨 **Strictly Prohibit Native querySelector with `&` Selectors**: Any class name with `&` (e.g., `.&-btn`, `.&-card`) **must never** be queried using `document.querySelector` or `element.querySelector`. Always and only query via `ref.$('.&-btn')` / `ref.$all('.&-btn')`.
-- **No Automatic Virtual DOM State Tracking**: Directly modifying JS variables does NOT trigger UI updates. You must manipulate the DOM via `ref.$()` or update `HtmlVar.value`.
-- **Strictly Prohibit Controlled Input Patterns**: Do NOT write `value={state}`. Instead, read values directly from the DOM upon submission (e.g., `ref.$('input').value`).
-- When a component needs to re-render after a state change across lifecycles, use `useState()`. `useState()` preserves state across renders and triggers a full component re-render on `setState()`.
-- **🛑 SliderFrame Multi-Level Navigation Rule**: Every child component/page capable of pushing a deeper sub-page **must define its own independent `const sliderFrameHook: SliderFrameHookProps = {};` and mount `<SliderFrame hook={sliderFrameHook} />` in its JSX**. Never use the parent-provided `parentSliderFrameHook.load()` to load level 3+ pages, or the new page will replace the current page container, breaking the back navigation stack!
+## Web specifics (lupine.web)
 
----
+- Styles: `css={...}` with `&` for the component's own class names (`class='&-title'`), theme variables instead of fixed colors. → references/styling-and-themes.md
+- Pages: `PageRouter`, parameters `/:id`, optional `/?opt`, frames; links are `<a href>`, from code `initializePage(path)`. → references/navigation-and-routing.md
+- **SSR**: pages are rendered on the server first. At the top of a module use `bindAppGlobalStyle`, not `bindGlobalStyle`; while rendering don't touch `window`, `document` or `localStorage` (check `isFrontEnd()` or do it in `onMount`).
+- Phones in the browser: `ActionSheet.select`, `MessageBox`, `Toast` of lupine.native.components instead of `alert`/`confirm`. → references/mobile-interactions.md
+- Icons: references/icon-handling.md
 
-## Modular Reference Guides
+## Native specifics (lupine.native)
 
-When handling specific tasks, consult the corresponding topic guides:
+- Components: `View`, `Text`, `TextInput`, `ScrollView`, `List`, `Image`, `Canvas`, `GL`; styles are objects (flexbox, top to bottom), each value may be a function; `onPress`, `gesture(...)`.
+- Colors from the theme: `col('text')`; pages: `router` with `Pages`, `Screen`; messages: `Toast`, `ActionSheet`; put `<OverlayHost />` last.
+- Build, run, test: `npx lupine-native <ios|android|macos|windows|web> --app=<dir> --run`, `npx lupine-native test <platform> --app=<dir>`, `npx lupine-native doctor`.
+→ references/native-apps.md
 
-| Topic | Description & Scope | Reference Link |
-| :--- | :--- | :--- |
-| **State & Reactivity** | `useState` rules, `HtmlVar` localized updates, `RefProps` lifecycle & DOM access | [reactivity-and-state.md](./references/reactivity-and-state.md) |
-| **Styling & Themes** | `CssProps` usage, `&` namespace pattern, dark mode color semantics, scoped CSS sharing | [styling-and-themes.md](./references/styling-and-themes.md) |
-| **Navigation & Routing** | SPA navigation with `initializePage`, path parameter syntax, environment variables | [navigation-and-routing.md](./references/navigation-and-routing.md) |
-| **Mobile Interactions** | `SliderFrame` slide-over navigation, `ActionSheet` dialog promises, hardware back button | [mobile-interactions.md](./references/mobile-interactions.md) |
-| **Icon Conventions** | Font icons vs embedded SVG masks, `ifc-icon` markup pattern across `lupine.api` packages & apps | [icon-handling.md](./references/icon-handling.md) |
-| **Full Reference Manual** | Complete original `AI_CONTEXT.md` reference manual and detailed architecture | [full-guide.md](./references/full-guide.md) |
+## Back end (lupine.api)
+
+API modules and routers, databases, SSR of the web pages, the admin console; writing routes are POST and check the session. → references/backend-api.md
+
+## References
+
+| Topic | File |
+| --- | --- |
+| Signals, lifecycle, lists, forms, refs (web and native) | [reactivity-and-state.md](./references/reactivity-and-state.md) |
+| CSS-in-JS, `&` classes, themes and dark mode (web) | [styling-and-themes.md](./references/styling-and-themes.md) |
+| Router, parameters, SSR, environment and settings (web) | [navigation-and-routing.md](./references/navigation-and-routing.md) |
+| action sheets, dialogs, sliding pages, the back button (web on phones) | [mobile-interactions.md](./references/mobile-interactions.md) |
+| Icons (web, admin) | [icon-handling.md](./references/icon-handling.md) |
+| Native apps: components, styles, navigation, platform functions, tests, the CLI | [native-apps.md](./references/native-apps.md) |
+| Back end: apps, API routers, databases, security | [backend-api.md](./references/backend-api.md) |
+
+Documentation: https://uuware.github.io/lupine.js/ (its Markdown is in `apps/doc/web/markdown/en` of the lupine.js repository).

@@ -26,9 +26,12 @@ import path from 'path';
 import zlib from 'zlib';
 import { needDevAdminSession } from './admin-auth';
 import { adminTokenHelper } from './admin-token-helper';
-import { clearFailedAttempts, isLockedOut, recordFailedAttempt, scheduleCleanup } from './admin-api-helper';
+import { adminAudit } from './admin-audit';
+import { isDevFilesEnabled, isDevShellEnabled, loginGuard, machineRootDir } from './admin-api-helper';
 
+// the progress of a release: a temporary value for all workers (never saved to config.json), kept for a day
 const releaseProgress = 'admin-release-progress';
+const PROGRESS_TTL = 24 * 3600;
 export class AdminRelease implements IApiBase {
   private logger = new Logger('release-api');
   protected router = new ApiRouter();
@@ -310,6 +313,7 @@ export class AdminRelease implements IApiBase {
     const json = await adminApiHelper.getDevAdminFromCookie(req, res, false);
     const jsonData = req.locals.json();
     if (json && jsonData && !Array.isArray(jsonData) && jsonData.isLocal) {
+      await adminAudit(req, 'server.refresh-cache');
       await ServerControlProxy.processRefreshCache?.(req);
       const response = {
         status: 'ok',
@@ -326,6 +330,7 @@ export class AdminRelease implements IApiBase {
     if (targetUrl.endsWith('/')) {
       targetUrl = targetUrl.slice(0, -1);
     }
+    await adminAudit(req, 'release.refresh-cache', { url: targetUrl });
     const remoteData = await fetch(targetUrl + '/api/admin/release/byClientRefreshCache', {
       method: 'POST',
       body: JSON.stringify(data),
@@ -351,6 +356,7 @@ export class AdminRelease implements IApiBase {
     const json = await adminApiHelper.getDevAdminFromCookie(req, res, false);
     const jsonData = req.locals.json();
     if (json && jsonData && !Array.isArray(jsonData) && jsonData.isLocal) {
+      await adminAudit(req, 'server.restart');
       await ServerControlProxy.processRestartApp?.();
       const response = {
         status: 'ok',
@@ -367,6 +373,7 @@ export class AdminRelease implements IApiBase {
     if (targetUrl.endsWith('/')) {
       targetUrl = targetUrl.slice(0, -1);
     }
+    await adminAudit(req, 'release.restart', { url: targetUrl });
     const remoteData = await fetch(targetUrl + '/api/admin/release/byClientRestartApp', {
       method: 'POST',
       body: JSON.stringify(data),
@@ -391,6 +398,7 @@ export class AdminRelease implements IApiBase {
     const json = await adminApiHelper.getDevAdminFromCookie(req, res, false);
     const jsonData = req.locals.json();
     if (json && jsonData && !Array.isArray(jsonData) && jsonData.isLocal) {
+      await adminAudit(req, 'server.reload-certs');
       this.executeReloadCerts(req, res);
       return true;
     }
@@ -402,6 +410,7 @@ export class AdminRelease implements IApiBase {
     if (targetUrl.endsWith('/')) {
       targetUrl = targetUrl.slice(0, -1);
     }
+    await adminAudit(req, 'release.reload-certs', { url: targetUrl });
     const remoteData = await fetch(targetUrl + '/api/admin/release/byClientReloadCerts', {
       method: 'POST',
       body: JSON.stringify(data),
@@ -423,7 +432,7 @@ export class AdminRelease implements IApiBase {
   }
 
   async shell(req: ServerRequest, res: ServerResponse) {
-    if (process.env.DEV_ENABLE_SHELL !== 'true') {
+    if (!isDevShellEnabled()) {
       ApiHelper.sendJson(
         req,
         res,
@@ -440,6 +449,7 @@ export class AdminRelease implements IApiBase {
     const json = await adminApiHelper.getDevAdminFromCookie(req, res, false);
     const jsonData = req.locals.json();
     if (json && jsonData && !Array.isArray(jsonData) && jsonData.isLocal) {
+      await adminAudit(req, 'shell', { cmd: String(jsonData.cmd || '').slice(0, 500) });
       const result = await ServerControlProxy.processShell?.(req);
       const response = {
         status: 'ok',
@@ -457,6 +467,7 @@ export class AdminRelease implements IApiBase {
     if (targetUrl.endsWith('/')) {
       targetUrl = targetUrl.slice(0, -1);
     }
+    await adminAudit(req, 'release.shell', { url: targetUrl });
     const remoteData = await fetch(targetUrl + '/api/admin/release/byClientShell', {
       method: 'POST',
       body: JSON.stringify(data),
@@ -594,23 +605,13 @@ export class AdminRelease implements IApiBase {
     }
 
     if (chkCredential) {
-      scheduleCleanup();
-      const clientIp = (req.socket?.remoteAddress || 'unknown') as string;
-      if (isLockedOut(clientIp)) {
-        ApiHelper.sendJson(
-          req,
-          res,
-          {
-            status: 'error',
-            message: langHelper.getLang('shared:too_many_attempts') || 'Too many failed attempts. Please try again later.',
-          },
-          429
-        );
+      if (await loginGuard.isLocked(req)) {
+        loginGuard.sendLocked(req, res);
         return false;
       }
 
       if (await adminTokenHelper.validateToken(data.accessToken)) {
-        clearFailedAttempts(clientIp);
+        loginGuard.clear(req);
         return data;
       }
       const envPass = process.env[DEV_ADMIN_PASS_KEY_NAME] || '';
@@ -624,13 +625,13 @@ export class AdminRelease implements IApiBase {
       ) {
         // Basic Auth: username:password (layered scrypt)
         const token = data.accessToken.substring(expectedPrefix.length);
-        if (token.length <= 256 && CryptoUtils.verifyPasswordLayered(token, envPass).valid) {
-          clearFailedAttempts(clientIp);
+        if (token.length <= 256 && (await CryptoUtils.verifyPasswordLayeredAsync(token, envPass)).valid) {
+          loginGuard.clear(req);
           return data;
         }
       }
 
-      recordFailedAttempt(clientIp);
+      await loginGuard.fail(req);
       const response = {
         status: 'error',
         message: 'Wrong data [wrong token].', //langHelper.getLang('shared:wrong_data'),
@@ -684,7 +685,7 @@ export class AdminRelease implements IApiBase {
     // const webSub = webSubFolders.filter(i => i.isDirectory()).map(i => path.join(i.parentPath.substring(appData.webPath.length + 1), i.name).replace(/\\/g, '/')).sort();
 
     const response = {
-      releaseProgress: await apiStorage.get(releaseProgress),
+      releaseProgress: await apiStorage.getTemp(releaseProgress),
       status: 'ok',
       message: 'check.',
       appsFrom: apps,
@@ -770,7 +771,7 @@ export class AdminRelease implements IApiBase {
   }
 
   async getProgress(req: ServerRequest, res: ServerResponse) {
-    const rawProgress = await apiStorage.get(releaseProgress);
+    const rawProgress = await apiStorage.getTemp(releaseProgress);
     let progressData = null;
     if (rawProgress) {
       try {
@@ -797,6 +798,9 @@ export class AdminRelease implements IApiBase {
       return true;
     }
 
+    const { chkServer, chkApi, chkEnv, webSubs, fromList, toList } = data;
+    await adminAudit(req, 'release.update', { url: data.targetUrl, fromList, toList, chkServer, chkApi, chkEnv, webSubs });
+
     // Set initial progress
     const initProgress = {
       status: 'processing',
@@ -804,31 +808,33 @@ export class AdminRelease implements IApiBase {
       message: 'Update task started...',
       time: Date.now(),
     };
-    await apiStorage.set(releaseProgress, JSON.stringify(initProgress));
+    apiStorage.setTemp(releaseProgress, JSON.stringify(initProgress), PROGRESS_TTL);
 
     // Start async background execution to avoid HTTP timeout
     setTimeout(async () => {
       try {
         await this.doUpdateAsync(data);
-        await apiStorage.set(
+        apiStorage.setTemp(
           releaseProgress,
           JSON.stringify({
             status: 'ok',
             progress: 100,
             message: 'Update completed successfully.',
             time: Date.now(),
-          })
+          }),
+          PROGRESS_TTL
         );
       } catch (e: any) {
         this.logger.error(`Update failed: ${e.message}`);
-        await apiStorage.set(
+        apiStorage.setTemp(
           releaseProgress,
           JSON.stringify({
             status: 'error',
             progress: 100,
             message: e.message || 'Update failed.',
             time: Date.now(),
-          })
+          }),
+          PROGRESS_TTL
         );
       }
     }, 20);
@@ -986,7 +992,7 @@ export class AdminRelease implements IApiBase {
       this.logger.info(
         `updateSendFile, index: ${cnt}, sending: ${chunk.length} (compressed: ${isCompressed}), progress: ${uncompressedProgress} / ${fileBufferToSend.length}, f: ${sendFile}`
       );
-      await apiStorage.set(
+      apiStorage.setTemp(
         releaseProgress,
         JSON.stringify({
           status: 'processing',
@@ -994,7 +1000,8 @@ export class AdminRelease implements IApiBase {
           message: progMsg,
           currentFile: filename,
           time: Date.now(),
-        })
+        }),
+        PROGRESS_TTL
       );
       i > 0 && (await new Promise((resolve) => setTimeout(resolve, 1000)));
       const remoteData = await fetch(targetUrl + '/api/admin/release/byClientUpdate', postData as any);
@@ -1042,14 +1049,17 @@ export class AdminRelease implements IApiBase {
 
       const toList = data.toList as string;
       const chkOption = data.chkOption as string;
+      // file: one file into a folder of the app of this address (data.root: web, data, log; server, project only
+      // with DEV_ENABLE_FILES=true, as on the Files page), at data.path; an existing one only with data.overwrite
       if (
         !chkOption ||
-        !toList ||
+        (!toList && chkOption !== 'file') ||
         (chkOption !== 'server' &&
           chkOption !== 'server-loader' &&
           chkOption !== 'api' &&
           // chkOption !== 'web' &&
           chkOption !== 'web-sub' &&
+          chkOption !== 'file' &&
           !chkOption.startsWith('.env'))
       ) {
         const response = {
@@ -1060,9 +1070,11 @@ export class AdminRelease implements IApiBase {
         return true;
       }
 
+      if (!data.index)
+        await adminAudit(req, 'remote.update', { chkOption, toList, webSub: data.webSub, root: data.root, path: data.path }, 'token');
       const appData = apiCache.getAppData();
       const serverRoot = path.resolve(appData.apiPath, '..');
-      if (!isSafeFilename(toList)) {
+      if (chkOption !== 'file' && !isSafeFilename(toList)) {
         ApiHelper.sendJson(req, res, { status: 'error', message: 'Invalid app name.' });
         return true;
       }
@@ -1085,12 +1097,38 @@ export class AdminRelease implements IApiBase {
       } else if (/^\.env(?:\.[A-Za-z0-9_-]+)?$/.test(chkOption)) {
         const projRoot = path.resolve(appData.apiPath, '../../..');
         saveFile = resolveSafePath(projRoot, chkOption, { allowRoot: false }) || '';
+      } else if (chkOption === 'file' && typeof data.path === 'string' && data.path) {
+        const roots: Record<string, string> = {
+          web: appData.webPath,
+          data: appData.dataPath,
+          log: path.resolve(appData.apiPath, '../../log'),
+        };
+        if (isDevFilesEnabled()) {
+          roots.server = serverRoot;
+          roots.project = path.resolve(appData.apiPath, '../../..');
+        }
+        if (machineRootDir()) roots.machine = machineRootDir();
+        const dir = roots[String(data.root || 'web')];
+        if (!dir) {
+          const message = `${data.root}: not one of ${Object.keys(roots).join(', ')} (server, project: DEV_ENABLE_FILES=true; machine: TEMPORARY_DEV_ADMIN)`;
+          ApiHelper.sendJson(req, res, { status: 'error', message });
+          return true;
+        }
+        saveFile = (dir && resolveSafePath(dir, data.path, { allowRoot: false })) || '';
+        if (saveFile && !data.index) {
+          const st = await require('fs/promises').lstat(saveFile).catch(() => null);
+          if (st?.isDirectory() || (st && data.overwrite !== true)) {
+            ApiHelper.sendJson(req, res, { status: 'error', message: `${data.path} already exists (overwrite: --overwrite)` });
+            return true;
+          }
+          await FsUtils.mkdir(path.dirname(saveFile));
+        }
       }
       if (!saveFile) {
         ApiHelper.sendJson(req, res, { status: 'error', message: 'Invalid target save path.' });
         return true;
       }
-      if (chkOption !== 'web-sub' && !(await FsUtils.pathExist(saveFile))) {
+      if (chkOption !== 'web-sub' && chkOption !== 'file' && !(await FsUtils.pathExist(saveFile))) {
         const response = {
           status: 'error',
           message: 'Server file not found: ' + saveFile,
@@ -1098,11 +1136,17 @@ export class AdminRelease implements IApiBase {
         ApiHelper.sendJson(req, res, response);
         return true;
       }
-      if (data.chkBackup && data.index === 0) {
+      // no backup in the web folder of the app: the copy would be public on the site
+      const inWebFolder = chkOption === 'web-sub' || path.resolve(saveFile).startsWith(path.resolve(appData.webPath) + path.sep);
+      // an env file (and its backup) has the keys and passwords: only the owner (the server's user) reads it
+      const isEnvFile = /^\.env(?:\.[A-Za-z0-9_-]+)?$/.test(chkOption);
+      const ownerOnly = (file: string) => (isEnvFile ? require('fs/promises').chmod(file, 0o600).catch(() => {}) : undefined);
+      if (data.chkBackup && data.index === 0 && !inWebFolder) {
         const bakContent = await FsUtils.readFile(saveFile);
         if (bakContent) {
           const bakFile = saveFile + '.bak-' + new Date().toISOString().replace(/:/g, '-');
           await FsUtils.writeFile(bakFile, bakContent);
+          await ownerOnly(bakFile);
         }
       }
 
@@ -1133,6 +1177,7 @@ export class AdminRelease implements IApiBase {
           .unlink(tempCompressedFile)
           .catch(() => { });
       }
+      if (data.index === data.totalChunks - 1) await ownerOnly(saveFile);
 
       const response = {
         status: 'ok',
@@ -1155,6 +1200,7 @@ export class AdminRelease implements IApiBase {
     const data = await this.chkData(jsonData, req, res, true);
     if (!data) return true;
 
+    await adminAudit(req, 'remote.refresh-cache', undefined, 'token');
     await ServerControlProxy.processRefreshCache?.(req);
     const response = {
       status: 'ok',
@@ -1169,6 +1215,7 @@ export class AdminRelease implements IApiBase {
     const data = await this.chkData(jsonData, req, res, true);
     if (!data) return true;
 
+    await adminAudit(req, 'remote.restart', undefined, 'token');
     await ServerControlProxy.processRestartApp?.();
     const response = {
       status: 'ok',
@@ -1183,6 +1230,7 @@ export class AdminRelease implements IApiBase {
     const data = await this.chkData(jsonData, req, res, true);
     if (!data) return true;
 
+    await adminAudit(req, 'remote.reload-certs', undefined, 'token');
     this.executeReloadCerts(req, res);
     return true;
   }
@@ -1197,7 +1245,7 @@ export class AdminRelease implements IApiBase {
       }
       const response = {
         status: 'ok',
-        message: langHelper.getLang('shared:operation_success') || 'Certificates reloaded successfully.',
+        message: langHelper.getLangWithLangName('shared:operation_success', '', 'Certificates reloaded successfully.'),
       };
       ApiHelper.sendJson(req, res, response);
     } else {
@@ -1210,7 +1258,7 @@ export class AdminRelease implements IApiBase {
   }
 
   async byClientShell(req: ServerRequest, res: ServerResponse) {
-    if (process.env.DEV_ENABLE_SHELL !== 'true') {
+    if (!isDevShellEnabled()) {
       ApiHelper.sendJson(
         req,
         res,
@@ -1227,6 +1275,7 @@ export class AdminRelease implements IApiBase {
     const data = await this.chkData(jsonData, req, res, true);
     if (!data) return true;
 
+    await adminAudit(req, 'remote.shell', { cmd: String(data.cmd || '').slice(0, 500) }, 'token');
     const result = await ServerControlProxy.processShell?.(req);
     const response = {
       status: 'ok',

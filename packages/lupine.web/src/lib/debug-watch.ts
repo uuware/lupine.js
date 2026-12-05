@@ -1,4 +1,11 @@
-export const debugWatch = (port: number) => {
+let started = false;
+/**
+ * Development: the page reloads when the build changes (a WebSocket to /debug/client of the server). lupine.web starts it
+ * by itself when NODE_ENV of the env file is development (bindRouter); calling it again does nothing.
+ */
+export const debugWatch = (_port?: number) => {
+  if (started) return;
+  started = true;
   let flag = 0;
   const connect = () => {
     console.log('Creating debug-watch socket');

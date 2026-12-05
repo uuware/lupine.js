@@ -1,47 +1,65 @@
 ---
-title: Getting Started
+title: Getting started
 ---
 
-# Introduction to Lupine.js
+# What is Lupine.js?
 
-Lupine.js is a full-featured web application framework that includes both Front-End and Back-End services.
+Lupine.js is a framework for apps in TypeScript and TSX: no virtual DOM, no compiler of its own, hardly any dependencies.
 
-- **Front-End**: `lupine.web` is an extremely lightweight framework using React TSX syntax, allowing React developers to get started with zero learning curve.
-- **Back-End**: `lupine.api` is a highly efficient and simplified framework (similar to Express) that supports Server-Side Rendering (SSR) natively from scratch.
-- **Cross-Platform**: With Capacitor and Electron, you can maintain a single codebase to deploy Web, iOS, Android, and Desktop applications simultaneously.
+| Package | For |
+| --- | --- |
+| `lupine.core` | what all of them share: signals and plain helpers. `lupine.web` and `lupine.native.core` pass all of it on, so an app imports from those |
+| `lupine.web` | web front ends: TSX, router, CSS-in-JS, themes, SSR |
+| `lupine.web.components` | components for web pages (desktop and mobile); those for five platforms are in `lupine.native.components` |
+| `lupine.api` | Node.js back ends: several apps, router, databases, SSR, admin console |
+| `lupine.press` | documentation sites from Markdown (this one, for example) |
+| `lupine.native.*` | native apps for iOS, Android, macOS, Windows; the same code also builds as a web page |
 
-## Core Essentials
+## A first component
 
-Lupine.js is designed for **Simplicity** and **High Performance**. Here are our core features:
+```tsx
+import { createSignal, CssProps } from 'lupine.web';
 
-### [⚡ Server-Side Rendering (SSR) First](../essentials/ssr)
+const Counter = () => {
+  const [count, setCount] = createSignal(0);
+  const css: CssProps = {
+    padding: '20px',
+    textAlign: 'center',
+    button: { padding: '4px 16px', '&:hover': { color: 'red' } },
+  };
+  return (
+    <div css={css}>
+      <p>count: {count}</p>
+      <button onClick={() => setCount(count() + 1)}>+1</button>
+    </div>
+  );
+};
+```
 
-Lupine is built for SSR from day one. It automatically handles style injection, SEO metadata, and state hydration, ensuring your app has blazing fast initial load times and is search engine friendly.
+The component function runs once; a click updates that one text. Mind that it is `{count}`, not `{count()}`: see [Signals](../essentials/signals).
 
-### [🎨 Built-in CSS-in-JS](../essentials/css-in-js)
+## Start
 
-Say goodbye to complex CSS configurations. Lupine comes with a powerful built-in styling system supporting scoped styles, nested selectors, media queries, and dynamic styling—all with zero runtime overhead.
+```bash
+npx create-lupine@latest my-app
+cd my-app
+npm install
+npm run dev
+```
 
-### [🛣️ Powerful Page Router](../essentials/page-route)
+Open [http://localhost:11080](http://localhost:11080). For native apps see [Native: getting started](../native/started).
 
-A flexible functional routing system supporting nested routes, route guards, parameter parsing, and middleware, providing a solid foundation for complex Single Page Applications (SPA).
+## What to read next
 
-### [🌗 Theme System](../essentials/theme)
+- [Signals](../essentials/signals): state, derived values, effects
+- [Components and rendering](../essentials/rendering): conditions, lists, async content, ref
+- [Forms](../essentials/forms) and [lists](../essentials/list)
+- [SSR](../essentials/ssr), [router](../essentials/page-route), [CSS-in-JS](../essentials/css-in-js), [themes](../essentials/theme)
+- [Back end](../essentials/api)
+- [Components](../lupine.web.components/index) and [native apps](../native/overview)
 
-Out-of-the-box theme support (Light/Dark modes). Lupine ensures correct theme variables are injected during SSR, completely eliminating the "Flash of Unstyled Content" (FOUC) issue.
+## Working with AI
 
-### [📝 High-Performance List Rendering](../essentials/list)
+`.agents/skills/lupine-framework` in a project is a skill with the rules of this framework: signals, CSS-in-JS, SSR, native apps, the back end. Assistants that read skills use it by themselves; otherwise let the AI read it first:
 
-Our unique Spot-Update technology allows direct DOM updates when rendering and editing large lists, bypassing expensive React Virtual DOM re-calculations.
-
-### [📡 Full-Stack Development](../essentials/api)
-
-Integrated front-end and back-end design. `lupine.api` offers a minimalist way to define APIs that work seamlessly with the front-end, making full-stack development easier than ever.
-
-### 🤖 AI Assisted Development
-
-We provide a dedicated `AI_CONTEXT.md` file in the project root. When asking AI to write code for this project, please provide this file to the AI first. It contains critical rules (e.g., "No React Hooks") and design patterns unique to Lupine.js.
-
-#### Example Prompt
-
-> "Read `AI_CONTEXT.md` first. Create a 'User Profile' component that includes a standard settings list (Avatar, Name, Email) and a save button."
+> Read `.agents/skills/lupine-framework/SKILL.md` first. Create a "User Profile" component with a standard settings list (avatar, name, email) and a save button.

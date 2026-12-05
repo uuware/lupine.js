@@ -1,0 +1,33 @@
+<h1 id="notifications"><a class="header-anchor" href="#notifications">#</a>Notifications</h1><p>Notifications that the app itself schedules. They need <code>notifications</code> in <code>permissions</code> (Android), and the user&#39;s permission.</p>
+<pre><code class="language-ts">import { notifications, onNotification } from &#39;lupine.native.core&#39;;
+import { router } from &#39;lupine.native.components&#39;;
+
+// register it at the start: a notification may have started the app
+onNotification(({ id, data }) =&gt; {
+  console.log(id);
+  if (data?.page) router.push(data.page);
+});
+
+const remind = async () =&gt; {
+  if ((await notifications.requestPermission()) !== &#39;granted&#39;) return;
+  await notifications.schedule({
+    id: &#39;daily&#39;,
+    title: &#39;Time to practice&#39;,
+    body: &#39;10 minutes today&#39;,
+    at: new Date(2030, 0, 1, 19, 0),
+    repeat: &#39;day&#39;, // or &#39;week&#39;
+    data: { page: &#39;/practice&#39; },
+  });
+  await notifications.schedule({ id: &#39;soon&#39;, title: &#39;Time is up&#39;, after: 60_000 });
+};
+const list = () =&gt; notifications.pending(); // id, title, body, at
+const stop = () =&gt; notifications.cancel(&#39;daily&#39;);
+const all = () =&gt; notifications.cancelAll();
+const badge = () =&gt; notifications.setBadge(3); // iOS, macOS, installed web apps; 0 removes it
+</code></pre>
+<ul>
+<li>One with the same <code>id</code> is replaced.</li>
+<li>Android: within a few minutes of the time; they survive a restart.</li>
+<li>Windows and the web: only while the app runs.</li>
+<li>Push notifications (from a server) need the SDK of the platform: write a <a href="javascript:lpPressLoad('/en/native/write-plugin')">plugin</a>.</li>
+</ul>

@@ -1,0 +1,117 @@
+<h1 id="navigation"><a class="header-anchor" href="#navigation">#</a>Navigation</h1><p>The router of <code>lupine.native.components</code>: a set of tabs with a stack of pages above. In narrow windows pages slide in and can be dragged back from the left edge; in wide ones they just change.</p>
+<pre><code class="language-tsx">import { onBack, Text, View } from &#39;lupine.native.core&#39;;
+import { col, NavBar, NavItem, OverlayHost, Pages, router, Row, Screen, Section } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const items: NavItem[] = [
+  { key: &#39;/&#39;, label: &#39;Home&#39;, icon: icons.home, testID: &#39;tab-home&#39; },
+  { key: &#39;/me&#39;, label: &#39;Me&#39;, icon: icons.user, testID: &#39;tab-me&#39; },
+];
+
+const Home = () =&gt; (
+  &lt;Screen title=&#39;Home&#39; grouped&gt;
+    &lt;Section&gt;
+      &lt;Row label=&#39;First item&#39; onPress={() =&gt; router.push(&#39;/item/1&#39;, { from: &#39;home&#39; })} /&gt;
+    &lt;/Section&gt;
+  &lt;/Screen&gt;
+);
+const Me = () =&gt; &lt;Screen title=&#39;Me&#39; padded /&gt;;
+const Item = (p: { id: string; from?: string }) =&gt; (
+  &lt;Screen title={`#${p.id}`} onBack={router.back} padded&gt;
+    &lt;Text&gt;{p.from}&lt;/Text&gt;
+  &lt;/Screen&gt;
+);
+
+export const App = () =&gt; (
+  &lt;View style={{ flex: 1, backgroundColor: col(&#39;bg&#39;) }}&gt;
+    &lt;Pages
+      side={240}
+      tabs={[{ path: &#39;/&#39;, page: Home }, { path: &#39;/me&#39;, page: Me }]}
+      routes={[{ path: &#39;/item/:id&#39;, page: (p) =&gt; &lt;Item id={p.id} from={p.from} /&gt; }]}
+      notFound={() =&gt; &lt;Screen title=&#39;404&#39; onBack={router.back} /&gt;}
+    &gt;
+      {/* one menu: a tab bar at the bottom on phones, a column on the left on wide windows */}
+      &lt;NavBar items={items} active={router.tab} onPress={router.navigate} width={240} /&gt;
+    &lt;/Pages&gt;
+    &lt;OverlayHost /&gt;
+  &lt;/View&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>router.push(path, params?)</code></td>
+<td>opens a page; <code>params</code> become the query</td>
+</tr>
+<tr>
+<td><code>router.replace(path)</code></td>
+<td>instead of the current one</td>
+</tr>
+<tr>
+<td><code>router.back()</code></td>
+<td>back; <code>false</code> if there is nothing</td>
+</tr>
+<tr>
+<td><code>router.navigate(path)</code></td>
+<td>switch to a tab, close all pages</td>
+</tr>
+<tr>
+<td><code>router.path()</code> <code>router.tab()</code></td>
+<td>current path and tab (signals)</td>
+</tr>
+<tr>
+<td><code>useFocused()</code></td>
+<td>is this page on top? Call it while the page is created</td>
+</tr>
+</tbody></table>
+<p>A route <code>&#39;*&#39;</code> takes any path (put it last; <code>params.path</code> is the path): pages of a depth that varies, such as <code>/en/guide/start</code> of <code>lupine.press/native</code>.</p>
+<p>Tabs are created on their first visit and kept. Stacked pages are removed when one goes back, and their <code>onCleanup</code> runs. <code>OverlayHost</code> shows sheets and messages: put it last.</p>
+<p><code>NavBar</code> is the menu of the tabs for every width, each item made once: a tab bar at the bottom on phones (pushed pages cover it), a column with the names and <code>header</code> on the left on wide windows (<code>mobileAbove</code>, as <code>isWide()</code>). The width decides by css (<code>media()</code>), so a page that a server renders is right at once. <code>Pages side={240}</code> gives it its place: children of <code>Pages</code> go below the pages on phones and into a column of that width beside them on wide windows. <code>BottomTabBar</code> and <code>Sidebar</code> are the two halves, for other layouts.</p>
+<h2 id="the-back-button"><a class="header-anchor" href="#the-back-button">#</a>The back button</h2><p>The back button of Android asks the functions of <code>onBack</code>, the newest one first; <code>false</code> passes it on, and if nobody wants it, the app exits:</p>
+<pre><code class="language-tsx">import { onBack, View } from &#39;lupine.native.core&#39;;
+import { Toast } from &#39;lupine.native.components&#39;;
+
+const Root = () =&gt; {
+  let last = 0;
+  onBack(() =&gt; {
+    if (Date.now() - last &lt; 2000) return false;
+    last = Date.now();
+    Toast.info(&#39;Press back again to exit&#39;);
+  });
+  return &lt;View /&gt;;
+};
+</code></pre>
+<h2 id="links"><a class="header-anchor" href="#links">#</a>Links</h2><pre><code class="language-tsx">import { onURL, openURL } from &#39;lupine.native.core&#39;;
+import { router } from &#39;lupine.native.components&#39;;
+
+// myapp://item/3
+onURL((url) =&gt; router.push(url.replace(/^\w+:\//, &#39;&#39;)));
+openURL(&#39;https://example.com&#39;);
+</code></pre>
+<h2 id="addresses-on-the-web"><a class="header-anchor" href="#addresses-on-the-web">#</a>Addresses on the web</h2><p>The entry for the web can let the address bar follow the router:</p>
+<pre><code class="language-tsx">// src/index.web.tsx
+import { createEffect, createRoot } from &#39;lupine.native.core&#39;;
+import { router } from &#39;lupine.native.components&#39;;
+import { runApp } from &#39;lupine.native.core/web&#39;;
+import { App } from &#39;./app&#39;;
+
+const start = location.hash.slice(1);
+if (start) router.push(start);
+createRoot(() =&gt; {
+  createEffect(() =&gt; {
+    const path = router.path();
+    if (location.hash.slice(1) !== path) history.pushState(null, &#39;&#39;, `#${path}`);
+  });
+});
+addEventListener(&#39;popstate&#39;, () =&gt; {
+  const path = location.hash.slice(1) || &#39;/&#39;;
+  if (path !== router.path() &amp;&amp; !router.back()) router.push(path);
+});
+runApp(App);
+</code></pre>
+<p>More for navigation (tabs, menus, drawers, breadcrumbs): <a href="javascript:lpPressLoad('/en/native-components/navigation')">Navigation components</a>.</p>

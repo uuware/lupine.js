@@ -1,0 +1,100 @@
+<h1 id="lupine-native-components"><a class="header-anchor" href="#lupine-native-components">#</a>lupine.native.components</h1><p>原生应用的组件库，在五个平台上外观一致，也可以用于 <a href="javascript:lpPressLoad('/zh/native/web-target')">网页</a>。颜色跟随主题，文字跟随语言，深色模式自动适应。</p>
+<table>
+<thead>
+<tr>
+<th>入口</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lupine.native.components</code></td>
+<td>主题、多语言、路由、布局、表单、选择器、列表、导航、弹层、动效</td>
+</tr>
+<tr>
+<td><code>.../charts</code></td>
+<td><a href="javascript:lpPressLoad('/zh/native-components/charts')">图表</a></td>
+</tr>
+<tr>
+<td><code>.../table</code></td>
+<td><a href="javascript:lpPressLoad('/zh/native-components/data')">数据表</a></td>
+</tr>
+<tr>
+<td><code>.../markdown</code></td>
+<td><a href="javascript:lpPressLoad('/zh/native-components/media')">Markdown、HTML</a></td>
+</tr>
+<tr>
+<td><code>.../qrcode</code></td>
+<td><a href="javascript:lpPressLoad('/zh/native-components/media')">二维码、条形码</a></td>
+</tr>
+<tr>
+<td><code>.../game</code></td>
+<td><a href="javascript:lpPressLoad('/zh/native-components/game')">游戏</a></td>
+</tr>
+</tbody></table>
+<p>每个组件都能在 <code>apps/native-demo</code>（组件） 里看到。属性里的值大多可以是函数：<code>value={name}</code>、<code>title={() =&gt; ...}</code>。</p>
+<h3 id="示例"><a class="header-anchor" href="#示例">#</a>示例</h3><p>所有组件的示例和代码在 <code>lupine.native.components/examples</code>：<code>&lt;ExampleBrowser /&gt;</code> 是一个页面，有分组、搜索、每个示例的代码；宽屏上还能切换手机、平板的宽度，主题和语言。apps/native-demo 在五个平台上显示它，这个网站在 <a href="javascript:lpPressLoad('/demo')">/demo</a>，lupine.api 的 admin 在 Test &gt; Components。示例带测试：<code>lupine.native.components/examples/run</code> 的 <code>runExampleTests()</code> 运行它们（原生应用走测试钩子，web 上走 DOM 事件）。</p>
+<h2 id="应用的骨架"><a class="header-anchor" href="#应用的骨架">#</a>应用的骨架</h2><pre><code class="language-tsx">import { createEffect, untrack, View } from &#39;lupine.native.core&#39;;
+import { col, OverlayHost, Screen, setLanguages, syncAppearance } from &#39;lupine.native.components&#39;;
+
+setLanguages([&#39;en&#39;, &#39;zh-Hans&#39;]);
+
+export const App = () =&gt; {
+  untrack(syncAppearance); // 系统控件的明暗跟随主题
+  createEffect(syncAppearance);
+  return (
+    &lt;View style={{ flex: 1, backgroundColor: col(&#39;bg&#39;) }}&gt;
+      &lt;Screen title=&#39;Hello&#39; padded /&gt;
+      &lt;OverlayHost /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<p><code>OverlayHost</code> 显示弹层和提示，放在最后。页面和标签见 <a href="javascript:lpPressLoad('/zh/native/navigation')">导航</a>。</p>
+<h2 id="主题"><a class="header-anchor" href="#主题">#</a>主题</h2><pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
+import { addThemes, col, deriveTheme, setThemePref, theme, themePref, themes } from &#39;lupine.native.components&#39;;
+
+// 启动时：由背景色和主色得出一套
+addThemes({ forest: deriveTheme(&#39;forest&#39;, { bg: &#39;#10231a&#39;, primary: &#39;#3ccf65&#39; }) });
+addThemes({ sepia: deriveTheme(&#39;sepia&#39;, { bg: &#39;#f4ecd8&#39;, text: &#39;#5b4636&#39; }) });
+// 或者替换默认主题的颜色
+addThemes({ light: { ...themes.light, c: { ...themes.light.c, primary: &#39;#0a8f2a&#39; } } });
+
+const Panel = () =&gt; (
+  &lt;View style={{ backgroundColor: col(&#39;bgElevated&#39;), borderColor: () =&gt; (theme().mode === &#39;dark&#39; ? &#39;#333333&#39; : &#39;#dddddd&#39;) }}&gt;
+    &lt;Text style={{ color: col(&#39;text&#39;) }} onPress={() =&gt; setThemePref(&#39;dark&#39;)}&gt;
+      {() =&gt; `${themePref()} ${theme().name}`}
+    &lt;/Text&gt;
+  &lt;/View&gt;
+);
+</code></pre>
+<ul>
+<li><code>col(&#39;primary&#39;)</code> 是函数，直接放进样式；在代码里取值用 <code>theme().c.primary</code>。</li>
+<li><code>setThemePref(&#39;system&#39; | &#39;light&#39; | &#39;dark&#39; | ...)</code> 会记住；<code>system</code> 跟随系统。</li>
+<li>内置 <code>light dark ocean sand</code>。</li>
+<li>颜色：<code>primary onPrimary bg bgSecondary bgElevated text textSecondary textTertiary border separator link success warning error ...</code></li>
+<li>颜色计算：<code>blendColor</code>、<code>withAlpha</code>、<code>contrastText</code>、<code>isDark</code>。</li>
+<li>颜色、<code>deriveTheme</code>（背景色，可选的文字色和主色）和这些函数都在 lupine.core：lupine.web 的网站用同样的颜色做 CSS 变量（lupine.web 的 <code>webThemeVars</code>，见<a href="javascript:lpPressLoad('/zh/essentials/theme')">主题</a>）。</li>
+<li><code>pickTheme()</code> 和 <code>pickLanguage()</code> 在底部的选单里询问并设置；<code>ThemeRow</code> 和 <code>LanguageRow</code> 是设置页里做同样事情的一行。</li>
+</ul>
+<h2 id="多语言"><a class="header-anchor" href="#多语言">#</a>多语言</h2><pre><code class="language-tsx">import { Text } from &#39;lupine.native.core&#39;;
+import { addTexts, lang, languages, setLang, setLanguages, t, tr } from &#39;lupine.native.components&#39;;
+
+addTexts(&#39;zh-Hans&#39;, { home: { title: &#39;首页&#39;, items: &#39;{n} 项&#39; } }); // 也可以扁平：{ &#39;home.title&#39;: &#39;首页&#39; }
+setLanguages([&#39;en&#39;, &#39;zh-Hans&#39;]); // 第一个是后备；名字来自 languageNames
+
+const Title = () =&gt; (
+  &lt;&gt;
+    &lt;Text&gt;{tr(&#39;home.title&#39;, &#39;Home&#39;)}&lt;/Text&gt;
+    &lt;Text&gt;{() =&gt; t(&#39;home.items&#39;, &#39;{n} items&#39;, { n: 3 })}&lt;/Text&gt;
+    &lt;Text onPress={() =&gt; setLang(&#39;zh-Hans&#39;)}&gt;{() =&gt; languages.find((l) =&gt; l.code === lang())!.name}&lt;/Text&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p>英语写在代码里（第二个参数），所以总有文字可显示；别的语言另外加。<code>tr(key, english)</code> 是函数，放进 JSX 就会跟随语言；<code>t(key, english)</code> 是现在的文字。一开始用系统语言，<code>setLang</code> 会记住。服务器渲染页面时：用这个请求的语言（cookie <code>lang</code>，否则 <code>Accept-Language</code>）。</p>
+<ul>
+<li>某种语言没有的文字：先用它的基本语言（<code>pt-BR</code> → <code>pt</code>），再用 <code>setLanguages</code> 的第一个，最后用英语（<code>addTexts(&#39;en&#39;, ...)</code> 的，可以改代码里的说法；没有就用代码里的）。</li>
+<li><code>zh-CN</code> 和 <code>zh-Hans</code> 是同一种语言，<code>zh-TW</code>、<code>zh-HK</code> 和 <code>zh-Hant</code> 也是同一种：文字和选择用哪个写都可以。</li>
+<li><code>setLanguages</code> 可以只给代码（<code>&#39;ja&#39;</code>），也可以给 <code>{ code, name }</code>；<code>languageNames</code> 有约 30 种语言用本语言写的名字，<code>languageName(code)</code> 取其中一个。</li>
+<li>组件自己的文字（<code>ln</code> 组）默认只有英语，写在组件代码里。中文和日语在 lupine.core 里，由应用打开（页面只带用到的部分）：<code>addLnTexts({ &#39;zh-Hans&#39;: lnZhHans, ja: lnJa })</code>。加别的语言：<code>addLnTexts({ fr: { ln: { ok: &#39;OK&#39;, cancel: &#39;Annuler&#39;, ... } } })</code>，key 和 <code>lnZhHans</code> 的一样；没有的用英语。</li>
+<li>这些在 lupine.core：lupine.web 的页面也用同样的 <code>addTexts</code>、<code>t</code>、<code>tr</code>（<code>import { t } from &#39;lupine.web&#39;</code>）；浏览器里的选择存在 cookie <code>lang</code>。</li>
+</ul>

@@ -23,6 +23,9 @@ export const isSafeSqlIdentifier = (name: string): boolean => {
   return typeof name === 'string' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name);
 };
 
+/** the folder with a separator at its end (the root of the disk, / or C:\, already has one) */
+const withSep = (dir: string) => (dir.endsWith(path.sep) ? dir : dir + path.sep);
+
 /**
  * Resolves a user-supplied relative path safely inside rootDir.
  * Rejects null bytes, Windows drive prefixes, `..` traversal segments,
@@ -55,7 +58,7 @@ export const resolveSafePath = (
 
   const base = path.resolve(rootDir);
   const target = segments.length > 0 ? path.resolve(base, ...segments) : base;
-  if (target !== base && !target.startsWith(base + path.sep)) {
+  if (target !== base && !target.startsWith(withSep(base))) {
     return null;
   }
   if (opts?.allowRoot === false && target === base) {
@@ -74,7 +77,7 @@ export const resolveSafePath = (
       }
       if (fs.existsSync(checkTarget)) {
         const realTarget = fs.realpathSync(checkTarget);
-        if (realTarget !== realBase && !realTarget.startsWith(realBase + path.sep)) {
+        if (realTarget !== realBase && !realTarget.startsWith(withSep(realBase))) {
           return null;
         }
       }

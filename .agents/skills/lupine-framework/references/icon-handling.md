@@ -12,7 +12,7 @@ The package expects the final app to provide the actual icon implementation. The
 
 ## Pattern A: Generated Icon Font
 
-The demo app uses `apps/demo/web/icons-font.config.js` to generate a font icon bundle. This config defines icon names and source SVG files, then the generated CSS/font makes classes such as `ifc-icon ma-pencil-outline` render correctly.
+The full-stack template uses `apps/lupine-template-fullstack-starter/web/icons-font.config.js` to generate a font icon bundle for the pages of `lupine.api` in `/admin` (its own pages and the app use `<Icon name={icons.x} />` of `lupine.core/icons`). This config defines icon names and source SVG files, then the generated CSS/font makes classes such as `ifc-icon ma-pencil-outline` render correctly.
 
 When using this pattern:
 

@@ -1,0 +1,99 @@
+<h1 id="样式与布局"><a class="header-anchor" href="#样式与布局">#</a>样式与布局</h1><p>样式是对象，每个值都可以是函数。没有样式表文件，没有继承：公共样式写成常量，用 <code>...</code> 合并。</p>
+<pre><code class="language-tsx">import { createSignal, Text, TextStyle, View, ViewStyle } from &#39;lupine.native.core&#39;;
+
+const card: ViewStyle = { padding: 12, borderRadius: 12, backgroundColor: &#39;#ffffff&#39;, boxShadow: &#39;0 2px 8px rgba(0,0,0,0.15)&#39; };
+const title: TextStyle = { fontSize: 18, fontWeight: &#39;700&#39; };
+
+const Card = () =&gt; {
+  const [on, setOn] = createSignal(false);
+  return (
+    &lt;View style={{ ...card, opacity: () =&gt; (on() ? 1 : 0.6) }} onPress={() =&gt; setOn(!on())}&gt;
+      &lt;Text style={[title, { color: &#39;#333333&#39; }]}&gt;标题&lt;/Text&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<h2 id="布局"><a class="header-anchor" href="#布局">#</a>布局</h2><p>flexbox，默认<strong>从上到下</strong>。数字是与密度无关的像素。</p>
+<ul>
+<li>尺寸：<code>width height minWidth maxWidth minHeight maxHeight</code>，可以是数字、<code>&#39;50%&#39;</code>、<code>&#39;auto&#39;</code>；<code>aspectRatio</code>。</li>
+<li>方向：<code>flexDirection flexWrap justifyContent alignItems alignSelf gap</code>。</li>
+<li>伸缩：<code>flex flexGrow flexShrink flexBasis</code>。<code>flex: 1</code> 占满剩余空间。</li>
+<li>间距：<code>margin padding</code>，以及 <code>Top Right Bottom Left Horizontal Vertical</code>。</li>
+<li><code>position: &#39;absolute&#39;</code> 加 <code>top right bottom left</code>；<code>display: &#39;none&#39;</code> 隐藏。</li>
+</ul>
+<pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
+
+const Row = () =&gt; (
+  &lt;View style={{ flexDirection: &#39;row&#39;, alignItems: &#39;center&#39;, gap: 12, padding: 16 }}&gt;
+    &lt;View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: &#39;#1677ff&#39; }} /&gt;
+    &lt;Text style={{ flex: 1 }} numberOfLines={1}&gt;占满中间&lt;/Text&gt;
+    &lt;Text&gt;12:30&lt;/Text&gt;
+    &lt;View style={{ position: &#39;absolute&#39;, right: 8, top: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: &#39;red&#39; }} /&gt;
+  &lt;/View&gt;
+);
+</code></pre>
+<h2 id="外观"><a class="header-anchor" href="#外观">#</a>外观</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>backgroundColor</code></td>
+<td><code>#rgb #rrggbb #rrggbbaa rgb() rgba()</code> 和一些名字</td>
+</tr>
+<tr>
+<td><code>backgroundImage</code></td>
+<td><code>linear-gradient(135deg, #fff 0%, #000 100%)</code></td>
+</tr>
+<tr>
+<td><code>borderWidth borderColor borderRadius</code></td>
+<td>每个角、每条边可以不同</td>
+</tr>
+<tr>
+<td><code>boxShadow</code></td>
+<td><code>0 2px 6px rgba(0,0,0,0.3)</code></td>
+</tr>
+<tr>
+<td><code>opacity</code> <code>overflow: &#39;hidden&#39;</code> <code>zIndex</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>translateX translateY scale rotate</code></td>
+<td>不影响布局；平移可以是 <code>&#39;100%&#39;</code>，旋转是度</td>
+</tr>
+</tbody></table>
+<p>不支持的写法在 TypeScript 里就是错误。</p>
+<h2 id="响应式"><a class="header-anchor" href="#响应式">#</a>响应式</h2><pre><code class="language-tsx">import { media, View } from &#39;lupine.native.core&#39;;
+import { Columns, Grid, screenSize, ShowWhen } from &#39;lupine.native.components&#39;;
+
+const Page = () =&gt; (
+  &lt;View style={{ padding: media({ base: 12, mobileAbove: 24 }) }}&gt;
+    &lt;Grid minWidth={160} gap={12}&gt;
+      &lt;View /&gt;
+      &lt;View /&gt;
+      &lt;View /&gt;
+    &lt;/Grid&gt;
+    &lt;Columns flex={[2, 1]} gap={16}&gt;
+      &lt;View /&gt;
+      &lt;View /&gt;
+    &lt;/Columns&gt;
+    &lt;ShowWhen wide&gt;
+      &lt;View /&gt;
+    &lt;/ShowWhen&gt;
+    {() =&gt; (screenSize() === &#39;phone&#39; ? &lt;View /&gt; : null)}
+  &lt;/View&gt;
+);
+</code></pre>
+<p><code>media({ base, mobileAbove, tabletAbove, desktopAbove })</code> 是按窗口宽度的样式值，断点和网页一样（lupine.core 的 <code>MediaQueryMaxWidth</code>：宽于 767、991、1399 像素）；值也可以是函数，例如 <code>col(&#39;text&#39;)</code>。它跟着窗口变，在服务器渲染的页面里是 css（<code>@media</code>），脚本运行之前就是对的。尽量用它代替 <code>windowInfo().width</code>、<code>isWide()</code>、<code>screenSize()</code> 和 <code>ShowWhen</code>，这些服务器只能猜（见 <a href="javascript:lpPressLoad('/zh/native/web-target')">SSR</a>）。<code>Columns</code> 没有 <code>wide</code> 时用它；<code>Grid</code> 要量自己的宽度，所以服务器页面的列数可能不同。</p>
+<h2 id="主题"><a class="header-anchor" href="#主题">#</a>主题</h2><p>颜色不要写死，用 <code>lupine.native.components</code> 的主题：<code>col(&#39;text&#39;)</code> 是一个函数，换主题时自动更新。见 <a href="javascript:lpPressLoad('/zh/native-components/overview')">主题</a>。</p>
+<pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
+import { col } from &#39;lupine.native.components&#39;;
+
+const Panel = () =&gt; (
+  &lt;View style={{ backgroundColor: col(&#39;bgElevated&#39;) }}&gt;
+    &lt;Text style={{ color: col(&#39;text&#39;) }}&gt;...&lt;/Text&gt;
+  &lt;/View&gt;
+);
+</code></pre>

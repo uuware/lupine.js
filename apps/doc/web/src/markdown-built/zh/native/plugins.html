@@ -1,0 +1,80 @@
+<h1 id="插件与-sdk"><a class="header-anchor" href="#插件与-sdk">#</a>插件与 SDK</h1><p>插件是 npm 包，带有各平台的原生代码和 SDK。安装后在 <code>package.json</code> 里写上，构建时自动加入权限、链接、库和签名项。</p>
+<pre><code class="language-json">&quot;lupineNative&quot;: {
+  &quot;plugins&quot;: {
+    &quot;wechat&quot;: { &quot;appId&quot;: &quot;wx0000000000000000&quot;, &quot;linkDomain&quot;: &quot;example.com&quot; },
+    &quot;alipay&quot;: { &quot;scheme&quot;: &quot;myappalipay&quot; },
+    &quot;google-signin&quot;: { &quot;iosScheme&quot;: &quot;com.googleusercontent.apps.123-abc&quot; },
+    &quot;apple-signin&quot;: {},
+    &quot;purchases&quot;: {},
+    &quot;admob&quot;: { &quot;androidAppId&quot;: &quot;ca-app-pub-...&quot;, &quot;iosAppId&quot;: &quot;ca-app-pub-...&quot; }
+  }
+}
+</code></pre>
+<p>没有写出的选项会去掉需要它的部分。每个插件都有 <code>available()</code>（AdMob 是 <code>available</code>），在没有 SDK 的平台上为 <code>false</code>。</p>
+<h2 id="微信"><a class="header-anchor" href="#微信">#</a>微信</h2><pre><code class="language-ts">import { WX_NO_ANSWER, Wechat } from &#39;lupine.native.plugins/wechat&#39;;
+
+if (Wechat.available() &amp;&amp; (await Wechat.isInstalled())) {
+  await Wechat.register(&#39;wx0000000000000000&#39;, &#39;https://example.com/app/&#39;);
+  const login = await Wechat.login(&#39;state&#39;);
+  if (login.errCode === 0) console.log(login.code); // 交给服务器换取用户
+
+  // 参数由服务器签名
+  const paid = await Wechat.pay({ appid: &#39;&#39;, partnerid: &#39;&#39;, prepayid: &#39;&#39;, noncestr: &#39;&#39;, timestamp: &#39;&#39;, package: &#39;Sign=WXPay&#39;, sign: &#39;&#39; });
+  if (paid.errCode === WX_NO_ANSWER) console.log(&#39;用户自己回来了：向服务器查询&#39;);
+
+  await Wechat.shareWebpage({ url: &#39;https://example.com&#39;, title: &#39;Hello&#39;, timeline: true });
+}
+</code></pre>
+<p>iOS 需要通用链接：选项 <code>linkDomain</code>，并在域名下放 <code>apple-app-site-association</code>。</p>
+<h2 id="支付宝"><a class="header-anchor" href="#支付宝">#</a>支付宝</h2><pre><code class="language-ts">import { Alipay } from &#39;lupine.native.plugins/alipay&#39;;
+
+const result = await Alipay.pay(orderFromServer, &#39;myappalipay&#39;);
+if (result.resultStatus === &#39;9000&#39;) console.log(&#39;已支付，仍以服务器的通知为准&#39;);
+</code></pre>
+<h2 id="google-登录"><a class="header-anchor" href="#google-登录">#</a>Google 登录</h2><pre><code class="language-ts">import { CANCELLED, GoogleSignIn } from &#39;lupine.native.plugins/google-signin&#39;;
+
+try {
+  const idToken = await GoogleSignIn.signIn({ webClientId: &#39;123.apps.googleusercontent.com&#39;, iosClientId: &#39;456.apps.googleusercontent.com&#39; });
+  console.log(idToken); // 服务器验证
+} catch (e: any) {
+  if (e.message !== CANCELLED) throw e;
+}
+</code></pre>
+<p>没有 Google 服务的设备用 <code>signInWithBrowser</code>。</p>
+<h2 id="apple-登录"><a class="header-anchor" href="#apple-登录">#</a>Apple 登录</h2><pre><code class="language-tsx">import { AppleSignIn, AppleSignInButton } from &#39;lupine.native.plugins/apple-signin&#39;;
+
+const SignIn = () =&gt;
+  AppleSignIn.available() ? (
+    &lt;AppleSignInButton look=&#39;black&#39; radius={10} onPress={async () =&gt; console.log((await AppleSignIn.signIn()).token)} /&gt;
+  ) : null;
+</code></pre>
+<h2 id="内购-revenuecat"><a class="header-anchor" href="#内购-revenuecat">#</a>内购（RevenueCat）</h2><pre><code class="language-ts">import { Purchases } from &#39;lupine.native.plugins/purchases&#39;;
+
+await Purchases.configure({ apiKey: &#39;appl_...&#39; });
+const [product] = await Purchases.products([&#39;pro_month&#39;], true);
+console.log(product.title, product.priceText);
+const { customer } = await Purchases.purchase(&#39;pro_month&#39;, true);
+if (customer.entitlements.includes(&#39;pro&#39;)) console.log(&#39;pro&#39;);
+await Purchases.restore();
+</code></pre>
+<h2 id="广告-admob"><a class="header-anchor" href="#广告-admob">#</a>广告（AdMob）</h2><pre><code class="language-tsx">import { AdMob, BannerAd, testUnits } from &#39;lupine.native.plugins/admob&#39;;
+import { Button } from &#39;lupine.native.components&#39;;
+
+const Ads = () =&gt; (
+  &lt;&gt;
+    &lt;BannerAd unitId={testUnits.banner} /&gt;
+    &lt;Button
+      title=&#39;看广告得提示&#39;
+      onPress={async () =&gt; {
+        await AdMob.requestConsent();
+        const reward = await AdMob.showRewarded(testUnits.rewarded);
+        console.log(reward?.amount ?? &#39;没有看完&#39;);
+      }}
+    /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p>发布前换成自己的广告单元；插屏是 <code>AdMob.showInterstitial</code>，<code>AdMob.load</code> 提前加载。</p>
+<blockquote>
+<p>支付和登录的结果都要由服务器验证，密钥只放在服务器上。</p>
+</blockquote>

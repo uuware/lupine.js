@@ -1,39 +1,45 @@
 import { _lupineJs } from './lupine-instance';
 
-export function bindLinks(el: Element | Document) {
-  const links = el.getElementsByTagName('a');
-  for (var i = 0, l = links.length; i < l; i++) {
-    let originalHref = links[i].getAttribute('href');
+let bound = false;
+
+/**
+ * Links to pages of the site open in the page (initializePage), not by loading it again. One listener on the document
+ * does it for all links, also those that come later (rawHtml, innerHTML). Not: target=_blank, download, rel=external,
+ * data-bypass, other sites, and clicks with ctrl / cmd / shift (a new tab). #id scrolls to the element.
+ */
+export function bindLinks(_el?: Element | Document) {
+  if (bound || typeof document !== 'object') return;
+  bound = true;
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const link = (e.target as Element | null)?.closest?.('a');
+    if (!link) return;
+    const href = link.getAttribute('href');
     if (
-      !originalHref ||
-      originalHref.startsWith('javascript:') ||
-      originalHref.startsWith('mailto:') ||
-      links[i].hasAttribute('download') ||
-      links[i].getAttribute('target') === '_blank' ||
-      links[i].getAttribute('rel') === 'external' ||
-      links[i].hasAttribute('data-bypass')
+      !href ||
+      href.startsWith('javascript:') ||
+      href.startsWith('mailto:') ||
+      link.hasAttribute('download') ||
+      link.getAttribute('target') === '_blank' ||
+      link.getAttribute('rel') === 'external' ||
+      link.hasAttribute('data-bypass')
     )
-      continue;
-    if (originalHref.startsWith('#')) {
-      links[i].onclick = () => {
-        try {
-          const id = decodeURIComponent(originalHref!.substring(1));
-          document.getElementById(id)?.scrollIntoView(true);
-        } catch {}
-        return false;
-      };
-      continue;
+      return;
+    if (href.startsWith('#')) {
+      e.preventDefault();
+      try {
+        document.getElementById(decodeURIComponent(href.substring(1)))?.scrollIntoView(true);
+      } catch {}
+      return;
     }
+    let url: URL;
     try {
-      let href = new URL(links[i].href, document.baseURI).href;
-      if (links[i].target !== '_blank' && href.startsWith(document.location.origin)) {
-        href = href.substring(document.location.origin.length);
-        // console.log(`====${href}, javascript:init('${document.links[i].href}')`);
-        links[i].onclick = () => {
-          _lupineJs.initializePage(href);
-          return false;
-        };
-      }
-    } catch {}
-  }
+      url = new URL(link.href, document.baseURI);
+    } catch {
+      return;
+    }
+    if (url.origin !== document.location.origin) return;
+    e.preventDefault();
+    _lupineJs.initializePage(url.href.substring(url.origin.length));
+  });
 }

@@ -1,5 +1,8 @@
-import { FloatWindow, RefProps, HEditor } from "lupine.components";
+import { createMemo } from 'lupine.core';
+import { HEditor } from 'lupine.web.components';
+import { createField, Field as FieldSignal } from 'lupine.web';
 import { AdminSelectPage } from './admin-page-list';
+import { adminCall, AdminPage, Button, buttonDialog, Card, createLoad, Field, toast, toastError } from './ui/admin-ui';
 
 export interface SettingItem {
   label: string;
@@ -14,98 +17,153 @@ export interface SettingGroup {
   items: SettingItem[];
 }
 
-export const SettingItemRender = ({ item, ref }: { item: SettingItem, ref: RefProps }) => {
-  const key = item.name;
+const insertAt = <T,>(list: T[], added: T[], index: number) =>
+  list.splice(index >= 0 ? index : list.length, 0, ...added);
 
-  const openHtmlEditor = (key: string, title: string) => {
-    const currentValue = ref.$(`.f-${key}`).value;
+/** for the extension points of the apps: groups and items before others, or at the end */
+export const insertSettingGroups = (all: SettingGroup[], groups: SettingGroup[], beforeGroupName?: string) =>
+  insertAt(
+    all,
+    groups,
+    all.findIndex((g) => g.groupName === beforeGroupName)
+  );
+export const insertSettingItems = (
+  all: SettingGroup[],
+  groupName: string,
+  items: SettingItem[],
+  beforeItemName?: string
+) => {
+  const group = all.find((g) => g.groupName === groupName);
+  group &&
+    insertAt(
+      group.items,
+      items,
+      group.items.findIndex((i) => i.name === beforeItemName)
+    );
+};
 
-    let edt: HEditor | undefined;
-    const editorRef: RefProps = {
-      onLoad: async () => {
-        const container = editorRef.$('.edit-view-box');
-        if (container) {
-          edt = HEditor.getEditor(container, currentValue);
-        }
-      },
-    };
-
-    FloatWindow.show({
-      title: `Edit ${title}`,
-      contentMinWidth: '80%',
-      buttons: ['Cancel', 'Save'],
-      handleClicked: (index, close) => {
-        if (index === 1 && edt) {
-          ref.$(`.f-${key}`).value = edt.getHtml();
-        }
-        close();
-      },
-      children: (
-        <div ref={editorRef} style={{ width: '100%', boxSizing: 'border-box', height: '500px', display: 'flex', flexDirection: 'column' }}>
-          <div
-            class="edit-view-box"
-            style={{ flex: 1, border: '1px solid var(--primary-border)', borderRadius: '4px', overflow: 'hidden' }}
-          ></div>
-        </div>
-      )
-    });
-  };
-
-  const openCmsPageSelector = async (key: string) => {
-    const currentValue = ref.$(`.f-${key}`).value;
-    await AdminSelectPage({
-      isMultiple: false,
-      selectedIds: currentValue ? [currentValue] : [],
-      isComponentOnly: false,
-      handleSelectedIds: (ids: string[]) => {
-        ref.$(`.f-${key}`).value = ids[0] || '';
-      },
-    });
-  };
-
-  return (
-    <div class='row-box mb-m cfg-item-row'>
-      <label class='cfg-label'>{item.label}:</label>
-
-      <div class='cfg-control flex-1'>
-        {(item.type === 'text' || item.type === 'number' || item.type === 'color') && (
-          <input type={item.type} class={`cfg-input input-base f-${key}`} />
-        )}
-
-        {item.type === 'select' && (
-          <select class={`cfg-input input-base f-${key}`}>
-            {item.options?.map((opt: any) => (
-              <option value={opt.value}>{opt.label}</option>
-            ))}
-          </select>
-        )}
-
-        {item.type === 'checkbox' && (
-          <div class="row-box flex-1">
-            <input type="checkbox" class={`f-${key}`} style={{ marginRight: '8px' }} />
-          </div>
-        )}
-
-        {item.type === 'html' && (
-          <div class="row-box flex-1">
-            <input type='text' class={`cfg-input input-base f-${key}`} />
-            <button class='button-base html-editor-btn' onClick={() => openHtmlEditor(key, item.label)}>
-              ...
-            </button>
-          </div>
-        )}
-
-        {item.type === 'cms-page' && (
-          <div class="row-box flex-1">
-            <input type='text' class={`cfg-input input-base f-${key}`} />
-            <button class='button-base html-editor-btn' onClick={() => openCmsPageSelector(key)}>
-              ...
-            </button>
-          </div>
-        )}
-
-        {item.tip && <div class='cfg-tip'>{item.tip}</div>}
+const editHtml = (title: string, field: FieldSignal<any>) => {
+  let editor: HEditor | undefined;
+  void buttonDialog({
+    title: `Edit ${title}`,
+    width: '80%',
+    buttons: ['Cancel', 'Save'],
+    handleClicked: (index, close) => {
+      if (index === 1 && editor) field.set(editor.getHtml());
+      close();
+    },
+    children: (
+      <div style={{ height: '500px', display: 'flex', flexDirection: 'column' }}>
+        <div
+          // the editor needs the element in the page
+          ref={(el: any) => setTimeout(() => (editor = HEditor.getEditor(el, field())), 0)}
+          style={{ flex: 1, border: 'var(--primary-border)', borderRadius: '4px', overflow: 'hidden' }}
+        ></div>
       </div>
+    ),
+  });
+};
+const selectPage = (field: FieldSignal<any>) =>
+  AdminSelectPage({
+    isMultiple: false,
+    selectedIds: field() ? [field()] : [],
+    isComponentOnly: false,
+    handleSelectedIds: (ids: string[]) => field.set(ids[0] || ''),
+  });
+
+const SettingInput = ({ item, field }: { item: SettingItem; field: FieldSignal<any> }) => {
+  if (item.type === 'select') {
+    return (
+      <select class='adm-input' onChange={field.input.onInput}>
+        {item.options?.map((o) => (
+          <option value={o.value} selected={() => o.value === field()}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  const onMore =
+    item.type === 'html'
+      ? () => editHtml(item.label, field)
+      : item.type === 'cms-page'
+      ? () => selectPage(field)
+      : null;
+  return (
+    <div class='adm-row tight' style={{ flexWrap: 'nowrap' }}>
+      <input type={onMore ? 'text' : item.type} class='adm-input' {...field.input} />
+      {onMore && <Button onClick={onMore}>...</Button>}
     </div>
+  );
+};
+
+/** the settings page of an API: read, show the groups, write */
+export const SettingsPage = (props: {
+  title: string;
+  groups: SettingGroup[];
+  api: 'web' | 'api';
+  onSaved?: () => void;
+}) => {
+  // an item may be in more than one group: the same value
+  const fields = new Map<string, FieldSignal<any>>();
+  const items = props.groups.flatMap((g) => g.items);
+  items.forEach((i) => fields.has(i.name) || fields.set(i.name, createField<any>(i.type === 'checkbox' ? false : '')));
+  const values = () =>
+    Object.fromEntries(
+      items.map((i) => [i.name, i.type === 'checkbox' ? (fields.get(i.name)!() ? '1' : '') : fields.get(i.name)!()])
+    );
+  const saved = createLoad(async () => {
+    const result = (await adminCall('/settings/read-' + props.api)).result || {};
+    for (const i of items) {
+      const v = result[i.name];
+      fields.get(i.name)!.set(i.type === 'checkbox' ? v === '1' || v === 1 || v === true : v ?? '');
+    }
+    return JSON.stringify(values());
+  });
+  const changed = createMemo(() => saved() !== null && JSON.stringify(values()) !== saved());
+  const onSave = async () => {
+    try {
+      const { message } = await adminCall('/settings/write-' + props.api, values());
+      saved.set(JSON.stringify(values()));
+      props.onSaved?.();
+      toast(message || 'Done');
+    } catch (e) {
+      toastError(e);
+    }
+  };
+  return (
+    <AdminPage>
+      <Card
+        title={props.title}
+        actions={
+          <>
+            <span class='adm-muted'>{() => (changed() ? 'not saved' : '')}</span>
+            <Button kind='primary' disabled={() => saved() === null} onClick={onSave}>
+              Save
+            </Button>
+          </>
+        }
+      >
+        <div class='adm-muted'>{saved.error}</div>
+      </Card>
+      {props.groups.map((group) => (
+        <Card title={group.groupName}>
+          {group.items.map((item) =>
+            item.type === 'checkbox' ? (
+              <div class='adm-field'>
+                <label class='adm-check'>
+                  <input type='checkbox' {...fields.get(item.name)!.check} /> {item.label}
+                </label>
+                {item.tip && <span class='adm-muted adm-small'>{item.tip}</span>}
+              </div>
+            ) : (
+              <Field label={item.label} hint={item.tip}>
+                <SettingInput item={item} field={fields.get(item.name)!} />
+              </Field>
+            )
+          )}
+        </Card>
+      ))}
+    </AdminPage>
   );
 };

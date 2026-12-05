@@ -1,28 +1,14 @@
-import {
-  bindRouter,
-  PageRouter,
-  bindTheme,
-  setDefaultPageTitle,
-  isFrontEnd,
-  debugWatch,
-  webEnv,
-  bindAppGlobalStyle,
-} from 'lupine.components';
-import { bindPressData, PressPage, pressThemes } from 'lupine.press';
-import { markdownConfig } from './markdown-built/markdown-config';
-import { ClientEnvKeys } from './client-env-keys';
-import { baseCss } from './styles/base-css';
+import { bindRouter, PageRouter, setDefaultPageTitle } from 'lupine.web';
+import { AppPage } from '../../app/src/index.web';
+// the primitives of the app in the page that the server renders
+import 'lupine.native.core/web/server';
 
-if (isFrontEnd() && webEnv(ClientEnvKeys.NODE_ENV, '') === 'development') {
-  debugWatch(webEnv(ClientEnvKeys.API_PORT, 0));
-}
-bindTheme('light', pressThemes);
-bindAppGlobalStyle('comm-css', baseCss, false, true);
-setDefaultPageTitle('Lupine.js Doc');
+// The page of the site is the app (app/), in the same bundle: the server renders the page of the address (search
+// engines see the text). keep: the app is made once and stays; when the address changes (its own pages, the back
+// button) it follows the address itself. Pages of the site itself go into pageRouter before it.
 
-bindPressData(markdownConfig);
+setDefaultPageTitle('CV Starter');
 
 const pageRouter = new PageRouter();
-pageRouter.use('*', PressPage);
-
+pageRouter.use('*', AppPage, { keep: true });
 bindRouter(pageRouter);

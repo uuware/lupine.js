@@ -1,0 +1,128 @@
+<h1 id="lupine-web-components"><a class="header-anchor" href="#lupine-web-components">#</a>lupine.web.components</h1><p>只有网页才有的东西：编辑器（富文本、图片、PDF）和 PDF 预览。所有平台（包括 web）通用的组件在 <a href="javascript:lpPressLoad('/zh/native-components/overview')">lupine.native.components</a>：lupine.web 的页面可以直接显示它们（<a href="javascript:lpPressLoad('/zh/native/web-target')">网页里也能显示</a>），两边是同一个渲染器。</p>
+<ul>
+<li>在线演示：<a href="javascript:lpPressLoad('/demo')">/demo</a>，所有组件（这个包的在“Web pages only”分组里）。自己的管理页面也一样：<code>import { DemoPage } from &#39;lupine.web.components/demo&#39;</code>，然后 <code>pageRouter.use(&#39;/admin/demo&#39;, DemoPage)</code>（只有引用它的页面才会把示例打进包里；分组本身是 <code>webExamples</code>，可以交给 lupine.native.components 的 <code>ExampleBrowser</code>）。</li>
+<li>颜色来自 <a href="javascript:lpPressLoad('/zh/essentials/theme')">主题</a> 的变量，明暗主题自动适应。</li>
+<li>页面里的按钮和输入框也可以直接用类名：<code>button-base</code>、<code>button-s</code>、<code>input-base</code>、<code>input-s</code>。</li>
+</ul>
+<h2 id="其他组件去了哪里"><a class="header-anchor" href="#其他组件去了哪里">#</a>其他组件去了哪里</h2><p>以前的版本这里有很多组件，现在每个都有所有平台通用的对应物：</p>
+<table>
+<thead>
+<tr>
+<th>以前</th>
+<th>现在</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>NotificationMessage.sendMessage(text, NotificationColor.Error)</code></td>
+<td><code>Toast.error(text)</code>（<code>success warning info</code>）</td>
+</tr>
+<tr>
+<td><code>ActionSheetSelectPromise({ title, options })</code>、<code>ActionSheetSelect.show(...)</code></td>
+<td><code>await ActionSheet.select({ title, options })</code>：返回下标，取消是 <code>-1</code>（<a href="javascript:lpPressLoad('/zh/native-components/overlays')">浮层</a>）</td>
+</tr>
+<tr>
+<td><code>ActionSheetInputPromise</code>、<code>ActionSheetMessage</code>、<code>InputWithTitle</code></td>
+<td><code>await MessageBox.prompt({ title, value })</code>：返回文字，取消是 <code>null</code></td>
+</tr>
+<tr>
+<td><code>WebActionSheet</code>、<code>ModalWindow</code>、<code>WebMessageBox</code></td>
+<td><code>MessageBox.confirm / alert</code>、<code>openSheet</code>、<code>Dialog</code>、<code>BottomSheet</code></td>
+</tr>
+<tr>
+<td><code>FloatWindow</code></td>
+<td><code>openWindow</code>、<code>FloatingWindow</code></td>
+</tr>
+<tr>
+<td><code>ActionSheetColorPicker</code>、<code>ActionSheetThemePicker</code>、<code>ThemeSelector</code></td>
+<td><code>pickColor()</code>、<code>pickTheme()</code></td>
+</tr>
+<tr>
+<td><code>WebButton</code>、<code>ToggleButton</code>、<code>TogglePlayButton</code>、<code>ToggleSwitch</code></td>
+<td><code>Button</code>（开关用 <code>selected</code>）、<code>IconButton</code>、<code>Switch</code>（<a href="javascript:lpPressLoad('/zh/native-components/basics')">按钮</a>）</td>
+</tr>
+<tr>
+<td><code>LoadingSpin</code>、<code>Spinner01–03</code>、<code>WebProgress</code></td>
+<td><code>Loading</code>、<code>Spinner</code>、<code>Progress</code>、<code>ProgressRing</code>、<code>showProgress()</code>（上传时的进度框）</td>
+</tr>
+<tr>
+<td><code>WebPopupMenu</code>、<code>PopupMenuWithButton</code>、<code>PopupMenuWithLabel</code></td>
+<td><code>PopupMenu</code></td>
+</tr>
+<tr>
+<td><code>WebMenuBar</code>、<code>MenuSidebar</code>、<code>WebTabs</code>、<code>MobileHeader…</code>、<code>MobileFooterMenu</code>、<code>MobileSideMenu</code></td>
+<td><code>MenuBar</code>、<code>Sidebar</code>、<code>NavTree</code>、<code>Tabs</code>、<code>Header</code>、<code>BottomTabBar</code>、<code>SideMenu</code>（<a href="javascript:lpPressLoad('/zh/native-components/navigation')">导航</a>）</td>
+</tr>
+<tr>
+<td><code>SliderFrame</code>、<code>ResponsiveFrame</code>、<code>HeaderWithBackFrame</code></td>
+<td><code>Pages</code>（页面栈）、<code>SlidePanel</code>、<code>Screen</code> + <code>Header</code></td>
+</tr>
+<tr>
+<td><code>PagingLink</code>、<code>getDefaultPageLimit</code></td>
+<td><code>Paging</code>（<code>sizes</code>：每页条数）、<code>DataTable</code>（<a href="javascript:lpPressLoad('/zh/native-components/data')">数据</a>）</td>
+</tr>
+<tr>
+<td><code>SelectWithTitle</code>、<code>WebEditableLabel</code>、<code>WebSearchInput</code>、<code>Range</code>、<code>StarsComponent</code>、<code>SelectAngleComponent</code></td>
+<td><code>Select</code>、<code>EditableLabel</code>、<code>SearchInput</code>、<code>Slider</code>、<code>Stars</code>、带 <code>onChange</code> 的 <code>Gauge</code>（<a href="javascript:lpPressLoad('/zh/native-components/forms')">表单</a>）</td>
+</tr>
+<tr>
+<td><code>WebCard</code>、<code>Panel</code>、<code>WebCarousel</code></td>
+<td><code>Card</code>、<code>Section</code>、<code>Carousel</code></td>
+</tr>
+<tr>
+<td><code>Web…Chart</code>、<code>GaugeChart</code></td>
+<td><a href="javascript:lpPressLoad('/zh/native-components/charts')">图表</a></td>
+</tr>
+<tr>
+<td><code>demoPageRouter</code>、<code>DemoStory</code></td>
+<td><code>lupine.web.components/demo</code> 的 <code>DemoPage</code> 和 <code>webExamples</code>（lupine.native.components 的示例浏览器）</td>
+</tr>
+<tr>
+<td><code>ClockIcon</code>、<code>CopyIcon</code> …（svg-props）、<code>SvgIconNames</code>、<code>loadSvgIconStyles</code></td>
+<td><code>lupine.core/icons</code> 的图标，配合 lupine.web 的 <code>Icon</code>；手写 HTML 的地方用 <code>iconHtml(icons.bold)</code></td>
+</tr>
+<tr>
+<td><code>YouTubePlayer</code>、<code>MapWrapper</code></td>
+<td><code>YouTubePlayer</code>、<code>MapView</code>（<a href="javascript:lpPressLoad('/zh/native-components/media')">媒体</a>）</td>
+</tr>
+<tr>
+<td><code>DragFresh</code></td>
+<td><code>ScrollView</code> / <code>Screen</code> 的 <code>onRefresh</code></td>
+</tr>
+<tr>
+<td><code>WebTextGlow</code>、<code>WebTextScale</code>、<code>WebTextWave</code></td>
+<td><code>TextGlow</code>、<code>TextScale</code>、<code>TextWave</code>（<a href="javascript:lpPressLoad('/zh/native-components/motion')">动画</a>）</td>
+</tr>
+<tr>
+<td><code>createField</code></td>
+<td><code>lupine.web</code>（<a href="javascript:lpPressLoad('/zh/essentials/forms')">表单</a>）</td>
+</tr>
+<tr>
+<td><code>uploadFile</code>、<code>downloadFile</code>、<code>blobToBase64</code> …</td>
+<td><code>lupine.core</code>（<a href="javascript:lpPressLoad('/zh/lupine.web.components-libs/upload-file')">uploadFile</a>）</td>
+</tr>
+<tr>
+<td><code>PageTitle</code>、<code>MetaDescription</code>、<code>MetaData</code></td>
+<td><code>setTitle</code>、<code>setMeta</code>（服务器、浏览器、桌面应用的窗口都适用）</td>
+</tr>
+<tr>
+<td><code>Icon</code>、<code>Redirect</code>、主题（<code>baseThemes</code>、<code>lightThemes</code>、<code>darkThemes</code>、<code>webThemeVars</code>、<code>deriveWebTheme</code>）</td>
+<td><code>lupine.web</code>（<a href="javascript:lpPressLoad('/zh/essentials/icons')">图标</a>、<a href="javascript:lpPressLoad('/zh/essentials/theme')">主题</a>）</td>
+</tr>
+<tr>
+<td><code>WebSvg</code></td>
+<td><code>sanitizeSvgContent</code>（<a href="javascript:lpPressLoad('/zh/essentials/icons')">图标</a>）</td>
+</tr>
+<tr>
+<td><code>HtmlLoad</code></td>
+<td>async 页面，或者 signal</td>
+</tr>
+<tr>
+<td><code>downloadStream</code>、<code>downloadLink</code></td>
+<td><code>&lt;a download&gt;</code>（Blob 用 <code>URL.createObjectURL</code>）</td>
+</tr>
+<tr>
+<td><code>isSafeAreaSupported</code>、<code>backActionHelper</code>、<code>DomUtils</code>、<code>stopPropagation</code></td>
+<td>CSS 的 <code>env(safe-area-inset-top)</code>、<code>onBack</code>、<code>document.querySelector</code>、<code>e.stopPropagation()</code></td>
+</tr>
+</tbody></table>
+<p>lupine.api 的 admin 页面里，<code>lupine.api/admin</code> 的 <code>adminUi</code> 有 admin 风格的小工具：<code>confirmSheet</code>、<code>promptSheet</code>、<code>openDialog</code>、<code>buttonDialog</code>、<code>Pager</code>、<code>SearchBox</code>、<code>SelectBox</code>、<code>ActionMenu</code>、<code>Meter</code>。</p>

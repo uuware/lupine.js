@@ -1,0 +1,79 @@
+<h1 id="canvas-svg-icons"><a class="header-anchor" href="#canvas-svg-icons">#</a>Canvas, SVG, icons</h1><h2 id="canvas"><a class="header-anchor" href="#canvas">#</a>Canvas</h2><p>The interface is a subset of <code>CanvasRenderingContext2D</code>. It is painted again when its size or a signal that <code>draw</code> has read changes:</p>
+<pre><code class="language-tsx">import { Canvas, createSignal, onFrame } from &#39;lupine.native.core&#39;;
+
+const Wave = () =&gt; {
+  const [time, setTime] = createSignal(0);
+  onFrame(setTime);
+  return (
+    &lt;Canvas
+      style={{ height: 120 }}
+      draw={(ctx, { width, height }) =&gt; {
+        const gradient = ctx.createLinearGradient(0, 0, width, 0);
+        gradient.addColorStop(0, &#39;#1677ff&#39;);
+        gradient.addColorStop(1, &#39;#e5383b&#39;);
+        ctx.strokeStyle = gradient;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let x = 0; x &lt;= width; x += 4) ctx.lineTo(x, height / 2 + Math.sin(x / 20 + time() / 200) * height * 0.3);
+        ctx.stroke();
+      }}
+    /&gt;
+  );
+};
+</code></pre>
+<ul>
+<li>Coordinates are density independent pixels, so there is no scale of the screen to think of; the canvas is empty before each painting.</li>
+<li>There are: paths, <code>Path2D</code> (<code>createPath(d)</code>), gradients, text, pictures, transformations, clipping, shadows, dashes, <code>globalAlpha</code>, blend modes, <code>getImageData</code> and <code>putImageData</code>.</li>
+<li>There are no <code>filter</code> and no patterns.</li>
+<li>Touches: <code>onTouch</code>, as on a View.</li>
+</ul>
+<h2 id="pictures-and-offscreen-canvases"><a class="header-anchor" href="#pictures-and-offscreen-canvases">#</a>Pictures and offscreen canvases</h2><pre><code class="language-tsx">import { Canvas, CanvasImage, createOffscreen, createSignal, loadImage, paintPng } from &#39;lupine.native.core&#39;;
+
+const [image, setImage] = createSignal&lt;CanvasImage | null&gt;(null);
+loadImage(sprites).then(setImage); // import sprites from &#39;./sprites.png&#39;
+
+// painted once, used often
+const background = createOffscreen(300, 200);
+background.context.fillStyle = &#39;#eef4ff&#39;;
+background.context.fillRect(0, 0, 300, 200);
+
+const Scene = () =&gt; (
+  &lt;Canvas
+    style={{ width: 300, height: 200 }}
+    draw={(ctx) =&gt; {
+      ctx.drawImage(background, 0, 0);
+      const picture = image();
+      if (picture) ctx.drawImage(picture, 0, 0, 32, 32, 100, 80, 64, 64);
+    }}
+  /&gt;
+);
+
+// the bytes of a PNG file
+const save = () =&gt; paintPng(300, 200, 2, (ctx) =&gt; ctx.fillRect(0, 0, 100, 100));
+</code></pre>
+<p><code>createImage({ width, height, data })</code> makes a picture of pixels (from a decoder or filter of your own).</p>
+<h2 id="svg"><a class="header-anchor" href="#svg">#</a>Svg</h2><pre><code class="language-tsx">import { Svg } from &#39;lupine.native.core&#39;;
+
+const Heart = () =&gt; &lt;Svg color=&#39;#e5383b&#39; markup=&#39;&lt;svg viewBox=&quot;0 0 24 24&quot;&gt;&lt;path fill=&quot;currentColor&quot; d=&quot;M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z&quot;/&gt;&lt;/svg&gt;&#39; style={{ width: 48, height: 48 }} /&gt;;
+</code></pre>
+<p>Shapes, groups, <code>use</code>, text and gradients; no style sheets, filters or masks. On a canvas: <code>drawSvg(ctx, markup, width, height)</code>.</p>
+<h2 id="icons"><a class="header-anchor" href="#icons">#</a>Icons</h2><p><code>Icon</code> of <code>lupine.native.components</code> shows line icons of 24 × 24. Each icon of <code>lupine.core/icons</code> is an export of its own, so an app has only those that it uses:</p>
+<pre><code class="language-tsx">import { Icon } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+// one of the app&#39;s own: { name: path data } (svgToPath of lupine.native.core makes path data from svg)
+const rocket = { rocket: &#39;M12 3C16 6 17 10 17 14L12 18L7 14C7 10 8 6 12 3Z&#39; };
+const Icons = () =&gt; (
+  &lt;&gt;
+    &lt;Icon name={icons.home} size={24} /&gt;
+    &lt;Icon name={rocket} color=&#39;#1677ff&#39; /&gt;
+    &lt;Icon name={icons.heart} fill color=&#39;#e5383b&#39; /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<ul>
+<li>Props such as <code>icon</code> of <code>Button</code>, <code>Row</code> and <code>NavItem</code> take an icon the same way: <code>icon={icons.home}</code>.</li>
+<li>The controls bring their own icons (the arrow of <code>Header</code>, the check of <code>Checkbox</code> ...). <code>addIcons({ check: &#39;M…&#39; })</code> puts another one in place of that name everywhere, in the controls too.</li>
+<li>A name alone (<code>name=&#39;home&#39;</code>) is one that <code>addIcons</code> has; one that is not there shows nothing and is named once in the console.</li>
+<li>Built in: <code>back close menu home settings user search bell grid plus minus check edit trash info help lock heart image camera file folder clock volume sun moon star calendar share copy eye refresh filter sort more ...</code>: the files of <code>packages/lupine.core/icons</code> (<code>npm run icons</code> makes <code>src/icon-set.ts</code> of them).</li>
+</ul>

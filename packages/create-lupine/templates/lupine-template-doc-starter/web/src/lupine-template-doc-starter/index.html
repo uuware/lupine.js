@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <title><!--META-TITLE--></title>
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <!--META-ENV-START-->
     <!--META-ENV-END-->
     <link
@@ -11,7 +11,14 @@
       href="{SUBDIR}/assets/favicon.ico?t={hash}"
       type="image/x-icon"
     />
-    <link rel="stylesheet" type="text/css" href="{SUBDIR}/index.css?t={hash}" />
+    <style>
+      html,
+      body,
+      .lupine-root {
+        height: 100%;
+        margin: 0;
+      }
+    </style>
     <script defer src="{SUBDIR}/index.js?t={hash}"></script>
     <!-- Cloudflare Web Analytics -->
     <script

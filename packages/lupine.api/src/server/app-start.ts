@@ -14,6 +14,8 @@ import { receiveMessageFromLoader } from './app-message';
 import { ServerResponse } from 'http';
 import { loadSsrRoots } from './app-load-roots';
 import { ServerControlProxyServer } from './server-control-proxy-server';
+import { getRealtimeWorker, initRealtimePrimary } from './realtime';
+import { getLoginGuardWorker, initLoginGuardPrimary } from './login-guard';
 
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
@@ -75,6 +77,8 @@ class AppStart {
       console.log(`${process.pid} - Worker id ${this.getWorkerId()}`);
 
       process.on('message', processMessageFromPrimary);
+      appCache.set(AppCacheGlobal, AppCacheKeys.REALTIME, getRealtimeWorker());
+      appCache.set(AppCacheGlobal, AppCacheKeys.LOGIN_GUARD, getLoginGuardWorker());
 
       HostToPath.setHostToPathList(props.apiConfig.webHostMap);
       await appHelper.loadApi(props.apiConfig);
@@ -84,10 +88,12 @@ class AppStart {
       console.log(`${process.pid} - Primary Process is trying to fork ${numCPUs} processes`);
 
       receiveMessageFromLoader();
+      initRealtimePrimary();
+      initLoginGuardPrimary();
 
       const spawnWorker = () => {
         const worker = cluster.fork();
-        worker.on('message', processMessageFromWorker);
+        worker.on('message', (msg) => processMessageFromWorker(msg, worker));
         return worker;
       };
 
@@ -96,11 +102,11 @@ class AppStart {
       }
 
       cluster.on('exit', (worker: any) => {
-        if (!_exitApp.isExiting) {
-          console.log(`${worker.pid} - Worker died; starting a new one...`);
+        if (!_exitApp.isExiting && !_exitApp.isStopping) {
+          console.log(`${worker.process.pid} - Worker died; starting a new one...`);
           spawnWorker();
         } else {
-          console.log(`${worker.pid} - Worker exited during restart`);
+          console.log(`${worker.process.pid} - Worker exited during restart`);
         }
       });
     }
@@ -130,6 +136,35 @@ class AppStart {
     });
     // catches ctrl+c event and others
     ['SIGTERM', 'SIGHUP', 'SIGINT', 'SIGBREAK'].forEach((evt) => process.on(evt, cleanupAndExit));
+    // output to a closed pipe (the dev tool that read it is gone) is not an uncaughtException
+    process.stdout.on('error', () => {});
+    process.stderr.on('error', () => {});
+    if (cluster.isPrimary) this.endWithParent();
+  }
+
+  // The primary ends with the process that started it: the loader (killed or crashed), or lupine-build --dev
+  // without a loader. Otherwise it keeps the ports with no one to stop it.
+  endWithParent() {
+    if (process.env.FROM_LOADER === '1') {
+      process.on('disconnect', () => {
+        console.log(`${process.pid} - The loader has ended.`);
+        cleanupAndExit();
+      });
+      return;
+    }
+    const devParent = Number(process.env.LUPINE_DEV_PARENT_PID);
+    if (devParent > 0) {
+      setInterval(() => {
+        try {
+          process.kill(devParent, 0);
+        } catch (err: any) {
+          if (err.code === 'ESRCH') {
+            console.log(`${process.pid} - lupine-build has ended.`);
+            cleanupAndExit();
+          }
+        }
+      }, 1000).unref();
+    }
   }
 
   async initServer(config: ServerConfigProps, devToken: string) {

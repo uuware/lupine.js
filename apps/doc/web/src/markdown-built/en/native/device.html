@@ -1,0 +1,50 @@
+<h1 id="the-device"><a class="header-anchor" href="#the-device">#</a>The device</h1><p>What a platform can&#39;t do is rejected (<code>... is not available on windows</code>): <code>catch</code> it where you need to. Permissions are in <a href="javascript:lpPressLoad('/en/native/config')"><code>permissions</code></a> of <code>package.json</code>.</p>
+<h2 id="information"><a class="header-anchor" href="#information">#</a>Information</h2><pre><code class="language-ts">import { appState, createEffect, deviceInfo, language, launchArgs, Platform } from &#39;lupine.native.core&#39;;
+
+const { osVersion, model, manufacturer, appVersion, appId, isTablet, scale, timezone, uses24HourClock, fontScale } = deviceInfo();
+console.log(Platform.OS, language(), launchArgs());
+createEffect(() =&gt; console.log(appState())); // active or background, a signal
+</code></pre>
+<h2 id="screen-haptics"><a class="header-anchor" href="#screen-haptics">#</a>Screen, haptics</h2><pre><code class="language-ts">import { brightness, haptics, keepAwake, lockOrientation, setAppearance, statusBar, vibrate, volume } from &#39;lupine.native.core&#39;;
+
+haptics(&#39;success&#39;); // light medium heavy success warning error selection
+vibrate([100, 50, 100]);
+keepAwake(true); // needs its keepAwake(false)
+lockOrientation(&#39;landscape&#39;); // portrait landscape any
+statusBar(&#39;light&#39;); // color of its texts
+setAppearance(&#39;dark&#39;); // look of the system&#39;s controls
+await brightness.set(0.8);
+await brightness.set(null); // back to the system&#39;s
+console.log(await brightness.get(), await volume());
+</code></pre>
+<h2 id="permissions-settings-rating"><a class="header-anchor" href="#permissions-settings-rating">#</a>Permissions, settings, rating</h2><pre><code class="language-ts">import { openSettings, requestPermission, requestReview } from &#39;lupine.native.core&#39;;
+
+if ((await requestPermission(&#39;camera&#39;)) === &#39;denied&#39;) await openSettings();
+await requestReview(); // rating in the App Store
+</code></pre>
+<h2 id="location"><a class="header-anchor" href="#location">#</a>Location</h2><pre><code class="language-tsx">import { createSignal, geolocation, onMount, Position, Text } from &#39;lupine.native.core&#39;;
+
+const Where = () =&gt; {
+  const [at, setAt] = createSignal&lt;Position | null&gt;(null);
+  onMount(() =&gt; void geolocation.watch(setAt, { accuracy: &#39;high&#39;, onError: (message) =&gt; console.log(message) })); // stops with the component
+  return &lt;Text&gt;{() =&gt; (at() ? `${at()!.latitude.toFixed(5)}, ${at()!.longitude.toFixed(5)} ± ${at()!.accuracy} m` : &#39;…&#39;)}&lt;/Text&gt;;
+};
+
+const once = () =&gt; geolocation.get({ accuracy: &#39;low&#39; });
+</code></pre>
+<h2 id="motion"><a class="header-anchor" href="#motion">#</a>Motion</h2><pre><code class="language-tsx">import { createSignal, onMotion, View } from &#39;lupine.native.core&#39;;
+
+const Level = () =&gt; {
+  const [tilt, setTilt] = createSignal(0);
+  onMotion((m) =&gt; setTilt(m.orientation.gamma), { interval: 33, onError: (message) =&gt; console.log(message) });
+  return &lt;View style={{ width: 200, height: 4, backgroundColor: &#39;#1677ff&#39;, rotate: tilt }} /&gt;;
+};
+</code></pre>
+<p><code>acceleration</code>, <code>accelerationIncludingGravity</code> (m/s²), <code>rotationRate</code> (degrees per second), <code>orientation</code> (degrees), as DeviceMotion and DeviceOrientation of browsers. Phones only.</p>
+<h2 id="biometrics"><a class="header-anchor" href="#biometrics">#</a>Biometrics</h2><pre><code class="language-ts">import { biometrics } from &#39;lupine.native.core&#39;;
+
+if ((await biometrics.available()) !== &#39;none&#39;) {
+  const ok = await biometrics.authenticate(&#39;To show your data&#39;);
+  console.log(ok);
+}
+</code></pre>

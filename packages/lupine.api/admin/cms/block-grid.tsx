@@ -52,17 +52,25 @@ export const BlockGrid = (props: { node: DesignNode }) => {
     ...cssVars,
     // ...naturalRowCss,
     height: shouldConstrainY
-      ? (sysCss.height && sysCss.height !== 'auto' ? sysCss.height : '100%')
-      : (shouldFill ? (sysCss.height || undefined) : (sysCss.height && sysCss.height !== '100%' ? sysCss.height : 'auto')),
-    alignSelf: shouldConstrainY || shouldFill ? (sysCss.alignSelf || 'stretch') : (sysCss.alignSelf || 'start'),
+      ? sysCss.height && sysCss.height !== 'auto'
+        ? sysCss.height
+        : '100%'
+      : shouldFill
+      ? sysCss.height || undefined
+      : sysCss.height && sysCss.height !== '100%'
+      ? sysCss.height
+      : 'auto',
+    alignSelf: shouldConstrainY || shouldFill ? sysCss.alignSelf || 'stretch' : sysCss.alignSelf || 'start',
     overflowY: overflowY || 'visible',
   };
 
   return (
     <div css={css} class='block-grid' data-design-id={props.node.id}>
-      {isHtmlMode ? <div dangerouslySetInnerHTML={p.content || ''} /> : props.node.children?.map(child => (
-        <RenderBlocks key={child.id} node={child} />
-      ))}
+      {isHtmlMode ? (
+        <div dangerouslySetInnerHTML={p.content || ''} />
+      ) : (
+        props.node.children?.map((child) => <RenderBlocks key={child.id} node={child} />)
+      )}
     </div>
   );
 };

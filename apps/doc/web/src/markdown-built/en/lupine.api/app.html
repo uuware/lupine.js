@@ -1,48 +1,48 @@
-<h1 id="server-src-app"><a class="header-anchor" href="#server-src-app">#</a>Server (<code>src/app</code>)</h1><p>The server component is responsible for handling incoming network requests, managing SSL certificates, and dispatching requests to the appropriate application based on domain configuration. It supports clustering logic to utilize multi-core CPUs efficiently.</p>
-<h2 id="key-features"><a class="header-anchor" href="#key-features">#</a>Key Features</h2><ul>
-<li><strong>Multi-App &amp; Multi-Domain</strong>: Host multiple independent applications on a single server instance, routing traffic based on domain names.</li>
-<li><strong>Cluster Support</strong>: Automatically forks worker processes to match CPU cores for high performance.</li>
-<li><strong>SSL/TLS</strong>: Built-in support for HTTPS with custom certificate paths.</li>
-<li><strong>Environment Management</strong>: Loads configuration from <code>.env</code> files.</li>
-</ul>
-<h2 id="usage-example"><a class="header-anchor" href="#usage-example">#</a>Usage Example</h2><p>See <code>apps/server/src/index.ts</code> for a complete example.</p>
-<pre><code class="language-typescript">import { appStart, loadEnv, ServerEnvKeys } from &#39;lupine.api&#39;;
+<h1 id="server"><a class="header-anchor" href="#server">#</a>Server</h1><p>One server instance serves several apps: the domain selects the app with its API module, web files and data. On several CPU cores it starts several worker processes.</p>
+<h2 id="configuration"><a class="header-anchor" href="#configuration">#</a>Configuration</h2><p><code>apps/server</code> of the templates starts from <code>.env</code>, so usually nothing has to be changed:</p>
+<pre><code class="language-ini">HTTP_PORT=11080
+HTTPS_PORT=11083
+BIND_IP=::
+SERVER_ROOT_PATH=dist/server_root
+
+APPS=my-app,other-app
+DOMAINS:my-app=my-app.example.com,127.0.0.1
+DOMAINS:other-app=*
+
+SSL_KEY_PATH=dist/example.com+4-key.pem
+SSL_CRT_PATH=dist/example.com+4.pem
+
+DB_TYPE=sqlite
+SQLITE_FILENAME=sqlite3.db
+# for one app only
+DB_TYPE:my-app=sqlite
+</code></pre>
+<p>What the build makes of an app is in <code>SERVER_ROOT_PATH</code>: <code>my-app_web</code> (web), <code>my-app_api</code> (back end), <code>my-app_data</code> (data; the build doesn&#39;t touch it).</p>
+<h2 id="starting-it-yourself"><a class="header-anchor" href="#starting-it-yourself">#</a>Starting it yourself</h2><pre><code class="language-ts">import { appStart, getAppDbConfig, loadEnv } from &#39;lupine.api/server&#39;;
 import * as path from &#39;path&#39;;
 
-const initAndStartServer = async () =&gt; {
-  // 1. Load Environment Variables
+const start = async () =&gt; {
   await loadEnv(&#39;.env&#39;);
-
-  // 2. Configure Applications
-  const serverRootPath = path.resolve(process.env[ServerEnvKeys.SERVER_ROOT_PATH]!);
-  const webRootMap = [
-    {
-      appName: &#39;demo&#39;,
-      hosts: [&#39;localhost&#39;, &#39;example.com&#39;],
-      // Standard directory structure expected by lupine.api
-      webPath: path.join(serverRootPath, &#39;demo_web&#39;),
-      dataPath: path.join(serverRootPath, &#39;demo_data&#39;),
-      apiPath: path.join(serverRootPath, &#39;demo_api&#39;),
-      dbType: &#39;sqlite&#39;,
-      dbConfig: { filename: &#39;sqlite3.db&#39; },
-    },
-  ];
-
-  // 3. Start Server
+  const root = path.resolve(process.env[&#39;SERVER_ROOT_PATH&#39;]!);
   await appStart.start({
-    debug: process.env.NODE_ENV === &#39;development&#39;,
+    debug: process.env[&#39;NODE_ENV&#39;] === &#39;development&#39;,
+    devToken: &#39;&#39;,
+    appEnvFile: &#39;.env&#39;,
     apiConfig: {
-      serverRoot: serverRootPath,
-      webHostMap: webRootMap,
+      serverRoot: root,
+      webHostMap: [
+        {
+          appName: &#39;my-app&#39;,
+          hosts: [&#39;localhost&#39;, &#39;my-app.example.com&#39;],
+          webPath: path.join(root, &#39;my-app_web&#39;),
+          dataPath: path.join(root, &#39;my-app_data&#39;),
+          apiPath: path.join(root, &#39;my-app_api&#39;),
+          dbConfig: getAppDbConfig(&#39;my-app&#39;),
+        },
+      ],
     },
-    serverConfig: {
-      httpPort: 8080,
-      httpsPort: 8443,
-      // sslKeyPath: &#39;...&#39;,
-      // sslCrtPath: &#39;...&#39;,
-    },
+    serverConfig: { bindIp: &#39;::&#39;, httpPort: 8080, httpsPort: 0, sslKeyPath: &#39;&#39;, sslCrtPath: &#39;&#39;, domainCerts: {} }, // 0: off
   });
 };
-
-initAndStartServer();
+start();
 </code></pre>

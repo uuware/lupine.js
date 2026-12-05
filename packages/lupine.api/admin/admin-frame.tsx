@@ -1,94 +1,225 @@
-import { bindGlobalStyle, CssProps, RefProps, clearCookie, TabsPageProps, getRenderPageProps, refreshPage } from 'lupine.components';
-import { MenuSidebar, ThemeSelector, TabsHookProps, Tabs } from 'lupine.components';
+import { createSignal, onMount } from 'lupine.core';
+import {
+  bindGlobalStyle,
+  clearCookie,
+  CssProps,
+  getCurrentTheme,
+  getRenderPageProps,
+  refreshPage,
+  updateTheme,
+} from 'lupine.web';
+import { ActionSheet } from 'lupine.native.components';
 import { adminCss } from './admin-css';
-import { adminFrameHelper } from './admin-frame-helper';
+import { adminFrameHelper, AdminNestMenuItem } from './admin-frame-helper';
+import { adminIcons } from './ui/admin-icons';
+import { adminText } from './ui/admin-lang';
+import { AdminTabs } from './ui/admin-tabs';
+import { Button, Icon } from './ui/admin-ui';
+import { bindAdminUiCss } from './ui/admin-ui-css';
+
+/** the themes of the site (lupine.web) */
+const pickTheme = async () => {
+  const { themeName, themes } = getCurrentTheme();
+  const names = Object.keys(themes);
+  const index = await ActionSheet.select({
+    title: adminText('Theme'),
+    options: names.map((n) => (n === themeName ? '✓ ' + n : n)),
+  });
+  if (index >= 0) updateTheme(names[index]);
+};
 
 export type AdminFrameProps = {
   title?: string;
   css?: CssProps;
 };
+
+const CLOSED_GROUPS_KEY = 'admin-closed-groups';
+const readClosed = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(CLOSED_GROUPS_KEY) || '[]');
+  } catch {
+    return [];
+  }
+};
+
+type MenuProps = {
+  items: AdminNestMenuItem[];
+  /** "/" + the ids of the groups */
+  path: string;
+  active: () => string;
+  open: (item: AdminNestMenuItem, path: string) => void;
+};
+const FrameMenuIcon = ({ item }: { item: AdminNestMenuItem }) =>
+  typeof item.icon === 'object' ? item.icon : <Icon name={item.icon && adminIcons[item.icon] ? item.icon : 'file'} />;
+
+const FrameMenu = (props: MenuProps) => {
+  const [closed, setClosed] = createSignal(readClosed());
+  const toggle = (path: string) => {
+    const all = readClosed();
+    const next = all.includes(path) ? all.filter((p) => p !== path) : [...all, path];
+    setClosed(next);
+    localStorage.setItem(CLOSED_GROUPS_KEY, JSON.stringify(next));
+  };
+  return (
+    <>
+      {props.items.map((item) => {
+        const path = props.path + '/' + item.id;
+        return item.items ? (
+          <div class={() => 'nav-group' + (closed().includes(path) ? ' closed' : '')}>
+            <div class='nav-group-title' onClick={() => toggle(path)}>
+              {() => adminText(item.text)}
+            </div>
+            <div class='nav-group-items'>
+              <FrameMenu {...props} items={item.items} path={path} />
+            </div>
+          </div>
+        ) : item.js ? (
+          <a
+            class={() => 'nav' + (props.active() === path ? ' active' : '')}
+            href={'#' + path.slice(1)}
+            title={item.alt || ''}
+            onClick={(e: Event) => {
+              e.preventDefault();
+              e.stopPropagation();
+              props.open(item, path);
+            }}
+          >
+            <FrameMenuIcon item={item} />
+            <span>{() => adminText(item.text)}</span>
+          </a>
+        ) : (
+          <a class='nav' href={item.url} target='_blank' title={item.alt || ''}>
+            <Icon name='external' />
+            <span>{() => adminText(item.text)}</span>
+          </a>
+        );
+      })}
+    </>
+  );
+};
+
+/** what this admin may see: no hidden items, no items of the dev admin for others, no empty groups */
+const visibleItems = (items: AdminNestMenuItem[], isDevAdmin: boolean): AdminNestMenuItem[] =>
+  items
+    .filter((i) => i.hide !== true && (isDevAdmin || !i.devAdmin))
+    .map((i) => (i.items ? { ...i, items: visibleItems(i.items, isDevAdmin) } : i))
+    .filter((i) => !i.items || i.items.length > 0);
+
+const findItem = (items: AdminNestMenuItem[], path: string, parent = ''): AdminNestMenuItem | undefined => {
+  for (const i of items) {
+    const p = parent + '/' + i.id;
+    if (p === path && i.js) return i;
+    const found = i.items && findItem(i.items, path, p);
+    if (found) return found;
+  }
+};
+
 export const AdminFrame = (props: AdminFrameProps) => {
-  const refUpdate = adminFrameHelper.getTabsHook();
-  const maxWidthMobileMenu = adminFrameHelper.getMobileMenuMaxWidth();
+  bindAdminUiCss();
   const css: CssProps = {
-    backgroundColor: 'var(--primary-bg-color)',
-    color: 'var(--primary-color)',
     ...adminCss,
     display: 'flex',
-    flexDirection: 'column',
-    // padding: '10px',
     width: '100%',
     height: '100%',
     minHeight: '100%',
-    overflowY: 'auto',
-    '.f-header': {
-      display: 'flex',
-      alignItems: 'center',
-      padding: '4px 16px 4px 0px',
-      fontSize: '80%',
-    },
-    '.top-logo': {
-      marginLeft: '16px',
-      marginRight: '16px',
-    },
-    '.top-title': {
-      flex: '1',
-      fontSize: '160%',
-      margin: 'auto',
-    },
-    '.top-menu': {
-      display: 'flex',
-    },
-    '.top-menu .item': {
-      padding: '0px 2px',
-    },
-    '.f-body': {
-      flex: '1',
-      display: 'flex',
-      borderTop: 'var(--primary-border)',
-      minHeight: '0',
-    },
-    '.body-menu': {
-      width: '165px',
-      // padding: '8px 16px',
-      borderRight: 'var(--primary-border)',
-      overflowX: 'hidden',
+    backgroundColor: 'var(--adm-back)',
+    '.&-side': {
+      width: '220px',
+      flexShrink: '0',
+      boxSizing: 'border-box',
       overflowY: 'auto',
+      padding: '0 8px 16px',
+      scrollbarWidth: 'thin',
       color: 'var(--sidebar-color)',
       backgroundColor: 'var(--sidebar-bg-color)',
+      borderRight: '1px solid var(--adm-line)',
     },
-    '.close-menu-icon': {
-      position: 'relative',
+    '.&-brand': {
+      display: 'flex',
+      gap: '10px',
+      alignItems: 'center',
+      fontWeight: '700',
+      fontSize: '15px',
+      padding: '14px 8px 10px',
     },
-    '.close-menu-icon.hide + .body-menu': {
-      display: 'none',
+    '.&-brand .adm-btn': { display: 'none', marginLeft: 'auto' },
+    '.nav-group': { marginBottom: '6px' },
+    '.nav-group .nav-group': { paddingLeft: '8px' },
+    '.nav-group-title': {
+      display: 'flex',
+      justifyContent: 'space-between',
+      padding: '8px 10px 4px',
+      fontSize: '12px',
+      fontWeight: '600',
+      cursor: 'pointer',
+      userSelect: 'none',
+      color: 'var(--adm-muted)',
+      '&::after': { content: '"›"', transform: 'rotate(90deg)', transition: 'transform 0.2s' },
     },
-    '.close-menu-icon::after': {
-      content: '""',
-      position: 'absolute',
-      top: '-13px',
-      left: '-1px',
-      transform: 'rotate(90deg)',
-      width: '0',
-      height: '0',
-      borderLeft: '7px solid transparent',
-      borderRight: '7px solid transparent',
-      borderTop: '7px solid var(--primary-color)',
-      transition: 'all 300ms ease-in-out',
-      zIndex: 'var(--layer-sidebar)',
+    '.nav-group.closed > .nav-group-title::after': { transform: 'none' },
+    '.nav-group.closed > .nav-group-items': { display: 'none' },
+    '.nav': {
+      display: 'flex',
+      gap: '10px',
+      alignItems: 'center',
+      padding: '7px 10px',
+      margin: '1px 0',
+      borderRadius: '8px',
+      color: 'var(--sidebar-color)',
+      textDecoration: 'none',
+      overflowWrap: 'anywhere',
+      lineHeight: '1.3',
     },
-    ['@media only screen and (max-width: ' + maxWidthMobileMenu + ')']: {
-      '.body-menu, .close-menu-icon': {
-        display: 'none',
-      },
+    '.nav:hover': { backgroundColor: 'var(--adm-hover)' },
+    '.nav.active': { backgroundColor: 'var(--adm-selected)', color: 'var(--adm-link)', fontWeight: '600' },
+    '.&-mask': { display: 'none' },
+    '&.no-menu .&-side': { display: 'none' },
+    '.&-main': { flex: '1', minWidth: '0', display: 'flex', flexDirection: 'column' },
+    '.&-top': {
+      display: 'flex',
+      gap: '8px',
+      alignItems: 'center',
+      flexShrink: '0',
+      height: '48px',
+      padding: '0 12px',
+      backgroundColor: 'var(--primary-bg-color)',
+      borderBottom: '1px solid var(--adm-line)',
     },
-    '.body-content': {
+    '.&-title': {
       flex: '1',
-      overflowX: 'auto',
-      // padding: '8px 16px',
+      minWidth: '0',
+      fontWeight: '600',
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+      whiteSpace: 'nowrap',
     },
-    '.body-tabs': {
-      height: '100%',
+    '.&-body': { flex: '1', minHeight: '0' },
+    '.&-top .theme-switch': { alignSelf: 'center' },
+    ['@media only screen and (max-width: ' + adminFrameHelper.getMobileMenuMaxWidth() + ')']: {
+      '.&-side, &.no-menu .&-side': {
+        display: 'block',
+        position: 'fixed',
+        zIndex: 'var(--layer-sidebar)',
+        top: '0',
+        bottom: '0',
+        left: '-240px',
+        transition: 'left 0.2s',
+        paddingTop: 'env(safe-area-inset-top)',
+      },
+      '&.show-menu .&-side': { left: '0', boxShadow: '0 0 40px rgba(0, 0, 0, 0.3)' },
+      '&.show-menu .&-mask': {
+        display: 'block',
+        position: 'fixed',
+        inset: '0',
+        zIndex: 'calc(var(--layer-sidebar) - 1)',
+        backgroundColor: 'var(--cover-mask-bg-color)',
+      },
+      '.&-brand .adm-btn': { display: 'inline-flex' },
+      '.&-top .adm-btn > span:not(.adm-icon)': { display: 'none' },
+      '.&-top': { gap: '4px', padding: '0 6px' },
+      '.adm-tabs-pages > .page': { padding: '8px' },
+      '.adm-card': { padding: '12px' },
+      '.adm-kv th': { width: '110px', whiteSpace: 'normal' },
     },
     ...props.css,
   };
@@ -96,56 +227,84 @@ export const AdminFrame = (props: AdminFrameProps) => {
     clearCookie('_token_dev', '/');
     await adminFrameHelper.getAppAdminHookLogout()?.();
     await getRenderPageProps().renderPageFunctions.fetchData('/api/admin/logout', {});
-    await refreshPage('/admin_dev');
+    await refreshPage(adminFrameHelper.getBase());
   };
 
-  bindGlobalStyle('admin-frame-box', css);
+  const hook = adminFrameHelper.getTabsHook();
+  const items = visibleItems(adminFrameHelper.getAdminTopMenu(), adminFrameHelper.getIsDevAdmin());
+  const [active, setActive] = createSignal('');
+  // a phone shows the menu over the page, a wide screen beside it
+  const [showMenu, setShowMenu] = createSignal(false);
+  const [noMenu, setNoMenu] = createSignal(false);
+  let side: HTMLElement | undefined;
+  const isPhone = () => window.matchMedia(`(max-width: ${adminFrameHelper.getMobileMenuMaxWidth()})`).matches;
 
-  const pages: TabsPageProps[] = [];
-  const refCloseMenu: RefProps = {};
-  const adminTopMenu = adminFrameHelper.getAdminTopMenu();
-  const onCloseMenuClick = () => {
-    refCloseMenu.current.classList.toggle('hide');
+  const open = (item: AdminNestMenuItem, path: string) => {
+    setShowMenu(false);
+    hook.openingMenuId = path;
+    item.js!();
+    hook.openingMenuId = '';
   };
+  // the address keeps the page, for a reload
+  const onActive = (path: string) => {
+    setActive(path);
+    history.replaceState(history.state, '', location.pathname + location.search + (path ? '#' + path.slice(1) : ''));
+  };
+  onMount(() => {
+    const path = '/' + decodeURIComponent(location.hash.slice(1));
+    const first = findItem(items, path) ? path : '/console/dashboard';
+    const item = findItem(items, first);
+    if (item) open(item, first);
+    // the menu is longer than the screen
+    setTimeout(() => side?.querySelector('.nav.active')?.scrollIntoView({ block: 'nearest' }), 100);
+  });
+
+  const title = () => props.title || adminFrameHelper.getConsoleTitle();
   return (
-    <div class='admin-frame-box'>
-      <div class='f-header'>
-        <MenuSidebar
-          items={adminTopMenu}
-          maxWidthMobileMenu={maxWidthMobileMenu}
-          color='var(--sidebar-color)'
-          backgroundColor='var(--sidebar-bg-color)'
-          mobileMenu={true}
-          isDevAdmin={adminFrameHelper.getIsDevAdmin()}
-        ></MenuSidebar>
-        <div class='top-logo'>Lupine.Dev</div>
-        <div class='top-title'>{props.title}</div>
-        <div class='top-menu'>
-          <ThemeSelector></ThemeSelector>
-          <button onClick={() => window.open('/')} class='button-base button-s'>
-            Home
-          </button>
-          <button onClick={onLogoutClick} class='button-base button-s'>
-            Logout
-          </button>
+    <div
+      css={css}
+      class={() => ['adm admin-frame-box', showMenu() ? 'show-menu' : '', noMenu() ? 'no-menu' : ''].join(' ')}
+    >
+      <div class='&-mask' onClick={() => setShowMenu(false)}></div>
+      <aside ref={(el: any) => (side = el)} class='&-side body-menu'>
+        <div class='&-brand'>
+          <Icon name='server' size={22} />
+          <span>Lupine.Dev</span>
+          <Button kind='ghost' small icon='back' title='Close' onClick={() => setShowMenu(false)} />
         </div>
-      </div>
-      <div class='f-body'>
-        <div ref={refCloseMenu} class='close-menu-icon' onClick={onCloseMenuClick} title='Hide / Show Side Menu'></div>
-        <div class='body-menu'>
-          <MenuSidebar
-            items={adminTopMenu}
-            maxWidthMobileMenu={maxWidthMobileMenu}
-            color='var(--sidebar-color)'
-            backgroundColor='var(--sidebar-bg-color)'
-            desktopMenu={true}
-            isDevAdmin={adminFrameHelper.getIsDevAdmin()}
-          ></MenuSidebar>
-        </div>
-        <div class='body-content'>
-          <div css={css}>
-            <Tabs pages={pages} hook={refUpdate} pagePadding='8px'></Tabs>
-          </div>
+        <nav>
+          <FrameMenu items={items} path='' active={active} open={open} />
+        </nav>
+      </aside>
+      <div class='&-main'>
+        <header class='&-top'>
+          <Button
+            kind='ghost'
+            small
+            icon='menu'
+            title={adminText('Menu')}
+            onClick={() => (isPhone() ? setShowMenu(true) : setNoMenu(!noMenu()))}
+          />
+          <span class='&-title'>{title()}</span>
+          <Button kind='ghost' small icon='theme' title={adminText('Theme')} onClick={pickTheme} />
+          <Button kind='ghost' icon='home' title={adminText('Home')} onClick={() => window.open('/')}>
+            <span>{() => adminText('Home')}</span>
+          </Button>
+          <Button kind='ghost' icon='logout' title={adminText('Logout')} onClick={onLogoutClick}>
+            <span>{() => adminText('Logout')}</span>
+          </Button>
+        </header>
+        <div class='&-body'>
+          <AdminTabs
+            hook={hook}
+            onActive={onActive}
+            fallback={
+              <div class='adm-card'>
+                <h2 class='adm-card-title'>{title()}</h2>
+                <p class='adm-hint'>{adminText('Please choose a page in the menu.')}</p>
+              </div>
+            }
+          />
         </div>
       </div>
     </div>

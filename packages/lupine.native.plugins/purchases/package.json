@@ -1,0 +1,36 @@
+{
+  "private": true,
+  "description": "In-app purchases and subscriptions through RevenueCat for lupine native apps (Android, iOS).",
+  "lupineNative": {
+    "android": {
+      "sources": "android/java",
+      "manifest": "android/AndroidManifest.xml",
+      "modules": [
+        "com.uuware.lupine.purchases.PurchasesModule"
+      ],
+      "dependencies": [
+        "com.revenuecat.purchases:purchases:11.1.0"
+      ]
+    },
+    "ios": {
+      "sources": "ios",
+      "xcframeworks": [
+        {
+          "name": "revenuecat-ios",
+          "url": "https://github.com/RevenueCat/purchases-ios/releases/download/5.105.0/RevenueCat.xcframework.zip",
+          "sha256": "eebe5ddadd489655bdad0c05eb135c9fe65236d1debb359cd23d45645e6c7a97",
+          "path": "RevenueCat.xcframework",
+          "only": [
+            "RevenueCat.xcframework/Info.plist",
+            "RevenueCat.xcframework/ios-arm64",
+            "RevenueCat.xcframework/ios-arm64_x86_64-simulator"
+          ],
+          "embed": true
+        }
+      ],
+      "frameworks": [
+        "StoreKit"
+      ]
+    }
+  }
+}

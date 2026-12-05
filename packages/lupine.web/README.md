@@ -1,66 +1,28 @@
 # lupine.web
 
-**lupine.web** is a React-like, extremely fast, small-size, and lightweight frontend framework designed for modern web development. It focuses on performance, simplicity, and a full-stack experience when paired with `lupine.api`.
-
-## Why lupine.web?
-
-### 🚀 Zero-Dependency & Lightweight
-
-We believe in keeping things simple. `lupine.web` has **zero external dependencies**, resulting in a tiny bundle size and lightning-fast load times. It uses TSX syntax, so if you know React, you already feel at home.
-
-### 🎨 Built-in CSS-in-JS
-
-Forget about setting up complex CSS loaders or external styling libraries. `lupine.web` comes with a powerful, built-in CSS-in-JS solution.
-
-- **Scoped Styles**: Styles are automatically scoped to your components to prevent collisions.
-- **Nesting Support**: Write cleaner CSS with nested selectors (e.g., `&:hover`, `& > span`).
-- **Theming**: Native support for light/dark modes and custom themes.
+The web front end of [lupine.js](https://github.com/uuware/lupine.js): TSX, signals, a router, CSS-in-JS, themes and server-side rendering, without a virtual DOM. The smallest page is 6.5 KB compressed.
 
 ```tsx
-const MyButton = (props) => (
-  <button
-    css={{
-      backgroundColor: 'blue',
-      color: 'white',
-      '&:hover': { backgroundColor: 'darkblue' },
-      [MediaQueryRange.Mobile]: { width: '100%' },
-    }}
-  >
-    {props.children}
-  </button>
-);
+import { createSignal, mountInnerComponent } from 'lupine.web';
+
+const Counter = () => {
+  const [count, setCount] = createSignal(0);
+  return (
+    <button css={{ padding: '8px 16px', '&:hover': { color: 'red' } }} onClick={() => setCount(count() + 1)}>
+      count: {count}
+    </button>
+  );
+};
+
+mountInnerComponent(document.body, <Counter />);
 ```
 
-### 🛣️ Powerful Router
+- **Signals**: a component runs once; `{count}` connects the signal to that one text. No re-rendering of components, no dependency arrays.
+- **CSS-in-JS**: `css={...}` with nesting (`&:hover`, `.child`), media queries and themes; scoped to the component, rendered on the server too.
+- **Router**: `PageRouter` with parameters, nested routers, page frames and filters (guards).
+- **SSR**: with [lupine.api](https://www.npmjs.com/package/lupine.api) the pages are rendered on the server (title, meta, styles) and taken over in the browser.
+- **Small**: no dependencies but [lupine.core](https://www.npmjs.com/package/lupine.core); what isn't used is left out.
 
-Our functional router is designed for flexibility and control.
+Components: [lupine.web.components](https://www.npmjs.com/package/lupine.web.components). Documentation: https://uuware.github.io/lupine.js/
 
-- **Route Guards**: Easily implement authentication checks or permissions.
-- **Nested Routes**: Organize your application with sub-routers for modular architecture.
-- **SSR Ready**: Routes work seamlessly on both server and client.
-
-```typescript
-const pageRouter = new PageRouter();
-// Middleware/Guard example
-pageRouter.setFilter(async (props) => {
-  if (!checkAuth(props)) return <Redirect to='/login' />;
-  return null; // Pass
-});
-pageRouter.use('/dashboard/*', DashboardRouter);
-```
-
-### ⚡ Server-Side Rendering (SSR) First
-
-Visual performance is critical. `lupine.web` is built with SSR in mind from day one.
-
-- **No Flashing**: Content is rendered on the server, ensuring users see the page immediately.
-- **SEO Friendly**: Fully customizable Metadata and Open Graph (OG) tags for social sharing.
-- **Hydration**: The client takes over smoothly without re-rendering the entire tree.
-
-### 🌍 Internationalization (i18n)
-
-Go global with ease. Built-in support for multi-language applications allows you to switch languages dynamically without complex configuration.
-
-### 🛠️ Environment Configuration
-
-Manage your application environments efficiently. `lupine.web` supports loading environment variables (from `.env` files via `lupine.api`) and injecting strictly filtered configurations into the frontend.
+MIT.

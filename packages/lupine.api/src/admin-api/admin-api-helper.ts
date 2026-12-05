@@ -1,6 +1,22 @@
 import crypto from 'crypto';
+import path from 'path';
 import { ServerResponse } from 'http';
-import { ApiHelper, CryptoUtils, Logger, ServerRequest, apiCache, apiStorage } from 'lupine.api';
+import {
+  ApiHelper,
+  AppCacheGlobal,
+  AppCacheKeys,
+  CryptoUtils,
+  ILoginGuard,
+  LoginGuardStore,
+  Logger,
+  ServerRequest,
+  apiCache,
+  apiStorage,
+  getAppCache,
+  getClientIp,
+  ipLimitKey,
+  langHelper,
+} from 'lupine.api';
 import {
   DEV_ADMIN_CRYPTO_KEY_NAME,
   DEV_ADMIN_PASS_KEY_NAME,
@@ -11,6 +27,22 @@ import {
   DEV_ADMIN_USER_KEY_NAME,
   verifyDevAdminToken,
 } from '../lib/utils/dev-session';
+
+// TEMPORARY_DEV_ADMIN: true turns on the shell (as DEV_ENABLE_SHELL=true) and the server and project files (as
+// DEV_ENABLE_FILES=true) of the dev admin, whatever the .env says, and adds the root folder of the machine to the Files
+// page (and to byClientUpdate): for a server whose .env can only be changed through the admin. Always false in commits:
+// build with true, deploy, do the work, then build with false and deploy again.
+export const TEMPORARY_DEV_ADMIN: boolean = false;
+/** the shell of the dev admin (Release page "Run cmd", Shell page) */
+export const isDevShellEnabled = () => TEMPORARY_DEV_ADMIN || process.env.DEV_ENABLE_SHELL === 'true';
+/**
+ * the server and project folders and the secret files (.env, keys) on the Files page, and the server and project roots
+ * of byClientUpdate (--put). The deploy itself (api, server, .env of byClientUpdate) needs no flag: a dev admin can
+ * deploy code, so it can do anything on the server anyway; these flags only keep the pages from showing too much.
+ */
+export const isDevFilesEnabled = () => TEMPORARY_DEV_ADMIN || process.env.DEV_ENABLE_FILES === 'true';
+/** the root folder of the machine (/, or the drive of the server on Windows): only with TEMPORARY_DEV_ADMIN */
+export const machineRootDir = () => (TEMPORARY_DEV_ADMIN ? path.parse(process.cwd()).root : '');
 
 /*
 dev-admin uses different authentication method from frontend.
@@ -33,6 +65,8 @@ export type AdminLoginLevelProps = {
   isDevAdmin: boolean;
   accesslevel: '0' | '2' | '3' | '9';
   devAdminSession?: DevAdminSessionProps;
+  /** the user that AppAdminHookCheckLogin returned for the session of an app admin (when it returned an object) */
+  appUser?: Record<string, any>;
 };
 
 /*
@@ -90,7 +124,8 @@ export const appAdminHookCheckLogin: AppAdminHookCheckLoginProps = async (
   username: string,
   password: string
 ) => {
-  if (process.env['ADMIN_PASS'] && username === process.env['ADMIN_USER'] && CryptoUtils.sha256(password) === process.env['ADMIN_PASS']) {
+  // ADMIN_PASS of .env: scrypt2$<salt>$<hash> (see .env-sample)
+  if (process.env['ADMIN_PASS'] && username === process.env['ADMIN_USER'] && (await CryptoUtils.verifyPasswordLayeredAsync(password, process.env['ADMIN_PASS'])).valid) {
     const appAdminResponse = await appAdminHookSetCookie(req, res, username);
     ApiHelper.sendJson(req, res, appAdminResponse);
     return true;
@@ -102,74 +137,63 @@ adminHelper.setAppAdminHookSetCookie(appAdminHookSetCookie);
 adminHelper.setAppAdminHookCheckLogin(appAdminHookCheckLogin);
 */
 
-// Brute force protection: track failed login attempts per IP
-const MAX_FAILED_ATTEMPTS = 5;
-const MAX_FAILED_ATTEMPTS_ENTRIES = 10000;
-const LOCKOUT_DURATION_MS = 10 * 60 * 1000; // 10 minutes
-const failedAttempts = new Map<string, { count: number; lockedUntil: number; lastAttempt: number }>();
+// Brute force protection: failed logins per client address (getClientIp: behind nginx the address that the proxy tells,
+// IPv6 by its /64), of all workers together (the primary keeps them: appCache LOGIN_GUARD). LOGIN_MAX_FAILURES (5)
+// failures, each less than LOGIN_LOCK_MINUTES (10) after the one before, lock that address for LOGIN_LOCK_MINUTES; a
+// success forgets them. Other addresses are not locked, and there is no lock per user name (anyone could lock the admin
+// out with it). Only password tries are checked: a locked address keeps the sessions it has.
+const logger = new Logger('login-guard');
+const localLoginGuard = new LoginGuardStore();
+const loginGuardOf = (): ILoginGuard =>
+  getAppCache()?.get(AppCacheGlobal, AppCacheKeys.LOGIN_GUARD) || {
+    // a server without the shared guard (an older server bundle, tests): this worker only
+    lockedFor: async (key: string) => localLoginGuard.lockedFor(key),
+    fail: async (key: string) => localLoginGuard.fail(key),
+    clear: (key: string) => localLoginGuard.clear(key),
+  };
+const loginGuardKey = (req: { socket?: { remoteAddress?: string }; headers?: any }) => ipLimitKey(getClientIp(req));
 
-// Debounced cleanup: triggered on login requests, last one wins
-let cleanupTimer: ReturnType<typeof setTimeout> | null = null;
-export function scheduleCleanup() {
-  if (cleanupTimer) clearTimeout(cleanupTimer);
-  cleanupTimer = setTimeout(() => {
-    cleanupTimer = null;
-    const now = Date.now();
-    for (const [ip, record] of failedAttempts) {
-      if (
-        (record.lockedUntil > 0 && record.lockedUntil <= now) ||
-        (record.lockedUntil === 0 && now - record.lastAttempt > LOCKOUT_DURATION_MS)
-      ) {
-        failedAttempts.delete(ip);
-      }
-    }
-  }, LOCKOUT_DURATION_MS * 2);
-  cleanupTimer.unref();
-}
+export const loginGuard = {
+  /** true when the client of req may not try a password now */
+  async isLocked(req: ServerRequest): Promise<boolean> {
+    return (await loginGuardOf().lockedFor(loginGuardKey(req))) > 0;
+  },
+  /** a wrong password from the client of req */
+  async fail(req: ServerRequest): Promise<void> {
+    const key = loginGuardKey(req);
+    const lockMs = await loginGuardOf().fail(key);
+    if (lockMs) logger.warn(`${key} locked out for ${Math.round(lockMs / 60000)} minutes after too many failed logins`);
+  },
+  /** the client of req logged in: its failures are forgotten */
+  clear(req: ServerRequest): void {
+    loginGuardOf().clear(loginGuardKey(req));
+  },
+  /** the answer to a locked client (HTTP 429) */
+  sendLocked(req: ServerRequest, res: ServerResponse) {
+    ApiHelper.sendJson(
+      req,
+      res,
+      { status: 'error', message: langHelper.getLangWithLangName('shared:too_many_attempts', '', 'Too many failed attempts. Please try again later.') },
+      429
+    );
+    return true;
+  },
+};
 
+/** @deprecated nothing to clean up now */
+export function scheduleCleanup() {}
+/** @deprecated use loginGuard.isLocked(req): this worker only, and the caller chooses the address */
 export function isLockedOut(ip: string): boolean {
-  const record = failedAttempts.get(ip);
-  if (!record) return false;
-  if (record.lockedUntil > 0) {
-    if (record.lockedUntil > Date.now()) return true;
-    // Lockout expired, reset
-    failedAttempts.delete(ip);
-  }
-  return false;
+  return localLoginGuard.lockedFor(ipLimitKey(ip)) > 0;
 }
-
+/** @deprecated use loginGuard.fail(req) */
 export function recordFailedAttempt(ip: string) {
-  const now = Date.now();
-  if (!failedAttempts.has(ip) && failedAttempts.size >= MAX_FAILED_ATTEMPTS_ENTRIES) {
-    for (const [k, rec] of failedAttempts) {
-      if ((rec.lockedUntil > 0 && rec.lockedUntil <= now) || (rec.lockedUntil === 0 && now - rec.lastAttempt > LOCKOUT_DURATION_MS)) {
-        failedAttempts.delete(k);
-      }
-    }
-    while (failedAttempts.size >= MAX_FAILED_ATTEMPTS_ENTRIES) {
-      const oldestKey = failedAttempts.keys().next().value;
-      if (oldestKey === undefined) break;
-      failedAttempts.delete(oldestKey);
-    }
-  }
-  const existing = failedAttempts.get(ip);
-  const record =
-    existing && now - existing.lastAttempt <= LOCKOUT_DURATION_MS
-      ? existing
-      : { count: 0, lockedUntil: 0, lastAttempt: now };
-  record.count++;
-  record.lastAttempt = now;
-  if (record.count >= MAX_FAILED_ATTEMPTS) {
-    record.lockedUntil = now + LOCKOUT_DURATION_MS;
-    console.warn(`IP ${ip} locked out for 10 minutes after ${record.count} failed attempts`);
-  }
-  failedAttempts.set(ip, record);
+  localLoginGuard.fail(ipLimitKey(ip));
 }
-
+/** @deprecated use loginGuard.clear(req) */
 export function clearFailedAttempts(ip: string) {
-  failedAttempts.delete(ip);
+  localLoginGuard.clear(ipLimitKey(ip));
 }
-
 
 // If env not set, send error message to client, and return true
 export const checkEnvNotSet = (req: ServerRequest, res: ServerResponse, envName: string) => {
@@ -185,13 +209,18 @@ export const checkEnvNotSet = (req: ServerRequest, res: ServerResponse, envName:
 }
 
 export type AppAdminHookSetCookieProps = (req: ServerRequest, res: ServerResponse, username?: string, singleHash?: string) => Promise<any>;
+/**
+ * With username and password: a login, the hook sends the answer itself (true) or returns false.
+ * With empty ones: the session (cookie) of an app admin, checked by getLoginLevel for every protected call, so it must
+ * not send anything: true, or the user (an object, sent by /api/admin/auth as `user`), or false.
+ */
 export type AppAdminHookCheckLoginProps = (
   req: ServerRequest,
   res: ServerResponse,
   username: string,
   password: string,
   sendResponseWhenError: boolean,
-) => Promise<boolean>;
+) => Promise<boolean | Record<string, any>>;
 export type AppAdminHookLogoutProps = (req: ServerRequest, res: ServerResponse) => Promise<void>;
 
 export const getDefaultSiteLang = async () => {
@@ -345,12 +374,14 @@ export class AdminApiHelper {
       };
     }
 
-    if (this.AppAdminHookCheckLogin && await this.AppAdminHookCheckLogin(req, res, '', '', false)) {
+    const appUser = this.AppAdminHookCheckLogin ? await this.AppAdminHookCheckLogin(req, res, '', '', false) : false;
+    if (appUser) {
       return {
         isLogin: true,
         isAppLogin: true,
         isDevAdmin: false,
         accesslevel: '3',
+        ...(typeof appUser === 'object' ? { appUser } : {}),
       };
     }
 

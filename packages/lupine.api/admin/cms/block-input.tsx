@@ -3,13 +3,15 @@ import { DesignNode, getDesignStore } from './design-store';
 
 const parseOptions = (options: any): { label: string; value: string }[] => {
   if (Array.isArray(options)) {
-    return options.map((item) => {
-      if (typeof item === 'string') return { label: item, value: item };
-      return {
-        label: String(item?.label ?? item?.value ?? ''),
-        value: String(item?.value ?? item?.label ?? ''),
-      };
-    }).filter((item) => item.label || item.value);
+    return options
+      .map((item) => {
+        if (typeof item === 'string') return { label: item, value: item };
+        return {
+          label: String(item?.label ?? item?.value ?? ''),
+          value: String(item?.value ?? item?.label ?? ''),
+        };
+      })
+      .filter((item) => item.label || item.value);
   }
 
   if (typeof options !== 'string') return [];
@@ -79,13 +81,13 @@ export const BlockInput = (props: { node: DesignNode }) => {
     '.field-row': {
       display: type === 'hidden' ? 'none' : 'flex',
       flexDirection: p.layout === 'horizontal' ? 'row' : 'column',
-      alignItems: p.layout === 'horizontal' ? (p.labelAlignItems || 'flex-start') : 'stretch',
-      gap: p.layout === 'horizontal' ? (p.columnGap || '12px') : (p.rowGap || '6px'),
+      alignItems: p.layout === 'horizontal' ? p.labelAlignItems || 'flex-start' : 'stretch',
+      gap: p.layout === 'horizontal' ? p.columnGap || '12px' : p.rowGap || '6px',
       width: '100%',
     },
     '.field-label': {
-      width: p.layout === 'horizontal' ? (p.labelWidth || '120px') : 'auto',
-      minWidth: p.layout === 'horizontal' ? (p.labelWidth || '120px') : '0',
+      width: p.layout === 'horizontal' ? p.labelWidth || '120px' : 'auto',
+      minWidth: p.layout === 'horizontal' ? p.labelWidth || '120px' : '0',
       flex: p.layout === 'horizontal' ? '0 0 auto' : '0 0 auto',
       paddingTop: p.layout === 'horizontal' && !isChoiceType ? '8px' : '0',
       fontWeight: p.labelWeight || '600',
@@ -99,19 +101,19 @@ export const BlockInput = (props: { node: DesignNode }) => {
     },
     '.field-control-wrap': {
       flex: p.layout === 'horizontal' ? `0 1 ${p.inputWidth || '100%'}` : '1 1 auto',
-      width: p.layout === 'horizontal' ? (p.inputWidth || '100%') : (p.inputWidth || '100%'),
+      width: p.layout === 'horizontal' ? p.inputWidth || '100%' : p.inputWidth || '100%',
       minWidth: '0',
     },
     '.field-control': {
       width: '100%',
-    //   boxSizing: 'border-box',
+      //   boxSizing: 'border-box',
       padding: p.controlPadding || '',
       border: p.controlBorder || '',
       borderRadius: p.borderRadius || '',
       backgroundColor: p.controlBackgroundColor || '',
       color: p.controlColor || '',
       fontSize: p.controlFontSize || '',
-    //   outline: 'none',
+      //   outline: 'none',
     },
     '.field-control:focus': {
       borderColor: p.focusBorderColor || 'var(--primary-color, #1890ff)',
@@ -155,15 +157,23 @@ export const BlockInput = (props: { node: DesignNode }) => {
 
   const renderControl = () => {
     if (type === 'hidden') {
-      return <input id={inputId} class={inputClass} type='hidden' name={fieldName} value={p.defaultValue || ''} data-design-id={props.node.id} />;
+      return (
+        <input
+          id={inputId}
+          class={inputClass}
+          type='hidden'
+          name={fieldName}
+          value={p.defaultValue || ''}
+          data-design-id={props.node.id}
+        />
+      );
     }
 
     if (type === 'textarea') {
       return (
-        <textarea
-          class={`field-control field-textarea input-base${inputSizeClass}`}
-          {...commonControlProps}
-        >{p.defaultValue || ''}</textarea>
+        <textarea class={`field-control field-textarea input-base${inputSizeClass}`} {...commonControlProps}>
+          {p.defaultValue || ''}
+        </textarea>
       );
     }
 
@@ -181,20 +191,25 @@ export const BlockInput = (props: { node: DesignNode }) => {
     }
 
     if (type === 'radio' || type === 'checkbox') {
-      const choiceOptions = options.length > 0 ? options : [{ label: p.label || fieldName, value: p.defaultValue || 'on' }];
-      const defaultValues = String(p.defaultValue ?? '').split(',').map((item) => item.trim()).filter(Boolean);
+      const choiceOptions =
+        options.length > 0 ? options : [{ label: p.label || fieldName, value: p.defaultValue || 'on' }];
+      const defaultValues = String(p.defaultValue ?? '')
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean);
       return (
         <div class='choice-list' role={type === 'radio' ? 'radiogroup' : 'group'}>
           {choiceOptions.map((option, index) => {
             const choiceId = type === 'radio' ? `${inputId}-${index}` : inputId;
-            const checked = defaultValues.includes(option.value) || (type === 'checkbox' && p.checked === true && index === 0);
+            const checked =
+              defaultValues.includes(option.value) || (type === 'checkbox' && p.checked === true && index === 0);
             return (
               <label class={`choice-item input-label${labelSizeClass}`} for={choiceId}>
                 <input
                   class={inputSizeClass.trim()}
                   id={choiceId}
                   type={type}
-                  name={type === 'radio' ? fieldName : (p.checkboxAsArray === true ? `${fieldName}[]` : fieldName)}
+                  name={type === 'radio' ? fieldName : p.checkboxAsArray === true ? `${fieldName}[]` : fieldName}
                   value={option.value}
                   checked={checked}
                   disabled={commonControlProps.disabled}
@@ -210,7 +225,14 @@ export const BlockInput = (props: { node: DesignNode }) => {
     }
 
     const safeType = inputTypes.includes(type) ? type : 'text';
-    return <input class={`field-control input-base${inputSizeClass}`} type={safeType} value={safeType === 'file' ? undefined : (p.defaultValue || '')} {...commonControlProps} />;
+    return (
+      <input
+        class={`field-control input-base${inputSizeClass}`}
+        type={safeType}
+        value={safeType === 'file' ? undefined : p.defaultValue || ''}
+        {...commonControlProps}
+      />
+    );
   };
 
   if (type === 'hidden') {
@@ -222,7 +244,8 @@ export const BlockInput = (props: { node: DesignNode }) => {
       <div class='field-row'>
         {showLabel && (
           <label class={`field-label input-label${labelSizeClass}`} for={isChoiceType ? undefined : inputId}>
-            {p.label}{requiredText}
+            {p.label}
+            {requiredText}
           </label>
         )}
         <div class='field-control-wrap'>

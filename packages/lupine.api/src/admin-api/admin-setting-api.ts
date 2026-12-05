@@ -1,5 +1,6 @@
 import { ServerResponse } from 'http';
 import { ServerRequest, ApiHelper, langHelper, apiStorage } from 'lupine.api';
+import { adminAudit } from './admin-audit';
 
 export const readWebSetting = async (req: ServerRequest, res: ServerResponse) => {
   const response = {
@@ -31,6 +32,7 @@ export const writeWebSetting = async (req: ServerRequest, res: ServerResponse) =
     }
   }
   await apiStorage.save();
+  await adminAudit(req, 'settings.web', Object.keys(data));
 
   const response = {
     status: 'ok',
@@ -67,6 +69,7 @@ export const writeApiSetting = async (req: ServerRequest, res: ServerResponse) =
     }
   }
   await apiStorage.save();
+  await adminAudit(req, 'settings.api', Object.keys(data));
 
   const response = {
     status: 'ok',

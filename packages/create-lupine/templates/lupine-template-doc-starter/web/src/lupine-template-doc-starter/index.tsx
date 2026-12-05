@@ -1,30 +1,5 @@
-import {
-  bindRouter,
-  PageRouter,
-  bindTheme,
-  setDefaultPageTitle,
-  isFrontEnd,
-  debugWatch,
-  webEnv,
-  bindAppGlobalStyle,
-} from 'lupine.components';
-import { bindPressData, PressPage, pressThemes, setPressSubDir } from 'lupine.press';
-import { ClientEnvKeys } from '../client-env-keys';
-import { baseCss } from '../styles/base-css';
-import { markdownConfig } from '../markdown-built/markdown-config';
+import { start } from '../../../app/src/index.web';
 
-if (isFrontEnd() && webEnv(ClientEnvKeys.NODE_ENV, '') === 'development') {
-  debugWatch(webEnv(ClientEnvKeys.API_PORT, 0));
-}
-bindTheme('light', pressThemes);
-bindAppGlobalStyle('comm-css', baseCss, false, true);
-setDefaultPageTitle('Doc Starter');
-
-bindPressData(markdownConfig);
-setPressSubDir('/lupine-template-doc-starter');
-
-const pageRouter = new PageRouter();
-pageRouter.setSubDir('/lupine-template-doc-starter');
-pageRouter.use('*', PressPage);
-
-bindRouter(pageRouter);
+// The page for GitHub Pages (https://<user>.github.io/lupine-template-doc-starter/): the app without the server, in the
+// folder of the project. Its 404.html sends other addresses of the folder to this page. npm run build, then npm run cp-docs.
+start(document.querySelector<HTMLElement>('.lupine-root') || document.body, '/lupine-template-doc-starter');

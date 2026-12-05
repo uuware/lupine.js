@@ -1,0 +1,56 @@
+{
+  "name": "native-demo",
+  "nativeOut": "dist/native",
+  "nativeApp": "app",
+  "webEntryPoints": [
+    {
+      "index": "web/src/index.tsx",
+      "html": "web/src/index.html",
+      "outdir": "/"
+    },
+    {
+      "index": "web/src/libs/three.ts",
+      "outdir": "/libs",
+      "format": "esm"
+    },
+    {
+      "env": "web",
+      "index": "web/src/admin/index.tsx",
+      "html": "web/src/admin/index.html",
+      "outdir": "/admin"
+    }
+  ],
+  "apiEntryPoint": "api/src/index.ts",
+  "copyFiles": [
+    {
+      "env": "all",
+      "from": "web/assets",
+      "to": "web/assets"
+    },
+    {
+      "env": "all",
+      "from": "api/resources",
+      "to": "data/resources"
+    },
+    {
+      "env": "all",
+      "from": "app/assets/test.mp4",
+      "to": "data/resources/check/test.mp4"
+    },
+    {
+      "env": "all",
+      "from": "app/assets/blocks.ttf",
+      "to": "data/resources/check/blocks.ttf"
+    },
+    {
+      "env": "all",
+      "from": "{node_modules}/three/build/three.module.min.js",
+      "to": "web/assets/three/three.module.min.js"
+    },
+    {
+      "env": "all",
+      "from": "{node_modules}/three/build/three.core.min.js",
+      "to": "web/assets/three/three.core.min.js"
+    }
+  ]
+}

@@ -23,7 +23,9 @@ example.com+*
 *.tsbuildinfo
 
 # build
-/dist
+dist
 dist-test
 
 .vscode/settings.json
+
+packages/lupine.api/log

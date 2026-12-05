@@ -12,6 +12,7 @@ import {
   apiStorage,
 } from 'lupine.api';
 import path from 'path';
+import { adminAudit } from './admin-audit';
 
 export class AdminConfig implements IApiBase {
   private logger = new Logger('config-api');
@@ -81,6 +82,7 @@ export class AdminConfig implements IApiBase {
     const appData = apiCache.getAppData();
     const cfgPath = path.join(appData.dataPath, 'config.json');
     await fs.writeFile(cfgPath, JSON.stringify(data.json));
+    await adminAudit(req, 'config.save');
 
     await apiStorage.getAppSharedStorage().load(appData.appName, appData.dataPath);
 

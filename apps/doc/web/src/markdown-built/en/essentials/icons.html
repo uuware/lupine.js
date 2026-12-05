@@ -1,9 +1,17 @@
-<h2 id="icons-font-customization"><a class="header-anchor" href="#icons-font-customization">#</a>Icons Font Customization</h2><p>Lupine.js seamlessly integrates with my other independent project, <a href="https://github.com/uuware/icons-font-customization">Icons Font Customization</a>, to provide you with over 78,000 high-quality free icons.</p>
-<p><a href="https://github.com/uuware/icons-font-customization">Icons Font Customization</a> is a powerful icon collection and tool that allows you to:</p>
-<ul>
-<li><strong>Massive Collection</strong>: Access over 78,000+ icons from sources like Font Awesome, Material Design, and more.</li>
-<li><strong>Full Customization</strong>: Mix and match icons from different sources, selecting only what you truly need, thereby drastically reducing the font file size.</li>
-<li><strong>Custom Styles</strong>: Adjust icon color, background, and size before generation.</li>
-<li><strong>Automatic Generation</strong>: Generate font files (woff2, woff, ttf) and accompanying CSS/HTML with a single click.</li>
-</ul>
-<p>Please visit the project to view documentation and all available icons: <a href="https://github.com/uuware/icons-font-customization">Icons Font Customization</a>.</p>
+<h1 id="icons"><a class="header-anchor" href="#icons">#</a>Icons</h1><p><code>Icon</code> of lupine.web shows an icon of <code>lupine.core/icons</code> (24 × 24, strokes), the same icons as in native apps. A page has only the icons that it imports:</p>
+<pre><code class="language-tsx">import { Icon } from &#39;lupine.web&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+&lt;Icon name={icons.close} onClick={close} /&gt;   // 1em, the color of the text
+&lt;Icon name={icons.star} size={20} fill /&gt;
+const mine = { mine: &#39;M4 4L20 20&#39; };          // an icon of your own: path data
+&lt;Icon name={mine} class=&#39;big&#39; /&gt;
+</code></pre>
+<p>An icon font works as well, by class names: <code>&lt;i class=&#39;ifc-icon ma-close&#39;&gt;&lt;/i&gt;</code>. <a href="https://github.com/uuware/icons-font-customization">Icons Font Customization</a> makes one: pick what you need from more than 78,000 free icons and get a font (woff2, woff, ttf) and CSS with nothing else in it.</p>
+<p>An SVG file is imported as text; <code>sanitizeSvgContent</code> leaves out scripts and event handlers:</p>
+<pre><code class="language-tsx">import { sanitizeSvgContent } from &#39;lupine.web&#39;;
+import logo from &#39;./logo.svg&#39;;
+
+const Logo = () =&gt; &lt;span class=&#39;logo&#39; dangerouslySetInnerHTML={sanitizeSvgContent(logo)}&gt;&lt;/span&gt;;
+</code></pre>
+<p>In native apps see <a href="javascript:lpPressLoad('/en/native/canvas')">Icons</a>.</p>

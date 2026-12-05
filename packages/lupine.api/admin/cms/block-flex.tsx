@@ -37,9 +37,15 @@ export const BlockFlex = (props: { node: DesignNode }) => {
     ...sysCss,
     ...cssVars,
     height: shouldConstrainY
-      ? (sysCss.height && sysCss.height !== 'auto' ? sysCss.height : '100%')
-      : (shouldFill ? (sysCss.height || undefined) : (sysCss.height && sysCss.height !== '100%' ? sysCss.height : 'auto')),
-    alignSelf: shouldConstrainY || shouldFill ? (sysCss.alignSelf || 'stretch') : (sysCss.alignSelf || 'start'),
+      ? sysCss.height && sysCss.height !== 'auto'
+        ? sysCss.height
+        : '100%'
+      : shouldFill
+      ? sysCss.height || undefined
+      : sysCss.height && sysCss.height !== '100%'
+      ? sysCss.height
+      : 'auto',
+    alignSelf: shouldConstrainY || shouldFill ? sysCss.alignSelf || 'stretch' : sysCss.alignSelf || 'start',
     overflowY: overflowY || 'visible',
     ...(isPreview
       ? undefined
@@ -60,7 +66,9 @@ export const BlockFlex = (props: { node: DesignNode }) => {
 
   return (
     <div css={css} class='block-flex' data-design-id={props.node.id}>
-      {isHtmlMode ? <div dangerouslySetInnerHTML={p.content || ''} /> : (
+      {isHtmlMode ? (
+        <div dangerouslySetInnerHTML={p.content || ''} />
+      ) : (
         <>
           {(!props.node.children || props.node.children.length === 0) && !isPreview && (
             <div class='empty-drop-zone text-center w-100'>Drop components or containers here</div>

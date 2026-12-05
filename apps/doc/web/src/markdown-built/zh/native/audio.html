@@ -1,0 +1,64 @@
+<h1 id="音频"><a class="header-anchor" href="#音频">#</a>音频</h1><p>接口是 Web Audio API。网页上是浏览器的，其他平台由框架的混音器实现：低延迟、精确到采样的计时，适合游戏、乐器和编辑器。</p>
+<pre><code class="language-tsx">import { createAudioContext, createSignal, decodeFile, Text } from &#39;lupine.native.core&#39;;
+
+// import song from &#39;./song.mp3&#39;;
+const audio = createAudioContext();
+
+const Player = () =&gt; {
+  const [playing, setPlaying] = createSignal(false);
+  let source: any;
+  const toggle = async () =&gt; {
+    if (playing()) return source.stop();
+    source = audio.createBufferSource();
+    source.buffer = await decodeFile(audio, song);
+    source.connect(audio.destination);
+    source.onended = () =&gt; setPlaying(false);
+    source.start();
+    setPlaying(true);
+  };
+  return &lt;Text onPress={toggle}&gt;{() =&gt; (playing() ? &#39;■&#39; : &#39;▶&#39;)}&lt;/Text&gt;;
+};
+</code></pre>
+<p>节点：增益、缓冲播放、振荡器、双二阶滤波、声像、波形整形、卷积、压缩、延迟；参数可以按时间安排。</p>
+<pre><code class="language-ts">import { createAudioContext } from &#39;lupine.native.core&#39;;
+
+const audio = createAudioContext({ ambient: true }); // iOS：跟随静音开关，不打断其他应用
+const beep = (frequency: number) =&gt; {
+  const oscillator = audio.createOscillator();
+  const gain = audio.createGain();
+  oscillator.frequency.value = frequency;
+  gain.gain.setValueAtTime(0.4, audio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.3);
+  oscillator.connect(gain).connect(audio.destination);
+  oscillator.start();
+  oscillator.stop(audio.currentTime + 0.3);
+};
+</code></pre>
+<ul>
+<li><code>createAudioContext</code> 在没有声音设备时返回 <code>null</code>。整个应用用一个上下文。</li>
+<li>可以解码 WAV、MP3、FLAC（网页上是浏览器支持的格式）。</li>
+<li>变速不变调：<code>audio.createBufferSource({ pitchCorrection: true })</code>，再设 <code>playbackRate</code>（原生平台）。</li>
+<li>离线渲染：<code>createOfflineAudioContext(声道, 采样数, 采样率)</code>，<code>await context.startRendering()</code> 得到缓冲。</li>
+<li>游戏的音效、背景音乐见 <a href="javascript:lpPressLoad('/zh/native-components/game')">游戏</a>。</li>
+</ul>
+<p>20 秒没有声音时会停掉音频设备（省电），要发声时自动再打开；这期间 <code>currentTime</code> 照常走，应用不用管。</p>
+<h2 id="麦克风"><a class="header-anchor" href="#麦克风">#</a>麦克风</h2><p>需要 <code>permissions</code> 里的 <code>microphone</code>：</p>
+<pre><code class="language-tsx">import { createSignal, onCleanup, requestPermission, startRecording, Text } from &#39;lupine.native.core&#39;;
+
+const Meter = () =&gt; {
+  const [level, setLevel] = createSignal(0);
+  let stop = () =&gt; {};
+  onCleanup(() =&gt; stop());
+  const start = async () =&gt; {
+    if ((await requestPermission(&#39;microphone&#39;)) !== &#39;granted&#39;) return;
+    stop = await startRecording(44100, 2048, (samples) =&gt; setLevel(Math.max(...samples.map(Math.abs))));
+  };
+  return &lt;Text onPress={start}&gt;{() =&gt; `${Math.round(level() * 100)}%`}&lt;/Text&gt;;
+};
+</code></pre>
+<p>音频会话、波形、音高检测的分析放在 <a href="javascript:lpPressLoad('/zh/native/cpp-modules')">C++ 模块</a> 里最快。</p>
+<h2 id="朗读"><a class="header-anchor" href="#朗读">#</a>朗读</h2><pre><code class="language-ts">import { speak, stopSpeaking } from &#39;lupine.native.core&#39;;
+
+await speak(&#39;你好&#39;, { lang: &#39;zh-CN&#39;, rate: 1 });
+stopSpeaking();
+</code></pre>

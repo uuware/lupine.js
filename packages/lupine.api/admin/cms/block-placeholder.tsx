@@ -3,9 +3,9 @@ import { DesignNode, getDesignStore } from './design-store';
 
 export const BlockPlaceholder = (props: { node: DesignNode; contentReplacement?: any }) => {
   if (props.contentReplacement) {
-     return <div class="placeholder-replaced">{props.contentReplacement}</div>;
+    return <div class='placeholder-replaced'>{props.contentReplacement}</div>;
   }
-  
+
   const store = getDesignStore();
   const isPreview = store ? store.isPreviewMode : true;
   const p = props.node.props || {};
@@ -22,7 +22,7 @@ export const BlockPlaceholder = (props: { node: DesignNode; contentReplacement?:
     justifyContent: 'center',
     // color: '#999',
     boxSizing: 'border-box',
-    ...(p._sys_css || {})
+    ...(p._sys_css || {}),
   };
 
   return (

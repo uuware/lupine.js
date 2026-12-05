@@ -121,4 +121,42 @@ test('CryptoUtils', async (t) => {
     assert.strictEqual(CryptoUtils.verifyPasswordLayered('wrong-password', stored).valid, false);
     assert.strictEqual(CryptoUtils.verifyPasswordLayered('my-strong-password', 'scrypt$legacy$hash').valid, false);
   });
+
+  await t.test('an old sha256(sha256(password)) hash is refused', () => {
+    const single = CryptoUtils.sha256('old-password');
+    const stored = CryptoUtils.sha256(single);
+    assert.strictEqual(CryptoUtils.verifyPasswordLayered('old-password', stored).valid, false);
+    assert.strictEqual(CryptoUtils.verifyPasswordLayeredKey(single, stored), false);
+  });
+  await t.test('async scrypt: the same hashes as the sync functions, without blocking the event loop', async () => {
+    const layered = await CryptoUtils.hashPasswordLayeredAsync('pw-1');
+    assert.match(layered, /^scrypt2\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+    const sync = CryptoUtils.verifyPasswordLayered('pw-1', layered);
+    const async1 = await CryptoUtils.verifyPasswordLayeredAsync('pw-1', layered);
+    assert.strictEqual(async1.valid, true);
+    assert.strictEqual(async1.keyHex, sync.keyHex);
+    assert.strictEqual((await CryptoUtils.verifyPasswordLayeredAsync('pw-1', CryptoUtils.hashPasswordLayered('pw-1'))).valid, true);
+    assert.strictEqual((await CryptoUtils.verifyPasswordLayeredAsync('pw-2', layered)).valid, false);
+    assert.strictEqual(CryptoUtils.verifyPasswordLayeredKey(async1.keyHex!, layered), true);
+
+    const plain = await CryptoUtils.hashPasswordAsync('pw-1');
+    assert.strictEqual(CryptoUtils.verifyPassword('pw-1', plain), true);
+    assert.strictEqual(await CryptoUtils.verifyPasswordAsync('pw-1', CryptoUtils.hashPassword('pw-1')), true);
+    assert.strictEqual(await CryptoUtils.verifyPasswordAsync('pw-2', plain), false);
+
+    // bad stored values and inputs: false, never an exception
+    for (const stored of ['', 'scrypt2$zz$' + '0'.repeat(64), 'scrypt2$00$' + '0'.repeat(64), 'scrypt$x', undefined as any, 5 as any]) {
+      assert.strictEqual((await CryptoUtils.verifyPasswordLayeredAsync('pw', stored)).valid, false);
+      assert.strictEqual(await CryptoUtils.verifyPasswordAsync('pw', stored), false);
+    }
+    assert.strictEqual((await CryptoUtils.verifyPasswordLayeredAsync(123 as any, layered)).valid, false);
+    assert.strictEqual(await CryptoUtils.verifyPasswordAsync({} as any, plain), false);
+
+    // timers run while 8 hashes are worked out in the thread pool
+    let ticks = 0;
+    const timer = setInterval(() => ticks++, 1);
+    await Promise.all(Array.from({ length: 8 }, () => CryptoUtils.verifyPasswordLayeredAsync('pw-1', layered)));
+    clearInterval(timer);
+    assert.ok(ticks > 3, 'ticks ' + ticks);
+  });
 });

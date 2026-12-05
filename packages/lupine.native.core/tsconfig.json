@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "es2020",
+    // no "dom": this package must not be able to touch document, window or innerHTML
+    "lib": ["es2020"],
+    "types": [],
+    "jsx": "react-jsx",
+    "jsxImportSource": "lupine.native.core",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src"],
+  "exclude": ["src/*.test.tsx", "src/web-parts.web.ts"]
+}

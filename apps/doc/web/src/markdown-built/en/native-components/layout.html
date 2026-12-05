@@ -1,0 +1,80 @@
+<h1 id="layout"><a class="header-anchor" href="#layout">#</a>Layout</h1><h2 id="pages"><a class="header-anchor" href="#pages">#</a>Pages</h2><pre><code class="language-tsx">import { createSignal, Switch } from &#39;lupine.native.core&#39;;
+import { IconButton, router, Row, Screen, Section } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const Settings = () =&gt; {
+  const [push, setPush] = createSignal(true);
+  return (
+    &lt;Screen title=&#39;Settings&#39; onBack={router.back} grouped right={&lt;IconButton name={icons.help} onPress={() =&gt; {}} /&gt;}&gt;
+      &lt;Section title=&#39;General&#39;&gt;
+        &lt;Row label=&#39;Language&#39; value=&#39;English&#39; icon={icons.language} onPress={() =&gt; router.push(&#39;/language&#39;)} /&gt;
+        &lt;Row label=&#39;Notifications&#39; icon={icons.bell} iconColor=&#39;#e5383b&#39; right={&lt;Switch value={push} onValueChange={setPush} /&gt;} /&gt;
+      &lt;/Section&gt;
+      &lt;Section&gt;
+        &lt;Row label=&#39;Sign out&#39; destructive onPress={() =&gt; {}} /&gt;
+      &lt;/Section&gt;
+    &lt;/Screen&gt;
+  );
+};
+</code></pre>
+<p><code>Screen</code> has a title bar and content that scrolls; in wide windows the content is a column in the middle, and it scrolls to the field when the keyboard comes. <code>padded</code> adds space, <code>grouped</code> has the background for sections, <code>onRefresh</code> is pull to refresh.</p>
+<h2 id="wide-and-narrow"><a class="header-anchor" href="#wide-and-narrow">#</a>Wide and narrow</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { Card, Columns, Grid, isWide, screenSize, ShowWhen, T } from &#39;lupine.native.components&#39;;
+
+const Page = () =&gt; (
+  &lt;&gt;
+    &lt;Grid minWidth={160} gap={12}&gt;
+      {[&#39;A&#39;, &#39;B&#39;, &#39;C&#39;].map((name) =&gt; &lt;Card&gt;&lt;T&gt;{name}&lt;/T&gt;&lt;/Card&gt;)}
+    &lt;/Grid&gt;
+    &lt;Columns flex={[2, 1]} gap={16}&gt;
+      &lt;Card&gt;&lt;T&gt;Main&lt;/T&gt;&lt;/Card&gt;
+      &lt;Card&gt;&lt;T&gt;Beside it, or below in narrow windows&lt;/T&gt;&lt;/Card&gt;
+    &lt;/Columns&gt;
+    &lt;ShowWhen wide fallback={&lt;T&gt;narrow&lt;/T&gt;}&gt;&lt;T&gt;wide&lt;/T&gt;&lt;/ShowWhen&gt;
+    &lt;T&gt;{() =&gt; `${screenSize()} ${isWide()}`}&lt;/T&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Grid</code></td>
+<td>cells of one width: as many columns as fit (<code>minWidth</code>), or <code>columns</code></td>
+</tr>
+<tr>
+<td><code>Columns</code></td>
+<td>beside each other in wide windows, otherwise below</td>
+</tr>
+<tr>
+<td><code>screenSize()</code></td>
+<td><code>phone</code> (≤ 767) <code>tablet</code> (≤ 991) <code>desktop</code>: <code>MediaQueryMaxWidth</code> of lupine.core, the breakpoints of the web pages</td>
+</tr>
+<tr>
+<td><code>isWide()</code></td>
+<td>wider than 767 (<code>MediaQueryMaxWidth.MobileMax</code>)</td>
+</tr>
+<tr>
+<td><code>Splitter</code> <code>DrawerLayout</code></td>
+<td><a href="javascript:lpPressLoad('/en/native-components/navigation')">Navigation</a></td>
+</tr>
+</tbody></table>
+<h2 id="headers-that-move"><a class="header-anchor" href="#headers-that-move">#</a>Headers that move</h2><pre><code class="language-tsx">import { Image, Text, View } from &#39;lupine.native.core&#39;;
+import { Header, ParallaxHeader, router, ScrollHideHeader, T } from &#39;lupine.native.components&#39;;
+
+const Article = () =&gt; (
+  &lt;ParallaxHeader title=&#39;Hello&#39; height={240} onBack={router.back} background={&lt;Image src=&#39;https://example.com/cover.jpg&#39; style={{ width: &#39;100%&#39;, height: &#39;100%&#39; }} /&gt;}&gt;
+    &lt;T style={{ padding: 16 }}&gt;...&lt;/T&gt;
+  &lt;/ParallaxHeader&gt;
+);
+const Feed = () =&gt; (
+  &lt;ScrollHideHeader header={&lt;Header title=&#39;Feed&#39; /&gt;}&gt;
+    &lt;View style={{ height: 2000 }}&gt;&lt;Text&gt;...&lt;/Text&gt;&lt;/View&gt;
+  &lt;/ScrollHideHeader&gt;
+);
+</code></pre>
+<p><code>ParallaxHeader</code>: the picture moves slower, grows when pulled, and shrinks to a title bar. <code>ScrollHideHeader</code> goes away while one scrolls down and comes back while one scrolls up.</p>

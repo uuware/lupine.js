@@ -1,7 +1,6 @@
-import { CssProps, getRenderPageProps, MediaQueryRange } from 'lupine.components';
-import { MenuSidebar } from 'lupine.components';
+import { CssProps, getRenderPageProps, MediaQueryRange } from 'lupine.web';
+import { Redesign } from './redesign';
 import { DesignNode, getDesignStore } from './design-store';
-import { NestMenuItemProps } from 'lupine.components';
 import { buildNestedItems, getCurrentCmsLang } from './block-menu-bar';
 import { DesignUtils } from './design-utils';
 
@@ -39,11 +38,13 @@ export const BlockMenuList = async (props: { node: DesignNode }) => {
   }
 
   // Preview / production: fetch and render the real MenuSidebar
-  let items: NestMenuItemProps[] = [];
+  let items: any[] = [];
   if (menuId) {
     try {
       const langId = await getCurrentCmsLang();
-      const res = await getRenderPageProps().renderPageFunctions.fetchData(`/api/admin/menu/get/${menuId}`, { lang: langId });
+      const res = await getRenderPageProps().renderPageFunctions.fetchData(`/api/admin/menu/get/${menuId}`, {
+        lang: langId,
+      });
       if (res?.json?.status === 'ok' && res.json.result?.items) {
         items = buildNestedItems(res.json.result.items);
       }
@@ -52,14 +53,7 @@ export const BlockMenuList = async (props: { node: DesignNode }) => {
 
   return (
     <div css={wrapperCss} data-design-id={props.node.id}>
-      <MenuSidebar
-        items={items}
-        mobileMenu={p.mobileMenu === true}
-        desktopMenu={p.desktopMenu !== false}
-        color={p.color}
-        backgroundColor={p.backgroundColor}
-        defaultOpenAll={p.defaultOpenAll === true}
-      />
+      <Redesign name='Menu' />
     </div>
   );
 };

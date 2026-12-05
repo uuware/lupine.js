@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { DbMysql } from './db-mysql';
+import { dbExpression, dbIn } from './db';
 import { DbHelper } from './db-helper';
 import { getDefaultDbConfig } from './db-helper';
 
@@ -132,7 +133,7 @@ test('Test DbMysql encapsulation with MySQL database', async (t) => {
     // Assert computational expressions evaluation (using new 'expression' prop)!
     await db.updateObject(
       '$__lorem_test',
-      { num: { expression: 'num + ?', params: [5] } },
+      { num: dbExpression('num + ?', [5]) },
       { info: 'updated_successfully' }
     );
     const afterExprUpdate = await db.selectOneRow<{ num: number }>('$__lorem_test', ['num'], { info: 'updated_successfully' });
@@ -163,7 +164,7 @@ test('Test DbMysql encapsulation with MySQL database', async (t) => {
     assert.strictEqual(nullRows[0].info, 'item1');
 
     // Test IN array
-    const inRows = await db.selectObject('$__lorem_test', undefined, { num: [1, 3] });
+    const inRows = await db.selectObject('$__lorem_test', undefined, { num: dbIn([1, 3]) });
     assert.strictEqual(inRows.length, 2);
 
     // Test boolean conversion
@@ -199,7 +200,7 @@ test('Test DbMysql encapsulation with MySQL database', async (t) => {
       await trx.insertObject('$__lorem_test', { info: 'trx_item_2', num: 1002 });
     });
 
-    const rowsAfterCommit = await db.selectObject('$__lorem_test', undefined, { num: [1001, 1002] });
+    const rowsAfterCommit = await db.selectObject('$__lorem_test', undefined, { num: dbIn([1001, 1002]) });
     assert.strictEqual(rowsAfterCommit.length, 2);
 
     // 2. Rollback on transaction error

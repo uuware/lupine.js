@@ -1,0 +1,41 @@
+<h1 id="editors"><a class="header-anchor" href="#editors">#</a>Editors</h1><p>Three complete editors to put into an app:</p>
+<ul>
+<li><strong>HEditor</strong>: rich text (HTML).</li>
+<li><strong>IEditor</strong>: pictures: crop, rotate, draw, shapes, text, stickers.</li>
+<li><strong>PEditor</strong>: PDF: draw, shapes, text, add and remove pages.</li>
+</ul>
+<p>There are also complete apps: <a href="javascript:lpPressLoad('/en/articles/lupine-image-editor')">image editor</a>, <a href="javascript:lpPressLoad('/en/articles/lupine-pdf-editor')">PDF editor</a>.</p>
+<p>They go into an element that has a size. PEditor loads pdf.js 4.10 (cdnjs) and pdf-lib (unpkg) the first time, checked by their SRI hashes; a page with a Content-Security-Policy allows these hosts in script-src and blob: in worker-src (the pdf.js worker):</p>
+<pre><code class="language-tsx">import { onCleanup, onMount } from &#39;lupine.web&#39;;
+import { HEditor, IEditor, PEditor } from &#39;lupine.web.components&#39;;
+
+const TextEditor = () =&gt; {
+  let box: HTMLDivElement;
+  let editor: HEditor | undefined;
+  onMount(() =&gt; void (editor = HEditor.getEditor(box, &#39;&lt;p&gt;Hello&lt;/p&gt;&#39;)));
+  return (
+    &lt;div&gt;
+      &lt;div style=&#39;height: 500px&#39; ref={(el) =&gt; (box = el)}&gt;&lt;/div&gt;
+      &lt;button class=&#39;button-base&#39; onClick={() =&gt; console.log(editor?.getHtml())}&gt;
+        Save
+      &lt;/button&gt;
+    &lt;/div&gt;
+  );
+};
+
+const ImageEditor = () =&gt; {
+  let box: HTMLDivElement;
+  onMount(() =&gt; void IEditor.getEditor(box));
+  return &lt;div style=&#39;height: 600px&#39; ref={(el) =&gt; (box = el)}&gt;&lt;/div&gt;;
+};
+
+const PdfEditor = () =&gt; {
+  let box: HTMLDivElement;
+  onMount(() =&gt; {
+    const editor = new PEditor(box, { pdfUrl: &#39;/manual.pdf&#39; });
+    onCleanup(() =&gt; editor.destroy());
+  });
+  return &lt;div style=&#39;height: 600px&#39; ref={(el) =&gt; (box = el)}&gt;&lt;/div&gt;;
+};
+</code></pre>
+<p>HEditor shows and edits HTML without what could run: <code>getEditor</code>, <code>setHtml</code> and <code>pasteHTML</code> drop scripts, frames, forms, svg, <code>on*</code> attributes and <code>javascript:</code> links (<code>cleanEditorHtml</code>), and its frame is sandboxed, so a text that someone else saved runs nothing for the person who edits it. The link dialog refuses <code>javascript:</code> links. This protects the editor only: a page that shows a saved text still cleans it first, and so does the server that stores it, since a request can send any HTML.</p>

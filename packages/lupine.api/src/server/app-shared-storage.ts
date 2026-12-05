@@ -20,9 +20,16 @@ import { registerMessageHandlerFromPrimary, registerMessageHandlerFromWorker } f
 
 // in Api scope, use ApiSharedStorage instead of this
 // storage cross clusters, loaded when start and saved before exist
+const TEMP_TTL_SECONDS = 3600;
+const TEMP_CLEAN_MS = 3600 * 1000;
+const tempMaxEntries = () => parseInt(process.env.TEMP_MAX_ENTRIES || '', 10) || 10000;
+
 export class AppSharedStorage implements IAppSharedStorage {
   private static instance: IAppSharedStorage;
   configMap: { [key: string]: { fPath: string; storage: SimpleStorage } } = {};
+  // temporary values, only in the primary process and never saved: appName -> key -> value (the oldest first)
+  private tempMap = new Map<string, Map<string, { value: string; expires: number }>>();
+  private tempTimer: NodeJS.Timeout | undefined;
   logger = new Logger('app-shared-storage');
 
   private constructor() { }
@@ -43,6 +50,59 @@ export class AppSharedStorage implements IAppSharedStorage {
       AppSharedStorageMessageId,
       this.messageFromSubProcess.bind(this) as any
     );
+    if (cluster.isPrimary && !this.tempTimer) {
+      this.tempTimer = setInterval(() => this.cleanTemp(), TEMP_CLEAN_MS);
+      this.tempTimer.unref?.();
+    }
+  }
+
+  /** removes the expired temporary values */
+  cleanTemp(now = Date.now()) {
+    for (const [appName, map] of this.tempMap) {
+      for (const [key, item] of map) if (item.expires <= now) map.delete(key);
+      if (!map.size) this.tempMap.delete(appName);
+    }
+  }
+  private getTempInPrimary(appName: string, key: string): string | undefined {
+    const map = this.tempMap.get(appName);
+    const item = map?.get(key);
+    if (!item) return undefined;
+    if (item.expires <= Date.now()) {
+      map!.delete(key);
+      return undefined;
+    }
+    return item.value;
+  }
+  private getTempWithPrefixInPrimary(appName: string, prefixKey: string): SimpleStorageDataProps {
+    const now = Date.now();
+    const result: SimpleStorageDataProps = {};
+    for (const [key, item] of this.tempMap.get(appName) || []) {
+      if (key.startsWith(prefixKey) && item.expires > now) result[key] = item.value;
+    }
+    return result;
+  }
+  private setTempInPrimary(appName: string, key: string, value: string | undefined, ttlSeconds?: number) {
+    let map = this.tempMap.get(appName);
+    if (value === undefined || value === null) {
+      map?.delete(key);
+      return;
+    }
+    if (!map) this.tempMap.set(appName, (map = new Map()));
+    map.delete(key); // to the end: the newest
+    const max = tempMaxEntries();
+    if (map.size >= max) {
+      this.cleanTemp();
+      if (!this.tempMap.has(appName)) this.tempMap.set(appName, map);
+      let dropped = 0;
+      for (const oldest of map.keys()) {
+        if (map.size < max) break;
+        map.delete(oldest);
+        dropped++;
+      }
+      if (dropped) this.logger.warn(`Temporary values of ${appName} are full (${max}): ${dropped} of the oldest dropped`);
+    }
+    const ttl = ttlSeconds && ttlSeconds > 0 ? ttlSeconds : TEMP_TTL_SECONDS;
+    map.set(key, { value: String(value), expires: Date.now() + ttl * 1000 });
   }
 
   private getWorker(workerId: number) {
@@ -101,6 +161,22 @@ export class AppSharedStorage implements IAppSharedStorage {
         value: JSON.stringify(value),
         ...msgObject,
       });
+    } else if (msgObject.action === 'getTemp') {
+      const worker = this.getWorker(msgObject.workerId);
+      if (!worker) {
+        console.error("AppStorage can' find the worker: ", msgObject);
+        return;
+      }
+      worker.send({ ...msgObject, value: this.getTempInPrimary(msgObject.appName, msgObject.key) });
+    } else if (msgObject.action === 'getTempWithPrefix') {
+      const worker = this.getWorker(msgObject.workerId);
+      if (!worker) {
+        console.error("AppStorage can' find the worker: ", msgObject);
+        return;
+      }
+      worker.send({ ...msgObject, value: JSON.stringify(this.getTempWithPrefixInPrimary(msgObject.appName, msgObject.key)) });
+    } else if (msgObject.action === 'setTemp') {
+      this.setTempInPrimary(msgObject.appName, msgObject.key, msgObject.value, msgObject.ttl);
     } else if (msgObject.action === 'set') {
       const storage = this.getStorage(msgObject.appName);
       storage.set(msgObject.key, msgObject.value);
@@ -150,6 +226,8 @@ export class AppSharedStorage implements IAppSharedStorage {
     try {
       if (!(await FsUtils.pathExist(tempPath))) {
         tempPath = path.join(rootPath, 'resources', 'config_default.json');
+        // an app without settings of its own (no api/resources/config_default.json)
+        if (!(await FsUtils.pathExist(tempPath))) return;
       }
 
       let json;
@@ -279,6 +357,33 @@ export class AppSharedStorage implements IAppSharedStorage {
   setApi(appName: string, key: string, value: any) {
     return this.set(appName, AppSharedStorageApiPrefix + key, value);
   }
+
+  // this can be called in primary or worker
+  getTemp(appName: string, key: string): Promise<string | undefined> {
+    return new Promise((resolve, reject) => {
+      if (!cluster.isPrimary) {
+        AppSharedStorageWorker.get(appName, key, resolve, reject, 'getTemp');
+        return;
+      }
+      resolve(this.getTempInPrimary(appName, key));
+    });
+  }
+  getTempWithPrefix(appName: string, prefixKey: string): Promise<SimpleStorageDataProps> {
+    return new Promise((resolve, reject) => {
+      if (!cluster.isPrimary) {
+        AppSharedStorageWorker.getWithPrefix(appName, prefixKey, resolve, reject, 'getTempWithPrefix');
+        return;
+      }
+      resolve(this.getTempWithPrefixInPrimary(appName, prefixKey));
+    });
+  }
+  setTemp(appName: string, key: string, value: string | undefined, ttlSeconds?: number) {
+    if (!cluster.isPrimary) {
+      AppSharedStorageWorker.set(appName, key, value, 'setTemp', ttlSeconds);
+      return;
+    }
+    this.setTempInPrimary(appName, key, value, ttlSeconds);
+  }
 }
 
 type AppSharedStorageWorkerMap = { [key: string]: { resolve: (val: any) => void; reject: (err: any) => void; timer?: NodeJS.Timeout } };
@@ -312,7 +417,9 @@ class AppSharedStorageWorker {
 
     if (msgObject.action === 'get') {
       map.resolve(msgObject.value);
-    } else if (msgObject.action === 'getWithPrefix') {
+    } else if (msgObject.action === 'getTemp') {
+      map.resolve(msgObject.value === null ? undefined : msgObject.value);
+    } else if (msgObject.action === 'getWithPrefix' || msgObject.action === 'getTempWithPrefix') {
       map.resolve(JSON.parse(msgObject.value || '{}'));
     } else if (msgObject.action === 'saveDone') {
       map.resolve(undefined);
@@ -369,7 +476,13 @@ class AppSharedStorageWorker {
     });
   }
 
-  static get(appName: string, key: string, resolve: (value: any) => void, reject: (reason: any) => void) {
+  static get(
+    appName: string,
+    key: string,
+    resolve: (value: any) => void,
+    reject: (reason: any) => void,
+    action: 'get' | 'getTemp' = 'get'
+  ) {
     if (cluster.isPrimary) {
       throw new Error('AppSharedStorageWorker should be only called from workers');
     }
@@ -389,7 +502,7 @@ class AppSharedStorageWorker {
       id: AppSharedStorageMessageId,
       pid: process.pid,
       workerId: cluster.worker?.id || 0,
-      action: 'get',
+      action,
       appName,
       uniqueKey,
       key,
@@ -401,7 +514,8 @@ class AppSharedStorageWorker {
     appName: string,
     prefixKey: string,
     resolve: (value: any) => void,
-    reject: (reason: any) => void
+    reject: (reason: any) => void,
+    action: 'getWithPrefix' | 'getTempWithPrefix' = 'getWithPrefix'
   ) {
     if (cluster.isPrimary) {
       throw new Error('AppSharedStorageWorker should be only called from workers');
@@ -421,7 +535,7 @@ class AppSharedStorageWorker {
       id: AppSharedStorageMessageId,
       pid: process.pid,
       workerId: cluster.worker?.id || 0,
-      action: 'getWithPrefix',
+      action,
       appName,
       uniqueKey,
       key: prefixKey,
@@ -429,7 +543,7 @@ class AppSharedStorageWorker {
     process.send!(obj);
   }
 
-  static set(appName: string, key: string, value: any) {
+  static set(appName: string, key: string, value: any, action: 'set' | 'setTemp' = 'set', ttl?: number) {
     if (cluster.isPrimary) {
       throw new Error('AppSharedStorageWorker should be only called from workers');
     }
@@ -437,10 +551,11 @@ class AppSharedStorageWorker {
       id: AppSharedStorageMessageId,
       pid: process.pid,
       workerId: cluster.worker?.id || 0,
-      action: 'set',
+      action,
       appName,
       key,
       value,
+      ttl,
     };
     process.send!(obj);
   }

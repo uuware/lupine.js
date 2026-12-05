@@ -1,3 +1,2 @@
-export const camelToHyphens = function (name: string) {
-  return name.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
-};
+// in lupine.core: the same everywhere
+export { camelToHyphens } from 'lupine.core';

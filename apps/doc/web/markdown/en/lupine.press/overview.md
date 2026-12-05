@@ -1,93 +1,57 @@
 ---
-title: Press Doc Overview
+title: Documentation sites
 ---
 
 # lupine.press
 
-`lupine.press` is a lightweight, high-performance documentation site framework built on top of `lupine.web`. It provides a complete solution for rendering Markdown-based documentation websites with a responsive layout, sidebar navigation, and theming support.
+`lupine.press` turns a folder of Markdown into a documentation site: side bar, table of contents, several languages, light and dark theme, mobile layout. This site is made with it.
 
-It is designed to work seamlessly with the `lupine` ecosystem, powering documentation sites like the official Lupine.js documentation.
-
-## Features
-
-- **Responsive Layout**: Built-in `PressFrame` provides a standard documentation layout with a header, responsive sidebar, and content area.
-- **Markdown Rendering**: Optimized for rendering content generated from Markdown files, including syntax highlighting and standard typography.
-- **Sidebar Navigation**: Automatically generates a multi-level sidebar based on your configuration.
-- **Theming**: Built-in support for multiple themes (e.g., light/dark mode) via `lupine.components` theme system.
-- **Routing**: explicit integration with `PageRouter` for handling client-side navigation.
-- **Multilingual Support**: Automatically scans markdown files from multilingual directories and supports language switching.
-- **Styles Support**: You can set styles in markdown files.
-
-## Usage Guide
-
-### 1. Create a Project
-
-To use `lupine.press`, you typically set up a `lupine.web` application and configure it to use `PressPage` as the main route handler.
-The easiest way is to use the `create-lupine` command to create a new `lupine.press` application.
+## Create
 
 ```bash
 npx create-lupine@latest my-docs
 ```
 
-Then select `doc-starter` template.
+Choose the template `doc-starter`, then `npm install` and `npm run dev`. The page reloads when Markdown changes.
 
-### 2. Basic Setup
+## The app
 
-You can see these configurations in the created application.
-In your application entry point (e.g., `src/index.tsx`), you can see the necessary binding configurations and router settings.
-
-```typescript
-import { bindRouter, PageRouter, bindTheme, bindLang, setDefaultPageTitle } from 'lupine.components';
+```ts
+import { bindRouter, bindTheme, PageRouter, setDefaultPageTitle } from 'lupine.web';
 import { bindPressData, PressPage, pressThemes } from 'lupine.press';
-import { markdownConfig } from './markdown-config'; // Your generated markdown data
+import { markdownConfig } from './markdown-built/markdown-config';
 
-// 1. Initialize core settings
-bindLang('en', {}); // Set default language
-bindTheme('light', pressThemes); // Bind themes (includes specific styles for press)
+bindTheme('light', pressThemes);
 setDefaultPageTitle('My Documentation');
+bindPressData(markdownConfig); // made of the Markdown by the build
 
-// 2. Bind documentation data
-// markdownConfig is a dictionary containing HTML content and metadata generated from markdown files.
-bindPressData(markdownConfig);
-
-// 3. Configure Router
 const pageRouter = new PageRouter();
-// Route all requests to PressPage, which handles looking up content in markdownConfig
 pageRouter.use('*', PressPage);
-
-// 4. Start the application
 bindRouter(pageRouter);
 ```
 
-### 3. Data Structure (`markdownConfig`)
+The folders are set in `lupine.json`:
 
-The `bindPressData` function expects a configuration object where keys are route paths (e.g., `/guide/started`) and values contain the content and metadata.
-
-Typically, this data is generated at build time from your Markdown files.
-
-```typescript
-export const markdownConfig = {
-  '/en/guide/started': {
-    html: '<h1>Getting Started</h1><p>...</p>', // Pre-rendered HTML content
-    data: {
-      title: 'Getting Started',
-      sidebar: [
-        // Sidebar configuration for this page context
-        { type: 'group', text: 'Guide', level: 0 },
-        { type: 'link', text: 'Installation', link: '/en/guide/install', level: 1 },
-      ],
-    },
-    headings: [{ level: 2, text: 'Prerequisites', id: 'prerequisites' }],
-  },
-  // ... other pages
-};
+```json
+"markdownEntryPoints": {
+  "indir": "web/markdown",
+  "outdir": "web/src/markdown-built"
+}
 ```
 
-## Markdown File Structure & Association
+In a subfolder (such as `/my-docs/` of GitHub Pages), add `setPressSubDir('/my-docs')` and `pageRouter.setSubDir('/my-docs')`.
 
-### Top-level Configuration
+## Files
 
-A `index.md` file must exist in the top-level directory of your Markdown files. This file uses the `lang` field to specify all supported languages for the site.
+```text
+web/markdown/
+  index.md           list of languages
+  zh/index.md        home page, navigation, side bar
+  zh/guide/start.md  -> /zh/guide/start
+  en/...
+```
+
+`index.md` in the root:
 
 ```yaml
 ---
@@ -99,40 +63,70 @@ lang:
 ---
 ```
 
-### Multilingual Configuration
+`index.md` of a language:
 
-Each language ID (e.g., `en`, `zh`) corresponds to a subdirectory, which must contain its own `index.md` file. This file configures global settings for that language version, such as layout, page title, and sidebar width. All Markdown content files for that language should be stored within this directory or its subdirectories.
-
-The `index.md` supports defining:
-
-- **Hero & Features**: Homepage hero banner and feature introduction.
-- **Nav**: Top navigation links.
-- **GitHub**: Repository links.
-- **Sidebar**: Sidebar menu configuration (Core parameter).
-
-### Sidebar Configuration
-
-The `sidebar` parameter is an array that supports three configuration patterns:
-
-1.  **Submenu Pattern (`submenu`)**:
-    Points to a subdirectory. The system will automatically expand the `sidebar` configuration defined in that subdirectory's `index.md` and merge its content into the current level.
-2.  **Group Pattern (`text` + `items`)**:
-    Defines a menu group. `text` is the group title, and `items` is the list of links under this group.
-3.  **Flat Pattern (`items` only)**:
-    Defines `items` without `text`. In this case, all links in `items` will be displayed directly at the current level without grouping.
-
-## Architecture
-
-- **`PressFrame`**: The main layout component. It handles the specific CSS and structure for a documentation site, ensuring the sidebar and content area scroll independently.
-- **`PressPage`**: The "controller" component. It looks up the current URL in the bound `markdownConfig`, retrieves the corresponding HTML and metadata, and renders the `PressFrame` with the correct sidebar and content.
-- **`pressLoad`**: A navigation utility to handle link clicks within the documentation, ensuring smooth client-side transitions.
-
-## Styles
-
-styles can define font, color styles and will be applied to all pages.
-
-```css
+```yaml
+---
+layout: home
+title: My Docs
+sidemenu-width: 260px
+github-title: GitHub
+github-link: https://github.com/me/my-docs
+hero:
+  name: My Docs
+  text: Simple and fast
+  tagline: ...
+  actions:
+    - theme: brand
+      text: Start
+      link: /en/guide/start
+features:
+  - title: Fast
+    details: ...
+nav:
+  - text: Guide
+    link: /en/guide/start
+sidebar:
+  - text: Guide
+    items:
+      - /en/guide/start
+  - submenu: /en/reference
 styles:
   ':root': { '--primary-accent-color': '#0ac92a' }
-  body: { font-family: var(--font-family-base); }
+---
 ```
+
+In `sidebar`:
+
+- `text` + `items`: a group of links; their names are the `title` of the pages.
+- only `items`: without a group.
+- `submenu`: the `sidebar` in `index.md` of that folder.
+
+Only files that a side bar refers to are built. Pages link to each other with relative links, such as `[Lists](../essentials/list)`; `styles` hold for all pages.
+
+## Parts
+
+- `PressPage`: finds the content for the URL and shows it.
+- `PressFrame`: the layout of header, side bar and content.
+- `pressLoad(url)`: goes to another page in code.
+
+## As an app: iOS, Android, macOS, Windows and the web
+
+`lupine.press/native` shows the same pages with lupine.native: one code base for the phones, the desktops and the web. The templates `doc-starter` and `cv-starter` of `npx create-lupine` are made like this.
+
+```tsx
+// app/src/app.tsx ("nativeApp": "app" in lupine.json)
+import { PressApp } from 'lupine.press/native';
+import { markdownConfig } from './markdown-built/markdown-config';
+
+export const App = () => <PressApp data={markdownConfig} />;
+```
+
+```json
+"nativeApp": "app",
+"markdownEntryPoints": { "indir": "app/markdown", "outdir": "app/src/markdown-built" }
+```
+
+It reads the same front matter: the languages, `title`, `nav`, `sidebar`, `github-link`, the home page (`layout: home`, `hero`, `features`). The sidebar is beside the text on wide windows and a drawer of the menu button on phones; the header has the language, the theme (light, dark) and the link to GitHub. Links between pages open the page (the back button and the gesture go back), other links the browser.
+
+`lupine-native` builds the markdown, too, before it builds the app (with `lupine.api`, `marked` and `gray-matter` installed). On the web the app is the page of the site (rendered on the server, so search engines see the text, see [The web and SSR](/en/native/web-target)), or a static page for GitHub Pages.

@@ -13,6 +13,8 @@ import {
   setAppCache,
 } from '../models';
 import { apiStorage } from './api-shared-storage';
+import { maintenanceGate } from './maintenance';
+import { closeAllWsRooms } from './ws-rooms';
 import { baseUrl, fetchData } from './service/fetch-data';
 import { assignToServerDevServiceProxy } from './dev-service-proxy';
 import { assignFromServerControlProxy } from './server-control-proxy';
@@ -40,6 +42,10 @@ export class ApiModule implements IApiModule {
     }
 
     await asyncLocalStorage.run(store, async () => {
+      if (await maintenanceGate(url, req, res)) {
+        result = true;
+        return true;
+      }
       if (await this.rootApi.getRouter().handleRequest(url, req, res)) {
         result = true;
         return true;
@@ -49,6 +55,19 @@ export class ApiModule implements IApiModule {
   }
 
 
+
+  /** A WebSocket request: the same router, req.locals.upgrade has the socket, res is an UpgradeResponse (see api.ws). */
+  public async processUpgrade(store: AsyncStorageProps, url: string, req: ServerRequest, res: ServerResponse) {
+    let result = false;
+    await asyncLocalStorage.run(store, async () => {
+      if (await maintenanceGate(url, req, res)) {
+        result = true;
+        return;
+      }
+      result = await this.rootApi.getRouter().handleRequest(url, req, res);
+    });
+    return result;
+  }
 
   // appCache is from app-helper (parent scope), not the same in current scope
   public async initApi(appConfig: HostToPathProps, appCacheFromApp: IAppCache, appStorageFromApp: IAppSharedStorage) {
@@ -105,6 +124,7 @@ export class ApiModule implements IApiModule {
   }
 
   public async unloadApi() {
+    closeAllWsRooms();
     apiCache.clearTemplateCache();
     const db = apiCache.getDb();
     if (db && typeof db.close === 'function') {

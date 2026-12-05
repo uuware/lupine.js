@@ -55,7 +55,7 @@ Lupine Image Editor 致力于在浏览器中提供流畅的图片操作体验。
 
 可能有些同学会问，**Lupine.js** 是什么？
 
-Lupine.js 是一个 **兼具 React 般前端体验 与 Express 般后端能力** 的全栈超轻量 Web 框架。它的核心压缩后仅仅只有 **7kb**，但却原生提供了：
+Lupine.js 是一个 **兼具 React 般前端体验 与 Express 般后端能力** 的全栈超轻量 Web 框架。它的核心压缩后仅仅只有 **10kb**，但却原生提供了：
 
 - 完整的组件化开发（TSX 支持）
 - 细粒度的状态响应式系统
@@ -64,7 +64,7 @@ Lupine.js 是一个 **兼具 React 般前端体验 与 Express 般后端能力**
 
 因为没有携带沉重的虚拟 DOM 和复杂的调度器历史包袱，在 Lupine.js 之上构建复杂的富交互应用（如图形编辑器、各种图表等），性能表现尤为突出。
 
-而 `Lupine Image Editor` 仅仅是 Lupine 丰富组件库 `Lupine.components` 中的冰山一角。
+而 `Lupine Image Editor` 仅仅是 Lupine 丰富组件库 `Lupine.web.components` 中的冰山一角。
 
 ---
 
@@ -88,6 +88,6 @@ npm run dev
 
 ## 结语
 
-如果你正在寻找一个轻量级、无依赖包袱的网页端图片编辑器，或者你对这套拥有 7kb 极简内核的 **Lupine.js** 框架感兴趣，不妨点进项目去看看源码。
+如果你正在寻找一个轻量级、无依赖包袱的网页端图片编辑器，或者你对这套拥有 10kb 极简内核的 **Lupine.js** 框架感兴趣，不妨点进项目去看看源码。
 
 > 🌈 开源不易，如果这个项目有帮助到你，欢迎在 [GitHub - Lupine.js](https://github.com/uuware/lupine.js) 留下你的 ⭐ **Star**！这会是对作者最大的鼓励！

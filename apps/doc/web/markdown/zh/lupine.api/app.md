@@ -1,60 +1,64 @@
 ---
-title: Server (服务器)
+title: 服务器
 ---
 
-# Server (`src/app`)
+# 服务器
 
-服务器组件负责处理传入的网络请求，管理 SSL 证书，并根据域名配置将请求分发到相应的应用程序。它支持集群逻辑，以高效利用多核 CPU。
+一个服务器实例可以服务多个应用：按域名找到应用，加载它的 API 模块、网页和数据。多核 CPU 上会启动多个工作进程。
 
-## 主要特性 (Key Features)
+## 配置
 
-- **多应用和多域名**: 在单个服务器实例上托管多个独立的应用程序，根据域名路由流量。
-- **集群支持**: 自动 fork 工作进程以匹配 CPU 核心数，实现高性能。
-- **SSL/TLS**: 内置支持带有自定义证书路径的 HTTPS。
-- **环境管理**: 从 `.env` 文件加载配置。
+模板里的 `apps/server` 已经按 `.env` 启动，通常不需要修改：
 
-## 使用示例 (Usage Example)
+```ini
+HTTP_PORT=11080
+HTTPS_PORT=11083
+BIND_IP=::
+SERVER_ROOT_PATH=dist/server_root
 
-完整示例请参见 `apps/server/src/index.ts`。
+APPS=my-app,other-app
+DOMAINS:my-app=my-app.example.com,127.0.0.1
+DOMAINS:other-app=*
 
-```typescript
-import { appStart, loadEnv, ServerEnvKeys } from 'lupine.api';
+SSL_KEY_PATH=dist/example.com+4-key.pem
+SSL_CRT_PATH=dist/example.com+4.pem
+
+DB_TYPE=sqlite
+SQLITE_FILENAME=sqlite3.db
+# 只对一个应用有效
+DB_TYPE:my-app=sqlite
+```
+
+应用的构建结果在 `SERVER_ROOT_PATH` 下：`my-app_web`（网页）、`my-app_api`（后端）、`my-app_data`（数据，不会被构建覆盖）。
+
+## 自己启动
+
+```ts
+import { appStart, getAppDbConfig, loadEnv } from 'lupine.api/server';
 import * as path from 'path';
 
-const initAndStartServer = async () => {
-  // 1. 加载环境变量
+const start = async () => {
   await loadEnv('.env');
-
-  // 2. 配置应用程序
-  const serverRootPath = path.resolve(process.env[ServerEnvKeys.SERVER_ROOT_PATH]!);
-  const webRootMap = [
-    {
-      appName: 'demo',
-      hosts: ['localhost', 'example.com'],
-      // lupine.api 期望的标准目录结构
-      webPath: path.join(serverRootPath, 'demo_web'),
-      dataPath: path.join(serverRootPath, 'demo_data'),
-      apiPath: path.join(serverRootPath, 'demo_api'),
-      dbType: 'sqlite',
-      dbConfig: { filename: 'sqlite3.db' },
-    },
-  ];
-
-  // 3. 启动服务器
+  const root = path.resolve(process.env['SERVER_ROOT_PATH']!);
   await appStart.start({
-    debug: process.env.NODE_ENV === 'development',
+    debug: process.env['NODE_ENV'] === 'development',
+    devToken: '',
+    appEnvFile: '.env',
     apiConfig: {
-      serverRoot: serverRootPath,
-      webHostMap: webRootMap,
+      serverRoot: root,
+      webHostMap: [
+        {
+          appName: 'my-app',
+          hosts: ['localhost', 'my-app.example.com'],
+          webPath: path.join(root, 'my-app_web'),
+          dataPath: path.join(root, 'my-app_data'),
+          apiPath: path.join(root, 'my-app_api'),
+          dbConfig: getAppDbConfig('my-app'),
+        },
+      ],
     },
-    serverConfig: {
-      httpPort: 8080,
-      httpsPort: 8443,
-      // sslKeyPath: '...',
-      // sslCrtPath: '...',
-    },
+    serverConfig: { bindIp: '::', httpPort: 8080, httpsPort: 0, sslKeyPath: '', sslCrtPath: '', domainCerts: {} }, // 0：关闭
   });
 };
-
-initAndStartServer();
+start();
 ```

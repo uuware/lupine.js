@@ -1,0 +1,22 @@
+<h1 id="createdragutil"><a class="header-anchor" href="#createdragutil">#</a>createDragUtil</h1><p>鼠标和触摸的拖动、双指缩放：</p>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.web&#39;;
+import { createDragUtil } from &#39;lupine.web.components&#39;;
+
+const Draggable = () =&gt; {
+  const [at, setAt] = createSignal({ x: 0, y: 0 });
+  const drag = createDragUtil();
+  drag.setOnMoveCallback((_clientX, _clientY, movedX, movedY) =&gt; setAt({ x: movedX, y: movedY }));
+  drag.setOnMoveEndCallback(() =&gt; setAt({ x: 0, y: 0 }));
+  return (
+    &lt;div onMouseMove={drag.onMouseMove} onMouseUp={drag.onMouseUp} onTouchMove={drag.onTouchMove} onTouchEnd={drag.onTouchEnd}&gt;
+      &lt;div
+        onMouseDown={drag.onMouseDown}
+        onTouchStart={drag.onTouchStart}
+        style={() =&gt; ({ transform: `translate(${at().x}px, ${at().y}px)`, width: &#39;80px&#39;, cursor: &#39;move&#39; })}
+      &gt;
+        拖我
+      &lt;/div&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>

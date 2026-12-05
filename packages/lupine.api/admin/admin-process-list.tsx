@@ -1,21 +1,14 @@
-import {
-  CssProps,
-  RefProps,
-  HtmlVar,
-  NotificationColor,
-  NotificationMessage,
-  getRenderPageProps,
-  ActionSheet,
-  getDefaultPageLimit,
-  PagingLink,
-  PopupMenu,
-  SearchInput,
-  ActionSheetSelectPromise,
-} from 'lupine.components';
+import { createSignal, onMount } from 'lupine.core';
+import { CssProps, getRenderPageProps } from 'lupine.web';
+import { createField } from 'lupine.web';
+import { ActionSheet, Toast } from 'lupine.native.components';
 import { adminFrameHelper } from './admin-frame-helper';
 import { AdminProcessEditPage } from './admin-process-edit';
+import { ActionMenu, Pager, SearchBox, SelectBox, openDialog } from './ui/admin-ui';
+import { bindAdminUiCss } from './ui/admin-ui-css';
 
 const tableName = '$__s_process';
+const PAGE_LIMIT = 10;
 
 export const getProcessList = async (
   searchValue?: string,
@@ -44,7 +37,6 @@ const ContentOneRow = (props: {
   onEdit?: (id: string) => void;
 }) => {
   const isSelectMode = !!props.onSelectedId;
-  const ref: RefProps = {};
 
   const onEditLocal = async (ev: any) => {
     props.onEdit && props.onEdit(props.item.processid);
@@ -97,11 +89,7 @@ const ContentOneRow = (props: {
       </>
     );
   };
-  return (
-    <tr ref={ref} class={`a-process-lst-row-${props.item.processid}`}>
-      {makeDom(props.item)}
-    </tr>
-  );
+  return <tr class={`a-process-lst-row-${props.item.processid}`}>{makeDom(props.item)}</tr>;
 };
 
 export interface AdminProcessListPageProps {
@@ -119,40 +107,30 @@ export const AdminProcessListPage = (props: AdminProcessListPageProps) => {
 
   let searchValue: string = '';
   let sortKey = 'updatetime';
-  const refUpdate = adminFrameHelper.getTabsHook();
 
-  const ref: RefProps = {
-    onLoad: async (self: Element) => {
-      await onSearch();
-    },
-  };
+  const [hideMore, setHideMore] = createSignal(true);
+  let list!: HTMLElement;
+  onMount(() => onSearch());
 
   const onDeleteLocal = async (id: string) => {
-    const idx = await ActionSheetSelectPromise({
+    const idx = await ActionSheet.select({
       title: `Are you sure you want to delete process ${id}?`,
       options: ['Confirm'],
-      cancelButtonText: 'Cancel',
+      cancelText: 'Cancel',
     });
     if (idx === 0) {
       const result = await fetchProcessDelete(id);
       if (result.status === 'ok') {
         await onSearch(searchValue);
-        NotificationMessage.sendMessage('Deleted: ' + id, NotificationColor.Success);
+        Toast.success('Deleted: ' + id);
       } else {
-        NotificationMessage.sendMessage(result.message || 'Error deleting', NotificationColor.Error);
+        Toast.error(result.message || 'Error deleting');
       }
     }
   };
 
   const onEditLocal = async (id: string) => {
-    if (refUpdate?.getCount && refUpdate.getCount() > adminFrameHelper.getMaxTabsCount()) {
-      alert('You are opening too many tabs');
-      return;
-    }
-    if (refUpdate?.findAndActivate && refUpdate.findAndActivate('Process: ' + id)) {
-      return;
-    }
-    refUpdate?.newPage && (await refUpdate.newPage('Process: ' + id, AdminProcessEditPage(id)));
+    await adminFrameHelper.addPanel('Process: ' + id, <AdminProcessEditPage processId={id} />);
   };
 
   const onSelectedId = (id: string, name: string) => {
@@ -160,7 +138,7 @@ export const AdminProcessListPage = (props: AdminProcessListPageProps) => {
     if (props.isMultiple) {
       if (props.selectedIds && !props.selectedIds.includes(id)) {
         props.selectedIds.push(id);
-        selectedDom.value = makeSelectedList();
+        setSelectedDom(makeSelectedList());
       }
     } else {
       props.handleSelectedIds && props.handleSelectedIds([id]);
@@ -175,7 +153,7 @@ export const AdminProcessListPage = (props: AdminProcessListPageProps) => {
   const onUnSelectedId = (id: string) => {
     if (props.selectedIds) {
       props.selectedIds.splice(props.selectedIds.indexOf(id), 1);
-      selectedDom.value = makeSelectedList();
+      setSelectedDom(makeSelectedList());
     }
   };
 
@@ -198,31 +176,24 @@ export const AdminProcessListPage = (props: AdminProcessListPageProps) => {
 
   const onSearch = async (search?: string) => {
     searchValue = (search || '').trim();
-    listDom.value = await makeList();
+    setListDom(await makeList());
   };
 
   let pageIndex = 0;
   const onPageClick = async (index: number) => {
     pageIndex = index;
-    listDom.value = await makeList();
+    setListDom(await makeList());
   };
 
   const onNewProcess = async () => {
-    if (refUpdate?.getCount && refUpdate.getCount() > adminFrameHelper.getMaxTabsCount()) {
-      alert('You are opening too many tabs');
-      return;
-    }
-    if (refUpdate?.findAndActivate && refUpdate.findAndActivate('New Process')) {
-      return;
-    }
-    refUpdate?.newPage && (await refUpdate.newPage('New Process', AdminProcessEditPage('')));
+    await adminFrameHelper.addPanel('New Process', <AdminProcessEditPage processId='' />);
   };
 
   const makeList = async () => {
-    const pageLimit = Number(getRenderPageProps().query['pg_l'] || '0') || getDefaultPageLimit();
+    const pageLimit = Number(getRenderPageProps().query['pg_l'] || '0') || PAGE_LIMIT;
     const result = await getProcessList(searchValue, pageIndex, pageLimit, sortKey);
     if (result.status !== 'ok') {
-      NotificationMessage.sendMessage(result.message || 'Error loading', NotificationColor.Error);
+      Toast.error(result.message || 'Error loading');
       return '';
     }
     pageIndex = result.pageIndex;
@@ -231,17 +202,12 @@ export const AdminProcessListPage = (props: AdminProcessListPageProps) => {
 
     return (
       <div>
-        <PagingLink
-          itemsCount={result.count}
-          pageIndex={pageIndex}
-          baseLink=''
-          onClick={onPageClick}
-          textPage='Page'
-          textPerpage='Per Page'
-          textTo='To'
-          textOk='Go'
-          showControl={true}
-        ></PagingLink>
+        <Pager
+          total={() => result.count}
+          limit={() => pageLimit}
+          offset={() => pageIndex * pageLimit}
+          onChange={(offset) => onPageClick(Math.floor(offset / pageLimit))}
+        />
         <table class='main-data-list a-process-lst-main-tbl'>
           <tr>
             <th class='a-process-lst-id'>Process ID</th>
@@ -261,28 +227,23 @@ export const AdminProcessListPage = (props: AdminProcessListPageProps) => {
             />
           ))}
         </table>
-        <PagingLink
-          itemsCount={result.count}
-          pageIndex={pageIndex}
-          baseLink=''
-          onClick={onPageClick}
-          textPage='Page'
-          textPerpage='Per Page'
-          textTo='To'
-          textOk='Go'
-          showControl={true}
-        ></PagingLink>
+        <Pager
+          total={() => result.count}
+          limit={() => pageLimit}
+          offset={() => pageIndex * pageLimit}
+          onChange={(offset) => onPageClick(Math.floor(offset / pageLimit))}
+        />
       </div>
     );
   };
 
-  const listDom = new HtmlVar('');
-  const selectedDom = new HtmlVar(makeSelectedList());
+  const [listDom, setListDom] = createSignal<any>('');
+  const [selectedDom, setSelectedDom] = createSignal<any>(makeSelectedList());
 
+  bindAdminUiCss();
   const css: CssProps = {
     display: 'flex',
     flexDirection: 'column',
-    padding: '0 8px',
     '&.admin-lst-hide-more .admin-control-box, &.admin-lst-hide-more .admin-check-box': {
       display: 'none',
     },
@@ -296,24 +257,6 @@ export const AdminProcessListPage = (props: AdminProcessListPageProps) => {
     '.a-process-lst-row-ctl .ctl-box': {
       display: 'flex',
       whiteSpace: 'nowrap',
-    },
-    '.a-process-lst-main-tbl': {
-      width: '100%',
-      borderCollapse: 'collapse',
-      border: 'var(--primary-border)',
-      borderSpacing: '10px',
-      'td, th': {
-        border: 'var(--primary-border)',
-        padding: '5px',
-        verticalAlign: 'middle',
-        textAlign: 'center',
-      },
-      th: {
-        backgroundColor: 'var(--secondary-bg-color)',
-      },
-    },
-    '.a-process-lst-main-tbl tr:hover': {
-      backgroundColor: 'var(--secondary-bg-color)',
     },
     '.a-process-lst-header-sort': {
       fontSize: '12px',
@@ -365,28 +308,20 @@ export const AdminProcessListPage = (props: AdminProcessListPageProps) => {
   };
 
   const onExport = () => {
-    ref.current?.classList.toggle('admin-lst-hide-more');
+    setHideMore(!hideMore());
   };
 
   const onTestProcess = async () => {
-    if (refUpdate?.getCount && refUpdate.getCount() > adminFrameHelper.getMaxTabsCount()) {
-      alert('You are opening too many tabs');
-      return;
-    }
-    if (refUpdate?.findAndActivate && refUpdate.findAndActivate('Process Test')) {
-      return;
-    }
-    refUpdate?.newPage && (await refUpdate.newPage('Process Test', AdminProcessTestPage()));
+    await adminFrameHelper.addPanel('Process Test', <AdminProcessTestPage />);
   };
 
   const onExportSelected = () => {
-    const checkboxes = ref.current?.querySelectorAll('.list .admin-check-box') as NodeListOf<HTMLInputElement>;
-    if (!checkboxes) return;
+    const checkboxes = list.querySelectorAll<HTMLInputElement>('.admin-check-box');
     const ids = Array.from(checkboxes)
       .filter((cb) => cb.checked)
       .map((cb) => cb.value);
     if (ids.length === 0) {
-      NotificationMessage.sendMessage('Please select items to export.', NotificationColor.Warning);
+      Toast.warning('Please select items to export.');
       return;
     }
     const idsParam = encodeURIComponent(ids.join(','));
@@ -400,18 +335,18 @@ export const AdminProcessListPage = (props: AdminProcessListPageProps) => {
   };
 
   return (
-    <div ref={ref} css={css} class='admin-lst-hide-more'>
+    <div css={css} class={() => `adm adm-page adm-card ${hideMore() ? 'admin-lst-hide-more' : ''}`}>
       <div class='admin-sub-title' style={{ marginBottom: '16px' }}>
         {isSelectMode ? 'Select Process' : 'Process Management'}
       </div>
       <div class='row-box pb-m' style={{ gap: '16px', alignItems: 'center' }}>
-        <SearchInput placeholder='Search...' onSearch={onSearch} onClear={onSearch} />
+        <SearchBox onSearch={onSearch} />
         <div class='a-process-lst-header-sort' style={{ display: 'flex', alignItems: 'center' }}>
           Sort By: &nbsp;
-          <PopupMenu
-            list={['Updated Time', 'Process ID']}
-            defaultValue={'Updated Time'}
-            handleSelected={(text: string) => {
+          <SelectBox
+            options={['Updated Time', 'Process ID']}
+            value='Updated Time'
+            onChange={(text: string) => {
               if (text === 'Updated Time') {
                 sortKey = 'updatetime';
               } else if (text === 'Process ID') {
@@ -419,7 +354,7 @@ export const AdminProcessListPage = (props: AdminProcessListPageProps) => {
               }
               onSearch(searchValue);
             }}
-          ></PopupMenu>
+          />
         </div>
         {!isSelectMode && (
           <button onClick={onNewProcess} class='button-base'>
@@ -427,18 +362,17 @@ export const AdminProcessListPage = (props: AdminProcessListPageProps) => {
           </button>
         )}
         {!isSelectMode && (
-          <PopupMenu
-            list={['Export', 'Test']}
-            defaultValue={'More...'}
-            noUpdateLabel={true}
-            handleSelected={(text: string) => {
+          <ActionMenu
+            label='More...'
+            items={['Export', 'Test']}
+            onSelect={(text: string) => {
               if (text === 'Export') {
                 onExport();
               } else if (text === 'Test') {
                 onTestProcess();
               }
             }}
-          ></PopupMenu>
+          />
         )}
       </div>
       <div class='row-box pb-m admin-control-box'>
@@ -448,17 +382,18 @@ export const AdminProcessListPage = (props: AdminProcessListPageProps) => {
           </button>
         )}
       </div>
-      {props.isMultiple && selectedDom.node}
-      <div class='list'>{listDom.node}</div>
+      {props.isMultiple && selectedDom}
+      <div class='list' ref={(el) => (list = el)}>
+        {listDom}
+      </div>
     </div>
   );
 };
 
-export const AdminProcessTestPage = (defaultProcessId = '') => {
-  const ref: RefProps = {};
-  const resultDom = new HtmlVar('');
-  const refUpdate = adminFrameHelper.getTabsHook();
-  const defaultBody = '{\n  "processmode": "3"\n}';
+export const AdminProcessTestPage = ({ processId: defaultProcessId = '' }: { processId?: string }) => {
+  const id = createField(defaultProcessId);
+  const body = createField('{\n  "processmode": "3"\n}');
+  const [resultDom, setResultDom] = createSignal<any>(<pre class='a-process-test-result'></pre>);
 
   const css: CssProps = {
     display: 'flex',
@@ -493,74 +428,67 @@ export const AdminProcessTestPage = (defaultProcessId = '') => {
   };
 
   const onSelectProcess = async () => {
-    const currentId = (ref.$('.a-process-test-id')?.value || '').trim();
+    const currentId = id().trim();
     await AdminSelectProcess({
       isMultiple: false,
       selectedIds: currentId ? [currentId] : [],
       handleSelectedIds: (ids: string[]) => {
-        ref.$('.a-process-test-id').value = ids[0] || '';
+        id.set(ids[0] || '');
       },
     });
   };
 
   const onEditProcess = async () => {
-    const processId = (ref.$('.a-process-test-id')?.value || '').trim();
+    const processId = id().trim();
     if (!processId) {
-      NotificationMessage.sendMessage('Please input process id.', NotificationColor.Warning);
+      Toast.warning('Please input process id.');
       return;
     }
-    if (refUpdate?.getCount && refUpdate.getCount() > adminFrameHelper.getMaxTabsCount()) {
-      alert('You are opening too many tabs');
-      return;
-    }
-    if (refUpdate?.findAndActivate && refUpdate.findAndActivate('Process: ' + processId)) {
-      return;
-    }
-    refUpdate?.newPage && (await refUpdate.newPage('Process: ' + processId, AdminProcessEditPage(processId)));
+    await adminFrameHelper.addPanel('Process: ' + processId, <AdminProcessEditPage processId={processId} />);
   };
 
   const onRunProcess = async () => {
-    const processId = (ref.$('.a-process-test-id')?.value || '').trim();
-    const bodyText = (ref.$('.a-process-test-body')?.value || '').trim();
+    const processId = id().trim();
+    const bodyText = body().trim();
 
     if (!processId) {
-      NotificationMessage.sendMessage('Please input process id.', NotificationColor.Warning);
+      Toast.warning('Please input process id.');
       return;
     }
 
-    let body: Record<string, any> = {};
+    let postBody: Record<string, any> = {};
     if (bodyText) {
       try {
         const parsed = JSON.parse(bodyText);
         if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') {
-          NotificationMessage.sendMessage('Post body must be a JSON object.', NotificationColor.Warning);
+          Toast.warning('Post body must be a JSON object.');
           return;
         }
-        body = parsed;
+        postBody = parsed;
       } catch (e: any) {
-        NotificationMessage.sendMessage('Invalid JSON: ' + (e?.message || e), NotificationColor.Error);
+        Toast.error('Invalid JSON: ' + (e?.message || e));
         return;
       }
     }
 
-    resultDom.value = <pre class='a-process-test-result'>Running...</pre>;
+    setResultDom(<pre class='a-process-test-result'>Running...</pre>);
     const response = await getRenderPageProps().renderPageFunctions.fetchData(
       `/api/admin/process/run/${encodeURIComponent(processId)}`,
-      body
+      postBody
     );
     const result = response?.json ?? { text: response?.text ?? '' };
-    resultDom.value = <pre class='a-process-test-result'>{JSON.stringify(result, null, 2)}</pre>;
+    setResultDom(<pre class='a-process-test-result'>{JSON.stringify(result, null, 2)}</pre>);
   };
 
   return (
-    <div ref={ref} css={css}>
+    <div css={css}>
       <div class='admin-sub-title' style={{ marginBottom: '16px' }}>
         Process Test
       </div>
       <div class='a-process-test-box'>
         <div class='a-process-test-row'>
           <label class='a-process-test-label'>Process ID:</label>
-          <input class='input-base flex-1 a-process-test-id' type='text' value={defaultProcessId} />
+          <input class='input-base flex-1' type='text' {...id.input} />
           <button class='button-base' onClick={onSelectProcess}>
             Select
           </button>
@@ -570,7 +498,7 @@ export const AdminProcessTestPage = (defaultProcessId = '') => {
         </div>
         <div class='mb-m'>
           <label class='a-process-test-label'>Post Body JSON:</label>
-          <textarea class='input-base w-100p a-process-test-body'>{defaultBody}</textarea>
+          <textarea class='input-base w-100p a-process-test-body' {...body.input}></textarea>
         </div>
         <div class='row-box pb-m'>
           <button class='button-base' onClick={onRunProcess}>
@@ -578,7 +506,7 @@ export const AdminProcessTestPage = (defaultProcessId = '') => {
           </button>
         </div>
         <div class='mb-m'>Result:</div>
-        {resultDom.node || <pre class='a-process-test-result'></pre>}
+        {resultDom}
       </div>
     </div>
   );
@@ -604,11 +532,5 @@ export const AdminSelectProcess = async (props: AdminSelectProcessProps) => {
     />
   );
 
-  const closeFn = await ActionSheet.show({
-    title: 'Select Process',
-    children: content,
-    cancelButtonText: 'Cancel',
-    contentMaxHeight: '90%',
-    contentMaxWidth: '90%',
-  });
+  const closeFn = await openDialog({ title: 'Select Process', width: '960px', content: () => content });
 };

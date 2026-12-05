@@ -1,99 +1,56 @@
 ---
-title: API Reference
+title: Back end
 ---
 
-# API Reference
+# Back end
 
-## Lupine.api (Backend)
+## A request
 
-### 🏗️ Architecture & Workflow
+1. **The app**: the domain selects it (`APPS` and `DOMAINS:name` in `.env`).
+2. **The module**: `apiModule` of the app.
+3. **Routes**: `ApiRouter` tries them in order; a handler that returns `true` ends the request.
+4. **Static files and SSR**: otherwise it is up to `StaticServer`, which sends a file or lets [SSR](ssr) make a page.
 
-Lupine.js runs a single server instance that can serve multiple domains and applications simultaneously.
+`lupine-build` reads `lupine.json` of each app:
 
-**1. App Definition**
-Apps are defined in the `.env` file via the `APPS` variable (e.g., `APPS=doc,demo`). Domain mapping is also configured here (e.g., `DOMAINS@demo=example.com`).
+- `webEntryPoints`: the front ends. `"format": "esm"` makes a bundle that exports, to be loaded with `import(url)` (a large library, for example; default `iife`). An entry without `html` is only a script.
+- `apiEntryPoint`: the back end. Without it the app gets an API that serves its files and renders its pages.
+- `copyFiles`: files that are copied after the build. `"{node_modules}/three/build/three.module.min.js"` takes a file of an npm package from where it is installed.
+- `nativeApp` (default `app`): the folder of a native app (lupine.native) that the front end imports, so that the page and the app are one bundle. The build then takes the settings of lupine.native.core: `.web.tsx` before `.tsx` (the front end of every site does that, also without `nativeApp`), the loaders of files (sounds, videos, fonts, `.wasm`) and the constants, and `lupine-native --app=my-app` finds the app. `nativeOut` (default `dist/native`, from the project folder) is where lupine-native builds the native apps.
 
-**2. Compilation**
-During build/dev, `dev-watch.js` reads `lupine.json` in each app directory to find `webEntryPoints` and compiles them.
+All front ends get the constants `process.env.NODE_ENV` (`NODE_ENV` of the env file), `APP_VARIANT` (`''`), `APP_VERSION` and `APP_BUILD` (`version` and `lupineNative.build` of the package.json of the native app, otherwise of `web/package.json`).
 
-**3. Request Flow**
-When a request arrives:
+## Both ends
 
-1.  **App Resolution**: `AppHelper` identifies the target App based on the request hostname.
-2.  **Module Loading**: It loads the corresponding `ApiModule` (defined in `api/src/index.ts`).
-3.  **Routing**: The `RootApi` tries to match API routes. If no match, it falls back to `StaticServer`.
+```ts
+// api/src/index.ts
+import { ApiHelper, ApiModule, ApiRouter, IApiBase, StaticServer } from 'lupine.api';
 
-**4. Static Server & SSR**
-The `StaticServer`:
-
-- Checks if a static file exists.
-- If NOT found, it triggers **SSR** (`serverSideRenderPage`).
-
-This ensures a single entry point seamlessly handles APIs, Static Assets, and SSR.
-
-### 📡 ApiModule
-
-Main module for the backend service. Each app with a backend must implement an `ApiModule`.
-
-```typescript
-import { ApiModule } from 'lupine.api';
-import { RootApi } from './service/root-api';
-
-export const apiModule = new ApiModule(new RootApi());
-```
-
-### 🌳 RootApi & StaticServer
-
-The `RootApi` is the entry point for your application's logic. It typically mounts your specific APIs and the `StaticServer` to handle file requests and SSR fallback.
-
-```typescript
-// src/service/root-api.ts
-import { IApiBase, ApiRouter, StaticServer } from 'lupine.api';
-
-export class RootApi implements IApiBase {
-  protected router = new ApiRouter();
-
+class RootApi implements IApiBase {
+  private router = new ApiRouter();
   constructor() {
-    this.mountRoutes();
-  }
-
-  protected mountRoutes() {
-    // 1. Mount your App API
-    this.router.use('/api', new Api().getRouter());
-
-    // 2. Mount Static Server (Handles static files + SSR)
-    // IMPORTANT: Must be last to catch non-API requests
+    this.router.get('/api/health', async (req, res) => {
+      ApiHelper.sendJson(req, res, { status: 'ok', uptime: process.uptime() });
+      return true;
+    });
     const staticServer = new StaticServer();
     this.router.use('*', staticServer.processRequest.bind(staticServer));
   }
-}
-```
-
-### 🏥 Health Check Example
-
-Here is a simple example of an API endpoint (e.g., for health checks).
-
-```typescript
-// src/service/api.ts
-import { IApiBase, ApiRouter, ServerRequest } from 'lupine.api';
-import { ServerResponse } from 'http';
-
-export class Api implements IApiBase {
-  protected router = new ApiRouter();
-
-  constructor() {
-    this.router.use('/health-check', this.healthCheck.bind(this));
-  }
-
-  async healthCheck(req: ServerRequest, res: ServerResponse) {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.write(JSON.stringify({ status: 'OK', uptime: process.uptime() }));
-    res.end();
-    return true; // Return true to indicate request was handled
-  }
-
-  public getRouter() {
+  getRouter() {
     return this.router;
   }
 }
+export const apiModule = new ApiModule(new RootApi());
 ```
+
+```tsx
+// web/src/pages/health.tsx
+import { PageProps } from 'lupine.web';
+
+export const HealthPage = async (props: PageProps) => {
+  const { json } = await props.renderPageFunctions.fetchData('/api/health');
+  return <p>{`${json.status} ${json.uptime}`}</p>;
+};
+```
+
+More in [API module](../lupine.api/api) and [server](../lupine.api/app).

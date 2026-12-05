@@ -1,4 +1,5 @@
-import { CssProps, Svg, ThemeSelector } from 'lupine.components';
+import { CssProps, getCurrentTheme, updateTheme } from 'lupine.web';
+import { PressMenu, PressSvg } from './press-menu';
 import { LangSwitcher } from './lang-switcher';
 import githubIcon from '../styles/github.svg';
 import themeIcon from '../styles/theme.svg';
@@ -65,7 +66,14 @@ export const PageHeader = (props: PageHeaderProps) => {
         {props.langs.length > 1 && (
           <LangSwitcher className='navbar-item' currentLang={props.currentLang} langs={props.langs || []} />
         )}
-        <ThemeSelector className='navbar-item' icon={<Svg>{themeIcon}</Svg>} noUpdateLabel={true} />
+        <PressMenu
+          className='navbar-item'
+          title='Theme'
+          icon={themeIcon}
+          items={Object.keys(getCurrentTheme().themes).map((name) => ({ text: name }))}
+          selected={getCurrentTheme().themeName}
+          onSelect={(item) => updateTheme(item.text)}
+        />
         {props.github && props.github.url && (
           <a
             href={props.github.url}
@@ -74,7 +82,7 @@ export const PageHeader = (props: PageHeaderProps) => {
             class='navbar-item'
             title={props.github.title}
           >
-            <Svg>{githubIcon}</Svg>
+            <PressSvg svg={githubIcon} />
           </a>
         )}
       </div>

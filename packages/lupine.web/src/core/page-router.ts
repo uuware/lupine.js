@@ -1,9 +1,14 @@
+import { createVNode } from 'lupine.core/render';
 import { VNode } from '../jsx';
 import { isFrontEnd } from '../lib/is-frontend';
 import { PageProps } from '../models/page-props';
-import { mountInnerComponent } from './mount-component';
-import { ComponentStateStore, evaluateComponentWithStore } from './use-state';
-import { IPageRouter, PageRouterCallback, PageRouterData, FramePageProps, PageRouteResultProps } from '../models/page-router-props';
+import { mountInnerComponent } from './render';
+import { evaluateComponent } from './evaluate-component';
+import { IPageRouter, PageRouterCallback, PageRouterData, FramePageProps, PageRouteResultProps, PageRouterOptions } from '../models/page-router-props';
+
+// the pages that stay (PageRouterOptions.keep): data-keep="<key>" on their box, a child of .lupine-root
+let keepCount = 0;
+const keptPage = (key: string) => document.querySelector(`.lupine-root > [data-keep="${key}"]`);
 
 export class PageRouter implements IPageRouter {
   private routerData: PageRouterData[] = [];
@@ -36,7 +41,7 @@ export class PageRouter implements IPageRouter {
   //    /aaa/:bbb/ccc/?ddd/?eee (from ddd, all sections are optional)
   //    /aaa/?bbb/ccc/ (from bbb, all sections are optional)
   // The value can be accessed in a page as props.urlParameters['bbb']
-  private storeRouter(path: string, handler: (PageRouterCallback | IPageRouter)[]) {
+  private storeRouter(path: string, handler: (PageRouterCallback | IPageRouter)[], options?: PageRouterOptions) {
     let fixedPath;
     if (path === '*' || path === '' || path === '/*') {
       // removed path === '/' ||
@@ -67,17 +72,20 @@ export class PageRouter implements IPageRouter {
       handler,
       parameterVariables,
       parameterLength,
+      keep: options?.keep ? `k${++keepCount}` : undefined,
     });
   }
 
-  use(path: string, ...handler: (PageRouterCallback | IPageRouter)[]) {
-    this.storeRouter(path, handler);
+  // use('/note/:id', NotePage); use('*', AppPage, { keep: true }): the options come last
+  use(path: string, ...handler: (PageRouterCallback | IPageRouter | PageRouterOptions)[]) {
+    const last = handler[handler.length - 1];
+    const options = last && typeof last === 'object' && typeof (last as IPageRouter).handleRoute !== 'function' ? (handler.pop() as PageRouterOptions) : undefined;
+    this.storeRouter(path, handler as (PageRouterCallback | IPageRouter)[], options);
   }
 
   private async callHandle(handle: PageRouterCallback, path: string, props: PageProps): Promise<VNode<any> | null> {
     try {
-      const store = new ComponentStateStore<PageProps>(handle, props);
-      const dom = await evaluateComponentWithStore(store);
+      const dom = await evaluateComponent(handle, props);
       return dom ? dom : null;
     } catch (e: any) {
       console.error(`Processed path: ${path}, error: ${e.message}`);
@@ -134,13 +142,19 @@ export class PageRouter implements IPageRouter {
                   ? url
                   : url.substring(routerList.path.length);
               const subResult = await router.handleRoute(nextPath, props, renderPartPage);
-              if (subResult && (subResult.frameMounted || subResult.vnode)) {
+              if (subResult && (subResult.frameMounted || subResult.kept || subResult.vnode)) {
                 return subResult;
               }
             } else {
+              const keep = routerList.keep;
+              // a page that stays and is there already: initializePage shows it again
+              if (keep && renderPartPage && isFrontEnd() && keptPage(keep)) {
+                return { kept: keep };
+              }
               const dom = await this.callHandle(router, url, props);
               if (dom) {
-                return { vnode: dom };
+                // the box of a page that stays (display: contents, the page is laid out as without it)
+                return keep ? { vnode: createVNode('div', { 'data-keep': keep, style: { display: 'contents' }, children: dom }) as VNode<any>, keep } : { vnode: dom };
               }
             }
           }
@@ -167,7 +181,7 @@ export class PageRouter implements IPageRouter {
       routeResult = await this.findRoute(url, props, renderPartPage);
     }
 
-    if (routeResult.frameMounted || routeResult.routeNotFound) {
+    if (routeResult.frameMounted || routeResult.routeNotFound || routeResult.kept) {
       return routeResult;
     }
 
@@ -187,6 +201,6 @@ export class PageRouter implements IPageRouter {
         return { vnode: fullVNode };
       }
     }
-    return { vnode: matchedVNode };
+    return { vnode: matchedVNode, keep: routeResult.keep };
   }
 }

@@ -1,0 +1,64 @@
+<h1 id="audio"><a class="header-anchor" href="#audio">#</a>Audio</h1><p>The interface is the Web Audio API: the browser&#39;s own on the web, a mixer of the framework elsewhere, with low latency and timing down to the sample. It suits games, instruments and editors.</p>
+<pre><code class="language-tsx">import { createAudioContext, createSignal, decodeFile, Text } from &#39;lupine.native.core&#39;;
+
+// import song from &#39;./song.mp3&#39;;
+const audio = createAudioContext();
+
+const Player = () =&gt; {
+  const [playing, setPlaying] = createSignal(false);
+  let source: any;
+  const toggle = async () =&gt; {
+    if (playing()) return source.stop();
+    source = audio.createBufferSource();
+    source.buffer = await decodeFile(audio, song);
+    source.connect(audio.destination);
+    source.onended = () =&gt; setPlaying(false);
+    source.start();
+    setPlaying(true);
+  };
+  return &lt;Text onPress={toggle}&gt;{() =&gt; (playing() ? &#39;■&#39; : &#39;▶&#39;)}&lt;/Text&gt;;
+};
+</code></pre>
+<p>Nodes: gain, buffer source, oscillator, biquad filter, stereo panner, wave shaper, convolver, compressor, delay; parameters can be scheduled.</p>
+<pre><code class="language-ts">import { createAudioContext } from &#39;lupine.native.core&#39;;
+
+const audio = createAudioContext({ ambient: true }); // iOS: silent when the phone is, other apps go on playing
+const beep = (frequency: number) =&gt; {
+  const oscillator = audio.createOscillator();
+  const gain = audio.createGain();
+  oscillator.frequency.value = frequency;
+  gain.gain.setValueAtTime(0.4, audio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.3);
+  oscillator.connect(gain).connect(audio.destination);
+  oscillator.start();
+  oscillator.stop(audio.currentTime + 0.3);
+};
+</code></pre>
+<ul>
+<li><code>createAudioContext</code> is <code>null</code> if there is no sound device. Use one context for the whole app.</li>
+<li>It decodes WAV, MP3 and FLAC (on the web: what the browser knows).</li>
+<li>Another speed with the same pitch: <code>audio.createBufferSource({ pitchCorrection: true })</code> and <code>playbackRate</code> (native platforms).</li>
+<li>Offline: <code>createOfflineAudioContext(channels, samples, rate)</code>; <code>await context.startRendering()</code> gives the buffer.</li>
+<li>For sounds and music of games see <a href="javascript:lpPressLoad('/en/native-components/game')">Games</a>.</li>
+</ul>
+<p>After 20 seconds without sound the audio device is stopped, which saves power, and started again when something sounds; <code>currentTime</code> goes on meanwhile. Nothing has to be done for it.</p>
+<h2 id="microphone"><a class="header-anchor" href="#microphone">#</a>Microphone</h2><p>It needs <code>microphone</code> in <code>permissions</code>:</p>
+<pre><code class="language-tsx">import { createSignal, onCleanup, requestPermission, startRecording, Text } from &#39;lupine.native.core&#39;;
+
+const Meter = () =&gt; {
+  const [level, setLevel] = createSignal(0);
+  let stop = () =&gt; {};
+  onCleanup(() =&gt; stop());
+  const start = async () =&gt; {
+    if ((await requestPermission(&#39;microphone&#39;)) !== &#39;granted&#39;) return;
+    stop = await startRecording(44100, 2048, (samples) =&gt; setLevel(Math.max(...samples.map(Math.abs))));
+  };
+  return &lt;Text onPress={start}&gt;{() =&gt; `${Math.round(level() * 100)}%`}&lt;/Text&gt;;
+};
+</code></pre>
+<p>Analysis such as the detection of pitches is fastest in a <a href="javascript:lpPressLoad('/en/native/cpp-modules')">C++ module</a>.</p>
+<h2 id="speech"><a class="header-anchor" href="#speech">#</a>Speech</h2><pre><code class="language-ts">import { speak, stopSpeaking } from &#39;lupine.native.core&#39;;
+
+await speak(&#39;Hello&#39;, { lang: &#39;en-US&#39;, rate: 1 });
+stopSpeaking();
+</code></pre>

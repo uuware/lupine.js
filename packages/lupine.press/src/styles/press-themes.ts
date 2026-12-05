@@ -1,4 +1,4 @@
-import { baseThemes } from 'lupine.components';
+import { baseThemes } from 'lupine.web';
 
 export const pressThemes = {
   light: {

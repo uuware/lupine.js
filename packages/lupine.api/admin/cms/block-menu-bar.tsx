@@ -1,7 +1,6 @@
-import { CssProps, getRenderPageProps, getSiteLangs, MediaQueryRange } from 'lupine.components';
-import { MenuBar } from 'lupine.components';
+import { CssProps, getRenderPageProps, getSiteLangs, MediaQueryRange } from 'lupine.web';
+import { Redesign } from './redesign';
 import { DesignNode, getDesignStore } from './design-store';
-import { NestMenuItemProps } from 'lupine.components';
 
 const getBrowserLang = () => {
   if (typeof navigator === 'undefined') {
@@ -19,24 +18,24 @@ export const getCurrentCmsLang = async () => {
   const firstPart = urlParts[0] || '';
   const hasLangPrefix = langCodes.includes(firstPart);
   const browserLang = getBrowserLang();
-  return hasLangPrefix ? firstPart : (langCodes.includes(browserLang) ? browserLang : defaultLang);
+  return hasLangPrefix ? firstPart : langCodes.includes(browserLang) ? browserLang : defaultLang;
 };
 
 /**
- * Converts flat menu items [level, nav, access, link, text] into nested NestMenuItemProps[].
+ * Converts flat menu items [level, nav, access, link, text] into nested any[].
  */
-export const buildNestedItems = (rawItems: any[]): NestMenuItemProps[] => {
+export const buildNestedItems = (rawItems: any[]): any[] => {
   if (!rawItems || rawItems.length === 0) return [];
 
-  const root: NestMenuItemProps[] = [];
-  const stack: { level: number; children: NestMenuItemProps[] }[] = [{ level: -1, children: root }];
+  const root: any[] = [];
+  const stack: { level: number; children: any[] }[] = [{ level: -1, children: root }];
 
   for (const raw of rawItems) {
     const level = typeof raw[0] === 'number' ? raw[0] : parseInt(raw[0]) || 0;
     const link = String(raw[3] || '');
     const text = String(raw[4] || '');
 
-    const item: NestMenuItemProps = {
+    const item: any = {
       id: link || text,
       text,
       url: link,
@@ -52,7 +51,7 @@ export const buildNestedItems = (rawItems: any[]): NestMenuItemProps[] => {
     parent.children.push(item);
 
     // This item can be a parent for the next deeper items
-    const children: NestMenuItemProps[] = [];
+    const children: any[] = [];
     stack.push({ level, children });
 
     // Store reference for later attachment
@@ -60,9 +59,9 @@ export const buildNestedItems = (rawItems: any[]): NestMenuItemProps[] => {
   }
 
   // Attach non-empty children
-  const attachChildren = (items: NestMenuItemProps[]): void => {
+  const attachChildren = (items: any[]): void => {
     for (const item of items) {
-      const c = (item as any).__children as NestMenuItemProps[] | undefined;
+      const c = (item as any).__children as any[] | undefined;
       if (c && c.length > 0) {
         item.items = c;
         attachChildren(c);
@@ -108,11 +107,13 @@ export const BlockMenuBar = async (props: { node: DesignNode }) => {
   }
 
   // Preview / production: fetch and render the real MenuBar
-  let items: NestMenuItemProps[] = [];
+  let items: any[] = [];
   if (menuId) {
     try {
       const langId = await getCurrentCmsLang();
-      const res = await getRenderPageProps().renderPageFunctions.fetchData(`/api/admin/menu/get/${menuId}`, { lang: langId });
+      const res = await getRenderPageProps().renderPageFunctions.fetchData(`/api/admin/menu/get/${menuId}`, {
+        lang: langId,
+      });
       if (res?.json?.status === 'ok' && res.json.result?.items) {
         items = buildNestedItems(res.json.result.items);
       }
@@ -121,14 +122,7 @@ export const BlockMenuBar = async (props: { node: DesignNode }) => {
 
   return (
     <div css={wrapperCss} data-design-id={props.node.id}>
-      <MenuBar
-        items={items}
-        textColor={p.textColor}
-        hoverColor={p.hoverColor}
-        hoverBgColor={p.hoverBgColor}
-        backgroundColor={p.backgroundColor}
-        maxWidth={p.maxWidth}
-      />
+      <Redesign name='Menu bar' />
     </div>
   );
 };

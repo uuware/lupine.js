@@ -1,5 +1,24 @@
-import { VNode, MenuItemProps } from 'lupine.components';
-import { NestMenuItemProps, TabsHookProps } from 'lupine.components';
+import { VNode } from 'lupine.web';
+import type { IconDef } from 'lupine.core';
+import { Toast } from 'lupine.native.components';
+/** an item of the menu of the admin */
+export type AdminMenuItem = {
+  /** one of lupine.core/icons, a picture (svg markup, data: url), the css classes of an icon font, or a node */
+  icon?: IconDef | string | VNode<any>;
+  id: string;
+  /** "-": a line */
+  text: string;
+  url: string;
+  js?: () => void;
+  alt?: string;
+  hide?: boolean;
+  devAdmin?: boolean;
+  indent?: number;
+};
+export type AdminNestMenuItem = AdminMenuItem & { items?: AdminNestMenuItem[] };
+
+import { setAdminChinese } from './ui/admin-lang';
+import { AdminTabsHook } from './ui/admin-tabs';
 import { CreateTablesPage, RunSqlPage } from './admin-db';
 import { TableListPage } from './admin-table-list';
 import { AdminMenuPage } from './admin-menu-list';
@@ -8,11 +27,8 @@ import { AdminPagePage } from './admin-page-list';
 import { AdminProcessPage } from './admin-process-list';
 import { AdminPerformancePage } from './admin-performance';
 import { AdminReleasePage } from './admin-release';
-import { AdminTestAnimationsPage } from './admin-test-animations';
-import { AdminTestEditPage } from './admin-test-edit';
-import { AdminResourcesPage } from './admin-resources';
 import { AdminTokensPage } from './admin-tokens';
-import { TestComponentPage } from './admin-test-component';
+import { AdminComponentsPage } from './admin-components';
 import { AdminConfigPage } from './admin-config';
 import { AdminAboutPage } from './admin-about';
 import { AdminShellPage } from './admin-shell';
@@ -21,47 +37,14 @@ import { AdminImagesAssetPage } from './admin-images-asset';
 import { AdminWebSettingPage } from './admin-setting-web';
 import { AdminApiSettingPage } from './admin-setting-api';
 import { AdminDataPage } from './admin-data';
+import { AdminAuditPage } from './admin-audit';
+import { AdminBackupPage } from './admin-backup';
+import { AdminDashboardPage } from './admin-dashboard';
+import { AdminFilesPage } from './admin-files';
+import { AdminLogsPage } from './admin-logs';
+import { AdminMaintenancePage } from './admin-maintenance';
+import { AdminServerPage } from './admin-server';
 import { TestCssComponent } from './admin-test-css';
-
-const chineseMenuText: { text: string; zh: string }[] = [
-  { text: 'Contents', zh: '内容管理' },
-  { text: 'Menu List', zh: '菜单列表' },
-  { text: 'Page List', zh: '页面列表' },
-  { text: 'Process List', zh: '流程列表' },
-  { text: 'Virtual Albums', zh: '虚拟相册' },
-  { text: 'Public Assets', zh: '公共资源' },
-  { text: 'Web Settings', zh: '网站设置' },
-  { text: 'API Settings', zh: 'API设置' },
-
-  { text: 'DB', zh: '数据库' },
-  { text: 'Table List', zh: '表' },
-  { text: 'Create Tables', zh: '创建表' },
-  { text: 'Run SQL', zh: '运行 SQL' },
-
-  { text: 'Test', zh: '测试' },
-  { text: 'Test Themes', zh: '测试主题' },
-  { text: 'Test Component', zh: '测试组件' },
-  { text: 'Test Animations', zh: '测试动画' },
-  { text: 'Test Edit', zh: '测试编辑' },
-
-  { text: 'Access', zh: '管理服务器' },
-  { text: 'Release', zh: '发布' },
-  { text: 'Tokens', zh: '管理令牌' },
-
-  { text: 'Server Info', zh: '服务器信息' },
-  { text: 'Resources', zh: '管理资源' },
-  { text: 'Config', zh: '管理配置' },
-  { text: 'Shell', zh: '命令终端' },
-  { text: 'Server Info', zh: '服务器信息' },
-  { text: 'Performance', zh: '性能' },
-
-  { text: 'Help', zh: '帮助' },
-  { text: 'About', zh: '关于' },
-];
-const translateMenuToChinese = (text: string) => {
-  const menuItem = chineseMenuText.find((item) => item.text === text);
-  return menuItem ? menuItem.zh : text;
-};
 
 export type AppAdminHookCheckLoginProps = (authResponse: object) => Promise<boolean>;
 export type AppAdminHookLogoutProps = () => Promise<void>;
@@ -72,6 +55,18 @@ export class AdminFrameHelper {
   }
   setConsoleTitle(title: string) {
     this.consoleTitle = title;
+  }
+
+  // the folder of the admin pages in the address (/admin): the outdir of their entry in lupine.json. By default the first
+  // part of the address the page was opened at.
+  base = '';
+  setBase(base: string) {
+    this.base = base.replace(/\/+$/, '');
+  }
+  getBase() {
+    if (this.base) return this.base;
+    const first = typeof location === 'undefined' ? '' : location.pathname.split('/')[1];
+    return first ? `/${first}` : '/admin';
   }
 
   isDevAdmin = false;
@@ -98,8 +93,8 @@ export class AdminFrameHelper {
     return this.maxTabsCount;
   }
 
-  tabsHook: TabsHookProps = {} as TabsHookProps;
-  setTabsHook(hook: TabsHookProps) {
+  tabsHook: AdminTabsHook = {};
+  setTabsHook(hook: AdminTabsHook) {
     this.tabsHook = hook;
   }
   getTabsHook() {
@@ -122,60 +117,72 @@ export class AdminFrameHelper {
     return this.AppAdminHookLogout;
   }
 
-  adminTopMenu: NestMenuItemProps[] = [
-    // { text: 'Top', url: '/admin' },
+  adminTopMenu: AdminNestMenuItem[] = [
+    {
+      id: 'console',
+      text: 'Console',
+      url: '',
+      devAdmin: true,
+      items: [
+        {
+          id: 'dashboard',
+          text: 'Dashboard',
+          icon: 'chart',
+          url: '',
+          js: () => this.addPanel('Dashboard', <AdminDashboardPage />),
+        },
+      ],
+    },
     {
       id: 'contents',
       text: 'Contents',
       url: '',
-      // hide: true,
       devAdmin: true,
       items: [
         {
           id: 'menu-list',
           text: 'Menu List',
+          icon: 'list',
           url: '',
-          // hide: true,
-          js: () => this.addPanel('Menu', AdminMenuPage()),
+          js: () => this.addPanel('Menu', <AdminMenuPage />),
         },
         {
           id: 'page-list',
           text: 'Page List',
+          icon: 'file',
           url: '',
-          js: () => this.addPanel('Page', AdminPagePage()),
+          js: () => this.addPanel('Page', <AdminPagePage />),
         },
         {
           id: 'process-list',
           text: 'Process List',
+          icon: 'code',
           url: '',
           js: () => this.addPanel('Process List', <AdminProcessPage />),
         },
         {
           id: 'virtual-albums',
           text: 'Virtual Albums',
+          icon: 'image',
           url: '',
-          js: () => this.addPanel('Virtual Albums', AdminImagesPage({ isEdit: true })),
+          js: () => this.addPanel('Virtual Albums', <AdminImagesPage isEdit={true} />),
         },
         {
           id: 'public-assets',
           text: 'Public Assets',
+          icon: 'folder',
           url: '',
-          js: () => this.addPanel('Public Assets', AdminImagesAssetPage({ isEdit: true })),
+          js: () => this.addPanel('Public Assets', <AdminImagesAssetPage isEdit={true} />),
         },
         {
           id: 'content-data',
           text: 'Content Data',
+          icon: 'download',
           url: '',
           js: () => this.addPanel('Content Data', <AdminDataPage />),
         },
       ],
     },
-    // { text: 'menu2', url: '/st_did.l--liangbufan.gunanguanvqingguandeng.html' },
-    // {
-    //   text: 'Admin',
-    //   url: '',
-    //   items: [{ text: 'Users', url: '/admin/users' }],
-    // },
     {
       id: 'db',
       text: 'DB',
@@ -185,20 +192,30 @@ export class AdminFrameHelper {
         {
           id: 'table-list',
           text: 'Table List',
+          icon: 'database',
           url: '',
-          js: () => this.addPanel('Table List', TableListPage()),
+          js: () => this.addPanel('Table List', <TableListPage />),
         },
         {
           id: 'create-tables',
           text: 'Create Tables',
+          icon: 'plus',
           url: '',
-          js: () => this.addPanel('Create Tables', CreateTablesPage()),
+          js: () => this.addPanel('Create Tables', <CreateTablesPage />),
         },
         {
           id: 'run-sql',
           text: 'Run SQL',
+          icon: 'terminal',
           url: '',
-          js: () => this.addPanel('Run SQL', RunSqlPage()),
+          js: () => this.addPanel('Run SQL', <RunSqlPage />),
+        },
+        {
+          id: 'backups',
+          text: 'Backups',
+          icon: 'download',
+          url: '',
+          js: () => this.addPanel('Backups', <AdminBackupPage />),
         },
       ],
     },
@@ -211,36 +228,38 @@ export class AdminFrameHelper {
         {
           id: 'test-themes',
           text: 'Test Themes',
+          icon: 'grid',
           url: '',
-          js: () => this.addPanel('Test Themes', TestThemesPage()),
+          js: () =>
+            this.addPanel(
+              'Test Themes',
+              <div class='adm-card'>
+                <TestThemesPage />
+              </div>
+            ),
         },
         {
           id: 'test-css',
           text: 'Test CSS',
+          icon: 'grid',
           url: '',
-          js: () => this.addPanel('Test CSS', TestCssComponent()),
+          js: () =>
+            this.addPanel(
+              'Test CSS',
+              <div class='adm-card'>
+                <TestCssComponent />
+              </div>
+            ),
         },
         {
           id: 'test-component',
-          text: 'Test Component',
+          text: 'Components',
+          icon: 'grid',
           url: '',
-          js: () => this.addPanel('Test Component', TestComponentPage()),
-        },
-        {
-          id: 'test-animations',
-          text: 'Test Animations',
-          url: '',
-          js: () => this.addPanel('Test Animations', AdminTestAnimationsPage()),
-        },
-        {
-          id: 'test-edit',
-          text: 'Test Edit',
-          url: '',
-          js: () => this.addPanel('Test Edit', AdminTestEditPage()),
+          js: () => this.addPanel('Components', <AdminComponentsPage />),
         },
       ],
     },
-
     {
       id: 'access',
       text: 'Access',
@@ -250,18 +269,19 @@ export class AdminFrameHelper {
         {
           id: 'release',
           text: 'Release',
+          icon: 'upload',
           url: '',
-          js: () => this.addPanel('Release', AdminReleasePage()),
+          js: () => this.addPanel('Release', <AdminReleasePage />),
         },
         {
           id: 'tokens',
           text: 'Tokens',
+          icon: 'key',
           url: '',
-          js: () => this.addPanel('Tokens', AdminTokensPage()),
+          js: () => this.addPanel('Tokens', <AdminTokensPage />),
         },
       ],
     },
-
     {
       id: 'server-info',
       text: 'Server Info',
@@ -270,39 +290,73 @@ export class AdminFrameHelper {
       items: [
         {
           id: 'performance',
-          text: 'Performance',
+          text: 'Status',
+          icon: 'chart',
           url: '',
-          js: () => this.addPanel('Performance', AdminPerformancePage()),
+          js: () => this.addPanel('Status', <AdminPerformancePage />),
+        },
+        {
+          id: 'server',
+          text: 'Server',
+          icon: 'server',
+          url: '',
+          js: () => this.addPanel('Server', <AdminServerPage />),
+        },
+        {
+          id: 'logs',
+          text: 'Logs',
+          icon: 'terminal',
+          url: '',
+          js: () => this.addPanel('Logs', <AdminLogsPage />),
+        },
+        {
+          id: 'audit',
+          text: 'Audit Log',
+          icon: 'shield',
+          url: '',
+          js: () => this.addPanel('Audit Log', <AdminAuditPage />),
         },
         {
           id: 'resources',
-          text: 'Resources',
+          text: 'Files',
+          icon: 'folder',
           url: '',
-          js: () => this.addPanel('Resources', AdminResourcesPage()),
+          js: () => this.addPanel('Files', <AdminFilesPage />),
         },
         {
           id: 'admin-config',
           text: 'Settings',
+          icon: 'settings',
           url: '',
-          js: () => this.addPanel('admin-config', AdminConfigPage()),
+          js: () => this.addPanel('admin-config', <AdminConfigPage />),
         },
         {
           id: 'admin-web-setting',
           text: 'Web Settings',
+          icon: 'globe',
           url: '',
-          js: () => this.addPanel('Web Settings', AdminWebSettingPage()),
+          js: () => this.addPanel('Web Settings', <AdminWebSettingPage />),
         },
         {
           id: 'admin-api-setting',
           text: 'API Settings',
+          icon: 'lock',
           url: '',
-          js: () => this.addPanel('API Settings', AdminApiSettingPage()),
+          js: () => this.addPanel('API Settings', <AdminApiSettingPage />),
         },
         {
           id: 'shell',
           text: 'Shell',
+          icon: 'terminal',
           url: '',
-          js: () => this.addPanel('Shell', AdminShellPage()),
+          js: () => this.addPanel('Shell', <AdminShellPage />),
+        },
+        {
+          id: 'maintenance',
+          text: 'Maintenance',
+          icon: 'shield',
+          url: '',
+          js: () => this.addPanel('Maintenance', <AdminMaintenancePage />),
         },
       ],
     },
@@ -310,27 +364,28 @@ export class AdminFrameHelper {
       id: 'help',
       text: 'Help',
       url: '',
-      // devAdmin: true,
       items: [
         {
           id: 'demo',
           text: 'Demo',
+          icon: 'grid',
           url: '',
-          js: () => window.open('/admin_dev/demo', '_blank'),
+          js: () => window.open(`${this.getBase()}/demo`, '_blank'),
         },
         {
           id: 'about',
           text: 'About',
+          icon: 'help',
           url: '',
-          js: () => this.addPanel('About', AdminAboutPage()),
+          js: () => this.addPanel('About', <AdminAboutPage />),
         },
       ],
     },
   ];
 
-  hookBeforeShowMenu?: (adminTopMenu: NestMenuItemProps[]) => NestMenuItemProps[];
+  hookBeforeShowMenu?: (adminTopMenu: AdminNestMenuItem[]) => AdminNestMenuItem[];
   // Set a hook to modify the admin top menu dynamically before it is shown
-  setHookBeforeShowMenu(hook: (adminTopMenu: NestMenuItemProps[]) => NestMenuItemProps[]) {
+  setHookBeforeShowMenu(hook: (adminTopMenu: AdminNestMenuItem[]) => AdminNestMenuItem[]) {
     this.hookBeforeShowMenu = hook;
   }
   getAdminTopMenu() {
@@ -339,16 +394,11 @@ export class AdminFrameHelper {
     }
     return this.adminTopMenu;
   }
-  setAdminTopMenu(adminTopMenu: NestMenuItemProps[]) {
+  setAdminTopMenu(adminTopMenu: AdminNestMenuItem[]) {
     this.adminTopMenu = adminTopMenu;
   }
   setChineseAdminTopMenu() {
-    this.adminTopMenu.forEach((item) => {
-      item.text = translateMenuToChinese(item.text);
-      item.items?.forEach((subItem) => {
-        subItem.text = translateMenuToChinese(subItem.text);
-      });
-    });
+    setAdminChinese();
   }
 
   mobileMenuMaxWidth = '700px';
@@ -359,7 +409,7 @@ export class AdminFrameHelper {
     return this.mobileMenuMaxWidth;
   }
 
-  insertMenuItem(item: NestMenuItemProps[], beforeMenuId?: string) {
+  insertMenuItem(item: AdminNestMenuItem[], beforeMenuId?: string) {
     let index = -1;
     if (beforeMenuId) {
       index = this.adminTopMenu.findIndex((m) => m.id === beforeMenuId);
@@ -370,7 +420,7 @@ export class AdminFrameHelper {
       this.adminTopMenu.push(...item);
     }
   }
-  insertSubMenuItem(item: MenuItemProps[], beforeMenuId: string, beforeSubMenuId?: string) {
+  insertSubMenuItem(item: AdminMenuItem[], beforeMenuId: string, beforeSubMenuId?: string) {
     const index = this.adminTopMenu.findIndex((m) => m.id === beforeMenuId);
     if (index !== -1) {
       const subMenu = this.adminTopMenu[index].items || [];
@@ -383,14 +433,14 @@ export class AdminFrameHelper {
       // this.adminTopMenu[index].items = subMenu;
     }
   }
-  getMenuItem(menuId: string): NestMenuItemProps | null {
+  getMenuItem(menuId: string): AdminNestMenuItem | null {
     const index = this.adminTopMenu.findIndex((m) => m.id === menuId);
     if (index !== -1) {
       return this.adminTopMenu[index];
     }
     return null;
   }
-  getSubMenuItem(menuId: string, subMenuId: string): MenuItemProps | null {
+  getSubMenuItem(menuId: string, subMenuId: string): AdminMenuItem | null {
     const index = this.adminTopMenu.findIndex((m) => m.id === menuId);
     if (index !== -1) {
       const subMenu = this.adminTopMenu[index].items || [];
@@ -402,16 +452,18 @@ export class AdminFrameHelper {
     return null;
   }
 
-  refUpdate = this.getTabsHook();
   async addPanel(title: string, page: VNode) {
-    if (this.getTabsHook().getCount!() > this.getMaxTabsCount()) {
-      alert('You are opening too many pages');
+    const hook = this.getTabsHook();
+    // a page without the frame
+    if (!hook.newPage) return;
+    if (hook.getCount!() > this.getMaxTabsCount()) {
+      Toast.warning('You are opening too many pages');
       return;
     }
-    if (this.getTabsHook().findAndActivate!(title)) {
+    if (hook.findAndActivate!(title)) {
       return;
     }
-    await this.getTabsHook().newPage!(title, page);
+    await hook.newPage(title, page);
   }
 }
 export const adminFrameHelper = /* @__PURE__ */ new AdminFrameHelper();

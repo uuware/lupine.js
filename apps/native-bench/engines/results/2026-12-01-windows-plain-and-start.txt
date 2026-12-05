@@ -1,0 +1,187 @@
+== plain
+-- qjs bench.js 
+loops 273.9 (-220739584) 
+floats 250.4 (499.757513785926) 
+objects 152.9 (600000) 
+closures 205.9 (11666483334) 
+strings 369.3 (2361670) 
+json 262.6 (20000) 
+maps 62.9 (487498277) 
+typed 358.7 (127839749.6875) 
+signals 142.9 (42759500) 
+garbage 602.8 longest step 63.3 (300000) 
+all 2682.4 
+# runtime 1.8 ms 0.2 MB, load 1.6 ms, run 16181.6 ms, +10.5 MB (file 4 KB)
+-- qjs bench.qbc 
+loops 226.7 (-220739584) 
+floats 262.9 (499.757513785926) 
+objects 139.2 (600000) 
+closures 290.2 (11666483334) 
+strings 486.8 (2361670) 
+json 1525.9 (20000) 
+maps 97.2 (487498277) 
+typed 422.7 (127839749.6875) 
+signals 314.1 (42759500) 
+garbage 527.2 longest step 144.7 (300000) 
+all 4292.7 
+# runtime 1.1 ms 0.2 MB, load 0.2 ms, run 29988.1 ms, +11.2 MB (file 4 KB)
+-- hermes99 hbc 
+loops 68.0 (-220739584)
+floats 96.0 (499.757513785926)
+objects 37.0 (600000)
+closures 107.0 (11666483334)
+strings 327.0 (2361670)
+json 71.0 (20000)
+maps 36.0 (487498277)
+typed 198.0 (127839749.6875)
+signals 191.0 (42759500)
+garbage 139.0 longest step 6.0 (300000)
+all 1270.0
+-- hermes100 hbc 
+loops 61.0 (-220739584)
+floats 93.0 (499.757513785926)
+objects 36.0 (600000)
+closures 129.0 (11666483334)
+strings 268.0 (2361670)
+json 102.0 (20000)
+maps 42.0 (487498277)
+typed 291.0 (127839749.6875)
+signals 208.0 (42759500)
+garbage 125.0 longest step 10.0 (300000)
+all 1355.0
+-- hermes100 es5 source 
+loops 134.0 (-220739584)
+floats 136.0 (499.757513785926)
+objects 67.0 (600000)
+closures 192.0 (11666483334)
+strings 257.0 (2361670)
+json 72.0 (20000)
+maps 50.0 (487498277)
+typed 294.0 (127839749.6875)
+signals 301.0 (42759500)
+garbage 294.0 longest step 6.0 (300000)
+all 1797.0
+-- qjs bench.js 
+loops 237.5 (-220739584) 
+floats 327.8 (499.757513785926) 
+objects 143.4 (600000) 
+closures 158.0 (11666483334) 
+strings 378.9 (2361670) 
+json 213.2 (20000) 
+maps 59.0 (487498277) 
+typed 298.0 (127839749.6875) 
+signals 129.8 (42759500) 
+garbage 482.3 longest step 54.9 (300000) 
+all 2427.9 
+# runtime 1.1 ms 0.2 MB, load 1.1 ms, run 15824.2 ms, +10.3 MB (file 4 KB)
+-- qjs bench.qbc 
+loops 236.8 (-220739584) 
+floats 280.1 (499.757513785926) 
+objects 148.7 (600000) 
+closures 198.4 (11666483334) 
+strings 490.1 (2361670) 
+json 253.2 (20000) 
+maps 69.3 (487498277) 
+typed 306.2 (127839749.6875) 
+signals 149.4 (42759500) 
+garbage 450.0 longest step 59.8 (300000) 
+all 2582.3 
+# runtime 1.2 ms 0.2 MB, load 0.1 ms, run 16007.6 ms, +11.2 MB (file 4 KB)
+-- hermes99 hbc 
+loops 67.0 (-220739584)
+floats 98.0 (499.757513785926)
+objects 36.0 (600000)
+closures 113.0 (11666483334)
+strings 372.0 (2361670)
+json 88.0 (20000)
+maps 44.0 (487498277)
+typed 215.0 (127839749.6875)
+signals 217.0 (42759500)
+garbage 180.0 longest step 6.0 (300000)
+all 1430.0
+-- hermes100 hbc 
+loops 63.0 (-220739584)
+floats 97.0 (499.757513785926)
+objects 42.0 (600000)
+closures 125.0 (11666483334)
+strings 216.0 (2361670)
+json 68.0 (20000)
+maps 45.0 (487498277)
+typed 233.0 (127839749.6875)
+signals 330.0 (42759500)
+garbage 133.0 longest step 16.0 (300000)
+all 1352.0
+-- hermes100 es5 source 
+loops 133.0 (-220739584)
+floats 145.0 (499.757513785926)
+objects 72.0 (600000)
+closures 220.0 (11666483334)
+strings 326.0 (2361670)
+json 187.0 (20000)
+maps 78.0 (487498277)
+typed 483.0 (127839749.6875)
+signals 338.0 (42759500)
+garbage 279.0 longest step 3.0 (300000)
+all 2261.0
+== load
+ok 
+# runtime 0.8 ms 0.2 MB, load 9.6 ms, run 4.9 ms, +0.2 MB (file 886 KB)
+ok 
+# runtime 1.2 ms 0.2 MB, load 17.7 ms, run 9.5 ms, +0.7 MB (file 1534 KB)
+ok 
+# runtime 1.2 ms 0.2 MB, load 199.4 ms, run 12.7 ms, +1.8 MB (file 812 KB)
+ok 
+# runtime 0.9 ms 0.2 MB, load 10.2 ms, run 4.3 ms, +0.2 MB (file 886 KB)
+ok 
+# runtime 0.7 ms 0.2 MB, load 32.8 ms, run 9.6 ms, +0.7 MB (file 1534 KB)
+ok 
+# runtime 0.9 ms 0.2 MB, load 272.2 ms, run 7.6 ms, +1.8 MB (file 812 KB)
+ok 
+# runtime 1.0 ms 0.2 MB, load 16.9 ms, run 8.0 ms, +0.3 MB (file 886 KB)
+ok 
+# runtime 1.7 ms 0.2 MB, load 21.0 ms, run 12.7 ms, +0.7 MB (file 1534 KB)
+ok 
+# runtime 0.7 ms 0.2 MB, load 279.5 ms, run 7.6 ms, +1.8 MB (file 812 KB)
+== start
+-- s-qjs-one 
+first frame 456 ms, private 19.7 MB, working set 44.5 MB, cpu 281 ms
+first frame 892 ms, private 19.7 MB, working set 44.4 MB, cpu 312 ms
+first frame 662 ms, private 19.7 MB, working set 44.4 MB, cpu 453 ms
+first frame 749 ms, private 19.7 MB, working set 44.3 MB, cpu 516 ms
+first frame 839 ms, private 19.7 MB, working set 44.4 MB, cpu 547 ms
+first frame 473 ms, private 19.7 MB, working set 44.3 MB, cpu 312 ms
+-- s-qjs 
+first frame 736 ms, private 20.1 MB, working set 43.8 MB, cpu 391 ms
+first frame 415 ms, private 20.1 MB, working set 43.8 MB, cpu 359 ms
+first frame 591 ms, private 20.2 MB, working set 43.8 MB, cpu 391 ms
+first frame 428 ms, private 20.1 MB, working set 43.8 MB, cpu 359 ms
+first frame 440 ms, private 20.2 MB, working set 43.8 MB, cpu 375 ms
+first frame 448 ms, private 20.1 MB, working set 43.8 MB, cpu 297 ms
+-- s-es5 
+first frame 1818 ms, private 55.7 MB, working set 70.4 MB, cpu 797 ms
+first frame 1081 ms, private 55.7 MB, working set 70.4 MB, cpu 922 ms
+first frame 839 ms, private 55.8 MB, working set 70.5 MB, cpu 781 ms
+first frame 1089 ms, private 55.8 MB, working set 70.6 MB, cpu 906 ms
+first frame 765 ms, private 55.8 MB, working set 70.5 MB, cpu 688 ms
+first frame 856 ms, private 55.8 MB, working set 70.5 MB, cpu 750 ms
+-- s-es5-one 
+first frame 1122 ms, private 55.4 MB, working set 78.5 MB, cpu 750 ms
+first frame 779 ms, private 55.7 MB, working set 71.1 MB, cpu 672 ms
+first frame 868 ms, private 55.4 MB, working set 71.1 MB, cpu 750 ms
+first frame 782 ms, private 55.4 MB, working set 71.2 MB, cpu 734 ms
+first frame 930 ms, private 55.5 MB, working set 71.1 MB, cpu 812 ms
+first frame 804 ms, private 55.5 MB, working set 71.2 MB, cpu 812 ms
+-- s-hbc99 
+first frame 682 ms, private 36.0 MB, working set 50.4 MB, cpu 406 ms
+first frame 508 ms, private 36.0 MB, working set 50.3 MB, cpu 469 ms
+first frame 466 ms, private 35.9 MB, working set 50.3 MB, cpu 359 ms
+first frame 445 ms, private 36.0 MB, working set 50.3 MB, cpu 375 ms
+first frame 409 ms, private 36.0 MB, working set 50.3 MB, cpu 344 ms
+first frame 501 ms, private 35.9 MB, working set 50.3 MB, cpu 391 ms
+-- s-hbc100 
+first frame 806 ms, private 36.0 MB, working set 50.3 MB, cpu 344 ms
+first frame 524 ms, private 36.0 MB, working set 50.3 MB, cpu 359 ms
+first frame 470 ms, private 36.0 MB, working set 50.3 MB, cpu 297 ms
+first frame 464 ms, private 36.0 MB, working set 50.3 MB, cpu 344 ms
+first frame 536 ms, private 36.0 MB, working set 50.4 MB, cpu 328 ms
+first frame 538 ms, private 35.9 MB, working set 50.3 MB, cpu 359 ms

@@ -1,6 +1,6 @@
 # lupine.api
 
-lupine.api is a fast, lightweight, and flexible node.js based server framework. It is designed to work seamlessly with [lupine.web](https://github.com/uuware/lupine.web) to provide Server-Side Rendering (SSR) and modern API capabilities.
+The Node.js back end of [lupine.js](https://github.com/uuware/lupine.js): one server for several apps and domains (HTTP and HTTPS, a process per CPU core), an Express-like API router, databases (SQLite, MySQL, SQL Server, Oracle), server-side rendering of [lupine.web](https://www.npmjs.com/package/lupine.web) pages, an admin console, and `lupine-build`, which builds front end and back end with esbuild.
 
 The project consists of two main parts:
 
@@ -36,7 +36,7 @@ const initAndStartServer = async () => {
   const serverRootPath = path.resolve(process.env[ServerEnvKeys.SERVER_ROOT_PATH]!);
   const webRootMap = [
     {
-      appName: 'demo',
+      appName: 'my-app',
       hosts: ['localhost', 'example.com'],
       // Standard directory structure expected by lupine.api
       webPath: path.join(serverRootPath, 'demo_web'),
@@ -80,7 +80,7 @@ The API Module provides the framework for writing the business logic of your app
 
 ### Usage Example
 
-An application's API entry point (e.g., `apps/demo/api/src/index.ts`) typically exports an instance of `ApiModule`.
+An application's API entry point (e.g., `apps/lupine-template-fullstack-starter/api/src/index.ts`) typically exports an instance of `ApiModule`.
 
 **1. Entry Point (`index.ts`):**
 

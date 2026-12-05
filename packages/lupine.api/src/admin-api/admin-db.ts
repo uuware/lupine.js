@@ -13,6 +13,9 @@ import {
   Db,
 } from 'lupine.api';
 import { exportCSVTables } from './admin-csv';
+import { AdminDbRows } from './admin-db-rows';
+import { adminAudit } from './admin-audit';
+import { needFreshBackup } from './admin-backup';
 
 const logger = new Logger('admin-db');
 export class AdminDb implements IApiBase {
@@ -32,13 +35,12 @@ export class AdminDb implements IApiBase {
     this.router.post('/run-sql', this.runSql.bind(this));
     // this.router.use('/table-info', this.tableInfo.bind(this));
 
+    this.router.use('/rows', new AdminDbRows().getRouter());
     this.router.use('/tables/list', this.tableList.bind(this));
     this.router.use('/tables/download', this.tableDownloadAll.bind(this));
     this.router.post('/tables/upload', this.tableUpload.bind(this));
     this.router.post('/tables/truncate', this.tableTruncateAll.bind(this));
     this.router.post('/tables/drop', this.tableDropAll.bind(this));
-    this.router.use('/table/data/:tableName/?offset/?limit', this.tableData.bind(this));
-    this.router.post('/table/delete/:tableName/:id', this.tableDelete.bind(this));
     this.router.post('/table/drop/:tableName', this.tableDrop.bind(this));
     this.router.post('/table/truncate/:tableName', this.tableTruncate.bind(this));
     this.router.use('/table/download/:tableName', this.tableDownload.bind(this));
@@ -83,6 +85,7 @@ export class AdminDb implements IApiBase {
         .split(/(?:\r\n|\r|\n)/g);
       const allowedTables = await db.getAllTableNames();
       const result = await loadCSV(db, lines, false, allowedTables);
+      await adminAudit(req, 'db.upload', Object.keys(result));
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.write(JSON.stringify({ status: 'ok', result }));
       res.end();
@@ -93,6 +96,8 @@ export class AdminDb implements IApiBase {
   }
 
   async tableTruncateAll(req: ServerRequest, res: ServerResponse) {
+    await needFreshBackup(req, 'TRUNCATE');
+    await adminAudit(req, 'db.truncate-all');
     const db = apiCache.getDb();
     const tables = await db.getAllTableNames();
     if (tables && tables.length > 0) {
@@ -113,6 +118,8 @@ export class AdminDb implements IApiBase {
   }
 
   async tableDropAll(req: ServerRequest, res: ServerResponse) {
+    await needFreshBackup(req, 'DROP');
+    await adminAudit(req, 'db.drop-all');
     const db = apiCache.getDb();
     const tables = await db.getAllTableNames();
     if (tables && tables.length > 0) {
@@ -128,62 +135,6 @@ export class AdminDb implements IApiBase {
       message: 'Drop all Tables: ' + tables.length,
       result: '',
     };
-    ApiHelper.sendJson(req, res, response);
-    return true;
-  }
-
-  async tableData(req: ServerRequest, res: ServerResponse) {
-    const db = apiCache.getDb();
-    const rawTableName = req.locals.urlParameters.get('tableName', '');
-    const tableName = await this.resolveValidTable(db, rawTableName);
-    let pageIndex = Math.max(0, req.locals.urlParameters.getInt('offset', 0));
-    const pageLimit = Math.max(1, Math.min(500, req.locals.urlParameters.getInt('limit', 30)));
-
-    const response = {
-      status: 'error',
-      message: tableName ? 'Table Data.' : 'Invalid or unknown table name.',
-      result: null,
-    };
-    if (tableName) {
-      const itemsCount = await db.selectOneResult(tableName, 'count(*)');
-      let maxPages = Math.floor(itemsCount / pageLimit);
-      if (itemsCount % pageLimit !== 0) {
-        maxPages++;
-      }
-      if (maxPages === 0) {
-        pageIndex = 0;
-      } else if (pageIndex >= maxPages) {
-        pageIndex = maxPages - 1;
-      }
-
-      const offset = pageIndex * pageLimit;
-      response.result = (await db.selectObject(tableName, undefined, undefined, undefined, pageLimit, offset)) as any;
-      response.status = 'ok';
-      (response as any).itemsCount = itemsCount;
-      (response as any).pageIndex = pageIndex;
-    }
-    ApiHelper.sendJson(req, res, response);
-    return true;
-  }
-
-  async tableDelete(req: ServerRequest, res: ServerResponse) {
-    const db = apiCache.getDb();
-    const rawTableName = req.locals.urlParameters.get('tableName', '');
-    const tableName = await this.resolveValidTable(db, rawTableName);
-    const id = req.locals.urlParameters.getInt('id', -1);
-
-    const response = {
-      status: 'error',
-      message: tableName ? 'Table delete.' : 'Invalid or unknown table name.',
-      result: null,
-    };
-    if (tableName && id > 0) {
-      const result = await db.deleteObject(tableName, { id: id });
-      response.result = result;
-      response.status = 'ok';
-      ApiHelper.sendJson(req, res, response);
-      return true;
-    }
     ApiHelper.sendJson(req, res, response);
     return true;
   }
@@ -215,6 +166,7 @@ export class AdminDb implements IApiBase {
     };
     if (tableName) {
       const result = await db.execute(`DROP TABLE ${db.escapeId(tableName)}`);
+      await adminAudit(req, 'db.drop', { table: tableName });
       response.result = result;
       response.status = 'ok';
     }
@@ -233,6 +185,7 @@ export class AdminDb implements IApiBase {
     };
     if (tableName) {
       const result = await db.truncateTable(tableName);
+      await adminAudit(req, 'db.truncate', { table: tableName });
       response.result = result;
       response.status = 'ok';
     }
@@ -252,6 +205,7 @@ export class AdminDb implements IApiBase {
       const sql = ((data.sql as string) || '').trim();
       const isReadQuery =
         /^\s*(SELECT|SHOW|DESCRIBE|DESC|EXPLAIN|WITH)\b/i.test(sql) || /^\s*PRAGMA\b(?![^;]*=)/i.test(sql);
+      if (!isReadQuery) await adminAudit(req, 'db.sql', { sql: sql.slice(0, 500) });
       try {
         const result = isReadQuery ? await db.select(sql) : await db.execute(sql);
         response.status = 'ok';
@@ -283,7 +237,7 @@ export class AdminDb implements IApiBase {
     const sqlFile = `${installDir}/install.${dbType}.sql`;
     const sql = await FsUtils.readFile(sqlFile);
     if (!sql) {
-      const response = { errorMessage: `Can't read file: ${sqlFile}` };
+      const response = { status: 'error', message: `Can't read file: ${sqlFile}` };
       ApiHelper.sendJson(req, res, response);
       return true;
     }
@@ -301,6 +255,7 @@ export class AdminDb implements IApiBase {
         }
       }
     }
+    await adminAudit(req, 'db.install', { statements: result.length, errors: result.filter((r: any) => r?.error).length });
     const response = { status: 'ok', message: 'Installed', result };
     ApiHelper.sendJson(req, res, response);
     return true;

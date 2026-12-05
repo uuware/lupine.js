@@ -1,4 +1,4 @@
-import { initializePage } from 'lupine.components';
+import { initializePage } from 'lupine.web';
 import { getPressSubDir, setSidebarScroll } from './cache';
 
 export const pressLoad = (url: string) => {

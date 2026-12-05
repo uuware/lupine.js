@@ -1,0 +1,7 @@
+<resources>
+  <style name="Light" parent="@android:style/Theme.Material.Light.NoActionBar" />
+  <style name="Dark" parent="@android:style/Theme.Material.NoActionBar" />
+  <style name="App" parent="Light" />
+  <!-- until the first frame, see bin/icons.js -->
+  <style name="Splash" parent="App" />
+</resources>

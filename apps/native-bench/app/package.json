@@ -1,0 +1,19 @@
+{
+  "name": "native-bench",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Measures the engines, the framework and drawing of lupine.native on iOS, Android, macOS, Windows and the web.",
+  "lupineNative": {
+    "name": "LupineBench",
+    "id": "com.uuware.lupine.bench",
+    "window": "1200x800",
+    "entry": {
+      "native": "src/index.native.tsx",
+      "test": "src/index.native.tsx",
+      "web": "src/index.web.tsx"
+    }
+  },
+  "dependencies": {
+    "lupine.native.core": "^1.0.0"
+  }
+}

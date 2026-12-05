@@ -23,7 +23,7 @@ You can also view the live demo here:
 
 ### 1. ⚡ Incredible Speed
 
-Need I say more? Based on the Lupine.js core (only 7kb), your documentation site will load incredibly fast. No bloated hydration process, content appears instantly.
+Need I say more? Based on the Lupine.js core (only 10kb), your documentation site will load incredibly fast. No bloated hydration process, content appears instantly.
 
 ### 2. 📝 Markdown-Driven Just Works
 

@@ -2,17 +2,45 @@ import { Logger } from '../logger';
 import { DbConfig } from '../../models/db-config';
 
 // Instead, Boolean values are stored as integers 0 (false) and 1 (true).
+//
+// The values of insertObject / updateObject / the where objects are bound as parameters: strings, numbers, booleans,
+// null, Date, Buffer. Anything else is refused (an Error), as these objects are often filled from a request: an array
+// or an object from JSON must never change the SQL. SQL of the code goes in with dbExpression() (updateObject) and
+// a list with dbIn() (where), which JSON can't make. The keys are column names (letters, digits, _ and one dot).
+const DB_EXPRESSION = Symbol.for('lupine.db.expression');
+const DB_IN = Symbol.for('lupine.db.in');
+
 export type DbFieldExpressionProps = { expression?: string; exprssion?: string; params?: (string | number)[] };
 export type DbFieldExprssionProps = DbFieldExpressionProps; // backward compatibility
+export type DbInValue = { readonly values: (string | number)[] };
 
-export type DbFieldValueType = string | number | boolean | null | undefined | (string | number)[];
+export type DbScalarValue = string | number | boolean | null | undefined | Date | Buffer;
+export type DbFieldValueType = DbScalarValue | DbInValue;
 export type DbFieldValue = { [key: string]: DbFieldValueType };
-export type DbFieldExpression = { [key: string]: string | number | boolean | null | undefined | DbFieldExpressionProps };
+export type DbFieldExpression = { [key: string]: DbScalarValue | DbFieldExpressionProps };
+
+/** SQL for a column of updateObject: `{ count: dbExpression('count + ?', [1]) }` (from the code only, never from a request) */
+export const dbExpression = (expression: string, params?: (string | number)[]): DbFieldExpressionProps =>
+  Object.freeze({ expression, params: params ? [...params] : undefined, [DB_EXPRESSION]: true });
+/** a where value for any of the values: `{ id: dbIn([1, 2, 3]) }` (an empty list matches nothing) */
+export const dbIn = (values: (string | number)[]): DbInValue => Object.freeze({ values: [...values], [DB_IN]: true });
 
 export const isDbFieldExpression = (value: any): value is DbFieldExpressionProps => {
-  return Boolean(value && typeof value === 'object' && ('expression' in value || 'exprssion' in value));
+  return Boolean(value && typeof value === 'object' && value[DB_EXPRESSION] === true);
 };
 export const isDbFieldExprssion = isDbFieldExpression; // backward compatibility
+export const isDbIn = (value: any): value is DbInValue => Boolean(value && typeof value === 'object' && value[DB_IN] === true);
+
+const isDbScalar = (value: any) =>
+  value === null ||
+  typeof value === 'string' ||
+  typeof value === 'number' ||
+  typeof value === 'bigint' ||
+  typeof value === 'boolean' ||
+  value instanceof Date ||
+  Buffer.isBuffer(value) ||
+  value instanceof Uint8Array;
+const describeKey = (key: string) => JSON.stringify(String(key).substring(0, 40));
 
 const logger = new Logger('db');
 
@@ -154,6 +182,20 @@ export class Db {
       return `"${field.replace(/"/g, '""')}"`;
     }
     return `\`${field.replace(/`/g, '``')}\``;
+  }
+
+  /** a key of insertObject / updateObject / a where object: a column name only (it may come from a request) */
+  protected escapeColumn(key: string): string {
+    if (!/^[A-Za-z_][A-Za-z0-9_$]*(\.[A-Za-z_][A-Za-z0-9_$]*)?$/.test(key)) {
+      throw new Error(`db: ${describeKey(key)} is not a column name`);
+    }
+    return this.escapeId(key);
+  }
+  protected bindValue(key: string, value: any): any {
+    if (!isDbScalar(value)) {
+      throw new Error(`db: the value of ${describeKey(key)} is not a string, number, boolean or null` + (Array.isArray(value) ? ' (a list: dbIn)' : ''));
+    }
+    return typeof value === 'boolean' ? (value ? 1 : 0) : value;
   }
 
   public async transaction<T>(callback: (trx: Db) => Promise<T>): Promise<T> {
@@ -313,22 +355,19 @@ export class Db {
       if (rawValue === undefined) {
         continue;
       }
-      const escapedKey = this.escapeId(key);
+      const escapedKey = this.escapeColumn(key);
       if (rawValue === null) {
         clauses.push(`${escapedKey} IS NULL`);
-      } else if (Array.isArray(rawValue)) {
-        if (rawValue.length === 0) {
+      } else if (isDbIn(rawValue)) {
+        if (rawValue.values.length === 0) {
           clauses.push('1 = 0');
         } else {
-          clauses.push(`${escapedKey} IN (${rawValue.map(() => '?').join(', ')})`);
-          params.push(...rawValue);
+          clauses.push(`${escapedKey} IN (${rawValue.values.map(() => '?').join(', ')})`);
+          params.push(...rawValue.values.map((v) => this.bindValue(key, v)));
         }
-      } else if (typeof rawValue === 'boolean') {
-        clauses.push(`${escapedKey} = ?`);
-        params.push(rawValue ? 1 : 0);
       } else {
         clauses.push(`${escapedKey} = ?`);
-        params.push(rawValue);
+        params.push(this.bindValue(key, rawValue));
       }
     }
 
@@ -364,12 +403,13 @@ export class Db {
   ): Promise<T[]> {
     const base = this.selectBaseSql(table, fields, whereFieldValues, orderSql);
     if (this.type === 'sqlserver' || this.type === 'mssql' || this.type === 'oracle') {
-      const off = typeof offset === 'number' && !isNaN(offset) && offset >= 0 ? offset : 0;
-      if (limit && limit > 0) {
+      const off = typeof offset === 'number' && Math.floor(offset) >= 0 ? Math.floor(offset) : 0;
+      const lim = Math.floor(Number(limit));
+      if (lim > 0) {
         if (!orderSql) {
           base.sql += ' ORDER BY (SELECT NULL)';
         }
-        base.sql += ` OFFSET ${off} ROWS FETCH NEXT ${limit} ROWS ONLY`;
+        base.sql += ` OFFSET ${off} ROWS FETCH NEXT ${lim} ROWS ONLY`;
       } else if (off > 0) {
         if (!orderSql) {
           base.sql += ' ORDER BY (SELECT NULL)';
@@ -377,11 +417,13 @@ export class Db {
         base.sql += ` OFFSET ${off} ROWS`;
       }
     } else {
-      if (limit && limit > 0) {
-        base.sql += ' LIMIT ' + limit;
+      const lim = Math.floor(Number(limit));
+      if (lim > 0) {
+        base.sql += ' LIMIT ' + lim;
       }
-      if (typeof offset === 'number' && !isNaN(offset)) {
-        base.sql += ' OFFSET ' + offset;
+      const off = Math.floor(Number(offset));
+      if (typeof offset === 'number' && off >= 0) {
+        base.sql += ' OFFSET ' + off;
       }
     }
     return (await this.select<T>(base.sql, base.params)) as T[];
@@ -417,47 +459,38 @@ export class Db {
   // return ids / resultSet
   public async insertObject(table: string, fieldValues: DbFieldValue): Promise<any> {
     table = this.replacePrefix(table);
-    const keys = Object.keys(fieldValues);
-    const escapedFields = keys.map((key) => this.escapeId(key));
+    const keys = Object.keys(fieldValues).filter((key) => fieldValues[key] !== undefined);
+    const escapedFields = keys.map((key) => this.escapeColumn(key));
     const placeholders = Array(keys.length).fill('?').join(', ');
     const sql = `INSERT INTO ${table} (${escapedFields.join(', ')}) VALUES (${placeholders})`;
-    const params = keys.map((key) => {
-      const val = fieldValues[key];
-      if (typeof val === 'boolean') {
-        return val ? 1 : 0;
-      }
-      return val;
-    });
+    const params = keys.map((key) => this.bindValue(key, fieldValues[key]));
     return await this.execute(sql, params);
   }
 
   public async updateObject(table: string, updateFieldValues: DbFieldExpression, whereFieldValues?: DbFieldValue): Promise<any> {
     table = this.replacePrefix(table);
-    const fields = Object.keys(updateFieldValues);
+    const fields = Object.keys(updateFieldValues).filter((field) => updateFieldValues[field] !== undefined);
     const setClauseParts: string[] = [];
     const params: any[] = [];
 
     for (const field of fields) {
       const value = updateFieldValues[field];
-      const escapedField = this.escapeId(field);
+      const escapedField = this.escapeColumn(field);
 
-      // expression
+      // expression: dbExpression() of the code
       if (isDbFieldExpression(value)) {
         const expr = value.expression || value.exprssion || '';
         setClauseParts.push(`${escapedField} = ${expr}`);
         if (value.params) params.push(...value.params);
       } else if (value === null) {
         setClauseParts.push(`${escapedField} = NULL`);
-      } else if (typeof value === 'boolean') {
-        setClauseParts.push(`${escapedField} = ?`);
-        params.push(value ? 1 : 0);
       } else {
-        // static value
         setClauseParts.push(`${escapedField} = ?`);
-        params.push(value);
+        params.push(this.bindValue(field, value));
       }
     }
 
+    if (setClauseParts.length === 0) throw new Error('db: nothing to update');
     let sql = `UPDATE ${table} SET ${setClauseParts.join(', ')}`;
     const { whereSql, params: whereParams } = this.buildWhereClause(whereFieldValues);
     sql += whereSql;

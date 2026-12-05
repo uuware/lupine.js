@@ -1,0 +1,89 @@
+<h1 id="touch-and-gestures"><a class="header-anchor" href="#touch-and-gestures">#</a>Touch and gestures</h1><p>For taps there are <code>onPress</code> and <code>onLongPress</code>; for everything else <code>onTouch={gesture({...})}</code>:</p>
+<pre><code class="language-tsx">import { createMotion, gesture, View } from &#39;lupine.native.core&#39;;
+
+const Draggable = () =&gt; {
+  const x = createMotion(0);
+  const y = createMotion(0);
+  let start = { x: 0, y: 0 };
+  return (
+    &lt;View
+      grabTouches
+      onTouch={gesture({
+        onStart: () =&gt; (start = { x: x(), y: y() }),
+        onPan: (p) =&gt; {
+          x.set(start.x + p.dx);
+          y.set(start.y + p.dy);
+        },
+        onEnd: (p) =&gt; {
+          x.spring(0, { velocity: p.vx });
+          y.spring(0, { velocity: p.vy });
+        },
+      })}
+      style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: &#39;#1677ff&#39;, translateX: x, translateY: y }}
+    /&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>onStart(p)</code></td>
+<td>a finger comes down; <code>p.x p.y</code> in the view, <code>p.pageX p.pageY</code> in the window</td>
+</tr>
+<tr>
+<td><code>onPan(p)</code></td>
+<td>it moves; also <code>dx dy</code> (since the start) and <code>vx vy</code> (pixels per second)</td>
+</tr>
+<tr>
+<td><code>onEnd(p, cancelled)</code></td>
+<td>it is lifted</td>
+</tr>
+<tr>
+<td><code>onTap</code> <code>onDoubleTap</code> <code>onLongPress</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>onPinch({ scale, x, y, dx, dy })</code> <code>onPinchEnd</code></td>
+<td>two fingers</td>
+</tr>
+<tr>
+<td><code>slop</code></td>
+<td>movement before it is a pan, default 4</td>
+</tr>
+<tr>
+<td><code>axis</code></td>
+<td><code>&#39;x&#39;</code>: what starts up or down isn&#39;t a pan</td>
+</tr>
+</tbody></table>
+<ul>
+<li><code>grabTouches</code>: scroll views around it don&#39;t take over; <code>&#39;x&#39;</code> or <code>&#39;y&#39;</code>: unless it moves the other way.</li>
+<li><code>onTouch</code> may also get the events of each finger: <code>(e) =&gt; e.type, e.point, e.touches</code>.</li>
+<li>Mouse and fingers are the same; for a hovering mouse on desktops there is <code>onHover</code>.</li>
+<li>Zoomable pictures are there already: <code>Zoomable</code> and <code>openImages</code>, see <a href="javascript:lpPressLoad('/en/native-components/media')">Media</a>.</li>
+</ul>
+<pre><code class="language-tsx">import { createSignal, gesture, Image, View } from &#39;lupine.native.core&#39;;
+
+const Zoom = () =&gt; {
+  const [scale, setScale] = createSignal(1);
+  let from = 1;
+  return (
+    &lt;View style={{ overflow: &#39;hidden&#39; }} onTouch={gesture({ onPinch: (p) =&gt; setScale(Math.max(1, from * p.scale)), onPinchEnd: () =&gt; (from = scale()), onDoubleTap: () =&gt; setScale((from = 1)) })}&gt;
+      &lt;Image src=&#39;https://example.com/a.jpg&#39; style={{ width: &#39;100%&#39;, aspectRatio: 1, scale }} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<h2 id="keyboard"><a class="header-anchor" href="#keyboard">#</a>Keyboard</h2><pre><code class="language-tsx">import { onKey, onShortcut, shortcutText } from &#39;lupine.native.components&#39;;
+
+const Editor = () =&gt; {
+  onShortcut({ &#39;mod+s&#39;: () =&gt; console.log(&#39;save&#39;), escape: () =&gt; console.log(&#39;close&#39;) });
+  onKey((k) =&gt; console.log(k.key, k.ctrl, k.shift));
+  console.log(shortcutText(&#39;mod+shift+s&#39;)); // ⇧⌘S, Ctrl+Shift+S
+  return null;
+};
+</code></pre>

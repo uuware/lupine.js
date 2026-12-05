@@ -1,125 +1,108 @@
-## State Management & UI Update Hierarchy
+# Signals and state
 
-### 1. 🥇 Most Recommended (Default Choice): Precise DOM Manipulation with `ref.$()` / `ref.$all()`
+The same signals on the web and in native apps. Import them from `lupine.web` (web) or `lupine.native.core` (native); both pass on `lupine.core`. Documentation: https://uuware.github.io/lupine.js/en/essentials/signals, https://uuware.github.io/lupine.js/en/essentials/list, https://uuware.github.io/lupine.js/en/essentials/forms.
 
-This is the most advocated and highest-performance pattern in Lupine.js. In event callbacks or on data changes, directly update DOM attributes and styles using `ref.$`, avoiding any component-level full re-renders.
+## A component
 
-- **`ref.$('.&-xxx')`**: Queries the first matching element (supports component namespace replacement for `&`).
-- **`ref.$all('.&-xxx')`**: Returns a list of all matching elements.
-- **Example**:
-  ```tsx
-  export const MyComponent = () => {
-    let score = 0;
+```tsx
+import { createEffect, createMemo, createSignal, CssProps, onCleanup } from 'lupine.web';
 
-    const ref: RefProps = {
-      onLoad: async () => {
-        // Initialize DOM
-        const scoreEl = ref.$('.&-score');
-        if (scoreEl) scoreEl.innerHTML = `Score: ${score}`;
-      },
-    };
+export const Score = () => {
+  const [score, setScore] = createSignal(0);
+  const label = createMemo(() => (score() > 9 ? 'high' : 'low'));
 
-    const onClickAdd = () => {
-      score += 1;
-      // 1. Directly query a single element via ref.$ and update it
-      const scoreEl = ref.$('.&-score');
-      if (scoreEl) scoreEl.innerHTML = `Score: ${score}`;
+  createEffect(() => {
+    // after the component is in the page, and whenever score changes
+    const timer = setTimeout(() => setScore(0), 5000);
+    onCleanup(() => clearTimeout(timer));
+  });
 
-      // 2. Batch update a list of descendants via ref.$all
-      ref.$all('.&-action-btn').forEach((btn, idx) => {
-        btn.classList.toggle('active', idx === score % 2);
-      });
-    };
-
-    const css: CssProps = {
-      '.&-score': { fontSize: '18px', fontWeight: 'bold' },
-      '.&-action-btn.active': { color: 'var(--primary-accent-color)' },
-    };
-
-    return (
-      <div ref={ref} css={css}>
-        <div class='&-score'></div>
-        <button class='&-action-btn' onClick={onClickAdd}>Add</button>
-        <button class='&-action-btn'>Other</button>
-      </div>
-    );
-  };
-  ```
-
----
-
-### 2. 🥈 Secondary Choice: `HtmlVar` — Targeted Localized Updates (For dynamic large blocks / lists)
-
-- Used to wrap dynamically updating regions (lists, async content, high-frequency updates, upload progress).
-- **Pattern**:
-  ```tsx
-  const dom = new HtmlVar(initialContent); // 1. Create container
-  // 2. Embed node in JSX
-  return <div>{dom.node}</div>;
-  // 3. Assign new value on update (updates only this local DOM, without re-rendering outer component)
-  dom.value = updatedContent;
-  ```
-
----
-
-## Direct DOM Access & `RefProps`
-
-- **RefProps Interface**:
-  ```typescript
-  const ref: RefProps = {
-    onLoad: async (el: Element) => {
-      // After mounting: initialize data, timers, event listeners
-      await loadData();
-    },
-    onUnload: async (el: Element) => {
-      // On unmounting: cleanup (timers, event unbinding)
-    },
-  };
-  ```
-- **DOM Query & Value Retrieval**:
-  - `ref.$(selector)`: Queries the first matching element.
-  - `ref.$all(selector)`: Queries all matching elements.
-  - Getting input value: `const val = ref.$('input.my-class').value;`
-  - ❌ **Strictly Prohibit Controlled Input Patterns**: Never write `value={state}`. Read form values directly from the DOM (`ref.$('input').value`) on submission.
-
----
-
-## Common Pattern: List / Search Page (No Component Re-render)
-
-```typescript
-const MyPage = () => {
-  let pageIndex = 0; // Logic variable, no need to declare as state
-  const listDom = new HtmlVar(<div>Loading...</div>);
-
-  const makeList = async () => {
-    const data = await fetchData(pageIndex);
-    return (
-      <div>
-        {data.map((item) => (
-          <Item item={item} />
-        ))}
-      </div>
-    );
-  };
-
-  const onSearch = async () => {
-    const query = ref.$('input.&-search').value;
-    pageIndex = 0;
-    listDom.value = await makeList(); // Localized refresh
-  };
-
-  const ref: RefProps = {
-    onLoad: async () => {
-      listDom.value = await makeList();
-    },
+  const css: CssProps = {
+    '.&-score': { fontSize: '18px', fontWeight: 'bold' },
+    '.&-score.high': { color: 'var(--primary-accent-color)' },
   };
 
   return (
-    <div ref={ref}>
-      <input class='&-search' />
-      <button onClick={onSearch}>Go</button>
-      {listDom.node}
+    <div css={css}>
+      <div class={() => `&-score ${label()}`}>Score: {score}</div>
+      <button onClick={() => setScore((s) => s + 1)}>Add</button>
+      <button disabled={() => score() === 0} onClick={() => setScore(0)}>Reset</button>
+      {() => (score() > 20 ? <p>Well done</p> : null)}
     </div>
   );
 };
 ```
+
+- The function runs **once**. Only the places that read a signal are updated; focus, caret, scroll position and the state of children are kept.
+- Pass a function: `{score}` and `{() => score() + 1}` are updated, `{score()}` is read once. The same for attributes, props and style values.
+- A write is visible to reads at once; the page follows in the next microtask. `flush()` updates it now (tests, measuring).
+- `untrack(fn)` reads without subscribing. `batch` isn't needed: writes of one event are one update.
+
+## Lifecycle
+
+| | |
+| --- | --- |
+| `createMemo(fn)` | a derived value, computed when its signals change |
+| `createEffect(fn)` | runs after mounting and again when what it read changes; not on the server |
+| `onMount(fn)` | once, when the component is shown; not on the server |
+| `onCleanup(fn)` | when the component (or the effect) is removed |
+
+In an **async component** call them before the first `await`; after it there is no owner.
+
+## Global state
+
+A signal at the top of a module is shared by everything that imports it:
+
+```ts
+import { createSignal } from 'lupine.web';
+
+export const [cartCount, setCartCount] = createSignal(0);
+```
+
+On a web server such a module is shared by **all users**: nothing of one user goes there (load it in the browser, in `onMount`).
+
+## Elements (web)
+
+```tsx
+import { onMount } from 'lupine.web';
+
+const Search = () => {
+  let input: HTMLInputElement;
+  onMount(() => input.focus());
+  return <input ref={(el) => (input = el)} />;
+};
+```
+
+`ref` is called before `onMount`. Use it for focus, measuring, canvases and libraries; never `document.querySelector` to find your own elements (class names with `&` are generated). In native apps `ref` gives a handle with `focus()`, `measure()`, `scrollTo()`.
+
+## Lists and conditions
+
+```tsx
+import { createSignal, For, onMount, Show } from 'lupine.web';
+import { createField } from 'lupine.web';
+
+const ItemsPage = () => {
+  const query = createField('');
+  const [items, setItems] = createSignal<Item[] | null>(null);
+  const load = async () => setItems(await fetchItems(query()));
+  onMount(() => void load());
+
+  return (
+    <div>
+      <input {...query.input} />
+      <button onClick={load}>Search</button>
+      <Show when={() => items() !== null} fallback={<div>Loading...</div>}>
+        <For each={() => items()!}>{(item) => <ItemRow item={item} />}</For>
+      </Show>
+    </div>
+  );
+};
+```
+
+- `For` keeps a row as long as its item (the same object) is in the array. Update with a new array that keeps the unchanged objects: `setItems(items().map((x) => (x.id === id ? { ...x, done: true } : x)))`.
+- What changes inside a row is best a signal of its own, or that one object is replaced.
+- Hundreds of rows on the web: page them; in native apps use `List` / `VirtualList`.
+
+## Forms (web)
+
+`createField(initial)` of `lupine.web` is a signal for a form element: `<input {...title.input} />`, `<input type='checkbox' {...on.check} />`, read `title()`, write `title.set('x')`. Native apps: `TextInput value={v} onChangeText={setV}` or `createForm` of `lupine.native.components`.

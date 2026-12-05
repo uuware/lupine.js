@@ -1,4 +1,4 @@
-import { getCookie, JsonObject, webEnv } from 'lupine.components';
+import { getCookie, JsonObject, webEnv } from 'lupine.web';
 
 export const baseUrl = (urlWithoutHost?: string) => {
   let baseUrl = webEnv('API_BASE_URL', '');
