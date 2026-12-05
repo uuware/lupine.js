@@ -1,0 +1,311 @@
+// What the device can do. Where a platform can't, the call is rejected: "... is not available on windows".
+// The names are those of the native functions (apple/*.mm, Device.kt ..., device.cpp ..., shells/web/device.ts).
+import { createSignal, onCleanup } from 'lupine.core';
+import { services, withWeb } from './app-services';
+import type { MaybeSignal, ViewProps } from './components';
+import { VNode, VNODE } from './jsx';
+import { Platform, PlatformOS } from './platform';
+import type { Handle } from './render';
+import * as web from './web-parts';
+
+const call = (name: string, ...args: any[]) => services().call(name, ...args);
+
+// ---- the device
+
+export interface DeviceInfo {
+  platform: PlatformOS;
+  osVersion: string;
+  /** such as iPhone11,8 */
+  model: string;
+  manufacturer: string;
+  appVersion: string;
+  appId: string;
+  isTablet: boolean;
+  /** pixels per dp */
+  scale: number;
+  /** such as Europe/Berlin */
+  timezone: string;
+  uses24HourClock: boolean;
+  /** the text size that the user has chosen, 1 is normal */
+  fontScale: number;
+}
+
+export const deviceInfo = /* @__PURE__ */ withWeb(web.addDeviceInfo, (): DeviceInfo => {
+  const [osVersion, model, manufacturer, appVersion, appId, tablet, scale, timezone, clock24, fontScale] = String(services().callSync('device.info')).split('\n');
+  return { platform: Platform.OS, osVersion, model, manufacturer, appVersion, appId, isTablet: tablet === '1', scale: Number(scale), timezone, uses24HourClock: clock24 === '1', fontScale: Number(fontScale) };
+});
+
+/** ms: how long, or on, off, on ... as navigator.vibrate. 0 stops. Nothing happens on desktops. */
+export const vibrate = /* @__PURE__ */ withWeb(web.addVibrate, (pattern: number | number[] = 400) => void call('device.vibrate', [pattern].flat().join()).catch(() => {}));
+
+/** Of the screen, 0 to 1, phones only. On Android it is that of the app's window; null: the system's again. */
+export const brightness = {
+  get: (): Promise<number> => call('device.brightness'),
+  set: (value: number | null): Promise<void> => call('device.setBrightness', value ?? -1),
+};
+/** Of music, 0 to 1, phones only. */
+export const volume = (): Promise<number> => call('device.volume');
+/** The page of the app in the settings of the system. */
+export const openSettings = (): Promise<void> => call('device.openSettings');
+/** Asks for a rating in the App Store (iOS, macOS); the system decides whether it shows. */
+export const requestReview = (): Promise<void> => call('device.requestReview');
+
+// ---- network
+
+export interface NetworkState {
+  online: boolean;
+  kind: 'wifi' | 'cellular' | 'ethernet' | 'none' | 'unknown';
+}
+let network: (() => NetworkState) | undefined;
+
+/** How the device is connected. Reactive. */
+export const networkState = /* @__PURE__ */ withWeb(web.addNetwork, (): NetworkState => {
+  if (!network) {
+    const toState = (kind: any): NetworkState => ({ online: kind !== 'none', kind });
+    const [state, setState] = createSignal(toState('unknown'));
+    network = state;
+    services().on('network', (kind) => kind !== state().kind && setState(toState(kind)));
+    try {
+      setState(toState(services().callSync('network.watch')));
+    } catch {} // server side rendering
+  }
+  return network();
+});
+
+// ---- secrets
+
+/** Keychain, Android Keystore, Windows data protection. On the web there is nothing like it: it is localStorage, readable by every script of the page. */
+export const secureStorage = /* @__PURE__ */ withWeb(web.addSecure, {
+  get: async (key: string): Promise<string | null> => (await call('secure.get', key)) ?? null,
+  set: (key: string, value: string): Promise<void> => call('secure.set', key, value),
+  remove: (key: string): Promise<void> => call('secure.remove', key),
+});
+
+/** Face, fingerprint, Windows Hello. Android: permission 'biometrics'. */
+export const biometrics = /* @__PURE__ */ withWeb(web.addBiometrics, {
+  available: (): Promise<'face' | 'fingerprint' | 'other' | 'none'> => call('biometrics.available'),
+  /** false: cancelled or not recognized. reason: what it is for, shown to the user */
+  authenticate: (reason: string): Promise<boolean> => call('biometrics.authenticate', reason),
+});
+
+// ---- speech
+
+let utterance = 0;
+/** Done when it has been spoken or stopped; another one waits for its turn. rate, pitch and volume: 1 is normal. */
+export const speak = /* @__PURE__ */ withWeb(web.addSpeech, (text: string, p: { lang?: string; rate?: number; pitch?: number; volume?: number } = {}): Promise<void> =>
+  call('speech.speak', ++utterance, text, p.lang || '', p.rate ?? 1, p.pitch ?? 1, p.volume ?? 1));
+export const stopSpeaking = /* @__PURE__ */ withWeb(web.addSpeech, () => void services().callSync('speech.stop', utterance));
+
+// ---- notifications
+
+export interface LocalNotification {
+  /** one with the same id is replaced */
+  id: string;
+  title: string;
+  body?: string;
+  /** when: a date, or ms from now */
+  at?: Date | number;
+  after?: number;
+  /** again every day or week at this time */
+  repeat?: 'day' | 'week';
+  /** comes back when it is tapped; JSON */
+  data?: any;
+}
+
+/**
+ * Notifications from the app itself; they need requestPermission, and on Android 'notifications' in
+ * lupineNative.permissions. They come within a few minutes of their time there, and on Windows and the web only while
+ * the app runs.
+ */
+export const notifications = /* @__PURE__ */ withWeb(web.addNotifications, {
+  requestPermission: (): Promise<'granted' | 'denied'> => call('notifications.permission'),
+  schedule: (n: LocalNotification): Promise<void> =>
+    call('notifications.schedule', n.id, n.title, n.body || '', n.at === undefined ? Date.now() + (n.after || 0) : Number(n.at), n.repeat || '', n.data === undefined ? '' : JSON.stringify(n.data)),
+  cancel: (id: string): Promise<void> => call('notifications.cancel', id),
+  cancelAll: (): Promise<void> => call('notifications.cancelAll'),
+  /** those that are still to come; at: the next time, ms */
+  pending: async (): Promise<{ id: string; title: string; body: string; at: number }[]> =>
+    ((await call('notifications.pending')) || '').split('\u001e').filter(Boolean).map((line: string) => {
+      const [id, title, body, at] = line.split('\u001f');
+      return { id, title, body, at: Number(at) };
+    }),
+  /** The number on the icon of the app (iOS, macOS, installed web apps); 0 removes it. */
+  setBadge: (count: number): Promise<void> => call('notifications.setBadge', count),
+});
+
+/** A notification was tapped, also one that has started the app: so register it when the app starts. */
+export const onNotification = (fn: (n: { id: string; data: any }) => void) =>
+  services().on('notification', (text: string) => {
+    const at = text.indexOf('\n');
+    fn({ id: text.slice(0, at), data: at + 1 < text.length ? JSON.parse(text.slice(at + 1)) : undefined });
+  });
+
+// ---- where it is
+
+export interface Position {
+  latitude: number;
+  longitude: number;
+  /** m */
+  accuracy: number;
+  altitude: number | null;
+  /** degrees from north */
+  heading: number | null;
+  /** m/s */
+  speed: number | null;
+  /** ms */
+  time: number;
+}
+const toPosition = (text: string): Position => {
+  const [latitude, longitude, accuracy, altitude, heading, speed, time] = text.split(',').map((v) => (v === '' ? null : Number(v)));
+  return { latitude, longitude, accuracy, altitude, heading, speed, time } as Position;
+};
+interface Watcher {
+  fn: (p: Position) => void;
+  onError?: (message: string) => void;
+}
+const watchers = new Set<Watcher>();
+let watching = '';
+let heard = false;
+
+/** Needs the permission 'location' in lupineNative.permissions; it is asked for here. accuracy 'high' is GPS. */
+export const geolocation = /* @__PURE__ */ withWeb(web.addGeolocation, {
+  get: async (p: { accuracy?: 'high' | 'low' } = {}): Promise<Position> => toPosition(await call('geolocation.get', p.accuracy !== 'low')),
+  /** Until the owner is gone or the result is called. */
+  watch: (fn: (p: Position) => void, p: { accuracy?: 'high' | 'low'; onError?: (message: string) => void } = {}): (() => void) => {
+    if (!heard) {
+      heard = true;
+      services().on('geolocation', (text: string) => [...watchers].forEach((w) => w.fn(toPosition(text))));
+    }
+    const watcher = { fn, onError: p.onError };
+    const accuracy = p.accuracy || 'high';
+    watchers.add(watcher);
+    if (watching !== 'high' && watching !== accuracy) {
+      watching = accuracy;
+      call('geolocation.start', accuracy === 'high').catch((e) => {
+        watching = '';
+        [...watchers].forEach((w) => w.onError?.(e.message));
+      });
+    }
+    const stop = () => {
+      if (!watchers.delete(watcher) || watchers.size || !watching) return;
+      watching = '';
+      call('geolocation.stop').catch(() => {});
+    };
+    onCleanup(stop);
+    return stop;
+  },
+});
+
+// ---- how it moves
+
+interface Vector {
+  x: number;
+  y: number;
+  z: number;
+}
+/** As DeviceMotionEvent and DeviceOrientationEvent: x to the right, y up, z out of the screen of a phone that is upright. */
+export interface DeviceMotion {
+  /** m/s² */
+  acceleration: Vector;
+  /** z is 9.8 on a table */
+  accelerationIncludingGravity: Vector;
+  /** degrees per second, around the axes */
+  rotationRate: Vector;
+  /** degrees: alpha 0 to 360 around z, beta -180 to 180 around x, gamma -90 to 90 around y */
+  orientation: { alpha: number; beta: number; gamma: number };
+}
+
+// R: 3 x 3, by rows, from the device to the earth
+const toOrientation = (R: number[]) => {
+  const s = R[8] < 0 || (R[8] === 0 && R[6] < 0) ? -1 : 1; // the sign of cos(beta)
+  const locked = R[8] === 0 && R[6] === 0;
+  const beta = locked ? (R[7] > 0 ? 90 : -90) : deg(s * Math.asin(Math.max(-1, Math.min(1, R[7]))));
+  return {
+    alpha: ((locked ? deg(Math.atan2(R[3], R[0])) : deg(Math.atan2(-s * R[1], s * R[4]))) + 360) % 360,
+    beta: s < 0 && !locked ? beta + (beta >= 0 ? -180 : 180) : beta,
+    gamma: locked ? 0 : deg(Math.atan2(-s * R[6], s * R[8])),
+  };
+};
+const deg = (rad: number) => (rad * 180) / Math.PI;
+
+const movers = new Map<(m: DeviceMotion) => void, number>();
+let moving = false;
+const updateMotion = async () => {
+  if (movers.size) await call('motion.start', Math.min(...movers.values()));
+  else await call('motion.stop');
+};
+
+/** Until the owner is gone or the result is called. interval: ms. Phones only; onError if there are no sensors. */
+export const onMotion = /* @__PURE__ */ withWeb(web.addMotion, (fn: (m: DeviceMotion) => void, p: { interval?: number; onError?: (message: string) => void } = {}): (() => void) => {
+  if (!moving) {
+    moving = true;
+    services().on('motion', (text: string) => {
+      const n = text.split(',').map(Number);
+      const v = (i: number) => ({ x: n[i], y: n[i + 1], z: n[i + 2] });
+      const orientation = n.length === 18 ? toOrientation(n.slice(9)) : { alpha: n[9], beta: n[10], gamma: n[11] };
+      const m = { acceleration: v(0), accelerationIncludingGravity: v(3), rotationRate: v(6), orientation };
+      [...movers.keys()].forEach((f) => f(m));
+    });
+  }
+  movers.set(fn, p.interval ?? 50);
+  updateMotion().catch((e) => p.onError?.(e.message));
+  const stop = () => {
+    if (movers.delete(fn)) updateMotion().catch(() => {});
+  };
+  onCleanup(stop);
+  return stop;
+});
+
+// ---- camera
+
+export interface CameraHandle {
+  /** the path of a JPEG file in the cache folder */
+  takePhoto(): Promise<string>;
+  /** with sound, if the microphone may be used */
+  startVideo(): Promise<void>;
+  /** the path of the file (mp4, mov on Apple, webm in most browsers) */
+  stopVideo(): Promise<string>;
+}
+export interface CameraProps extends Pick<ViewProps, 'style' | 'testID' | 'onLayout'> {
+  /** without such a camera, the one that is there; 'back' by default */
+  facing?: MaybeSignal<'back' | 'front'>;
+  torch?: MaybeSignal<boolean>;
+  onReady?: () => void;
+  onError?: (message: string) => void;
+  /** qr, ean13, ean8, upca, upce, code128, code39, itf, pdf417, aztec, datamatrix; again and again while it is in the picture */
+  onBarcode?: (p: { format: string; text: string }) => void;
+  ref?: (camera: CameraHandle) => void;
+}
+/** What the camera sees fills the view. It asks for the permission, which has to be in lupineNative.permissions. */
+export const Camera = /* @__PURE__ */ withWeb(web.addCamera, ({ ref, onBarcode, ...props }: CameraProps): VNode => {
+  const waiting = new Map<string, [(path: string) => void, (e: Error) => void]>();
+  let next = 0;
+  let view: Handle;
+  const ask = (name: string) =>
+    new Promise<string>((done, fail) => {
+      const id = String(++next);
+      waiting.set(id, [done, fail]);
+      view.command(name, id);
+    });
+  onCleanup(() => waiting.forEach(([, fail]) => fail(new Error('the camera is closed'))));
+  return {
+    type: 'camera.view',
+    native: true, $$typeof: VNODE,
+    props: {
+      ...props,
+      // "id \n ok \n path or error"
+      onAnswer: (text: string) => {
+        const [id, ok, ...value] = text.split('\n');
+        const [done, fail] = waiting.get(id) || [];
+        waiting.delete(id);
+        if (ok === '1') done?.(value.join('\n'));
+        else fail?.(new Error(value.join('\n')));
+      },
+      onBarcode: onBarcode && ((text: string) => onBarcode({ format: text.slice(0, text.indexOf('\n')), text: text.slice(text.indexOf('\n') + 1) })),
+      ref: (h: Handle) => {
+        view = h;
+        ref?.({ takePhoto: () => ask('photo'), startVideo: async () => void (await ask('startVideo')), stopVideo: () => ask('stopVideo') });
+      },
+    },
+  };
+});

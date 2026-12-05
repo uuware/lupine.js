@@ -1,0 +1,51 @@
+{
+  "name": "lupine.native.core",
+  "version": "1.1.1",
+  "license": "MIT",
+  "author": "uuware.com",
+  "homepage": "https://github.com/uuware/lupine.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/uuware/lupine.js.git",
+    "directory": "packages/lupine.native.core"
+  },
+  "description": "Signals, renderer and standard components for lupine native apps (Android, iOS, macOS, Windows, Web). No virtual DOM.",
+  "main": "src/index.ts",
+  "sideEffects": [
+    "./src/native.ts",
+    "./src/polyfills.ts",
+    "./src/websocket.ts",
+    "./shells/web/src/index.ts",
+    "./shells/web/src/server.ts"
+  ],
+  "types": "src/index.ts",
+  "engines": {
+    "node": ">= 20"
+  },
+  "bin": {
+    "lupine-native": "bin/lupine-native.js"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./native": "./src/native.ts",
+    "./host": "./src/host.ts",
+    "./services": "./src/app-services.ts",
+    "./web": "./shells/web/src/index.ts",
+    "./web/server": "./shells/web/src/server.ts",
+    "./web/worker": "./shells/web/src/worker.ts",
+    "./build": "./bin/web-build.js",
+    "./jsx-runtime": {
+      "types": "./src/jsx.ts",
+      "default": "./src/jsx.ts"
+    }
+  },
+  "scripts": {
+    "npm-publish": "npm publish --access public",
+    "test:build": "npx esbuild src/*.test.tsx shells/web/src/*.test.tsx --outdir=dist-test --platform=node --bundle --format=cjs --jsx=automatic --jsx-import-source=lupine.native.core --log-level=warning",
+    "test:run": "node --test dist-test/src/*.test.js dist-test/shells/web/src/*.test.js bin/*.test.js",
+    "test": "npm run test:build && npm run test:run"
+  },
+  "dependencies": {
+    "lupine.core": "^1.1.2"
+  }
+}

@@ -1,0 +1,68 @@
+<h1 id="文字与输入"><a class="header-anchor" href="#文字与输入">#</a>文字与输入</h1><h2 id="text"><a class="header-anchor" href="#text">#</a>Text</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>numberOfLines</code></td>
+<td>最多几行，多的用 … 结尾</td>
+</tr>
+<tr>
+<td><code>selectable</code></td>
+<td>可以选择复制</td>
+</tr>
+<tr>
+<td><code>onPress</code></td>
+<td>点击（嵌套的部分也可以）</td>
+</tr>
+</tbody></table>
+<p>样式：<code>color fontSize fontWeight fontStyle fontFamily lineHeight letterSpacing textDecorationLine textAlign</code>。嵌套的 <code>Text</code> 可以改颜色、大小、粗细、斜体、字体、装饰线和背景色。</p>
+<pre><code class="language-tsx">import { createSignal, Text } from &#39;lupine.native.core&#39;;
+
+const Price = () =&gt; {
+  const [price] = createSignal(12);
+  return (
+    &lt;Text style={{ fontSize: 14, lineHeight: 20 }}&gt;
+      价格: &lt;Text style={{ fontSize: 24, fontWeight: &#39;700&#39;, color: &#39;#e5383b&#39; }}&gt;{price}&lt;/Text&gt; €
+    &lt;/Text&gt;
+  );
+};
+</code></pre>
+<h2 id="textinput"><a class="header-anchor" href="#textinput">#</a>TextInput</h2><pre><code class="language-tsx">import { createSignal, Handle, TextInput, View } from &#39;lupine.native.core&#39;;
+
+const Login = () =&gt; {
+  const [user, setUser] = createSignal(&#39;&#39;);
+  const [password, setPassword] = createSignal(&#39;&#39;);
+  let second: Handle;
+  return (
+    &lt;View style={{ gap: 8 }}&gt;
+      &lt;TextInput value={user} onChangeText={setUser} placeholder=&#39;Email&#39; keyboardType=&#39;email&#39; returnKey=&#39;next&#39; onSubmit={() =&gt; second.focus()} /&gt;
+      &lt;TextInput ref={(h) =&gt; (second = h)} value={password} onChangeText={setPassword} secureTextEntry returnKey=&#39;go&#39; onSubmit={() =&gt; console.log(user())} /&gt;
+      &lt;TextInput multiline maxLength={500} style={{ height: 120 }} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<ul>
+<li>受控：<code>value</code> 是 signal，<code>onChangeText</code> 写回，可以在输入时改写（例如转大写），光标保留，不打断输入法。</li>
+<li><code>keyboardType</code>：<code>default number email</code>；<code>returnKey</code>：<code>done search send next go</code>。</li>
+<li><code>autoFocus</code>、<code>editable</code>、<code>onFocus</code>、<code>onBlur</code>、<code>placeholderColor</code>。</li>
+<li><code>bare</code>：没有自己的边框和背景，用来做自己的外观。</li>
+<li>点击输入框以外的地方会收起键盘。键盘遮住的高度在 <code>insets().bottom</code> 里；<code>KeyboardScrollView</code>（<code>lupine.native.components</code>）会把焦点所在的输入框滚到可见处。</li>
+</ul>
+<p>带标签、错误提示和主题外观的输入框、表单和校验见 <a href="javascript:lpPressLoad('/zh/native-components/forms')">表单组件</a>。</p>
+<h2 id="字体"><a class="header-anchor" href="#字体">#</a>字体</h2><p>每个粗细是一个文件，用自己的名字：</p>
+<pre><code class="language-tsx">import { loadFont, Text } from &#39;lupine.native.core&#39;;
+
+// import regular from &#39;./Inter-Regular.ttf&#39;; import bold from &#39;./Inter-Bold.ttf&#39;;
+await Promise.all([loadFont(&#39;Inter&#39;, regular), loadFont(&#39;Inter-Bold&#39;, bold)]);
+
+const Title = () =&gt; &lt;Text style={{ fontFamily: &#39;Inter-Bold&#39;, fontSize: 24 }}&gt;Hello&lt;/Text&gt;;
+</code></pre>
+<p>也可以是网址（会缓存）。已经显示的文字会重新排版；画布里同样可用：<code>ctx.font = &#39;20px Inter&#39;</code>。</p>
+<h2 id="测量"><a class="header-anchor" href="#测量">#</a>测量</h2><pre><code class="language-ts">import { measureText } from &#39;lupine.native.core&#39;;
+
+const width = measureText(&#39;Hello&#39;, &#39;600 16px sans-serif&#39;).width;
+</code></pre>

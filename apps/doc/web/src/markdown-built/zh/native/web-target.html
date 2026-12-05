@@ -1,0 +1,126 @@
+<h1 id="网页与-ssr"><a class="header-anchor" href="#网页与-ssr">#</a>网页与 SSR</h1><h2 id="构建"><a class="header-anchor" href="#构建">#</a>构建</h2><p>应用的网页版通常就是 lupine.api 的网站（<code>npm run dev</code>）：页面 import 应用，在服务器上渲染，在浏览器里启动，见下面的「应用作为网站的页面」。</p>
+<p><code>lupine-native web</code> 生成一个不需要服务器的静态页面，用于只有文件的网站和测量：</p>
+<pre><code class="language-bash">npx lupine-native web --app=apps/my-app --release
+</code></pre>
+<p><code>dist/native/&lt;应用&gt;/web</code> 里是 <code>index.html</code>（它自己生成：应用的标题、图标和 manifest）、<code>app.js</code> 和 <code>assets</code>，放到任何静态服务器或直接作为文件打开都可以。<code>--watch</code> 在开发时自动重新打包。</p>
+<ul>
+<li>布局是 CSS flexbox，组件是真实的 DOM 元素；文字可以选择，输入框是原生的。</li>
+<li><code>runApp(App, element)</code> 把应用放进页面的一部分；返回的函数移除它。</li>
+</ul>
+<h2 id="ssr"><a class="header-anchor" href="#ssr">#</a>SSR</h2><pre><code class="language-tsx">import { renderToString } from &#39;lupine.native.core/web/server&#39;;
+import { App } from &#39;./app&#39;;
+
+const { html, css } = await renderToString(App);
+const page = `&lt;!doctype html&gt;&lt;style&gt;${css}&lt;/style&gt;&lt;body&gt;${html}&lt;script src=&quot;/app.js&quot;&gt;&lt;/script&gt;&lt;/body&gt;`;
+</code></pre>
+<p><code>renderToString</code> 会等待异步组件，组件在创建时取到的数据会在页面里。effect 和 <code>onMount</code> 不运行。（lupine.web 的站点里由页面渲染应用，见下面。）浏览器里 <code>runApp</code> 再渲染一次并绑定事件（没有 hydration），所以前后要看起来一样：</p>
+<ul>
+<li><strong>宽度用 css。</strong> 样式值 <code>media({ base: &#39;column&#39;, mobileAbove: &#39;row&#39; })</code> 用网页的断点（lupine.core 的 <code>MediaQueryMaxWidth</code>：<code>mobileAbove</code> 是宽于 767px，和 <code>isWide()</code> 一样，还有 <code>tabletAbove</code>、<code>desktopAbove</code>）。在 native 平台和浏览器里它跟着窗口变；在服务器的页面里是 css 规则（<code>@media</code>），任何脚本运行之前就显示正确的值。<code>isWide()</code> 和 <code>windowInfo()</code> 在服务器上只能猜（手机的宽度）。lupine.native.components 的 <code>NavBar</code>、<code>Pages side</code>、<code>Columns</code> 就是这样做的。</li>
+<li><strong>数据，两种方式。</strong> 大部分应用在 <code>onMount</code> 里取：服务器的页面里没有，浏览器再补上。想要更好的第一页，就在渲染时取（异步组件），服务器会等它：</li>
+</ul>
+<pre><code class="language-tsx">import { fetchData, Text } from &#39;lupine.native.core&#39;;
+
+const Note = async (p: { id: string }) =&gt; {
+  const data = await fetchData&lt;{ note: { text: string } }&gt;(`/api/notes/${p.id}`);
+  return &lt;Text&gt;{data?.note.text ?? &#39;No such note&#39;}&lt;/Text&gt;;
+};
+</code></pre>
+<p>  服务器渲染页面时，<code>fetchData</code> 直接调用应用的 API（不走网络，带着这次请求的 cookie）；浏览器里是对同一个服务器的 <code>fetch</code>；其他地方传完整的地址。</p>
+<ul>
+<li><strong>模块的变量里不能有用户的数据。</strong> 服务器用同一份代码渲染所有请求，模块和它们的 signal 是所有请求共用的。属于一次请求的东西在 <code>serverRequest()</code> 里：地址（<code>url</code>）、cookie、浏览器的语言，以及放这次请求的值的 <code>data</code>。lupine.native.components 的路由器、主题和语言都从这里读。</li>
+<li><strong>副作用</strong>（计时器、订阅、DOM、storage）只放在 <code>onMount</code> 或 effect 里。</li>
+</ul>
+<h2 id="放进-lupine-web-的站点"><a class="header-anchor" href="#放进-lupine-web-的站点">#</a>放进 lupine.web 的站点</h2><p>lupine.web 和 lupine.native 用同一个渲染器（<code>lupine.core/render</code> 的），所以原生组件就是页面里普通的组件，里面也可以放 html 元素。两个 import 把基本元素（View、Text……）带进页面：<code>lupine.native.core/web</code> 给浏览器，<code>lupine.native.core/web/server</code> 给服务器渲染的页面（一个 bundle 里两个都有）。少了哪个，控制台会说。</p>
+<pre><code class="language-tsx">import &#39;lupine.native.core/web&#39;;
+import &#39;lupine.native.core/web/server&#39;;
+import { Text, View } from &#39;lupine.native.core&#39;;
+import { Chart } from &#39;./chart&#39;; // 用 lupine.native.core 写的组件
+
+export const SalesPage = () =&gt; (
+  &lt;section&gt;
+    &lt;h2&gt;销售&lt;/h2&gt;
+    &lt;View style={{ height: 300 }}&gt;
+      &lt;Chart /&gt;
+      &lt;Text&gt;
+        按月，&lt;a href=&#39;/sales/2026&#39;&gt;2026&lt;/a&gt;
+      &lt;/Text&gt;
+    &lt;/View&gt;
+  &lt;/section&gt;
+);
+</code></pre>
+<ul>
+<li>服务器和页面一起渲染它们，前面放它们要的 css（基础样式和 <code>media()</code> 的规则）；浏览器把页面再渲染一次，和 lupine.web 的每个页面一样。</li>
+<li>基本元素的 <code>ref</code> 是它的 handle（<code>measure()</code>、<code>focus()</code>、<code>scrollTo()</code>），html 元素的是元素本身。</li>
+<li>文字直接放在 <code>View</code> 里只在 web 上可以，原生平台要放在 <code>&lt;Text&gt;</code> 里。</li>
+<li>没有网站、整个应用：<code>lupine.native.core/web</code> 的 <code>runApp(App, element)</code>，<code>lupine-native web</code> 就是这样。</li>
+</ul>
+<h2 id="应用作为网站的页面"><a class="header-anchor" href="#应用作为网站的页面">#</a>应用作为网站的页面</h2><p>lupine.api 的网站（<code>npm run dev</code>）可以把应用作为页面：<code>app/src/index.web.tsx</code> 的 <code>AppPage</code> 是路由的一个页面，带 <code>keep: true</code>。lupine.web 只创建它一次，之后一直保留。地址变化时（应用里换页、浏览器的后退按钮），应用不会重新渲染，由 <code>followAddress()</code>（lupine.native.components 的 <code>router.followUrl()</code>）切换到地址对应的页面（真正的路径 <code>/me</code>；<code>lupine-native web</code> 的静态页面地址不变）。输入的内容、滚动的位置、打开的页面都保持原样。</p>
+<pre><code class="language-tsx">// app/src/index.web.tsx
+import { onCleanup, serverRequest, View } from &#39;lupine.native.core&#39;;
+import { router } from &#39;lupine.native.components&#39;;
+import { App } from &#39;./app&#39;;
+
+export const followAddress = () =&gt; router.followUrl();
+
+// 应用作为网站的页面；在浏览器里跟着地址走
+export const AppPage = () =&gt; {
+  if (!serverRequest()) onCleanup(followAddress());
+  return (
+    &lt;View style={{ height: &#39;100%&#39; }}&gt;
+      &lt;App /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<pre><code class="language-tsx">// apps/my-app 的 web/src/index.tsx（lupine.json 里 &quot;nativeApp&quot;: &quot;app&quot;）：页面和应用是一个 bundle
+import { bindRouter, PageRouter } from &#39;lupine.web&#39;;
+import { AppPage } from &#39;../../app/src/index.web&#39;;
+import &#39;lupine.native.core/web/server&#39;;
+
+const pageRouter = new PageRouter();
+pageRouter.use(&#39;*&#39;, AppPage, { keep: true });
+bindRouter(pageRouter);
+</code></pre>
+<p>不加 <code>keep</code> 的话，浏览器每次后退、前进，lupine.web 都会重新创建应用：输入的内容和滚动的位置都没了，应用还要重新加载数据。</p>
+<p><code>keep</code> 只对 web 有意义：iOS、Android、macOS、Windows 上没有 PageRouter，<code>runApp</code> 只创建一次应用。网站自己的页面和 filter（例如登录检查）放在同一个路由里、应用之前；显示它们的时候应用被隐藏，浏览器历史里属于它们的位置也归它们。lupine.web 的链接（网站页面里的 <code>&lt;a href=&#39;/&#39;&gt;</code>）或后退按钮让应用重新显示时，lupine.web 会通知它（<code>window</code> 上的事件 <code>lupine-kept</code>），<code>router.followUrl()</code> 打开这个地址的页面：</p>
+<pre><code class="language-tsx">const pageRouter = new PageRouter();
+pageRouter.use(&#39;/note/:id&#39;, NotePage); // 网站自己的页面，服务器渲染；&lt;a href=&#39;/&#39;&gt; 回到应用
+pageRouter.use(&#39;*&#39;, AppPage, { keep: true });
+</code></pre>
+<p>自己跟地址走的应用（hash、自己的路由）也要听 <code>lupine-kept</code>，像 <code>apps/native-demo</code> 的 <code>#part</code> 那样。</p>
+<p>服务器上，应用按这次请求渲染（见上面的 SSR）：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>来自</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>页面（一个 tab，和上面的页面）</td>
+<td>地址；应用不认识的地址：<code>notFound</code>，状态码 404</td>
+</tr>
+<tr>
+<td>主题</td>
+<td>cookie <code>theme</code>（lupine.core 的 <code>AppKeys.theme</code>）；<code>system</code> 按浏览器写的 cookie <code>color-scheme</code>；都没有就是浅色</td>
+</tr>
+<tr>
+<td>语言</td>
+<td>cookie <code>lang</code>（<code>AppKeys.lang</code>），没有就用浏览器要的（<code>Accept-Language</code>），再没有就是 <code>setLanguages</code> 的第一个</td>
+</tr>
+<tr>
+<td>标题、meta 标签</td>
+<td>lupine.native.core 的 <code>setTitle(&#39;...&#39;)</code>、<code>setMeta(&#39;og:title&#39;, &#39;...&#39;)</code>；在浏览器里改 <code>document.title</code> 和 meta 标签；macOS、Windows 上 <code>setTitle</code> 改窗口的标题</td>
+</tr>
+</tbody></table>
+<p>在 web 上，<code>storage</code> 把 <code>AppKeys</code> 存在 cookie 里，名字和 lupine.web 用的一样，所以服务器知道。浏览器把页面和里面的应用再渲染一次。所有模板和 <code>apps/native-demo</code>（带 <code>/note/:id</code>）都用 <code>keep</code>。</p>
+<h2 id="文件夹里的静态页-github-pages"><a class="header-anchor" href="#文件夹里的静态页-github-pages">#</a>文件夹里的静态页（GitHub Pages）</h2><p>没有服务器的页面（<code>lupine-native web</code>，或 lupine-build 的一个有自己 <code>index.html</code> 的 webEntryPoint）用 <code>paths: true</code> 也能跟随地址。<code>base</code> 是它所在的文件夹：应用里的路径不带它（地址栏里 <code>/me</code> 是 <code>/my-project/me</code>）。</p>
+<pre><code class="language-tsx">// web/src/my-project/index.tsx：https://&lt;user&gt;.github.io/my-project/ 的页面
+import { router } from &#39;lupine.native.components&#39;;
+import { runApp } from &#39;lupine.native.core/web&#39;;
+import { App } from &#39;../../../app/src/app&#39;;
+
+router.followUrl({ paths: true, base: &#39;/my-project&#39; });
+runApp(App, document.querySelector&lt;HTMLElement&gt;(&#39;.lupine-root&#39;) || document.body);
+</code></pre>
+<p>GitHub Pages 用 <code>404.html</code> 回答它没有的地址；模板里的 404.html 把它转给页面：<code>/my-project/?redirect=/my-project/me</code>，<code>followUrl</code> 打开那一页。<code>npx create-lupine</code> 的模板都有这样的页面（<code>web/src/github-pj-name</code>，<code>npm run build</code>，<code>npm run cp-docs</code>）。</p>

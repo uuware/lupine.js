@@ -1,4 +1,5 @@
-import { CssProps, HtmlVar, isFrontEnd, PageProps, RefProps } from 'lupine.components';
+import { createSignal, onCleanup, onMount } from 'lupine.core';
+import { CssProps, isFrontEnd, PageProps } from 'lupine.web';
 import { DesignStore, getDesignStore } from './design-store';
 import { RenderBlocks } from './render-blocks';
 import { SelectionOverlay } from './selection-overlay';
@@ -35,8 +36,8 @@ export const CmsDesignPage = async (props: PageProps) => {
     return <div>This page should be running in an iframe.</div>;
   }
 
-  const rootDom = new HtmlVar(<div>Loading Design...</div>);
-  const dragIndicatorDom = new HtmlVar(<div style='display:none' />);
+  const [rootDom, setRootDom] = createSignal<any>(<div>Loading Design...</div>);
+  const [dragIndicatorDom, setDragIndicatorDom] = createSignal<any>(<div style='display:none' />);
 
   const renderTree = () => {
     const canvasRoot = document.querySelector('.canvas-root') as HTMLElement | null;
@@ -62,7 +63,7 @@ export const CmsDesignPage = async (props: PageProps) => {
     };
 
     // Top-level styling that enforces min-height and padding for the entire document canvas
-    rootDom.value = (
+    setRootDom(
       <div
         class='canvas-root'
         style={{ height: '100%', padding: '2px', minHeight: '100%', boxSizing: 'border-box', overflowY: 'auto' }}
@@ -89,7 +90,7 @@ export const CmsDesignPage = async (props: PageProps) => {
           const target = e.target as HTMLElement;
           const designNode = target.closest('[data-design-id]');
           if (!designNode) {
-            dragIndicatorDom.value = null;
+            setDragIndicatorDom(null);
             return;
           }
 
@@ -111,7 +112,7 @@ export const CmsDesignPage = async (props: PageProps) => {
             if (!parentPath || parentPath.length < 2) return;
 
             const topPos = isTopHalf ? rect.top : rect.bottom;
-            dragIndicatorDom.value = (
+            setDragIndicatorDom(
               <div
                 style={`position: absolute; pointer-events: none; z-index: 9999; top: ${
                   topPos + window.scrollY - 2
@@ -123,7 +124,7 @@ export const CmsDesignPage = async (props: PageProps) => {
           } else {
             // Container node. If we are just over the container visually, we highlight it.
             // We could compute child gaps here, but highlighting the container is visually simpler for now.
-            dragIndicatorDom.value = (
+            setDragIndicatorDom(
               <div
                 style={`position: absolute; pointer-events: none; z-index: 9999; top: ${
                   rect.top + window.scrollY
@@ -136,13 +137,13 @@ export const CmsDesignPage = async (props: PageProps) => {
         }}
         onDragLeave={(e) => {
           if (store.isPreviewMode) return;
-          dragIndicatorDom.value = null;
+          setDragIndicatorDom(null);
         }}
         onDrop={async (e) => {
           if (store.isPreviewMode) return;
           e.preventDefault();
           e.stopPropagation();
-          dragIndicatorDom.value = null;
+          setDragIndicatorDom(null);
 
           try {
             const dataStr = e.dataTransfer?.getData('text/plain');
@@ -191,12 +192,25 @@ export const CmsDesignPage = async (props: PageProps) => {
             } else if (data.action === 'add-saved-component') {
               const componentId = data.pageid || data.id;
               if (!componentId) return;
-              const res = await props.renderPageFunctions.fetchData(`/api/page/${componentId}`, { lang: getCurrentDesignLang() });
+              const res = await props.renderPageFunctions.fetchData(`/api/page/${componentId}`, {
+                lang: getCurrentDesignLang(),
+              });
               const rawTree = res?.json?.status === 'ok' ? res.json.result?.json : null;
               if (!rawTree) return;
               const fetchedTree = typeof rawTree === 'string' ? JSON.parse(rawTree) : rawTree;
-              const newNode = markComponentRefTree(fetchedTree, componentId, data.name || res.json.result?.name || componentId);
-              DesignUtils.compileResponsiveCssForNode(newNode, newNode.type === 'block-flex' ? 'flex' : (newNode.type === 'block-grid' || newNode.type === 'block-page' ? 'grid' : undefined));
+              const newNode = markComponentRefTree(
+                fetchedTree,
+                componentId,
+                data.name || res.json.result?.name || componentId
+              );
+              DesignUtils.compileResponsiveCssForNode(
+                newNode,
+                newNode.type === 'block-flex'
+                  ? 'flex'
+                  : newNode.type === 'block-grid' || newNode.type === 'block-page'
+                  ? 'grid'
+                  : undefined
+              );
               store.insertNode(finalParentId, newNode, finalIndex !== -1 ? finalIndex : undefined);
             } else if (data.action === 'move-component') {
               if (data.nodeId === targetId) return;
@@ -228,7 +242,7 @@ export const CmsDesignPage = async (props: PageProps) => {
       >
         <RenderBlocks node={store.tree} />
         {!store.isPreviewMode && <SelectionOverlay store={store} />}
-        {dragIndicatorDom.node}
+        {dragIndicatorDom}
       </div>
     );
     requestAnimationFrame(() => {
@@ -241,39 +255,37 @@ export const CmsDesignPage = async (props: PageProps) => {
   let store: DesignStore;
   let isUnmounted = false;
 
-  const ref: RefProps = {
-    onLoad: async () => {
-      const initStoreEvents = (resolvedStore: DesignStore) => {
-        if (isUnmounted) return; // Prevent phantom mounts if iframe unloaded before onload
+  onMount(() => {
+    const initStoreEvents = (resolvedStore: DesignStore) => {
+      if (isUnmounted) return; // Prevent phantom mounts if iframe unloaded before onload
 
-        // Consolidate 'Source of Truth' assignment
-        store = resolvedStore;
-        (window as any)._lj_designStore = resolvedStore;
+      // Consolidate 'Source of Truth' assignment
+      store = resolvedStore;
+      (window as any)._lj_designStore = resolvedStore;
 
-        store.on('TREE_UPDATE', renderTree);
-        store.on('PREVIEW_TOGGLED', renderTree);
-        // Initial render
-        renderTree();
+      store.on('TREE_UPDATE', renderTree);
+      store.on('PREVIEW_TOGGLED', renderTree);
+      // Initial render
+      renderTree();
+    };
+
+    const existingStore = getDesignStore();
+    if (existingStore) {
+      initStoreEvents(existingStore);
+    } else {
+      // Fallback for Race Condition: if iframe loads faster than parent injects it
+      (window as any)._lj_designInit = (injectedStore: DesignStore) => {
+        initStoreEvents(injectedStore);
       };
-
-      const existingStore = getDesignStore();
-      if (existingStore) {
-        initStoreEvents(existingStore);
-      } else {
-        // Fallback for Race Condition: if iframe loads faster than parent injects it
-        (window as any)._lj_designInit = (injectedStore: DesignStore) => {
-          initStoreEvents(injectedStore);
-        };
-      }
-    },
-    onUnload: async () => {
-      isUnmounted = true;
-      if (store) {
-        store.off('TREE_UPDATE', renderTree);
-        store.off('PREVIEW_TOGGLED', renderTree);
-      }
-    },
-  };
+    }
+  });
+  onCleanup(() => {
+    isUnmounted = true;
+    if (store) {
+      store.off('TREE_UPDATE', renderTree);
+      store.off('PREVIEW_TOGGLED', renderTree);
+    }
+  });
 
   const css: CssProps = {
     display: 'flex',
@@ -290,9 +302,5 @@ export const CmsDesignPage = async (props: PageProps) => {
     },
   };
 
-  return (
-    <div css={css} ref={ref}>
-      {rootDom.node}
-    </div>
-  );
+  return <div css={css}>{rootDom}</div>;
 };

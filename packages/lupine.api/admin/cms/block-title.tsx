@@ -1,5 +1,4 @@
-import { CssProps } from 'lupine.web';
-import { MediaQueryRange } from 'lupine.components';
+import { CssProps, MediaQueryRange } from 'lupine.web';
 import { DesignNode, getDesignStore } from './design-store';
 import { DesignUtils } from './design-utils';
 
@@ -14,7 +13,7 @@ export const BlockTitle = (props: { node: DesignNode }) => {
     color: p.color || 'inherit',
     minWidth: '0',
     flex: p.flex === '1' ? '1 0 auto' : '0 0 auto',
-    ...(p._sys_css || {})
+    ...(p._sys_css || {}),
   };
 
   // Convert generic 'h1' - 'h6' string to a tag name. Fallback if something weird happens.
@@ -22,10 +21,8 @@ export const BlockTitle = (props: { node: DesignNode }) => {
 
   let textContent = p.text;
   if (!textContent && !isPreview) {
-      textContent = '&nbsp;';
+    textContent = '&nbsp;';
   }
 
-  return (
-    <Tag css={css} class='block-title' data-design-id={props.node.id} dangerouslySetInnerHTML={textContent} />
-  );
+  return <Tag css={css} class='block-title' data-design-id={props.node.id} dangerouslySetInnerHTML={textContent} />;
 };

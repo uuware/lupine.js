@@ -1,4 +1,4 @@
-import { CssProps, getRenderPageProps, getSiteLangs, HtmlLoad, PageProps, WebConfig } from 'lupine.components';
+import { CssProps, getRenderPageProps, getSiteLangs, PageProps, rawHtml, WebConfig } from 'lupine.web';
 import { RenderBlocks } from './render-blocks';
 import { DesignNode } from './design-store';
 import { ComponentRegistry } from './component-registry';
@@ -19,9 +19,9 @@ const getCmsPageIds = async (url: string) => {
   const firstPart = urlParts[0] || '';
   const hasLangPrefix = langCodes.includes(firstPart);
   const browserLang = getBrowserLang();
-  const langId = hasLangPrefix ? firstPart : (langCodes.includes(browserLang) ? browserLang : defaultLang);
-  const frameId = (hasLangPrefix ? urlParts[1] : urlParts[0]) || await WebConfig.get('cmsPageDefault', '');
-  const contentId = (hasLangPrefix ? urlParts[2] : urlParts[1]) || await WebConfig.get('cmsContentDefault', '');
+  const langId = hasLangPrefix ? firstPart : langCodes.includes(browserLang) ? browserLang : defaultLang;
+  const frameId = (hasLangPrefix ? urlParts[1] : urlParts[0]) || (await WebConfig.get('cmsPageDefault', ''));
+  const contentId = (hasLangPrefix ? urlParts[2] : urlParts[1]) || (await WebConfig.get('cmsContentDefault', ''));
   return {
     langId,
     frameId,
@@ -49,26 +49,26 @@ const resolveCmsLang = async (propsLang: string | undefined, url: string) => {
 };
 
 const getErrorNode = (id: string): DesignNode => ({
-    id: `error-${id}`,
-    type: 'block-flex',
-    props: {
-      flex: '1',
-      padding: '64px',
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    children: [
-      {
-        id: `error-text-${id}`,
-        type: 'block-title',
-        props: {
-          text: 'Page not found or access denied',
-          level: 'h3',
-          textAlign: 'center',
-          color: '#999',
-        },
+  id: `error-${id}`,
+  type: 'block-flex',
+  props: {
+    flex: '1',
+    padding: '64px',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  children: [
+    {
+      id: `error-text-${id}`,
+      type: 'block-title',
+      props: {
+        text: 'Page not found or access denied',
+        level: 'h3',
+        textAlign: 'center',
+        color: '#999',
       },
-    ],
+    },
+  ],
 });
 
 const fetchCmsPageTree = async (props: PageProps, pageId: string, langId: string, errorId: string) => {
@@ -101,7 +101,7 @@ const resolveCmsContent = async (props: PageProps) => {
 };
 
 // used in code
-export const CmsEmbedContent = async (props: {id: string, lang?: string}) => {
+export const CmsEmbedContent = async (props: { id: string; lang?: string }) => {
   const renderProps = getRenderPageProps();
   const pageId = (props.id || '').trim();
   if (!pageId) {
@@ -123,10 +123,11 @@ export const CmsRenderContent = async (props: Partial<PageProps> = {}) => {
 };
 
 export const CmsRenderPage = async (props: PageProps) => {
-  if (await WebConfig.get('cmsMaintenanceMode', '') === '1') {
+  if ((await WebConfig.get('cmsMaintenanceMode', '')) === '1') {
+    const message = (await WebConfig.get('cmsMaintenanceMsg', '')) || 'Maintenance Mode';
     return (
       <div class='lupine-cms-maintenance-page' style={{ padding: '64px', fontFamily: 'sans-serif' }}>
-        <HtmlLoad html={async () => (await WebConfig.get('cmsMaintenanceMsg', '') || 'Maintenance Mode') as any} />
+        {rawHtml(message)}
       </div>
     );
   }

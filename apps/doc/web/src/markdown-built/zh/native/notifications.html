@@ -1,0 +1,33 @@
+<h1 id="本地通知"><a class="header-anchor" href="#本地通知">#</a>本地通知</h1><p>应用自己安排的通知。需要 <code>permissions</code> 里的 <code>notifications</code>（Android），并请求权限。</p>
+<pre><code class="language-ts">import { notifications, onNotification } from &#39;lupine.native.core&#39;;
+import { router } from &#39;lupine.native.components&#39;;
+
+// 应用启动时登记：通知可能就是启动的原因
+onNotification(({ id, data }) =&gt; {
+  console.log(id);
+  if (data?.page) router.push(data.page);
+});
+
+const remind = async () =&gt; {
+  if ((await notifications.requestPermission()) !== &#39;granted&#39;) return;
+  await notifications.schedule({
+    id: &#39;daily&#39;,
+    title: &#39;该练习了&#39;,
+    body: &#39;今天 10 分钟&#39;,
+    at: new Date(2030, 0, 1, 19, 0),
+    repeat: &#39;day&#39;, // 或 &#39;week&#39;
+    data: { page: &#39;/practice&#39; },
+  });
+  await notifications.schedule({ id: &#39;soon&#39;, title: &#39;时间到&#39;, after: 60_000 });
+};
+const list = () =&gt; notifications.pending(); // id, title, body, at
+const stop = () =&gt; notifications.cancel(&#39;daily&#39;);
+const all = () =&gt; notifications.cancelAll();
+const badge = () =&gt; notifications.setBadge(3); // iOS、macOS、安装的网页应用；0 去掉
+</code></pre>
+<ul>
+<li>同一个 <code>id</code> 会替换之前的。</li>
+<li>Android：时间会有几分钟误差；重启后恢复。</li>
+<li>Windows 和网页：只在应用运行时出现。</li>
+<li>推送（服务器发送的通知）需要平台的 SDK，写成 <a href="javascript:lpPressLoad('/zh/native/write-plugin')">插件</a>。</li>
+</ul>

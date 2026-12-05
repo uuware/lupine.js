@@ -79,6 +79,15 @@ export class ApiRouter implements IApiRouter {
     this.storeRouter(path, handler, ApiRouterMethod.ALL);
   }
 
+  /**
+   * A WebSocket: only upgrade requests come here, and on the way only the routers of use() and their filters (functions
+   * of use() are for HTTP). A handler accepts the socket (MiniWebSocket.accept(req), WsRooms) and returns true, or
+   * refuses it with res as an HTTP answer (403 ...).
+   */
+  ws(path: string, ...handler: (ApiRouterCallback | IApiRouter)[]) {
+    this.storeRouter(path, handler, ApiRouterMethod.WS);
+  }
+
   private async callHandle(
     handle: ApiRouterCallback,
     path: string,
@@ -124,9 +133,11 @@ export class ApiRouter implements IApiRouter {
   }
 
   async findRoute(url: string, req: ServerRequest, res: ServerResponse, handleNotFound: boolean): Promise<boolean> {
+    const upgrade = !!req.locals.upgrade;
     for (let i = 0, routerList; (routerList = this.routerData[i]); i++) {
       if (
-        (routerList.method === ApiRouterMethod.ALL || routerList.method === req.method) &&
+        (routerList.method === ApiRouterMethod.ALL ||
+          (upgrade ? routerList.method === ApiRouterMethod.WS : routerList.method === req.method)) &&
         (routerList.path === '*' || url === routerList.path || url.startsWith(routerList.path + '/'))
       ) {
         const parameters: { [key: string]: string } = {};
@@ -172,6 +183,9 @@ export class ApiRouter implements IApiRouter {
               if ((await router.findRoute(nextPath, req, res, handleNotFound)) || res.writableEnded) {
                 return true;
               }
+            } else if (upgrade && routerList.method !== ApiRouterMethod.WS) {
+              // functions of use() are for HTTP requests
+              continue;
             } else {
               // it should be a function
               // the query's url should match the api's path

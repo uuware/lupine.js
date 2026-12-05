@@ -1,0 +1,97 @@
+<h1 id="测试"><a class="header-anchor" href="#测试">#</a>测试</h1><h2 id="在真实控件上"><a class="header-anchor" href="#在真实控件上">#</a>在真实控件上</h2><p><code>--test</code> 使用 <code>entry.test</code>，并在应用里打开 <code>__lupine.test(testID, 动作, 参数)</code>：它操作真实的控件，再读回结果。</p>
+<pre><code class="language-tsx">// src/index.test.tsx
+import { runApp } from &#39;lupine.native.core/native&#39;;
+import { App } from &#39;./app&#39;;
+
+const act = (id: string, action: string, arg?: unknown) =&gt; __lupine.test!(id, action, arg);
+const sleep = (ms: number) =&gt; new Promise&lt;void&gt;((done) =&gt; setTimeout(done, ms));
+const check = (name: string, ok: boolean) =&gt; console.log(`TEST ${ok ? &#39;ok  &#39; : &#39;FAIL&#39;} ${name}`);
+
+runApp(App);
+
+(async () =&gt; {
+  await sleep(1000);
+  act(&#39;name&#39;, &#39;focus&#39;);
+  act(&#39;name&#39;, &#39;type&#39;, &#39;Ada&#39;);
+  check(&#39;input&#39;, act(&#39;name&#39;, &#39;text&#39;) === &#39;Ada&#39;);
+  act(&#39;save&#39;, &#39;click&#39;);
+  await sleep(300);
+  check(&#39;saved&#39;, act(&#39;message&#39;, &#39;text&#39;) === &#39;Saved&#39;);
+  act(&#39;&#39;, &#39;screenshot&#39;, &#39;/tmp/app.png&#39;); // 桌面
+})();
+</code></pre>
+<pre><code class="language-bash">npx lupine-native macos --app=apps/my-app --test --run
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>动作</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>click</code> <code>toggle</code> <code>focus</code> <code>type</code> <code>caret</code></td>
+<td>操作</td>
+</tr>
+<tr>
+<td><code>touch</code></td>
+<td>手指：<code>&quot;start,时间,0|1,x,y,pageX,pageY&quot;</code></td>
+</tr>
+<tr>
+<td><code>text</code> <code>value</code> <code>enabled</code> <code>focused</code> <code>fits</code></td>
+<td>读取；<code>fits</code>：文字完整可见</td>
+</tr>
+<tr>
+<td><code>x</code> <code>y</code> <code>width</code> <code>height</code> <code>screenX</code></td>
+<td>位置和大小</td>
+</tr>
+<tr>
+<td><code>screenshot</code></td>
+<td>桌面：存成 PNG</td>
+</tr>
+</tbody></table>
+<p>没有这个名字的控件返回 <code>&#39;&lt;missing&gt;&#39;</code>。给要测试的控件写 <code>testID</code>。</p>
+<h2 id="一条命令测试"><a class="header-anchor" href="#一条命令测试">#</a>一条命令测试</h2><p><code>lupine-native test</code> 编译测试入口、运行、显示结果，失败时退出码是 1：</p>
+<pre><code class="language-bash">npx lupine-native test macos   --app=apps/my-app
+npx lupine-native test ios     --app=apps/my-app                     # 已启动的模拟器；--serial=&lt;udid&gt;
+npx lupine-native test ios     --app=apps/my-app --device --serial=&lt;设备&gt; --team=&lt;团队&gt; --id=&lt;可签名的包名&gt;
+npx lupine-native test android --app=apps/my-app --serial=&lt;adb 设备&gt;
+npx lupine-native test windows --app=apps/my-app                     # 在 Wine 里
+npx lupine-native test windows --app=apps/my-app --vm=&quot;Windows 11&quot;    # 在 Parallels 里
+</code></pre>
+<ul>
+<li>应用输出这些行：<code>TEST ok 名字</code>、<code>TEST FAIL 名字</code>、<code>TEST RESULT PASSED 10 ok</code>、<code>SHOT 名字</code>（截图）、<code>TEST RESTART</code>（再启动一次，用来测保存的数据）。</li>
+<li>日志和截图在应用输出目录的 <code>test-run</code> 里。</li>
+<li>包名自动加 <code>.test</code>，不会碰正式应用的数据；<code>--id</code> 可以指定别的。</li>
+<li><code>--fast</code>：原生部分只编一次，之后每个应用只换脚本和资源（插件相同的应用）。<code>--size=414x896</code>：桌面上用手机的尺寸。<code>--seconds=300</code>：最多等多久。</li>
+</ul>
+<h2 id="在-mac-上用-parallels-的-windows"><a class="header-anchor" href="#在-mac-上用-parallels-的-windows">#</a>在 Mac 上用 Parallels 的 Windows</h2><p>Wine 没有 Direct2D，网页视图和视频也跑不起来，所以 Windows 版最后要在真 Windows 上测。有 Parallels Desktop（带 <code>prlctl</code> 的版本）就不用离开 Mac：</p>
+<ol>
+<li>虚拟机已启动并登录，装了 Parallels Tools；选项 → 共享里共享了 Mac 的个人文件夹（默认就是）。项目要在个人文件夹里。</li>
+<li>虚拟机的名字用 <code>prlctl list -a</code> 查看，传给 <code>--vm</code>。</li>
+<li>不需要在 Windows 里装任何开发工具：在 Mac 上用 llvm-mingw 编译，程序复制到 <code>%TEMP%\lupine-test</code> 里运行，日志和截图传回 Mac。</li>
+</ol>
+<p>测试时 Windows 桌面上只出现应用窗口，结束后自己关闭。刚开机的虚拟机很慢，等它安静下来再测速度。</p>
+<p>手动操作：</p>
+<pre><code class="language-bash">prlctl list -a                                        # 虚拟机和状态
+prlctl capture &quot;Windows 11&quot; --file windows.png        # 整个屏幕
+npx lupine-native vm --vm=&quot;Windows 11&quot; &quot;tasklist&quot;     # 运行一条命令，显示输出
+npx lupine-native vm --vm=&quot;Windows 11&quot; &quot;taskkill /IM MyApp.exe /F&quot;
+</code></pre>
+<p>不要用 <code>prlctl exec … cmd</code>：每条命令都会打开一个 Windows 终端窗口，有时不会自己关掉。<code>lupine-native vm</code> 隐藏运行命令，输出经共享文件夹传回（<code>dist/native/vm</code>）。Mac 的个人文件夹在 Windows 里是 <code>\\Mac\Home</code>。</p>
+<p>环境变量 <code>LUPINE_RENDERER=software</code> 让程序不用显卡绘制，用来对比两种画法：</p>
+<pre><code class="language-bash">npx lupine-native vm --vm=&quot;Windows 11&quot; &quot;set LUPINE_RENDERER=software&amp; cd /d %TEMP%\lupine-test\MyApp &amp;&amp; MyApp.exe&quot;
+</code></pre>
+<h2 id="逻辑"><a class="header-anchor" href="#逻辑">#</a>逻辑</h2><p>signal 和普通函数可以在 Node.js 里测试：</p>
+<pre><code class="language-ts">import test from &#39;node:test&#39;;
+import assert from &#39;node:assert&#39;;
+import { createMemo, createSignal } from &#39;lupine.native.core&#39;;
+
+test(&#39;total&#39;, () =&gt; {
+  const [items, setItems] = createSignal([1, 2]);
+  const total = createMemo(() =&gt; items().reduce((a, b) =&gt; a + b, 0));
+  setItems([1, 2, 3]);
+  assert.equal(total(), 6);
+});
+</code></pre>
+<h2 id="网页版"><a class="header-anchor" href="#网页版">#</a>网页版</h2><p><code>testID</code> 变成 <code>data-testid</code>，用 Playwright 之类的工具即可。</p>

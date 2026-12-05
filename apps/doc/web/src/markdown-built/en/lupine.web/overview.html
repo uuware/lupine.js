@@ -1,43 +1,46 @@
-<h1 id="lupine-web"><a class="header-anchor" href="#lupine-web">#</a>lupine.web</h1><p><strong>lupine.web</strong> is a React-like, extremely fast, small-size, and lightweight frontend framework designed for modern web development. It focuses on performance, simplicity, and a full-stack experience when paired with <code>lupine.api</code>.</p>
-<h2 id="why-lupine-web"><a class="header-anchor" href="#why-lupine-web">#</a>Why lupine.web?</h2><h3 id="zero-dependency-lightweight"><a class="header-anchor" href="#zero-dependency-lightweight">#</a>🚀 Zero-Dependency &amp; Lightweight</h3><p>We believe in keeping things simple. <code>lupine.web</code> has <strong>zero external dependencies</strong>, resulting in a tiny bundle size and lightning-fast load times. It uses TSX syntax, so if you know React, you already feel at home.</p>
-<h3 id="built-in-css-in-js-essentials-css-in-js"><a class="header-anchor" href="#built-in-css-in-js-essentials-css-in-js">#</a>🎨 Built-in CSS-in-JS <a href="javascript:lpPressLoad('/en/essentials/css-in-js')">🔗</a></h3><p>Forget about setting up complex CSS loaders or external styling libraries. <code>lupine.web</code> comes with a powerful, built-in CSS-in-JS solution.</p>
-<ul>
-<li><strong>Scoped Styles</strong>: Styles are automatically scoped to your components to prevent collisions.</li>
-<li><strong>Nesting Support</strong>: Write cleaner CSS with nested selectors (e.g., <code>&amp;:hover</code>, <code>&amp; &gt; span</code>).</li>
-<li><strong>Theming</strong>: Native support for light/dark modes and custom themes.</li>
-</ul>
-<pre><code class="language-tsx">const MyButton = (props) =&gt; (
-  &lt;button
-    css={{
-      backgroundColor: &#39;blue&#39;,
-      color: &#39;white&#39;,
-      &#39;&amp;:hover&#39;: { backgroundColor: &#39;darkblue&#39; },
-      [MediaQueryRange.Mobile]: { width: &#39;100%&#39; },
-    }}
-  &gt;
-    {props.children}
-  &lt;/button&gt;
-);
+<h1 id="lupine-web"><a class="header-anchor" href="#lupine-web">#</a>lupine.web</h1><h2 id="no-virtual-dom"><a class="header-anchor" href="#no-virtual-dom">#</a>No virtual DOM</h2><p>Components run once: in the browser they create the elements, on the server the html of the page. From then on, only the places that have read a signal are updated. The renderer is that of <code>lupine.core/render</code>, which lupine.native uses on every platform, so components of lupine.native can be in a page, too (<a href="javascript:lpPressLoad('/en/native/web-target')">The web and SSR</a>). <a href="javascript:lpPressLoad('/en/essentials/signals')">🔗</a></p>
+<pre><code class="language-tsx">import { createMemo, createSignal, For } from &#39;lupine.web&#39;;
+
+const Todo = () =&gt; {
+  const [items, setItems] = createSignal([&#39;Read&#39;, &#39;Write&#39;]);
+  const left = createMemo(() =&gt; items().length);
+  return (
+    &lt;section&gt;
+      &lt;p&gt;{() =&gt; `${left()} items`}&lt;/p&gt;
+      &lt;For each={items}&gt;{(text) =&gt; &lt;p onClick={() =&gt; setItems(items().filter((i) =&gt; i !== text))}&gt;{text}&lt;/p&gt;}&lt;/For&gt;
+    &lt;/section&gt;
+  );
+};
 </code></pre>
-<h3 id="powerful-router-essentials-page-route"><a class="header-anchor" href="#powerful-router-essentials-page-route">#</a>🛣️ Powerful Router <a href="javascript:lpPressLoad('/en/essentials/page-route')">🔗</a></h3><p>Our functional router is designed for flexibility and control.</p>
-<ul>
-<li><strong>Route Guards</strong>: Easily implement authentication checks or permissions.</li>
-<li><strong>Nested Routes</strong>: Organize your application with sub-routers for modular architecture.</li>
-<li><strong>SSR Ready</strong>: Routes work seamlessly on both server and client.</li>
-</ul>
-<pre><code class="language-typescript">const pageRouter = new PageRouter();
-// Middleware/Guard example
-pageRouter.setFilter(async (props) =&gt; {
-  if (!checkAuth(props)) return &lt;Redirect to=&#39;/login&#39; /&gt;;
-  return null; // Pass
-});
-pageRouter.use(&#39;/dashboard/*&#39;, DashboardRouter);
+<h2 id="server-side-rendering"><a class="header-anchor" href="#server-side-rendering">#</a>Server-side rendering</h2><p>The server can send each page as complete HTML with styles and meta tags, without another framework. <a href="javascript:lpPressLoad('/en/essentials/ssr')">🔗</a></p>
+<h2 id="css-in-js"><a class="header-anchor" href="#css-in-js">#</a>CSS-in-JS</h2><p>Nesting, pseudo classes, media queries and scoped class names; part of the HTML in SSR. <a href="javascript:lpPressLoad('/en/essentials/css-in-js')">🔗</a></p>
+<pre><code class="language-tsx">import { CssProps, VNode } from &#39;lupine.web&#39;;
+import { MediaQueryRange } from &#39;lupine.web&#39;;
+
+const MyButton = (props: { children?: VNode }) =&gt; {
+  const css: CssProps = {
+    backgroundColor: &#39;var(--primary-accent-color)&#39;,
+    &#39;&amp;:hover&#39;: { opacity: 0.8 },
+    [MediaQueryRange.MobileBelow]: { width: &#39;100%&#39; },
+  };
+  return &lt;button css={css}&gt;{props.children}&lt;/button&gt;;
+};
 </code></pre>
-<h3 id="server-side-rendering-ssr-first-essentials-ssr"><a class="header-anchor" href="#server-side-rendering-ssr-first-essentials-ssr">#</a>⚡ Server-Side Rendering (SSR) First <a href="javascript:lpPressLoad('/en/essentials/ssr')">🔗</a></h3><p>Visual performance is critical. <code>lupine.web</code> is built with SSR in mind from day one.</p>
-<ul>
-<li><strong>No Flashing</strong>: Content is rendered on the server, ensuring users see the page immediately.</li>
-<li><strong>SEO Friendly</strong>: Fully customizable Metadata and Open Graph (OG) tags for social sharing.</li>
-<li><strong>Hydration</strong>: The client takes over smoothly without re-rendering the entire tree.</li>
-</ul>
-<h3 id="internationalization-i18n"><a class="header-anchor" href="#internationalization-i18n">#</a>🌍 Internationalization (i18n)</h3><p>Go global with ease. Built-in support for multi-language applications allows you to switch languages dynamically without complex configuration.</p>
-<h3 id="environment-configuration"><a class="header-anchor" href="#environment-configuration">#</a>🛠️ Environment Configuration</h3><p>Manage your application environments efficiently. <code>lupine.web</code> supports loading environment variables (from <code>.env</code> files via <code>lupine.api</code>) and injecting strictly filtered configurations into the frontend.</p>
+<h2 id="router"><a class="header-anchor" href="#router">#</a>Router</h2><p>Nested routers, parameters, filters and layouts, for server and browser. <a href="javascript:lpPressLoad('/en/essentials/page-route')">🔗</a></p>
+<pre><code class="language-tsx">import { bindRouter, PageRouter } from &#39;lupine.web&#39;;
+import { Redirect } from &#39;lupine.web&#39;;
+
+const Dashboard = async () =&gt; &lt;h1&gt;Dashboard&lt;/h1&gt;;
+const pageRouter = new PageRouter();
+pageRouter.setFilter(async (props) =&gt; (isLoggedIn() ? null : &lt;Redirect url=&#39;/login&#39; /&gt;));
+pageRouter.use(&#39;/dashboard&#39;, Dashboard);
+bindRouter(pageRouter);
+</code></pre>
+<h2 id="themes-environment-settings"><a class="header-anchor" href="#themes-environment-settings">#</a>Themes, environment, settings</h2><p>Themes are CSS variables that are kept in a cookie <a href="javascript:lpPressLoad('/en/essentials/theme')">🔗</a>; <code>webEnv</code> and <code>WebConfig</code> bring settings of the server to the front end <a href="javascript:lpPressLoad('/en/essentials/ssr')">🔗</a>.</p>
+<h2 id="languages"><a class="header-anchor" href="#languages">#</a>Languages</h2><pre><code class="language-tsx">import { bindLang, getCurrentLangText } from &#39;lupine.web&#39;;
+
+bindLang({ en: { hello: &#39;Hello&#39; }, zh: { hello: &#39;你好&#39; } }); // index.tsx
+
+const Hello = async () =&gt; &lt;p&gt;{await getCurrentLangText(&#39;hello&#39;)}&lt;/p&gt;;
+</code></pre>
+<p>The language is the first one of the site&#39;s languages: <code>siteLangs</code> of <code>WebConfig</code> (such as <code>en:English,zh:中文</code>), otherwise English.</p>

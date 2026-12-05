@@ -1,4 +1,5 @@
 import { IncomingMessage } from 'http';
+import { Duplex } from 'stream';
 import { HostToPathProps } from './host-to-path-props';
 import { JsonObject } from './json-object';
 import { ISimpleStorage } from './simple-storage-props';
@@ -28,6 +29,8 @@ export type LocalsProps = {
   cookies: () => ISimpleStorage;
   setCookie: (name: string, value: string, options: SetCookieProps) => void;
   clearCookie: (name: string) => void;
+  /** only in a WebSocket request (api.ws): the socket, until a MiniWebSocket accepts it */
+  upgrade?: { socket: Duplex; head: Buffer; accepted?: boolean; done?: () => void };
   [key: string]: string | object | undefined | any;
 };
 

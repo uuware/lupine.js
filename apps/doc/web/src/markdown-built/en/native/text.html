@@ -1,0 +1,68 @@
+<h1 id="text-and-inputs"><a class="header-anchor" href="#text-and-inputs">#</a>Text and inputs</h1><h2 id="text"><a class="header-anchor" href="#text">#</a>Text</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>numberOfLines</code></td>
+<td>at most so many lines, with … at the end</td>
+</tr>
+<tr>
+<td><code>selectable</code></td>
+<td>can be selected and copied</td>
+</tr>
+<tr>
+<td><code>onPress</code></td>
+<td>also for a part inside</td>
+</tr>
+</tbody></table>
+<p>Styles: <code>color fontSize fontWeight fontStyle fontFamily lineHeight letterSpacing textDecorationLine textAlign</code>. A nested <code>Text</code> may change color, size, weight, style, family, decoration and background.</p>
+<pre><code class="language-tsx">import { createSignal, Text } from &#39;lupine.native.core&#39;;
+
+const Price = () =&gt; {
+  const [price] = createSignal(12);
+  return (
+    &lt;Text style={{ fontSize: 14, lineHeight: 20 }}&gt;
+      Price: &lt;Text style={{ fontSize: 24, fontWeight: &#39;700&#39;, color: &#39;#e5383b&#39; }}&gt;{price}&lt;/Text&gt; €
+    &lt;/Text&gt;
+  );
+};
+</code></pre>
+<h2 id="textinput"><a class="header-anchor" href="#textinput">#</a>TextInput</h2><pre><code class="language-tsx">import { createSignal, Handle, TextInput, View } from &#39;lupine.native.core&#39;;
+
+const Login = () =&gt; {
+  const [user, setUser] = createSignal(&#39;&#39;);
+  const [password, setPassword] = createSignal(&#39;&#39;);
+  let second: Handle;
+  return (
+    &lt;View style={{ gap: 8 }}&gt;
+      &lt;TextInput value={user} onChangeText={setUser} placeholder=&#39;Email&#39; keyboardType=&#39;email&#39; returnKey=&#39;next&#39; onSubmit={() =&gt; second.focus()} /&gt;
+      &lt;TextInput ref={(h) =&gt; (second = h)} value={password} onChangeText={setPassword} secureTextEntry returnKey=&#39;go&#39; onSubmit={() =&gt; console.log(user())} /&gt;
+      &lt;TextInput multiline maxLength={500} style={{ height: 120 }} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<ul>
+<li>Controlled: <code>value</code> is a signal and <code>onChangeText</code> writes it back. The text may be changed while it is typed (upper case, say); the caret stays, and input methods aren&#39;t disturbed.</li>
+<li><code>keyboardType</code>: <code>default number email</code>; <code>returnKey</code>: <code>done search send next go</code>.</li>
+<li><code>autoFocus</code>, <code>editable</code>, <code>onFocus</code>, <code>onBlur</code>, <code>placeholderColor</code>.</li>
+<li><code>bare</code>: without frame and background, for a look of your own.</li>
+<li>A tap beside a field closes the keyboard. What the keyboard covers is part of <code>insets().bottom</code>; <code>KeyboardScrollView</code> (<code>lupine.native.components</code>) scrolls the focused field out from under it.</li>
+</ul>
+<p>Fields with labels, errors and the look of the theme, forms and checks: <a href="javascript:lpPressLoad('/en/native-components/forms')">Form components</a>.</p>
+<h2 id="fonts"><a class="header-anchor" href="#fonts">#</a>Fonts</h2><p>Each weight is a file with a name of its own:</p>
+<pre><code class="language-tsx">import { loadFont, Text } from &#39;lupine.native.core&#39;;
+
+// import regular from &#39;./Inter-Regular.ttf&#39;; import bold from &#39;./Inter-Bold.ttf&#39;;
+await Promise.all([loadFont(&#39;Inter&#39;, regular), loadFont(&#39;Inter-Bold&#39;, bold)]);
+
+const Title = () =&gt; &lt;Text style={{ fontFamily: &#39;Inter-Bold&#39;, fontSize: 24 }}&gt;Hello&lt;/Text&gt;;
+</code></pre>
+<p>It may be a web address, too (it is kept for the next start). Texts that are shown already are laid out again. Canvases know it as well: <code>ctx.font = &#39;20px Inter&#39;</code>.</p>
+<h2 id="measuring"><a class="header-anchor" href="#measuring">#</a>Measuring</h2><pre><code class="language-ts">import { measureText } from &#39;lupine.native.core&#39;;
+
+const width = measureText(&#39;Hello&#39;, &#39;600 16px sans-serif&#39;).width;
+</code></pre>

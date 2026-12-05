@@ -16,12 +16,12 @@
 <h3 id="lupine-js"><a class="header-anchor" href="#lupine-js">#</a>Lupine.js</h3><p>Lupine 采取了根本不同的架构。它从第一行代码开始，就是作为一个<strong>全栈组件框架</strong>设计的。</p>
 <ul>
 <li><strong>机制</strong>: <code>serverSideRenderPage</code> 函数 (在 <code>lupine.api</code> 中) 直接执行组件逻辑。它精准识别并预留了关键资源（CSS, Meta, Title）的“插槽”。</li>
-<li><strong>无 VDOM</strong>: Lupine <strong>不使用虚拟 DOM</strong>。在服务端，它高效地拼接字符串。在客户端，它直接绑定到真实的 DOM 节点。</li>
-<li><strong>结果</strong>: 服务端发送的是完全样式化的 HTML 页面。客户端脚本 (~7kb) 加载后，仅仅是“绑定”到现有元素上。因为没有 VDOM 需要重建，所以没有繁重的“重计算”过程。</li>
+<li><strong>无 VDOM</strong>: Lupine <strong>不使用虚拟 DOM</strong>。在服务端，它高效地拼接字符串。在浏览器里，事件和 signal 直接绑定到真实的元素。</li>
+<li><strong>结果</strong>: 服务端发送的是完全样式化的 HTML 页面。脚本加载后用同样的路由渲染一次，替换内容并绑定事件。没有 VDOM 需要重建，也没有比对；之后只更新读过 signal 的位置。</li>
 </ul>
 <h2 id="2-解决-fouc-无样式内容闪烁"><a class="header-anchor" href="#2-解决-fouc-无样式内容闪烁">#</a>2. 解决 &quot;FOUC&quot; (无样式内容闪烁)</h2><h3 id="问题"><a class="header-anchor" href="#问题">#</a>问题</h3><p>SSR 的 HTML 先到达浏览器，然后功能加载，最后样式加载。如果样式加载晚了，用户就会看到几毫秒的页面错乱 (FOUC)。</p>
 <h3 id="react-next-js"><a class="header-anchor" href="#react-next-js">#</a>React / Next.js</h3><p>Next.js 会收集样式（例如来自 CSS Modules 或 Tailwind）并注入。但是，如果使用运行时的 CSS-in-JS（像旧版的 styled-components），在水合期间重新计算样式可能会带来性能惩罚。</p>
-<h3 id="lupine-js"><a class="header-anchor" href="#lupine-js">#</a>Lupine.js</h3><p>Lupine 的 <code>BindStyles</code> 和 <code>CssProps</code> 引擎会在服务端渲染期间收集所有静态和动态样式。
+<h3 id="lupine-js"><a class="header-anchor" href="#lupine-js">#</a>Lupine.js</h3><p>Lupine 的 <code>bindGlobalStyle</code> 和 <code>CssProps</code> 引擎会在服务端渲染期间收集所有静态和动态样式。
 它会自动生成关键 CSS 代码块，并直接注入到初始 HTML 响应的 <code>&lt;head&gt;</code> 中。
 <strong>结果</strong>: 页面从第一个字节开始就是完美的。无需等待 JS 加载，布局就是正确的。</p>
 <h2 id="3-数据获取与水合"><a class="header-anchor" href="#3-数据获取与水合">#</a>3. 数据获取与水合</h2><p>如何从数据库获取数据并显示在屏幕上？</p>
@@ -39,10 +39,10 @@ async function Page() {
 <pre><code class="language-tsx">// 既运行在服务端 (SSR)，也运行在客户端 (SPA 切换)
 export const ProductPage = async (props: PageProps) =&gt; {
   // SSR: 在服务端请求，发送 HTML。
-  // CSR: 在客户端请求，更新 DOM。
-  const data = await fetch(`/api/products/${props.urlParameters.id}`);
+  // CSR: 在客户端请求。
+  const { json } = await props.renderPageFunctions.fetchData(`/api/products/${props.urlParameters[&#39;id&#39;]}`);
 
-  return &lt;div&gt;{data.title}&lt;/div&gt;;
+  return &lt;div&gt;{json.title}&lt;/div&gt;;
 };
 </code></pre>
 <ul>
@@ -62,7 +62,7 @@ export const ProductPage = async (props: PageProps) =&gt; {
 <td align="left"><strong>Hello World 体积</strong></td>
 <td align="left">~70kb - 200kb</td>
 <td align="left">~100kb+</td>
-<td align="left"><strong>~7kb</strong></td>
+<td align="left"><strong>~10kb</strong></td>
 </tr>
 <tr>
 <td align="left"><strong>水合策略</strong></td>

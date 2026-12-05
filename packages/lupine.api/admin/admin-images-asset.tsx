@@ -1,20 +1,9 @@
-import {
-  ActionSheet,
-  ActionSheetMessage,
-  ActionSheetSelect,
-  CssProps,
-  getRenderPageProps,
-  HtmlVar,
-  InputWithTitle,
-  NotificationColor,
-  NotificationMessage,
-  pathUtils,
-  PopupMenu,
-  Progress,
-  ProgressHookProps,
-  RefProps,
-  uploadFile,
-} from 'lupine.components';
+import { createSignal, pathUtils, onMount, uploadFile } from 'lupine.core';
+import { CssProps, getRenderPageProps } from 'lupine.web';
+import { ActionSheet, Toast } from 'lupine.native.components';
+import { createField } from 'lupine.web';
+import { confirmSheet, Icon, Meter, openDialog, promptSheet } from './ui/admin-ui';
+import { bindAdminUiCss } from './ui/admin-ui-css';
 export const isSafeFilename = (s: string): boolean => /^(?!\.)(?!.*\.\.)[A-Za-z0-9_\-#.]+$/.test(s);
 
 const fetchImages = async (folder: string) => {
@@ -57,26 +46,37 @@ const renameDir = async (currentDir: string, newName: string) => {
   return result.json;
 };
 
+type SubDir = [text: string, path: string];
+
 export type AdminImagesAssetPageProps = {
   isEdit?: boolean;
   handleSelectedUrl?: (url: string) => void;
   css?: CssProps;
 };
 export const AdminImagesAssetPage = (props: AdminImagesAssetPageProps) => {
+  bindAdminUiCss();
   const css: CssProps = {
     '.a-img-upload-box, .a-img-ctl-box': {
-      border: '1px solid var(--primary-border-color)',
+      border: '1px solid var(--adm-line)',
       borderRadius: '8px',
       padding: '8px',
+    },
+    '.a-img-rename, .a-img-del': {
+      borderRadius: '4px',
+      backgroundColor: 'var(--primary-bg-color)',
     },
     '.a-img-cell': {
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'center',
       position: 'relative',
+      border: '1px solid var(--adm-line)',
+      borderRadius: '10px',
+      padding: '8px',
+      overflowWrap: 'anywhere',
     },
     '.a-img-pic': {
-      width: '50%',
+      width: '100%',
       height: '100px',
       objectFit: 'contain',
       cursor: 'pointer',
@@ -86,11 +86,13 @@ export const AdminImagesAssetPage = (props: AdminImagesAssetPageProps) => {
       cursor: 'pointer',
       textDecoration: 'underline',
     },
-    '.a-img-list.img td': {
-      width: '33%',
+    '.a-img-list.img': {
+      display: 'grid',
+      gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
+      gap: '10px',
     },
     '.current-dir': {
-      color: 'blue',
+      color: 'var(--adm-link)',
     },
     '.a-img-rename': {
       width: '16px',
@@ -98,15 +100,16 @@ export const AdminImagesAssetPage = (props: AdminImagesAssetPageProps) => {
     },
     '.a-img-rename.img': {
       position: 'absolute',
-      right: '18px',
+      right: '30px',
     },
     '.a-img-del': {
       width: '16px',
       cursor: 'pointer',
+      color: 'red',
     },
     '.a-img-del.img': {
       position: 'absolute',
-      right: 0,
+      right: '8px',
     },
     '.a-img-sub-dirs': {
       maxWidth: '300px',
@@ -117,24 +120,24 @@ export const AdminImagesAssetPage = (props: AdminImagesAssetPageProps) => {
   const showList = async (path: string) => {
     localStorage.setItem('img-a.path', path);
     const result = await fetchImages(path);
-    if (!result.result.files || !result.result.subDirs) {
+    if (!result.result?.files || !result.result.subDirs) {
       return;
     }
 
     currentPath = result.result.path;
-    currentDir.value = result.result.path;
+    setCurrentDir(result.result.path);
     imageList = result.result.files;
     showImageList(imageList);
 
     const dirs = result.result.path.split('/').filter(Boolean);
-    const subDirs = ref.$('.a-img-sub-dirs') as HTMLSelectElement;
-    subDirs.options.length = 0;
-    subDirs.options.add(new Option('-', ''));
-    subDirs.options.add(new Option('/', '/'));
+    const subDirs: SubDir[] = [
+      ['-', ''],
+      ['/', '/'],
+    ];
     let dir = '/';
     for (let one of dirs) {
       dir = pathUtils.join(dir, one);
-      subDirs.options.add(new Option(dir, dir));
+      subDirs.push([dir, dir]);
     }
 
     let upCurrentPath = currentPath.slice(0, currentPath.lastIndexOf('/'));
@@ -143,13 +146,14 @@ export const AdminImagesAssetPage = (props: AdminImagesAssetPageProps) => {
     }
     for (let one of result.result.upFolders) {
       if (one !== dir) {
-        subDirs.options.add(new Option(one, one));
+        subDirs.push([one, one]);
       }
     }
 
     for (let one of result.result.subDirs) {
-      subDirs.options.add(new Option('-> ' + one, one));
+      subDirs.push(['-> ' + one, one]);
     }
+    setSubDirs(subDirs);
   };
   const onClickImg = (url: string) => {
     if (props.handleSelectedUrl) {
@@ -159,67 +163,36 @@ export const AdminImagesAssetPage = (props: AdminImagesAssetPageProps) => {
     }
   };
   const onDelImg = async (filename: string) => {
-    ActionSheetSelect.show({
-      title: `Delete Image ${filename}?`,
-      options: ['OK'],
-      cancelButtonText: 'Cancel',
-      handleClicked: async (index: number, close) => {
-        close();
+    void ActionSheet.select({ title: `Delete Image ${filename}?`, options: ['OK'], cancelText: 'Cancel' }).then(
+      async (index: number) => {
+        if (index < 0) return;
         if (index === 0) {
           const result = await getRenderPageProps().renderPageFunctions.fetchData(
             '/api/admin/image-asset/delete?p=' + encodeURIComponent(currentPath) + '&f=' + encodeURIComponent(filename),
             {}
           );
           const ok = result.json.status === 'ok';
-          NotificationMessage.sendMessage(
-            result.json.message,
-            ok ? NotificationColor.Success : NotificationColor.Error
-          );
+          (ok ? Toast.success : Toast.error)(result.json.message);
           ok && (await showList(currentPath));
         }
-      },
-    });
-  };
-  const onRenameImg = async (filename: string) => {
-    let inputValue = '';
-    const content = InputWithTitle(
-      `New file name (letters, numbers and [-,_] only. no extension)`,
-      '',
-      async (value: string) => {
-        inputValue = value;
       }
     );
-
-    ActionSheetMessage.show({
-      title: `Rename File?`,
-      confirmButtonText: 'OK',
-      cancelButtonText: 'Cancel',
-      message: content,
-      handleConfirmClicked: async (close) => {
-        close();
-        if (inputValue) {
-          if (!isSafeFilename(inputValue)) {
-            NotificationMessage.sendMessage('Invalid filename', NotificationColor.Error);
-            return;
-          }
-          const result = await renameFile(currentPath, filename, inputValue);
-          NotificationMessage.sendMessage(
-            result.message,
-            result.status === 'ok' ? NotificationColor.Success : NotificationColor.Error
-          );
-          result.status === 'ok' && (await showList(currentPath));
-        }
-      },
-    });
+  };
+  const onRenameImg = async (filename: string) => {
+    const inputValue = await promptSheet(`New file name (letters, numbers and [-,_] only. no extension)`);
+    if (inputValue) {
+      if (!isSafeFilename(inputValue)) {
+        Toast.error('Invalid filename');
+        return;
+      }
+      const result = await renameFile(currentPath, filename, inputValue);
+      (result.status === 'ok' ? Toast.success : Toast.error)(result.message);
+      result.status === 'ok' && (await showList(currentPath));
+    }
   };
 
-  const onSelSubDirs = async () => {
-    const subDirs = ref.$('.a-img-sub-dirs') as HTMLSelectElement;
-    const path = subDirs.value;
-    if (!path) {
-      return;
-    }
-    await showList(path);
+  const onSelSubDirs = async (e: any) => {
+    if (e.target.value) await showList(e.target.value);
   };
   const onLayout = (layout: 'Image List' | 'File List') => {
     showType = layout === 'File List' ? 'files' : 'images';
@@ -228,37 +201,19 @@ export const AdminImagesAssetPage = (props: AdminImagesAssetPageProps) => {
   const onOverwrite = (overwriteValue: 'Prompt' | 'Overwrite') => {
     overwrite = overwriteValue === 'Prompt' ? '0' : '1';
   };
-  const onCreateDir = () => {
-    let inputDir = '';
-    const content = InputWithTitle(
-      `Create subdirectory in [${currentPath}]?<br \>Enter Directory Name (letters, numbers, underscores, dashes):`,
-      '',
-      async (value: string) => {
-        inputDir = value;
-      }
+  const onCreateDir = async () => {
+    const inputDir = await promptSheet(
+      `Create subdirectory in [${currentPath}]?\nEnter Directory Name (letters, numbers, underscores, dashes):`
     );
-
-    ActionSheetMessage.show({
-      title: `Create Subdirectory in ${currentPath}?`,
-      confirmButtonText: 'OK',
-      cancelButtonText: 'Cancel',
-      message: content,
-      handleConfirmClicked: async (close) => {
-        close();
-        if (inputDir) {
-          if (!isSafeFilename(inputDir)) {
-            NotificationMessage.sendMessage('Invalid directory name', NotificationColor.Error);
-            return;
-          }
-          const result = await createSubdir(currentPath, inputDir);
-          NotificationMessage.sendMessage(
-            result.message,
-            result.status === 'ok' ? NotificationColor.Success : NotificationColor.Error
-          );
-          result.status === 'ok' && (await showList(currentPath));
-        }
-      },
-    });
+    if (inputDir) {
+      if (!isSafeFilename(inputDir)) {
+        Toast.error('Invalid directory name');
+        return;
+      }
+      const result = await createSubdir(currentPath, inputDir);
+      (result.status === 'ok' ? Toast.success : Toast.error)(result.message);
+      result.status === 'ok' && (await showList(currentPath));
+    }
 
     // FloatWindow.show({
     //   title: 'Create Subdirectory',
@@ -270,133 +225,92 @@ export const AdminImagesAssetPage = (props: AdminImagesAssetPageProps) => {
     //   children: content,
     // });
   };
-  const onRemoveDir = () => {
+  const onRemoveDir = async () => {
     if (!currentPath || currentPath === '/') {
-      NotificationMessage.sendMessage('Cannot remove root directory', NotificationColor.Error);
+      Toast.error('Cannot remove root directory');
       return;
     }
     if (imageList.length > 0) {
-      NotificationMessage.sendMessage('Directory is not empty', NotificationColor.Error);
+      Toast.error('Directory is not empty');
       return;
     }
 
-    ActionSheet.show({
-      title: `Delete directory ${currentPath}?<br />Cannot delete if directory contains files.`,
-      children: '',
-      confirmButtonText: 'OK',
-      cancelButtonText: 'Cancel',
-      handleConfirmClicked: async (close) => {
-        close();
-        const result = await delDir(currentPath);
-        const ok = result.status === 'ok';
-        NotificationMessage.sendMessage(result.message, ok ? NotificationColor.Success : NotificationColor.Error);
+    if (!(await confirmSheet(`Delete directory ${currentPath}?\nCannot delete if directory contains files.`))) return;
+    const result = await delDir(currentPath);
+    const ok = result.status === 'ok';
+    (ok ? Toast.success : Toast.error)(result.message);
 
-        if (result.status === 'ok') {
-          const upDir = currentPath.substring(0, currentPath.lastIndexOf('/'));
-          await showList(upDir);
-        }
-      },
-    });
+    if (result.status === 'ok') {
+      const upDir = currentPath.substring(0, currentPath.lastIndexOf('/'));
+      await showList(upDir);
+    }
   };
   const onRenameDir = async () => {
-    let inputValue = '';
-    const content = InputWithTitle(`New directory name:`, '', async (value: string) => {
-      inputValue = value;
-    });
-
-    ActionSheetMessage.show({
-      title: `Rename Directory?`,
-      confirmButtonText: 'OK',
-      cancelButtonText: 'Cancel',
-      message: content,
-      handleConfirmClicked: async (close) => {
-        close();
-        if (inputValue) {
-          if (!isSafeFilename(inputValue)) {
-            NotificationMessage.sendMessage('Invalid directory name', NotificationColor.Error);
-            return;
-          }
-          const result = await renameDir(currentPath, inputValue);
-          NotificationMessage.sendMessage(
-            result.message,
-            result.status === 'ok' ? NotificationColor.Success : NotificationColor.Error
-          );
-          if (result.status === 'ok') {
-            const upDir = currentPath.substring(0, currentPath.lastIndexOf('/'));
-            await showList(upDir);
-          }
-        }
-      },
-    });
+    const inputValue = await promptSheet(`New directory name:`);
+    if (inputValue) {
+      if (!isSafeFilename(inputValue)) {
+        Toast.error('Invalid directory name');
+        return;
+      }
+      const result = await renameDir(currentPath, inputValue);
+      (result.status === 'ok' ? Toast.success : Toast.error)(result.message);
+      if (result.status === 'ok') {
+        const upDir = currentPath.substring(0, currentPath.lastIndexOf('/'));
+        await showList(upDir);
+      }
+    }
   };
   const onUploadFile = async () => {
-    const fileDom = ref.$('.a-img-file') as HTMLInputElement;
-    if (!fileDom || !fileDom.files || fileDom.files.length !== 1) {
-      NotificationMessage.sendMessage('Please select an image file first', NotificationColor.Error);
+    if (!fileDom.files || fileDom.files.length !== 1) {
+      Toast.error('Please select an image file first');
       return;
     }
     const ext = fileDom.files[0].name.toLowerCase().split('.').pop();
     if (!ext || !['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'svg', 'tiff', 'ico', 'bmp'].includes(ext)) {
-      NotificationMessage.sendMessage('Please select a valid image type', NotificationColor.Error);
+      Toast.error('Please select a valid image type');
       return;
     }
     if (fileDom.files[0].size > 1024 * 1024 * 10) {
-      NotificationMessage.sendMessage('Image size should be < 10MB', NotificationColor.Error);
+      Toast.error('Image size should be < 10MB');
       return;
     }
 
-    const newName = (ref.$('.a-img-name') as HTMLInputElement).value;
+    const newName = rename();
     if (!newName && !isSafeFilename(fileDom.files[0].name.replace(/\s+/g, '_'))) {
-      NotificationMessage.sendMessage('Filename invalid', NotificationColor.Error);
+      Toast.error('Filename invalid');
       return;
     }
     if (newName && !isSafeFilename(newName)) {
-      NotificationMessage.sendMessage('New filename invalid', NotificationColor.Error);
+      Toast.error('New filename invalid');
       return;
     }
 
-    ActionSheet.show({
-      title: `Upload Image to ${currentPath}?`,
-      children: '',
-      confirmButtonText: 'OK',
-      cancelButtonText: 'Cancel',
-      handleConfirmClicked: async (close) => {
-        close();
-
-        progressUpdate.onShow?.(true, 'Uploading...');
-        progressUpdate.onProgress?.(0, 0, 100);
-        const resultImg = await uploadFile(
-          fileDom.files![0],
-          '/api/admin/image-asset/upload?p=' +
-            encodeURIComponent(currentPath) +
-            '&f=' +
-            encodeURIComponent(fileDom.files![0].name) +
-            '&n=' +
-            encodeURIComponent(newName) +
-            '&force=' +
-            overwrite,
-          onUploadProgress
-        );
-        progressUpdate.onShow?.(false);
-        if (resultImg !== true) {
-          NotificationMessage.sendMessage(resultImg.message || 'Error uploading file.', NotificationColor.Error);
-          return;
-        }
-        NotificationMessage.sendMessage('Upload complete.', NotificationColor.Success);
-        await showList(currentPath);
-      },
-    });
-  };
-
-  const progressUpdate: ProgressHookProps = {};
-  const onUploadProgress = (percentage: number, chunkNumber: number, totalChunks: number) => {
-    // log(`Upload progress: ${percentage}% (chunk ${chunkNumber} of ${totalChunks})`);
-    progressUpdate.onProgress?.(percentage, chunkNumber, totalChunks);
+    if (!(await confirmSheet(`Upload Image to ${currentPath}?`))) return;
+    setProgress(0);
+    const resultImg = await uploadFile(
+      fileDom.files![0],
+      '/api/admin/image-asset/upload?p=' +
+        encodeURIComponent(currentPath) +
+        '&f=' +
+        encodeURIComponent(fileDom.files![0].name) +
+        '&n=' +
+        encodeURIComponent(newName) +
+        '&force=' +
+        overwrite,
+      { onProgress: (p) => setProgress(Math.round(p * 100)) }
+    );
+    setProgress(-1);
+    if (resultImg !== true) {
+      Toast.error(resultImg?.message || 'Error uploading file.');
+      return;
+    }
+    Toast.success('Upload complete.');
+    await showList(currentPath);
   };
 
   const showImageList = (files: string[]) => {
     if (showType === 'files') {
-      domImageList.value = (
+      setDomImageList(
         <table class='main-data-list a-img-list file'>
           {files.map((one) => {
             return (
@@ -407,10 +321,10 @@ export const AdminImagesAssetPage = (props: AdminImagesAssetPageProps) => {
                       {one}
                     </div>
                     <div class='a-img-rename' onClick={() => onRenameImg(one)}>
-                      &#128393
+                      <Icon name='edit' size={14} />
                     </div>
                     <div class='a-img-del' onClick={() => onDelImg(one)}>
-                      &#x274C
+                      <Icon name='trash' size={14} />
                     </div>
                   </div>
                 </td>
@@ -422,74 +336,63 @@ export const AdminImagesAssetPage = (props: AdminImagesAssetPageProps) => {
       return;
     }
 
-    // Three columns per row
-    const rows = [];
-    for (let i = 0; i < files.length; i += 3) {
-      rows.push(files.slice(i, i + 3));
-    }
     const renderOne = (one: string) => {
-      return !one ? (
-        <></>
-      ) : (
+      return (
         <div class='a-img-cell'>
           <img class='a-img-pic' onClick={() => onClickImg(currentPath + '/' + one)} src={currentPath + '/' + one} />
           <div class='a-img-txt' onClick={() => onClickImg(currentPath + '/' + one)}>
             {one}
           </div>
           <div class='a-img-rename img' onClick={() => onRenameImg(one)}>
-            &#128393
+            <Icon name='edit' size={14} />
           </div>
           <div class='a-img-del img' onClick={() => onDelImg(one)}>
-            &#x274C
+            <Icon name='trash' size={14} />
           </div>
         </div>
       );
     };
-    domImageList.value = (
-      <table class='main-data-list a-img-list img'>
-        {rows.map((one) => {
-          return (
-            <tr>
-              <td>{renderOne(one[0])}</td>
-              <td>{renderOne(one[1])}</td>
-              <td>{renderOne(one[2])}</td>
-            </tr>
-          );
-        })}
-      </table>
-    );
+    setDomImageList(<div class='a-img-list img'>{files.map(renderOne)}</div>);
   };
 
+  let fileDom!: HTMLInputElement;
+  const [progress, setProgress] = createSignal(-1);
+  const rename = createField('');
+  const [subDirList, setSubDirs] = createSignal<SubDir[]>([]);
   let overwrite = '0';
   let currentPath = '/assets';
   let showType: 'files' | 'images' = 'images';
   let imageList: string[] = [];
-  const currentDir = new HtmlVar('/');
-  const domImageList = new HtmlVar('');
-  const ref: RefProps = {
-    onLoad: async () => {
-      const lastPath = localStorage.getItem('img-a.path') || '/assets';
-      await showList(lastPath);
-    },
-  };
+  const [currentDir, setCurrentDir] = createSignal<any>('/');
+  const [domImageList, setDomImageList] = createSignal<any>('');
+  onMount(() => {
+    const lastPath = localStorage.getItem('img-a.path') || '/assets';
+    showList(lastPath);
+  });
   return (
-    <div ref={ref} css={css} class='admin-about-top'>
-      <Progress hook={progressUpdate} />
+    <div css={css} class='adm adm-page adm-card'>
+      {() => progress() >= 0 && <Meter percent={progress()} />}
       {props.isEdit && (
         <div class='a-img-upload-box mb-m'>
           <div class='row-box pb-m'>
             <label class='a-img-label'>Upload:</label>
-            <input class='a-img-file' type='file' accept='.jpg, .jpeg, .png, .webp, .gif, .avif, .svg, .tiff, .ico, .bmp' />
+            <input
+              ref={(el) => (fileDom = el)}
+              type='file'
+              accept='.jpg, .jpeg, .png, .webp, .gif, .avif, .svg, .tiff, .ico, .bmp'
+            />
           </div>
           <div class='row-box pb-m'>
             <div class='row-box flex-1'>
               <label class='a-img-label'>Rename:</label>
-              <input class='input-base input-s a-img-name mr-l' type='text' placeholder='Letters and digits' />
-              <PopupMenu
-                list={['Prompt', 'Overwrite']}
-                defaultValue={'Prompt'}
-                handleSelected={onOverwrite}
-              ></PopupMenu>
+              <input class='input-base input-s mr-l' type='text' placeholder='Letters and digits' {...rename.input} />
+              <select class='input-base input-s' onChange={(e: any) => onOverwrite(e.target.value)}>
+                {['Prompt', 'Overwrite'].map((v) => (
+                  <option value={v} selected={v === 'Prompt'}>
+                    {v}
+                  </option>
+                ))}
+              </select>
             </div>
             <div class='row-box'>
               <button class='base-button button-m' onClick={onUploadFile}>
@@ -503,7 +406,9 @@ export const AdminImagesAssetPage = (props: AdminImagesAssetPageProps) => {
         <div class='row-box pb-m'>
           <div class='row-box mr-ll flex-1'>
             <label class='a-img-label'>Select Dir:</label>
-            <select class='a-img-sub-dirs' onChange={onSelSubDirs}></select>
+            <select class='a-img-sub-dirs' onChange={onSelSubDirs}>
+              {() => subDirList().map(([text, value]) => <option value={value}>{text}</option>)}
+            </select>
           </div>
 
           {props.isEdit && (
@@ -524,13 +429,19 @@ export const AdminImagesAssetPage = (props: AdminImagesAssetPageProps) => {
         <div class='row-box pb-m'>
           <div class='row-box flex-1'>
             <label class='a-img-label'>Current Dir:</label>
-            <div class='current-dir'>{currentDir.node}</div>
+            <div class='current-dir'>{currentDir}</div>
           </div>
-          <PopupMenu list={['Image List', 'File List']} defaultValue={'Image List'} handleSelected={onLayout}></PopupMenu>
+          <select class='input-base input-s' onChange={(e: any) => onLayout(e.target.value)}>
+            {['Image List', 'File List'].map((v) => (
+              <option value={v} selected={v === 'Image List'}>
+                {v}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
-      <div class='a-img-show-box pt-m'>{domImageList.node}</div>
+      <div class='a-img-show-box pt-m'>{domImageList}</div>
     </div>
   );
 };
@@ -539,6 +450,7 @@ export interface AdminSelectImageAssetProps {
   handleSelectedUrl: (url: string) => void;
 }
 export const AdminSelectImageAsset = async (props: AdminSelectImageAssetProps) => {
+  let closeFn = () => {};
   const handleSelectedUrl = async (url: string) => {
     closeFn();
     props.handleSelectedUrl(url);
@@ -547,10 +459,5 @@ export const AdminSelectImageAsset = async (props: AdminSelectImageAssetProps) =
     <AdminImagesAssetPage isEdit={true} handleSelectedUrl={handleSelectedUrl} css={{ padding: '0 8px 8px 8px' }} />
   );
 
-  const closeFn = await ActionSheet.show({
-    title: 'Select Public Asset',
-    children: content,
-    cancelButtonText: 'Cancel',
-    contentMaxHeight: '90%',
-  });
+  closeFn = await openDialog({ title: 'Select Public Asset', width: '960px', content: () => content });
 };

@@ -47,17 +47,19 @@ export class LangHelper {
       // if lang is not set, this should be called in a request
       langName = apiCache.getLang();
     }
-    const oneLang = this.langs[langName];
-    if (!oneLang || !oneLang.langs[key]) {
+    // names in any case (the cookie lang of an app may be zh-CN); a text that a language lacks is the English one
+    let text = this.langs[langName.toLowerCase()]?.langs[key];
+    if (!text) {
       this.logger.warn(`Lang not found: ${langName}`);
-      return defaultLang || `${key} (Lang not found)`;
+      text = defaultLang || this.langs['en']?.langs[key];
+      if (!text) return `${key} (Lang not found)`;
     }
     if (params) {
-      return oneLang.langs[key].replace(/\{(\w+)\}/g, (match, name) => {
+      return text.replace(/\{(\w+)\}/g, (match, name) => {
         return (params[name] || match).toString();
       });
     }
-    return oneLang.langs[key];
+    return text;
   }
 
   public getLangs() {
@@ -66,10 +68,11 @@ export class LangHelper {
 
   // Sub projects can extend or override the language set
   public addLang(lang: OneLangProps) {
-    if (!this.langs[lang.langName]) {
-      this.langs[lang.langName] = { langName: lang.langName, langs: {} };
+    const name = lang.langName.toLowerCase();
+    if (!this.langs[name]) {
+      this.langs[name] = { langName: name, langs: {} };
     }
-    deepMerge(this.langs[lang.langName], lang);
+    deepMerge(this.langs[name], { ...lang, langName: name });
   }
 }
 

@@ -4,79 +4,88 @@ title: Dashboard (管理面板)
 
 # Dashboard
 
-lupine.api 自带一个可以扩充的 dashboard，用于管理 api 服务。dashboard 左边是众多管理菜单，右边是多页面的 tab 内容页面。
+lupine.api 自带一个可扩充的管理面板（dev admin）：左边是分组菜单，右边是多个页签。它是应用里一个单独的入口（模板里是 `web/src/admin`，地址 `/admin`；见[一个应用，多个入口](../guide/install)）。在 `.env` 里设置 `DEV_ADMIN_USER` 和 `DEV_ADMIN_PASS` 后，打开 `/admin` 登录。
 
-## 功能特性 (Features)
+当前页面在地址里（`#group/item`），刷新后仍在原页；手机上菜单变成抽屉。
 
-Dashboard 提供了全面的后台管理功能，按功能模块分类如下：
+## 功能
 
-### 1. 数据库管理 (DB)
+### 控制台
+- **Dashboard**：运行时间、内存、数据库、磁盘、应用，以及最近的操作。
 
-提供直接操作数据库的工具，方便调试和维护。
+### 内容
+- **Menu / Page / Process List**：菜单、页面（可视化设计器）和流程。
+- **Virtual Albums、Public Assets**：相册和公共资源。
+- **Content Data**：内容数据的导入导出。
 
-- **Table List (表列表)**: 浏览数据库中的表，支持查看表数据。
-- **Create Tables (创建表)**: 运行预设脚本初始化或修复数据库表结构。
-- **Run SQL (运行 SQL)**: 提供一个 SQL 执行窗口，可以运行任意 SQL 语句并直接查看 JSON 格式的返回结果。
+### 数据库
+- **Table List**：表的列表。打开一个表可以筛选、增加、修改、删除行，导入和导出 CSV / JSON。密码、令牌这类列会遮住。
+- **Create Tables**：运行建表脚本。
+- **Run SQL**：运行任意 SQL。写操作会先询问，并记入操作记录。
+- **Backups**：整库备份成 JSON（所有数据库），或复制 SQLite 文件；可以选表恢复，恢复在一个事务里完成。
 
-### 2. 运维与服务器管理 (Access & Server Info)
+清空或删除全部表之前，必须有 30 分钟内的备份，并输入确认词。
 
-核心的运维工具集，支持远程管理和监控。
+### 访问
+- **Release**：把构建好的服务、API、网页发布到另一台服务器；刷新缓存、重新加载证书、重启、远程控制台。
+- **Tokens**：API 令牌，只在创建时显示一次，可以设有效期。
 
-#### Release (发布管理)
+### 服务器
+- **Status、Server**：CPU、内存、事件循环，应用、证书，以及配置项的名字（不显示值）。
+- **Logs**：查看和下载日志。
+- **Audit Log**：登录和几乎所有修改的记录，保存在 `<data>/admin-audit.log`。
+- **Files**：网页、数据和日志目录里的文件。
+- **Config、Web / Api Settings**：运行时配置。
+- **Shell**：在线终端，需要 `DEV_ENABLE_SHELL=true`。
+- **Maintenance**：维护模式。开启后网页和 API 返回 503；静态文件、管理面板、已登录的管理员和允许的 IP 不受影响。应用在反向代理后面时，看到的地址是代理的地址，不要把它加进允许列表。
 
-强大的发布工具，支持多节点/多环境管理。
+## 安全
 
-- **版本同步**: 支持将代码或资源从源环境 (From) 同步到目标环境 (To)。
-- **全栈更新**: 可选择更新 Server (核心服务), Api (业务逻辑), Env (环境变量) 等。
-- **Web 更新**: 支持按子目录 (Web Sub-folder) 独立更新前端资源。
-- **操作控制**:
-  - **Check**: 检查更新状态。
-  - **Refresh Cache**: 刷新服务器缓存 (支持远程/本地)。
-  - **Restart App**: 重启应用程序 (支持远程/本地)。
-  - **Run Cmd**: 直接在服务器执行 Shell 命令。
-- **日志**: 查看和下载发布操作的历史日志。
+| 设置 | 作用 |
+| --- | --- |
+| `DEV_ENABLE_SHELL=true` | 允许在线终端和远程命令 |
+| `DEV_ENABLE_FILES=true` | Files 里还能看到构建好的服务和项目目录，包括 `.env` 和密钥文件；修改它们要再确认一次 |
 
-#### Utilities (工具)
+两项默认都关闭。打开任何一项，就等于允许登录管理面板的人在服务器上运行代码。
 
-- **Tokens (令牌管理)**: 管理 API 访问令牌。
-- **Shell (在线终端)**: 基于 WebSocket 的在线终端，可实时与服务器交互，执行通过验证的命令。
-- **Resources (资源管理)**: 浏览、上传、下载服务器文件系统中的资源文件。
-- **Config (配置管理)**: 查看和热修改系统运行时配置。
-- **Performance (性能监控)**: 监控服务器的内存、CPU 等性能指标。
+服务器的 `.env` 只能通过管理面板修改时，可以把 `lupine.api/src/admin-api/admin-api-helper.ts` 开头的 `TEMPORARY_DEV_ADMIN` 改成 `true`：不管 `.env` 怎么写，两项都会打开，Files 里还会多出机器的根目录。用它构建、发布、做完要做的事，再改回 `false` 构建并发布一次。
 
-### 3. 开发与测试 (Test)
+## 扩展
 
-用于开发阶段调试组件和 UI。
+在应用的管理入口里，用 `adminFrameHelper` 加菜单，用 `adminUi` 里的零件写页面：
 
-- **Test Themes**: 预览和测试不同的 UI 主题配置。
-- **Test Component**: 测试通用 UI 组件的交互和渲染。
-- **Test Animations**: 演示和调试 CSS/JS 动画效果。
-- **Test Edit**: 测试富文本编辑器或表单编辑功能。
+```tsx
+import { createSignal } from 'lupine.web';
+import { adminFrameHelper, adminUi } from 'lupine.api/admin';
 
----
+const { AdminPage, Card, Button } = adminUi;
 
-## 扩展开发
+const HelloPage = () => {
+  const [count, setCount] = createSignal(0);
+  return (
+    <AdminPage>
+      <Card title='Hello' actions={<Button icon='plus' onClick={() => setCount(count() + 1)}>Add</Button>}>
+        <p>{count}</p>
+      </Card>
+    </AdminPage>
+  );
+};
 
-Dashboard 是高度可扩展的。核心逻辑位于 `packages/lupine.api/admin` 目录下。
-
-### 菜单配置
-
-菜单通过 `admin-frame-helper.tsx` 中的 `adminTopMenu` 数组进行配置。你可以轻松添加新的菜单项：
-
-```typescript
-const myMenu = {
-  id: 'my-feature',
-  text: 'My Feature',
-  items: [
+adminFrameHelper.insertMenuItem(
+  [
     {
-      id: 'my-page',
-      text: 'My Page',
-      js: () => this.addPanel('My Page', <MyComponent />),
+      id: 'my-feature',
+      text: 'My Feature',
+      url: '',
+      items: [{ id: 'hello', text: 'Hello', url: '', js: () => adminFrameHelper.addPanel('Hello', <HelloPage />) }],
     },
   ],
-};
+  'contents' // 插在这一组之前；不写就放在最后
+);
 ```
 
-### 页面开发
-
-每个管理页面都是一个标准的 `lupine.components` 组件。使用 `AdminPanel` 和 `Tabs` 组件来管理多标签页体验。
+- `insertSubMenuItem(items, groupId, beforeId?)` 往已有的组里加一项。
+- `setChineseAdminTopMenu()` 使用中文菜单。
+- 一个页面给两种管理员用：开发者（`DEV_ADMIN_USER`）看到所有菜单；应用的管理员由 `setAppAdminHookCheckLogin(auth => ...)` 放行（API 用自己的 hook 再检查一次），只看到不带 `devAdmin: true` 的菜单：应用自己的，没有数据库、日志、发布。
+- 页面跟着入口在地址里的目录走（地址的第一段，`/admin`）：`/admin/login`、`/admin/cms`。用 `setBase('/tools')` 可以换成别的。
+- 样式都在 `.adm` 之下，类名以 `adm-` 开头，不影响应用自己的页面。

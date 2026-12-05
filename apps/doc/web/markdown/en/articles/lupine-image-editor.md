@@ -55,7 +55,7 @@ Made a careless mistake? No problem. The editor comes with a complete Undo and R
 
 Some of you might be wondering, what is **Lupine.js**?
 
-Lupine.js is an ultra-lightweight full-stack Web framework that combines a **React-like frontend experience with an Express-like backend capability**. Its minified core sits at merely **7kb**, but it natively provides:
+Lupine.js is an ultra-lightweight full-stack Web framework that combines a **React-like frontend experience with an Express-like backend capability**. Its minified core sits at merely **10kb**, but it natively provides:
 
 - Full Component-Based Development (with TSX support)
 - Fine-grained Reactive State System
@@ -64,7 +64,7 @@ Lupine.js is an ultra-lightweight full-stack Web framework that combines a **Rea
 
 Because it doesn't carry the heavy historical baggage of a Virtual DOM and complex schedulers, building complex, highly interactive applications (like graphics editors, charts, etc.) on top of Lupine.js results in outstanding performance.
 
-And the `Lupine Image Editor` is just the tip of the iceberg in Lupine's rich component library, `Lupine.components`.
+And the `Lupine Image Editor` is just the tip of the iceberg in Lupine's rich component library, `Lupine.web.components`.
 
 ---
 
@@ -88,6 +88,6 @@ npm run dev
 
 ## Conclusion
 
-If you're looking for a lightweight, dependency-free web-based image editor, or if you are interested in the **Lupine.js** framework with its minimalist 7kb core, you definitely want to check out the source code.
+If you're looking for a lightweight, dependency-free web-based image editor, or if you are interested in the **Lupine.js** framework with its minimalist 10kb core, you definitely want to check out the source code.
 
 > 🌈 Open source is not easy. If this project helps you, leaving a ⭐ **Star** at [GitHub - Lupine.js](https://github.com/uuware/lupine.js) is always appreciated! It’s the highest form of encouragement for the author!

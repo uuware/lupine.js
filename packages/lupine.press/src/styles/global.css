@@ -170,6 +170,13 @@ body {
   overflow: hidden;
 }
 
+/* after the reset above (font: inherit), which comes after the global.css of the site: the font of the theme */
+body {
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+}
+
 /* h1 {
   font-size: 2.5rem;
 }

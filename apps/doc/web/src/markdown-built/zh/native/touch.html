@@ -1,0 +1,89 @@
+<h1 id="手势"><a class="header-anchor" href="#手势">#</a>手势</h1><p>简单的点击用 <code>onPress</code>、<code>onLongPress</code>。其他手势用 <code>onTouch={gesture({...})}</code>：</p>
+<pre><code class="language-tsx">import { createMotion, gesture, View } from &#39;lupine.native.core&#39;;
+
+const Draggable = () =&gt; {
+  const x = createMotion(0);
+  const y = createMotion(0);
+  let start = { x: 0, y: 0 };
+  return (
+    &lt;View
+      grabTouches
+      onTouch={gesture({
+        onStart: () =&gt; (start = { x: x(), y: y() }),
+        onPan: (p) =&gt; {
+          x.set(start.x + p.dx);
+          y.set(start.y + p.dy);
+        },
+        onEnd: (p) =&gt; {
+          x.spring(0, { velocity: p.vx });
+          y.spring(0, { velocity: p.vy });
+        },
+      })}
+      style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: &#39;#1677ff&#39;, translateX: x, translateY: y }}
+    /&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>onStart(p)</code></td>
+<td>手指按下，<code>p.x p.y</code> 在视图里，<code>p.pageX p.pageY</code> 在窗口里</td>
+</tr>
+<tr>
+<td><code>onPan(p)</code></td>
+<td>移动：另有 <code>dx dy</code>（从开始）和 <code>vx vy</code>（每秒像素）</td>
+</tr>
+<tr>
+<td><code>onEnd(p, cancelled)</code></td>
+<td>抬起</td>
+</tr>
+<tr>
+<td><code>onTap</code> <code>onDoubleTap</code> <code>onLongPress</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>onPinch({ scale, x, y, dx, dy })</code> <code>onPinchEnd</code></td>
+<td>两指</td>
+</tr>
+<tr>
+<td><code>slop</code></td>
+<td>移动多少才算拖动，默认 4</td>
+</tr>
+<tr>
+<td><code>axis</code></td>
+<td><code>&#39;x&#39;</code>：竖直方向开始的移动不算</td>
+</tr>
+</tbody></table>
+<ul>
+<li><code>grabTouches</code>：外层滚动视图不会接管；<code>&#39;x&#39;</code> / <code>&#39;y&#39;</code> 表示除非往另一个方向移动。</li>
+<li><code>onTouch</code> 也可以直接接收每个手指的事件：<code>(e) =&gt; e.type, e.point, e.touches</code>。</li>
+<li>触摸和鼠标相同；桌面上的鼠标悬停用 <code>onHover</code>。</li>
+<li>捏合缩放图片有现成的 <code>Zoomable</code> 和 <code>openImages</code>，见 <a href="javascript:lpPressLoad('/zh/native-components/media')">媒体</a>。</li>
+</ul>
+<pre><code class="language-tsx">import { createSignal, gesture, Image, View } from &#39;lupine.native.core&#39;;
+
+const Zoom = () =&gt; {
+  const [scale, setScale] = createSignal(1);
+  let from = 1;
+  return (
+    &lt;View style={{ overflow: &#39;hidden&#39; }} onTouch={gesture({ onPinch: (p) =&gt; setScale(Math.max(1, from * p.scale)), onPinchEnd: () =&gt; (from = scale()), onDoubleTap: () =&gt; setScale((from = 1)) })}&gt;
+      &lt;Image src=&#39;https://example.com/a.jpg&#39; style={{ width: &#39;100%&#39;, aspectRatio: 1, scale }} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<h2 id="键盘"><a class="header-anchor" href="#键盘">#</a>键盘</h2><pre><code class="language-tsx">import { onKey, onShortcut, shortcutText } from &#39;lupine.native.components&#39;;
+
+const Editor = () =&gt; {
+  onShortcut({ &#39;mod+s&#39;: () =&gt; console.log(&#39;save&#39;), escape: () =&gt; console.log(&#39;close&#39;) });
+  onKey((k) =&gt; console.log(k.key, k.ctrl, k.shift));
+  console.log(shortcutText(&#39;mod+shift+s&#39;)); // ⇧⌘S, Ctrl+Shift+S
+  return null;
+};
+</code></pre>

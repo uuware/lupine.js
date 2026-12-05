@@ -1,5 +1,7 @@
 import { ServerResponse } from 'http';
 import { IApiBase, Logger, ServerRequest, ApiRouter, ApiHelper, apiStorage } from 'lupine.api';
+import { adminApiHelper } from './admin-api-helper';
+import { adminAudit } from './admin-audit';
 import { adminTokenHelper } from './admin-token-helper';
 
 export class AdminTokens implements IApiBase {
@@ -53,7 +55,15 @@ export class AdminTokens implements IApiBase {
     }
     const token = data.token.trim();
     const description = typeof data.description === 'string' ? data.description : '';
-    await adminTokenHelper.add({ token, description });
+    const days = Number(data.days);
+    const session = await adminApiHelper.getDevAdminFromCookie(req, res, false);
+    await adminTokenHelper.add({
+      token,
+      description,
+      ...(days > 0 ? { expires: Date.now() + days * 24 * 3600000 } : {}),
+      ...(session ? { createdBy: session.u } : {}),
+    });
+    await adminAudit(req, 'token.add', { description });
     const response = {
       status: 'ok',
       message: 'Added token.',
@@ -98,6 +108,7 @@ export class AdminTokens implements IApiBase {
     }
     const id = data.id as string;
     id && (await adminTokenHelper.remove(id));
+    await adminAudit(req, 'token.remove', { id });
 
     const response = {
       status: 'ok',

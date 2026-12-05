@@ -1,0 +1,186 @@
+<h1 id="接口一览"><a class="header-anchor" href="#接口一览">#</a>接口一览</h1><p>下面的内容都可以从 <code>lupine.web</code> 或 <code>lupine.web.components</code> 导入。</p>
+<h2 id="signal"><a class="header-anchor" href="#signal">#</a>Signal</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>createSignal(value, { equals })</code></td>
+<td><code>[读, 写]</code></td>
+</tr>
+<tr>
+<td><code>createMemo(fn)</code></td>
+<td>缓存的派生值</td>
+</tr>
+<tr>
+<td><code>createEffect(fn)</code></td>
+<td>页面更新后运行，变化后再运行；SSR 不运行</td>
+</tr>
+<tr>
+<td><code>onMount(fn)</code></td>
+<td>进入页面后运行一次；SSR 不运行</td>
+</tr>
+<tr>
+<td><code>onCleanup(fn)</code></td>
+<td>移除时，或 effect 再次运行前</td>
+</tr>
+<tr>
+<td><code>untrack(fn)</code></td>
+<td>读，但不跟随</td>
+</tr>
+<tr>
+<td><code>flush()</code></td>
+<td>立即更新页面</td>
+</tr>
+<tr>
+<td><code>createRoot((dispose) =&gt; ...)</code></td>
+<td>自己管理的作用域</td>
+</tr>
+</tbody></table>
+<h2 id="jsx"><a class="header-anchor" href="#jsx">#</a>JSX</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>&lt;Show when fallback&gt;</code></td>
+<td>条件</td>
+</tr>
+<tr>
+<td><code>&lt;For each fallback&gt;</code></td>
+<td>按身份保留行的列表</td>
+</tr>
+<tr>
+<td><code>rawHtml(html)</code></td>
+<td>不转义的 HTML</td>
+</tr>
+<tr>
+<td><code>dynamicNode(fn)</code></td>
+<td><code>{fn}</code> 背后的函数，写库时用</td>
+</tr>
+<tr>
+<td><code>mountInnerComponent(selector, jsx)</code></td>
+<td>把组件放进元素</td>
+</tr>
+</tbody></table>
+<h2 id="页面与路由"><a class="header-anchor" href="#页面与路由">#</a>页面与路由</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>PageRouter</code> <code>bindRouter(router)</code></td>
+<td><a href="javascript:lpPressLoad('/zh/essentials/page-route')">路由</a></td>
+</tr>
+<tr>
+<td><code>initializePage(url?)</code></td>
+<td>页内跳转；没有参数时重新渲染当前页</td>
+</tr>
+<tr>
+<td><code>getRenderPageProps()</code></td>
+<td>当前页面的 <code>PageProps</code></td>
+</tr>
+<tr>
+<td><code>bindRenderPageFunctions({ fetchData, baseUrl })</code></td>
+<td>浏览器里的请求函数</td>
+</tr>
+<tr>
+<td><code>isFrontEnd()</code></td>
+<td>在浏览器里？</td>
+</tr>
+<tr>
+<td><code>setDefaultPageTitle(text)</code> <code>addMetaDataTags(name, text)</code></td>
+<td>默认标题、meta（<code>addMetaDataTags</code> 就是 <code>setMeta</code>：文本会被转义）</td>
+</tr>
+<tr>
+<td><code>setTitle(text)</code> <code>setMeta(name, content)</code></td>
+<td>这个页面的标题和 meta（<code>og:title</code>、<code>description</code> ...）</td>
+</tr>
+<tr>
+<td><code>&lt;Redirect url title? delaySeconds? /&gt;</code> <code>refreshPage(url?)</code></td>
+<td>跳转到别的页面：路径、http(s)、mailto: 或 tel:（<code>isNavigableUrl</code>；<code>javascript:</code> 地址会被拒绝）。来自查询参数的地址先用 <code>isSafeRedirectUrl</code> 检查（只允许本站路径）</td>
+</tr>
+</tbody></table>
+<h2 id="样式与主题"><a class="header-anchor" href="#样式与主题">#</a>样式与主题</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>bindGlobalStyle(name, css, force?, noTopClassName?)</code></td>
+<td>一次写入 <code>&lt;head&gt;</code>，在组件里调用</td>
+</tr>
+<tr>
+<td><code>getGlobalStylesId(css)</code></td>
+<td>全局样式的名字；元素上写 <code>css={id}</code> 或 <code>css={[id, own]}</code></td>
+</tr>
+<tr>
+<td><code>bindAppGlobalStyle(...)</code></td>
+<td>同上，用于整个应用</td>
+</tr>
+<tr>
+<td><code>domUniqueId()</code></td>
+<td>页面内唯一的 id</td>
+</tr>
+<tr>
+<td><code>bindTheme</code> <code>getCurrentTheme</code> <code>updateTheme</code></td>
+<td><a href="javascript:lpPressLoad('/zh/essentials/theme')">主题</a></td>
+</tr>
+<tr>
+<td><code>baseThemes</code> <code>lightThemes</code> <code>darkThemes</code> <code>webThemeVars(theme)</code> <code>deriveWebTheme(name, colors)</code></td>
+<td>主题的 CSS 变量，由 lupine.core 的颜色生成</td>
+</tr>
+<tr>
+<td><code>&lt;Icon name size? fill? /&gt;</code></td>
+<td><code>lupine.core/icons</code> 的图标（<a href="javascript:lpPressLoad('/zh/essentials/icons')">图标</a>）</td>
+</tr>
+<tr>
+<td><code>blendColor(a, b, weight, alpha?)</code> <code>hexToRgb</code> <code>rgbToHex</code></td>
+<td>颜色计算</td>
+</tr>
+</tbody></table>
+<h2 id="环境"><a class="header-anchor" href="#环境">#</a>环境</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>webEnv(name, default)</code></td>
+<td><code>.env</code> 中 <code>WEB.</code> 的变量</td>
+</tr>
+<tr>
+<td><code>WebConfig.get(name, default)</code></td>
+<td>可以随时修改的配置（异步）</td>
+</tr>
+<tr>
+<td><code>getEitherCookie(name)</code> <code>setCookie(name, value)</code></td>
+<td>读 cookie（两边都能用）、写 cookie（浏览器）</td>
+</tr>
+<tr>
+<td><code>bindLang</code> <code>getCurrentLangText</code></td>
+<td>多语言文字</td>
+</tr>
+<tr>
+<td><code>Logger</code></td>
+<td>带级别的日志</td>
+</tr>
+</tbody></table>
+<h2 id="lupine-core"><a class="header-anchor" href="#lupine-core">#</a>lupine.core</h2><p>signal 和普通工具函数，没有 DOM，可以在任何 JavaScript 环境使用；<code>lupine.web</code> 把它全部转出：</p>
+<pre><code class="language-ts">import { createEffect, createSignal, flush } from &#39;lupine.web&#39;;
+
+const [n, setN] = createSignal(1);
+createEffect(() =&gt; console.log(n()));
+flush(); // 1
+setN(2);
+flush(); // 2
+</code></pre>

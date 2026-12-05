@@ -41,6 +41,39 @@ const DEFAULT_ALLOWED_MIME_TYPES = [
   'application/vnd.ms-excel',
 ];
 
+// the headers of one part (Content-Disposition, Content-Type) are short; a longer head is not a form's
+const MAX_PART_HEADER = 16 * 1024;
+
+// the header lines of a part, by lowercase name
+const parsePartHeaders = (head: string): Record<string, string> => {
+  const headers: Record<string, string> = {};
+  for (const line of head.split(/\r?\n/)) {
+    const colon = line.indexOf(':');
+    if (colon > 0) headers[line.substring(0, colon).trim().toLowerCase()] = line.substring(colon + 1).trim();
+  }
+  return headers;
+};
+
+// the parameters of a Content-Disposition: form-data; name="a"; filename="b.png" (browsers write " as %22).
+// Each try starts at a ';' and stops before the next one: linear in the length of the header
+const dispositionParams = (value: string): Record<string, string> => {
+  const params: Record<string, string> = {};
+  for (const m of value.matchAll(/;\s*([\w!#$%&'*+.^`|~-]+)\s*=\s*(?:"([^"]*)"|([^;]*))/g)) {
+    params[m[1].toLowerCase()] = m[2] !== undefined ? m[2] : m[3].trim();
+  }
+  return params;
+};
+
+// where the head of a part ends: the first empty line, \r\n\r\n or \n\n
+const findHeaderEnd = (part: Buffer): { end: number; delim: number } | undefined => {
+  const head = part.subarray(0, MAX_PART_HEADER + 4);
+  const crlf = head.indexOf('\r\n\r\n');
+  const lf = head.indexOf('\n\n');
+  if (lf !== -1 && (crlf === -1 || lf < crlf)) return { end: lf, delim: 2 };
+  if (crlf !== -1) return { end: crlf, delim: 4 };
+  return undefined;
+};
+
 const findNextBoundary = (buf: Buffer, boundaryBuf: Buffer, fromOffset: number): number => {
   let pos = fromOffset;
   while (pos < buf.length) {
@@ -135,33 +168,35 @@ export const parseFormData = (
 
         const partBuffer = bodyBuffer.subarray(partStartIdx, partEndIdx);
 
-        // Find where the double newline splits Headers vs Content (\r\n\r\n or \n\n)
-        let headerEndIdx = partBuffer.indexOf(Buffer.from('\r\n\r\n'));
-        let headerDelimLen = 4;
-        if (headerEndIdx === -1) {
-          headerEndIdx = partBuffer.indexOf(Buffer.from('\n\n'));
-          headerDelimLen = 2;
+        // Find where the empty line splits Headers vs Content (\r\n\r\n or \n\n)
+        const headerEnd = findHeaderEnd(partBuffer);
+        if (!headerEnd && partBuffer.length > MAX_PART_HEADER) {
+          return reject(new Error(`Part headers exceed ${MAX_PART_HEADER} bytes`));
         }
 
-        if (headerEndIdx !== -1) {
-          const headerString = partBuffer.subarray(0, headerEndIdx).toString('utf8');
-          const dataBuffer = partBuffer.subarray(headerEndIdx + headerDelimLen);
+        if (headerEnd) {
+          const headers = parsePartHeaders(partBuffer.subarray(0, headerEnd.end).toString('utf8'));
+          const dataBuffer = partBuffer.subarray(headerEnd.end + headerEnd.delim);
 
-          // Parse Headers
-          const dispositionMatch = headerString.match(/Content-Disposition:.* name="([^"]+)"/i);
-          if (dispositionMatch) {
-            const name = dispositionMatch[1];
+          // Parse Headers: Content-Disposition: form-data; name="..."[; filename="..."]
+          const disposition = headers['content-disposition'];
+          const params = disposition !== undefined ? dispositionParams(disposition) : undefined;
+          if (params && params.name !== undefined) {
+            const name = params.name;
             if (!name || name === '__proto__' || name === 'constructor' || name === 'prototype') {
               offset = nextBoundaryIdx;
               continue;
             }
-            // Support both filename="foo.png" and unquoted filename=foo.png
-            const filenameMatch = headerString.match(/filename\s*=\s*(?:"([^"]+)"|([^\s;]+))/i);
 
-            if (filenameMatch) {
-              const rawFilename = filenameMatch[1] || filenameMatch[2];
-              const contentTypeMatch = headerString.match(/Content-Type: ([^\r\n]+)/i);
-              const mimeType = (contentTypeMatch ? contentTypeMatch[1] : 'application/octet-stream').trim();
+            // a file input without a file: filename="" and no data
+            if (params.filename === '' && dataBuffer.length === 0) {
+              offset = nextBoundaryIdx;
+              continue;
+            }
+            // Support both filename="foo.png" and unquoted filename=foo.png
+            if (params.filename !== undefined) {
+              const rawFilename = params.filename;
+              const mimeType = (headers['content-type'] || 'application/octet-stream').trim();
 
               // Enforce per-file size limit
               if (dataBuffer.length > maxFileSize) {

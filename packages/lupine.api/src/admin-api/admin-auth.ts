@@ -1,14 +1,8 @@
 import { ServerResponse } from 'http';
 import { Logger, ServerRequest, ApiHelper, CryptoUtils, langHelper } from 'lupine.api';
-import {
-  adminApiHelper,
-  checkEnvNotSet,
-  clearFailedAttempts,
-  DevAdminSessionProps,
-  isLockedOut,
-  recordFailedAttempt,
-  scheduleCleanup,
-} from './admin-api-helper';
+import { adminAudit } from './admin-audit';
+import { adminApiHelper, checkEnvNotSet, DevAdminSessionProps, loginGuard } from './admin-api-helper';
+import { getClientIp } from '../lib/utils/client-ip';
 import {
   DEV_ADMIN_CRYPTO_KEY_NAME,
   DEV_ADMIN_PASS_KEY_NAME,
@@ -38,19 +32,6 @@ export const needDevAdminSession = async (req: ServerRequest, res: ServerRespons
 
 // dev admin, for development only
 export const devAdminAuth = async (req: ServerRequest, res: ServerResponse) => {
-  scheduleCleanup();
-  const clientIp = (req.socket.remoteAddress || 'unknown') as string;
-
-  // Check brute force lockout
-  if (isLockedOut(clientIp)) {
-    const response = {
-      status: 'error',
-      message: langHelper.getLang('shared:too_many_attempts') || 'Too many failed attempts. Please try again later.',
-    };
-    ApiHelper.sendJson(req, res, response);
-    return true;
-  }
-
   if (checkEnvNotSet(req, res, DEV_ADMIN_PASS_KEY_NAME)) {
     return true;
   }
@@ -93,32 +74,43 @@ export const devAdminAuth = async (req: ServerRequest, res: ServerResponse) => {
       result: true,
       devLogin: loginLevel.isDevAdmin ? 1 : 0,
       appLogin: loginLevel.isAppLogin ? 1 : (addLoginResponse as any).appLogin,
+      ...(loginLevel.appUser ? { user: loginLevel.appUser } : {}),
       // devLogin: CryptoUtils.encrypt(JSON.stringify(loginLevel.devAdminSession), cryptoKey),
     };
     ApiHelper.sendJson(req, res, response);
     return true;
   }
 
+  // a password try: only when the address of the client is not locked out (sessions above are not checked)
+  if (await loginGuard.isLocked(req)) return loginGuard.sendLocked(req, res);
+  const loginFailed = async (username: string) => {
+    await loginGuard.fail(req);
+    logger.info(`dev admin login failed: ${username.substring(0, 30)}`);
+    await adminAudit(req, 'login.failed', undefined, username.substring(0, 30) || '?');
+    ApiHelper.sendJson(req, res, { status: 'error', message: langHelper.getLang('shared:login_failed') });
+    return true;
+  };
+
   const envUser = process.env[DEV_ADMIN_USER_KEY_NAME] || '';
   const envPass = process.env[DEV_ADMIN_PASS_KEY_NAME] || '';
   const username = typeof data.u === 'string' ? data.u : '';
   const password = typeof data.p === 'string' && data.p.length <= 256 ? data.p : '';
-  const pwCheck =
-    username && password && envUser && envPass
-      ? CryptoUtils.verifyPasswordLayered(password, envPass)
-      : { valid: false as const };
+  // a wrong form (not text, too long) is a failure too: never a session check of the app's hook below
+  if (!username || !password) return loginFailed(username);
+  const pwCheck = envUser && envPass ? await CryptoUtils.verifyPasswordLayeredAsync(password, envPass) : { valid: false as const };
   if (
     envUser &&
     adminApiHelper.timingSafeEqual(username, envUser) &&
     pwCheck.valid &&
     pwCheck.keyHex
   ) {
-    clearFailedAttempts(clientIp);
+    loginGuard.clear(req);
     logger.info('dev admin logged in');
+    await adminAudit(req, 'login', undefined, envUser);
     const devSession: DevAdminSessionProps = {
       u: envUser,
       t: DEV_ADMIN_TYPE,
-      ip: clientIp,
+      ip: getClientIp(req),
       h: pwCheck.keyHex,
       l: Date.now(),
     };
@@ -153,19 +145,11 @@ export const devAdminAuth = async (req: ServerRequest, res: ServerResponse) => {
   const appAdminHookCheckLogin = adminApiHelper.getAppAdminHookCheckLogin();
   if (appAdminHookCheckLogin) {
     if (await appAdminHookCheckLogin(req, res, username, password, true)) {
-      clearFailedAttempts(clientIp);
+      loginGuard.clear(req);
       return true;
     }
   }
-
-  recordFailedAttempt(clientIp);
-  logger.info(`dev admin login failed: ${username.substring(0, 30)}`);
-  const response = {
-    status: 'error',
-    message: langHelper.getLang('shared:login_failed'),
-  };
-  ApiHelper.sendJson(req, res, response);
-  return true;
+  return loginFailed(username);
 };
 
 export const devAdminLogout = async (req: ServerRequest, res: ServerResponse) => {

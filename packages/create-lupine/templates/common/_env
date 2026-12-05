@@ -13,13 +13,18 @@ HTTPS_PORT=11083
 #'127.0.0.1' or for all ips: "::"
 BIND_IP=0.0.0.0
 
-NODE_TLS_REJECT_UNAUTHORIZED=0
+# NODE_TLS_REJECT_UNAUTHORIZED=0 (certificates not checked): in .env.development only, never here (.env.production imports
+# this file, and lupine-build --deploy refuses to send the key without a checked certificate)
 
 LOG_FOLDER=./dist/log
 LOG_FILENAME=log-%index%.log
 # size can be ?kb or ?mb
 LOG_MAX_SIZE=1mb
 LOG_MAX_COUNT=5
+# WebSockets of an app (api.ws): sockets of one app, from one address; temporary values (apiStorage.setTemp) of one app
+# WS_MAX_CONNECTIONS=200
+# WS_MAX_PER_IP=20
+# TEMP_MAX_ENTRIES=10000
 LOG_OUT_TO_FILE=true
 LOG_OUT_TO_CONSOLE=true
 
@@ -47,6 +52,8 @@ DEV_TOKEN=
 # DEV_ADMIN_SESSION_EXPIRE_DAYS=90
 # Set DEV_ENABLE_SHELL=true only when remote shell debugging is explicitly needed
 # DEV_ENABLE_SHELL=false
+# Set DEV_ENABLE_FILES=true to let Files of the dev admin also show the built server and the project folder with .env files
+# DEV_ENABLE_FILES=false
 
 # define apps on the same port with different domains (locally or on a real server)
 # in local, the domains should be added to the /etc/hosts (or C:\Windows\System32\drivers\etc\hosts) file
@@ -56,10 +63,10 @@ DOMAINS:{APP-NAME}=
 
 # Https Keys and Crts are for domains (not apps), use following command to generate
 # mkcert example.com "*.example.com" localhost 127.0.0.1 ::1
-SSL_KEY_PATH=dev/example.com+4-key.pem
-SSL_CRT_PATH=dev/example.com+4.pem
-HTTPS_KEY_PATH:{APP-NAME}=dev/example.com+4-key.pem
-HTTPS_CRT_PATH:{APP-NAME}=dev/example.com+4.pem
+SSL_KEY_PATH=dist/example.com+4-key.pem
+SSL_CRT_PATH=dist/example.com+4.pem
+HTTPS_KEY_PATH:{APP-NAME}=dist/example.com+4-key.pem
+HTTPS_CRT_PATH:{APP-NAME}=dist/example.com+4.pem
 
 DB_TYPE=sqlite
 SQLITE_FILENAME=sqlite3.db

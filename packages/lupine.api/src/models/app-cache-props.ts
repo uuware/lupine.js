@@ -17,6 +17,8 @@ export enum AppCacheKeys {
   DEV_SERVICE_PROXY = 'DEV_SERVICE_PROXY',
   SERVER_CONTROL_PROXY = 'SERVER_CONTROL_PROXY',
   SSR_ROOTS = 'SSR_ROOTS',
+  REALTIME = 'REALTIME',
+  LOGIN_GUARD = 'LOGIN_GUARD',
 }
 
 export interface IAppCache {

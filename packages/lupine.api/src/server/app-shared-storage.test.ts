@@ -192,6 +192,50 @@ test('AppSharedStorage - IPC Concurrency & Async Callbacks', async (t) => {
     }
   });
 
+  await t.test('Temporary values: expire, removed, limited, never saved', async () => {
+    (cluster as any).isPrimary = true;
+    const app = 'temp_app';
+    assert.strictEqual(await appStorage.getTemp(app, 'none'), undefined);
+    appStorage.setTemp(app, 'a', 'one');
+    appStorage.setTemp(app, 'short', 'two', 0.05);
+    assert.strictEqual(await appStorage.getTemp(app, 'a'), 'one');
+    assert.strictEqual(await appStorage.getTemp(app, 'short'), 'two');
+    assert.strictEqual(await appStorage.getTemp('other_app', 'a'), undefined);
+    await new Promise((r) => setTimeout(r, 80));
+    assert.strictEqual(await appStorage.getTemp(app, 'short'), undefined, 'expired');
+    appStorage.setTemp(app, 'a', undefined);
+    assert.strictEqual(await appStorage.getTemp(app, 'a'), undefined, 'removed');
+
+    // the hourly cleaning
+    appStorage.setTemp(app, 'b', 'x', 10);
+    (appStorage as any).cleanTemp(Date.now() + 11 * 1000);
+    assert.strictEqual((appStorage as any).tempMap.has(app), false);
+
+    // at most TEMP_MAX_ENTRIES: the oldest written go
+    process.env.TEMP_MAX_ENTRIES = '3';
+    for (const k of ['k1', 'k2', 'k3']) appStorage.setTemp(app, k, k);
+    appStorage.setTemp(app, 'k1', 'again'); // written again: the newest
+    appStorage.setTemp(app, 'k4', 'k4');
+    delete process.env.TEMP_MAX_ENTRIES;
+    assert.deepStrictEqual(
+      await Promise.all(['k1', 'k2', 'k3', 'k4'].map((k) => appStorage.getTemp(app, k))),
+      ['again', undefined, 'k3', 'k4']
+    );
+    assert.strictEqual(await appStorage.get(app, 'k1'), '', 'not in the saved storage');
+    assert.deepStrictEqual(await appStorage.getTempWithPrefix(app, 'k'), { k3: 'k3', k1: 'again', k4: 'k4' }, 'the oldest first');
+    assert.deepStrictEqual(await appStorage.getTempWithPrefix(app, 'none'), {});
+
+    // a worker asks the primary
+    (cluster as any).isPrimary = false;
+    const sent: StorageMessageFromSubProcess[] = [];
+    process.send = (msg: any) => (sent.push(msg), true);
+    appStorage.setTemp(app, 'w', 'from worker', 60);
+    const pending = appStorage.getTemp(app, 'w');
+    assert.deepStrictEqual([sent[0].action, sent[0].ttl, sent[1].action], ['setTemp', 60, 'getTemp']);
+    (appStorage as any).messageFromPrimaryProcess({ ...sent[1] }); // no value: none
+    assert.strictEqual(await pending, undefined);
+  });
+
   // Restore environment safely
   (cluster as any).isPrimary = originalIsPrimary;
   process.send = originalProcessSend;

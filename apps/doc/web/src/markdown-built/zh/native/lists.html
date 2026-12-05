@@ -1,0 +1,109 @@
+<h1 id="列表"><a class="header-anchor" href="#列表">#</a>列表</h1><table>
+<thead>
+<tr>
+<th></th>
+<th>用于</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>For</code></td>
+<td>几十行以内</td>
+</tr>
+<tr>
+<td><code>List</code></td>
+<td>很多行，高度相同</td>
+</tr>
+<tr>
+<td><code>VirtualList</code></td>
+<td>很多行，高度不同，吸顶</td>
+</tr>
+<tr>
+<td><code>SectionList</code></td>
+<td>分组，组标题吸顶</td>
+</tr>
+<tr>
+<td><code>InfiniteList</code></td>
+<td>滚动到底加载更多、下拉刷新</td>
+</tr>
+<tr>
+<td><code>SortList</code></td>
+<td>拖动排序</td>
+</tr>
+<tr>
+<td><code>Swipeable</code></td>
+<td>侧滑操作的行</td>
+</tr>
+</tbody></table>
+<p>所有列表都按对象的身份保留行：更新列表时保留没有变化的对象。</p>
+<h2 id="list"><a class="header-anchor" href="#list">#</a>List</h2><pre><code class="language-tsx">import { createSignal, List, Text } from &#39;lupine.native.core&#39;;
+
+const names = Array.from({ length: 10000 }, (_, i) =&gt; ({ name: `#${i}` }));
+const Names = () =&gt; {
+  const [items] = createSignal(names);
+  return (
+    &lt;List items={items} itemHeight={44} style={{ flex: 1 }} header={&lt;Text&gt;标题&lt;/Text&gt;} empty={&lt;Text&gt;没有内容&lt;/Text&gt;}&gt;
+      {(item, index) =&gt; &lt;Text style={{ lineHeight: 44, paddingHorizontal: 16 }}&gt;{() =&gt; `${index()} ${item.name}`}&lt;/Text&gt;}
+    &lt;/List&gt;
+  );
+};
+</code></pre>
+<p>只有可见的行存在。<code>ScrollView</code> 的 <code>onScroll</code>、<code>refreshing</code> 等也可以用。</p>
+<h2 id="virtuallist"><a class="header-anchor" href="#virtuallist">#</a>VirtualList</h2><pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
+import { VirtualList, VirtualListHandle } from &#39;lupine.native.components&#39;;
+
+const Chat = () =&gt; {
+  let list: VirtualListHandle;
+  return (
+    &lt;VirtualList items={messages} keyOf={(m) =&gt; m.id} estimatedHeight={60} sticky={(m) =&gt; !!m.date} onEnd={loadOlder} ref={(h) =&gt; (list = h)} style={{ flex: 1 }}&gt;
+      {(m) =&gt; (
+        &lt;View style={{ padding: 12 }}&gt;
+          &lt;Text onPress={() =&gt; list.scrollToIndex(0, true)}&gt;{m.text}&lt;/Text&gt;
+        &lt;/View&gt;
+      )}
+    &lt;/VirtualList&gt;
+  );
+};
+</code></pre>
+<h2 id="sectionlist"><a class="header-anchor" href="#sectionlist">#</a>SectionList</h2><pre><code class="language-tsx">import { Text } from &#39;lupine.native.core&#39;;
+import { SectionList, T } from &#39;lupine.native.components&#39;;
+
+const sections = [
+  { name: &#39;A&#39;, items: [&#39;Ada&#39;, &#39;Alan&#39;] },
+  { name: &#39;B&#39;, items: [&#39;Barbara&#39;] },
+];
+const Contacts = () =&gt; (
+  &lt;SectionList sections={sections} title={(s) =&gt; &lt;T kind=&#39;caption&#39;&gt;{s.name}&lt;/T&gt;} style={{ flex: 1 }}&gt;
+    {(name: string) =&gt; &lt;Text style={{ padding: 12 }}&gt;{name}&lt;/Text&gt;}
+  &lt;/SectionList&gt;
+);
+</code></pre>
+<h2 id="infinitelist"><a class="header-anchor" href="#infinitelist">#</a>InfiniteList</h2><pre><code class="language-tsx">import { Text } from &#39;lupine.native.core&#39;;
+import { InfiniteList } from &#39;lupine.native.components&#39;;
+
+const load = async (page: number): Promise&lt;Post[]&gt; =&gt; (await fetch(`https://example.com/posts?page=${page}`)).json();
+const Posts = () =&gt; (
+  &lt;InfiniteList load={load} pageSize={20} pullToRefresh style={{ flex: 1 }}&gt;
+    {(post) =&gt; &lt;Text style={{ padding: 16 }}&gt;{post.title}&lt;/Text&gt;}
+  &lt;/InfiniteList&gt;
+);
+</code></pre>
+<h2 id="排序与侧滑"><a class="header-anchor" href="#排序与侧滑">#</a>排序与侧滑</h2><pre><code class="language-tsx">import { createSignal, Text, View } from &#39;lupine.native.core&#39;;
+import { SortList, Swipeable } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const Tasks = () =&gt; {
+  const [tasks, setTasks] = createSignal([{ name: &#39;A&#39; }, { name: &#39;B&#39; }, { name: &#39;C&#39; }]);
+  return (
+    &lt;SortList items={tasks} onChange={setTasks} itemHeight={48}&gt;
+      {(task, handle) =&gt; (
+        &lt;Swipeable right={[{ label: &#39;删除&#39;, icon: icons.trash, color: &#39;#e5383b&#39;, onPress: () =&gt; setTasks(tasks().filter((t) =&gt; t !== task)) }]}&gt;
+          &lt;View style={{ height: 48, flexDirection: &#39;row&#39;, alignItems: &#39;center&#39;, paddingHorizontal: 16, backgroundColor: &#39;#ffffff&#39; }}&gt;
+            &lt;Text style={{ flex: 1 }}&gt;{task.name}&lt;/Text&gt;
+            {handle}
+          &lt;/View&gt;
+        &lt;/Swipeable&gt;
+      )}
+    &lt;/SortList&gt;
+  );
+};
+</code></pre>

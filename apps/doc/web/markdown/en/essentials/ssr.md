@@ -1,118 +1,111 @@
 ---
-title: Server Side Rendering (SSR)
+title: SSR (server-side rendering)
 ---
 
-# Server Side Rendering (SSR)
+# SSR (server-side rendering)
 
-Lupine.js was designed from scratch with **Server-Side Rendering (SSR)** as a first-class citizen. Unlike many SPA frameworks where SSR is an afterthought or requires complex meta-frameworks (like Next.js for React), Lupine integrates SSR directly into its core architecture (`lupine.api` and `lupine.web`).
+Server-side rendering is built into `lupine.api` and `lupine.web`: for every URL that isn't a static file, the server runs your front-end code and answers with complete HTML.
 
-## 1. ⚙️ How it Works
+## What happens
 
-When a user requests a URL that doesn't map to a static file (like an image or JS file), the `serverSideRenderPage` function takes over.
+1. No API and no static file matches the request, so `StaticServer` calls `serverSideRenderPage`.
+2. The server runs the page router in a context of its own, waits for async components and gets HTML.
+3. The HTML also contains the current theme and the styles of the components (no flash of unstyled content), title and meta tags, the environment variables that start with `WEB.`, and the settings of `WebConfig`.
+4. When the script has been loaded, the browser renders the same route again, **replaces** the content of `.lupine-root` and binds the events. Nothing is compared or hydrated.
 
-### The Flow:
+## Signals on the server
 
-1.  **Request Interception**: The server intercepts the HTTP request.
-2.  **Environment Injection**: It injects server-side environment variables (starting with `WEB.`) into the runtime.
-3.  **Page Generation**: It calls `_lupineJs.generatePage` to execute your frontend logic **on the server**.
-4.  **HTML Construction**: It stitches together the final HTML, including:
-    - **Theme & Styles**: Critical CSS and current theme are injected directly, preventing "Flash of Unstyled Content" (FOUC).
-    - **Meta Data**: SEO titles and descriptions are calculated and inserted.
-    - **State Hydration**: After the page loads, the frontend automatically binds events.
-
-## 2. 🔍 Zero-Configuration SEO
-
-One of the biggest benefits of Lupine's SSR is automatic SEO support. By using components like `MetaData`, your page tells search engines exactly what they need to know **before** any JavaScript runs on the client.
-
-### Example: Social Sharing (OpenGraph)
-
-In `share-content.tsx`, you can dynamically set meta tags based on the content being viewed:
+- Signals are read once; nothing subscribes. Writes are visible but don't change HTML that has been made.
+- `createMemo` computes on each read; `createEffect` and `onMount` **don't run**.
+- So data that should be in the HTML is loaded by async components; what only the browser needs (`localStorage`, the size of the window, what belongs to the signed-in user) goes into `onMount`.
+- Variables and signals at the top of a module are shared by **all users**: no data of a single user there.
 
 ```tsx
-export const ShareContentPage = async (props: PageProps) => {
-  // 1. Fetch data (works on server too!)
-  const record = await fetchRecord(props.urlParameters['id']);
+import { createSignal, onMount, PageProps, setMeta, setTitle } from 'lupine.web';
 
-  // 2. Define SEO/Social Metadata
+export const ProductPage = async (props: PageProps) => {
+  const [visits, setVisits] = createSignal(0);
+  // onMount before the first await
+  onMount(() => {
+    const n = Number(localStorage.getItem('visits') || 0) + 1;
+    localStorage.setItem('visits', String(n));
+    setVisits(n);
+  });
+  // runs on the server and in the browser
+  const { json } = await props.renderPageFunctions.fetchData(`/api/products/${props.urlParameters['id']}`);
+  setTitle(json.name);
+  setMeta('og:title', json.name);
+  setMeta('og:image', json.image);
   return (
     <div>
-      <MetaData property='og:title' content={record.title} />
-      <MetaData property='og:description' content={record.description} />
-      <MetaData property='og:image' content={record.imageUrl} />
-      <MetaData property='og:url' content={props.url} />
-
-      <h1>{record.title}</h1>
-      {/* ... content ... */}
+      <h1>{json.name}</h1>
+      <p>{() => (visits() ? `You have seen this ${visits()} times` : '')}</p>
     </div>
   );
 };
 ```
 
-## 3. 🛠️ Environment Variables
+## fetchData
 
-Lupine automatically bridges your server environment to your frontend.
+`props.renderPageFunctions.fetchData(url, body?)` works on both sides and answers with `{ json }` (`{ text }` if it isn't JSON). On the server it is part of the framework: it calls your API inside of the process, with the cookies of the request. For the browser, the app binds its own:
 
-### Defining Variables
+```ts
+import { bindRenderPageFunctions, webEnv } from 'lupine.web';
 
-In your `.env` file, variables starting with `WEB.` are marked for the frontend:
-
-```ini
-# .env
-WEB.API_BASE_URL=https://api.example.com
-WEB.SITE_NAME=My Awesome App
-SECRET_KEY=xxxx  <-- This stays on the server!
+const baseUrl = (url?: string) => webEnv('API_BASE_URL', '') + (url || '/');
+const fetchData = async (url: string, body?: string | object) => {
+  const res = await fetch(baseUrl(url), body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) });
+  const text = await res.text();
+  try {
+    return { json: JSON.parse(text) };
+  } catch {
+    return { text };
+  }
+};
+bindRenderPageFunctions({ fetchData, baseUrl }); // index.tsx
 ```
 
-### Accessing Variables
+With `fetch` itself, the server needs a complete address.
 
-During SSR (and subsequently in the browser), these are available via `getWebEnv()`:
-
-```typescript
-// Any component
-import { getWebEnv } from 'lupine.web';
-
-const env = getWebEnv();
-console.log(env.API_BASE_URL); // "https://api.example.com"
-```
-
-## 4. ⚙️ WebConfig: Dynamic Runtime Configuration
-
-Sometimes you need configurations that can change at runtime (like Admin settings for "Max Rows per Page" or "Maintenance Mode") without redeploying. Lupine provides `WebConfig` for this.
-
-**Mechanism:**
-
-1.  **SSR Injection**: On the first page load, the server fetches these configs and injects them into a `<script id="web-setting">` tag.
-2.  **Hydration**: `WebConfig.init()` (called automatically) reads this script tag effectively "hydrating" the config synchronously.
-3.  **Async Fallback**: If the app runs as a pure SPA (client-side only navigation), `WebConfig.get()` fetches from the API if cache is missing.
-
-### Usage
-
-**Binding the API (Entry Point):**
+Where there are no props, use `getRenderPageProps()`:
 
 ```tsx
-// src/index.tsx
-bindWebConfigApi('/api/admin/web-config');
-```
+import { getRenderPageProps, isFrontEnd } from 'lupine.web';
 
-**Using Configs (Component):**
-
-```tsx
-// admin-poster-page.tsx
-const PosterList = async () => {
-  // Async access ensures data is ready
-  const maxRows = await WebConfig.get('poster_max_rows', 10);
-  const category = await WebConfig.get('current_category', 'default');
-
-  // ... use config ...
+const Where = () => {
+  const { url, query } = getRenderPageProps();
+  return <p>{`${url} ${query['page'] || ''} ${isFrontEnd() ? 'browser' : 'server'}`}</p>;
 };
 ```
 
-> [!IMPORTANT]
-> Since `WebConfig` might need to fetch data (on client-side navigation), it is designed as an **Async API**. Always use `await WebConfig.get(...)`.
+## Environment variables
 
-## 5. ⚡ Intelligent Caching & Performance
+Variables of `.env` that start with `WEB.` reach the front end, all others stay on the server:
 
-Lupine's SSR isn't just about rendering; it's about speed.
+```ini
+WEB.API_BASE_URL=https://api.example.com
+WEB.SITE_NAME=My App
+SECRET_KEY=...
+```
 
-- **Template Caching**: The server caches the structure of your `index.html` to minimize file system reads. It identifies "slots" for Title, Meta, CSS, and Content (`packages/lupine.api/src/api/server-render.ts`).
-- **CSS & Theme Injection**: By calculating the critical CSS server-side (`generateAllGlobalStyles`), the browser receives a fully styled page instantly. Even if JavaScript is disabled or slow to load, the user sees a perfect UI.
+```ts
+import { webEnv } from 'lupine.web';
+
+const base = webEnv('API_BASE_URL', '');
+const debug = webEnv('DEBUG', false); // the type of the default value
+```
+
+## WebConfig: settings without a new release
+
+The server puts the settings into `<script id="web-setting">` of the first page; a shell without SSR gets them from the API that you bind. Therefore it is asynchronous.
+
+```tsx
+import { bindWebConfigApi, WebConfig } from 'lupine.web';
+
+bindWebConfigApi('/api/admin/web-config'); // index.tsx
+
+const PosterList = async () => {
+  const rows = await WebConfig.get('poster_max_rows', 10);
+  return <p>{rows}</p>;
+};
+```

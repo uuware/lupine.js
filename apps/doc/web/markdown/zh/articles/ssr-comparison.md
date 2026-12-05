@@ -36,8 +36,8 @@ Angular 已经转向“非破坏性水合”和部分水合。
 Lupine 采取了根本不同的架构。它从第一行代码开始，就是作为一个**全栈组件框架**设计的。
 
 - **机制**: `serverSideRenderPage` 函数 (在 `lupine.api` 中) 直接执行组件逻辑。它精准识别并预留了关键资源（CSS, Meta, Title）的“插槽”。
-- **无 VDOM**: Lupine **不使用虚拟 DOM**。在服务端，它高效地拼接字符串。在客户端，它直接绑定到真实的 DOM 节点。
-- **结果**: 服务端发送的是完全样式化的 HTML 页面。客户端脚本 (~7kb) 加载后，仅仅是“绑定”到现有元素上。因为没有 VDOM 需要重建，所以没有繁重的“重计算”过程。
+- **无 VDOM**: Lupine **不使用虚拟 DOM**。在服务端，它高效地拼接字符串。在浏览器里，事件和 signal 直接绑定到真实的元素。
+- **结果**: 服务端发送的是完全样式化的 HTML 页面。脚本加载后用同样的路由渲染一次，替换内容并绑定事件。没有 VDOM 需要重建，也没有比对；之后只更新读过 signal 的位置。
 
 ## 2. 解决 "FOUC" (无样式内容闪烁)
 
@@ -51,7 +51,7 @@ Next.js 会收集样式（例如来自 CSS Modules 或 Tailwind）并注入。�
 
 ### Lupine.js
 
-Lupine 的 `BindStyles` 和 `CssProps` 引擎会在服务端渲染期间收集所有静态和动态样式。
+Lupine 的 `bindGlobalStyle` 和 `CssProps` 引擎会在服务端渲染期间收集所有静态和动态样式。
 它会自动生成关键 CSS 代码块，并直接注入到初始 HTML 响应的 `<head>` 中。
 **结果**: 页面从第一个字节开始就是完美的。无需等待 JS 加载，布局就是正确的。
 
@@ -61,7 +61,7 @@ Lupine 的 `BindStyles` 和 `CssProps` 引擎会在服务端渲染期间收集�
 
 ### React (Next.js App Router)
 
-```tsx
+```tsx nocheck
 // Server Component
 async function Page() {
   const data = await db.query();
@@ -80,10 +80,10 @@ Lupine 支持页面级的 `async` 组件，这使得同一套逻辑可以无缝�
 // 既运行在服务端 (SSR)，也运行在客户端 (SPA 切换)
 export const ProductPage = async (props: PageProps) => {
   // SSR: 在服务端请求，发送 HTML。
-  // CSR: 在客户端请求，更新 DOM。
-  const data = await fetch(`/api/products/${props.urlParameters.id}`);
+  // CSR: 在客户端请求。
+  const { json } = await props.renderPageFunctions.fetchData(`/api/products/${props.urlParameters['id']}`);
 
-  return <div>{data.title}</div>;
+  return <div>{json.title}</div>;
 };
 ```
 
@@ -95,7 +95,7 @@ export const ProductPage = async (props: PageProps) => {
 
 | 指标                 | Next.js / React            | Angular            | Lupine.js             |
 | :------------------- | :------------------------- | :----------------- | :-------------------- |
-| **Hello World 体积** | ~70kb - 200kb              | ~100kb+            | **~7kb**              |
+| **Hello World 体积** | ~70kb - 200kb              | ~100kb+            | **~10kb**             |
 | **水合策略**         | VDOM 协调 (Reconciliation) | Zone.js / 事件回放 | **直接节点绑定**      |
 | **复杂度**           | 高 (Server Actions, RSC)   | 高 (模块, DI)      | **低 (函数, 信号量)** |
 

@@ -1,0 +1,91 @@
+<h1 id="动画"><a class="header-anchor" href="#动画">#</a>动画</h1><h2 id="最简单-transition"><a class="header-anchor" href="#最简单-transition">#</a>最简单：transition</h2><p>视图上的 <code>transition</code>（毫秒）让 <code>opacity</code>、<code>translateX</code>、<code>translateY</code>、<code>scale</code> 的变化变成动画，由平台执行：</p>
+<pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+
+const Panel = () =&gt; {
+  const [open, setOpen] = createSignal(false);
+  return &lt;View transition={240} onPress={() =&gt; setOpen(!open())} style={{ height: 80, opacity: () =&gt; (open() ? 1 : 0.4), translateY: () =&gt; (open() ? 0 : 40) }} /&gt;;
+};
+</code></pre>
+<h2 id="createmotion"><a class="header-anchor" href="#createmotion">#</a>createMotion</h2><p>一个会动的 signal：数字、颜色、数字数组，或它们组成的对象。</p>
+<pre><code class="language-tsx">import { createMotion, Easing, View } from &#39;lupine.native.core&#39;;
+
+const Box = () =&gt; {
+  const x = createMotion(0);
+  const look = createMotion({ color: &#39;#1677ff&#39;, radius: 8 });
+  return (
+    &lt;View
+      onPress={() =&gt; {
+        x.spring(x() ? 0 : 120, { damping: 10 });
+        look.to({ color: &#39;#e5383b&#39;, radius: 40 }, { duration: 400, easing: Easing.easeInOut });
+      }}
+      style={{ width: 80, height: 80, translateX: x, backgroundColor: () =&gt; look().color, borderRadius: () =&gt; look().radius }}
+    /&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>x.set(v)</code></td>
+<td>立即</td>
+</tr>
+<tr>
+<td><code>x.to(v, { duration, easing, delay, loop, alternate })</code></td>
+<td>按时间</td>
+</tr>
+<tr>
+<td><code>x.spring(v, { stiffness, damping, mass, velocity })</code></td>
+<td>弹簧，保留当前速度</td>
+</tr>
+<tr>
+<td><code>x.stop()</code></td>
+<td></td>
+</tr>
+</tbody></table>
+<h2 id="跟随另一个-signal"><a class="header-anchor" href="#跟随另一个-signal">#</a>跟随另一个 signal</h2><pre><code class="language-tsx">import { createSignal, createSpring, createTween, Text } from &#39;lupine.native.core&#39;;
+
+const Score = () =&gt; {
+  const [score, setScore] = createSignal(0);
+  const shown = createTween(score, { duration: 600 });
+  const size = createSpring(() =&gt; 20 + score() / 10, { damping: 12 });
+  return &lt;Text onPress={() =&gt; setScore(score() + 50)} style={{ fontSize: size }}&gt;{() =&gt; String(Math.round(shown()))}&lt;/Text&gt;;
+};
+</code></pre>
+<h2 id="一次性的动画"><a class="header-anchor" href="#一次性的动画">#</a>一次性的动画</h2><pre><code class="language-tsx">import { animate, createSignal, Easing, keyframes, parallel, sequence, spring, stagger, View, wait } from &#39;lupine.native.core&#39;;
+
+const Show = () =&gt; {
+  const [x, setX] = createSignal(0);
+  const [scale, setScale] = createSignal(1);
+  const run = async () =&gt; {
+    await animate({ from: 0, to: 200, duration: 500, easing: Easing.easeOut, onUpdate: setX }).finished;
+    await sequence([
+      () =&gt; spring({ from: 1, to: 1.4, damping: 8, onUpdate: setScale }),
+      () =&gt; wait(200),
+      () =&gt; parallel([() =&gt; animate({ from: 200, to: 0, onUpdate: setX }), () =&gt; animate({ from: 1.4, to: 1, onUpdate: setScale })]),
+    ]).finished;
+    keyframes([0, 30, -30, 0], { duration: 400, onUpdate: setX });
+    stagger(80, [() =&gt; wait(100), () =&gt; wait(100)]);
+  };
+  return &lt;View onPress={run} style={{ width: 60, height: 60, backgroundColor: &#39;#1677ff&#39;, translateX: x, scale }} /&gt;;
+};
+</code></pre>
+<ul>
+<li>返回 <code>{ stop(), finished }</code>；<code>finished</code> 为 <code>true</code> 表示到达终点。</li>
+<li><code>loop: true</code> 一直循环，<code>alternate</code> 往返。</li>
+<li>在组件或 effect 里启动的动画随它一起停止。</li>
+<li><code>Easing</code>：<code>linear ease easeIn easeOut easeInOut back bounce elastic cubicBezier steps</code>，<code>Easing.in(...)</code> 反转。</li>
+</ul>
+<h2 id="每一帧"><a class="header-anchor" href="#每一帧">#</a>每一帧</h2><pre><code class="language-tsx">import { createSignal, onFrame, View } from &#39;lupine.native.core&#39;;
+
+const Wheel = () =&gt; {
+  const [angle, setAngle] = createSignal(0);
+  onFrame((now) =&gt; setAngle((now / 10) % 360)); // 组件移除时停止
+  return &lt;View style={{ width: 60, height: 60, backgroundColor: &#39;#1677ff&#39;, rotate: angle }} /&gt;;
+};
+</code></pre>
+<p>进出场、抖动、数字滚动、彩带、骨架屏等现成组件见 <a href="javascript:lpPressLoad('/zh/native-components/motion')">动效组件</a>。</p>

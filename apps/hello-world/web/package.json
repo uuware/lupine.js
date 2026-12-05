@@ -1,0 +1,9 @@
+{
+  "name": "hello-world",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The smallest page of lupine.web, to measure. node apps/native-bench/scripts/web.mjs builds it into dist/hello-world",
+  "dependencies": {
+    "lupine.web": "^1.2.0"
+  }
+}

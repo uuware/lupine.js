@@ -59,7 +59,7 @@ This means that **as long as the cloud drive still exists, your data will always
 
 ## 🚀 Performance Cornerstone: Lightweight Lupine.js
 
-Thanks to the support of the underlying **Lupine.js** (the core package is only 7kb):
+Thanks to the support of the underlying **Lupine.js** (the core package is only 10kb):
 - The project achieves an extremely rich interactive visual experience (pop-ups, sliding pages, exquisite animation drawing, etc.) with an extremely lightweight footprint.
 - All components are written via native standard TSX without the heavy Virtual DOM overhead. Whether running in a mobile browser or on desktop, it is as smooth as a native application.
 

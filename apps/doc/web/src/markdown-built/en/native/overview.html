@@ -1,0 +1,59 @@
+<h1 id="lupine-native"><a class="header-anchor" href="#lupine-native">#</a>lupine.native</h1><p>iOS, Android, macOS, Windows and web apps from the same TSX. State is <a href="javascript:lpPressLoad('/en/essentials/signals')">signals</a>, the user interface is made of the controls of each platform.</p>
+<pre><code class="language-tsx">import { createSignal, insets, Text, TextInput, View } from &#39;lupine.native.core&#39;;
+import { Button } from &#39;lupine.native.components&#39;;
+
+export const App = () =&gt; {
+  const [name, setName] = createSignal(&#39;&#39;);
+  const [greetings, setGreetings] = createSignal&lt;string[]&gt;([]);
+  return (
+    &lt;View style={{ flex: 1, padding: 16, gap: 12, paddingTop: () =&gt; insets().top + 16 }}&gt;
+      &lt;TextInput value={name} onChangeText={setName} placeholder=&#39;Name&#39; /&gt;
+      &lt;Button title=&#39;Greet&#39; kind=&#39;primary&#39; disabled={() =&gt; !name()} onPress={() =&gt; setGreetings([...greetings(), name()])} /&gt;
+      &lt;Text style={{ fontSize: 16 }}&gt;{() =&gt; `${greetings().length}: ${greetings().join(&#39;, &#39;)}`}&lt;/Text&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<h2 id="what-is-special"><a class="header-anchor" href="#what-is-special">#</a>What is special</h2><ul>
+<li><strong>No virtual DOM</strong>: a component function runs once and connects signals with properties of controls. An update writes a new value to that one control.</li>
+<li><strong>No compiler of its own</strong>: plain TSX, bundled by esbuild. That is why you write <code>{count}</code> and not <code>{count()}</code>.</li>
+<li><strong>Small</strong>: Hermes (the JavaScript engine) and Yoga (flexbox layout) are the only foreign parts.</li>
+<li><strong>Synchronous</strong>: JS runs on the UI thread; all changes of an event are one layout, so fields and gestures are never a step behind.</li>
+<li><strong>The same everywhere</strong>: components, styles, gestures, canvas and audio behave alike on five platforms; what differs is in <a href="javascript:lpPressLoad('/en/native/platforms')">Platforms</a>.</li>
+</ul>
+<h2 id="parts"><a class="header-anchor" href="#parts">#</a>Parts</h2><pre><code class="language-text">TSX --esbuild--&gt; app.js (+ assets)
+  lupine.native.components   themes, texts, router, overlays, forms, charts, games
+  lupine.core                signal
+  lupine.native.core         renderer, standard components, platform functions
+    shells/ios         UIKit
+    shells/macos       AppKit
+    shells/android     Android widgets
+    shells/windows     one window, painted by itself
+    shells/web      DOM, SSR
+</code></pre>
+<ul>
+<li>iOS, macOS, Android and Windows run the same Hermes bytecode; the engine is linked into the program.</li>
+<li>The code of an app has no DOM: <code>document</code>, <code>window</code>, <code>lupine.web</code> and <code>lupine.web.components</code> are errors in a native bundle. Only the entry file for the web may use the DOM.</li>
+<li>Signals are imported from <code>lupine.native.core</code>; they are the same as on the web.</li>
+</ul>
+<h2 id="examples"><a class="header-anchor" href="#examples">#</a>Examples</h2><p>In <code>apps</code> of the repository; the starter and the demo run on iOS, Android, macOS, Windows and the web:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lupine-template-fullstack-note</code></td>
+<td>tabs, a side menu, pages, themes, languages, sign-in and notes on the server: a template of create-lupine (<code>fullstack-note</code>)</td>
+</tr>
+<tr>
+<td><code>native-demo</code></td>
+<td>everything, chosen in a menu: basics, all of <code>lupine.native.components</code>, each platform function, three.js, the plugins (<code>--variant=plugins</code>). The tests of a part: <code>test &lt;platform&gt; --app=apps/native-demo --define=SUITE=components</code> (basics, components, gallery (the default), three, plugins)</td>
+</tr>
+<tr>
+<td><code>native-bench</code></td>
+<td>measures engines, the framework and drawing on every platform, see its README</td>
+</tr>
+</tbody></table>

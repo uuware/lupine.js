@@ -1,0 +1,68 @@
+<h1 id="buttons-and-display"><a class="header-anchor" href="#buttons-and-display">#</a>Buttons and display</h1><h2 id="buttons"><a class="header-anchor" href="#buttons">#</a>Buttons</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { Button, Fab, FloatingIconMenu, IconButton } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const Buttons = () =&gt; {
+  const [busy, setBusy] = createSignal(false);
+  return (
+    &lt;View style={{ gap: 8, flex: 1 }}&gt;
+      &lt;Button title=&#39;Save&#39; kind=&#39;primary&#39; icon={icons.check} loading={busy} onPress={() =&gt; setBusy(true)} /&gt;
+      &lt;Button title=&#39;Cancel&#39; kind=&#39;outline&#39; size=&#39;small&#39; /&gt;
+      &lt;Button title=&#39;Delete&#39; kind=&#39;destructive&#39; block disabled={busy} /&gt;
+      &lt;IconButton name={icons.settings} onPress={() =&gt; {}} /&gt;
+      &lt;Fab icon={icons.plus} label=&#39;New&#39; onPress={() =&gt; {}} /&gt;
+      &lt;FloatingIconMenu at={{ left: 20, bottom: 20 }} items={[{ key: &#39;photo&#39;, icon: icons.camera, label: &#39;Photo&#39;, onPress: () =&gt; {} }]} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<p><code>kind</code>: <code>primary secondary outline ghost destructive</code>; <code>size</code>: <code>small medium large</code>. <code>Fab</code> and <code>FloatingIconMenu</code> are the last child of a page.</p>
+<p><code>selected</code> keeps a button pressed, for a toggle: <code>&lt;Button title=&#39;Play&#39; selected={playing} icon={() =&gt; (playing() ? icons.pause : icons.play)} onPress={() =&gt; setPlaying(!playing())} /&gt;</code> (<code>IconButton</code> has it, too). <code>href</code> makes it a link: a path of the app opens its page (<code>router.push</code>), an address with a scheme opens the browser (<code>openURL</code>); on the web it is an <code>&lt;a href&gt;</code>, so a click with a modifier key opens a new tab. <code>Row</code> and <code>T</code> take <code>href</code>, too.</p>
+<h2 id="texts-and-icons"><a class="header-anchor" href="#texts-and-icons">#</a>Texts and icons</h2><pre><code class="language-tsx">import { Icon, T } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const Texts = () =&gt; (
+  &lt;&gt;
+    &lt;T kind=&#39;title&#39;&gt;Title&lt;/T&gt;
+    &lt;T kind=&#39;secondary&#39; numberOfLines={2}&gt;Description&lt;/T&gt;
+    &lt;Icon name={icons.star} size={20} fill color=&#39;#f2a600&#39; /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p><code>kind</code>: <code>title subtitle body secondary caption</code>. The icons are those of <code>lupine.core/icons</code> (see <a href="javascript:lpPressLoad('/en/native/canvas')">Icons</a>).</p>
+<h2 id="cards-badges-nothing"><a class="header-anchor" href="#cards-badges-nothing">#</a>Cards, badges, nothing</h2><pre><code class="language-tsx">import { Avatar, Badge, Card, EmptyView, Skeleton, Stars, T } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const Show = () =&gt; (
+  &lt;&gt;
+    &lt;Card onPress={() =&gt; {}} style={{ flexDirection: &#39;row&#39;, gap: 12, alignItems: &#39;center&#39; }}&gt;
+      &lt;Avatar name=&#39;Ada Lovelace&#39; size={44} /&gt;
+      &lt;T kind=&#39;subtitle&#39;&gt;Ada&lt;/T&gt;
+      &lt;Badge count={3} /&gt;
+    &lt;/Card&gt;
+    &lt;Skeleton width=&#39;60%&#39; height={16} /&gt;
+    &lt;Stars value={3.5} /&gt;
+    &lt;EmptyView icon={icons.folder} title=&#39;No files&#39; action=&#39;New&#39; onAction={() =&gt; {}} /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<h2 id="progress"><a class="header-anchor" href="#progress">#</a>Progress</h2><pre><code class="language-tsx">import { createSignal, Spinner } from &#39;lupine.native.core&#39;;
+import { Progress, ProgressRing, T } from &#39;lupine.native.components&#39;;
+
+const Loading = () =&gt; {
+  const [value] = createSignal(0.4); // 0 to 1
+  return (
+    &lt;&gt;
+      &lt;Progress value={value} height={6} /&gt;
+      &lt;ProgressRing value={value} size={64}&gt;
+        &lt;T kind=&#39;caption&#39;&gt;{() =&gt; `${Math.round(value() * 100)}%`}&lt;/T&gt;
+      &lt;/ProgressRing&gt;
+      &lt;Spinner /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<h2 id="copy"><a class="header-anchor" href="#copy">#</a>Copy</h2><pre><code class="language-tsx">import { CopyButton } from &#39;lupine.native.components&#39;;
+
+const Code = () =&gt; &lt;CopyButton text=&#39;ABC-123&#39; label=&#39;Copy&#39; /&gt;;
+</code></pre>

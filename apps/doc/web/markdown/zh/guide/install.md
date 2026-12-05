@@ -4,182 +4,152 @@ title: 安装说明
 
 # 安装说明
 
-Lupine.js 是一个功能齐全的 Web 应用程序框架，包含前端和后端。前端 Lupine.web 是一个极其轻量级的框架，使用 React TSX 语法。后端 Lupine.api 是一个类似 Express 的高效极简框架。
-
-## 快速开始
-
-### 1. 创建项目
-
-最简单的方式就是使用 `create-lupine` 命令来创建一个新的应用程序。在创建的时候您可以选择模版。
+## 创建项目
 
 ```bash
 npx create-lupine@latest my-app
 ```
 
-如果您像更深入的了解 lupine.js，您可以从 github 上克隆仓库，这样更方便的本地查看核心代码。
+按提示选择模板：doc-starter（文档站）、cv-starter（简历）、responsive-starter（标签栏或侧边菜单的应用）、fullstack-note（登录、笔记存在服务器上的应用）、fullstack-starter（带账号、API 和管理后台的应用）。每个模板都是一套代码的网页、iOS、Android、macOS、Windows 应用，带站点和服务器：`npm run dev` 运行站点，`npm run native -- macos --app=my-app --run` 运行应用。
+
+也可以克隆仓库，直接查看框架源码：
 
 ```bash
 git clone https://github.com/uuware/lupine.js.git
 ```
 
-### 2. 安装依赖
+## 运行
 
 ```bash
 npm install
+npm run dev
 ```
 
-### 3. 配置环境
+打开 [http://localhost:11080](http://localhost:11080)。
 
-如果使用 `create-lupine` 创建的项目， `.env` 文件已经生成。
+用 `create-lupine` 创建的项目已有 `.env`。克隆的仓库需要把 `.env.sample` 复制为 `.env`，并按其中的命令生成这几个值：
 
-如果使用 `git clone` 创建的项目，则需要配置环境。
-
-将 `.env.sample` 文件复制为名为 `.env` 的新文件。
-
-使用 `git clone` 创建的项目，还需要使用 `.env` 文件中的示例脚本为以下变量生成密钥：
-
-```properties
+```ini
 ADMIN_PASS=
 CRYPTO_KEY=
 DEV_ADMIN_PASS=
 DEV_CRYPTO_KEY=
 ```
 
-### 4. 运行开发应用程序
+## 常用命令
 
-```bash
-npm run dev
+| | |
+| --- | --- |
+| `npm run dev` | 开发：监视、编译、启动服务器 |
+| `npm run build` | 生产版本，输出到 `dist/server_root` |
+| `npm run start-production` | 用生产版本启动服务器 |
+| `npm run run-mac` | 编译并启动应用（还有 `run-ios`、`run-android`、`run-exe`；`build-android`：上架用的 apk；`bump`：下一个版本；`icons`：用应用的图标生成网站的图标） |
+| `npm run release` | 给服务器用的目录，在 `dist/release/<名字>`（[发布到服务器](#发布到服务器)） |
+| `npx create-lupine --update-version` | 更新 `package.json` 里框架包的版本（随后 `npm install`） |
+| `npx create-lupine --add-app` | 用模板再加一个应用（[一个服务器，多个应用](#一个服务器-多个应用)） |
+
+## 目录
+
+```text
+apps/my-app/
+  lupine.json        构建入口、要复制的文件
+  web/src/index.tsx  前端
+  api/src/index.ts   后端
+.env                 端口、域名、数据库、密钥
+dist/server_root/    构建结果
 ```
 
-现在，您可以通过 [http://localhost:11080](http://localhost:11080) 访问开发应用程序。
+## 本地 HTTPS
 
----
-
-## 本地 HTTPS 设置
-
-对于本地 HTTPS 支持，建议使用 [mkcert](https://github.com/FiloSottile/mkcert)。
-
-1.  下载 `mkcert` (例如 `mkcert-v1.4.4-windows-amd64.exe`)。
-2.  打开管理员控制台并运行：
-    ```bash
-    ./mkcert-v1.4.4-windows-amd64 -install
-    ```
-3.  生成证书（针对新设置）：
-    ```bash
-    mkcert example.com "*.example.com" localhost 127.0.0.1 ::1
-    ```
-4.  将生成的证书文件复制到 `/dev` 文件夹。
-5.  更新您的 `.env` 文件，以允许使用自签名证书进行本地 API 调用：
-    ```properties
-    NODE_TLS_REJECT_UNAUTHORIZED=0
-    ```
-
-### 替代方案：通过 OpenSSL 生成自签名证书
-
-如果您更喜欢 OpenSSL：
+推荐 [mkcert](https://github.com/FiloSottile/mkcert)：
 
 ```bash
-openssl req -x509 -nodes -days 3650 -newkey rsa:2048 -keyout cert.key -out cert.pem -sha256
+mkcert -install
+mkcert example.com "*.example.com" localhost 127.0.0.1 ::1
 ```
 
-在 Windows 上，您可能需要使用：
-`"C:\Program Files\Git\usr\bin\openssl.exe"`
+把生成的文件放进 `dev` 文件夹，并在 `.env` 中设置：
 
----
+```ini
+HTTPS_PORT=11083
+SSL_KEY_PATH=dist/example.com+4-key.pem
+SSL_CRT_PATH=dist/example.com+4.pem
+```
+
+如果服务器要调用使用这种证书的 API，在 `.env.development` 里设置（不要放在 `.env`：`.env.production` 会导入它，而且证书不校验时 `lupine-build --deploy` 会拒绝发送密钥）：
+
+```ini
+NODE_TLS_REJECT_UNAUTHORIZED=0
+```
 
 ## 调试
 
-### 仅调试后端
+- 只调试后端：在 VS Code 的 **JavaScript Debug Terminal** 里运行 `npm run dev`。
+- 前后端一起：在 **Run and Debug** 里选择 **Lupine.js: Frontend & Backend**。
+- `NODE_ENV=development`（`.env.development`）时，编译结果变了页面会自己刷新（lupine.web 自动做，不用调用什么）。
 
-在 VS Code 中打开 **Javascript Debug Terminal** 并运行：
+## 发布到服务器
+
+`npm run release`（`lupine-build --env=.env.production --dev=0 --release=dist/release/<名字>`）把应用编译到一个目录，里面只有服务器需要的东西：`dist/server_root`、`.env` 文件、`.env` 里的证书（相对路径时）、一个 `package.json`（`start-production` 和 bundle 用到的包）。拷到服务器上，在那里运行：
 
 ```bash
-npm run dev
+npm install --omit=dev
+npm run start-production
 ```
 
-### 调试前端和后端
+再编译一次时，目录里已有的东西保留（`.env` 文件、证书、应用的数据）。`--set=KEY=VALUE` 修改它的 `.env` 里的行，例如在同一台电脑上试：`--set=HTTP_PORT=11085 --set=BIND_IP=127.0.0.1`。
 
-1.  转到 VS Code 中的 **Run and Debug** 侧边栏。
-2.  从下拉列表中选择 **"Lupine.js: Frontend & Backend"**。
-3.  在您的前端或后端代码中设置断点并开始调试。
+以后用管理后台的“发布”页面发送新的编译结果，或者在命令行用 `lupine-build --deploy`。它只发送：检查过以后，在那台服务器的“发布”页面重启（或刷新缓存）。
 
----
+```bash
+# 一个应用的网页文件和 API（--parts=web,api,server,env；--to=<它在那边的名字>）
+lupine-build --env=.env.production --deploy=https://my-app.example.com --app=my-app
+# 一个文件放到应用的目录：web、data、log（server、project：那边要 DEV_ENABLE_FILES=true）
+lupine-build --env=.env.production --deploy=https://my-app.example.com --put=logo.png --to=web:/assets/logo.png --overwrite
+```
 
-## 添加新应用
+地址是应用的域名。密钥：环境变量 `RELEASE_TOKEN` 或 `--token-file=<文件>`，内容是那台服务器“Tokens”页面的令牌，或者 `<DEV_ADMIN_USER>:<密码>`；不要写在命令行上。
 
-Lupine 可以在同一端口下运行多个应用程序。要在本地添加新应用：
+## 一个服务器，多个应用
 
-1.  **复制**：复制 `/apps` 下的任何应用文件夹并重命名。
-2.  **更新配置**：使用新应用名称更新 `apps\<your-app>\lupine.json` 文件。
-3.  **注册应用**：将新应用名称添加到 `.env` 文件中的 `APPS=`。
-4.  **虚拟域名**：在 `.env` 文件中的 `DOMAINS@[APP-NAME]=` 添加该应用的虚拟域名。
-5.  **构建**：新应用的源代码将构建到 `dist\server_root`。
+1. 在项目里运行 `npx create-lupine --add-app other-app`：用模板生成 `apps/other-app` 和它的脚本（`npm run other-app:run-mac` ...），并打印 `.env` 里要加什么。或者复制 `apps` 下的一个应用并改名，修改它的 `lupine.json` 里的 `name`。
+2. 在 `.env` 中登记：
 
-### 本地虚拟域名设置
+```ini
+APPS=my-app,other-app
+DOMAINS:my-app=my-app.example.com
+DOMAINS:other-app=*
+```
 
-要在同一端口访问多个应用（例如 `app1.sample-domain.com`），请修改您的 hosts 文件：
+`*` 接收其他域名的请求。本地测试时在 hosts 文件里加一行（macOS / Linux：`/etc/hosts`；Windows：`C:\Windows\System32\drivers\etc\hosts`）：
 
 ```text
-127.0.0.1 app1.sample-domain.com
+127.0.0.1 my-app.example.com
 ```
 
-**Hosts 文件位置：**
+## 一个应用，多个入口
 
-- **Windows**: `C:\Windows\System32\Drivers\etc\hosts`
-- **Linux/macOS**: `/etc/hosts`
+例如在 `/admin` 下的另一个前端（管理页面）：在 `web/src/admin` 里放 `index.html` 和 `index.tsx`，并在 `lupine.json` 的 `webEntryPoints` 里增加：
 
-### 创建子文件夹应用
-
-要在现有应用中创建子应用程序（例如 `admin_dev`）：
-
-1.  创建文件夹：`apps\[your-app-name]\web\src\admin_dev`
-2.  添加 `index.html` 和 `index.tsx`。
-3.  更新 `apps\[your-app-name]\lupine.json` 条目：
-    ```json
-    {
-      "index": "web/src/admin_dev/index.tsx",
-      "html": "web/src/admin_dev/index.html",
-      "outdir": "/admin_dev"
-    }
-    ```
-
----
-
-## 重要提示：SSR 中的全局变量
-
-由于 Lupine 使用服务器端渲染 (SSR)，前端代码中的全局变量由**所有用户共享**。请极其谨慎地使用它们。
-
-**错误做法：**
-以下代码很危险，因为 `cacheUser` 是共享的：
-
-```typescript
-const cacheUser: { user: null | Promise<UserInfoType | null> } = { user: null };
-export const getUserInfo = (refresh?: boolean): Promise<UserInfoType | null> => {
-  if (!cacheUser.user || refresh) {
-    cacheUser.user = new Promise(async (resolve, reject) => {
-      // ...
-    });
-  }
-  return cacheUser.user;
-};
+```json
+{
+  "index": "web/src/admin/index.tsx",
+  "html": "web/src/admin/index.html",
+  "outdir": "/admin"
+}
 ```
 
-**正确做法：**
-在组件生命周期事件（如 `onLoad`）中初始化特定于用户的数据，这些事件仅在客户端执行。
+## 服务器上的全局变量
+
+SSR 在服务器上运行前端代码，模块顶层的变量由**所有用户共用**。用户自己的数据只在浏览器里写入：
 
 ```tsx
-const cacheUser: { user: null | Promise<UserInfoType | null> } = { user: null };
-export const UserInfo = (props?: any) => {
-  const ref: RefProps = {
-    onLoad: async () => {
-      // 在此处赋值对于客户端是安全的
-      cacheUser.user = ...
-    },
-  };
-  return (
-    <div css={css} class='user-info-box' ref={ref}>
-      ...
-    </div>
-  );
+import { createSignal, onMount } from 'lupine.web';
+
+const [user, setUser] = createSignal<{ name: string } | null>(null);
+
+const UserName = () => {
+  onMount(async () => void setUser(await fetchUser())); // 服务器上不运行
+  return <b>{() => user()?.name || ''}</b>;
 };
 ```

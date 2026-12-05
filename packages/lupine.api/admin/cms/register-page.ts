@@ -1,4 +1,4 @@
-import type { PageProps, VNode } from 'lupine.components';
+import type { PageProps, VNode } from 'lupine.web';
 
 export type RegisteredPageCallback = (props: PageProps, content?: VNode<any> | null) => Promise<VNode<any> | null>;
 export type RegisteredComponentCallback = (props: PageProps) => Promise<VNode<any> | null> | VNode<any> | null;

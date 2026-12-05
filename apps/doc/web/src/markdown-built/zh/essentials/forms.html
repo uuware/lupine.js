@@ -1,0 +1,96 @@
+<h1 id="表单"><a class="header-anchor" href="#表单">#</a>表单</h1><h2 id="受控输入"><a class="header-anchor" href="#受控输入">#</a>受控输入</h2><p><code>value</code> 传 signal，<code>onInput</code> 写回。值相同时不写入，正在用输入法组字时不打断，光标位置保留，所以可以放心地在输入过程中改写：</p>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.web&#39;;
+
+const Name = () =&gt; {
+  const [name, setName] = createSignal(&#39;&#39;);
+  return &lt;input value={name} onInput={(e) =&gt; setName(e.currentTarget.value.toUpperCase())} /&gt;;
+};
+</code></pre>
+<h2 id="createfield"><a class="header-anchor" href="#createfield">#</a>createField</h2><p><code>createField</code> 把这两个属性包起来，它本身就是一个 signal：</p>
+<pre><code class="language-tsx">import { createField, createSignal, Show } from &#39;lupine.web&#39;;
+import { Toast } from &#39;lupine.native.components&#39;;
+
+const SignUp = () =&gt; {
+  const email = createField(&#39;&#39;);
+  const plan = createField(&#39;free&#39;);
+  const note = createField(&#39;&#39;);
+  const agree = createField(false);
+  const [busy, setBusy] = createSignal(false);
+
+  const error = () =&gt; (email() &amp;&amp; !/^\S+@\S+$/.test(email()) ? &#39;邮箱格式不对&#39; : &#39;&#39;);
+
+  const submit = async (e: Event) =&gt; {
+    e.preventDefault();
+    setBusy(true);
+    const res = await fetch(&#39;/api/sign-up&#39;, {
+      method: &#39;POST&#39;,
+      body: JSON.stringify({ email: email(), plan: plan(), note: note(), agree: agree() }),
+    });
+    setBusy(false);
+    if (!res.ok) return Toast.error(&#39;保存失败&#39;);
+    email.set(&#39;&#39;);
+    note.set(&#39;&#39;);
+  };
+
+  return (
+    &lt;form onSubmit={submit}&gt;
+      &lt;input class=&#39;input-base&#39; type=&#39;email&#39; {...email.input} /&gt;
+      &lt;Show when={error}&gt;
+        &lt;p class=&#39;error&#39;&gt;{error}&lt;/p&gt;
+      &lt;/Show&gt;
+      &lt;select class=&#39;input-base&#39; {...plan.input}&gt;
+        &lt;option value=&#39;free&#39;&gt;Free&lt;/option&gt;
+        &lt;option value=&#39;pro&#39;&gt;Pro&lt;/option&gt;
+      &lt;/select&gt;
+      &lt;textarea class=&#39;input-base&#39; {...note.input}&gt;&lt;/textarea&gt;
+      &lt;label&gt;
+        &lt;input type=&#39;checkbox&#39; {...agree.check} /&gt; 我同意
+      &lt;/label&gt;
+      &lt;button class=&#39;button-base&#39; disabled={() =&gt; busy() || !agree() || !!error()}&gt;
+        注册
+      &lt;/button&gt;
+    &lt;/form&gt;
+  );
+};
+</code></pre>
+<ul>
+<li><code>field()</code> 读，<code>field.set(v)</code> 写。</li>
+<li><code>{...field.input}</code> 用于 <code>input</code>、<code>textarea</code>、<code>select</code>；<code>{...field.check}</code> 用于复选框。</li>
+<li>输入框的值总是<strong>字符串</strong>，需要数字时在保存时转换：<code>Number(age())</code>。</li>
+<li>单选：<code>checked={() =&gt; size() === &#39;m&#39;}</code> 加 <code>onChange={() =&gt; size.set(&#39;m&#39;)}</code>。</li>
+</ul>
+<h2 id="一组字段"><a class="header-anchor" href="#一组字段">#</a>一组字段</h2><pre><code class="language-tsx">const ProfileForm = (props: { user: { name: string; city: string; age: number } }) =&gt; {
+  const { user } = props;
+  const fields = { name: createField(user.name), city: createField(user.city), age: createField(user.age) };
+  const values = () =&gt; ({ name: fields.name(), city: fields.city(), age: Number(fields.age()) });
+  const changed = () =&gt; JSON.stringify(values()) !== JSON.stringify(user);
+  return (
+    &lt;div&gt;
+      {Object.entries(fields).map(([label, field]) =&gt; (
+        &lt;label&gt;
+          {label} &lt;input class=&#39;input-base&#39; {...field.input} /&gt;
+        &lt;/label&gt;
+      ))}
+      &lt;button class=&#39;button-base&#39; disabled={() =&gt; !changed()} onClick={() =&gt; console.log(values())}&gt;
+        保存
+      &lt;/button&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<h2 id="文件"><a class="header-anchor" href="#文件">#</a>文件</h2><p>文件输入框不能由程序写入，用 <code>onChange</code> 读取即可：</p>
+<pre><code class="language-tsx">import { createSignal, uploadFile } from &#39;lupine.core&#39;;
+
+const Upload = () =&gt; {
+  const [percent, setPercent] = createSignal(0);
+  const send = async (e: Event) =&gt; {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (file) await uploadFile(file, `/api/upload?name=${encodeURIComponent(file.name)}`, { onProgress: (p) =&gt; setPercent(Math.round(p * 100)) });
+  };
+  return (
+    &lt;div&gt;
+      &lt;input type=&#39;file&#39; onChange={send} /&gt; {() =&gt; `${percent()}%`}
+    &lt;/div&gt;
+  );
+};
+</code></pre>

@@ -1,0 +1,199 @@
+<h1 id="standard-components"><a class="header-anchor" href="#standard-components">#</a>Standard components</h1><p>Imported from <code>lupine.native.core</code>, available on all five platforms. Nearly every property is a value or a function (which follows signals). For components on top of these see <a href="javascript:lpPressLoad('/en/native-components/overview')">Native components</a>.</p>
+<h2 id="properties-of-all"><a class="header-anchor" href="#properties-of-all">#</a>Properties of all</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>style</code></td>
+<td><a href="javascript:lpPressLoad('/en/native/style')">style</a></td>
+</tr>
+<tr>
+<td><code>transition</code></td>
+<td>milliseconds: changes of opacity, translation and scale are animated</td>
+</tr>
+<tr>
+<td><code>ref</code></td>
+<td><code>focus()</code> <code>blur()</code> <code>scrollTo()</code> <code>measure()</code> <code>command()</code></td>
+</tr>
+<tr>
+<td><code>onLayout</code></td>
+<td><code>{ x, y, width, height }</code></td>
+</tr>
+<tr>
+<td><code>testID</code></td>
+<td>a name for tests</td>
+</tr>
+</tbody></table>
+<h2 id="view"><a class="header-anchor" href="#view">#</a>View</h2><pre><code class="language-tsx">import { createSignal, Text, View } from &#39;lupine.native.core&#39;;
+
+const Box = () =&gt; {
+  const [on, setOn] = createSignal(false);
+  return (
+    &lt;View
+      onPress={() =&gt; setOn(!on())}
+      onLongPress={() =&gt; setOn(false)}
+      style={{ padding: 16, borderRadius: 12, backgroundColor: () =&gt; (on() ? &#39;#1677ff&#39; : &#39;#eeeeee&#39;) }}
+    &gt;
+      &lt;Text style={{ color: () =&gt; (on() ? &#39;#ffffff&#39; : &#39;#222222&#39;) }}&gt;{() =&gt; (on() ? &#39;on&#39; : &#39;off&#39;)}&lt;/Text&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>onPress</code> <code>onLongPress</code></td>
+<td>tap, long press</td>
+</tr>
+<tr>
+<td><code>feedback={false}</code></td>
+<td>it doesn&#39;t look pressed</td>
+</tr>
+<tr>
+<td><code>onTouch</code> <code>grabTouches</code></td>
+<td><a href="javascript:lpPressLoad('/en/native/touch')">gestures</a></td>
+</tr>
+<tr>
+<td><code>pointerEvents</code></td>
+<td><code>&#39;none&#39;</code>: no touches, also inside; <code>&#39;box-none&#39;</code>: only not for itself</td>
+</tr>
+<tr>
+<td><code>catchTouches</code></td>
+<td>touches don&#39;t reach the page behind</td>
+</tr>
+<tr>
+<td><code>onHover</code></td>
+<td>the mouse comes or goes (desktops, web)</td>
+</tr>
+</tbody></table>
+<h2 id="text"><a class="header-anchor" href="#text">#</a>Text</h2><p>Text has to be inside <code>Text</code>. See <a href="javascript:lpPressLoad('/en/native/text')">Text and inputs</a>.</p>
+<pre><code class="language-tsx">import { Text } from &#39;lupine.native.core&#39;;
+
+const Terms = () =&gt; (
+  &lt;Text style={{ fontSize: 15 }} numberOfLines={2}&gt;
+    I agree to the &lt;Text style={{ color: &#39;#1677ff&#39;, textDecorationLine: &#39;underline&#39; }} onPress={() =&gt; console.log(&#39;terms&#39;)}&gt;terms&lt;/Text&gt;
+  &lt;/Text&gt;
+);
+</code></pre>
+<h2 id="controls"><a class="header-anchor" href="#controls">#</a>Controls</h2><pre><code class="language-tsx">import { Button, createSignal, Slider, Spinner, Switch, View } from &#39;lupine.native.core&#39;;
+
+const Controls = () =&gt; {
+  const [on, setOn] = createSignal(true);
+  const [volume, setVolume] = createSignal(0.5);
+  return (
+    &lt;View style={{ gap: 12 }}&gt;
+      &lt;Button title={() =&gt; (on() ? &#39;Stop&#39; : &#39;Start&#39;)} onPress={() =&gt; setOn(!on())} /&gt;
+      &lt;Switch value={on} onValueChange={setOn} /&gt;
+      &lt;Slider value={volume} min={0} max={1} step={0.05} onValueChange={setVolume} /&gt;
+      &lt;Spinner size=&#39;large&#39; style={{ color: &#39;#1677ff&#39; }} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<p><code>Button</code> is the one of the system; a button in the look of the theme is in <code>lupine.native.components</code>.</p>
+<h2 id="scrollview"><a class="header-anchor" href="#scrollview">#</a>ScrollView</h2><pre><code class="language-tsx">import { createSignal, ScrollView, Text, View } from &#39;lupine.native.core&#39;;
+
+const Pages = () =&gt; {
+  const [page, setPage] = createSignal(0);
+  const [busy, setBusy] = createSignal(false);
+  const refresh = async () =&gt; {
+    setBusy(true);
+    await new Promise((done) =&gt; setTimeout(done, 1000));
+    setBusy(false);
+  };
+  return (
+    &lt;View style={{ flex: 1 }}&gt;
+      &lt;ScrollView horizontal paging page={page} onPage={setPage} style={{ height: 160 }}&gt;
+        {[&#39;1&#39;, &#39;2&#39;, &#39;3&#39;].map((n) =&gt; (
+          &lt;View style={{ width: &#39;100%&#39;, height: &#39;100%&#39;, alignItems: &#39;center&#39;, justifyContent: &#39;center&#39; }}&gt;
+            &lt;Text&gt;{n}&lt;/Text&gt;
+          &lt;/View&gt;
+        ))}
+      &lt;/ScrollView&gt;
+      &lt;ScrollView style={{ flex: 1 }} refreshing={busy} onRefresh={refresh} onScroll={(p) =&gt; console.log(p.y)}&gt;
+        &lt;Text style={{ height: 2000 }}&gt;...&lt;/Text&gt;
+      &lt;/ScrollView&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<ul>
+<li>It needs a bounded size, such as <code>flex: 1</code>.</li>
+<li><code>paging</code> stops at pages; <code>snapInterval</code> with <code>onSnap</code> at distances; <code>scrollEnabled</code>, <code>showsIndicator</code>.</li>
+<li><code>scrollTo({ y: 0, animated: true })</code> of its <code>ref</code>.</li>
+<li>For long lists see <a href="javascript:lpPressLoad('/en/native/lists')">Lists</a>.</li>
+</ul>
+<h2 id="image"><a class="header-anchor" href="#image">#</a>Image</h2><pre><code class="language-tsx">import { Image } from &#39;lupine.native.core&#39;;
+
+const Photo = () =&gt; (
+  &lt;Image
+    src=&#39;https://example.com/photo.jpg&#39;
+    headers={{ Authorization: &#39;Bearer ...&#39; }}
+    resizeMode=&#39;cover&#39;
+    onLoad={(p) =&gt; console.log(p.width, p.height)}
+    onError={(message) =&gt; console.log(message)}
+    style={{ width: &#39;100%&#39;, aspectRatio: 1.5, borderRadius: 12 }}
+  /&gt;
+);
+</code></pre>
+<p><code>src</code>: <code>http(s)</code>, <code>data:</code>, an imported file or a path. It needs a size, or a width and an <code>aspectRatio</code>. <code>tintColor</code> paints it in one color.</p>
+<h2 id="conditions-and-lists"><a class="header-anchor" href="#conditions-and-lists">#</a>Conditions and lists</h2><p><code>Show</code>, <code>For</code> and functions in JSX are the same as on the web, see <a href="javascript:lpPressLoad('/en/essentials/rendering')">Rendering</a>:</p>
+<pre><code class="language-tsx">import { createSignal, For, Show, Text, View } from &#39;lupine.native.core&#39;;
+
+const Todos = () =&gt; {
+  const [items, setItems] = createSignal([{ text: &#39;A&#39; }, { text: &#39;B&#39; }]);
+  return (
+    &lt;View&gt;
+      &lt;For each={items}&gt;
+        {(item, index) =&gt; &lt;Text onPress={() =&gt; setItems(items().filter((i) =&gt; i !== item))}&gt;{() =&gt; `${index() + 1}. ${item.text}`}&lt;/Text&gt;}
+      &lt;/For&gt;
+      &lt;Show when={() =&gt; !items().length}&gt;
+        &lt;Text&gt;All done&lt;/Text&gt;
+      &lt;/Show&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<h2 id="more"><a class="header-anchor" href="#more">#</a>More</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Canvas</code> <code>Svg</code> <code>Icon</code></td>
+<td><a href="javascript:lpPressLoad('/en/native/canvas')">Canvas, SVG, icons</a></td>
+</tr>
+<tr>
+<td><code>GL</code></td>
+<td><a href="javascript:lpPressLoad('/en/native/gl')">WebGL and three.js</a></td>
+</tr>
+<tr>
+<td><code>Video</code> <code>WebView</code> <code>Camera</code></td>
+<td><a href="javascript:lpPressLoad('/en/native/camera-video')">Camera, video, web pages</a></td>
+</tr>
+<tr>
+<td><code>List</code></td>
+<td><a href="javascript:lpPressLoad('/en/native/lists')">long lists</a></td>
+</tr>
+<tr>
+<td><code>nativeView</code></td>
+<td><a href="javascript:lpPressLoad('/en/native/write-plugin')">views of plugins</a></td>
+</tr>
+</tbody></table>
+<h2 id="the-window"><a class="header-anchor" href="#the-window">#</a>The window</h2><pre><code class="language-tsx">import { insets, View, windowInfo } from &#39;lupine.native.core&#39;;
+
+const Page = () =&gt; (
+  &lt;View style={{ flex: 1, paddingTop: () =&gt; insets().top, paddingBottom: () =&gt; insets().bottom, flexDirection: () =&gt; (windowInfo().width &gt; 768 ? &#39;row&#39; : &#39;column&#39;) }} /&gt;
+);
+</code></pre>
+<p><code>insets()</code> is what status bar, notch and keyboard cover; <code>windowInfo()</code> has <code>width height insets dark</code>. Both follow changes.</p>

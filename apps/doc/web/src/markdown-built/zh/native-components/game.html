@@ -1,0 +1,155 @@
+<h1 id="游戏"><a class="header-anchor" href="#游戏">#</a>游戏</h1><p><code>lupine.native.components/game</code> 是写休闲游戏时反复需要的东西：设置和多语言、循环、棋盘、拖动、撤销、音效、进度、常用页面。完整的例子在 <code>apps/native-demo/app/src/components/game</code>。</p>
+<h2 id="creategame"><a class="header-anchor" href="#creategame">#</a>createGame</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { OverlayHost, Pages, router, t, tr } from &#39;lupine.native.components&#39;;
+import { createGame, createProgress, GameButton, GamePage, LevelGrid, settingsRoutes } from &#39;lupine.native.components/game&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const game = createGame({
+  prefix: &#39;blocks&#39;, // 保存数据的名字
+  title: () =&gt; t(&#39;blocks.title&#39;, &#39;Blocks&#39;),
+  texts: { &#39;zh-Hans&#39;: { blocks: { title: &#39;方块&#39; } } },
+  accent: { light: &#39;#1677ff&#39;, dark: &#39;#4c9bff&#39; },
+});
+const progress = createProgress(game.store);
+
+const Home = () =&gt; (
+  &lt;GamePage&gt;
+    &lt;GameButton title={tr(&#39;common.settings&#39;, &#39;Settings&#39;)} icon={icons.settings} onPress={() =&gt; router.push(&#39;/settings&#39;)} /&gt;
+    &lt;LevelGrid count={40} isOpen={(level) =&gt; progress.isOpen(&#39;classic&#39;, level)} onOpen={(level) =&gt; router.push(`/play/${level}`)} /&gt;
+  &lt;/GamePage&gt;
+);
+export const App = () =&gt; (
+  &lt;View style={{ flex: 1 }}&gt;
+    &lt;Pages
+      tabs={[{ path: &#39;/&#39;, page: Home }]}
+      routes={[{ path: &#39;/play/:level&#39;, page: (p) =&gt; &lt;Play level={Number(p.level)} /&gt; }, ...settingsRoutes(game)]}
+      notFound={() =&gt; &lt;Home /&gt;}
+    /&gt;
+    &lt;OverlayHost /&gt;
+  &lt;/View&gt;
+);
+const Play = (_p: { level: number }) =&gt; &lt;GamePage /&gt;;
+</code></pre>
+<p><code>game</code> 有：<code>store</code>（保存的值）、<code>play(声音)</code>、<code>vibrate()</code>、<code>sound() music</code> 等开关。内置 28 种语言的通用文字，设置页包括语言、主题、声音、音乐、震动和关于。</p>
+<h2 id="循环"><a class="header-anchor" href="#循环">#</a>循环</h2><pre><code class="language-tsx">import { Canvas, createSignal } from &#39;lupine.native.core&#39;;
+import { createLoop } from &#39;lupine.native.components/game&#39;;
+
+const Ball = () =&gt; {
+  const [running, setRunning] = createSignal(true);
+  const ball = { x: 20, y: 20, vx: 120, vy: 80 };
+  const loop = createLoop({
+    running,
+    hz: 120, // 世界每秒更新的次数，与屏幕无关
+    update: (seconds) =&gt; {
+      ball.x += ball.vx * seconds;
+      ball.y += ball.vy * seconds;
+      if (ball.x &lt; 10 || ball.x &gt; 290) ball.vx *= -1;
+      if (ball.y &lt; 10 || ball.y &gt; 190) ball.vy *= -1;
+    },
+  });
+  return (
+    &lt;Canvas
+      style={{ width: 300, height: 200 }}
+      onPress={() =&gt; setRunning(!running())}
+      draw={(ctx) =&gt; {
+        loop.tick(); // 每一帧重画
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, 10, 0, Math.PI * 2);
+        ctx.fill();
+      }}
+    /&gt;
+  );
+};
+</code></pre>
+<p>应用到后台时暂停。画布上移动的对象用 <code>createTweens()</code>：<code>await tweens.to(piece, { x: 100 }, { duration: 200 })</code>，在 <code>frame</code> 里调用 <code>tweens.update(dt)</code>。</p>
+<h2 id="棋盘"><a class="header-anchor" href="#棋盘">#</a>棋盘</h2><pre><code class="language-tsx">import { Canvas, createSignal, gesture } from &#39;lupine.native.core&#39;;
+import { SquareBoard, squareBoard } from &#39;lupine.native.components/game&#39;;
+
+const Cells = () =&gt; {
+  const [on, setOn] = createSignal&lt;ReadonlySet&lt;number&gt;&gt;(new Set());
+  let board: SquareBoard;
+  return (
+    &lt;Canvas
+      style={{ flex: 1 }}
+      onTouch={gesture({
+        onTap: (p) =&gt; {
+          const cell = board.at(p.x, p.y);
+          if (!cell) return;
+          const next = new Set(on());
+          const i = board.index(cell.c, cell.r);
+          if (!next.delete(i)) next.add(i);
+          setOn(next);
+        },
+      })}
+      draw={(ctx, size) =&gt; {
+        board = squareBoard({ cols: 8, rows: 8, ...size, gap: 2, padding: 8 });
+        for (let i = 0; i &lt; 64; i++) {
+          const { c, r } = board.ofIndex(i);
+          const a = board.cell(c, r);
+          ctx.fillStyle = on().has(i) ? &#39;#1677ff&#39; : &#39;#dddddd&#39;;
+          ctx.fillRect(a.x, a.y, a.w, a.h);
+        }
+      }}
+    /&gt;
+  );
+};
+</code></pre>
+<ul>
+<li>六边形：<code>hexBoard</code>、<code>hexDisc</code>、<code>hexNeighbours</code>。</li>
+<li>图形（俄罗斯方块那样）：<code>parseShape rotateShape flipShape shapeVariants fits</code>。</li>
+<li>搜索：<code>flood</code>、<code>findPath</code>；命中：<code>inArea inCircle inPolygon hitTop</code>。</li>
+</ul>
+<h2 id="输入"><a class="header-anchor" href="#输入">#</a>输入</h2><pre><code class="language-tsx">import { Canvas } from &#39;lupine.native.core&#39;;
+import { createDragging, DPad, Joystick, swipe } from &#39;lupine.native.components/game&#39;;
+
+const Controls = () =&gt; {
+  const dragging = createDragging&lt;{ id: number }&gt;({
+    pick: (x, y) =&gt; (x &lt; 50 &amp;&amp; y &lt; 50 ? { piece: { id: 1 }, x: 0, y: 0 } : null),
+    drop: (d) =&gt; console.log(d.piece.id, d.x, d.y),
+    lift: 40, // 在手指上方显示
+  });
+  return (
+    &lt;&gt;
+      &lt;Canvas style={{ height: 200 }} grabTouches onTouch={dragging.onTouch} draw={(ctx) =&gt; ctx.fillRect(dragging.drag()?.x ?? 0, dragging.drag()?.y ?? 0, 50, 50)} /&gt;
+      &lt;Canvas style={{ height: 100 }} onTouch={swipe({ onSwipe: (direction) =&gt; console.log(direction) })} draw={() =&gt; {}} /&gt;
+      &lt;DPad onPress={(direction) =&gt; console.log(direction)} /&gt;
+      &lt;Joystick onMove={(x, y) =&gt; console.log(x, y)} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<h2 id="撤销-计时-分数"><a class="header-anchor" href="#撤销-计时-分数">#</a>撤销、计时、分数</h2><pre><code class="language-tsx">import { Text, View } from &#39;lupine.native.core&#39;;
+import { autosave, createGame, createHistory, createScore, createTimer, GameStats, loadAutosave, seededRandom } from &#39;lupine.native.components/game&#39;;
+
+const game = createGame({ prefix: &#39;demo&#39;, title: () =&gt; &#39;Demo&#39; });
+const random = seededRandom(&#39;2030-01-31&#39;); // 同样的种子，同样的数
+
+const Play = () =&gt; {
+  const history = createHistory&lt;readonly number[]&gt;(loadAutosave&lt;number[]&gt;(game.store) ?? []);
+  const timer = createTimer();
+  const score = createScore(game.store);
+  autosave(game.store, () =&gt; (history().length ? history() : null));
+  const move = () =&gt; {
+    history.set([...history(), random.int(100)]);
+    score.add(10);
+    game.play(&#39;click&#39;);
+  };
+  return (
+    &lt;View&gt;
+      &lt;GameStats items={[{ label: &#39;时间&#39;, value: timer.text }, { label: &#39;分数&#39;, value: () =&gt; String(score.score()) }, { label: &#39;最高&#39;, value: () =&gt; String(score.best()) }]} /&gt;
+      &lt;Text onPress={move}&gt;{() =&gt; history().join(&#39; &#39;) || &#39;走一步&#39;}&lt;/Text&gt;
+      &lt;Text onPress={() =&gt; history.undo()} style={{ opacity: () =&gt; (history.canUndo() ? 1 : 0.3) }}&gt;撤销&lt;/Text&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<h2 id="声音与图片"><a class="header-anchor" href="#声音与图片">#</a>声音与图片</h2><pre><code class="language-ts">import { Context2D } from &#39;lupine.native.core&#39;;
+import { createSounds, frameAt, loadAtlas } from &#39;lupine.native.components/game&#39;;
+
+const sounds = createSounds({ files: { boom } }); // import boom from &#39;./boom.mp3&#39;
+sounds.play(&#39;win&#39;); // 内置：click tick connect win stop attack fail bonus gameover
+sounds.play(&#39;boom&#39;, { rate: 1.2, volume: 0.5, pan: -0.3 });
+
+const atlas = await loadAtlas(sheet, { frameWidth: 32, frameHeight: 32 });
+const paint = (ctx: Context2D, now: number) =&gt; atlas.draw(ctx, frameAt(now, 8, 12), { x: 100, y: 80 }, { w: 64, flip: true });
+</code></pre>

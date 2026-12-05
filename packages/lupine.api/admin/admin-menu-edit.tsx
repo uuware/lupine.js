@@ -1,16 +1,11 @@
-import {
-  CssProps,
-  getRenderPageProps,
-  RefProps,
-  HtmlVar,
-  NotificationMessage,
-  NotificationColor,
-  ActionSheetSelect,
-  createDragUtil,
-  ActionSheetSelectPromise,
-  FloatWindow,
-} from 'lupine.components';
+import { createSignal, onMount, createEffect } from 'lupine.core';
+import { CssProps, getRenderPageProps } from 'lupine.web';
+import { createDragUtil } from 'lupine.web.components';
+import { createField } from 'lupine.web';
+import { ActionSheet, Toast } from 'lupine.native.components';
 import { getAccessLabel, getAccessLevelOptions } from './admin-props';
+import { buttonDialog } from './ui/admin-ui';
+import { bindAdminUiCss } from './ui/admin-ui-css';
 
 // Menu item data structure: [level, nav, access, link, text]
 interface MenuItem {
@@ -46,7 +41,6 @@ const MenuItemCard = (props: {
   item: MenuItem;
   itemIndex: number;
   onToggle: () => void;
-  onUpdate: (field: string, value: string) => void;
   onDelete: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
@@ -55,6 +49,13 @@ const MenuItemCard = (props: {
   onDragStart: (e: any) => void;
 }) => {
   const { item } = props;
+  const text = createField(item.text);
+  const link = createField(item.link);
+  const nav = createField(item.nav);
+  const access = createField(item.access);
+  createEffect(() => {
+    Object.assign(item, { text: text(), link: link(), nav: nav(), access: access() });
+  });
 
   return (
     <div
@@ -78,11 +79,11 @@ const MenuItemCard = (props: {
           <i class='ifc-icon ma-drag-horizontal-variant'></i>
         </div>
         <div class='menu-item-title-bar' onClick={props.onToggle}>
-          <span class='menu-item-title'>{item.text || '(untitled)'}</span>
+          <span class='menu-item-title'>{() => text() || '(untitled)'}</span>
           <div class='menu-item-badges'>
-            <span class={`menu-item-access-badge access-${item.access}`}>{getAccessLabel(item.access)}</span>
-            <span class='menu-item-link-badge' title={item.link} style={{ display: item.link ? '' : 'none' }}>
-              {item.link}
+            <span class={() => `menu-item-access-badge access-${access()}`}>{() => getAccessLabel(access())}</span>
+            <span class='menu-item-link-badge' title={link} style={() => ({ display: link() ? '' : 'none' })}>
+              {link}
             </span>
           </div>
         </div>
@@ -103,38 +104,24 @@ const MenuItemCard = (props: {
           <div class='menu-item-field-row'>
             <div class='menu-item-field'>
               <label>Title</label>
-              <input
-                type='text'
-                class='input-base'
-                value={item.text}
-                onInput={(e: any) => props.onUpdate('text', e.target.value)}
-              />
+              <input type='text' class='input-base' {...text.input} />
             </div>
             <div class='menu-item-field'>
               <label>Link / URL</label>
-              <input
-                type='text'
-                class='input-base'
-                value={item.link}
-                onInput={(e: any) => props.onUpdate('link', e.target.value)}
-              />
+              <input type='text' class='input-base' {...link.input} />
             </div>
           </div>
           <div class='menu-item-field-row'>
             <div class='menu-item-field'>
               <label>Target</label>
-              <select class='input-base' value={item.nav} onChange={(e: any) => props.onUpdate('nav', e.target.value)}>
+              <select class='input-base' {...nav.input}>
                 <option value='0'>Same Window</option>
                 <option value='1'>New Window</option>
               </select>
             </div>
             <div class='menu-item-field'>
               <label>Access Level</label>
-              <select
-                class='input-base'
-                value={item.access}
-                onChange={(e: any) => props.onUpdate('access', e.target.value)}
-              >
+              <select class='input-base' {...access.input}>
                 {getAccessLevelOptions(item.access).map((al) => (
                   <option value={al.value} selected={al.selected}>
                     {al.label}
@@ -149,7 +136,7 @@ const MenuItemCard = (props: {
   );
 };
 
-export const AdminMenuEditPage = (menuId: string) => {
+export const AdminMenuEditPage = ({ menuId }: { menuId: string }) => {
   let savedMenuId = menuId || '';
   let savedName = '';
   let savedRemark = '';
@@ -158,8 +145,8 @@ export const AdminMenuEditPage = (menuId: string) => {
   let savedUpdatetime: number = 0;
   let items: MenuItem[] = [];
 
-  const itemsDom = new HtmlVar('');
-  const titleDom = new HtmlVar('');
+  const [itemsDom, setItemsDom] = createSignal<any>('');
+  const [titleDom, setTitleDom] = createSignal<any>('');
 
   const renderHeader = () => {
     const css: CssProps = {
@@ -175,7 +162,7 @@ export const AdminMenuEditPage = (menuId: string) => {
         fontWeight: 'bold',
       },
     };
-    titleDom.value = (
+    setTitleDom(
       <div css={css}>
         <div>
           <span class='hdr-label'>Id: </span>
@@ -198,40 +185,8 @@ export const AdminMenuEditPage = (menuId: string) => {
   };
 
   // ── Helpers ──
-  const updateItemSummaryDom = (item: MenuItem, field: string) => {
-    const card = ref.$(`.menu-item-card[data-item-id="${item.id}"]`) as HTMLDivElement;
-    if (!card) return;
-
-    if (field === 'text') {
-      const titleDom = card.querySelector('.menu-item-title') as HTMLSpanElement;
-      if (titleDom) titleDom.textContent = item.text || '(untitled)';
-      return;
-    }
-
-    if (field === 'link') {
-      const linkDom = card.querySelector('.menu-item-link-badge') as HTMLSpanElement;
-      if (linkDom) {
-        linkDom.textContent = item.link;
-        linkDom.title = item.link;
-        linkDom.style.display = item.link ? '' : 'none';
-      }
-      return;
-    }
-
-    if (field === 'access') {
-      const accessDom = card.querySelector('.menu-item-access-badge') as HTMLSpanElement;
-      if (accessDom) {
-        accessDom.textContent = getAccessLabel(item.access);
-        Array.from(accessDom.classList).forEach((className) => {
-          if (className.startsWith('access-')) accessDom.classList.remove(className);
-        });
-        accessDom.classList.add(`access-${item.access}`);
-      }
-    }
-  };
-
   const renderItems = () => {
-    itemsDom.value = (
+    setItemsDom(
       <div class='menu-items-list'>
         {items.length === 0 && <div class='menu-items-empty'>No menu items yet. Click "Add Item" to get started.</div>}
         {items.map((item, index) => (
@@ -241,10 +196,6 @@ export const AdminMenuEditPage = (menuId: string) => {
             onToggle={() => {
               item.expanded = !item.expanded;
               renderItems();
-            }}
-            onUpdate={(field, value) => {
-              (item as any)[field] = value;
-              updateItemSummaryDom(item, field);
             }}
             onDelete={() => doDelete(index)}
             onMoveUp={() => doMoveUp(index)}
@@ -275,18 +226,15 @@ export const AdminMenuEditPage = (menuId: string) => {
     const group = getItemGroup(index);
     const count = group.end - group.start;
     const msg = count > 1 ? `Delete this item and ${count - 1} sub-item(s)?` : 'Delete this item?';
-    await ActionSheetSelect.show({
-      title: msg,
-      options: ['Remove'],
-      cancelButtonText: 'Cancel',
-      handleClicked: async (btnIndex: number, close: () => void) => {
-        close();
+    await ActionSheet.select({ title: msg, options: ['Remove'], cancelText: 'Cancel' }).then(
+      async (btnIndex: number) => {
+        if (btnIndex < 0) return;
         if (btnIndex === 0) {
           items.splice(group.start, count);
           renderItems();
         }
-      },
-    });
+      }
+    );
   };
 
   const doMoveUp = (index: number) => {
@@ -401,20 +349,17 @@ export const AdminMenuEditPage = (menuId: string) => {
     let pkg = savedPackage || '';
     let accesslevel = savedAccesslevel || '0';
 
-    FloatWindow.show({
+    void buttonDialog({
       title: 'Save Menu',
       buttons: ['Cancel', 'Save'],
-      contentMinWidth: '400px',
+      width: '400px',
       handleClicked: async (index: number, close: any) => {
         if (index === 1) {
           id = id.trim().toLowerCase();
 
           const regex = /^[a-z0-9_\-#]+$/;
           if (!id || !regex.test(id)) {
-            NotificationMessage.sendMessage(
-              'Menu ID can only contain lowercase letters, numbers, and underscores.',
-              NotificationColor.Warning
-            );
+            Toast.warning('Menu ID can only contain lowercase letters, numbers, and underscores.');
             return;
           }
 
@@ -452,28 +397,28 @@ export const AdminMenuEditPage = (menuId: string) => {
               savedAccesslevel = accesslevel;
               savedUpdatetime = json.newUpdatetime;
               renderHeader();
-              NotificationMessage.sendMessage('Menu saved.', NotificationColor.Success);
+              Toast.success('Menu saved.');
               close();
             } else if (json && json.status === 'ID_EXISTS') {
-              const idx = await ActionSheetSelectPromise({
+              const idx = await ActionSheet.select({
                 title: `Menu ID "${id}" already exists.\n\nDo you want to overwrite it?`,
                 options: ['Overwrite'],
-                cancelButtonText: 'Cancel',
+                cancelText: 'Cancel',
               });
               if (idx === 0) {
                 executeSave(true);
               }
             } else if (json && json.status === 'MODIFIED_BY_OTHER') {
-              const idx = await ActionSheetSelectPromise({
+              const idx = await ActionSheet.select({
                 title: `${json.message}\n\nDo you want to overwrite anyway?`,
                 options: ['Force Overwrite'],
-                cancelButtonText: 'Cancel',
+                cancelText: 'Cancel',
               });
               if (idx === 0) {
                 executeSave(true);
               }
             } else {
-              NotificationMessage.sendMessage(`Error: ${json?.message || 'Unknown error'}`, NotificationColor.Error);
+              Toast.error(`Error: ${json?.message || 'Unknown error'}`);
               close();
             }
           };
@@ -544,13 +489,13 @@ export const AdminMenuEditPage = (menuId: string) => {
   // ── Delete menu ──
   const doDeleteMenu = async () => {
     if (!savedMenuId) {
-      NotificationMessage.sendMessage('This menu has not been saved yet.', NotificationColor.Warning);
+      Toast.warning('This menu has not been saved yet.');
       return;
     }
-    const idx = await ActionSheetSelectPromise({
+    const idx = await ActionSheet.select({
       title: `Are you sure you want to delete menu "${savedMenuId}"?`,
       options: ['Delete'],
-      cancelButtonText: 'Cancel',
+      cancelText: 'Cancel',
     });
     if (idx === 0) {
       await getRenderPageProps().renderPageFunctions.fetchData(
@@ -566,17 +511,17 @@ export const AdminMenuEditPage = (menuId: string) => {
       items = [];
       renderHeader();
       renderItems();
-      NotificationMessage.sendMessage('Menu deleted.', NotificationColor.Success);
+      Toast.success('Menu deleted.');
     }
   };
 
   // ── Clear all items ──
   const doClearAll = async () => {
     if (items.length === 0) return;
-    const idx = await ActionSheetSelectPromise({
+    const idx = await ActionSheet.select({
       title: 'Clear all menu items? This cannot be undone.',
       options: ['Clear All'],
-      cancelButtonText: 'Cancel',
+      cancelText: 'Cancel',
     });
     if (idx !== 0) return;
     items = [];
@@ -600,10 +545,10 @@ export const AdminMenuEditPage = (menuId: string) => {
     card.style.zIndex = '100';
     card.style.position = 'relative';
 
-    const container = ref.$('.menu-items-list') as HTMLDivElement;
+    const container = page.querySelector('.menu-items-list') as HTMLDivElement;
     if (!container) return;
 
-    const cards = ref.$all('.menu-item-card') as NodeListOf<HTMLDivElement>;
+    const cards = page.querySelectorAll<HTMLDivElement>('.menu-item-card');
     if (cards.length <= 1) return;
     const rect = container.getBoundingClientRect();
     const relativeY = clientY - rect.top + container.scrollTop;
@@ -654,9 +599,9 @@ export const AdminMenuEditPage = (menuId: string) => {
     }
 
     // Read new order from DOM
-    const container = ref.$('.menu-items-list') as HTMLDivElement;
+    const container = page.querySelector('.menu-items-list') as HTMLDivElement;
     if (!container) return;
-    const cards = ref.$all('.menu-item-card') as NodeListOf<HTMLDivElement>;
+    const cards = page.querySelectorAll<HTMLDivElement>('.menu-item-card');
     const newOrder: number[] = [];
     cards.forEach((c) => newOrder.push(parseInt(c.getAttribute('data-index') || '-1')));
 
@@ -674,20 +619,20 @@ export const AdminMenuEditPage = (menuId: string) => {
   });
 
   // ── Init ──
-  const ref: RefProps = {
-    onLoad: async () => {
-      if (menuId) {
-        const response = await getRenderPageProps().renderPageFunctions.fetchData(`/api/admin/menu/get/${menuId}`);
-        if (response.json?.result) {
-          doLoad(response.json.result);
-        }
-      } else {
-        renderHeader();
-        renderItems();
+  let page!: HTMLElement;
+  onMount(async () => {
+    if (menuId) {
+      const response = await getRenderPageProps().renderPageFunctions.fetchData(`/api/admin/menu/get/${menuId}`);
+      if (response.json?.result) {
+        doLoad(response.json.result);
       }
-    },
-  };
+    } else {
+      renderHeader();
+      renderItems();
+    }
+  });
 
+  bindAdminUiCss();
   const css: CssProps = {
     height: '100%',
     display: 'flex',
@@ -699,7 +644,7 @@ export const AdminMenuEditPage = (menuId: string) => {
       display: 'flex',
       alignItems: 'center',
       gap: '8px',
-      // borderBottom: 'var(--primary-border)',
+      // borderBottom: '1px solid var(--adm-line)',
       flexShrink: '0',
     },
 
@@ -708,7 +653,7 @@ export const AdminMenuEditPage = (menuId: string) => {
       overflow: 'auto',
       padding: '12px',
       backgroundColor: 'var(--secondary-bg-color)',
-      border: 'var(--primary-border)',
+      border: '1px solid var(--adm-line)',
     },
 
     // ── Item card styles ──
@@ -727,7 +672,7 @@ export const AdminMenuEditPage = (menuId: string) => {
     },
 
     '.menu-item-card': {
-      border: 'var(--primary-border)',
+      border: '1px solid var(--adm-line)',
       borderRadius: '6px',
       backgroundColor: 'var(--primary-bg-color)',
       transition: 'box-shadow 0.15s ease',
@@ -816,7 +761,7 @@ export const AdminMenuEditPage = (menuId: string) => {
 
     '.menu-item-body': {
       padding: '10px 12px',
-      borderTop: 'var(--primary-border)',
+      borderTop: '1px solid var(--adm-line)',
       display: 'flex',
       flexDirection: 'column',
       gap: '8px',
@@ -864,7 +809,8 @@ export const AdminMenuEditPage = (menuId: string) => {
   return (
     <div
       css={css}
-      ref={ref}
+      class='adm adm-page'
+      ref={(el) => (page = el)}
       onMouseMove={dragUtil.onMouseMove}
       onMouseUp={dragUtil.onMouseUp}
       onTouchMove={dragUtil.onTouchMove}
@@ -872,7 +818,7 @@ export const AdminMenuEditPage = (menuId: string) => {
     >
       <div class='menu-edit-header'>
         <div class='admin-sub-title' style={{ margin: '0', flex: '1' }}>
-          {titleDom.node}
+          {titleDom}
         </div>
         <button onClick={doSave} class='button-base'>
           Save
@@ -887,7 +833,7 @@ export const AdminMenuEditPage = (menuId: string) => {
         )}
       </div>
       <div class='menu-edit-body'>
-        {itemsDom.node}
+        {itemsDom}
         <div class='menu-edit-add-btn'>
           <button onClick={doAddItem} class='button-base'>
             + Add Menu Item

@@ -1,0 +1,24 @@
+{
+  "private": true,
+  "description": "Pages of PDF files as pictures, for lupine native apps (Android, iOS, macOS).",
+  "lupineNative": {
+    "android": {
+      "sources": "android/java",
+      "modules": [
+        "com.uuware.lupine.pdf.PdfModule"
+      ]
+    },
+    "ios": {
+      "sources": "apple",
+      "frameworks": [
+        "PDFKit"
+      ]
+    },
+    "macos": {
+      "sources": "apple",
+      "frameworks": [
+        "Quartz"
+      ]
+    }
+  }
+}

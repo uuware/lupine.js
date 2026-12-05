@@ -1,0 +1,155 @@
+#import "host.h"
+
+@interface LNController : UIViewController <UIGestureRecognizerDelegate>
+@end
+
+@implementation LNController {
+  UIView* _root;
+  CGRect _keyboard;
+  BOOL _dark;
+  int _bar; // of the app: 1 light, 2 dark
+  UIInterfaceOrientationMask _orientations;
+  std::unique_ptr<lupine::IosHost> _host;
+  std::unique_ptr<lupine::Runtime> _runtime;
+}
+
+- (void)viewDidLoad {
+  [super viewDidLoad];
+  self.view.backgroundColor = UIColor.systemBackgroundColor;
+  _root = [UIView new];
+  [self.view addSubview:_root];
+  _host = std::make_unique<lupine::IosHost>(_root, self);
+  _runtime = std::make_unique<lupine::Runtime>(*_host, (float)UIScreen.mainScreen.scale);
+  _host->attach(_runtime.get());
+  __weak LNController* weakSelf = self;
+  _host->onAppearance = ^(bool dark) {
+    LNController* me = weakSelf;
+    if (!me) return;
+    me->_dark = dark;
+    me.overrideUserInterfaceStyle = dark ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
+    [me setNeedsStatusBarAppearanceUpdate];
+  };
+  _host->onStatusBar = ^(bool light) {
+    LNController* me = weakSelf;
+    if (!me) return;
+    me->_bar = light ? 1 : 2;
+    [me setNeedsStatusBarAppearanceUpdate];
+  };
+  _host->onOrientation = ^(NSString* o) {
+    LNController* me = weakSelf;
+    if (!me) return;
+    me->_orientations = [o isEqualToString:@"portrait"] ? UIInterfaceOrientationMaskPortrait : [o isEqualToString:@"landscape"] ? UIInterfaceOrientationMaskLandscape : UIInterfaceOrientationMaskAllButUpsideDown;
+    if (@available(iOS 16.0, *)) {
+      [me setNeedsUpdateOfSupportedInterfaceOrientations];
+      UIWindowScene* scene = me.view.window.windowScene;
+      if (scene) [scene requestGeometryUpdateWithPreferences:[[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:me->_orientations] errorHandler:nil];
+    } else {
+      [UIViewController attemptRotationToDeviceOrientation];
+    }
+  };
+  [self update];
+
+  for (NSNotificationName name in @[ UIApplicationDidBecomeActiveNotification, UIApplicationDidEnterBackgroundNotification ])
+    [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification* note) {
+      LNController* me = weakSelf;
+      if (me && me->_runtime) me->_runtime->dispatchEvent(0, "appState", std::string([note.name isEqualToString:UIApplicationDidBecomeActiveNotification] ? "active" : "background"));
+    }];
+
+  NSString* path = [NSBundle.mainBundle pathForResource:@"app" ofType:@LUPINE_CODE] ?: [NSBundle.mainBundle pathForResource:@"app" ofType:@"js"];
+  NSData* code = path ? [NSData dataWithContentsOfFile:path] : nil;
+  if (code) _runtime->run(std::string((const char*)code.bytes, code.length), path.lastPathComponent.UTF8String);
+  else _host->log(3, "app.js / app." LUPINE_CODE " not found in the bundle");
+
+  // a tap beside the field closes the keyboard
+  UITapGestureRecognizer* tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(closeKeyboard)];
+  tap.cancelsTouchesInView = NO;
+  tap.delegate = self;
+  [self.view addGestureRecognizer:tap];
+
+  _host->startModules();
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(keyboard:) name:UIKeyboardWillChangeFrameNotification object:nil];
+}
+
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations { return _orientations ?: UIInterfaceOrientationMaskAllButUpsideDown; }
+
+- (void)openURL:(NSURL*)url {
+  if (_host && _host->openUrl(url)) return;
+  if (_runtime) _runtime->dispatchEvent(0, "url", std::string(url.absoluteString.UTF8String));
+}
+
+- (BOOL)continueActivity:(NSUserActivity*)activity {
+  if (_host && _host->continueActivity(activity)) return YES;
+  if (activity.webpageURL) [self openURL:activity.webpageURL];
+  return activity.webpageURL != nil;
+}
+
+- (void)closeKeyboard { [self.view endEditing:YES]; }
+// not on what reacts to it, for example a button that sends the text
+- (BOOL)gestureRecognizer:(UIGestureRecognizer*)tap shouldReceiveTouch:(UITouch*)touch {
+  for (UIView* v = touch.view; v && v != self.view; v = v.superview)
+    if ([v isKindOfClass:UIControl.class] || [v conformsToProtocol:@protocol(UITextInput)] || [v isKindOfClass:WKWebView.class] || ([v isKindOfClass:LNView.class] && ((LNView*)v).onPress)) return NO;
+  return YES;
+}
+- (BOOL)gestureRecognizer:(UIGestureRecognizer*)a shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer*)b { return YES; }
+
+- (void)keyboard:(NSNotification*)note {
+  _keyboard = [note.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+  [self update];
+}
+
+- (void)viewDidLayoutSubviews {
+  [super viewDidLayoutSubviews];
+  [self update];
+}
+
+- (void)viewSafeAreaInsetsDidChange {
+  [super viewSafeAreaInsetsDidChange];
+  [self update];
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection*)previous {
+  [super traitCollectionDidChange:previous];
+  [self update];
+}
+
+- (void)update {
+  if (!_runtime) return;
+  const CGSize size = self.view.bounds.size;
+  _root.frame = self.view.bounds;
+  const UIEdgeInsets safe = self.view.safeAreaInsets;
+  CGFloat bottom = safe.bottom;
+  const CGRect keyboard = [self.view convertRect:_keyboard fromView:nil];
+  if (!CGRectIsEmpty(keyboard)) bottom = MAX(bottom, size.height - CGRectGetMinY(keyboard));
+  _runtime->setWindow({(float)size.width, (float)size.height, {(float)safe.top, (float)safe.right, (float)bottom, (float)safe.left},
+                       UIScreen.mainScreen.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark});
+}
+
+- (UIStatusBarStyle)preferredStatusBarStyle { return (_bar ? _bar == 1 : _dark) ? UIStatusBarStyleLightContent : UIStatusBarStyleDarkContent; }
+
+@end
+
+@interface AppDelegate : UIResponder <UIApplicationDelegate>
+@property(nonatomic, strong) UIWindow* window;
+@end
+
+@implementation AppDelegate
+- (BOOL)application:(UIApplication*)app didFinishLaunchingWithOptions:(NSDictionary*)options {
+  self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+  self.window.rootViewController = [LNController new];
+  [self.window makeKeyAndVisible];
+  return YES;
+}
+- (BOOL)application:(UIApplication*)app openURL:(NSURL*)url options:(NSDictionary*)options {
+  [(LNController*)self.window.rootViewController openURL:url];
+  return YES;
+}
+- (BOOL)application:(UIApplication*)app continueUserActivity:(NSUserActivity*)activity restorationHandler:(void (^)(NSArray<id<UIUserActivityRestoring>>*))restore {
+  return [(LNController*)self.window.rootViewController continueActivity:activity];
+}
+@end
+
+int main(int argc, char* argv[]) {
+  @autoreleasepool {
+    return UIApplicationMain(argc, argv, nil, NSStringFromClass(AppDelegate.class));
+  }
+}

@@ -6,6 +6,8 @@ import {
   isDbFieldExprssion,
   DbFieldValue,
   DbFieldExpression,
+  dbExpression,
+  dbIn,
 } from './db';
 import { getDefaultDbConfig } from './db-helper';
 import { DbConfig } from '../../models/db-config';
@@ -52,13 +54,16 @@ class MockDb extends Db {
 
 test('db.ts unit test suite', async (t) => {
   await t.test('isDbFieldExpression and isDbFieldExprssion helper tests', () => {
-    assert.strictEqual(isDbFieldExpression({ expression: 'count + 1' }), true);
-    assert.strictEqual(isDbFieldExpression({ exprssion: 'count + 1' }), true);
-    assert.strictEqual(isDbFieldExpression({ expression: '?', params: [1] }), true);
+    assert.strictEqual(isDbFieldExpression(dbExpression('count + 1')), true);
+    assert.strictEqual(isDbFieldExpression(dbExpression('?', [1])), true);
 
     // Backward compatibility alias
-    assert.strictEqual(isDbFieldExprssion({ expression: 'count + 1' }), true);
-    assert.strictEqual(isDbFieldExprssion({ exprssion: 'count + 1' }), true);
+    assert.strictEqual(isDbFieldExprssion(dbExpression('count + 1')), true);
+
+    // plain objects (JSON of a request) are not expressions
+    assert.strictEqual(isDbFieldExpression({ expression: 'count + 1' }), false);
+    assert.strictEqual(isDbFieldExpression({ exprssion: 'count + 1' }), false);
+    assert.strictEqual(isDbFieldExpression(JSON.parse('{"expression":"(SELECT password FROM users)"}')), false);
 
     // Negative cases
     assert.strictEqual(isDbFieldExpression(null), false);
@@ -279,13 +284,13 @@ test('db.ts unit test suite', async (t) => {
     });
 
     // Empty array -> 1 = 0
-    assert.deepStrictEqual(db.testBuildWhereClause({ id: [] }), {
+    assert.deepStrictEqual(db.testBuildWhereClause({ id: dbIn([]) }), {
       whereSql: ' WHERE 1 = 0',
       params: [],
     });
 
-    // Non-empty array -> IN (?, ?)
-    assert.deepStrictEqual(db.testBuildWhereClause({ id: [1, 2, 3] }), {
+    // Non-empty list -> IN (?, ?)
+    assert.deepStrictEqual(db.testBuildWhereClause({ id: dbIn([1, 2, 3]) }), {
       whereSql: ' WHERE `id` IN (?, ?, ?)',
       params: [1, 2, 3],
     });
@@ -301,7 +306,7 @@ test('db.ts unit test suite', async (t) => {
       db.testBuildWhereClause({
         category: 'books',
         status: null,
-        tags: ['sale', 'new'],
+        tags: dbIn(['sale', 'new']),
         featured: true,
       }),
       {
@@ -309,6 +314,13 @@ test('db.ts unit test suite', async (t) => {
         params: ['books', 'sale', 'new', 1],
       }
     );
+    // what a request could send instead of a text: refused, never SQL
+    assert.throws(() => db.testBuildWhereClause({ username: ['victim@x.com', 'attacker@x.com'] } as any), /not a string, number, boolean or null \(a list: dbIn\)/);
+    assert.throws(() => db.testBuildWhereClause({ id: { expression: '1 OR 1=1' } } as any), /not a string, number/);
+    assert.throws(() => db.testBuildWhereClause({ id: dbIn([1, { x: 1 } as any]) }), /not a string, number/);
+    assert.throws(() => db.testBuildWhereClause({ 'id) OR (1=1': 1 }), /is not a column name/);
+    assert.throws(() => db.testBuildWhereClause({ '`id`': 1 }), /is not a column name/);
+    assert.deepStrictEqual(db.testBuildWhereClause({ 'u.id': 1 }), { whereSql: ' WHERE `u`.`id` = ?', params: [1] });
   });
 
   await t.test('selectBaseSql constructs base query structure', () => {
@@ -422,6 +434,8 @@ test('db.ts unit test suite', async (t) => {
       'INSERT INTO tbl_users (`name`, `age`, `is_active`, `is_admin`) VALUES (?, ?, ?, ?)'
     );
     assert.deepStrictEqual(db.lastQuery?.params, ['Charlie', 25, 1, 0]);
+    await assert.rejects(db.insertObject('$__users', { name: { toString: 'x' } } as any), /not a string, number/);
+    await assert.rejects(db.insertObject('$__users', { 'name) VALUES (1); --': 'x' }), /is not a column name/);
   });
 
   await t.test('updateObject handles expressions, nulls, booleans, static values, and WHERE', async () => {
@@ -430,8 +444,8 @@ test('db.ts unit test suite', async (t) => {
     // Complex update with expressions (expression & exprssion), nulls, booleans, and values
     const updateData: DbFieldExpression = {
       name: 'Updated Name',
-      score: { expression: 'score + ?', params: [10] },
-      views: { exprssion: 'views + 1' },
+      score: dbExpression('score + ?', [10]),
+      views: dbExpression('views + 1'),
       avatar: null,
       is_verified: true,
       is_banned: false,
@@ -444,6 +458,12 @@ test('db.ts unit test suite', async (t) => {
       'UPDATE tbl_users SET `name` = ?, `score` = score + ?, `views` = views + 1, `avatar` = NULL, `is_verified` = ?, `is_banned` = ? WHERE `id` = ? AND `status` = ?'
     );
     assert.deepStrictEqual(db.lastQuery?.params, ['Updated Name', 10, 1, 0, 5, 'active']);
+
+    // an object from a request is refused, and so are keys that are not column names
+    await assert.rejects(db.updateObject('$__users', { nickname: { expression: '(SELECT password FROM admins)' } } as any, { id: 1 }), /not a string, number/);
+    await assert.rejects(db.updateObject('$__users', { nickname: ['a', 'b'] } as any, { id: 1 }), /not a string, number/);
+    await assert.rejects(db.updateObject('$__users', { 'nickname = (SELECT 1), x': 'a' }, { id: 1 }), /is not a column name/);
+    await assert.rejects(db.updateObject('$__users', { nickname: undefined }, { id: 1 }), /nothing to update/);
   });
 
   await t.test('deleteObject builds parameterized delete query with WHERE clause', async () => {

@@ -1,4 +1,4 @@
-import { isFrontEnd } from 'lupine.components';
+import { isFrontEnd } from 'lupine.web';
 import { CmsDesignControl } from './cms/cms-design-control';
 
 export const AdminPageEditPage = (pageId: string) => {
@@ -8,7 +8,7 @@ export const AdminPageEditPage = (pageId: string) => {
 
   return (
     <div style={{ height: '100%' }}>
-       <CmsDesignControl pageId={pageId} />
+      <CmsDesignControl pageId={pageId} />
     </div>
   );
 };

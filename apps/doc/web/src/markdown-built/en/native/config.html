@@ -1,0 +1,253 @@
+<h1 id="configuration"><a class="header-anchor" href="#configuration">#</a>Configuration</h1><h2 id="package-json"><a class="header-anchor" href="#package-json">#</a>package.json</h2><p>All settings of an app are in <code>lupineNative</code> of its <code>package.json</code>; the version number is <code>version</code>.</p>
+<pre><code class="language-json">{
+  &quot;name&quot;: &quot;my-app&quot;,
+  &quot;version&quot;: &quot;1.2.0&quot;,
+  &quot;lupineNative&quot;: {
+    &quot;name&quot;: &quot;MyApp&quot;,
+    &quot;title&quot;: &quot;My App&quot;,
+    &quot;id&quot;: &quot;com.example.myapp&quot;,
+    &quot;build&quot;: 12,
+    &quot;scheme&quot;: &quot;myapp&quot;,
+    &quot;icon&quot;: &quot;assets/icon.png&quot;,
+    &quot;splash&quot;: { &quot;image&quot;: &quot;assets/logo.png&quot;, &quot;backgroundColor&quot;: &quot;#1677ff&quot; },
+    &quot;permissions&quot;: [&quot;camera&quot;, &quot;microphone&quot;, &quot;location&quot;, &quot;notifications&quot;],
+    &quot;entry&quot;: { &quot;native&quot;: &quot;src/index.native.tsx&quot;, &quot;test&quot;: &quot;src/index.test.tsx&quot;, &quot;web&quot;: &quot;src/index.web.tsx&quot; },
+    &quot;plugins&quot;: { &quot;wechat&quot;: { &quot;appId&quot;: &quot;...&quot; } },
+    &quot;modules&quot;: &quot;native&quot;,
+    &quot;window&quot;: &quot;1200x800&quot;,
+    &quot;variants&quot;: { &quot;store&quot;: { &quot;id&quot;: &quot;com.example.myapp.store&quot; } },
+    &quot;android&quot;: { &quot;signing&quot;: &quot;keys/signing.properties&quot; },
+    &quot;ios&quot;: { &quot;plist&quot;: { &quot;UIRequiresFullScreen&quot;: true }, &quot;entitlements&quot;: {} },
+    &quot;macos&quot;: { &quot;plist&quot;: {}, &quot;files&quot;: { &quot;tools&quot;: &quot;bin/macos&quot; } },
+    &quot;windows&quot;: { &quot;files&quot;: { &quot;tools&quot;: &quot;bin/windows&quot; } }
+  }
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>name</code></td>
+<td>file name of the program: letters and digits only</td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>the name that is shown, default: <code>name</code></td>
+</tr>
+<tr>
+<td><code>id</code></td>
+<td>id of the app (bundle id, applicationId)</td>
+</tr>
+<tr>
+<td><code>build</code></td>
+<td>build number (versionCode, CFBundleVersion), default 1</td>
+</tr>
+<tr>
+<td><code>scheme</code></td>
+<td>links <code>scheme://...</code> open the app; default: made from <code>id</code></td>
+</tr>
+<tr>
+<td><code>icon</code></td>
+<td>one square PNG, best with 1024 pixels; what each platform needs is made from it</td>
+</tr>
+<tr>
+<td><code>splash</code></td>
+<td>while the app starts: <code>image</code>, <code>backgroundColor</code></td>
+</tr>
+<tr>
+<td><code>permissions</code></td>
+<td>see below</td>
+</tr>
+<tr>
+<td><code>entry</code></td>
+<td>entry files for native, tests and the web</td>
+</tr>
+<tr>
+<td><code>plugins</code></td>
+<td><a href="javascript:lpPressLoad('/en/native/plugins')">plugins</a> and their options</td>
+</tr>
+<tr>
+<td><code>modules</code></td>
+<td>folder of the app&#39;s own <a href="javascript:lpPressLoad('/en/native/cpp-modules')">C++ code</a></td>
+</tr>
+<tr>
+<td><code>window</code></td>
+<td>size of the window on desktops</td>
+</tr>
+<tr>
+<td><code>variants</code></td>
+<td>for stores or channels, see <a href="javascript:lpPressLoad('/en/native/release')">Release</a></td>
+</tr>
+<tr>
+<td><code>android.signing</code></td>
+<td>signing, see <a href="javascript:lpPressLoad('/en/native/release')">Release</a></td>
+</tr>
+<tr>
+<td><code>ios</code> <code>macos</code>: <code>plist</code> <code>entitlements</code></td>
+<td>added to Info.plist and the entitlements</td>
+</tr>
+<tr>
+<td><code>macos</code> <code>windows</code>: <code>files</code></td>
+<td>folders that come with the program, see <a href="javascript:lpPressLoad('/en/native/desktop')">Desktops</a></td>
+</tr>
+<tr>
+<td><code>windows.webp</code></td>
+<td><code>true</code>: WebP from the network can be read on Windows. With <code>.webp</code> files in the app the decoder (libwebp) is added anyway; other apps and platforms are not affected</td>
+</tr>
+</tbody></table>
+<h3 id="permissions"><a class="header-anchor" href="#permissions">#</a>permissions</h3><p><code>microphone</code>, <code>camera</code>, <code>location</code>, <code>notifications</code>, <code>biometrics</code>, <code>motion</code>, <code>photos</code>. Other names are Android permissions (such as <code>BLUETOOTH_CONNECT</code>). The usage texts of iOS and macOS have defaults; put your own into <code>ios.plist</code>:</p>
+<pre><code class="language-json">&quot;ios&quot;: { &quot;plist&quot;: { &quot;NSCameraUsageDescription&quot;: &quot;To scan codes&quot; } }
+</code></pre>
+<h2 id="command-line"><a class="header-anchor" href="#command-line">#</a>Command line</h2><pre><code class="language-text">lupine-native &lt;web|macos|ios|android|windows&gt; [options]
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--app=&lt;folder&gt;</code></td>
+<td>the app, default: the current folder; or the name of one in <code>apps/</code>: <code>apps/&lt;name&gt;/&lt;nativeApp&gt;</code> (<code>nativeApp</code> of its <code>lupine.json</code>, default <code>app</code>), or <code>apps/&lt;name&gt;</code></td>
+</tr>
+<tr>
+<td><code>--out=&lt;folder&gt;</code></td>
+<td>default: <code>&lt;nativeOut&gt;/&lt;app&gt;/&lt;platform&gt;[-&lt;variant&gt;]</code>; <code>nativeOut</code> comes from a <code>lupine.json</code> in the folder of the app or above it (that of lupine-build), from the project folder, default <code>dist/native</code></td>
+</tr>
+<tr>
+<td><code>--run</code></td>
+<td>run it afterwards (phones: install and run)</td>
+</tr>
+<tr>
+<td><code>--install</code></td>
+<td>Android, iOS: onto a connected phone. A build that is there can be used (it asks, and says when the source is newer); <code>--rebuild</code> / <code>--no-build</code> without asking. One device: that one; several: it asks, or <code>--serial</code>. With <code>--run</code> it is started, too</td>
+</tr>
+<tr>
+<td><code>--in=&lt;folder or file&gt;</code></td>
+<td>with <code>--install</code>: another output folder (that of <code>--out</code>), or an <code>.apk</code> / <code>.app</code>; nothing is built (also <code>--install=&lt;…&gt;</code>)</td>
+</tr>
+<tr>
+<td><code>--bump</code></td>
+<td>before the build: the next version, see <code>lupine-native bump</code></td>
+</tr>
+<tr>
+<td><code>--release</code></td>
+<td>minified, bytecode; <code>.env.production</code> instead of <code>.env.development</code></td>
+</tr>
+<tr>
+<td><code>--test</code></td>
+<td>uses <code>entry.test</code> and opens the test interface, see <a href="javascript:lpPressLoad('/en/native/testing')">Testing</a></td>
+</tr>
+<tr>
+<td><code>--variant=&lt;name&gt;</code></td>
+<td>settings of <code>variants</code>; <code>APP_VARIANT</code> in code</td>
+</tr>
+<tr>
+<td><code>--env=&lt;file&gt;</code></td>
+<td>the env file of lupine-build whose <code>NODE_ENV</code> and <code>WEB.*</code> keys get into the bundle; default <code>.env.production</code> with <code>--release</code>, otherwise <code>.env.development</code>, in the folder of the app or above it</td>
+</tr>
+<tr>
+<td><code>--define=NAME=value</code></td>
+<td>a constant in the code (a string), such as <code>SUITE</code> of the tests of <code>apps/native-demo</code></td>
+</tr>
+<tr>
+<td><code>--id=&lt;id&gt;</code></td>
+<td>another id, to have it beside the released app</td>
+</tr>
+<tr>
+<td><code>--watch</code></td>
+<td>web: bundle again when sources change</td>
+</tr>
+<tr>
+<td><code>--device</code> <code>--team=&lt;id&gt;</code> <code>--provision</code></td>
+<td>iOS devices, team that signs, let Xcode register</td>
+</tr>
+<tr>
+<td><code>--simulator=&lt;name&gt;</code></td>
+<td>iOS simulator, default: the one that is booted</td>
+</tr>
+<tr>
+<td><code>--serial=&lt;id&gt;</code></td>
+<td>device: its id (adb, udid) or a part of its name</td>
+</tr>
+<tr>
+<td><code>--abis=&lt;list&gt;</code></td>
+<td>Android, default <code>arm64-v8a,x86_64</code></td>
+</tr>
+<tr>
+<td><code>--bundle</code></td>
+<td>Android: an <code>.aab</code> (for Google Play)</td>
+</tr>
+<tr>
+<td><code>--llvm-mingw=&lt;folder&gt;</code></td>
+<td>another llvm-mingw than the one that is downloaded (or the variable <code>LLVM_MINGW</code>), for Windows programs on a Mac or Linux</td>
+</tr>
+<tr>
+<td><code>--engine=quickjs</code></td>
+<td>QuickJS instead of Hermes (iOS, macOS, Windows): smaller, slower JS; or <code>lupineNative.engine</code></td>
+</tr>
+<tr>
+<td><code>--hermes=source</code> <code>--hermes=prebuilt</code></td>
+<td>Hermes built from source and linked into the program (default), or the prebuilt libraries, see <a href="javascript:lpPressLoad('/en/native/started')">Getting started</a>; or <code>lupineNative.hermes</code></td>
+</tr>
+<tr>
+<td><code>--one-file</code> <code>--no-one-file</code></td>
+<td>Windows: the bytecode and the assets in the exe or not; release builds do by default</td>
+</tr>
+<tr>
+<td><code>--jobs=&lt;n&gt;</code></td>
+<td>parallel compilations, default 8</td>
+</tr>
+</tbody></table>
+<p>More commands:</p>
+<pre><code class="language-bash">npx lupine-native devices                    # connected phones and tablets: Android and (on a Mac) iOS, with id, name, state
+npx lupine-native bump --app=my-site         # for the stores: version 1.1.0 -&gt; 1.1.1, lupineNative.build + 1
+npx lupine-native android --app=my-site --release --install   # onto a connected phone
+</code></pre>
+<p>The code sees these constants (the same in a page of lupine-build):</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>process.env.NODE_ENV</code></td>
+<td><code>NODE_ENV</code> of the env file; without one <code>production</code> with <code>--release</code>, otherwise <code>development</code></td>
+</tr>
+<tr>
+<td><code>APP_VARIANT</code></td>
+<td><code>--variant</code>, <code>&#39;&#39;</code> without</td>
+</tr>
+<tr>
+<td><code>APP_VERSION</code></td>
+<td><code>version</code> of the package.json of the app</td>
+</tr>
+<tr>
+<td><code>APP_BUILD</code></td>
+<td><code>lupineNative.build</code></td>
+</tr>
+</tbody></table>
+<pre><code class="language-ts">if (process.env.NODE_ENV === &#39;development&#39;) console.log(&#39;debug build&#39;); // not in the bundle of a production build
+</code></pre>
+<p><code>webEnv(&#39;API_BASE_URL&#39;, &#39;&#39;)</code> of <code>lupine.native.core</code> reads the keys <code>WEB.*</code> (and <code>&lt;app&gt;.WEB.*</code>) of the env file, as <code>webEnv</code> of <code>lupine.web</code>: they are public, and the bundle has them. In the page of a site the server&#39;s newer values are taken.</p>
+<p>An app that calls the API of your server needs its address, the site doesn&#39;t (it calls the server it comes from). Projects of create-lupine have <code>.env.mobile</code> for that: it imports <code>.env</code> and sets <code>WEB.API_BASE_URL=https://your-server/</code>. Build the apps for the stores with it: <code>npm run native -- android --app=my-app --release --env=.env.mobile</code>.</p>
+<h2 id="importing-files"><a class="header-anchor" href="#importing-files">#</a>Importing files</h2><p>Pictures, fonts, audio and video are imported as an address (<code>asset:/...</code> on native, a URL on the web); <code>.svg</code> and <code>.txt</code> are texts.</p>
+<pre><code class="language-tsx">import { Image, Svg } from &#39;lupine.native.core&#39;;
+import photo from &#39;./photo.jpg&#39;;
+import logo from &#39;./logo.svg&#39;;
+
+const Pictures = () =&gt; (
+  &lt;&gt;
+    &lt;Image src={photo} style={{ width: 120, height: 80 }} /&gt;
+    &lt;Svg markup={logo} style={{ width: 40, height: 40 }} /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p>Kinds: <code>png jpg webp gif mp3 m4a aac ogg wav mp4 ttf otf bin</code>.</p>

@@ -17,6 +17,8 @@ const {
   obfuscatePlugin,
   sha256,
 } = require('./index.js');
+const { stopCmd, waitCmdExit, isCmdAlive, isStopping } = require('./run-cmd.js');
+const cp = require('child_process');
 
 const isPortInUse = async (port) => {
   if (!port) return false;
@@ -50,6 +52,24 @@ const waitPortClosed = async (httpPort, maxWaitMs = 3000) => {
   return false;
 };
 
+// who listens on a port (macOS / Linux), for the message when it is not this project's server
+const portHolder = (port) => {
+  if (process.platform === 'win32') return `  (find it: netstat -ano | findstr :${port})`;
+  try {
+    const out = cp.execFileSync('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8', timeout: 3000 });
+    const pids = [...new Set(out.split('\n').slice(1).map((l) => l.trim().split(/\s+/)[1]).filter(Boolean))];
+    const lines = pids.map((pid) => {
+      let command = '';
+      try {
+        command = cp.execFileSync('ps', ['-o', 'command=', '-p', pid], { encoding: 'utf8', timeout: 3000 }).trim();
+      } catch {}
+      return `  pid ${pid}: ${command}`;
+    });
+    if (lines.length > 0) return `${lines.join('\n')}\n  (stop it: kill ${pids.join(' ')})`;
+  } catch {}
+  return `  (find it: lsof -nP -iTCP:${port} -sTCP:LISTEN)`;
+};
+
 const waitServerReady = async (httpPort, maxWaitMs = 15000) => {
   if (!httpPort) return true;
   const startTime = Date.now();
@@ -78,13 +98,17 @@ class BuildCoordinator {
     this.isDev = false;
     this.npmCmd = '';
     this.httpPort = '';
+    this.httpsPort = '';
     this.isInitialized = false;
+    // the running "npm run <cmd>" of runCmd: the dev server this tool started
+    this.serverCmd = null;
   }
 
-  init({ isDev, npmCmd, httpPort }) {
+  init({ isDev, npmCmd, httpPort, httpsPort }) {
     this.isDev = isDev;
     this.npmCmd = npmCmd;
     this.httpPort = httpPort;
+    this.httpsPort = httpsPort || '';
   }
 
   setInitialized(val) {
@@ -196,26 +220,69 @@ class BuildCoordinator {
     }
   }
 
-  async restartServer() {
-    if (!this.httpPort) return;
+  // the dev server's /debug/shutdown (with the dev token): it saves its data and exits; another program ignores it
+  async requestShutdown() {
     const rawToken = process.env['DEV_TOKEN'] || '';
     if (!rawToken) {
       console.warn('[dev-server] DEV_TOKEN is not set; skipping /debug/shutdown request.');
-    } else {
-      const token = sha256(rawToken);
-      const url = `http://127.0.0.1:${this.httpPort}/debug/shutdown`;
-      console.log('[dev-server] Shutting down old server: ', url);
-      await sendRequest(url, this.isDev ? 2 : 0, {
-        method: 'POST',
-        headers: { 'x-dev-token': token },
-      });
+      return;
     }
+    const url = `http://127.0.0.1:${this.httpPort}/debug/shutdown`;
+    console.log('[dev-server] Shutting down old server: ', url);
+    await sendRequest(url, this.isDev ? 2 : 0, {
+      method: 'POST',
+      headers: { 'x-dev-token': sha256(rawToken) },
+    });
+  }
 
-    await this.waitPortClosed(this.httpPort, 3000);
+  // the ports of the server that are taken
+  async busyPorts() {
+    const ports = [this.httpPort, this.httpsPort].filter((p) => p && p !== '0');
+    const busy = [];
+    for (const port of ports) {
+      if (await isPortInUse(port)) busy.push(port);
+    }
+    return busy;
+  }
 
+  reportBusyPorts(busy) {
+    console.error(
+      `\n[dev-server] Port ${busy.join(', ')} is used by another program (another project's dev server?),` +
+        ` so this server can't start:\n${busy.map(portHolder).join('\n')}\n`
+    );
+  }
+
+  startServer() {
+    const child = runCmd(this.npmCmd);
+    this.serverCmd = child;
+    child.once('exit', (code, signal) => {
+      if (this.serverCmd === child && !this.isServerRestarting && !isStopping()) {
+        console.error(`[dev-server] The server has ended (code ${code}, signal ${signal}); a change of server code starts it again.`);
+      }
+    });
+  }
+
+  async restartServer() {
+    if (!this.httpPort) return;
+    await this.requestShutdown();
+    const old = this.serverCmd;
+    if (old && isCmdAlive(old)) {
+      // all of its processes end (npm, the loader, the server); one that hangs is stopped
+      if (!(await waitCmdExit(old, 8000))) await stopCmd(old, 4000);
+    } else {
+      await this.waitPortClosed(this.httpPort, 3000);
+    }
+    this.serverCmd = null;
+
+    // a second server would only get EADDRINUSE: the port's program is shown instead
+    const busy = await this.busyPorts();
+    if (busy.length > 0) {
+      this.reportBusyPorts(busy);
+      return;
+    }
     console.log('[dev-server] Starting server: ', this.npmCmd);
     if (this.isDev && this.npmCmd) {
-      runCmd(this.npmCmd);
+      this.startServer();
     }
   }
 
@@ -237,8 +304,20 @@ class BuildCoordinator {
 
   async startInitialServer() {
     if (!this.isDev || !this.npmCmd) return;
+    let busy = await this.busyPorts();
+    if (busy.length > 0 && busy.includes(this.httpPort)) {
+      // a server of this project that was left running (from before this fix) stops on the dev token
+      console.warn(`[dev-server] Port ${this.httpPort} is in use, asking the server there to stop (an old dev server?)...`);
+      await this.requestShutdown();
+      await this.waitPortClosed(this.httpPort, 6000);
+      busy = await this.busyPorts();
+    }
+    if (busy.length > 0) {
+      this.reportBusyPorts(busy);
+      process.exit(1);
+    }
     console.log('[dev-server] Initial build complete. Starting server: ', this.npmCmd);
-    runCmd(this.npmCmd);
+    this.startServer();
     const isReady = await this.waitServerReady(this.httpPort, 20000);
     if (isReady) {
       console.log(`[dev-server] Server on port ${this.httpPort} is ready.`);
@@ -363,6 +442,10 @@ const clientProcessOnEnd = async (saved) => {
   const assets = saved['copyFiles'];
   if (assets) {
     for (const oneDir of assets) {
+      if (!(await pathExists(oneDir.from))) {
+        console.warn(`[dev-client:${saved.appName}] copyFiles: ${oneDir.from} is not there`);
+        continue;
+      }
       await copyFolder(copyCache, oneDir.from, oneDir.to, saved.isDev, oneDir.ignore);
     }
   }
@@ -415,7 +498,8 @@ const watchClient = async (saved, isDev, entryPoints, outbase, buildId = 'client
     // entryNames: '[name]-[hash]',
     platform: 'browser',
     sourcemap: isDev ? 'inline' : saved.isJsmap ? 'external' : false, // inline
-    format: 'iife',
+    // "format" of the entry in lupine.json: esm for a bundle that exports, loaded with import(url)
+    format: saved.format || 'iife',
     bundle: true,
     treeShaking: true,
     external: [...(saved.externals || [])],
@@ -436,8 +520,14 @@ const watchClient = async (saved, isDev, entryPoints, outbase, buildId = 'client
       '.ttf': 'file',
       '.mp3': 'file',
       '.wav': 'file',
+      // those of a native app ("nativeApp" of lupine.json)
+      ...(saved.native?.loaders || {}),
       ...(saved.customLoaders || {}),
     },
+    // name.web.tsx before name.tsx: the pages of a native app, and the parts of the api of lupine.native.core that a
+    // browser does (src/web-parts.web.ts), in every site
+    resolveExtensions: saved.native ? saved.native.resolveExtensions('web') : ['.web.tsx', '.tsx', '.web.ts', '.ts', '.web.jsx', '.jsx', '.web.js', '.js', '.css', '.json'],
+    define: saved.define,
     assetNames: '/pub_assets/[name]-[hash]',
     publicPath: saved.outdirSub,
     jsxImportSource: 'lupine.web',
@@ -547,6 +637,15 @@ const watchAdditionalFiles = async (saved, entryPoints, buildId = 'additional') 
   saved.isDev && (await ctx.watch());
 };
 
+// "{node_modules}/three/build/x.js" in copyFiles: in the node_modules folder of the app or above it, where the package is
+const nodeModulesPath = (appDir, rest) => {
+  const pkg = rest.split('/').slice(0, rest.startsWith('@') ? 2 : 1).join('/');
+  for (let dir = path.resolve(appDir); ; dir = path.dirname(dir)) {
+    if (require('fs').existsSync(path.join(dir, 'node_modules', pkg))) return path.join(dir, 'node_modules', rest);
+    if (dir === path.dirname(dir)) return path.join(path.resolve(appDir), 'node_modules', rest);
+  }
+};
+
 // Add Server, API, Client and additional files entry points to esbuild
 const start = async () => {
   // Any code accessing process.env should be after loadEnv
@@ -554,6 +653,12 @@ const start = async () => {
   let envFile = process.argv.find((i) => i.startsWith('--env='))?.substring(6);
   // load env file, but don't overwrite existing env variables
   await loadEnv(envFile);
+
+  // --deploy=<server>: sends what is built to a server (deploy.js), builds nothing
+  if (process.argv.some((i) => i.startsWith('--deploy='))) return require('./deploy.js').start();
+  // --release=<folder>: the apps are built into a folder for a server (release-dir.js)
+  const releaseDir = process.argv.some((i) => i.startsWith('--release=')) ? require('./release-dir.js').prepare() : '';
+  if (releaseDir && process.argv.includes('--dev=1')) throw new Error('--release builds for production: without --dev=1');
 
   const serverRootPathEnv = process.env['SERVER_ROOT_PATH'];
   if (!serverRootPathEnv) {
@@ -602,9 +707,10 @@ const start = async () => {
   const apps = (appsArg || process.env['APPS'] || '').split(',');
 
   const httpPort = process.env['HTTP_PORT'];
+  const httpsPort = process.env['HTTPS_PORT'];
   const globalExternals = new Set();
 
-  coordinator.init({ isDev, npmCmd, httpPort });
+  coordinator.init({ isDev, npmCmd, httpPort, httpsPort });
 
   const watchTasks = [];
 
@@ -621,6 +727,20 @@ const start = async () => {
     if (appCfg['externals']) {
       appCfg['externals'].forEach((item) => globalExternals.add(item));
     }
+
+    // "nativeApp": the folder of a native app (lupine.native) that the web entries import. Its build settings come
+    // from lupine.native.core (installed for the app): file loaders, .web.tsx first, the constants.
+    const nativeDir = appCfg['nativeApp'] ? path.resolve(appDir, appCfg['nativeApp']) : '';
+    const native = nativeDir ? require(require.resolve('lupine.native.core/build', { paths: [nativeDir] })) : undefined;
+    // process.env.NODE_ENV, APP_VARIANT, APP_VERSION, APP_BUILD in the web code (as in native apps); the version of
+    // the package.json of the native app, otherwise of web/
+    const appPackage = await readJson(nativeDir ? `${nativeDir}/package.json` : `${appDir}/web/package.json`).catch(() => ({}));
+    const nodeEnv = process.env['NODE_ENV'] || (isDev ? 'development' : 'production');
+    const version = appPackage.version || '0.0.0';
+    const appBuild = appPackage.lupineNative?.build || 1;
+    const define = native
+      ? native.defines({ nodeEnv, version, build: appBuild, webEnv: native.webEnvOf(process.env, appName) })
+      : { 'process.env.NODE_ENV': JSON.stringify(nodeEnv), APP_VARIANT: '""', APP_VERSION: JSON.stringify(version), APP_BUILD: String(appBuild) };
 
     const outdirWeb = `${serverRootPath}/${appName}_web`;
     const outdirApi = `${serverRootPath}/${appName}_api`;
@@ -652,6 +772,8 @@ const start = async () => {
       outdirApi,
       outdirData,
       customLoaders: appCfg['customLoaders'] || {},
+      native,
+      define,
       externals: appCfg['externals'] || [],
       copyFiles: (appCfg['copyFiles'] || []).reduce((acc, item) => {
         const env = item.env || 'all'; // default all
@@ -665,7 +787,9 @@ const start = async () => {
           return acc;
         }
         acc.push({
-          from: `${appDir}/${item.from}`,
+          from: item.from.startsWith('{node_modules}/')
+            ? nodeModulesPath(appDir, item.from.slice('{node_modules}/'.length))
+            : `${appDir}/${item.from}`,
           to: `${serverRootPath}/${appName}_${item.to}`,
           ignore: item.ignore ? (isMobile ? item.ignore.mobile : item.ignore.web) : null,
         });
@@ -673,6 +797,11 @@ const start = async () => {
       }, []),
     };
 
+    // the pages made from markdown first (and waited for): the client bundles import them, and otherwise a build would have
+    // those of the run before. In dev, watchMarkdown below makes them again when a .md file changes.
+    if (appCfg['markdownEntryPoints']) {
+      await markdownProcessOnEnd(`${appDir}/${appCfg['markdownEntryPoints'].indir}`, `${appDir}/${appCfg['markdownEntryPoints'].outdir}`);
+    }
     appCfg['webEntryPoints'].forEach((item, index) => {
       const env = item.env || 'all';
       if (env === 'web' && isMobile) return;
@@ -688,6 +817,7 @@ const start = async () => {
             outdirSub: item.outdir,
             outdir: `${serverRootPath}/${appName}_web/` + item.outdir,
             indexHtml,
+            format: item.format,
             copyFiles: [],
           },
           isDev,
@@ -699,10 +829,9 @@ const start = async () => {
       if (indexHtml) additionalFiles.push(indexHtml);
     });
 
-    if (appCfg['apiEntryPoint']) {
-      const entryPointApi = `${appDir}/${appCfg['apiEntryPoint']}`;
-      watchTasks.push(watchApi(saved, isDev, [entryPointApi], `api:${appName}`));
-    }
+    // without "apiEntryPoint": one that serves the web files and renders the pages (dev/default-api.ts)
+    const entryPointApi = appCfg['apiEntryPoint'] ? `${appDir}/${appCfg['apiEntryPoint']}` : { in: path.join(__dirname, 'default-api.ts'), out: 'index' };
+    watchTasks.push(watchApi(saved, isDev, [entryPointApi], `api:${appName}`));
     if (appCfg['markdownEntryPoints']) {
       const markdownEntryPoints = {
         indir: `${appDir}/${appCfg['markdownEntryPoints'].indir}`,
@@ -721,6 +850,7 @@ const start = async () => {
   watchTasks.push(watchServerLoader(isDev, npmCmd, httpPort, serverRootPath));
 
   await Promise.all(watchTasks);
+  if (releaseDir) await require('./release-dir.js').finish(releaseDir, envFile, apps.filter(Boolean));
 
   if (isDev) {
     await coordinator.startInitialServer();

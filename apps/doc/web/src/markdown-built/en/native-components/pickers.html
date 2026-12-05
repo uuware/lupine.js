@@ -1,0 +1,85 @@
+<h1 id="pickers"><a class="header-anchor" href="#pickers">#</a>Pickers</h1><h2 id="dates-and-times"><a class="header-anchor" href="#dates-and-times">#</a>Dates and times</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Calendar, DatePicker, DateTimePicker, formatDate, pickDate, T, TimePicker } from &#39;lupine.native.components&#39;;
+
+const When = () =&gt; {
+  const [day, setDay] = createSignal&lt;Date | null&gt;(null);
+  return (
+    &lt;&gt;
+      &lt;DatePicker label=&#39;Date&#39; value={day} onChange={setDay} min={new Date(2000, 0, 1)} /&gt;
+      &lt;TimePicker label=&#39;Time&#39; value={day} onChange={setDay} minuteStep={5} /&gt;
+      &lt;DateTimePicker value={day} onChange={setDay} /&gt;
+      &lt;Calendar value={day} onChange={setDay} weekStart={1} marked={(d) =&gt; d.getDate() === 1} /&gt;
+      &lt;T&gt;{() =&gt; (day() ? formatDate(day()!, &#39;datetime&#39;) : &#39;&#39;)}&lt;/T&gt;
+    &lt;/&gt;
+  );
+};
+
+const ask = async () =&gt; {
+  const date = await pickDate({ mode: &#39;datetime&#39;, title: &#39;Start&#39; }); // null if cancelled
+  console.log(date);
+};
+</code></pre>
+<h2 id="wheels"><a class="header-anchor" href="#wheels">#</a>Wheels</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Picker, Wheel, Wheels } from &#39;lupine.native.components&#39;;
+
+const sizes = [&#39;S&#39;, &#39;M&#39;, &#39;L&#39;];
+const Size = () =&gt; {
+  const [size, setSize] = createSignal(&#39;M&#39;);
+  const [both, setBoth] = createSignal&lt;readonly string[]&gt;([&#39;M&#39;, &#39;red&#39;]);
+  return (
+    &lt;&gt;
+      &lt;Wheels&gt;
+        &lt;Wheel options={sizes} value={size} onChange={setSize} /&gt;
+      &lt;/Wheels&gt;
+      &lt;Picker label=&#39;Size and color&#39; columns={[sizes, (values) =&gt; (values[0] === &#39;S&#39; ? [&#39;red&#39;] : [&#39;red&#39;, &#39;blue&#39;])]} value={both} onChange={setBoth} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<h2 id="several-levels"><a class="header-anchor" href="#several-levels">#</a>Several levels</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Cascader } from &#39;lupine.native.components&#39;;
+
+const Place = () =&gt; {
+  const [path, setPath] = createSignal&lt;readonly string[]&gt;([]);
+  return (
+    &lt;Cascader
+      label=&#39;Place&#39;
+      options={[{ label: &#39;Germany&#39;, value: &#39;de&#39;, children: [{ label: &#39;Berlin&#39;, value: &#39;b&#39; }] }, { label: &#39;Japan&#39;, value: &#39;jp&#39; }]}
+      value={path}
+      onChange={setPath}
+      load={async (path) =&gt; [{ label: `${path.join(&#39;/&#39;)} 1`, value: &#39;1&#39;, children: [] }]}
+    /&gt;
+  );
+};
+</code></pre>
+<h2 id="colors"><a class="header-anchor" href="#colors">#</a>Colors</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { ColorField, ColorGrid, pickColor } from &#39;lupine.native.components&#39;;
+
+const Paint = () =&gt; {
+  const [color, setColor] = createSignal(&#39;#1677ff&#39;);
+  return (
+    &lt;&gt;
+      &lt;ColorField label=&#39;Color&#39; value={color} onChange={setColor} alpha /&gt;
+      &lt;ColorGrid value={color} onChange={setColor} size={32} /&gt;
+    &lt;/&gt;
+  );
+};
+const ask = () =&gt; pickColor({ value: &#39;#ff0000&#39;, title: &#39;Color&#39; });
+</code></pre>
+<h2 id="a-picker-of-your-own"><a class="header-anchor" href="#a-picker-of-your-own">#</a>A picker of your own</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { openSheet, Stepper, T } from &#39;lupine.native.components&#39;;
+
+const askCount = () =&gt; {
+  const [count, setCount] = createSignal(1);
+  return openSheet({
+    title: &#39;Count&#39;,
+    done: count,
+    render: () =&gt; (
+      &lt;&gt;
+        &lt;T kind=&#39;caption&#39;&gt;Choose&lt;/T&gt;
+        &lt;Stepper value={count} onChange={setCount} min={1} /&gt;
+      &lt;/&gt;
+    ),
+  }); // Promise&lt;number | null&gt;
+};
+</code></pre>

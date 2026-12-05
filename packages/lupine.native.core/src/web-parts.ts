@@ -1,0 +1,4 @@
+// The parts of the api that a browser does are in web-parts.web.ts, which web builds take instead of this one. Here:
+// none, for the native platforms (their platform does all of it), TypeScript and tests.
+const none: (() => void) | undefined = undefined;
+export { none as addAudio, none as addBiometrics, none as addCamera, none as addCanvas, none as addClipboard, none as addDeviceInfo, none as addFiles, none as addFonts, none as addGeolocation, none as addGl, none as addHaptics, none as addKeepAwake, none as addLinks, none as addMotion, none as addNetwork, none as addNotifications, none as addOrientation, none as addPermission, none as addPick, none as addPicture, none as addPrint, none as addSaveImage, none as addSecure, none as addShare, none as addSpeech, none as addVibrate, none as addWebStorage };

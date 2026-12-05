@@ -1,0 +1,90 @@
+<h1 id="桌面-macos-windows"><a class="header-anchor" href="#桌面-macos-windows">#</a>桌面 (macOS、Windows)</h1><p>这一页的功能只有桌面有，其他平台会抛出错误：先判断 <code>Platform.OS</code>。</p>
+<h2 id="文件夹与对话框"><a class="header-anchor" href="#文件夹与对话框">#</a>文件夹与对话框</h2><pre><code class="language-tsx">import { createSignal, desktop, files, pickFiles, Text, View } from &#39;lupine.native.core&#39;;
+
+const Convert = () =&gt; {
+  const [paths, setPaths] = createSignal&lt;string[]&gt;([]);
+  desktop.onDrop((dropped) =&gt; setPaths([...paths(), ...dropped])); // 拖到窗口上的文件
+  const save = async () =&gt; {
+    const path = await desktop.saveFile(&#39;result.txt&#39;); // 取消时是 &#39;&#39;
+    if (path) {
+      await files.write(path, paths().join(&#39;\n&#39;));
+      await desktop.reveal(path); // 在访达或资源管理器中显示
+    }
+  };
+  return (
+    &lt;View style={{ flex: 1 }}&gt;
+      &lt;Text onPress={async () =&gt; setPaths(await pickFiles({ types: &#39;video/*&#39;, multiple: true }))}&gt;选择&lt;/Text&gt;
+      &lt;Text onPress={save}&gt;{() =&gt; `${paths().length}`}&lt;/Text&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>desktop.folder(kind)</code></td>
+<td><code>&#39;program&#39; &#39;home&#39; &#39;videos&#39; &#39;downloads&#39; &#39;temp&#39;</code></td>
+</tr>
+<tr>
+<td><code>desktop.pickFolder()</code> <code>saveFile(name)</code></td>
+<td>对话框</td>
+</tr>
+<tr>
+<td><code>desktop.open(path)</code> <code>reveal(path)</code></td>
+<td>用默认程序打开；在文件夹中显示</td>
+</tr>
+<tr>
+<td><code>desktop.onDrop(fn)</code></td>
+<td>路径和位置</td>
+</tr>
+</tbody></table>
+<h2 id="运行其他程序"><a class="header-anchor" href="#运行其他程序">#</a>运行其他程序</h2><p>例如随应用带上的 ffmpeg：</p>
+<pre><code class="language-json">&quot;lupineNative&quot;: {
+  &quot;macos&quot;: { &quot;files&quot;: { &quot;tools&quot;: &quot;bin/macos&quot; } },
+  &quot;windows&quot;: { &quot;files&quot;: { &quot;tools&quot;: &quot;bin/windows&quot; } }
+}
+</code></pre>
+<pre><code class="language-ts">import { desktop, Platform, startProcess } from &#39;lupine.native.core&#39;;
+
+const ffmpeg = `${desktop.folder(&#39;program&#39;)}/tools/ffmpeg${Platform.OS === &#39;windows&#39; ? &#39;.exe&#39; : &#39;&#39;}`;
+const convert = async (from: string, to: string) =&gt; {
+  const process = startProcess(ffmpeg, [&#39;-y&#39;, &#39;-i&#39;, from, to], { onLine: (line) =&gt; console.log(line) });
+  if ((await process.exit) !== 0) throw new Error(&#39;failed&#39;);
+};
+
+// 读取输出
+const version = async () =&gt; {
+  const process = startProcess(ffmpeg, [&#39;-version&#39;], { output: true });
+  let text = &#39;&#39;;
+  for (let data; (data = await process.read(4096)); ) text += new TextDecoder().decode(data);
+  await process.exit;
+  return text;
+};
+</code></pre>
+<p><code>write(data)</code> 写入它的输入（等它读取，不会堆积），<code>closeInput()</code> 结束，<code>kill()</code> 终止。程序随应用一起结束。</p>
+<h2 id="导出视频帧"><a class="header-anchor" href="#导出视频帧">#</a>导出视频帧</h2><p><code>paintPixels</code> 返回一帧的 RGBA，直接写给编码程序；声音用离线音频上下文渲染：</p>
+<pre><code class="language-ts">import { paintPixels, Process } from &#39;lupine.native.core&#39;;
+
+const writeFrames = async (encoder: Process, count: number) =&gt; {
+  for (let i = 0; i &lt; count; i++) {
+    const pixels = await paintPixels(1280, 720, (ctx) =&gt; {
+      ctx.fillStyle = &#39;#ffffff&#39;;
+      ctx.fillRect(0, 0, 1280, 720);
+      ctx.fillStyle = &#39;#1677ff&#39;;
+      ctx.fillRect(i * 4, 300, 100, 100);
+    });
+    await encoder.write(pixels);
+  }
+  await encoder.closeInput();
+};
+</code></pre>
+<h2 id="窗口"><a class="header-anchor" href="#窗口">#</a>窗口</h2><ul>
+<li>初始大小：<code>lupineNative.window</code>，如 <code>&quot;1200x800&quot;</code>。</li>
+<li>布局跟随 <code>windowInfo()</code>；菜单栏用 <code>MenuBar</code>，快捷键用 <code>onShortcut</code>（见 <a href="javascript:lpPressLoad('/zh/native/touch')">手势</a>）。</li>
+<li>可移动的浮动窗口：<code>openWindow</code>（<code>lupine.native.components</code>）。</li>
+</ul>

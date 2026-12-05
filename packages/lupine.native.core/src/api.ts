@@ -1,0 +1,95 @@
+// What a platform can do besides showing views. The names are those of the native functions (cpp/lupine and the hosts).
+import { createSignal, onCleanup } from 'lupine.core';
+import { services, toBuffer, withWeb } from './app-services';
+import * as web from './web-parts';
+
+const call = (name: string, ...args: any[]) => services().call(name, ...args);
+
+/** Native functions of the app itself (lupineNative.modules) or of the platform. */
+export const native = {
+  call,
+  callSync: (name: string, ...args: any[]) => services().callSync(name, ...args),
+  on: (event: string, fn: (payload?: any) => void) => services().on(event, fn),
+};
+
+/** Files. Paths start with files.documents or files.cache; asset:/name reads a bundled file. */
+export const files = /* @__PURE__ */ withWeb(web.addFiles, {
+  get documents() {
+    return services().documents;
+  },
+  get cache() {
+    return services().cache;
+  },
+  read: async (path: string): Promise<Uint8Array> => new Uint8Array(await call('fs.read', path)),
+  readText: (path: string): Promise<string> => call('fs.readText', path),
+  write: (path: string, data: string | ArrayBuffer | Uint8Array): Promise<void> => call('fs.write', path, toBuffer(data)),
+  readBase64: (path: string): Promise<string> => call('fs.readBase64', path),
+  writeBase64: (path: string, data: string): Promise<void> => call('fs.writeBase64', path, data),
+  append: (path: string, data: string | ArrayBuffer | Uint8Array): Promise<void> => call('fs.append', path, toBuffer(data)),
+  /** a file, or a folder with everything in it; nothing happens if it doesn't exist */
+  remove: (path: string): Promise<void> => call('fs.remove', path),
+  mkdir: (path: string): Promise<void> => call('fs.mkdir', path),
+  move: (from: string, to: string): Promise<void> => call('fs.move', from, to),
+  copy: (from: string, to: string): Promise<void> => call('fs.copy', from, to),
+  list: async (path: string): Promise<string[]> => ((await call('fs.list', path)) || '').split('\n').filter(Boolean),
+  stat: async (path: string): Promise<{ size: number; modified: number; directory: boolean } | null> => {
+    const text: string | undefined = await call('fs.stat', path);
+    if (!text) return null;
+    const [size, modified, dir] = text.split(',').map(Number);
+    return { size, modified, directory: !!dir };
+  },
+  exists: async (path: string): Promise<boolean> => !!(await call('fs.stat', path)),
+  download: async (url: string, path: string): Promise<number> => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url}: ${res.status}`);
+    const data = await res.arrayBuffer();
+    await call('fs.write', path, data);
+    return data.byteLength;
+  },
+});
+
+export const clipboard = /* @__PURE__ */ withWeb(web.addClipboard, {
+  set: (text: string): Promise<void> => call('clipboard.set', text),
+  get: (): Promise<string> => call('clipboard.get'),
+});
+
+export const openURL = /* @__PURE__ */ withWeb(web.addLinks, (url: string): Promise<void> => call('link.open', url));
+export const canOpenURL = /* @__PURE__ */ withWeb(web.addLinks, (url: string): Promise<boolean> => call('link.canOpen', url));
+/** Links that open the app. */
+export const onURL = (fn: (url: string) => void) => services().on('url', fn);
+/** The share dialog of the system. */
+export const share = /* @__PURE__ */ withWeb(web.addShare, (p: { text?: string; url?: string; file?: string; title?: string }): Promise<void> => call('share', p.text || '', p.url || '', p.file || '', p.title || ''));
+export const haptics = /* @__PURE__ */ withWeb(web.addHaptics, (kind: 'light' | 'medium' | 'heavy' | 'success' | 'warning' | 'error' | 'selection' = 'light') => void call('haptics', kind).catch(() => {}));
+let awake = 0;
+/** The screen stays on until every keepAwake(true) has had its keepAwake(false). */
+export const keepAwake = /* @__PURE__ */ withWeb(web.addKeepAwake, (on: boolean) => void call('keepAwake', (awake += on ? 1 : -1) > 0).catch(() => {}));
+export const lockOrientation = /* @__PURE__ */ withWeb(web.addOrientation, (o: 'portrait' | 'landscape' | 'any') => void call('orientation', o).catch(() => {}));
+/** The color of the texts in the status bar (phones), if it isn't the one of the appearance. */
+export const statusBar = (text: 'light' | 'dark') => void call('statusBar', text).catch(() => {});
+/** 'granted' or 'denied'; asks if it hasn't been asked before */
+export const requestPermission = /* @__PURE__ */ withWeb(() => (web.addPermission?.(), web.addGeolocation?.(), web.addNotifications?.()), (kind: 'microphone' | 'camera' | 'photos' | 'location' | 'notifications'): Promise<'granted' | 'denied'> =>
+  call(kind === 'location' ? 'geolocation.permission' : kind === 'notifications' ? 'notifications.permission' : 'permission', kind));
+/** Paths of copies in the cache folder; empty if cancelled. */
+export const pickImages = /* @__PURE__ */ withWeb(web.addPick, async (p: { camera?: boolean; multiple?: boolean } = {}): Promise<string[]> => ((await call('pick.image', !!p.camera, !!p.multiple)) || '').split('\n').filter(Boolean));
+/** types: mime types, separated by commas, such as audio/*; not on Android: also extensions (.mxl,.xml) */
+export const pickFiles = /* @__PURE__ */ withWeb(web.addPick, async (p: { types?: string; multiple?: boolean } = {}): Promise<string[]> => ((await call('pick.file', p.types || '', !!p.multiple)) || '').split('\n').filter(Boolean));
+/** Into the photo library (phones) or the Pictures folder. */
+export const saveImage = /* @__PURE__ */ withWeb(web.addSaveImage, (path: string): Promise<void> => call('save.image', path));
+export const print = /* @__PURE__ */ withWeb(web.addPrint, (path: string): Promise<void> => call('print', path));
+export const launchArgs = (): string[] => String(services().callSync('launchArgs') || '').split('\n').filter(Boolean);
+
+const [appState, setAppState] = createSignal<'active' | 'background'>('active');
+/** Is the app in front? Reactive. */
+export { appState };
+export const watchAppState = () => services().on('appState', (s) => setAppState(s));
+
+/** Calls fn with the time (ms) before every frame, until the owner is gone or stop is called. */
+export const onFrame = (fn: (now: number) => void): (() => void) => {
+  let id = requestAnimationFrame(function step(now: number) {
+    id = requestAnimationFrame(step);
+    fn(now);
+  });
+  const stop = () => cancelAnimationFrame(id);
+  onCleanup(stop);
+  return stop;
+};

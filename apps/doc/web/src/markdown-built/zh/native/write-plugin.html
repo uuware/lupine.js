@@ -1,0 +1,114 @@
+<h1 id="写一个插件"><a class="header-anchor" href="#写一个插件">#</a>写一个插件</h1><p>JS 按名字调用原生函数：<code>native.call(&#39;区域.函数&#39;, ...)</code>。值可以是字符串、数字、布尔、<code>null</code> 和 <code>ArrayBuffer</code>；复杂的数据用 JSON。</p>
+<h2 id="js"><a class="header-anchor" href="#js">#</a>JS</h2><pre><code class="language-ts">// my-battery/src/index.ts
+import { native, Platform } from &#39;lupine.native.core&#39;;
+
+export const Battery = {
+  available: () =&gt; Platform.OS === &#39;ios&#39; || Platform.OS === &#39;android&#39;,
+  level: (): Promise&lt;number&gt; =&gt; native.call(&#39;battery.level&#39;), // 稍后回答
+  charging: (): boolean =&gt; native.callSync(&#39;battery.charging&#39;), // 立即
+  onChange: (fn: (level: number) =&gt; void) =&gt; native.on(&#39;batteryLevel&#39;, fn), // 事件；返回取消函数
+};
+</code></pre>
+<h2 id="package-json"><a class="header-anchor" href="#package-json">#</a>package.json</h2><pre><code class="language-json">{
+  &quot;name&quot;: &quot;my-battery&quot;,
+  &quot;version&quot;: &quot;1.0.0&quot;,
+  &quot;main&quot;: &quot;src/index.ts&quot;,
+  &quot;types&quot;: &quot;src/index.ts&quot;,
+  &quot;lupineNative&quot;: {
+    &quot;android&quot;: {
+      &quot;sources&quot;: &quot;android/java&quot;,
+      &quot;modules&quot;: [&quot;com.example.battery.BatteryModule&quot;],
+      &quot;dependencies&quot;: [&quot;com.example:sdk:1.0.0&quot;],
+      &quot;manifest&quot;: &quot;android/AndroidManifest.xml&quot;
+    },
+    &quot;ios&quot;: {
+      &quot;sources&quot;: &quot;ios&quot;,
+      &quot;frameworks&quot;: [&quot;UIKit&quot;],
+      &quot;plist&quot;: { &quot;MyKey&quot;: &quot;{{key}}&quot; }
+    }
+  }
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>android</code></td>
+<td><code>sources</code>、<code>res</code>、<code>manifest</code>（合并）、<code>modules</code>（类名）、<code>dependencies</code>（Maven）</td>
+</tr>
+<tr>
+<td><code>ios</code> <code>macos</code></td>
+<td><code>sources</code>、<code>frameworks</code>、<code>libraries</code>、<code>flags</code>、<code>xcframeworks</code>（<code>name url sha256 path embed resources</code>）、<code>urlSchemes</code>、<code>queriesSchemes</code>、<code>plist</code>、<code>entitlements</code></td>
+</tr>
+</tbody></table>
+<p><code>{{选项}}</code>、<code>{{id}}</code>、<code>{{name}}</code> 会替换成应用的设置，源文件里也一样。</p>
+<h2 id="android-kotlin"><a class="header-anchor" href="#android-kotlin">#</a>Android (Kotlin)</h2><pre><code class="language-kotlin">package com.example.battery
+
+import android.content.Context
+import android.os.BatteryManager
+import com.uuware.lupine.Module
+import com.uuware.lupine.ModuleHost
+
+class BatteryModule(host: ModuleHost) : Module(host) {
+  override val area get() = &quot;battery&quot;
+  private val manager get() = host.activity.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+
+  override fun call(name: String, args: Array&lt;Any?&gt;, answer: (Boolean, Any?) -&gt; Unit): Boolean {
+    if (name != &quot;level&quot;) return false
+    answer(true, manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).toDouble())
+    return true
+  }
+  override fun callSync(name: String, args: Array&lt;Any?&gt;): Any? = if (name == &quot;charging&quot;) manager.isCharging else super.callSync(name, args)
+}
+</code></pre>
+<p>全部在 UI 线程；耗时的工作自己开线程，再回到主线程 <code>answer</code>。<code>host.emit(&quot;batteryLevel&quot;, 80.0)</code> 发出事件；<code>host.startForResult</code>、<code>host.permission</code>、<code>onNewIntent</code>、<code>onResume</code> 可用。</p>
+<h2 id="ios-macos-objective-c"><a class="header-anchor" href="#ios-macos-objective-c">#</a>iOS, macOS (Objective-C++)</h2><pre><code class="language-objc">#import &lt;apple/module.h&gt;
+
+@interface Battery : LNModule
+@end
+
+@implementation Battery
+LN_MODULE
++ (NSString*)area { return @&quot;battery&quot;; }
+
+- (BOOL)call:(NSString*)name args:(NSArray*)args done:(void (^)(id, NSString*))done {
+  if (![name isEqualToString:@&quot;level&quot;]) return NO;
+  UIDevice.currentDevice.batteryMonitoringEnabled = YES;
+  done(@(UIDevice.currentDevice.batteryLevel * 100), nil); // 第二个参数：错误
+  return YES;
+}
+- (id)callSync:(NSString*)name args:(NSArray*)args {
+  if ([name isEqualToString:@&quot;charging&quot;]) return @(UIDevice.currentDevice.batteryState == UIDeviceBatteryStateCharging);
+  return [super callSync:name args:args];
+}
+@end
+</code></pre>
+<p><code>[self.host emit:payload:]</code> 发出事件，<code>openURL:</code> 处理返回应用的链接，<code>LNText(args, 0)</code>、<code>LNArg</code> 取参数。</p>
+<h2 id="原生视图"><a class="header-anchor" href="#原生视图">#</a>原生视图</h2><p>类型名带一个点。Apple：<code>viewTypes</code> 和 <code>viewOfType:emit:</code>；Android：<code>viewTypes</code> 和 <code>createView</code>。</p>
+<pre><code class="language-tsx">import { MaybeSignal, nativeView, Style, ViewStyle } from &#39;lupine.native.core&#39;;
+
+interface MapProps {
+  latitude: MaybeSignal&lt;number&gt;;
+  longitude: MaybeSignal&lt;number&gt;;
+  onMove?: (text: string) =&gt; void;
+  style?: Style&lt;ViewStyle&gt;;
+}
+export const Map = nativeView&lt;MapProps&gt;(&#39;my.map&#39;);
+
+const Page = () =&gt; &lt;Map latitude={52.5} longitude={13.4} style={{ flex: 1 }} onMove={(text) =&gt; console.log(text)} /&gt;;
+</code></pre>
+<h2 id="网页与-windows"><a class="header-anchor" href="#网页与-windows">#</a>网页与 Windows</h2><p>网页上在入口文件里登记：</p>
+<pre><code class="language-ts">// src/index.web.tsx
+import { addFunction, addView } from &#39;lupine.native.core/web&#39;;
+
+addFunction(&#39;battery.level&#39;, async () =&gt; Math.round((await (navigator as any).getBattery()).level * 100));
+addView(&#39;my.map&#39;, () =&gt; {
+  const el = document.createElement(&#39;div&#39;);
+  return { el, setProp: (name, value) =&gt; el.setAttribute(`data-${name}`, String(value)) };
+});
+</code></pre>
+<p>Windows 没有按插件加载的代码；用应用的 <a href="javascript:lpPressLoad('/zh/native/cpp-modules')">C++ 模块</a>。</p>

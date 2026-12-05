@@ -1,0 +1,41 @@
+{
+ "web-gzip": {
+  "bytes": 36770
+ },
+ "web": {
+  "bytes": 104066
+ },
+ "macos": {
+  "bytes": 5189023
+ },
+ "macos-prebuilt": {
+  "bytes": 15138181
+ },
+ "macos-quickjs": {
+  "bytes": 3421300
+ },
+ "windows": {
+  "bytes": 5075456
+ },
+ "windows-prebuilt": {
+  "bytes": 10106168
+ },
+ "windows-quickjs": {
+  "bytes": 3873792
+ },
+ "ios": {
+  "bytes": 4084704
+ },
+ "ios-prebuilt": {
+  "bytes": 9416927
+ },
+ "ios-quickjs": {
+  "bytes": 3011559
+ },
+ "android": {
+  "bytes": 5652903
+ },
+ "android-prebuilt": {
+  "bytes": 6782281
+ }
+}

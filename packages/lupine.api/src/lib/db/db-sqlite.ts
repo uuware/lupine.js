@@ -60,7 +60,17 @@ export class DbSqlite extends Db {
         this.db.close();
         throw new Error(`Invalid SQLite journal mode: ${journalMode}`);
       }
-      this.db.pragma(`journal_mode = ${journalMode}`);
+      // the workers of the server open a new file at the same time: changing the journal mode needs the file alone and
+      // may answer "database is locked" at once, without waiting for the timeout
+      for (let i = 0; ; i++) {
+        try {
+          this.db.pragma(`journal_mode = ${journalMode}`);
+          break;
+        } catch (e: any) {
+          if (e?.code !== 'SQLITE_BUSY' || i >= 50) throw e;
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 + Math.random() * 100);
+        }
+      }
     }
     if (busyTimeout !== undefined) {
       this.db.pragma(`busy_timeout = ${Math.trunc(busyTimeout)}`);

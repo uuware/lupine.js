@@ -1,0 +1,68 @@
+{
+  "private": true,
+  "description": "Google AdMob for lupine native apps (Android, iOS): banners, interstitial and rewarded ads, consent. Options: androidAppId, iosAppId.",
+  "lupineNative": {
+    "android": {
+      "sources": "android/java",
+      "manifest": "android/AndroidManifest.xml",
+      "modules": [
+        "com.uuware.lupine.admob.AdMobModule"
+      ],
+      "dependencies": [
+        "com.google.android.gms:play-services-ads:25.5.0",
+        "com.google.android.ump:user-messaging-platform:4.0.0"
+      ]
+    },
+    "ios": {
+      "sources": "ios",
+      "xcframeworks": [
+        {
+          "name": "admob-ios",
+          "url": "https://dl.google.com/dl/cpdc/9f8f92c1c50e3a89/Google-Mobile-Ads-SDK-13.13.0.tar.gz",
+          "sha256": "f5f9506ebff906f1bbdd2c4fc199eb6d30a374c1252b033a62ba767aabb506ae",
+          "path": "Frameworks/GoogleMobileAdsFramework/GoogleMobileAds.xcframework"
+        },
+        {
+          "name": "ump-ios",
+          "url": "https://dl.google.com/dl/cpdc/70c87bb94f697e08/GoogleUserMessagingPlatform-3.1.0.tar.gz",
+          "sha256": "c93e88291d7d27afb3abc2c79c37861d9958df8599732e893cb53f476761fd42",
+          "path": "Frameworks/Release/UserMessagingPlatform.xcframework"
+        }
+      ],
+      "frameworks": [
+        "AudioToolbox",
+        "AVFoundation",
+        "CFNetwork",
+        "CoreGraphics",
+        "CoreMedia",
+        "CoreTelephony",
+        "CoreVideo",
+        "MediaPlayer",
+        "MessageUI",
+        "MobileCoreServices",
+        "QuartzCore",
+        "Security",
+        "StoreKit",
+        "SystemConfiguration",
+        "AdSupport",
+        "JavaScriptCore",
+        "SafariServices",
+        "WebKit",
+        "Network",
+        "NaturalLanguage",
+        "AppTrackingTransparency"
+      ],
+      "libraries": [
+        "z",
+        "sqlite3"
+      ],
+      "flags": [
+        "-ObjC"
+      ],
+      "plist": {
+        "GADApplicationIdentifier": "{{iosAppId}}",
+        "NSUserTrackingUsageDescription": "This lets the ads be about what interests you."
+      }
+    }
+  }
+}

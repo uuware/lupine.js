@@ -1,4 +1,4 @@
-import { getRenderPageProps } from 'lupine.components';
+import { getRenderPageProps } from 'lupine.web';
 import { DesignNode } from './design-store';
 import { BlockPage } from './block-page';
 import { BlockGrid } from './block-grid';
@@ -28,7 +28,11 @@ const BlockRenderedPageContent = (props: { node: DesignNode }) => {
     flex: p.flex === 'none' ? 'none' : '1 1 0',
     ...(p._sys_css || {}),
   };
-  return <div css={css} class='block-rendered-page-content'>{p.page || null}</div>;
+  return (
+    <div css={css} class='block-rendered-page-content'>
+      {p.page || null}
+    </div>
+  );
 };
 
 const BlockComponentRef = (props: { node: DesignNode }) => {
@@ -40,11 +44,17 @@ const BlockRegisteredComponent = async (props: { node: DesignNode }) => {
   const p = props.node.props || {};
   const Component = cmsGetRegisteredComponent(p.componentKey);
   if (!Component) {
-    return <div style={{ color: 'red' }}>Registered component not found: {p.label || p.componentKey || props.node.id}</div>;
+    return (
+      <div style={{ color: 'red' }}>Registered component not found: {p.label || p.componentKey || props.node.id}</div>
+    );
   }
 
   const renderProps = getRenderPageProps();
-  return <div class='block-registered-component' data-design-id={props.node.id}>{await Component(renderProps)}</div>;
+  return (
+    <div class='block-registered-component' data-design-id={props.node.id}>
+      {await Component(renderProps)}
+    </div>
+  );
 };
 
 export const ComponentsMap: Record<string, any> = {

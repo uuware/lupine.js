@@ -1,21 +1,10 @@
-import {
-  CssProps,
-  RefProps,
-  HtmlVar,
-  NotificationColor,
-  NotificationMessage,
-  getRenderPageProps,
-  ActionSheet,
-  ActionSheetInputPromise,
-  bindGlobalStyle,
-  getGlobalStylesId,
-  VNode,
-  ActionSheetSelectPromise,
-  FloatWindow,
-  SearchInput,
-} from 'lupine.components';
+import { createSignal, onCleanup, onMount } from 'lupine.core';
+import { CssProps, getRenderPageProps, bindGlobalStyle, getGlobalStylesId, VNode } from 'lupine.web';
+import { ActionSheet, MessageBox, Toast } from 'lupine.native.components';
 import { adminFrameHelper } from './admin-frame-helper';
 import { getAccessLabel, getAccessLevelOptions } from './admin-props';
+import { buttonDialog, openDialog, SearchBox } from './ui/admin-ui';
+import { bindAdminUiCss } from './ui/admin-ui-css';
 
 // --- Interfaces based on CONVERSION-GUIDE.md ---
 export interface ItemDef {
@@ -80,7 +69,7 @@ const cssTheme: CssProps = {
   '.&-header': {
     display: 'flex',
     padding: '16px',
-    borderBottom: 'var(--primary-border)',
+    borderBottom: '1px solid var(--adm-line)',
     alignItems: 'center',
     gap: '16px',
   },
@@ -93,13 +82,13 @@ const cssTheme: CssProps = {
     display: 'flex',
     flexDirection: 'column',
     width: '30%',
-    borderRight: 'var(--primary-border)',
+    borderRight: '1px solid var(--adm-line)',
   },
   '.&-pane-half': {
     flex: 1,
     overflowY: 'auto',
     padding: '16px',
-    borderBottom: 'var(--primary-border)',
+    borderBottom: '1px solid var(--adm-line)',
   },
   '.&-right-pane': {
     display: 'flex',
@@ -119,7 +108,7 @@ const cssTheme: CssProps = {
   },
   '.&-col-classes': {
     width: '30%',
-    borderLeft: 'var(--primary-border)',
+    borderLeft: '1px solid var(--adm-line)',
     backgroundColor: 'var(--secondary-bg-color)',
   },
   '.&-col-mid': {
@@ -133,7 +122,7 @@ const cssTheme: CssProps = {
     width: '32px',
     padding: '4px',
     gap: '4px',
-    borderRight: 'var(--primary-border)',
+    borderRight: '1px solid var(--adm-line)',
     backgroundColor: 'var(--secondary-bg-color)',
     alignItems: 'center',
     border: 'solid 1px #797979',
@@ -152,7 +141,7 @@ const cssTheme: CssProps = {
     fontWeight: 'bold',
   },
   '.&-toolbar-btn:hover': {
-    backgroundColor: 'var(--primary-border)',
+    backgroundColor: '1px solid var(--adm-line)',
   },
   '.&-toolbar-line': {
     position: 'absolute',
@@ -164,7 +153,7 @@ const cssTheme: CssProps = {
     gap: '8px',
   },
   '.&-toolbar-line:hover': {
-    backgroundColor: 'var(--primary-border)',
+    backgroundColor: '1px solid var(--adm-line)',
   },
   // SVG Canvas
   '.&-svg-canvas': {
@@ -291,21 +280,22 @@ const saveProcessData = async (payload: any) => {
   return data.json;
 };
 
-export const AdminProcessEditPage = (processId: string) => {
+export const AdminProcessEditPage = ({ processId }: { processId: string }) => {
   const gCssId = getGlobalStylesId(cssTheme);
   bindGlobalStyle(gCssId, cssTheme);
+  bindAdminUiCss();
 
   const state = new ProcessEditorState();
   state.processId = processId;
 
-  const headerDom = new HtmlVar('');
-  const itemPropsDom = new HtmlVar('');
-  const classPropsDom = new HtmlVar('');
-  const itemsTreeDom = new HtmlVar('');
-  const classesListDom = new HtmlVar('');
-  const itemsToolbarDom = new HtmlVar('');
-  const classesToolbarDom = new HtmlVar('');
-  const svgDom = new HtmlVar('');
+  const [headerDom, setHeaderDom] = createSignal<any>('');
+  const [itemPropsDom, setItemPropsDom] = createSignal<any>('');
+  const [classPropsDom, setClassPropsDom] = createSignal<any>('');
+  const [itemsTreeDom, setItemsTreeDom] = createSignal<any>('');
+  const [classesListDom, setClassesListDom] = createSignal<any>('');
+  const [itemsToolbarDom, setItemsToolbarDom] = createSignal<any>('');
+  const [classesToolbarDom, setClassesToolbarDom] = createSignal<any>('');
+  const [svgDom, setSvgDom] = createSignal<any>('');
 
   const genUid = () => Math.random().toString(36).substring(2, 9);
 
@@ -354,7 +344,7 @@ export const AdminProcessEditPage = (processId: string) => {
         fontWeight: 'bold',
       },
     };
-    headerDom.value = (
+    setHeaderDom(
       <div css={css} class='admin-sub-title'>
         <div>
           <span class='hdr-label'>ID: </span>
@@ -426,10 +416,10 @@ export const AdminProcessEditPage = (processId: string) => {
   };
 
   const confirmReloadData = async () => {
-    const idx = await ActionSheetSelectPromise({
+    const idx = await ActionSheet.select({
       title: `Reload process "${state.processId || '(New Process)'}"?\n\nUnsaved changes will be lost.`,
       options: ['Reload'],
-      cancelButtonText: 'Cancel',
+      cancelText: 'Cancel',
     });
     if (idx === 0) {
       await loadData();
@@ -443,22 +433,19 @@ export const AdminProcessEditPage = (processId: string) => {
     let accesslevel = state.accesslevel || '0';
     let remark = state.remark || '';
 
-    FloatWindow.show({
+    void buttonDialog({
       title: 'Save Process',
       buttons: ['Cancel', 'Save'],
-      contentMinWidth: '400px',
+      width: '400px',
       handleClicked: (index: number, close: any) => {
         if (index === 1) {
           processId = processId.trim().toLowerCase();
           if (!processId) {
-            NotificationMessage.sendMessage('Process ID is required', NotificationColor.Warning);
+            Toast.warning('Process ID is required');
             return;
           }
           if (!/^[a-z0-9_\-#]+$/.test(processId)) {
-            NotificationMessage.sendMessage(
-              'Process ID can only contain lowercase letters, numbers, and underscores.',
-              NotificationColor.Warning
-            );
+            Toast.warning('Process ID can only contain lowercase letters, numbers, and underscores.');
             return;
           }
 
@@ -495,7 +482,7 @@ export const AdminProcessEditPage = (processId: string) => {
 
             const result = await saveProcessData(payload);
             if (result.status === 'ok') {
-              NotificationMessage.sendMessage('Saved successfully', NotificationColor.Success);
+              Toast.success('Saved successfully');
               state.processId = processId.trim();
               state.name = name.trim();
               state.packageId = packageId.trim();
@@ -510,25 +497,25 @@ export const AdminProcessEditPage = (processId: string) => {
               }
               close();
             } else if (result.status === 'ID_EXISTS') {
-              const idx = await ActionSheetSelectPromise({
+              const idx = await ActionSheet.select({
                 title: `A record named "${processId}" already exists. Overwrite?`,
                 options: ['Overwrite'],
-                cancelButtonText: 'Cancel',
+                cancelText: 'Cancel',
               });
               if (idx === 0) {
                 executeSave(true);
               }
             } else if (result.status === 'MODIFIED_BY_OTHER') {
-              const idx = await ActionSheetSelectPromise({
+              const idx = await ActionSheet.select({
                 title: `The process "${processId}" has just been modified by someone else! Do you want to force overwrite?`,
                 options: ['Force Overwrite'],
-                cancelButtonText: 'Cancel',
+                cancelText: 'Cancel',
               });
               if (idx === 0) {
                 executeSave(true);
               }
             } else {
-              NotificationMessage.sendMessage(result.message || 'Error saving', NotificationColor.Error);
+              Toast.error(result.message || 'Error saving');
               close();
             }
           };
@@ -608,7 +595,6 @@ export const AdminProcessEditPage = (processId: string) => {
 
         content = (
           <div
-            ref={{ referToCssId: gCssId }}
             style={{
               padding: '8px',
               border: '1px solid blue',
@@ -721,7 +707,7 @@ export const AdminProcessEditPage = (processId: string) => {
         );
       }
     }
-    itemPropsDom.value = content;
+    setItemPropsDom(content);
   };
 
   // --- Left Pane: Class Properties ---
@@ -732,10 +718,7 @@ export const AdminProcessEditPage = (processId: string) => {
       const cls = state.classes.find((c) => c._uid === state.selectedClassUid);
       if (cls) {
         content = (
-          <div
-            ref={{ referToCssId: gCssId }}
-            style={{ padding: '8px', border: '1px solid green', backgroundColor: 'var(--secondary-bg-color)' }}
-          >
+          <div style={{ padding: '8px', border: '1px solid green', backgroundColor: 'var(--secondary-bg-color)' }}>
             <div
               style={{
                 backgroundColor: 'green',
@@ -792,7 +775,7 @@ export const AdminProcessEditPage = (processId: string) => {
         );
       }
     }
-    classPropsDom.value = content;
+    setClassPropsDom(content);
   };
 
   // --- Right Pane: Items Tree ---
@@ -826,17 +809,13 @@ export const AdminProcessEditPage = (processId: string) => {
       });
     };
 
-    itemsTreeDom.value = (
-      <div ref={{ referToCssId: gCssId }} class='&-items-top'>
-        {renderNodes(state.items)}
-      </div>
-    );
+    setItemsTreeDom(<div class='&-items-top'>{renderNodes(state.items)}</div>);
   };
 
   // --- Right Pane: Classes List ---
   const renderClassesList = () => {
-    classesListDom.value = (
-      <div ref={{ referToCssId: gCssId }} class='&-class-top'>
+    setClassesListDom(
+      <div class='&-class-top'>
         {state.classes.map((cls) => {
           const isSelectedClass = state.selectedClassUid === cls._uid;
 
@@ -885,8 +864,8 @@ export const AdminProcessEditPage = (processId: string) => {
 
   // --- Toolbars ---
   const renderToolbars = () => {
-    itemsToolbarDom.value = (
-      <div ref={{ referToCssId: gCssId }}>
+    setItemsToolbarDom(
+      <div>
         <div class='&-toolbar-btn' title='Add Group' onClick={onAddGroup}>
           [+]
         </div>
@@ -922,8 +901,8 @@ export const AdminProcessEditPage = (processId: string) => {
       </div>
     );
 
-    classesToolbarDom.value = (
-      <div ref={{ referToCssId: gCssId }}>
+    setClassesToolbarDom(
+      <div>
         <div class='&-toolbar-btn' title='Add Class' onClick={onAddClass}>
           [+]
         </div>
@@ -943,7 +922,7 @@ export const AdminProcessEditPage = (processId: string) => {
 
   // --- Interactions ---
   const onAddGroup = async () => {
-    const name = await ActionSheetInputPromise({ title: 'Enter Group Name' });
+    const name = await MessageBox.prompt({ title: 'Enter Group Name' }).then((v) => v ?? undefined);
     if (name) {
       state.items.push({ name, type: '', flags: '', defaultValue: '', _uid: genUid() });
       reRenderAll();
@@ -952,7 +931,7 @@ export const AdminProcessEditPage = (processId: string) => {
 
   const onAddItem = async () => {
     if (!state.selectedItemUid) {
-      NotificationMessage.sendMessage('Please select a parent group first.', NotificationColor.Warning);
+      Toast.warning('Please select a parent group first.');
       return;
     }
     const ref = findItemRef(state.selectedItemUid);
@@ -974,7 +953,7 @@ export const AdminProcessEditPage = (processId: string) => {
       targetIndex = ref.idx + 1; // Add immediately after the selected child item
     }
 
-    const name = await ActionSheetInputPromise({ title: 'Enter Item Name' });
+    const name = await MessageBox.prompt({ title: 'Enter Item Name' }).then((v) => v ?? undefined);
     if (name) {
       targetGroup.children!.splice(targetIndex, 0, {
         name,
@@ -991,10 +970,10 @@ export const AdminProcessEditPage = (processId: string) => {
     if (!state.selectedItemUid) return;
     const ref = findItemRef(state.selectedItemUid);
     if (ref) {
-      const confirm = await ActionSheetSelectPromise({
+      const confirm = await ActionSheet.select({
         title: `Delete ${ref.item.name}?`,
         options: ['Delete'],
-        cancelButtonText: 'Cancel',
+        cancelText: 'Cancel',
       });
       if (confirm === 0) {
         const arr = ref.parent || state.items;
@@ -1038,71 +1017,45 @@ export const AdminProcessEditPage = (processId: string) => {
     reRenderAll();
   };
 
-  const selectClassName = async (classNames: string[]): Promise<string | undefined> => {
-    return new Promise(async (resolve) => {
-      const classListDom = new HtmlVar('');
-      let closeSheet: ((reason?: 'cancel' | 'confirm' | 'select') => void) | null = null;
-      let resolved = false;
-
-      const finish = (className?: string) => {
-        if (!resolved) {
-          resolved = true;
-          resolve(className);
-        }
-      };
-
-      const renderClassList = (search = '') => {
-        const keyword = search.trim().toLowerCase();
-        const filteredClassNames = keyword
-          ? classNames.filter((className) => className.toLowerCase().includes(keyword))
-          : classNames;
-
-        classListDom.value = (
-          <div>
-            {filteredClassNames.length > 0 ? (
-              filteredClassNames.map((className) => (
-                <div
-                  class='act-sheet-item'
-                  onClick={() => {
-                    finish(className);
-                    closeSheet?.('select');
-                  }}
-                >
-                  {className}
-                </div>
-              ))
-            ) : (
-              <div style={{ padding: '20px', color: 'var(--secondary-color)', textAlign: 'center' }}>
-                No classes found.
-              </div>
-            )}
+  const selectClassName = (classNames: string[]): Promise<string | undefined> =>
+    new Promise((resolve) => {
+      const [search, setSearch] = createSignal('');
+      let picked: string | undefined;
+      let close = () => {};
+      const list = () => {
+        const keyword = search().trim().toLowerCase();
+        const found = keyword ? classNames.filter((name) => name.toLowerCase().includes(keyword)) : classNames;
+        if (!found.length)
+          return (
+            <div style={{ padding: '20px', color: 'var(--adm-muted)', textAlign: 'center' }}>No classes found.</div>
+          );
+        return found.map((name) => (
+          <div
+            class='adm-link'
+            style={{ padding: '8px 4px', cursor: 'pointer', borderBottom: '1px solid var(--adm-line)' }}
+            onClick={() => {
+              picked = name;
+              close();
+            }}
+          >
+            {name}
           </div>
-        );
+        ));
       };
-
-      renderClassList();
-
-      closeSheet = await ActionSheet.show({
+      void openDialog({
         title: 'Select Class',
-        children: (
+        content: () => (
           <div>
-            <div style={{ padding: '8px', borderTop: '1px solid var(--primary-border-color)' }}>
-              <SearchInput
-                placeholder='Search...'
-                onSearch={renderClassList}
-                onChange={renderClassList}
-                onClear={() => renderClassList('')}
-              />
-            </div>
-            {classListDom.node}
+            <SearchBox onSearch={setSearch} onChange={setSearch} />
+            <div style={{ marginTop: '8px' }}>{() => list()}</div>
           </div>
         ),
-        contentMaxHeight: '80vh',
-        cancelButtonText: 'Cancel',
-        closeEvent: () => finish(undefined),
-      });
+        canClose: () => {
+          resolve(picked);
+          return true;
+        },
+      }).then((c) => (close = c));
     });
-  };
 
   const onAddClass = async () => {
     const classData = await getRenderPageProps().renderPageFunctions.fetchData('/api/admin/process/classes');
@@ -1129,11 +1082,7 @@ export const AdminProcessEditPage = (processId: string) => {
     if (!state.selectedClassUid) return;
     const idx = state.classes.findIndex((c) => c._uid === state.selectedClassUid);
     if (idx >= 0) {
-      const confirm = await ActionSheetSelectPromise({
-        title: `Delete Class?`,
-        options: ['Delete'],
-        cancelButtonText: 'Cancel',
-      });
+      const confirm = await ActionSheet.select({ title: `Delete Class?`, options: ['Delete'], cancelText: 'Cancel' });
       if (confirm === 0) {
         state.classes.splice(idx, 1);
         state.selectedClassUid = null;
@@ -1158,7 +1107,7 @@ export const AdminProcessEditPage = (processId: string) => {
 
   const onConnect = () => {
     if (!state.selectedItemUid || !state.selectedClassUid || state.selectedClassFieldIdx < 0) {
-      NotificationMessage.sendMessage('Select an Item and a Class Field to connect.', NotificationColor.Warning);
+      Toast.warning('Select an Item and a Class Field to connect.');
       return;
     }
     const ref = findItemRef(state.selectedItemUid);
@@ -1187,7 +1136,6 @@ export const AdminProcessEditPage = (processId: string) => {
 
   const drawConnections = () => {
     const paths: VNode<any>[] = [];
-    const midColEl = ref.$(`.${gCssId}-col-mid`);
     if (!midColEl) return;
     const midRect = midColEl.getBoundingClientRect();
 
@@ -1229,28 +1177,20 @@ export const AdminProcessEditPage = (processId: string) => {
       });
     });
 
-    svgDom.value = (
-      <svg ref={{ referToCssId: gCssId }} class='&-svg-canvas'>
-        {paths}
-      </svg>
-    );
+    setSvgDom(<svg class='&-svg-canvas'>{paths}</svg>);
   };
 
-  const ref: RefProps = {
-    referToCssId: gCssId,
-    onLoad: async () => {
-      await loadData();
-      window.addEventListener('resize', drawConnections);
-    },
-    onUnload: async () => {
-      window.removeEventListener('resize', drawConnections);
-    },
-  };
+  let midColEl: HTMLElement | undefined;
+  onMount(() => {
+    loadData();
+    window.addEventListener('resize', drawConnections);
+    onCleanup(() => window.removeEventListener('resize', drawConnections));
+  });
 
   return (
-    <div ref={ref} class={gCssId}>
+    <div css={gCssId} class='adm adm-page'>
       <div class='&-header'>
-        {headerDom.node}
+        {headerDom}
         <button class='button-base button-outline' onClick={confirmReloadData}>
           Reload
         </button>
@@ -1260,16 +1200,16 @@ export const AdminProcessEditPage = (processId: string) => {
       </div>
       <div class='&-body'>
         <div class='&-left-pane'>
-          <div class='&-pane-half'>{itemPropsDom.node}</div>
-          <div class='&-pane-half'>{classPropsDom.node}</div>
+          <div class='&-pane-half'>{itemPropsDom}</div>
+          <div class='&-pane-half'>{classPropsDom}</div>
         </div>
         <div class='&-right-pane'>
-          <div class='&-toolbar-col'>{itemsToolbarDom.node}</div>
+          <div class='&-toolbar-col'>{itemsToolbarDom}</div>
           <div class='&-col &-col-items' onScroll={drawConnections}>
-            {itemsTreeDom.node}
+            {itemsTreeDom}
           </div>
-          <div class='&-col &-col-mid'>
-            {svgDom.node}
+          <div class='&-col &-col-mid' ref={(el) => (midColEl = el)}>
+            {svgDom}
             <div class='&-toolbar-line'>
               <div
                 class='&-toolbar-btn'
@@ -1290,9 +1230,9 @@ export const AdminProcessEditPage = (processId: string) => {
             </div>{' '}
           </div>
           <div class='&-col &-col-classes' onScroll={drawConnections}>
-            {classesListDom.node}
+            {classesListDom}
           </div>
-          <div class='&-toolbar-col'>{classesToolbarDom.node}</div>
+          <div class='&-toolbar-col'>{classesToolbarDom}</div>
         </div>
       </div>
     </div>

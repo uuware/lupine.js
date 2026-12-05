@@ -1,142 +1,116 @@
 ---
-title: Page Router
+title: Page router
 ---
 
-# Page Router
+# Page router
 
-The `PageRouter` in **Lupine.web** is a powerful client-side routing system designed to be **isomorphic** in logic to the backend `ApiRouter` (in `lupine.api`). It supports nested routing, middleware filters, dynamic parameters, and layout frames.
+`PageRouter` maps URLs to components. It does the same on the server and in the browser, and is used like `ApiRouter` of the back end.
 
-## 1. ⚖️ Versus Other Frameworks
-
-Compared to generic routers (like `react-router` or `vue-router`):
-
-- **Logic Parity**: It shares the exact same routing philosophy as the backend `ApiRouter`. If you know how to write a backend API in Lupine, you know how to write a frontend route.
-- **True Nesting**: You can mount a full `PageRouter` instance onto a specific path of another router (e.g., `router.use('/user', userRouter)`), enabling true modularity.
-- **Built-in Layouts**: `setFramePage` treats layouts as first-class citizens, injecting content into a specific placeholder class.
-
-## 2. 🐣 Basic Usage
-
-The simplest way to start is to map paths to Page Components.
+## Basics
 
 ```tsx
-import { PageRouter, bindRouter } from 'lupine.web';
+import { bindRouter, PageProps, PageRouter } from 'lupine.web';
 
-// 1. Create Router
+const HomePage = async () => <h1>Home</h1>;
+const AboutPage = async (props: PageProps) => <p>{props.query['tab']}</p>;
+const NotFoundPage = async () => <h1>404</h1>;
+
 const pageRouter = new PageRouter();
-
-// 2. Define Routes
-pageRouter.use('/home', HomePage);
+pageRouter.use('/', HomePage);
 pageRouter.use('/about', AboutPage);
-// Wildcard for 404
-pageRouter.use('*', NotFoundPage);
-
-// 3. Bind to the System
+pageRouter.use('*', NotFoundPage); // last
 bindRouter(pageRouter);
 ```
 
-## 3. 🔧 Dynamic Parameters
+- Routes are tried in the order in which they were added. `/about` matches `/about/...` too, so more specific paths come first.
+- A handler is a component: it gets `PageProps` (`url`, `query`, `urlParameters`, `renderPageFunctions`), may be async and may use signals and `onMount`. If it returns `null`, the next handler is asked.
 
-Lupine supports both mandatory and optional parameters directly in the URL string. All captured parameters are available in `props.urlParameters`.
+## Parameters
 
-### Syntax
-
-- `/:id` : Mandatory parameter.
-- `/?id` : Optional parameter. (All subsequent parameters must also be optional).
-- `?key=value` : Standard query strings are also supported (parsed separately).
-
-### Example
+- `/:id` is required, `/?id` optional (and so is everything after it). The first parameter of a path has to be a `/:` one.
+- The query string is in `props.query`.
 
 ```tsx
-// Define:
-pageRouter.use('/share/:type/:id/', ShareContentPage);
+import { PageProps } from 'lupine.web';
 
-// Usage inside ShareContentPage:
-export const ShareContentPage = (props: PageProps) => {
-  // Access parameters
-  const type = props.urlParameters['type'];
-  const id = props.urlParameters['id'];
-
+const SharePage = async (props: PageProps) => {
+  const { type, id } = props.urlParameters;
   return (
-    <div>
-      Viewing {type} with ID: {id}
-    </div>
+    <p>
+      {type} {id || '-'}
+    </p>
   );
 };
+pageRouter.use('/share/:type/?id', SharePage);
 ```
 
-## 4. 🚀 Advanced Features
+## Going to a page
 
-### 4.1 🎎 Nested Routers (Modularity)
-
-You can break your application into sub-modules.
+Links inside of the site (`<a href="/about">`) don't reload the page. In code, use `initializePage`:
 
 ```tsx
-// 1. Create a sub-router for User Profile area
-const userPageRouter = new PageRouter();
-userPageRouter.use('/profile', UserProfilePage);
-userPageRouter.use('/settings', UserSettingsPage);
+import { initializePage } from 'lupine.web';
 
-// 2. Mount it to the main router under '/user'
-const mainRouter = new PageRouter();
-mainRouter.use('/user', userPageRouter);
-
-// Now URLs are: /user/profile, /user/settings
+const Go = () => <button onClick={() => initializePage('/about?tab=1')}>About</button>;
 ```
 
-### 4.2 🛡️ Middleware Filters (Auth)
-
-You can attach a "Filter" function that runs before _any_ route resolution. If the filter handles the request (e.g., redirects to login) or returns a node, routing stops. If it returns `null`, routing continues.
+## Nested routers
 
 ```tsx
-// Global Filter
-pageRouter.setFilter(checkAgreement);
+const ProfilePage = async () => <h1>Profile</h1>;
+const SettingsPage = async () => <h1>Settings</h1>;
 
-// Route-Specific Filter (Middleware Pattern)
-const checkAuth = async (props) => {
-  if (!isLoggedIn()) {
-    // Render Login Page or Redirect
-    return <LoginPage />;
-  }
-  return null; // Continue to next handler
-};
+const userRouter = new PageRouter();
+userRouter.use('/profile', ProfilePage);
+userRouter.use('/settings', SettingsPage);
 
-// Usage: checkAuth runs first, then UserMinePage
-userPageRouter.use('/mine', checkAuth, UserMinePage);
+pageRouter.use('/user', userRouter); // /user/profile, /user/settings
 ```
 
-### 4.3 🖼️ Frame Pages (Layouts)
-
-Unlike React Router where you nest `<Outlet />`, Lupine uses a `setFramePage` method to define a "Wrapper" or "Layout" for all routes within that Router.
+## Filters (is the user signed in?)
 
 ```tsx
-// 1. Define the Frame
-const TopFrame = (placeholderClass, childNode) => {
-  return (
-    <div class='app-container'>
-      <Header />
-      <Sidebar />
-      {/* Content injection point */}
-      <div class={placeholderClass}>{childNode}</div>
-    </div>
-  );
-};
+import { PageProps } from 'lupine.web';
 
-// 2. Apply to Router
-const pageRouter = new PageRouter();
-pageRouter.setFramePage({
-  component: TopFrame,
-  placeholderClassname: 'app-content-area', // matches class above
-});
+const LoginPage = async () => <h1>Please sign in</h1>;
+// a node: it is shown; null: go on
+const checkAuth = async (props: PageProps) => (isLoggedIn() ? null : <LoginPage />);
 
-pageRouter.use('/dashboard', DashboardPage);
-// Result: DashboardPage is rendered INSIDE TopFrame's 'app-content-area' div.
+userRouter.use('/orders', checkAuth, ProfilePage); // one route
+userRouter.setFilter(checkAuth); // the whole router
 ```
 
-### 4.4 📂 Sub-Directory Deployment
+> Checks in the front end only decide what is shown. Access to data has to be checked by the API.
 
-If your app is deployed to `example.com/my-app/`, you need to tell the router to ignore the `/my-app` prefix.
+## Frames (layout)
 
-```typescript
-// If physical path exists, router needs to know to ignore it
-pageRouter.setSubDir('/my-app');
+`setFramePage` puts all pages of a router into a layout. Later on, only what is inside the placeholder is replaced; the layout keeps its state.
+
+```tsx
+import { VNode } from 'lupine.web';
+
+const MainFrame = async (placeholderClassname: string, vnode: VNode<any>) => (
+  <div class='app'>
+    <header>My App</header>
+    <main class={placeholderClassname}>{vnode}</main>
+  </div>
+);
+
+pageRouter.setFramePage({ component: MainFrame, placeholderClassname: 'app-content' });
+```
+
+## Pages that stay (keep)
+
+A page with `keep: true` is made once and stays: the next time its route is taken (a link, the back button of the browser) it is shown again as it was, not rendered again. While another page is shown, it is hidden. Each time it is shown again, `window` gets the event `lupine-kept` (`detail.pushed`: a link, not the back button), so that the page can follow the address. This is for a page that follows the address itself, such as an app ([The app as the page of a site](../native/web-target)).
+
+```tsx
+pageRouter.use('/note/:id', NotePage);
+pageRouter.use('*', AppPage, { keep: true }); // the options come last
+```
+
+## Errors, subfolders
+
+```tsx
+pageRouter.setErrorHandler(async (error, path) => <p>{`${path}: ${error.message}`}</p>);
+pageRouter.setSubDir('/my-app'); // deployed to example.com/my-app/
 ```

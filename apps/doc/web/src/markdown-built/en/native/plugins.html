@@ -1,0 +1,80 @@
+<h1 id="plugins-and-sdks"><a class="header-anchor" href="#plugins-and-sdks">#</a>Plugins and SDKs</h1><p>A plugin is an npm package with native code and SDKs for the platforms. Install it and name it in <code>package.json</code>: the build adds permissions, links, libraries and entitlements.</p>
+<pre><code class="language-json">&quot;lupineNative&quot;: {
+  &quot;plugins&quot;: {
+    &quot;wechat&quot;: { &quot;appId&quot;: &quot;wx0000000000000000&quot;, &quot;linkDomain&quot;: &quot;example.com&quot; },
+    &quot;alipay&quot;: { &quot;scheme&quot;: &quot;myappalipay&quot; },
+    &quot;google-signin&quot;: { &quot;iosScheme&quot;: &quot;com.googleusercontent.apps.123-abc&quot; },
+    &quot;apple-signin&quot;: {},
+    &quot;purchases&quot;: {},
+    &quot;admob&quot;: { &quot;androidAppId&quot;: &quot;ca-app-pub-...&quot;, &quot;iosAppId&quot;: &quot;ca-app-pub-...&quot; }
+  }
+}
+</code></pre>
+<p>Without an option, what needs it is left out. Each plugin has <code>available()</code> (AdMob: <code>available</code>), which is <code>false</code> where there is no SDK.</p>
+<h2 id="wechat"><a class="header-anchor" href="#wechat">#</a>WeChat</h2><pre><code class="language-ts">import { WX_NO_ANSWER, Wechat } from &#39;lupine.native.plugins/wechat&#39;;
+
+if (Wechat.available() &amp;&amp; (await Wechat.isInstalled())) {
+  await Wechat.register(&#39;wx0000000000000000&#39;, &#39;https://example.com/app/&#39;);
+  const login = await Wechat.login(&#39;state&#39;);
+  if (login.errCode === 0) console.log(login.code); // for the server
+
+  // signed by the server
+  const paid = await Wechat.pay({ appid: &#39;&#39;, partnerid: &#39;&#39;, prepayid: &#39;&#39;, noncestr: &#39;&#39;, timestamp: &#39;&#39;, package: &#39;Sign=WXPay&#39;, sign: &#39;&#39; });
+  if (paid.errCode === WX_NO_ANSWER) console.log(&#39;the user came back without an answer: ask the server&#39;);
+
+  await Wechat.shareWebpage({ url: &#39;https://example.com&#39;, title: &#39;Hello&#39;, timeline: true });
+}
+</code></pre>
+<p>iOS needs a universal link: the option <code>linkDomain</code>, and <code>apple-app-site-association</code> on that domain.</p>
+<h2 id="alipay"><a class="header-anchor" href="#alipay">#</a>Alipay</h2><pre><code class="language-ts">import { Alipay } from &#39;lupine.native.plugins/alipay&#39;;
+
+const result = await Alipay.pay(orderFromServer, &#39;myappalipay&#39;);
+if (result.resultStatus === &#39;9000&#39;) console.log(&#39;paid; the server has the last word&#39;);
+</code></pre>
+<h2 id="sign-in-with-google"><a class="header-anchor" href="#sign-in-with-google">#</a>Sign in with Google</h2><pre><code class="language-ts">import { CANCELLED, GoogleSignIn } from &#39;lupine.native.plugins/google-signin&#39;;
+
+try {
+  const idToken = await GoogleSignIn.signIn({ webClientId: &#39;123.apps.googleusercontent.com&#39;, iosClientId: &#39;456.apps.googleusercontent.com&#39; });
+  console.log(idToken); // the server checks it
+} catch (e: any) {
+  if (e.message !== CANCELLED) throw e;
+}
+</code></pre>
+<p>Devices without Google services: <code>signInWithBrowser</code>.</p>
+<h2 id="sign-in-with-apple"><a class="header-anchor" href="#sign-in-with-apple">#</a>Sign in with Apple</h2><pre><code class="language-tsx">import { AppleSignIn, AppleSignInButton } from &#39;lupine.native.plugins/apple-signin&#39;;
+
+const SignIn = () =&gt;
+  AppleSignIn.available() ? (
+    &lt;AppleSignInButton look=&#39;black&#39; radius={10} onPress={async () =&gt; console.log((await AppleSignIn.signIn()).token)} /&gt;
+  ) : null;
+</code></pre>
+<h2 id="purchases-revenuecat"><a class="header-anchor" href="#purchases-revenuecat">#</a>Purchases (RevenueCat)</h2><pre><code class="language-ts">import { Purchases } from &#39;lupine.native.plugins/purchases&#39;;
+
+await Purchases.configure({ apiKey: &#39;appl_...&#39; });
+const [product] = await Purchases.products([&#39;pro_month&#39;], true);
+console.log(product.title, product.priceText);
+const { customer } = await Purchases.purchase(&#39;pro_month&#39;, true);
+if (customer.entitlements.includes(&#39;pro&#39;)) console.log(&#39;pro&#39;);
+await Purchases.restore();
+</code></pre>
+<h2 id="ads-admob"><a class="header-anchor" href="#ads-admob">#</a>Ads (AdMob)</h2><pre><code class="language-tsx">import { AdMob, BannerAd, testUnits } from &#39;lupine.native.plugins/admob&#39;;
+import { Button } from &#39;lupine.native.components&#39;;
+
+const Ads = () =&gt; (
+  &lt;&gt;
+    &lt;BannerAd unitId={testUnits.banner} /&gt;
+    &lt;Button
+      title=&#39;A hint for an ad&#39;
+      onPress={async () =&gt; {
+        await AdMob.requestConsent();
+        const reward = await AdMob.showRewarded(testUnits.rewarded);
+        console.log(reward?.amount ?? &#39;closed too early&#39;);
+      }}
+    /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p>Use your own units in the released app; interstitials are <code>AdMob.showInterstitial</code>, and <code>AdMob.load</code> loads beforehand.</p>
+<blockquote>
+<p>Results of payments and sign-in have to be checked by the server, and keys belong on the server only.</p>
+</blockquote>

@@ -1,0 +1,48 @@
+<h1 id="motion"><a class="header-anchor" href="#motion">#</a>Motion</h1><p>For the functions behind it see <a href="javascript:lpPressLoad('/en/native/animation')">Animation</a>.</p>
+<pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { Button, CountUp, FadeIn, Presence, Pulse, Shake, Spin, T, TextGlow, TextScale, TextWave } from &#39;lupine.native.components&#39;;
+
+const Show = () =&gt; {
+  const [on, setOn] = createSignal(true);
+  const [score, setScore] = createSignal(0);
+  const [wrong, setWrong] = createSignal(0);
+  return (
+    &lt;View style={{ gap: 12 }}&gt;
+      &lt;Presence when={on} from={{ opacity: 0, translateY: 20 }} to={{ opacity: 0, scale: 0.8 }} duration={250}&gt;
+        &lt;T&gt;Comes and goes&lt;/T&gt;
+      &lt;/Presence&gt;
+      &lt;FadeIn from=&#39;left&#39; delay={100}&gt;&lt;T&gt;Fades in&lt;/T&gt;&lt;/FadeIn&gt;
+      &lt;Pulse on={on}&gt;&lt;T&gt;♥&lt;/T&gt;&lt;/Pulse&gt;
+      &lt;Spin&gt;&lt;T&gt;✦&lt;/T&gt;&lt;/Spin&gt;
+      &lt;Shake trigger={wrong}&gt;&lt;T&gt;Wrong password&lt;/T&gt;&lt;/Shake&gt;
+      &lt;CountUp value={score} format={(v) =&gt; v.toFixed(0)} style={{ fontSize: 32 }} /&gt;
+      &lt;TextWave text=&#39;Loading…&#39; /&gt;
+      &lt;TextGlow text=&#39;Glow&#39; size={28} /&gt;
+      &lt;TextScale text=&#39;Breathe&#39; /&gt;
+      &lt;Button
+        title=&#39;Try&#39;
+        onPress={() =&gt; {
+          setOn(!on());
+          setScore(score() + 100);
+          setWrong(wrong() + 1);
+        }}
+      /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<h2 id="particles"><a class="header-anchor" href="#particles">#</a>Particles</h2><p>Confetti, snow, fireworks. The last child of a page:</p>
+<pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { Button, Particles, ParticlesHandle } from &#39;lupine.native.components&#39;;
+
+const Page = () =&gt; {
+  let particles: ParticlesHandle;
+  return (
+    &lt;View style={{ flex: 1 }}&gt;
+      &lt;Button title=&#39;🎉&#39; onPress={() =&gt; particles.burst({ x: 0.5, y: 0.3, count: 120, shapes: [&#39;ribbon&#39;, &#39;star&#39;] })} /&gt;
+      &lt;Particles rate={20} angle={90} speed={[20, 60]} gravity={0} shapes={[&#39;circle&#39;]} colors={[&#39;#ffffff&#39;]} /&gt;
+      &lt;Particles ref={(h) =&gt; (particles = h)} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>

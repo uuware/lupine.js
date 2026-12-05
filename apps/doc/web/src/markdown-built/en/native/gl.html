@@ -1,0 +1,63 @@
+<h1 id="webgl-and-three-js"><a class="header-anchor" href="#webgl-and-three-js">#</a>WebGL and three.js</h1><p><code>GL</code> is a view with a WebGL 2 context: the browser&#39;s own on the web, made by the framework elsewhere (OpenGL ES 3 / OpenGL 3.3).</p>
+<pre><code class="language-tsx">import { GL, onFrame } from &#39;lupine.native.core&#39;;
+
+const Pulse = () =&gt; {
+  let draw = (_now: number) =&gt; {};
+  onFrame((now) =&gt; draw(now));
+  return (
+    &lt;GL
+      style={{ flex: 1 }}
+      onContext={(gl) =&gt; {
+        draw = (now) =&gt; {
+          gl.clearColor(0.1, 0.4 + 0.3 * Math.sin(now / 500), 1, 1);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+        };
+      }}
+      onError={(message) =&gt; console.log(message)}
+    /&gt;
+  );
+};
+</code></pre>
+<ul>
+<li><code>onContext</code> is called once, when the view has its size. <code>antialias</code> is on by default (4 samples; on phones the GPU smooths the edges itself, at the speed of a picture without it, where the driver has <code>GL_EXT_multisampled_render_to_texture</code>); <code>alpha</code> shows what is behind.</li>
+<li>Children lie over the picture, for buttons and texts.</li>
+<li><code>gl.canvas</code> looks like a <code>&lt;canvas&gt;</code>: <code>width height clientWidth clientHeight</code>.</li>
+</ul>
+<h2 id="three-js"><a class="header-anchor" href="#three-js">#</a>three.js</h2><p><code>npm install three</code> and use it as it is. Its types need the DOM, so declare it once in your project: <code>declare module &#39;three&#39;;</code>.</p>
+<pre><code class="language-tsx">import * as THREE from &#39;three&#39;;
+import { gesture, GL, GLContext, loadTexture, onCleanup } from &#39;lupine.native.core&#39;;
+import crate from &#39;./crate.jpg&#39;;
+
+export const Cube = () =&gt; {
+  let frame = 0;
+  let renderer: any;
+  const start = async (gl: GLContext) =&gt; {
+    renderer = new THREE.WebGLRenderer({ canvas: gl.canvas, context: gl, antialias: true });
+    renderer.setPixelRatio(gl.canvas.width / gl.canvas.clientWidth);
+    renderer.setSize(gl.canvas.clientWidth, gl.canvas.clientHeight, false);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(50, gl.canvas.clientWidth / gl.canvas.clientHeight, 0.1, 100);
+    camera.position.z = 4;
+    scene.add(new THREE.HemisphereLight(&#39;#ffffff&#39;, &#39;#444444&#39;, 3));
+    const cube = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), new THREE.MeshStandardMaterial({ map: await loadTexture(THREE, crate) }));
+    scene.add(cube);
+    const step = (now: number) =&gt; {
+      frame = requestAnimationFrame(step);
+      cube.rotation.set(now / 2000, now / 1500, 0);
+      renderer.render(scene, camera);
+    };
+    step(0);
+  };
+  onCleanup(() =&gt; {
+    cancelAnimationFrame(frame);
+    renderer?.dispose();
+  });
+  return &lt;GL style={{ flex: 1 }} onContext={start} onTouch={gesture({ onTap: (p) =&gt; console.log(p.x, p.y) })} /&gt;;
+};
+</code></pre>
+<ul>
+<li>Textures: <code>loadTexture(THREE, src)</code> (there is no <code>&lt;img&gt;</code>, so <code>TextureLoader</code> doesn&#39;t work); text: <code>createOffscreen</code> with <code>THREE.CanvasTexture</code>.</li>
+<li>Models: get the data by <code>files.read</code> or <code>fetch</code> and pass it to <code>parse</code> of the loader.</li>
+<li>Ray casting, shadows, postprocessing and compressed textures (ETC2, ASTC, S3TC, as the device has them) work.</li>
+<li>A complete example is <code>apps/native-demo/app/src/three</code>.</li>
+</ul>

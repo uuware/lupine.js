@@ -1,0 +1,37 @@
+[
+ {
+  "name": "apps/hello-world: the smallest page, a counter",
+  "bytes": 17254,
+  "gzip": 7378
+ },
+ {
+  "name": "lupine.web: signals, TSX, rendering",
+  "bytes": 17038,
+  "gzip": 7260
+ },
+ {
+  "name": "lupine.web, with a button of lupine.web.components",
+  "bytes": 17329,
+  "gzip": 7394
+ },
+ {
+  "name": "lupine.native as a web page",
+  "bytes": 37012,
+  "gzip": 14538
+ },
+ {
+  "name": "lupine.native as a web page, with a button",
+  "bytes": 47703,
+  "gzip": 18846
+ },
+ {
+  "name": "lupine.native as a web page, with a pie chart",
+  "bytes": 57217,
+  "gzip": 23214
+ },
+ {
+  "name": "a lupine.web page that contains a button of lupine.native",
+  "bytes": 49321,
+  "gzip": 19344
+ }
+]

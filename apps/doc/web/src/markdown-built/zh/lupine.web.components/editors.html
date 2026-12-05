@@ -1,0 +1,41 @@
+<h1 id="编辑器"><a class="header-anchor" href="#编辑器">#</a>编辑器</h1><p>三个完整的编辑器，可以直接放进应用：</p>
+<ul>
+<li><strong>HEditor</strong>：富文本（HTML）编辑器。</li>
+<li><strong>IEditor</strong>：图片编辑器——裁剪、旋转、画笔、形状、文字、贴纸。</li>
+<li><strong>PEditor</strong>：PDF 编辑器——画笔、形状、文字、增删页面。</li>
+</ul>
+<p>也有完整的应用：<a href="javascript:lpPressLoad('/zh/articles/lupine-image-editor')">图片编辑器</a>、<a href="javascript:lpPressLoad('/zh/articles/lupine-pdf-editor')">PDF 编辑器</a>。</p>
+<p>它们放进一个有尺寸的元素。PEditor 第一次使用时从 CDN 加载 pdf.js 4.10（cdnjs）和 pdf-lib（unpkg），并用 SRI 哈希校验；页面设置了 Content-Security-Policy 时，script-src 要允许这两个域名，worker-src 要允许 blob:（pdf.js 的 worker）：</p>
+<pre><code class="language-tsx">import { onCleanup, onMount } from &#39;lupine.web&#39;;
+import { HEditor, IEditor, PEditor } from &#39;lupine.web.components&#39;;
+
+const TextEditor = () =&gt; {
+  let box: HTMLDivElement;
+  let editor: HEditor | undefined;
+  onMount(() =&gt; void (editor = HEditor.getEditor(box, &#39;&lt;p&gt;Hello&lt;/p&gt;&#39;)));
+  return (
+    &lt;div&gt;
+      &lt;div style=&#39;height: 500px&#39; ref={(el) =&gt; (box = el)}&gt;&lt;/div&gt;
+      &lt;button class=&#39;button-base&#39; onClick={() =&gt; console.log(editor?.getHtml())}&gt;
+        保存
+      &lt;/button&gt;
+    &lt;/div&gt;
+  );
+};
+
+const ImageEditor = () =&gt; {
+  let box: HTMLDivElement;
+  onMount(() =&gt; void IEditor.getEditor(box));
+  return &lt;div style=&#39;height: 600px&#39; ref={(el) =&gt; (box = el)}&gt;&lt;/div&gt;;
+};
+
+const PdfEditor = () =&gt; {
+  let box: HTMLDivElement;
+  onMount(() =&gt; {
+    const editor = new PEditor(box, { pdfUrl: &#39;/manual.pdf&#39; });
+    onCleanup(() =&gt; editor.destroy());
+  });
+  return &lt;div style=&#39;height: 600px&#39; ref={(el) =&gt; (box = el)}&gt;&lt;/div&gt;;
+};
+</code></pre>
+<p>HEditor 显示和编辑的 HTML 不含能运行的内容：<code>getEditor</code>、<code>setHtml</code>、<code>pasteHTML</code> 会去掉脚本、frame、表单、svg、<code>on*</code> 属性和 <code>javascript:</code> 链接（<code>cleanEditorHtml</code>），编辑区的 frame 也是沙盒，所以别人保存的文本在编辑者这里不会运行任何东西。链接对话框不接受 <code>javascript:</code> 链接。这只保护编辑器本身：显示已保存文本的页面仍要先清理，保存它的服务器也要清理，因为请求可以发送任意 HTML。</p>

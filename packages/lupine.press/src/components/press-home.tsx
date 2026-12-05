@@ -1,4 +1,4 @@
-import { CssProps } from 'lupine.components';
+import { CssProps } from 'lupine.web';
 import { pressProcessUrl } from '../services';
 
 export const LayoutHome = (props: { data: any }) => {

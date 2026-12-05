@@ -1,170 +1,52 @@
 ---
-title: '一套代码，多端运行：使用 Lupine.js 构建 Web、移动和桌面应用'
+title: '一套代码，五个平台：原生的 Lupine.js'
 published: true
-description: 使用 Lupine.js、Capacitor 和 Electron 构建跨平台应用程序的完整指南。
-tags: cross-platform, mobile, desktop, capacitor, electron
-series: 实战指南
+description: 用同一份 TSX 写 iOS、Android、macOS、Windows 和网页应用。
+tags: cross-platform, mobile, desktop
 ---
 
-“一次编写，到处运行”的梦想往往伴随着巨大的妥协。沉重的框架、混乱的条件判断代码以及糟糕的性能，通常是跨平台开发的噩梦。
+# 一套代码，五个平台：原生的 Lupine.js
 
-**Lupine.js** 改变了这一切。它从底层设计开始就是一个**通用框架**。通过利用 **Capacitor** (移动端) 和 **Electron** (桌面端)，你可以利用同一套 TypeScript 代码库，将应用发布到 Web、iOS、Android、Windows、macOS 和 Linux。
+“一次编写，到处运行”通常有两种做法：把网页装进外壳，或者带上一整套虚拟 DOM 的运行时。`lupine.native` 走第三条路：**同一份 TSX 和 signal，直接驱动每个平台的原生控件**。没有 WebView 外壳，没有虚拟 DOM，没有专用编译器。
 
-![Lupine.js 架构](/lupine.js/assets/architecture_cross_platform.png)
-
-在本指南中，我们将以即将真实上线的 **Lupine 示例应用** 应用为例，演示如何将一个标的 Lupine.js Web 应用扩展到移动端和桌面端。
-
-## 1. 核心：响应式 Web 应用
-
-在接触任何原生代码之前，我们需要一个响应式的 Web 应用。Lupine.js 通过内置的响应式工具和 CSS-in-JS 引擎，让这一切变得简单。
-
-### 响应式样式
-
-你不需要为移动端编写单独的 CSS 文件，而是直接在组件样式中使用 `MediaQueryRange`：
+## 看起来是这样
 
 ```tsx
-import { MediaQueryRange, CssProps } from 'lupine.web';
+import { createSignal, Platform, Text, TextInput, View } from 'lupine.native.core';
+import { Button } from 'lupine.native.components';
 
-const css: CssProps = {
-  // 默认 (桌面) 样式
-  padding: '50px',
-  fontSize: '18px',
-
-  // 移动端覆盖样式
-  [MediaQueryRange.MobileBelow]: {
-    padding: '10px',
-    fontSize: '14px',
-    flexDirection: 'column',
-  },
+export const App = () => {
+  const [name, setName] = createSignal('');
+  return (
+    <View style={{ flex: 1, padding: 24, gap: 12, justifyContent: 'center' }}>
+      <Text style={{ fontSize: 24, fontWeight: '700' }}>{() => `Hello ${name() || Platform.OS}`}</Text>
+      <TextInput value={name} onChangeText={setName} placeholder='你的名字' />
+      <Button title='清空' kind='primary' disabled={() => !name()} onPress={() => setName('')} />
+    </View>
+  );
 };
 ```
 
-### 自适应框架 Layout
+组件函数只运行一次。输入文字时，只有标题的文字和按钮的透明度被改写——直接写到 `UILabel`、`TextView` 或 DOM 元素上。
 
-对于导航，`ResponsiveFrame` 组件会根据设备自动在“桌面顶部菜单”和“移动端底部导航栏”之间切换。
+## 怎么做到的
 
-```tsx
-<ResponsiveFrame
-  desktopHeaderTitle='我的应用'
-  // ... 桌面菜单项
-  mobileBottomMenu={[
-    { title: '首页', icon: <HomeIcon />, link: '/home' },
-    { title: '我的', icon: <UserIcon />, link: '/me' },
-  ]}
-  mainContent={<PageComponent />}
-/>
-```
+- JavaScript 在 [Hermes](https://hermesengine.dev) 里运行，布局由 [Yoga](https://yogalayout.dev) 计算。这是仅有的两个外来部件。
+- JS 在 UI 线程执行：一次事件里的全部改动合并成一次布局，没有跨线程的延迟。
+- 每个平台有一个小的“宿主”，负责创建和更新控件；Windows 自己绘制。
+- 网页端是同一套组件的 DOM 实现，还支持 SSR。
 
-## 2. 进军移动端 (iOS & Android)
+## 不止是按钮
 
-Lupine.js 使用 **Capacitor** 将你的 Web 应用包装成原生 App。这让你既能访问原生功能（相机、文件系统），又能保持 Web 开发的流畅工作流。
+手势和弹簧动画、Canvas 2D、WebGL 2（three.js 原样运行）、低延迟的 Web Audio、文件、WebSocket、相机和扫码、通知、定位、生物识别、内购、广告、第三方登录……以及主题、多语言、表单、图表、表格等 [组件](../native-components/overview)。
 
-### 步骤 2.1: 安装 Capacitor
-
-在项目根目录，安装必要的依赖：
+## 试一试
 
 ```bash
-# Capacitor 核心库
-npm install @capacitor/cli@latest @capacitor/core@latest
-npm install @capacitor/android @capacitor/ios
-
-# 常用插件 (相机, 文件系统等)
-npm install @capacitor/camera @capacitor/filesystem @capacitor/share
-npm install @capacitor-community/keep-awake
-
-# 初始化
-npx cap init [MyAppName] [com.example.app]
+npx lupine-native macos --run
+npx lupine-native ios --run
+npx lupine-native android --run
+npx lupine-native web
 ```
 
-### 步骤 2.2: 添加平台
-
-```bash
-# 添加 Android
-npx cap add android
-
-# 添加 iOS (需要 Mac 和 Xcode)
-npx cap add ios
-```
-
-### 步骤 2.3: 配置移动端环境
-
-移动端应用通常通过本地文件系统 (`file://`) 运行，因此无法像 Web 那样使用相对路径请求 API。你需要创建一个 `.env.mobile` 文件：
-
-```ini
-# .env.mobile
-WEB.API_BASE_URL=https://api.your-production-site.com
-```
-
-### 步骤 2.4: 构建与同步
-
-在 `package.json` 中添加构建脚本：
-
-```json
-"scripts": {
-  "build-mobile": "lupine-build --env=.env.mobile --dev=0 --mobile=1"
-}
-```
-
-然后执行构建并同步到原生项目：
-
-```bash
-npm run build-mobile
-npx cap sync
-npx cap open android  # 打开 Android Studio
-```
-
-### 步骤 2.5: 原生逻辑 (可选)
-
-你可以使用 `#if MOBILE` 编译指令来编写平台特定代码，而且不会导致 Web 包体积膨胀：
-
-```javascript
-// #if MOBILE
-import { Camera } from '@capacitor/camera';
-
-const takePhoto = async () => {
-  const image = await Camera.getPhoto({ ... });
-  // 处理图片...
-};
-// #else
-const takePhoto = async () => {
-  alert("相机仅在移动端 App 中可用！");
-};
-// #endif
-```
-
-## 3. 进军桌面端 (Windows, Mac, Linux)
-
-对于桌面端，Lupine.js 集成了 **Electron**。
-
-### 结构
-
-每个 Lupine 项目都自带一个 `electron` 目录，包含主进程逻辑：
-
-- `electron/main.js`: Electron 应用的入口点。
-- `electron/preload.js`: 渲染进程 (Web) 和 主进程 之间的安全通信桥梁。
-
-### 构建桌面应用
-
-Lupine 允许你使用 `electron-builder` 将应用打包为 `.exe`, `.dmg`, 或 `.snap` 安装包。
-
-运行 `package.json` 中预设的构建命令：
-
-```bash
-# 构建 Windows 版
-npm run app:build-win
-
-# 构建 Mac 版
-npm run app:build-mac
-```
-
-构建过程将会：
-
-1.  将 Lupine.js Web 应用编译为静态文件。
-2.  将这些文件与 Electron 运行时捆绑。
-3.  输出独立的安装程序。
-
-## 总结
-
-使用 **Lupine.js**，你不需要为 Web、移动端和桌面端组建三个独立的团队。你可以维护**一套**代码库，使用**一套**组件，然后发布到所有平台。
-
-无论你是构建 SaaS 平台、消费者 App 还是内部工具，Lupine.js 都能让你同时拥有原生应用的触达率和 Web 开发的高效率。
+从 [原生：开始](../native/started) 读起。

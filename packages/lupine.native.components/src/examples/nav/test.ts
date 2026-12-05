@@ -1,0 +1,107 @@
+import { act, check, click, doubleTap, drag, exists, openGroup, shot, showDemo, sleep, text, touch, type, until } from '../tester';
+
+export const testNav = async () => {
+  await openGroup('nav');
+  await click('crumb-more');
+  check('Breadcrumb: all', exists('crumb-1'));
+  await click('crumb-1');
+  check('Breadcrumb', text('crumb-value'), 'Products');
+  await click('tabs-Reviews', 400);
+  check('Tabs', exists('page-of-tab Reviews') && !exists('page-of-tab Details'));
+  await shot('nav');
+  await showDemo('slide');
+  await click('slide-Reviews', 900);
+  check('SlideTabs: the page', exists('page-of-Reviews') && !exists('page-of-Shipping'));
+  await click('slide-Shipping', 900);
+  check('SlideTabs: the last page', exists('page-of-Shipping'));
+
+  await click('ed-add');
+  check('EditableTabs: add', text('ed-value'), 'main.ts app.tsx style.ts new 1 / new1');
+  await click('ed-close-new1');
+  check('EditableTabs: close', text('ed-value'), 'main.ts app.tsx style.ts / style.ts');
+  const w = Number(act('ed-tab-main.ts', 'width'));
+  await drag('ed-tab-main.ts', [20, 10], [20 + w * 1.6, 10], { hold: 600 });
+  check('EditableTabs: move', text('ed-value'), 'app.tsx main.ts style.ts / style.ts');
+  doubleTap('ed-tab-app.tsx', 20, 10);
+  await until(() => exists('ed-rename'));
+  check('EditableTabs: rename', exists('ed-rename'));
+  await shot('editable');
+  act('ed-rename', 'type', '2'); // replaces the text, or is added to it
+  await sleep(100);
+  touch('ed-tab-main.ts', 'start', 20, 10);
+  touch('ed-tab-main.ts', 'end', 20, 10);
+  await sleep(100);
+  check('EditableTabs: renamed', text('ed-value'), (v: string) => v.split(' ')[0].includes('2') && v.endsWith('main.ts style.ts / main.ts'));
+
+  await showDemo('menu');
+  await click('bar-file', 300);
+  check('MenuBar: menu', exists('bar-new'));
+  await click('bar-recent', 300);
+  await click('bar-more', 300);
+  await shot('menu');
+  check('MenuBar: submenus', exists('bar-three'));
+  await click('bar-three', 200);
+  check('MenuBar: selected', `${text('bar-value')} ${exists('bar-new')}`, 'three.txt false');
+  await click('bar-edit', 300);
+  touch('bar-mask', 'start', 1, 1);
+  await sleep(150);
+  check('MenuBar: closed from outside', exists('bar-copy'), false);
+
+  check('NavTree: open above the active one', exists('tree-narrow') && !exists('tree-inbox'));
+  await click('tree-mail');
+  check('NavTree: accordion', exists('tree-inbox') && !exists('tree-narrow'));
+  await click('tree-inbox');
+  await showDemo('tree');
+  await shot('tree');
+};
+
+export const testLayout = async () => {
+  await openGroup('layout');
+  await click('fab-main', 500);
+  await shot('floating');
+  await click('fab-photo', 400);
+  check('FloatingIconMenu', text('fab-value'), 'photo');
+  await click('compose');
+  check('Fab', text('fab-value'), 'compose');
+  await click('window-a', 200);
+  await click('window-b', 200);
+  const x = Number(act('window-A', 'x'));
+  await drag('window-A-title', [60, 20], [100, 60]);
+  check('FloatingWindow: moved', Math.round(Number(act('window-A', 'x')) - x), 40);
+  await drag('window-A-size', [10, 10], [50, 60]);
+  check('FloatingWindow: resized', `${Math.round(Number(act('window-A', 'width')))}x${Math.round(Number(act('window-A', 'height')))}`, (s: string) => s === '300x230' || Number(s.split('x')[0]) > 260);
+  await shot('windows');
+  await click('window-A-close');
+  await click('window-B-close');
+  check('FloatingWindow: closed', exists('window-A') || exists('window-B'), false);
+
+  await showDemo('responsive');
+  check('screenSize', text('size'), (s: string) => /phone|tablet|desktop/.test(s));
+  await shot('responsive');
+  const from = Number(act('split-first', 'width'));
+  await drag('split-bar', [4, 40], [54, 40]);
+  check('Splitter', Math.round(Number(act('split-first', 'width')) - from), 50);
+  check('Splitter: in percent', text('split-value'), (s: string) => s.endsWith('%') && s !== '40%');
+  await click('drawer-open', 500);
+  await showDemo('split');
+  await shot('drawer');
+  await click('drawer-mask', 400);
+  await drag('drawer-edge', [4, 60], [160, 60]);
+  await sleep(400);
+  check('DrawerLayout: dragged', Number(act('drawer-drawer', 'screenX')) > -5);
+  await click('drawer-mask', 400);
+  act('hide', 'focus');
+  await showDemo('hide');
+  await shot('headers');
+  await showDemo('timeline');
+  await shot('timeline');
+  await showDemo('steps');
+  check('Wizard: not yet', (await click('wizard-next'), text('wizard-done')), '<missing>');
+  await type('wizard-name', 'Ada');
+  act('wizard-name', 'blur');
+  await click('wizard-next', 200);
+  await click('wizard-next', 200);
+  await click('wizard-next', 200);
+  check('Wizard', text('wizard-done'), 'Done');
+  await shot('steps');
+};

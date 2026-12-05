@@ -1,12 +1,9 @@
-import { CssProps } from 'lupine.components';
+import { AdminPage, Card } from './ui/admin-ui';
 
-export const AdminAboutPage = () => {
-  const css: CssProps = {};
-
-  return (
-    <div css={css} class='admin-about-top'>
-      <div class='row-box'>About this application</div>
-      <div class='row-box'></div>
-    </div>
-  );
-};
+export const AdminAboutPage = () => (
+  <AdminPage>
+    <Card title='About this application'>
+      <p class='adm-hint'>Lupine.js: lupine.web, lupine.web.components, lupine.api</p>
+    </Card>
+  </AdminPage>
+);

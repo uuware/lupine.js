@@ -1,0 +1,71 @@
+import { isIP } from 'net';
+
+// The address of the client of a request.
+// Behind a reverse proxy (nginx) the connection comes from the proxy (127.0.0.1, or the gateway of docker such as
+// 172.17.0.1), so every client would have the same address: one header of the proxy is used instead, and only when the
+// connection comes from a trusted proxy, so that a client can't choose its address by sending the header itself.
+// - CLIENT_IP_HEADER: the header that the proxy sets (default x-real-ip). It must be overwritten by the proxy, as
+//   nginx does with `proxy_set_header X-Real-IP $remote_addr;`. x-forwarded-for: its last address is used (nginx's
+//   $proxy_add_x_forwarded_for appends the address it sees; what the client sent stays on the left). none: the
+//   address of the connection only (the server is not behind a proxy).
+// - TRUSTED_PROXY_IPS: the addresses of the proxies, comma separated. Not set: loopback and private networks
+//   (127.0.0.0/8, ::1, 10/8, 172.16/12, 192.168/16, fc00::/7, fe80::/10).
+
+/** the address without the IPv4-mapped prefix (::ffff:1.2.3.4 -> 1.2.3.4); '' when it is not an address */
+export const normalizeIp = (ip: string | undefined | null): string => {
+  let value = String(ip || '').trim();
+  if (value.startsWith('[') && value.includes(']')) value = value.slice(1, value.indexOf(']'));
+  if (/^::ffff:\d+\.\d+\.\d+\.\d+$/i.test(value)) value = value.slice(7);
+  const zone = value.indexOf('%');
+  if (zone > 0) value = value.slice(0, zone);
+  return isIP(value) ? value.toLowerCase() : '';
+};
+
+const isPrivateOrLoopback = (ip: string) => {
+  if (isIP(ip) === 4) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  }
+  return ip === '::1' || /^f[cd][0-9a-f]{0,2}:/.test(ip) || /^fe[89ab][0-9a-f]?:/.test(ip);
+};
+
+/** a connection from this address may tell the address of the client in CLIENT_IP_HEADER */
+export const isTrustedProxyIp = (ip: string): boolean => {
+  const value = normalizeIp(ip);
+  if (!value) return false;
+  const list = (process.env['TRUSTED_PROXY_IPS'] || '')
+    .split(',')
+    .map((s) => normalizeIp(s))
+    .filter(Boolean);
+  return list.length ? list.includes(value) : isPrivateOrLoopback(value);
+};
+
+type RequestLike = { socket?: { remoteAddress?: string }; headers?: { [key: string]: string | string[] | undefined } };
+
+/** the address of the client (see above); '' when not known */
+export const getClientIp = (req: RequestLike): string => {
+  const socketIp = normalizeIp(req.socket?.remoteAddress);
+  const headerName = (process.env['CLIENT_IP_HEADER'] || 'x-real-ip').trim().toLowerCase();
+  if (headerName === 'none' || !isTrustedProxyIp(socketIp)) return socketIp;
+  const raw = req.headers?.[headerName];
+  const value = Array.isArray(raw) ? raw[raw.length - 1] : raw;
+  if (!value) return socketIp;
+  // a list (x-forwarded-for): the last one, which the proxy added
+  const parts = value.split(',');
+  return normalizeIp(parts[parts.length - 1]) || socketIp;
+};
+
+/**
+ * The key of an address for limits (login failures, sockets per address): an IPv6 address by its /64 network, as one
+ * machine usually has a whole /64 and could use a new address for every request.
+ */
+export const ipLimitKey = (ip: string): string => {
+  const value = normalizeIp(ip);
+  if (!value) return 'unknown';
+  if (isIP(value) !== 6) return value;
+  const [head, tail] = value.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail !== undefined && tail ? tail.split(':') : [];
+  const groups = tail !== undefined ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left;
+  return groups.slice(0, 4).map((g) => parseInt(g || '0', 16).toString(16)).join(':') + '::/64';
+};

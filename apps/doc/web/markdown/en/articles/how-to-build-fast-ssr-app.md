@@ -1,14 +1,14 @@
 ---
 title: How to build a blazing fast SSR app in 2026 with Lupine.js
 published: true
-description: Discover Lupine.js, a 7kb React-like framework with built-in SSR, CSS-in-JS, and zero configuration.
+description: Discover Lupine.js, a 10kb React-like framework with built-in SSR, CSS-in-JS, and zero configuration.
 tags: javascript, webdev, react, performance
 series: Open Source Spotlights
 ---
 
 Building a modern web application in 2026 often feels like choosing between "heavy & powerful" (Next.js, Remix) or "light & limited" (Vanilla JS, micro-libraries). But what if you could have the best of both worlds?
 
-Meet **Lupine.js** — a **7kb** (gzipped) full-stack framework that brings Server-Side Rendering (SSR), CSS-in-JS, and a React-like TSX experience without the massive bundle size.
+Meet **Lupine.js** — a **10kb** (gzipped) full-stack framework that brings Server-Side Rendering (SSR), CSS-in-JS, and a React-like TSX experience without the massive bundle size.
 
 In this article, I'll show you how to build a lightning-fast, SEO-ready web app using Lupine.js.
 
@@ -17,7 +17,7 @@ In this article, I'll show you how to build a lightning-fast, SEO-ready web app 
 ## Why Lupine.js?
 
 - **⚡ Blazing Fast**: No Virtual DOM overhead. Direct DOM manipulation with intelligent binding.
-- **🪶 Tiny Footprint**: ~7kb gzipped for a fully functional "Hello World" with SSR and Routing.
+- **🪶 Tiny Footprint**: ~10kb gzipped for a fully functional "Hello World" with SSR and Routing.
 - **🧩 React-like Syntax**: Uses JSX/TSX. If you know React, you already know 90% of Lupine.
 - **🕸️ Native SSR**: Server-Side Rendering is a first-class citizen, not an afterthought. SEO is automatic.
 - **🎨 Built-in CSS-in-JS**: Scoped styles, nesting, and media queries without extra libraries.
@@ -40,12 +40,11 @@ Visit `http://localhost:11080` and you'll see your server-rendered app running.
 Lupine.js components look familiar. Here is a simple counter component (`src/pages/home.tsx`):
 
 ```tsx
-import { HtmlVar, CssProps } from 'lupine.web';
+import { createSignal, CssProps } from 'lupine.web';
 
 export const HomePage = () => {
-  // 1. Reactive State (Signals)
-  // '0' is the initial value.
-  const count = new HtmlVar('0');
+  // 1. State is a signal
+  const [count, setCount] = createSignal(0);
 
   // 2. CSS-in-JS (Built-in!)
   const css: CssProps = {
@@ -68,17 +67,10 @@ export const HomePage = () => {
   return (
     <div css={css}>
       <h1>Hello Lupine.js!</h1>
-      <p>Current Count: {count.node}</p>
+      <p>Current Count: {count}</p>
 
       {/* Direct DOM update, no VDOM diffing */}
-      <button
-        onClick={() => {
-          const current = Number(count.value);
-          count.value = (current + 1).toString();
-        }}
-      >
-        Increment
-      </button>
+      <button onClick={() => setCount(count() + 1)}>Increment</button>
     </div>
   );
 };
@@ -86,7 +78,7 @@ export const HomePage = () => {
 
 ### What's happening here?
 
-1.  **`HtmlVar`**: This is Lupine's version of Signals. It binds directly to the text node. When you update `count.value`, only that specific text node updates. No re-rendering of the component!
+1.  **`createSignal`**: The component function runs once. `{count}` is a function, so this one text follows the signal; the component itself never runs again.
 2.  **`css` prop**: Styles are scoped automatically. SSR injects the critical CSS into the `<head>` so there's **no Flash of Unstyled Content (FOUC)**.
 
 ## 3. Zero-Config SEO with SSR
@@ -94,22 +86,18 @@ export const HomePage = () => {
 One of the biggest pain points in modern SPAs is SEO. Lupine handles this natively. You don't need `react-helmet` or complex layouts.
 
 ```tsx
-import { MetaData, PageProps } from 'lupine.web';
+import { PageProps, setMeta } from 'lupine.web';
 
 export const ProductPage = async (props: PageProps) => {
-  // 1. Fetch data (runs on Server during SSR, or Client during navigation)
-  // Note: Standard fetch works!
-  const product = await fetch(`https://api.example.com/products/${props.urlParameters['id']}`).then((res) =>
-    res.json()
-  );
+  // 1. Get the data (on the server in SSR, in the browser when one goes from page to page)
+  const { json: product } = await props.renderPageFunctions.fetchData(`/api/products/${props.urlParameters['id']}`);
+  // 2. Set the SEO metadata right in the component
+  setMeta('og:title', product.name);
+  setMeta('og:description', product.description);
+  setMeta('og:image', product.imageUrl);
 
   return (
     <div>
-      {/* 2. Define SEO Metadata directly in the component */}
-      <MetaData property='og:title' content={product.name} />
-      <MetaData property='og:description' content={product.description} />
-      <MetaData property='og:image' content={product.imageUrl} />
-
       <h1>{product.name}</h1>
       <p>{product.description}</p>
     </div>
@@ -137,7 +125,7 @@ router.setFilter(async (props) => {
 // Route Definitions
 router.use('/home', HomePage);
 router.use('/product/:id', ProductPage);
-router.use('*', NotFoundPage);
+router.use('*', async () => <h1>404</h1>);
 
 // Bind to app
 bindRouter(router);

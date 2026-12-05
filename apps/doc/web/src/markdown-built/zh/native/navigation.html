@@ -1,0 +1,117 @@
+<h1 id="导航"><a class="header-anchor" href="#导航">#</a>导航</h1><p><code>lupine.native.components</code> 的路由：一组标签页，上面叠放页面。窄窗口里页面滑入，可以从左边缘拖回；宽窗口里直接切换。</p>
+<pre><code class="language-tsx">import { onBack, Text, View } from &#39;lupine.native.core&#39;;
+import { col, NavBar, NavItem, OverlayHost, Pages, router, Row, Screen, Section } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const items: NavItem[] = [
+  { key: &#39;/&#39;, label: &#39;首页&#39;, icon: icons.home, testID: &#39;tab-home&#39; },
+  { key: &#39;/me&#39;, label: &#39;我的&#39;, icon: icons.user, testID: &#39;tab-me&#39; },
+];
+
+const Home = () =&gt; (
+  &lt;Screen title=&#39;首页&#39; grouped&gt;
+    &lt;Section&gt;
+      &lt;Row label=&#39;第一项&#39; onPress={() =&gt; router.push(&#39;/item/1&#39;, { from: &#39;home&#39; })} /&gt;
+    &lt;/Section&gt;
+  &lt;/Screen&gt;
+);
+const Me = () =&gt; &lt;Screen title=&#39;我的&#39; padded /&gt;;
+const Item = (p: { id: string; from?: string }) =&gt; (
+  &lt;Screen title={`#${p.id}`} onBack={router.back} padded&gt;
+    &lt;Text&gt;{p.from}&lt;/Text&gt;
+  &lt;/Screen&gt;
+);
+
+export const App = () =&gt; (
+  &lt;View style={{ flex: 1, backgroundColor: col(&#39;bg&#39;) }}&gt;
+    &lt;Pages
+      side={240}
+      tabs={[{ path: &#39;/&#39;, page: Home }, { path: &#39;/me&#39;, page: Me }]}
+      routes={[{ path: &#39;/item/:id&#39;, page: (p) =&gt; &lt;Item id={p.id} from={p.from} /&gt; }]}
+      notFound={() =&gt; &lt;Screen title=&#39;404&#39; onBack={router.back} /&gt;}
+    &gt;
+      {/* 一个菜单：手机上是底部的 tab 栏，宽窗口是左边的一列 */}
+      &lt;NavBar items={items} active={router.tab} onPress={router.navigate} width={240} /&gt;
+    &lt;/Pages&gt;
+    &lt;OverlayHost /&gt;
+  &lt;/View&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>router.push(path, params?)</code></td>
+<td>打开页面，<code>params</code> 成为查询参数</td>
+</tr>
+<tr>
+<td><code>router.replace(path)</code></td>
+<td>替换当前页</td>
+</tr>
+<tr>
+<td><code>router.back()</code></td>
+<td>返回；没有可返回时为 <code>false</code></td>
+</tr>
+<tr>
+<td><code>router.navigate(path)</code></td>
+<td>切换标签，清空页面</td>
+</tr>
+<tr>
+<td><code>router.path()</code> <code>router.tab()</code></td>
+<td>当前路径、标签（signal）</td>
+</tr>
+<tr>
+<td><code>useFocused()</code></td>
+<td>这个页面是否在最上面；在创建页面时调用</td>
+</tr>
+</tbody></table>
+<p>路由 <code>&#39;*&#39;</code> 接受任何路径（放在最后；<code>params.path</code> 是路径）：层数不固定的页面，比如 <code>lupine.press/native</code> 的 <code>/en/guide/start</code>。</p>
+<p>标签页第一次访问时创建，之后保留；叠放的页面返回时移除，它的 <code>onCleanup</code> 会运行。<code>OverlayHost</code> 显示弹层和提示，放在最后。</p>
+<p><code>NavBar</code> 是各种宽度通用的 tab 菜单，每一项只渲染一次：手机上是底部的 tab 栏（打开的页面会盖住它），宽窗口（<code>mobileAbove</code>，和 <code>isWide()</code> 一样）是左边一列，带名字和 <code>header</code>。宽度由 css 决定（<code>media()</code>），所以服务器渲染的页面一开始就是对的。<code>Pages side={240}</code> 给它位置：<code>Pages</code> 的 children 在手机上放在页面下面，宽窗口放在旁边这么宽的一列里。<code>BottomTabBar</code> 和 <code>Sidebar</code> 是它的两半，用于别的布局。</p>
+<h2 id="返回键"><a class="header-anchor" href="#返回键">#</a>返回键</h2><p>Android 的返回键依次询问 <code>onBack</code> 登记的函数，最新的先问；返回 <code>false</code> 交给下一个，没有人处理就退出应用：</p>
+<pre><code class="language-tsx">import { onBack, View } from &#39;lupine.native.core&#39;;
+import { Toast } from &#39;lupine.native.components&#39;;
+
+const Root = () =&gt; {
+  let last = 0;
+  onBack(() =&gt; {
+    if (Date.now() - last &lt; 2000) return false;
+    last = Date.now();
+    Toast.info(&#39;再按一次退出&#39;);
+  });
+  return &lt;View /&gt;;
+};
+</code></pre>
+<h2 id="链接"><a class="header-anchor" href="#链接">#</a>链接</h2><pre><code class="language-tsx">import { onURL, openURL } from &#39;lupine.native.core&#39;;
+import { router } from &#39;lupine.native.components&#39;;
+
+// myapp://item/3
+onURL((url) =&gt; router.push(url.replace(/^\w+:\//, &#39;&#39;)));
+openURL(&#39;https://example.com&#39;);
+</code></pre>
+<h2 id="网页地址"><a class="header-anchor" href="#网页地址">#</a>网页地址</h2><p>网页入口可以让地址栏跟随路由：</p>
+<pre><code class="language-tsx">// src/index.web.tsx
+import { createEffect, createRoot } from &#39;lupine.native.core&#39;;
+import { router } from &#39;lupine.native.components&#39;;
+import { runApp } from &#39;lupine.native.core/web&#39;;
+import { App } from &#39;./app&#39;;
+
+const start = location.hash.slice(1);
+if (start) router.push(start);
+createRoot(() =&gt; {
+  createEffect(() =&gt; {
+    const path = router.path();
+    if (location.hash.slice(1) !== path) history.pushState(null, &#39;&#39;, `#${path}`);
+  });
+});
+addEventListener(&#39;popstate&#39;, () =&gt; {
+  const path = location.hash.slice(1) || &#39;/&#39;;
+  if (path !== router.path() &amp;&amp; !router.back()) router.push(path);
+});
+runApp(App);
+</code></pre>
+<p>更多导航组件（标签、菜单、抽屉、面包屑）见 <a href="javascript:lpPressLoad('/zh/native-components/navigation')">导航组件</a>。</p>

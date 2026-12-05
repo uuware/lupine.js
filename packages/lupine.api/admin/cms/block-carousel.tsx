@@ -1,7 +1,7 @@
 import { CssProps } from 'lupine.web';
 import { DesignNode, getDesignStore } from './design-store';
 import { DesignUtils } from './design-utils';
-import { Carousel, Card } from 'lupine.components';
+import { Redesign } from './redesign';
 
 export const BlockCarousel = (props: { node: DesignNode }) => {
   const store = getDesignStore();
@@ -24,7 +24,7 @@ export const BlockCarousel = (props: { node: DesignNode }) => {
       boxShadow: p.cardShadow === true ? 'var(--cover-box-shadow-around)' : 'none',
       height: 'auto',
       borderRadius: '8px',
-    }
+    },
   };
 
   const cards = Array.isArray(p.cards) ? p.cards : [];
@@ -32,43 +32,20 @@ export const BlockCarousel = (props: { node: DesignNode }) => {
   return (
     <div css={css} class='block-carousel' data-design-id={props.node.id}>
       {cards.length > 0 ? (
-        <div class="carousel-wrapper">
-          <Carousel 
-            showDots={p.showDots === true} 
-            showArrows={p.showArrows === true} 
-            autoplay={p.autoplay === true} 
-            interval={Number(p.interval) || 3000}
-          >
-            {cards.map((card, index) => {
-              const coverImg = card.src ? (
-                <img src={card.src} style={{ width: '100%', height: '240px', objectFit: 'cover' }} />
-              ) : undefined;
-              
-              const linkedCover = card.href && coverImg ? (
-                <a href={card.href} target={card.target || '_self'} style={{ display: 'contents' }}>
-                  {coverImg}
-                </a>
-              ) : coverImg;
-
-              const descriptionHtml = card.description ? (
-                <div dangerouslySetInnerHTML={card.description} />
-              ) : undefined;
-
-              return (
-                <div key={card.id || index} class="card-wrapper" style={{ padding: '8px', height: 'auto', boxSizing: 'border-box' }}>
-                  <Card
-                    cover={linkedCover}
-                    description={descriptionHtml}
-                    style={{ height: 'auto' }}
-                  />
-                </div>
-              );
-            })}
-          </Carousel>
+        <div class='carousel-wrapper'>
+          <Redesign name='Carousel' />
         </div>
       ) : (
         !isPreview && (
-          <div style={{ padding: '40px', border: '1px dashed #ccc', textAlign: 'center', color: '#999', backgroundColor: 'var(--secondary-bg-color, #f9f9f9)' }}>
+          <div
+            style={{
+              padding: '40px',
+              border: '1px dashed #ccc',
+              textAlign: 'center',
+              color: '#999',
+              backgroundColor: 'var(--secondary-bg-color, #f9f9f9)',
+            }}
+          >
             Empty Carousel. Please add cards from the properties panel.
           </div>
         )

@@ -1,0 +1,43 @@
+{
+  "name": "lupine.native.components",
+  "version": "1.1.2",
+  "license": "MIT",
+  "author": "uuware.com",
+  "homepage": "https://github.com/uuware/lupine.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/uuware/lupine.js.git",
+    "directory": "packages/lupine.native.components"
+  },
+  "description": "Themes, texts in several languages, pages, sheets, dialogs and controls for lupine native apps.",
+  "main": "src/index.ts",
+  "sideEffects": [
+    "./src/i18n.ts",
+    "./src/examples/texts.ts"
+  ],
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./charts": "./src/charts/index.ts",
+    "./game": "./src/game/index.ts",
+    "./markdown": "./src/markdown.tsx",
+    "./qrcode": "./src/qrcode/index.tsx",
+    "./table": "./src/table/index.tsx",
+    "./examples": "./src/examples/index.ts",
+    "./examples/run": "./src/examples/run.ts"
+  },
+  "engines": {
+    "node": ">= 20"
+  },
+  "scripts": {
+    "examples": "node scripts/examples-code.mjs",
+    "test:build": "npx esbuild \"src/**/*.test.ts\" --outdir=dist-test --platform=node --bundle --format=cjs --jsx=automatic --jsx-import-source=lupine.native.core --log-level=warning",
+    "test:run": "node --test \"dist-test/**/*.test.js\"",
+    "test": "npm run test:build && npm run test:run",
+    "npm-publish": "npm publish --access public"
+  },
+  "dependencies": {
+    "lupine.core": "^1.1.1",
+    "lupine.native.core": "^1.1.0"
+  }
+}

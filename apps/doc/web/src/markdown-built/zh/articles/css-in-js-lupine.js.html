@@ -101,35 +101,25 @@
   animation: &#39;spin 1s linear infinite&#39;,
 };
 </code></pre>
-<p>引擎会自动处理作用域，你的 <code>spin</code> 动画绝不会污染其他组件的同名动画。</p>
-<h2 id="5-动态样式更新"><a class="header-anchor" href="#5-动态样式更新">#</a>5. 动态样式更新</h2><p>既然是 CSS-in-JS，不仅要静态编译，还要能动态变化。Lupine 提供了一个底层的 <code>updateStyles</code> API，允许你根据逻辑动态修改样式。</p>
-<blockquote>
-<p><strong>注意</strong>：对于简单的动态变化（如开关、颜色切换），通常建议切换 <code>class</code> 或使用 <code>style={{ ... }}</code> 行内样式。但如果你需要动态修改<strong>伪类</strong>（如 hover 颜色）或<strong>媒体查询</strong>，<code>updateStyles</code> 就派上用场了。</p>
-</blockquote>
-<pre><code class="language-tsx">import { updateStyles, RefProps } from &#39;lupine.web&#39;;
+<p>关键帧的名字在 CSS 里是全局的，请加上前缀，例如 <code>my-spin</code>。</p>
+<h2 id="5-动态样式更新"><a class="header-anchor" href="#5-动态样式更新">#</a>5. 动态样式更新</h2><p>会变的样式交给 signal：切换类名，或使用行内样式。连 hover 颜色也可以——让它读一个 CSS 变量：</p>
+<pre><code class="language-tsx">import { createSignal, CssProps } from &#39;lupine.web&#39;;
 
 const DynamicComponent = () =&gt; {
-  // 定义初始样式对象
-  const css: any = {
-    color: &#39;blue&#39;,
-    &#39;&amp;:hover&#39;: { color: &#39;darkblue&#39; }, // ！！！动态修改 hover 颜色，行内样式做不到！！！
+  const [color, setColor] = createSignal(&#39;blue&#39;);
+  const css: CssProps = {
+    color: &#39;var(--my-color)&#39;,
+    &#39;&amp;:hover&#39;: { color: &#39;black&#39;, borderColor: &#39;var(--my-color)&#39; },
+    &#39;&amp;.large&#39;: { fontSize: &#39;24px&#39; },
   };
-
-  const ref: RefProps = {}; // 用来获取组件生成的唯一 ID
-
-  const toggleTheme = () =&gt; {
-    // 修改样式对象
-    css.color = &#39;red&#39;;
-    css[&#39;&amp;:hover&#39;].color = &#39;darkred&#39;;
-
-    // 应用更新
-    // ref.id 会拿到类似 L123 的 ID，updateStyles 会找到对应的 &lt;style&gt; 标签并更新它
-    updateStyles(`${ref.id}`, css);
-  };
-
   return (
-    &lt;div ref={ref} css={css} onClick={toggleTheme}&gt;
-      点我改变主题色（包括 Hover 颜色！）
+    &lt;div
+      css={css}
+      class={() =&gt; (color() === &#39;red&#39; ? &#39;large&#39; : &#39;&#39;)}
+      style={() =&gt; `--my-color: ${color()}`}
+      onClick={() =&gt; setColor(color() === &#39;red&#39; ? &#39;blue&#39; : &#39;red&#39;)}
+    &gt;
+      点我改变颜色（包括 hover）
     &lt;/div&gt;
   );
 };

@@ -1,0 +1,54 @@
+{
+  "name": "native-demo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Everything of lupine.native in one app, chosen in a menu: basics, components, platform functions, three.js, plugins. On iOS, Android, macOS, Windows and the web.",
+  "lupineNative": {
+    "name": "LupineDemo",
+    "id": "com.uuware.lupine.demo",
+    "entry": {
+      "native": "src/index.native.tsx",
+      "test": "src/index.test.tsx",
+      "web": "src/index.web.tsx"
+    },
+    "title": "Lupine Demo",
+    "scheme": "lupinedemo",
+    "icon": "assets/icon.png",
+    "splash": {
+      "image": "assets/splash.png",
+      "backgroundColor": "#1677ff"
+    },
+    "permissions": [
+      "microphone",
+      "camera",
+      "location",
+      "notifications",
+      "biometrics",
+      "motion"
+    ],
+    "variants": {
+      "plugins": {
+        "plugins": {
+          "admob": {
+            "androidAppId": "ca-app-pub-3940256099942544~3347511713",
+            "iosAppId": "ca-app-pub-3940256099942544~1458002511"
+          },
+          "alipay": {
+            "scheme": "lupinedemoalipay"
+          },
+          "google-signin": {},
+          "purchases": {},
+          "wechat": {
+            "appId": "wx0000000000000000"
+          }
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "lupine.native.components": "^1.0.0",
+    "lupine.native.core": "^1.0.0",
+    "lupine.native.plugins": "^1.0.0",
+    "three": "^0.183.2"
+  }
+}

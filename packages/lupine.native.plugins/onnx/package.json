@@ -1,0 +1,91 @@
+{
+  "private": true,
+  "description": "Runs ONNX models on the device with ONNX Runtime, for lupine native apps (Android, iOS, macOS, Windows, Web).",
+  "lupineNative": {
+    "cpp": {
+      "sources": "cpp",
+      "register": "lupineRegisterOnnx"
+    },
+    "android": {
+      "dependencies": [
+        "com.microsoft.onnxruntime:onnxruntime-android:1.23.2"
+      ]
+    },
+    "ios": {
+      "xcframeworks": [
+        {
+          "name": "onnxruntime-nuget",
+          "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.23.2/microsoft.ml.onnxruntime.1.23.2.nupkg",
+          "sha256": "25fe172f7fcdf34f2b5b02c8b997f6b88abc282956849d4af4335af23d0c4e4a",
+          "only": [
+            "runtimes/win-x64/native/onnxruntime.dll",
+            "runtimes/osx-x64/native/libonnxruntime.dylib",
+            "runtimes/osx-arm64/native/libonnxruntime.dylib",
+            "runtimes/ios/native/onnxruntime.xcframework.zip"
+          ],
+          "inner": "runtimes/ios/native/onnxruntime.xcframework.zip",
+          "path": "onnxruntime.xcframework"
+        }
+      ],
+      "frameworks": [
+        "Accelerate",
+        "CoreML"
+      ]
+    },
+    "macos": {
+      "packages": [
+        {
+          "name": "onnxruntime-nuget",
+          "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.23.2/microsoft.ml.onnxruntime.1.23.2.nupkg",
+          "sha256": "25fe172f7fcdf34f2b5b02c8b997f6b88abc282956849d4af4335af23d0c4e4a",
+          "only": [
+            "runtimes/win-x64/native/onnxruntime.dll",
+            "runtimes/osx-x64/native/libonnxruntime.dylib",
+            "runtimes/osx-arm64/native/libonnxruntime.dylib",
+            "runtimes/ios/native/onnxruntime.xcframework.zip"
+          ],
+          "inner": "runtimes/ios/native/onnxruntime.xcframework.zip",
+          "files": {
+            "runtimes/osx-{arch}/native/libonnxruntime.dylib": "libonnxruntime.dylib"
+          }
+        }
+      ]
+    },
+    "windows": {
+      "packages": [
+        {
+          "name": "onnxruntime-nuget",
+          "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.23.2/microsoft.ml.onnxruntime.1.23.2.nupkg",
+          "sha256": "25fe172f7fcdf34f2b5b02c8b997f6b88abc282956849d4af4335af23d0c4e4a",
+          "only": [
+            "runtimes/win-x64/native/onnxruntime.dll",
+            "runtimes/osx-x64/native/libonnxruntime.dylib",
+            "runtimes/osx-arm64/native/libonnxruntime.dylib",
+            "runtimes/ios/native/onnxruntime.xcframework.zip"
+          ],
+          "inner": "runtimes/ios/native/onnxruntime.xcframework.zip",
+          "files": {
+            "runtimes/win-x64/native/onnxruntime.dll": "onnxruntime.dll"
+          }
+        },
+        {
+          "name": "vclibs-windows",
+          "url": "https://download.microsoft.com/download/4/7/c/47c6134b-d61f-4024-83bd-b9c9ea951c25/Microsoft.VCLibs.x64.14.00.Desktop.appx",
+          "sha256": "b56a9101f706f9d95f815f5b7fa6efbac972e86573d378b96a07cff5540c5961",
+          "only": [
+            "msvcp140.dll",
+            "msvcp140_1.dll",
+            "vcruntime140.dll",
+            "vcruntime140_1.dll"
+          ],
+          "files": {
+            "msvcp140.dll": "msvcp140.dll",
+            "msvcp140_1.dll": "msvcp140_1.dll",
+            "vcruntime140.dll": "vcruntime140.dll",
+            "vcruntime140_1.dll": "vcruntime140_1.dll"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,13 +1,26 @@
 import { VNode } from '../jsx';
 import type { PageProps } from './page-props';
 
-export type PageRouterCallback = (props: PageProps) => Promise<VNode<any> | null>;
+// a page: a component, async or not
+export type PageRouterCallback = (props: PageProps) => Promise<VNode<any> | null> | VNode<any> | null;
+
+/** The last argument of use(path, ...handlers, options). */
+export type PageRouterOptions = {
+  /**
+   * The page is made once and stays, such as an app that follows the address itself: for another address of the same
+   * route it isn't made again; another route hides it, and coming back shows it again. Default false. For the routes of
+   * the router of bindRouter (not inside a frame page).
+   */
+  keep?: boolean;
+};
 
 export type PageRouterData = {
   path: string;
   handler: (PageRouterCallback | IPageRouter)[];
   parameterVariables: string[];
   parameterLength: number;
+  // keep: the key of the page in the document (data-keep)
+  keep?: string;
 };
 
 export type FramePageProps = {
@@ -22,6 +35,10 @@ export type PageRouteResultProps = {
   frameMounted?: boolean;
   // Indicates if no route matched (404)
   routeNotFound?: boolean;
+  // the vnode is a page that stays (PageRouterOptions.keep): its key
+  keep?: string;
+  // a page that stays is in the document already: it is only shown again
+  kept?: string;
 };
 
 export interface IPageRouter {
@@ -29,5 +46,5 @@ export interface IPageRouter {
   setFilter?(filter: PageRouterCallback): void;
   setSubDir?(subDir: string): void;
   setFramePage?(framePage: FramePageProps): void;
-  use?(path: string, ...handler: (PageRouterCallback | IPageRouter)[]): void;
+  use?(path: string, ...handler: (PageRouterCallback | IPageRouter | PageRouterOptions)[]): void;
 }

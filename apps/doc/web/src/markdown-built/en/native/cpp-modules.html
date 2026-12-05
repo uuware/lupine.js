@@ -1,0 +1,36 @@
+<h1 id="c-modules"><a class="header-anchor" href="#c-modules">#</a>C++ modules</h1><p>One piece of C++ for the four native platforms: computations, codecs, existing C and C++ libraries. In <code>package.json</code>:</p>
+<pre><code class="language-json">&quot;lupineNative&quot;: { &quot;modules&quot;: &quot;native&quot; }
+</code></pre>
+<p><code>native/CMakeLists.txt</code> builds the static library <code>lupine_app_modules</code>:</p>
+<pre><code class="language-cmake">cmake_minimum_required(VERSION 3.22)
+project(lupine_app_modules C CXX)
+set(CMAKE_CXX_STANDARD 20)
+add_library(lupine_app_modules STATIC module.cpp)
+</code></pre>
+<p><code>native/module.cpp</code> registers functions:</p>
+<pre><code class="language-cpp">#include &lt;lupine/modules.h&gt;
+#include &lt;numeric&gt;
+
+using namespace lupine;
+
+void lupineRegisterModules(Modules&amp; modules) {
+  // native.call(&#39;calc.sum&#39;, buffer): runs on a thread of the area &quot;calc&quot;, one after the other
+  modules.add(&quot;calc.sum&quot;, [](const Args&amp; args) -&gt; Value {
+    const auto&amp; bytes = toBytes(args.at(0));
+    const float* data = reinterpret_cast&lt;const float*&gt;(bytes.data());
+    return std::accumulate(data, data + bytes.size() / sizeof(float), 0.0);
+  });
+  modules.add(&quot;calc.hello&quot;, [](const Args&amp; args) -&gt; Value { return &quot;Hello &quot; + toString(args.at(0)); });
+}
+</code></pre>
+<pre><code class="language-ts">import { native } from &#39;lupine.native.core&#39;;
+
+const sum: number = await native.call(&#39;calc.sum&#39;, new Float32Array([1, 2, 3]).buffer);
+const text: string = native.callSync(&#39;calc.hello&#39;, &#39;Lupine&#39;); // on the UI thread
+</code></pre>
+<ul>
+<li><code>native.call</code> runs on a thread of its area (the first part of the name), so the app goes on; <code>callSync</code> answers at once and is for fast functions only.</li>
+<li>A <code>std::exception</code> rejects the promise.</li>
+<li><code>modules.emit(&quot;event&quot;, value)</code> sends an event on the UI thread; JS gets it by <code>native.on(&#39;event&#39;, ...)</code>.</li>
+<li>There is no C++ on the web: offer functions of the same names by <code>addFunction</code>, perhaps the same code as wasm.</li>
+</ul>

@@ -1,0 +1,21 @@
+<h1 id="上传"><a class="header-anchor" href="#上传">#</a>上传</h1><p><code>uploadFile</code> 分块上传，失败自动重试，返回是否成功：</p>
+<pre><code class="language-tsx">import { createSignal, uploadFile } from &#39;lupine.core&#39;;
+
+const Upload = () =&gt; {
+  const [text, setText] = createSignal(&#39;&#39;);
+  const send = async (e: Event) =&gt; {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    const result = await uploadFile(file, &#39;/api/upload?name=&#39; + encodeURIComponent(file.name), {
+      onProgress: (fraction, chunk, total) =&gt; setText(`${Math.round(fraction * 100)}% (${chunk + 1} / ${total})`),
+    });
+    setText(result === true ? &#39;完成&#39; : &#39;失败&#39;);
+  };
+  return (
+    &lt;div&gt;
+      &lt;input type=&#39;file&#39; onChange={send} /&gt; {text}
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p>成功时返回 <code>true</code>，否则返回服务器的回答（<code>{ status, message }</code>），没有回答时是 <code>undefined</code>。选项：<code>chunkSize</code>（默认 200 KB，<code>setTransferChunkSize</code> 修改默认值）、<code>retries</code>（3）、<code>onRetry</code>，还有 <code>fetch</code>：自己的 fetch（header 里带 token、原生应用里的服务器地址）。<code>downloadFile(url, onPart)</code> 分块下载。两个都在 <code>lupine.core</code>，网页和原生应用都能用。</p>

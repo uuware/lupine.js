@@ -4,15 +4,11 @@
 
 Lupine.js uses CSS-in-JS and achieves component style isolation by dynamically generating unique class name prefixes (e.g. `l1234`) and replacing the `&` symbol.
 
-```typescript
-export const MyComponent = () => {
-  const ref: RefProps = {
-    onLoad: async () => {
-      // Must query with ref.$(), strictly avoid native document.querySelector('.&-btn')
-      const btn = ref.$('.&-btn');
-    },
-  };
+```tsx
+import { createSignal, CssProps } from 'lupine.web';
 
+export const MyComponent = () => {
+  const [active, setActive] = createSignal(false);
   const css: CssProps = {
     // Top-level rules apply directly to the bound root container itself
     width: '100%',
@@ -21,15 +17,17 @@ export const MyComponent = () => {
     // Rules targeting descendant elements
     '.&-title': { fontWeight: 'bold' },
     '.&-btn': {
-      '&:hover': { background: '#f0f0f0' },
+      '&:hover': { background: 'var(--secondary-bg-color)' },
       '&.active': { color: 'var(--primary-accent-color)' },
     },
   };
 
   return (
-    <aside css={css} ref={ref}>
+    <aside css={css}>
       <div class='&-title'>Hello</div>
-      <button class='&-btn active'>Click Me</button>
+      <button class={() => (active() ? '&-btn active' : '&-btn')} onClick={() => setActive(!active())}>
+        Click Me
+      </button>
     </aside>
   );
 };
@@ -38,7 +36,7 @@ export const MyComponent = () => {
 ### Key Rules
 1. **Top-Level Properties Apply to Root Element**: Do not wrap root styles in an unnecessary outer `.&-container` in `CssProps`.
 2. **JSX Class Names**: Use `class="&-item"` or `class="row-box &-item"` (never write `className`).
-3. **DOM Queries**: **Strictly Prohibit** `document.querySelector('.&-item')`. Always use **`ref.$('.&-item')`** or **`ref.$all('.&-item')`**.
+3. **No DOM Queries**: `querySelector('.&-item')` finds nothing. What changes is a signal; an element you need has a `ref={(el) => ...}`.
 
 ---
 
@@ -61,12 +59,14 @@ export const MyComponent = () => {
 
 ---
 
-## 3. CSS Scope Reuse & `referToCssId`
+## 3. CSS Scope Reuse
 
 ### Sharing Styles Across Component Instances (Module Level)
 When rendering many identical components (such as list items), avoid injecting duplicate `<style>` tags by using `bindGlobalStyle`:
 
 ```tsx
+import { bindGlobalStyle, CssProps, getGlobalStylesId } from 'lupine.web';
+
 const cssShared: CssProps = {
   display: 'flex',
   '.&-content': { color: 'red' },
@@ -77,15 +77,45 @@ export const ListItem = () => {
   bindGlobalStyle(globalCssId, cssShared);
 
   return (
-    <div ref={{ referToCssId: globalCssId }} class={globalCssId}>
+    <div css={globalCssId}>
       <div class='&-content'>Shared CSS</div>
     </div>
   );
 };
 ```
 
+The element gets the id as a class, and `&` in class names here and below stands for it. `css={[globalCssId, props.style]}` adds styles of this element, which win.
+
 ### Application-Level Global Styles
-During application initialization (`index.tsx`), use `bindAppGlobalStyle` (with 4th parameter `noTopClassName = true`):
+At the top of a module, or once in `index.tsx`, use `bindAppGlobalStyle`. It is shared by all pages and, on the server, by all requests; `bindGlobalStyle` belongs inside a component (it is per request in SSR). The 4th parameter `noTopClassName = true` writes the rules without a class in front (for `body`, `html`, `[data-theme]`):
 ```tsx
+import { bindAppGlobalStyle, CssProps } from 'lupine.web';
+
+const appSharedCss: CssProps = {
+  body: { margin: 0, fontFamily: 'var(--font-family-base)' },
+  '.app-card': { padding: 'var(--space-l)', borderRadius: '8px' },
+};
 bindAppGlobalStyle('app-shared-css', appSharedCss, false, true);
 ```
+
+---
+
+## 4. Themes
+
+```tsx
+import { bindTheme, getCurrentTheme, updateTheme } from 'lupine.web';
+import { darkThemes, lightThemes } from 'lupine.web';
+
+bindTheme('light', {
+  light: { ...lightThemes, '--primary-accent-color': '#0a8f2a' },
+  dark: { ...darkThemes, '--primary-accent-color': '#0ac92a' },
+}); // index.tsx
+
+const Toggle = () => (
+  <button onClick={() => updateTheme(getCurrentTheme().themeName === 'dark' ? 'light' : 'dark')}>Theme</button>
+);
+```
+
+The variables of `lightThemes`/`darkThemes` come from the colors of lupine.core (the same as native apps). Another theme from a background and its text: `deriveWebTheme('sepia', { bg: '#f4ecd8', text: '#5b4636' })`, or `webThemeVars(deriveTheme(...))` for a theme that a native app has, too. Color helpers (`blendColor`, `withAlpha`, `contrastText`, `isDark`) are in lupine.core.
+
+A theme is a set of CSS variables; components that use variables only need no change when it switches. The name is kept in a cookie, so the server renders the right theme from the first byte. Code that draws (canvas) listens to `updateThemeEventName` on `window`, in `onMount`.

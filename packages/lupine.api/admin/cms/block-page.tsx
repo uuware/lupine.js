@@ -88,9 +88,11 @@ export const BlockPage = (props: { node: DesignNode }) => {
 
   return (
     <div css={css} class='block-page root-page' data-design-id={props.node.id}>
-      {isHtmlMode ? <div dangerouslySetInnerHTML={p.content || ''} /> : props.node.children?.map((child) => (
-        <RenderBlocks key={child.id} node={child} />
-      ))}
+      {isHtmlMode ? (
+        <div dangerouslySetInnerHTML={p.content || ''} />
+      ) : (
+        props.node.children?.map((child) => <RenderBlocks key={child.id} node={child} />)
+      )}
     </div>
   );
 };

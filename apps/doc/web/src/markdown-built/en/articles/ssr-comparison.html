@@ -16,12 +16,12 @@
 <h3 id="lupine-js"><a class="header-anchor" href="#lupine-js">#</a>Lupine.js</h3><p>Lupine takes a fundamentally different approach. It is designed as a <strong>Full-Stack Component Framework</strong> from line one.</p>
 <ul>
 <li><strong>Mechanism</strong>: The <code>serverSideRenderPage</code> function (in <code>lupine.api</code>) executes the component logic directly. It identifies &quot;slots&quot; for critical resources (CSS, Meta, Title).</li>
-<li><strong>No VDOM</strong>: Lupine doesn&#39;t use a Virtual DOM. On the server, it concatenates strings efficiently. On the client, it binds directly to the DOM nodes.</li>
-<li><strong>The Result</strong>: The server sends a fully styled HTML page. The client script (~7kb) loads and simply &quot;binds&quot; to the existing elements. There is no heavy &quot;re-calculation&quot; of a component tree because there is no VDOM to rebuild.</li>
+<li><strong>No VDOM</strong>: Lupine doesn&#39;t use a Virtual DOM. On the server, it concatenates strings efficiently. In the browser, events and signals are bound to real elements.</li>
+<li><strong>The Result</strong>: The server sends a fully styled HTML page. When the script has loaded, it renders the route once more, replaces the content and binds its events. There is no VDOM to rebuild and nothing to compare; later on, only the places that read a signal are updated.</li>
 </ul>
 <h2 id="2-dealing-with-the-fouc-flash-of-unstyled-content"><a class="header-anchor" href="#2-dealing-with-the-fouc-flash-of-unstyled-content">#</a>2. Dealing with &quot;The FOUC&quot; (Flash of Unstyled Content)</h2><h3 id="the-problem"><a class="header-anchor" href="#the-problem">#</a>The Problem</h3><p>SSR HTML arrives first. Then functionality loads. Then styles load. If styles load late, the user sees a broken page for milliseconds (FOUC).</p>
 <h3 id="react-next-js"><a class="header-anchor" href="#react-next-js">#</a>React / Next.js</h3><p>Next.js collects styles (e.g., from CSS Modules or Tailwind) and injects them. However, if using runtime CSS-in-JS (like older styled-components), there can be a performance penalty as styles are recalculated during hydration.</p>
-<h3 id="lupine-js"><a class="header-anchor" href="#lupine-js">#</a>Lupine.js</h3><p>Lupine&#39;s <code>BindStyles</code> and <code>CssProps</code> engine collects all static and dynamic styles used during the server render pass.
+<h3 id="lupine-js"><a class="header-anchor" href="#lupine-js">#</a>Lupine.js</h3><p>Lupine&#39;s <code>bindGlobalStyle</code> and <code>CssProps</code> engine collects all static and dynamic styles used during the server render pass.
 It automatically generates a critical CSS block and injects it into the <code>&lt;head&gt;</code> of the initial HTML response.
 <strong>Result</strong>: The page is paint-perfect from the very first byte. No JS is needed for the layout to look correct.</p>
 <h2 id="3-data-fetching-hydration"><a class="header-anchor" href="#3-data-fetching-hydration">#</a>3. Data Fetching &amp; Hydration</h2><p>How do you get data from the DB to the screen?</p>
@@ -40,9 +40,9 @@ async function Page() {
 export const ProductPage = async (props: PageProps) =&gt; {
   // SSR: Fetches on server, sends HTML.
   // CSR: Fetches on client, updates DOM.
-  const data = await fetch(`/api/products/${props.urlParameters.id}`);
+  const { json } = await props.renderPageFunctions.fetchData(`/api/products/${props.urlParameters[&#39;id&#39;]}`);
 
-  return &lt;div&gt;{data.title}&lt;/div&gt;;
+  return &lt;div&gt;{json.title}&lt;/div&gt;;
 };
 </code></pre>
 <ul>
@@ -62,7 +62,7 @@ export const ProductPage = async (props: PageProps) =&gt; {
 <td align="left"><strong>Hello World Size</strong></td>
 <td align="left">~70kb - 200kb</td>
 <td align="left">~100kb+</td>
-<td align="left"><strong>~7kb</strong></td>
+<td align="left"><strong>~10kb</strong></td>
 </tr>
 <tr>
 <td align="left"><strong>Hydration Strategy</strong></td>

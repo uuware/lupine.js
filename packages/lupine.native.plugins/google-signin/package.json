@@ -1,0 +1,38 @@
+{
+  "private": true,
+  "description": "Sign in with Google for lupine native apps: the account sheet of Android, the browser sheet of iOS and macOS, or the browser. Options: iosScheme (the reversed iOS client id), scheme (of the app, for the way back from the browser).",
+  "lupineNative": {
+    "android": {
+      "sources": "android/java",
+      "modules": [
+        "com.uuware.lupine.google.GoogleModule"
+      ],
+      "dependencies": [
+        "androidx.credentials:credentials:1.5.0",
+        "androidx.credentials:credentials-play-services-auth:1.5.0",
+        "com.google.android.libraries.identity.googleid:googleid:1.1.1"
+      ],
+      "manifest": "android/AndroidManifest.xml"
+    },
+    "ios": {
+      "sources": "ios",
+      "frameworks": [
+        "AuthenticationServices"
+      ],
+      "urlSchemes": [
+        "{{iosScheme}}",
+        "{{scheme}}"
+      ]
+    },
+    "macos": {
+      "sources": "ios",
+      "frameworks": [
+        "AuthenticationServices"
+      ],
+      "urlSchemes": [
+        "{{iosScheme}}",
+        "{{scheme}}"
+      ]
+    }
+  }
+}

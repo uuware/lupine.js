@@ -1,4 +1,21 @@
-// MIT license: https://github.com/preactjs/preact
+// The JSX types are derived from Preact (https://github.com/preactjs/preact) and changed a lot for Lupine.js.
+//
+// The MIT License (MIT)
+// Copyright (c) 2015-present Jason Miller
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+// documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+// rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+// persons to whom the Software is furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+// Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+// WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+// COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+// OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 // Users who only use Preact for SSR might not specify "dom" in their lib in tsconfig.json
 /// <reference lib="dom" />
 
@@ -14,27 +31,9 @@ export interface Attributes {
   jsx?: boolean;
 }
 
-export type RefObject<T> = { current: T | null };
-export type RefCallback<T> = (instance: T | null) => void;
-export type Ref<T> = RefObject<T> | RefCallback<T>;
-// Ref can only apply to a DOM element (not a function component)
-export type RefProps = {
-  id?: string;
-  // referToCssId will be used to replace "&" in current and all sub-nodes classNames.
-  referToCssId?: string;
-  current?: any; // Element | null,
-  onLoad?: (el: Element) => Promise<void>;
-  onUnload?: (el: Element) => Promise<void>;
-  $?: any; // (selector: string) => undefined | Element,
-  $all?: any; // (selector: string) => undefined | Element,
-  mountInnerComponent?: (content: string | VNode<any>) => Promise<void>;
-  mountOuterComponent?: (content: VNode<any>) => Promise<void>;
-  remove?: () => Promise<void>;
-};
-
 export interface ClassAttributes<T> extends Attributes {
-  // ref?: Ref<T>;
-  ref?: RefProps;
+  /** It is called with the element when that is in the page, for example the setter of a signal. */
+  ref?: (el: any) => void;
 }
 
 // export interface Consumer<T>
@@ -80,8 +79,7 @@ export interface ClassAttributes<T> extends Attributes {
 //   getDerivedStateFromError?(error: any): Partial<S> | null;
 // }
 
-export type RenderableProps<P, RefProps = any> = P &
-  Readonly<Attributes & { children?: ComponentChildren; ref?: Ref<RefProps> }>;
+export type RenderableProps<P> = P & Readonly<Attributes & { children?: ComponentChildren }>;
 
 export interface FunctionComponent<P = {}> {
   (props: RenderableProps<P>, context?: any): VNode<any> | null | Promise<VNode<any> | null>;
@@ -97,13 +95,8 @@ export type VNodeProps<P = {}> = P & { children: ComponentChildren };
 export interface VNode<P = {}> {
   type: VNodeType<P>;
   props: VNodeProps<P>;
-  html: string[];
-  // key: Key;
-  /**
-   * ref is not guaranteed by React.ReactElement, for compatibility reasons
-   * with popular react libs we define it as optional too
-   */
-  ref?: Ref<any> | null;
+  /** not used any more (the html of the old renderer) */
+  html?: string[];
   /**
    * The time this `vnode` started rendering. Will only be set when
    * the devtools are attached.
@@ -677,9 +670,7 @@ export namespace JSXInternal {
     onTransitionEndCapture?: TransitionEventHandler<Target>;
   }
 
-  export interface HTMLAttributes<RefProps extends EventTarget = EventTarget>
-    extends ClassAttributes<RefProps>,
-    DOMAttributes<RefProps> {
+  export interface HTMLAttributes<T extends EventTarget = EventTarget> extends ClassAttributes<T>, DOMAttributes<T> {
     dangerouslySetInnerHTML?: string;
     // Standard HTML Attributes
     accept?: string;
@@ -824,7 +815,11 @@ export namespace JSXInternal {
     start?: number;
     step?: number | string;
     style?: string | CSSProperties;
-    css?: CssProps;
+    /**
+     * Styles of this element, the id of a global style (`getGlobalStylesId`), or both in an array. The element gets the
+     * ids as classes, and & in class names here and below stands for them.
+     */
+    css?: CssProps | string | (CssProps | string | null | undefined | false)[];
     summary?: string;
     tabIndex?: number;
     target?: string;
@@ -876,7 +871,16 @@ export namespace JSXInternal {
     width?: number | string;
   }
 
-  export interface IntrinsicElements {
+  /** An attribute can be a value, or a function that returns it and updates it when its signals change. */
+  export type ReactiveAttributes<P> = {
+    [K in keyof P]: K extends `on${string}` | 'ref' | 'children' | 'key' | 'css' | 'jsx' ? P[K] : P[K] | (() => P[K]);
+  };
+
+  export type IntrinsicElements = {
+    [K in keyof StaticIntrinsicElements]: ReactiveAttributes<StaticIntrinsicElements[K]>;
+  };
+
+  export interface StaticIntrinsicElements {
     // HTML
     a: HTMLAttributes<HTMLAnchorElement>;
     abbr: HTMLAttributes<HTMLElement>;

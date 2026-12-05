@@ -3,6 +3,12 @@ const path = require('path');
 // const { marked } = require('marked');
 // const matter = require('gray-matter');
 
+// a file is written only when its content changed: the bundles that import it are made again only then
+const writeIfChanged = (file, content) => {
+  if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === content) return;
+  fs.writeFileSync(file, content);
+};
+
 let markdownLibs = null;
 const getMarkdownLibs = () => {
   if (markdownLibs) return markdownLibs;
@@ -75,7 +81,7 @@ function processFile(builtFiles, filePath, indir, outdir, relativePath) {
       }
       return `href="javascript:lpPressLoad('${targetUrl}')"`;
     });
-    fs.writeFileSync(outPathFile, html);
+    writeIfChanged(outPathFile, html);
   }
 
   const tokens = marked.lexer(markdown);
@@ -316,7 +322,7 @@ const markdownProcessOnEnd = async (indir, outdir) => {
     });
     configContent += '};\n';
 
-    fs.writeFileSync(configPath, configContent);
+    writeIfChanged(configPath, configContent);
     console.log(`[dev-markdown: ${indir}] Successfully built ${files.length} markdown files.`);
   } catch (err) {
     console.log(`[dev-markdown: ${indir}] Error:`, err);

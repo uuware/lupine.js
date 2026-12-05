@@ -9,7 +9,7 @@ It is designed to work seamlessly with the `lupine` ecosystem, powering document
 - **Responsive Layout**: Built-in `PressFrame` provides a standard documentation layout with a header, responsive sidebar, and content area.
 - **Markdown Rendering**: Optimized for rendering content generated from Markdown files, including syntax highlighting and standard typography.
 - **Sidebar Navigation**: Automatically generates a multi-level sidebar based on your configuration.
-- **Theming**: Built-in support for multiple themes (e.g., light/dark mode) via `lupine.components` theme system.
+- **Theming**: Built-in support for multiple themes (e.g., light/dark mode) via the themes of `lupine.web`.
 - **Routing**: explicit integration with `PageRouter` for handling client-side navigation.
 - **Multi-language Support**: Automatically scans markdown files in multi-language directories and supports switching between languages.
 
@@ -19,14 +19,14 @@ To use `lupine.press`, you typically set up a `lupine.web` application and confi
 
 ### 1. Prerequisites
 
-Ensure you have `lupine.web` and `lupine.components` installed in your project.
+Ensure you have `lupine.web` and `lupine.web.components` installed in your project.
 
 ### 2. Basic Setup
 
 In your application entry point (e.g., `src/index.tsx`), you need to bind the necessary configurations and set up the router.
 
 ```typescript
-import { bindRouter, PageRouter, bindTheme, bindLang, setDefaultPageTitle } from 'lupine.components';
+import { bindRouter, PageRouter, bindTheme, bindLang, setDefaultPageTitle } from 'lupine.web';
 import { bindPressData, PressPage, pressThemes } from 'lupine.press';
 import { markdownConfig } from './markdown-config'; // Your generated markdown data
 

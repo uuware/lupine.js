@@ -96,4 +96,54 @@ test('Native Multipart/Form-Data Parser', async (t) => {
     assert.strictEqual(result.fields['safe'], 'ok');
     assert.strictEqual(({} as any).polluted, undefined);
   });
+  await t.test('Part headers: read in linear time, parameters by name, the first empty line, empty file inputs', async () => {
+    const boundary = 'HeadBoundary';
+    const req = { headers: { 'content-type': `multipart/form-data; boundary=${boundary}` } } as unknown as IncomingMessage;
+    const part = (head: string, data: string, nl = '\r\n') => `--${boundary}${nl}${head}${nl}${nl}${data}${nl}`;
+
+    // a header line made to backtrack: many "Content-Disposition:" and no name="
+    const slow = 'Content-Disposition: form-data' + ' Content-Disposition:'.repeat(700) + ' x'.repeat(500);
+    const started = Date.now();
+    const many = Array.from({ length: 300 }, () => part(slow, 'v')).join('') + `--${boundary}--`;
+    const r1 = await parseFormData(req, Buffer.from(many));
+    assert.deepStrictEqual(r1.fields, {});
+    assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
+
+    // a name or a value that contains "filename=" is not a file; the parameter names are what count
+    const r2 = await parseFormData(
+      req,
+      Buffer.from(
+        part('Content-Disposition: form-data; name="filename=x.png"', 'one') +
+          part('Content-Disposition: form-data; name="note"; x="filename=y.png"', 'two') +
+          part('Content-Disposition: form-data; filename="a.txt"; name="file"\r\nContent-Type: text/plain', 'three') +
+          `--${boundary}--`
+      )
+    );
+    assert.deepStrictEqual(r2.fields, { 'filename=x.png': 'one', note: 'two' });
+    assert.strictEqual(r2.files.file.filename, 'a.txt');
+    assert.strictEqual(r2.files.file.data.toString(), 'three');
+
+    // LF headers and data that contains \r\n\r\n: the head ends at the first empty line
+    const r3 = await parseFormData(
+      req,
+      Buffer.from(part('Content-Disposition: form-data; name="t"', 'a\r\n\r\nb', '\n') + `--${boundary}--`)
+    );
+    assert.strictEqual(r3.fields.t, 'a\r\n\r\nb');
+
+    // a file input without a file is skipped (it was an octet-stream file named "")
+    const r4 = await parseFormData(
+      req,
+      Buffer.from(
+        part('Content-Disposition: form-data; name="pic"; filename=""\r\nContent-Type: application/octet-stream', '') +
+          part('Content-Disposition: form-data; name="k"', 'v') +
+          `--${boundary}--`
+      )
+    );
+    assert.deepStrictEqual(r4.files, {});
+    assert.strictEqual(r4.fields.k, 'v');
+
+    // a head without an end in its first 16 KB is not a form's
+    const long = part('Content-Disposition: form-data; name="x"; ' + 'a'.repeat(20000), 'v').replace('\r\n\r\n', ' ');
+    await assert.rejects(parseFormData(req, Buffer.from(long + `--${boundary}--`)), /Part headers exceed/);
+  });
 });

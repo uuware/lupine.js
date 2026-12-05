@@ -4,67 +4,74 @@ title: Overview
 
 # lupine.web
 
-**lupine.web** is a React-like, extremely fast, small-size, and lightweight frontend framework designed for modern web development. It focuses on performance, simplicity, and a full-stack experience when paired with `lupine.api`.
+## No virtual DOM
 
-## Why lupine.web?
-
-### 🚀 Zero-Dependency & Lightweight
-
-We believe in keeping things simple. `lupine.web` has **zero external dependencies**, resulting in a tiny bundle size and lightning-fast load times. It uses TSX syntax, so if you know React, you already feel at home.
-
-### 🎨 Built-in CSS-in-JS [🔗](../essentials/css-in-js)
-
-Forget about setting up complex CSS loaders or external styling libraries. `lupine.web` comes with a powerful, built-in CSS-in-JS solution.
-
-- **Scoped Styles**: Styles are automatically scoped to your components to prevent collisions.
-- **Nesting Support**: Write cleaner CSS with nested selectors (e.g., `&:hover`, `& > span`).
-- **Theming**: Native support for light/dark modes and custom themes.
+Components run once: in the browser they create the elements, on the server the html of the page. From then on, only the places that have read a signal are updated. The renderer is that of `lupine.core/render`, which lupine.native uses on every platform, so components of lupine.native can be in a page, too ([The web and SSR](../native/web-target)). [🔗](../essentials/signals)
 
 ```tsx
-const MyButton = (props) => (
-  <button
-    css={{
-      backgroundColor: 'blue',
-      color: 'white',
-      '&:hover': { backgroundColor: 'darkblue' },
-      [MediaQueryRange.Mobile]: { width: '100%' },
-    }}
-  >
-    {props.children}
-  </button>
-);
+import { createMemo, createSignal, For } from 'lupine.web';
+
+const Todo = () => {
+  const [items, setItems] = createSignal(['Read', 'Write']);
+  const left = createMemo(() => items().length);
+  return (
+    <section>
+      <p>{() => `${left()} items`}</p>
+      <For each={items}>{(text) => <p onClick={() => setItems(items().filter((i) => i !== text))}>{text}</p>}</For>
+    </section>
+  );
+};
 ```
 
-### 🛣️ Powerful Router [🔗](../essentials/page-route)
+## Server-side rendering
 
-Our functional router is designed for flexibility and control.
+The server can send each page as complete HTML with styles and meta tags, without another framework. [🔗](../essentials/ssr)
 
-- **Route Guards**: Easily implement authentication checks or permissions.
-- **Nested Routes**: Organize your application with sub-routers for modular architecture.
-- **SSR Ready**: Routes work seamlessly on both server and client.
+## CSS-in-JS
 
-```typescript
+Nesting, pseudo classes, media queries and scoped class names; part of the HTML in SSR. [🔗](../essentials/css-in-js)
+
+```tsx
+import { CssProps, VNode } from 'lupine.web';
+import { MediaQueryRange } from 'lupine.web';
+
+const MyButton = (props: { children?: VNode }) => {
+  const css: CssProps = {
+    backgroundColor: 'var(--primary-accent-color)',
+    '&:hover': { opacity: 0.8 },
+    [MediaQueryRange.MobileBelow]: { width: '100%' },
+  };
+  return <button css={css}>{props.children}</button>;
+};
+```
+
+## Router
+
+Nested routers, parameters, filters and layouts, for server and browser. [🔗](../essentials/page-route)
+
+```tsx
+import { bindRouter, PageRouter } from 'lupine.web';
+import { Redirect } from 'lupine.web';
+
+const Dashboard = async () => <h1>Dashboard</h1>;
 const pageRouter = new PageRouter();
-// Middleware/Guard example
-pageRouter.setFilter(async (props) => {
-  if (!checkAuth(props)) return <Redirect to='/login' />;
-  return null; // Pass
-});
-pageRouter.use('/dashboard/*', DashboardRouter);
+pageRouter.setFilter(async (props) => (isLoggedIn() ? null : <Redirect url='/login' />));
+pageRouter.use('/dashboard', Dashboard);
+bindRouter(pageRouter);
 ```
 
-### ⚡ Server-Side Rendering (SSR) First [🔗](../essentials/ssr)
+## Themes, environment, settings
 
-Visual performance is critical. `lupine.web` is built with SSR in mind from day one.
+Themes are CSS variables that are kept in a cookie [🔗](../essentials/theme); `webEnv` and `WebConfig` bring settings of the server to the front end [🔗](../essentials/ssr).
 
-- **No Flashing**: Content is rendered on the server, ensuring users see the page immediately.
-- **SEO Friendly**: Fully customizable Metadata and Open Graph (OG) tags for social sharing.
-- **Hydration**: The client takes over smoothly without re-rendering the entire tree.
+## Languages
 
-### 🌍 Internationalization (i18n)
+```tsx
+import { bindLang, getCurrentLangText } from 'lupine.web';
 
-Go global with ease. Built-in support for multi-language applications allows you to switch languages dynamically without complex configuration.
+bindLang({ en: { hello: 'Hello' }, zh: { hello: '你好' } }); // index.tsx
 
-### 🛠️ Environment Configuration
+const Hello = async () => <p>{await getCurrentLangText('hello')}</p>;
+```
 
-Manage your application environments efficiently. `lupine.web` supports loading environment variables (from `.env` files via `lupine.api`) and injecting strictly filtered configurations into the frontend.
+The language is the first one of the site's languages: `siteLangs` of `WebConfig` (such as `en:English,zh:中文`), otherwise English.

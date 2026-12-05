@@ -1,0 +1,13 @@
+# What the device can do (src/device.ts), on iOS and macOS.
+set(LUPINE_PERMISSIONS "" CACHE STRING "lupineNative.permissions of the app")
+set(APPLE_DIR ${CMAKE_CURRENT_LIST_DIR})
+target_sources(app PRIVATE ${APPLE_DIR}/device.mm ${APPLE_DIR}/notifications.mm ${APPLE_DIR}/camera.mm ${APPLE_DIR}/picture.mm)
+target_link_libraries(app PRIVATE "-framework LocalAuthentication" "-framework Network" "-framework Security" "-framework StoreKit" "-framework UserNotifications")
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  target_sources(app PRIVATE ${APPLE_DIR}/web_storage.mm)
+  target_link_libraries(app PRIVATE "-framework AudioToolbox" "-framework CoreHaptics" "-framework CoreMotion")
+endif()
+if("location" IN_LIST LUPINE_PERMISSIONS)
+  target_sources(app PRIVATE ${APPLE_DIR}/geolocation.mm)
+  target_link_libraries(app PRIVATE "-framework CoreLocation")
+endif()

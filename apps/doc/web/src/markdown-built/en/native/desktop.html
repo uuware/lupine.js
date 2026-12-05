@@ -1,0 +1,90 @@
+<h1 id="desktops-macos-windows"><a class="header-anchor" href="#desktops-macos-windows">#</a>Desktops (macOS, Windows)</h1><p>What is on this page exists on desktops only and throws elsewhere: look at <code>Platform.OS</code> first.</p>
+<h2 id="folders-and-dialogs"><a class="header-anchor" href="#folders-and-dialogs">#</a>Folders and dialogs</h2><pre><code class="language-tsx">import { createSignal, desktop, files, pickFiles, Text, View } from &#39;lupine.native.core&#39;;
+
+const Convert = () =&gt; {
+  const [paths, setPaths] = createSignal&lt;string[]&gt;([]);
+  desktop.onDrop((dropped) =&gt; setPaths([...paths(), ...dropped])); // files that are dropped on the window
+  const save = async () =&gt; {
+    const path = await desktop.saveFile(&#39;result.txt&#39;); // &#39;&#39; if cancelled
+    if (path) {
+      await files.write(path, paths().join(&#39;\n&#39;));
+      await desktop.reveal(path); // in the Finder or the Explorer
+    }
+  };
+  return (
+    &lt;View style={{ flex: 1 }}&gt;
+      &lt;Text onPress={async () =&gt; setPaths(await pickFiles({ types: &#39;video/*&#39;, multiple: true }))}&gt;Choose&lt;/Text&gt;
+      &lt;Text onPress={save}&gt;{() =&gt; `${paths().length}`}&lt;/Text&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>desktop.folder(kind)</code></td>
+<td><code>&#39;program&#39; &#39;home&#39; &#39;videos&#39; &#39;downloads&#39; &#39;temp&#39;</code></td>
+</tr>
+<tr>
+<td><code>desktop.pickFolder()</code> <code>saveFile(name)</code></td>
+<td>dialogs</td>
+</tr>
+<tr>
+<td><code>desktop.open(path)</code> <code>reveal(path)</code></td>
+<td>open with its program; show in its folder</td>
+</tr>
+<tr>
+<td><code>desktop.onDrop(fn)</code></td>
+<td>paths, and where</td>
+</tr>
+</tbody></table>
+<h2 id="other-programs"><a class="header-anchor" href="#other-programs">#</a>Other programs</h2><p>Such as an ffmpeg that comes with the app:</p>
+<pre><code class="language-json">&quot;lupineNative&quot;: {
+  &quot;macos&quot;: { &quot;files&quot;: { &quot;tools&quot;: &quot;bin/macos&quot; } },
+  &quot;windows&quot;: { &quot;files&quot;: { &quot;tools&quot;: &quot;bin/windows&quot; } }
+}
+</code></pre>
+<pre><code class="language-ts">import { desktop, Platform, startProcess } from &#39;lupine.native.core&#39;;
+
+const ffmpeg = `${desktop.folder(&#39;program&#39;)}/tools/ffmpeg${Platform.OS === &#39;windows&#39; ? &#39;.exe&#39; : &#39;&#39;}`;
+const convert = async (from: string, to: string) =&gt; {
+  const process = startProcess(ffmpeg, [&#39;-y&#39;, &#39;-i&#39;, from, to], { onLine: (line) =&gt; console.log(line) });
+  if ((await process.exit) !== 0) throw new Error(&#39;failed&#39;);
+};
+
+// reading its output
+const version = async () =&gt; {
+  const process = startProcess(ffmpeg, [&#39;-version&#39;], { output: true });
+  let text = &#39;&#39;;
+  for (let data; (data = await process.read(4096)); ) text += new TextDecoder().decode(data);
+  await process.exit;
+  return text;
+};
+</code></pre>
+<p><code>write(data)</code> feeds its input (it waits until the program has taken it), <code>closeInput()</code> ends that, <code>kill()</code> ends the program. It ends with the app.</p>
+<h2 id="frames-of-a-film"><a class="header-anchor" href="#frames-of-a-film">#</a>Frames of a film</h2><p><code>paintPixels</code> gives the RGBA of a frame, ready for an encoder; sound comes from an offline audio context:</p>
+<pre><code class="language-ts">import { paintPixels, Process } from &#39;lupine.native.core&#39;;
+
+const writeFrames = async (encoder: Process, count: number) =&gt; {
+  for (let i = 0; i &lt; count; i++) {
+    const pixels = await paintPixels(1280, 720, (ctx) =&gt; {
+      ctx.fillStyle = &#39;#ffffff&#39;;
+      ctx.fillRect(0, 0, 1280, 720);
+      ctx.fillStyle = &#39;#1677ff&#39;;
+      ctx.fillRect(i * 4, 300, 100, 100);
+    });
+    await encoder.write(pixels);
+  }
+  await encoder.closeInput();
+};
+</code></pre>
+<h2 id="the-window"><a class="header-anchor" href="#the-window">#</a>The window</h2><ul>
+<li>Its first size is <code>lupineNative.window</code>, such as <code>&quot;1200x800&quot;</code>.</li>
+<li>The layout follows <code>windowInfo()</code>; for a menu there is <code>MenuBar</code>, for shortcuts <code>onShortcut</code> (see <a href="javascript:lpPressLoad('/en/native/touch')">Touch</a>).</li>
+<li>Floating windows that can be moved: <code>openWindow</code> (<code>lupine.native.components</code>).</li>
+</ul>

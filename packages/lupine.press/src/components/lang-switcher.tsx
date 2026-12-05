@@ -1,7 +1,6 @@
 import { initializePage } from 'lupine.web';
-import { PopupMenu } from 'lupine.components';
+import { PressMenu } from './press-menu';
 import langIcon from '../styles/lang.svg';
-import { Svg } from 'lupine.components';
 import { getPressSubDir } from '../services';
 
 export const LangSwitcher = (props: { className?: string; currentLang: string; langs: any[] }) => {
@@ -31,11 +30,12 @@ export const LangSwitcher = (props: { className?: string; currentLang: string; l
 
   return (
     <div class={['lang-switcher', props.className].join(' ')}>
-      <PopupMenu
-        list={langs.map((l) => l.text)}
-        defaultValue={currentLabel}
-        icon={<Svg>{langIcon}</Svg>}
-        handleSelected={handleSelected}
+      <PressMenu
+        items={langs.map((l) => ({ text: l.text }))}
+        selected={currentLabel}
+        title={currentLabel}
+        icon={langIcon}
+        onSelect={(item) => handleSelected(item.text)}
         align='right'
       />
     </div>

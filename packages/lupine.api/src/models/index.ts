@@ -19,3 +19,5 @@ export * from './web-server-props';
 export * from './dev-service-proxy-props';
 export * from './server-control-proxy-props';
 export * from './render-page-functions-props';
+export * from './realtime-props';
+export * from './login-guard-props';

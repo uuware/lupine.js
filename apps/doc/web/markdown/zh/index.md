@@ -12,7 +12,7 @@ lang:
 hero:
   name: Lupine.js
   text: 易用、快速、全栈
-  tagline: 包含前后端服务的全功能 Web 应用程序框架。
+  tagline: 用 signal 和 TSX 写网页、后端和原生应用。
   actions:
     - theme: brand
       text: 快速开始
@@ -24,6 +24,8 @@ hero:
 nav:
   - text: 指南
     link: /zh/guide/started
+  - text: 原生应用
+    link: /zh/native/overview
   - text: 演示
     link: /demo
     target: _blank
@@ -33,6 +35,14 @@ sidebar:
     items:
       - /zh/guide/started
       - /zh/guide/install
+  - submenu: /zh/essentials
+  - submenu: /zh/native
+  - submenu: /zh/native-components
+  - submenu: /zh/lupine.web
+  - submenu: /zh/lupine.web.components
+  - submenu: /zh/lupine.web.components-libs
+  - submenu: /zh/lupine.api
+  - submenu: /zh/lupine.press
   - text: 文章汇集
     items:
       - /zh/articles/introduce-lupine.js
@@ -46,22 +56,30 @@ sidebar:
       - /zh/articles/lupine-image-editor
       - /zh/articles/lupine-pdf-editor
       - /zh/articles/lupine-notes-and-tools
-  - submenu: /zh/essentials
-  - submenu: /zh/lupine.web
-  - submenu: /zh/lupine.components
-  - submenu: /zh/lupine.components-libs
-  - submenu: /zh/lupine.api
-  - submenu: /zh/lupine.press
 
 styles:
   ':root': { '--primary-accent-color': '#0ac92a' }
   # body: { font-family: var(--font-family-base); }
+  '.markdown-body ul': { list-style: disc, padding-left: 1.5rem }
+  '.markdown-body ol': { list-style: decimal, padding-left: 1.5rem }
+  '.markdown-body table': { display: block, overflow-x: auto, border-collapse: collapse, margin: 1rem 0 }
+  '.markdown-body th, .markdown-body td': { padding: 6px 12px, text-align: left, vertical-align: top, border-bottom: 'var(--primary-border)' }
+  '.markdown-body th': { font-weight: bold }
+  '.markdown-body thead:not(:has(th:not(:empty)))': { display: none }
+  '.markdown-body blockquote': { margin: 1rem 0, padding: 0.25rem 1rem, border-left: 4px solid var(--primary-accent-color) }
+  '.markdown-body :not(pre) > code': { padding: 1px 5px, border-radius: 4px, background-color: var(--secondary-bg-color) }
 
 features:
-  - title: 前端 (lupine.web)
-    details: 极其轻量级（包含所有核心功能的 hello-world 项目 gzip 后仅 7kb）的框架，使用 React TSX 语法。无臃肿运行时。
-  - title: 后端 (lupine.api)
-    details: 高效且简化的框架，类似于 Express。为服务端渲染进行了优化。
-  - title: 零依赖
-    details: 极少的依赖树，确保快速构建和可靠部署。
+  - title: 响应式，没有虚拟 DOM
+    details: '组件函数只运行一次，signal 变化时只更新读过它的那一处。没有专用编译器，最小的页面 gzip 后仅 6.5 KB。'
+  - title: 全栈与 SSR
+    details: 'lupine.api 是类似 Express 的后端，自带服务端渲染：首屏就是完整的 HTML、样式和主题。'
+  - title: 五个平台
+    details: 'lupine.native 用同一份 TSX 写 iOS、Android、macOS、Windows 和网页应用，直接使用原生控件。'
+  - title: 组件齐全
+    details: '网页和原生各有一套组件：表单、弹层、图表、表格、编辑器，明暗主题、多语言。'
+  - title: 依赖极少
+    details: '不引入庞大的依赖树，构建快，部署简单。'
+  - title: 文档站
+    details: 'lupine.press 把 Markdown 变成多语言的文档站，可以免费放在 GitHub Pages 上。'
 ---

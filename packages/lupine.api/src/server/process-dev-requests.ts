@@ -24,8 +24,8 @@ const isDirectLocalhostRequest = (req: ServerRequest): boolean => {
   // Reject requests forwarded from non-loopback clients even when a local reverse proxy hits 127.0.0.1
   const xForwardedFor = req.headers?.['x-forwarded-for'];
   if (typeof xForwardedFor === 'string' && xForwardedFor.trim()) {
-    const firstHop = xForwardedFor.split(',')[0]?.trim();
-    if (!isLoopbackIp(firstHop)) {
+    // every hop: the left ones are what the client sent, the last one what the proxy saw
+    if (!xForwardedFor.split(',').every((hop) => isLoopbackIp(hop.trim()))) {
       return false;
     }
   }

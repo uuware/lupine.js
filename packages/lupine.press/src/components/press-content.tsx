@@ -1,4 +1,5 @@
-import { CssProps, MediaQueryRange, MenuItemProps, PopupMenu, Svg, VNode } from 'lupine.components';
+import { CssProps, VNode, MediaQueryRange } from 'lupine.web';
+import { PressMenu } from './press-menu';
 import { pressLoad } from '../services/press-load';
 import { LayoutHome } from './press-home';
 import { PageHeading } from './press-heading';
@@ -87,30 +88,22 @@ export const PressContent = (props: {
     <main css={css}>
       {!props.isHome && props.sidebar.length > 0 && (
         <div class='press-mobile-sidebar'>
-          <PopupMenu
-            list={props.sidebar.map(
-              (item: any) =>
-                ({
-                  text: item.text,
-                  id: item.link || '',
-                  url: item.link || '',
-                  indent: item.level,
-                  visible: item.type ? true : false, // Validating it's processed item
-                  disabled: item.type === 'group',
-                  bold: item.type === 'group',
-                } as MenuItemProps)
-            )}
-            defaultValue='Menu'
-            tips=''
-            width='max-content'
+          <PressMenu
+            items={props.sidebar.map((item: any) => ({
+              text: item.text,
+              indent: item.level,
+              disabled: item.type === 'group',
+              bold: item.type === 'group',
+            }))}
+            title='Menu'
             maxHeight='400px'
             align='left'
-            handleSelected={(text: string, item: any) => {
-              if (item && item.url) pressLoad(item.url);
+            onSelect={(_item, index) => {
+              const link = props.sidebar[index]?.link;
+              if (link) pressLoad(link);
             }}
-            noUpdateLabel={true}
-            icon={<Svg>{menuIcon}</Svg>}
-          ></PopupMenu>
+            icon={menuIcon}
+          />
         </div>
       )}
 
@@ -128,29 +121,13 @@ export const PressContent = (props: {
       </aside>
       {!props.isHome && props.headings.length > 0 && (
         <div class='press-mobile-toc'>
-          <PopupMenu
-            list={props.headings.map(
-              (h) =>
-                ({
-                  text: h.text,
-                  id: h.id,
-                  indent: h.level - 2,
-                } as MenuItemProps)
-            )}
-            defaultValue='On this page'
-            tips=''
-            width='max-content'
+          <PressMenu
+            items={props.headings.map((h) => ({ text: h.text, indent: h.level - 2 }))}
+            label='On this page'
             maxHeight='300px'
             align='right'
-            handleSelected={(text: string) => {
-              const cleanText = text.trim();
-              const heading = props.headings.find((h) => h.text === cleanText);
-              if (heading) {
-                document.getElementById(heading.id)?.scrollIntoView(true);
-              }
-            }}
-            noUpdateLabel={true}
-          ></PopupMenu>
+            onSelect={(_item, index) => document.getElementById(props.headings[index].id)?.scrollIntoView(true)}
+          />
         </div>
       )}
     </main>

@@ -1,6 +1,6 @@
 {
   "name": "lupine.web",
-  "version": "1.1.31",
+  "version": "1.3.1",
   "license": "MIT",
   "author": "uuware.com",
   "homepage": "https://github.com/uuware/lupine.js",
@@ -11,8 +11,17 @@
   },
   "description": "lupine.web is a extremely fast, small size and lightweight frontend framework, using React TSX syntax.",
   "main": "src/index.ts",
+  "sideEffects": false,
   "source": "src/index.ts",
   "types": "src/index.ts",
+  "files": [
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "jsx-runtime",
+    "README.md",
+    "LICENSE"
+  ],
   "engines": {
     "node": ">= 20"
   },
@@ -43,7 +52,7 @@
     "npm-publish": "npm publish --access public",
     "build-min": "tsc && npx esbuild ./dist/build.js --minify --outfile=./dist/build.min.js",
     "build": "tsc",
-    "test:build": "npx esbuild src/**/*.test.ts --outdir=dist-test --platform=node --bundle --format=cjs --jsx=automatic --jsx-import-source=lupine.web",
+    "test:build": "npx esbuild src/**/*.test.ts src/**/*.test.tsx --outdir=dist-test --platform=node --bundle --format=cjs --jsx=automatic --jsx-import-source=lupine.web",
     "test:run": "node --test dist-test/**/*.test.js",
     "test": "npm run test:build && npm run test:run"
   },
@@ -52,5 +61,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.5"
+  },
+  "dependencies": {
+    "lupine.core": "^1.1.2"
   }
 }

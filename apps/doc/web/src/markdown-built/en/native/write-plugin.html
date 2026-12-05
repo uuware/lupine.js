@@ -1,0 +1,114 @@
+<h1 id="writing-a-plugin"><a class="header-anchor" href="#writing-a-plugin">#</a>Writing a plugin</h1><p>JS calls native functions by name: <code>native.call(&#39;area.function&#39;, ...)</code>. Values are strings, numbers, booleans, <code>null</code> and <code>ArrayBuffer</code>; use JSON for more.</p>
+<h2 id="js"><a class="header-anchor" href="#js">#</a>JS</h2><pre><code class="language-ts">// my-battery/src/index.ts
+import { native, Platform } from &#39;lupine.native.core&#39;;
+
+export const Battery = {
+  available: () =&gt; Platform.OS === &#39;ios&#39; || Platform.OS === &#39;android&#39;,
+  level: (): Promise&lt;number&gt; =&gt; native.call(&#39;battery.level&#39;), // answered later
+  charging: (): boolean =&gt; native.callSync(&#39;battery.charging&#39;), // at once
+  onChange: (fn: (level: number) =&gt; void) =&gt; native.on(&#39;batteryLevel&#39;, fn), // event; the result unsubscribes
+};
+</code></pre>
+<h2 id="package-json"><a class="header-anchor" href="#package-json">#</a>package.json</h2><pre><code class="language-json">{
+  &quot;name&quot;: &quot;my-battery&quot;,
+  &quot;version&quot;: &quot;1.0.0&quot;,
+  &quot;main&quot;: &quot;src/index.ts&quot;,
+  &quot;types&quot;: &quot;src/index.ts&quot;,
+  &quot;lupineNative&quot;: {
+    &quot;android&quot;: {
+      &quot;sources&quot;: &quot;android/java&quot;,
+      &quot;modules&quot;: [&quot;com.example.battery.BatteryModule&quot;],
+      &quot;dependencies&quot;: [&quot;com.example:sdk:1.0.0&quot;],
+      &quot;manifest&quot;: &quot;android/AndroidManifest.xml&quot;
+    },
+    &quot;ios&quot;: {
+      &quot;sources&quot;: &quot;ios&quot;,
+      &quot;frameworks&quot;: [&quot;UIKit&quot;],
+      &quot;plist&quot;: { &quot;MyKey&quot;: &quot;{{key}}&quot; }
+    }
+  }
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>android</code></td>
+<td><code>sources</code>, <code>res</code>, <code>manifest</code> (merged), <code>modules</code> (classes), <code>dependencies</code> (Maven)</td>
+</tr>
+<tr>
+<td><code>ios</code> <code>macos</code></td>
+<td><code>sources</code>, <code>frameworks</code>, <code>libraries</code>, <code>flags</code>, <code>xcframeworks</code> (<code>name url sha256 path embed resources</code>), <code>urlSchemes</code>, <code>queriesSchemes</code>, <code>plist</code>, <code>entitlements</code></td>
+</tr>
+</tbody></table>
+<p><code>{{option}}</code>, <code>{{id}}</code> and <code>{{name}}</code> become the settings of the app, in source files too.</p>
+<h2 id="android-kotlin"><a class="header-anchor" href="#android-kotlin">#</a>Android (Kotlin)</h2><pre><code class="language-kotlin">package com.example.battery
+
+import android.content.Context
+import android.os.BatteryManager
+import com.uuware.lupine.Module
+import com.uuware.lupine.ModuleHost
+
+class BatteryModule(host: ModuleHost) : Module(host) {
+  override val area get() = &quot;battery&quot;
+  private val manager get() = host.activity.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+
+  override fun call(name: String, args: Array&lt;Any?&gt;, answer: (Boolean, Any?) -&gt; Unit): Boolean {
+    if (name != &quot;level&quot;) return false
+    answer(true, manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).toDouble())
+    return true
+  }
+  override fun callSync(name: String, args: Array&lt;Any?&gt;): Any? = if (name == &quot;charging&quot;) manager.isCharging else super.callSync(name, args)
+}
+</code></pre>
+<p>Everything runs on the UI thread: start a thread for long work, and come back to the main thread to <code>answer</code>. <code>host.emit(&quot;batteryLevel&quot;, 80.0)</code> sends an event; there are <code>host.startForResult</code>, <code>host.permission</code>, <code>onNewIntent</code>, <code>onResume</code>.</p>
+<h2 id="ios-macos-objective-c"><a class="header-anchor" href="#ios-macos-objective-c">#</a>iOS, macOS (Objective-C++)</h2><pre><code class="language-objc">#import &lt;apple/module.h&gt;
+
+@interface Battery : LNModule
+@end
+
+@implementation Battery
+LN_MODULE
++ (NSString*)area { return @&quot;battery&quot;; }
+
+- (BOOL)call:(NSString*)name args:(NSArray*)args done:(void (^)(id, NSString*))done {
+  if (![name isEqualToString:@&quot;level&quot;]) return NO;
+  UIDevice.currentDevice.batteryMonitoringEnabled = YES;
+  done(@(UIDevice.currentDevice.batteryLevel * 100), nil); // second argument: an error
+  return YES;
+}
+- (id)callSync:(NSString*)name args:(NSArray*)args {
+  if ([name isEqualToString:@&quot;charging&quot;]) return @(UIDevice.currentDevice.batteryState == UIDeviceBatteryStateCharging);
+  return [super callSync:name args:args];
+}
+@end
+</code></pre>
+<p><code>[self.host emit:payload:]</code> sends events, <code>openURL:</code> gets links that come back to the app, <code>LNText(args, 0)</code> and <code>LNArg</code> read arguments.</p>
+<h2 id="native-views"><a class="header-anchor" href="#native-views">#</a>Native views</h2><p>Their types have a dot in them. Apple: <code>viewTypes</code> and <code>viewOfType:emit:</code>; Android: <code>viewTypes</code> and <code>createView</code>.</p>
+<pre><code class="language-tsx">import { MaybeSignal, nativeView, Style, ViewStyle } from &#39;lupine.native.core&#39;;
+
+interface MapProps {
+  latitude: MaybeSignal&lt;number&gt;;
+  longitude: MaybeSignal&lt;number&gt;;
+  onMove?: (text: string) =&gt; void;
+  style?: Style&lt;ViewStyle&gt;;
+}
+export const Map = nativeView&lt;MapProps&gt;(&#39;my.map&#39;);
+
+const Page = () =&gt; &lt;Map latitude={52.5} longitude={13.4} style={{ flex: 1 }} onMove={(text) =&gt; console.log(text)} /&gt;;
+</code></pre>
+<h2 id="web-and-windows"><a class="header-anchor" href="#web-and-windows">#</a>Web and Windows</h2><p>On the web, register them in the entry file:</p>
+<pre><code class="language-ts">// src/index.web.tsx
+import { addFunction, addView } from &#39;lupine.native.core/web&#39;;
+
+addFunction(&#39;battery.level&#39;, async () =&gt; Math.round((await (navigator as any).getBattery()).level * 100));
+addView(&#39;my.map&#39;, () =&gt; {
+  const el = document.createElement(&#39;div&#39;);
+  return { el, setProp: (name, value) =&gt; el.setAttribute(`data-${name}`, String(value)) };
+});
+</code></pre>
+<p>Windows has no code of plugins; use a <a href="javascript:lpPressLoad('/en/native/cpp-modules')">C++ module</a> of the app.</p>

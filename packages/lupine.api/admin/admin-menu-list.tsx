@@ -1,23 +1,14 @@
-import {
-  CssProps,
-  RefProps,
-  HtmlVar,
-  NotificationColor,
-  NotificationMessage,
-  getRenderPageProps,
-  ActionSheet,
-  getDefaultPageLimit,
-  PagingLink,
-  PopupMenu,
-  SearchInput,
-  PageProps,
-  ActionSheetSelectPromise,
-} from 'lupine.components';
+import { createSignal, onMount } from 'lupine.core';
+import { CssProps, getRenderPageProps, PageProps } from 'lupine.web';
+import { ActionSheet, Toast } from 'lupine.native.components';
 import { adminFrameHelper } from './admin-frame-helper';
 import { AdminMenuEditPage } from './admin-menu-edit';
 import { baseUrl } from './service/fetch-data';
+import { Pager, SearchBox, SelectBox, openDialog } from './ui/admin-ui';
+import { bindAdminUiCss } from './ui/admin-ui-css';
 
 const tableName = '$__s_menu';
+const PAGE_LIMIT = 10;
 
 export const getMenuList = async (
   searchValue?: string,
@@ -49,7 +40,6 @@ const ContentOneRow = (props: {
   onEdit?: (id: string) => void;
 }) => {
   const isSelectMode = !!props.onSelectedId;
-  const ref: RefProps = {};
 
   const onEditLocal = async (ev: any) => {
     props.onEdit && props.onEdit(props.item.menuid);
@@ -66,15 +56,15 @@ const ContentOneRow = (props: {
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             {!isSelectMode && <input type='checkbox' class='admin-check-box' value={item.menuid} />}
             {props.onSelectedId ? (
-            <div
-              class='a-menu-sel-link cursor-pointer underline'
-              onClick={() => props.onSelectedId!(item.menuid, item.name)}
-            >
-              {item.menuid}
-            </div>
-          ) : (
-            item.menuid
-          )}
+              <div
+                class='a-menu-sel-link cursor-pointer underline'
+                onClick={() => props.onSelectedId!(item.menuid, item.name)}
+              >
+                {item.menuid}
+              </div>
+            ) : (
+              item.menuid
+            )}
           </div>
         </td>
         <td class='a-menu-lst-row-name'>
@@ -86,9 +76,7 @@ const ContentOneRow = (props: {
         {!isSelectMode && <td>{item.remark || '-'}</td>}
         {!isSelectMode && (
           <td>
-            <span class='a-menu-lst-gray'>
-              {item.updatetime ? new Date(item.updatetime).toLocaleString() : '-'}
-            </span>
+            <span class='a-menu-lst-gray'>{item.updatetime ? new Date(item.updatetime).toLocaleString() : '-'}</span>
           </td>
         )}
         {!isSelectMode && (
@@ -102,11 +90,7 @@ const ContentOneRow = (props: {
       </>
     );
   };
-  return (
-    <tr ref={ref} class={`a-menu-lst-row-${props.item.menuid}`}>
-      {makeDom(props.item)}
-    </tr>
-  );
+  return <tr class={`a-menu-lst-row-${props.item.menuid}`}>{makeDom(props.item)}</tr>;
 };
 
 export const AdminMenuSinglePage = async (props: PageProps) => {
@@ -128,40 +112,30 @@ export const AdminMenuListPage = (props: AdminMenuListPageProps) => {
 
   let searchValue: string = '';
   let sortKey = 'updatetime';
-  const refUpdate = adminFrameHelper.getTabsHook();
 
-  const ref: RefProps = {
-    onLoad: async (self: Element) => {
-      await onSearch();
-    },
-  };
+  const [hideMore, setHideMore] = createSignal(true);
+  let list!: HTMLElement;
+  onMount(() => onSearch());
 
   const onDeleteLocal = async (id: string) => {
-    const idx = await ActionSheetSelectPromise({
+    const idx = await ActionSheet.select({
       title: `Are you sure you want to delete menu "${id}"?`,
       options: ['Confirm'],
-      cancelButtonText: 'Cancel'
+      cancelText: 'Cancel',
     });
     if (idx === 0) {
       const result = await fetchTableDelete(tableName, id);
       if (result.status === 'ok') {
         await onSearch(searchValue);
-        NotificationMessage.sendMessage('Deleted: ' + id, NotificationColor.Success);
+        Toast.success('Deleted: ' + id);
       } else {
-        NotificationMessage.sendMessage(result.message || 'Error deleting', NotificationColor.Error);
+        Toast.error(result.message || 'Error deleting');
       }
     }
   };
 
   const onEditLocal = async (id: string) => {
-    if (refUpdate?.getCount && refUpdate.getCount() > adminFrameHelper.getMaxTabsCount()) {
-      alert('You are opening too many pages');
-      return;
-    }
-    if (refUpdate?.findAndActivate && refUpdate.findAndActivate('Menu: ' + id)) {
-      return;
-    }
-    refUpdate?.newPage && (await refUpdate.newPage('Menu: ' + id, AdminMenuEditPage(id)));
+    await adminFrameHelper.addPanel('Menu: ' + id, <AdminMenuEditPage menuId={id} />);
   };
 
   const onSelectedId = (id: string, name: string) => {
@@ -169,7 +143,7 @@ export const AdminMenuListPage = (props: AdminMenuListPageProps) => {
     if (props.isMultiple) {
       if (props.selectedIds && !props.selectedIds.includes(id)) {
         props.selectedIds.push(id);
-        selectedDom.value = makeSelectedList();
+        setSelectedDom(makeSelectedList());
       }
     } else {
       props.handleSelectedIds && props.handleSelectedIds([id]);
@@ -184,7 +158,7 @@ export const AdminMenuListPage = (props: AdminMenuListPageProps) => {
   const onUnSelectedId = (id: string) => {
     if (props.selectedIds) {
       props.selectedIds.splice(props.selectedIds.indexOf(id), 1);
-      selectedDom.value = makeSelectedList();
+      setSelectedDom(makeSelectedList());
     }
   };
 
@@ -207,31 +181,24 @@ export const AdminMenuListPage = (props: AdminMenuListPageProps) => {
 
   const onSearch = async (search?: string) => {
     searchValue = (search || '').trim();
-    listDom.value = await makeList();
+    setListDom(await makeList());
   };
 
   let pageIndex = 0;
   const onPageClick = async (index: number) => {
     pageIndex = index;
-    listDom.value = await makeList();
+    setListDom(await makeList());
   };
 
   const onNewMenu = async () => {
-    if (refUpdate?.getCount && refUpdate.getCount() > adminFrameHelper.getMaxTabsCount()) {
-      alert('You are opening too many pages');
-      return;
-    }
-    if (refUpdate?.findAndActivate && refUpdate.findAndActivate('Menu: new')) {
-      return;
-    }
-    refUpdate?.newPage && (await refUpdate.newPage('Menu: new', AdminMenuEditPage('')));
+    await adminFrameHelper.addPanel('Menu: new', <AdminMenuEditPage menuId='' />);
   };
 
   const makeList = async () => {
-    const pageLimit = Number(getRenderPageProps().query['pg_l'] || '0') || getDefaultPageLimit();
+    const pageLimit = Number(getRenderPageProps().query['pg_l'] || '0') || PAGE_LIMIT;
     const result = await getMenuList(searchValue, pageIndex, pageLimit, sortKey);
     if (result.status !== 'ok') {
-      NotificationMessage.sendMessage(result.message || 'Error loading', NotificationColor.Error);
+      Toast.error(result.message || 'Error loading');
       return '';
     }
     pageIndex = result.pageIndex;
@@ -239,17 +206,12 @@ export const AdminMenuListPage = (props: AdminMenuListPageProps) => {
 
     return (
       <div>
-        <PagingLink
-          itemsCount={result.count}
-          pageIndex={pageIndex}
-          baseLink=''
-          onClick={onPageClick}
-          textPage='Page'
-          textPerpage='Per Page'
-          textTo='To'
-          textOk='Go'
-          showControl={true}
-        ></PagingLink>
+        <Pager
+          total={() => result.count}
+          limit={() => pageLimit}
+          offset={() => pageIndex * pageLimit}
+          onChange={(offset) => onPageClick(Math.floor(offset / pageLimit))}
+        />
         <table class='main-data-list a-menu-lst-main-tbl'>
           <tr>
             <th class='a-menu-lst-id'>ID</th>
@@ -268,28 +230,23 @@ export const AdminMenuListPage = (props: AdminMenuListPageProps) => {
             />
           ))}
         </table>
-        <PagingLink
-          itemsCount={result.count}
-          pageIndex={pageIndex}
-          baseLink=''
-          onClick={onPageClick}
-          textPage='Page'
-          textPerpage='Per Page'
-          textTo='To'
-          textOk='Go'
-          showControl={true}
-        ></PagingLink>
+        <Pager
+          total={() => result.count}
+          limit={() => pageLimit}
+          offset={() => pageIndex * pageLimit}
+          onChange={(offset) => onPageClick(Math.floor(offset / pageLimit))}
+        />
       </div>
     );
   };
 
-  const listDom = new HtmlVar('');
-  const selectedDom = new HtmlVar(makeSelectedList());
+  const [listDom, setListDom] = createSignal<any>('');
+  const [selectedDom, setSelectedDom] = createSignal<any>(makeSelectedList());
 
+  bindAdminUiCss();
   const css: CssProps = {
     display: 'flex',
     flexDirection: 'column',
-    padding: '0 8px',
     '&.admin-lst-hide-more .admin-control-box, &.admin-lst-hide-more .admin-check-box': {
       display: 'none',
     },
@@ -297,7 +254,8 @@ export const AdminMenuListPage = (props: AdminMenuListPageProps) => {
       marginBottom: '16px',
     },
     '.admin-search-box, .admin-control-box': {
-      gap: '16px', alignItems: 'center',
+      gap: '16px',
+      alignItems: 'center',
     },
     '.a-menu-lst-row-name': {
       textAlign: 'left',
@@ -309,24 +267,6 @@ export const AdminMenuListPage = (props: AdminMenuListPageProps) => {
     '.a-menu-lst-row-ctl .ctl-box': {
       display: 'flex',
       whiteSpace: 'nowrap',
-    },
-    '.a-menu-lst-main-tbl': {
-      width: '100%',
-      borderCollapse: 'collapse',
-      border: 'var(--primary-border)',
-      borderSpacing: '10px',
-      'td, th': {
-        border: 'var(--primary-border)',
-        padding: '5px',
-        verticalAlign: 'middle',
-        textAlign: 'center',
-      },
-      th: {
-        backgroundColor: 'var(--secondary-bg-color)',
-      },
-    },
-    '.a-menu-lst-main-tbl tr:hover': {
-      backgroundColor: 'var(--secondary-bg-color)',
     },
     '.a-menu-lst-header-sort': {
       fontSize: '12px',
@@ -362,15 +302,16 @@ export const AdminMenuListPage = (props: AdminMenuListPageProps) => {
   };
 
   const onMore = () => {
-    ref.current?.classList.toggle('admin-lst-hide-more');
-  }
+    setHideMore(!hideMore());
+  };
 
   const onExportSelected = () => {
-    const checkboxes = ref.current?.querySelectorAll('.list .admin-check-box') as NodeListOf<HTMLInputElement>;
-    if (!checkboxes) return;
-    const ids = Array.from(checkboxes).filter(cb => cb.checked).map(cb => cb.value);
+    const checkboxes = list.querySelectorAll<HTMLInputElement>('.admin-check-box');
+    const ids = Array.from(checkboxes)
+      .filter((cb) => cb.checked)
+      .map((cb) => cb.value);
     if (ids.length === 0) {
-      NotificationMessage.sendMessage('Please select items to export.', NotificationColor.Warning);
+      Toast.warning('Please select items to export.');
       return;
     }
     const idsParam = encodeURIComponent(ids.join(','));
@@ -384,18 +325,16 @@ export const AdminMenuListPage = (props: AdminMenuListPageProps) => {
   };
 
   return (
-    <div ref={ref} css={css} class='admin-lst-hide-more'>
-      <div class='admin-sub-title'>
-        {isSelectMode ? 'Select Menu' : 'Menu Management'}
-      </div>
+    <div css={css} class={() => `adm adm-page adm-card ${hideMore() ? 'admin-lst-hide-more' : ''}`}>
+      <div class='admin-sub-title'>{isSelectMode ? 'Select Menu' : 'Menu Management'}</div>
       <div class='row-box pb-m admin-search-box'>
-        <SearchInput placeholder='Search...' onSearch={onSearch} onClear={onSearch} />
+        <SearchBox onSearch={onSearch} />
         <div class='a-menu-lst-header-sort' style={{ display: 'flex', alignItems: 'center' }}>
           Sort By: &nbsp;
-          <PopupMenu
-            list={['Updated Time', 'Name', 'ID']}
-            defaultValue={'Updated Time'}
-            handleSelected={(text: string) => {
+          <SelectBox
+            options={['Updated Time', 'Name', 'ID']}
+            value='Updated Time'
+            onChange={(text: string) => {
               if (text === 'Updated Time') {
                 sortKey = 'updatetime';
               } else if (text === 'Name') {
@@ -405,7 +344,7 @@ export const AdminMenuListPage = (props: AdminMenuListPageProps) => {
               }
               onSearch(searchValue);
             }}
-          ></PopupMenu>
+          />
         </div>
         {!isSelectMode && (
           <button onClick={onNewMenu} class='button-base'>
@@ -425,8 +364,10 @@ export const AdminMenuListPage = (props: AdminMenuListPageProps) => {
           </button>
         )}
       </div>
-      {props.isMultiple && selectedDom.node}
-      <div class='list'>{listDom.node}</div>
+      {props.isMultiple && selectedDom}
+      <div class='list' ref={(el) => (list = el)}>
+        {listDom}
+      </div>
     </div>
   );
 };
@@ -451,11 +392,5 @@ export const AdminSelectMenu = async (props: AdminSelectMenuProps) => {
     />
   );
 
-  const closeFn = await ActionSheet.show({
-    title: 'Select Menu',
-    children: content,
-    cancelButtonText: 'Cancel',
-    contentMaxHeight: '90%',
-    contentMaxWidth: '90%',
-  });
+  const closeFn = await openDialog({ title: 'Select Menu', width: '960px', content: () => content });
 };

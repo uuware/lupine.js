@@ -1,50 +1,84 @@
-<h1 id="theme"><a class="header-anchor" href="#theme">#</a>🌗 Theme</h1><p>Lupine.js provides built-in support for multiple themes (e.g., Light and Dark modes) with seamless SSR integration.</p>
-<h2 id="1-setup"><a class="header-anchor" href="#1-setup">#</a>1. 🏁 Setup</h2><p>You need to bind your themes at the application entry point (usually <code>index.tsx</code>).</p>
-<h3 id="bindtheme"><a class="header-anchor" href="#bindtheme">#</a><code>bindTheme</code></h3><p>Connects your theme definitions to the Lupine runtime.</p>
-<pre><code class="language-tsx">// src/index.tsx
-import { bindTheme } from &#39;lupine.web&#39;;
-import { lightThemes, darkThemes } from &#39;./themes&#39;;
+<h1 id="themes"><a class="header-anchor" href="#themes">#</a>Themes</h1><h2 id="setup"><a class="header-anchor" href="#setup">#</a>Setup</h2><pre><code class="language-tsx">import { bindTheme } from &#39;lupine.web&#39;;
+import { darkThemes, lightThemes } from &#39;lupine.web&#39;;
 
-// Bind default theme and available themes
+// the name of the default theme, and all themes
+bindTheme(&#39;light&#39;, {
+  light: { ...lightThemes, &#39;--primary-accent-color&#39;: &#39;#0a8f2a&#39; },
+  dark: { ...darkThemes, &#39;--primary-accent-color&#39;: &#39;#0ac92a&#39; },
+});
+</code></pre>
+<p><code>lightThemes</code> and <code>darkThemes</code> are made from the colors of lupine.core, the same that native apps have (<code>lupine.native.components</code>). Another theme is a background and its text, the other colors are mixed from them:</p>
+<pre><code class="language-tsx">import { bindTheme, deriveTheme } from &#39;lupine.web&#39;;
+import { darkThemes, deriveWebTheme, lightThemes, webThemeVars } from &#39;lupine.web&#39;;
+
 bindTheme(&#39;light&#39;, {
   light: lightThemes,
   dark: darkThemes,
+  sepia: deriveWebTheme(&#39;sepia&#39;, { bg: &#39;#f4ecd8&#39;, text: &#39;#5b4636&#39; }),
+  // the same theme as a native app of the same site
+  night: webThemeVars(deriveTheme(&#39;night&#39;, { bg: &#39;#101418&#39;, primary: &#39;#36c2f0&#39; })),
 });
 </code></pre>
-<ul>
-<li><strong>Why</strong>: This allows the system to know available themes and the default one.</li>
-<li><strong>Where</strong>: Call this before rendering your app.</li>
-</ul>
-<h2 id="2-usage"><a class="header-anchor" href="#2-usage">#</a>2. 🎮 Usage</h2><h3 id="accessing-updating"><a class="header-anchor" href="#accessing-updating">#</a>Accessing &amp; Updating</h3><p>You can get the current theme or switch themes using provided helpers.</p>
-<pre><code class="language-tsx">import { getCurrentTheme, updateTheme } from &#39;lupine.web&#39;;
-
-// Get current theme info
-const { themeName, themes } = getCurrentTheme();
-
-// Switch to dark mode
-const onSwitch = () =&gt; {
-  updateTheme(&#39;dark&#39;);
+<p>A theme is a set of CSS variables under <code>[data-theme=&quot;...&quot;]</code>. If styles use variables only, no component has to be updated when the theme changes:</p>
+<pre><code class="language-tsx">const css: CssProps = {
+  color: &#39;var(--primary-color)&#39;,
+  backgroundColor: &#39;var(--primary-bg-color)&#39;,
+  border: &#39;var(--primary-border)&#39;,
 };
 </code></pre>
-<h3 id="themeselector-component"><a class="header-anchor" href="#themeselector-component">#</a><code>ThemeSelector</code> Component</h3><p>Lupine provides a built-in <code>ThemeSelector</code> component for easy theme switching.</p>
-<pre><code class="language-tsx">import { ThemeSelector } from &#39;lupine.components&#39;;
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--primary-bg-color</code> <code>--secondary-bg-color</code></td>
+<td>background of the page, of panels above it</td>
+</tr>
+<tr>
+<td><code>--primary-color</code> <code>--secondary-color</code></td>
+<td>color of <strong>text</strong></td>
+</tr>
+<tr>
+<td><code>--primary-accent-color</code></td>
+<td>your color: background of main buttons, selection</td>
+</tr>
+<tr>
+<td><code>--primary-border</code> <code>--secondary-border-color</code></td>
+<td>borders</td>
+</tr>
+<tr>
+<td><code>--success-color</code> <code>--warning-color</code> <code>--error-color</code> (and <code>-bg-color</code>)</td>
+<td>states</td>
+</tr>
+</tbody></table>
+<h2 id="switching"><a class="header-anchor" href="#switching">#</a>Switching</h2><pre><code class="language-tsx">import { getCurrentTheme, updateTheme } from &#39;lupine.web&#39;;
 
 const Header = () =&gt; (
   &lt;header&gt;
-    &lt;h1&gt;My App&lt;/h1&gt;
-    &lt;ThemeSelector /&gt;
+    &lt;button onClick={() =&gt; updateTheme(getCurrentTheme().themeName === &#39;dark&#39; ? &#39;light&#39; : &#39;dark&#39;)}&gt;☾&lt;/button&gt;
+    &lt;select onChange={(e: any) =&gt; updateTheme(e.target.value)}&gt;
+      {Object.keys(getCurrentTheme().themes).map((name) =&gt; (
+        &lt;option selected={name === getCurrentTheme().themeName}&gt;{name}&lt;/option&gt;
+      ))}
+    &lt;/select&gt;
   &lt;/header&gt;
 );
 </code></pre>
-<h2 id="3-server-side-rendering-ssr"><a class="header-anchor" href="#3-server-side-rendering-ssr">#</a>3. ⚡ Server-Side Rendering (SSR)</h2><p>One of Lupine&#39;s strongest features is its <strong>FOUC-free</strong> (Flash of Unstyled Content) theme support during SSR.</p>
-<ul>
-<li><strong>Cookie Injection</strong>: The current theme is stored in a cookie.</li>
-<li><strong>Server Processing</strong>: During SSR, the server reads this cookie.</li>
-<li><strong>Style Injection</strong>: The server generates the CSS variables for the active theme and injects them directly into the HTML&#39;s <code>&lt;style&gt;</code> tag.</li>
-</ul>
-<p>This ensures that when the user loads the page, it is already styled correctly (e.g., dark background) before any JavaScript runs on the client.</p>
-<h2 id="4-admin-tools"><a class="header-anchor" href="#4-admin-tools">#</a>4. 🛠️ Admin Tools</h2><p>To visualize your themes and debugging colors, you can use the admin helper component.</p>
-<pre><code class="language-tsx">// Helper to list all theme colors for comparison
-import { TestThemes } from &#39;lupine.api/admin&#39;;
+<p><code>updateTheme(name)</code> saves the name in the cookie <code>theme</code> (<code>AppKeys.theme</code> of lupine.core), which the server reads; <code>updateTheme(name, false)</code> only shows it. An app of lupine.native in the same site keeps its theme in the same cookie; a name that the site doesn&#39;t have shows the default theme of the site and stays in the cookie.</p>
+<p>To follow the theme in code (for a canvas, say), listen to the event:</p>
+<pre><code class="language-tsx">import { createSignal, getCurrentTheme, onCleanup, onMount, updateThemeEventName } from &#39;lupine.web&#39;;
+
+const ThemeName = () =&gt; {
+  const [name, setName] = createSignal(getCurrentTheme().themeName);
+  onMount(() =&gt; {
+    const update = (e: any) =&gt; setName(e.detail);
+    window.addEventListener(updateThemeEventName, update);
+    onCleanup(() =&gt; window.removeEventListener(updateThemeEventName, update));
+  });
+  return &lt;span&gt;{name}&lt;/span&gt;;
+};
 </code></pre>
-<p>This component renders a grid showing how your defined colors look across different themes, helping you find the right keys and contrast.</p>
+<h2 id="ssr"><a class="header-anchor" href="#ssr">#</a>SSR</h2><p>The name of the theme is in a cookie. The server writes the variables and <code>data-theme</code> accordingly, so a dark page is dark from its first byte.</p>

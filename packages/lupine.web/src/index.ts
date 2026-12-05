@@ -6,6 +6,8 @@ export * from './core';
 export * from './lib';
 export * from './models';
 export * from './styles';
+// signals and the helpers that every platform shares: one import is enough
+export * from 'lupine.core';
 
 declare global {
   namespace JSX {

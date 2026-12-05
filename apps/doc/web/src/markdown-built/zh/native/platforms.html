@@ -1,0 +1,150 @@
+<h1 id="各平台的限制"><a class="header-anchor" href="#各平台的限制">#</a>各平台的限制</h1><table>
+<thead>
+<tr>
+<th></th>
+<th>iOS</th>
+<th>Android</th>
+<th>macOS</th>
+<th>Windows</th>
+<th>网页</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>最低版本</td>
+<td>15.1</td>
+<td>7.0 (24)</td>
+<td>11</td>
+<td>10</td>
+<td>现代浏览器</td>
+</tr>
+<tr>
+<td>界面</td>
+<td>UIKit</td>
+<td>Android widgets</td>
+<td>AppKit</td>
+<td>自绘，输入框是系统控件</td>
+<td>DOM</td>
+</tr>
+<tr>
+<td>JS 引擎</td>
+<td>Hermes</td>
+<td>Hermes</td>
+<td>Hermes</td>
+<td>Hermes</td>
+<td>浏览器</td>
+</tr>
+<tr>
+<td>WebGL 2</td>
+<td>有</td>
+<td>有</td>
+<td>有</td>
+<td>有（OpenGL 3.3）</td>
+<td>有</td>
+</tr>
+<tr>
+<td>相机、拍照、录像</td>
+<td>有</td>
+<td>有</td>
+<td>有</td>
+<td>有</td>
+<td>有（需 HTTPS）</td>
+</tr>
+<tr>
+<td>扫码</td>
+<td>有</td>
+<td>有</td>
+<td>有</td>
+<td>没有</td>
+<td>看浏览器</td>
+</tr>
+<tr>
+<td>定位</td>
+<td>有</td>
+<td>有</td>
+<td>有</td>
+<td>有</td>
+<td>有</td>
+</tr>
+<tr>
+<td>运动传感器</td>
+<td>有</td>
+<td>有</td>
+<td>没有</td>
+<td>没有</td>
+<td>手机浏览器</td>
+</tr>
+<tr>
+<td>生物识别</td>
+<td>有</td>
+<td>有</td>
+<td>有</td>
+<td>Windows Hello</td>
+<td>没有</td>
+</tr>
+<tr>
+<td>通知</td>
+<td>有</td>
+<td>有</td>
+<td>有</td>
+<td>运行时</td>
+<td>运行时</td>
+</tr>
+<tr>
+<td>触感</td>
+<td>有</td>
+<td>有</td>
+<td>忽略</td>
+<td>忽略</td>
+<td>震动（部分）</td>
+</tr>
+<tr>
+<td>亮度、音量</td>
+<td>有</td>
+<td>有</td>
+<td>没有</td>
+<td>没有</td>
+<td>没有</td>
+</tr>
+<tr>
+<td>文件选择、分享、打印</td>
+<td>有</td>
+<td>有</td>
+<td>有</td>
+<td>有（分享：复制或显示文件）</td>
+<td>有</td>
+</tr>
+<tr>
+<td><code>desktop</code>、<code>startProcess</code></td>
+<td></td>
+<td></td>
+<td>有</td>
+<td>有</td>
+<td></td>
+</tr>
+<tr>
+<td>SSR</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td>有</td>
+</tr>
+<tr>
+<td>WebView</td>
+<td>有</td>
+<td>有</td>
+<td>有</td>
+<td>需 WebView2</td>
+<td><code>iframe</code></td>
+</tr>
+</tbody></table>
+<h2 id="所有平台"><a class="header-anchor" href="#所有平台">#</a>所有平台</h2><ul>
+<li>没有 DOM、<code>Blob</code>、<code>XMLHttpRequest</code>；npm 包要不依赖它们才能用。</li>
+<li>样式只有 <a href="javascript:lpPressLoad('/zh/native/style')">文档列出的</a>：没有 <code>borderStyle: dashed</code>、3D 变换、非等比缩放。</li>
+<li>阴影、渐变、圆角在每个平台上都有，细节（模糊的衰减）略有不同。</li>
+<li>字体渲染是平台自己的，文字宽度会有细微差别，不要依赖固定的换行位置。</li>
+<li>系统控件（<code>Button</code>、<code>Switch</code>、<code>Slider</code>）的外观随平台不同；要完全一致时用 <code>lupine.native.components</code>。</li>
+</ul>
+<h2 id="windows"><a class="header-anchor" href="#windows">#</a>Windows</h2><p>一个窗口自己绘制整棵视图树，只有获得焦点的输入框、WebView 和视频是系统窗口。因此自绘的按钮、开关等目前没有 UI Automation（读屏软件）。发布包不需要运行库。</p>
+<h2 id="android"><a class="header-anchor" href="#android">#</a>Android</h2><p>返回键见 <a href="javascript:lpPressLoad('/zh/native/navigation')">导航</a>。通知时间不精确；明文 HTTP 只在调试版允许。</p>
+<h2 id="网页"><a class="header-anchor" href="#网页">#</a>网页</h2><p>声音要在用户操作之后才能播放；剪贴板、相机、定位需要 HTTPS；<code>secureStorage</code> 是 <code>localStorage</code>。</p>

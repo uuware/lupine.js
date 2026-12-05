@@ -1,0 +1,63 @@
+<h1 id="webgl-与-three-js"><a class="header-anchor" href="#webgl-与-three-js">#</a>WebGL 与 three.js</h1><p><code>GL</code> 是带 WebGL 2 上下文的视图。网页上是浏览器的，其他平台由框架实现（OpenGL ES 3 / OpenGL 3.3）。</p>
+<pre><code class="language-tsx">import { GL, onFrame } from &#39;lupine.native.core&#39;;
+
+const Pulse = () =&gt; {
+  let draw = (_now: number) =&gt; {};
+  onFrame((now) =&gt; draw(now));
+  return (
+    &lt;GL
+      style={{ flex: 1 }}
+      onContext={(gl) =&gt; {
+        draw = (now) =&gt; {
+          gl.clearColor(0.1, 0.4 + 0.3 * Math.sin(now / 500), 1, 1);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+        };
+      }}
+      onError={(message) =&gt; console.log(message)}
+    /&gt;
+  );
+};
+</code></pre>
+<ul>
+<li><code>onContext</code> 在视图有大小后调用一次；<code>antialias</code> 默认开（4 倍采样；手机的驱动支持 <code>GL_EXT_multisampled_render_to_texture</code> 时由 GPU 在芯片内完成，速度和不抗锯齿一样），<code>alpha</code> 让后面的内容透出来。</li>
+<li>子元素显示在画面上方，用来放按钮和文字。</li>
+<li><code>gl.canvas</code> 像一个 <code>&lt;canvas&gt;</code>：<code>width height clientWidth clientHeight</code>。</li>
+</ul>
+<h2 id="three-js"><a class="header-anchor" href="#three-js">#</a>three.js</h2><p><code>npm install three</code>，原样使用。类型里需要 DOM，所以在项目里声明一次 <code>declare module &#39;three&#39;;</code>。</p>
+<pre><code class="language-tsx">import * as THREE from &#39;three&#39;;
+import { gesture, GL, GLContext, loadTexture, onCleanup } from &#39;lupine.native.core&#39;;
+import crate from &#39;./crate.jpg&#39;;
+
+export const Cube = () =&gt; {
+  let frame = 0;
+  let renderer: any;
+  const start = async (gl: GLContext) =&gt; {
+    renderer = new THREE.WebGLRenderer({ canvas: gl.canvas, context: gl, antialias: true });
+    renderer.setPixelRatio(gl.canvas.width / gl.canvas.clientWidth);
+    renderer.setSize(gl.canvas.clientWidth, gl.canvas.clientHeight, false);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(50, gl.canvas.clientWidth / gl.canvas.clientHeight, 0.1, 100);
+    camera.position.z = 4;
+    scene.add(new THREE.HemisphereLight(&#39;#ffffff&#39;, &#39;#444444&#39;, 3));
+    const cube = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), new THREE.MeshStandardMaterial({ map: await loadTexture(THREE, crate) }));
+    scene.add(cube);
+    const step = (now: number) =&gt; {
+      frame = requestAnimationFrame(step);
+      cube.rotation.set(now / 2000, now / 1500, 0);
+      renderer.render(scene, camera);
+    };
+    step(0);
+  };
+  onCleanup(() =&gt; {
+    cancelAnimationFrame(frame);
+    renderer?.dispose();
+  });
+  return &lt;GL style={{ flex: 1 }} onContext={start} onTouch={gesture({ onTap: (p) =&gt; console.log(p.x, p.y) })} /&gt;;
+};
+</code></pre>
+<ul>
+<li>贴图用 <code>loadTexture(THREE, src)</code>（没有 <code>&lt;img&gt;</code>，所以不能用 <code>TextureLoader</code>）；文字贴图用 <code>createOffscreen</code> + <code>THREE.CanvasTexture</code>。</li>
+<li>模型：用 <code>files.read</code> 或 <code>fetch</code> 得到数据，再交给 loader 的 <code>parse</code>。</li>
+<li>射线拾取、阴影、后期、压缩贴图（ETC2、ASTC、S3TC，看设备）可用。</li>
+<li>完整例子：<code>apps/native-demo/app/src/three</code>。</li>
+</ul>

@@ -1,0 +1,89 @@
+import { createRenderEffect, createSignal, untrack } from 'lupine.core';
+import { createRenderer as createCoreRenderer, longestIncreasing } from 'lupine.core/render';
+import { Host, PropValue } from './host';
+import { looks } from './fonts';
+import { parseTouch } from './gestures';
+
+// The renderer is that of lupine.core (lupine.web uses it, too). What is native about it: events come as text,
+// a ref is a Handle, a canvas is painted by draw. nativeHost adds these to a host of a platform; on the web the
+// result is the native host of the html host (primitives and html elements in one tree).
+export const nativeHost = <N>(host: Host<N>): Host<N> => {
+  const createHandle = (node: N): Handle => ({
+    focus: () => host.command?.(node, 'focus'),
+    blur: () => host.command?.(node, 'blur'),
+    scrollTo: (p) => host.command?.(node, 'scrollTo', `${p.x ?? 0},${p.y ?? 0},${p.animated === false ? 0 : 1}`),
+    measure: () => host.measure!(node),
+    command: (name, value) => host.command?.(node, name, value),
+  });
+
+  /** A canvas is painted again when its size or a signal it reads changes. */
+  const bindDraw = (node: N, paint: (ctx: any, size: { width: number; height: number }) => void, props: any) => {
+    const [size, setSize] = createSignal({ width: 0, height: 0 });
+    host.setEvent(node, 'layout', (p) => {
+      const l = payloads.layout(p);
+      if (l.width !== size().width || l.height !== size().height) setSize({ width: l.width, height: l.height });
+      props.onLayout?.(l);
+    });
+    createRenderEffect(() => {
+      looks();
+      const s = size();
+      if (s.width > 0 && s.height > 0) host.draw!(node, s.width, s.height, (ctx) => paint(ctx, s));
+    });
+    return true;
+  };
+
+  return {
+    ...host,
+    handle: createHandle,
+    event: (node, name, handler, props) => {
+      // draw has the layout
+      if (name === 'layout' && props.draw) return null;
+      const current = name === 'changeText' && props.value;
+      if (typeof current === 'function') {
+        // what the app has rejected must not stay in the field
+        return (text) => {
+          handler(text);
+          const kept = untrack(current);
+          if (kept !== text) host.setProp(node, 'value', kept as PropValue);
+        };
+      }
+      const convert = payloads[name];
+      return convert ? (p) => handler(convert(p)) : handler;
+    },
+    special: { draw: bindDraw },
+  };
+};
+
+export const createRenderer = <N>(host: Host<N>) => createCoreRenderer(nativeHost(host));
+
+/** What `ref` gets. */
+export interface Handle {
+  focus(): void;
+  blur(): void;
+  scrollTo(p: { x?: number; y?: number; animated?: boolean }): void;
+  measure(): { x: number; y: number; width: number; height: number; pageX: number; pageY: number };
+  command(name: string, value?: string | number | boolean): void;
+}
+
+/** Events that the hosts send as text. */
+const payloads: { [event: string]: (p: any) => any } = {
+  touch: (p) => (typeof p === 'string' ? parseTouch(p) : p),
+  overscroll: Number,
+  layout: (p) => {
+    if (typeof p !== 'string') return p;
+    const [x, y, width, height] = p.split(',').map(Number);
+    return { x, y, width, height };
+  },
+  scroll: (p) => {
+    if (typeof p !== 'string') return p;
+    const [x, y, contentWidth, contentHeight, width, height] = p.split(',').map(Number);
+    return { x, y, contentWidth, contentHeight, width, height };
+  },
+  load: (p) => {
+    if (typeof p !== 'string' || !/^[\d.]+,[\d.]+$/.test(p)) return p;
+    const [width, height] = p.split(',').map(Number);
+    return { width, height };
+  },
+};
+
+export { longestIncreasing };

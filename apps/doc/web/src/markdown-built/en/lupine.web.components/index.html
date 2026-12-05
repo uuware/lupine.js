@@ -1,0 +1,128 @@
+<h1 id="lupine-web-components"><a class="header-anchor" href="#lupine-web-components">#</a>lupine.web.components</h1><p>What only a web page has: the editors (rich text, pictures, PDF) and a PDF viewer. The components for all platforms, the web included, are in <a href="javascript:lpPressLoad('/en/native-components/overview')">lupine.native.components</a>: a page of lupine.web shows them as they are (<a href="javascript:lpPressLoad('/en/native/web-target')">a web page can show them</a>), one renderer for both.</p>
+<ul>
+<li>Live demo: <a href="javascript:lpPressLoad('/demo')">/demo</a>, all the components (those of this package are in the group &quot;Web pages only&quot;). The same in your admin pages: <code>pageRouter.use(&#39;/admin/demo&#39;, DemoPage)</code> with <code>import { DemoPage } from &#39;lupine.web.components/demo&#39;</code> (only a page that imports it has the examples in its bundle; <code>webExamples</code> is the group, for <code>ExampleBrowser</code> of lupine.native.components).</li>
+<li>Colors are variables of the <a href="javascript:lpPressLoad('/en/essentials/theme')">theme</a>, for light and dark.</li>
+<li>Buttons and inputs of a page can also be had by class names: <code>button-base</code>, <code>button-s</code>, <code>input-base</code>, <code>input-s</code>.</li>
+</ul>
+<h2 id="where-the-other-components-went"><a class="header-anchor" href="#where-the-other-components-went">#</a>Where the other components went</h2><p>Earlier versions had many components here. Each now has a counterpart for all platforms:</p>
+<table>
+<thead>
+<tr>
+<th>Earlier</th>
+<th>Now</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>NotificationMessage.sendMessage(text, NotificationColor.Error)</code></td>
+<td><code>Toast.error(text)</code> (<code>success warning info</code>)</td>
+</tr>
+<tr>
+<td><code>ActionSheetSelectPromise({ title, options })</code>, <code>ActionSheetSelect.show(...)</code></td>
+<td><code>await ActionSheet.select({ title, options })</code>: the index, <code>-1</code> if cancelled (<a href="javascript:lpPressLoad('/en/native-components/overlays')">Overlays</a>)</td>
+</tr>
+<tr>
+<td><code>ActionSheetInputPromise</code>, <code>ActionSheetMessage</code>, <code>InputWithTitle</code></td>
+<td><code>await MessageBox.prompt({ title, value })</code>: the text, <code>null</code> if cancelled</td>
+</tr>
+<tr>
+<td><code>WebActionSheet</code>, <code>ModalWindow</code>, <code>WebMessageBox</code></td>
+<td><code>MessageBox.confirm / alert</code>, <code>openSheet</code>, <code>Dialog</code>, <code>BottomSheet</code></td>
+</tr>
+<tr>
+<td><code>FloatWindow</code></td>
+<td><code>openWindow</code>, <code>FloatingWindow</code></td>
+</tr>
+<tr>
+<td><code>ActionSheetColorPicker</code>, <code>ActionSheetThemePicker</code>, <code>ThemeSelector</code></td>
+<td><code>pickColor()</code>, <code>pickTheme()</code></td>
+</tr>
+<tr>
+<td><code>WebButton</code>, <code>ToggleButton</code>, <code>TogglePlayButton</code>, <code>ToggleSwitch</code></td>
+<td><code>Button</code> (<code>selected</code> for a toggle), <code>IconButton</code>, <code>Switch</code> (<a href="javascript:lpPressLoad('/en/native-components/basics')">Buttons</a>)</td>
+</tr>
+<tr>
+<td><code>LoadingSpin</code>, <code>Spinner01–03</code>, <code>WebProgress</code></td>
+<td><code>Loading</code>, <code>Spinner</code>, <code>Progress</code>, <code>ProgressRing</code>, <code>showProgress()</code> (a box while uploading)</td>
+</tr>
+<tr>
+<td><code>WebPopupMenu</code>, <code>PopupMenuWithButton</code>, <code>PopupMenuWithLabel</code></td>
+<td><code>PopupMenu</code></td>
+</tr>
+<tr>
+<td><code>WebMenuBar</code>, <code>MenuSidebar</code>, <code>WebTabs</code>, <code>MobileHeader…</code>, <code>MobileFooterMenu</code>, <code>MobileSideMenu</code></td>
+<td><code>MenuBar</code>, <code>Sidebar</code>, <code>NavTree</code>, <code>Tabs</code>, <code>Header</code>, <code>BottomTabBar</code>, <code>SideMenu</code> (<a href="javascript:lpPressLoad('/en/native-components/navigation')">Navigation</a>)</td>
+</tr>
+<tr>
+<td><code>SliderFrame</code>, <code>ResponsiveFrame</code>, <code>HeaderWithBackFrame</code></td>
+<td><code>Pages</code> (a stack of pages), <code>SlidePanel</code>, <code>Screen</code> + <code>Header</code></td>
+</tr>
+<tr>
+<td><code>PagingLink</code>, <code>getDefaultPageLimit</code></td>
+<td><code>Paging</code> (<code>sizes</code>: how many on a page), <code>DataTable</code> (<a href="javascript:lpPressLoad('/en/native-components/data')">Data</a>)</td>
+</tr>
+<tr>
+<td><code>SelectWithTitle</code>, <code>WebEditableLabel</code>, <code>WebSearchInput</code>, <code>Range</code>, <code>StarsComponent</code>, <code>SelectAngleComponent</code></td>
+<td><code>Select</code>, <code>EditableLabel</code>, <code>SearchInput</code>, <code>Slider</code>, <code>Stars</code>, <code>Gauge</code> with <code>onChange</code> (<a href="javascript:lpPressLoad('/en/native-components/forms')">Forms</a>)</td>
+</tr>
+<tr>
+<td><code>WebCard</code>, <code>Panel</code>, <code>WebCarousel</code></td>
+<td><code>Card</code>, <code>Section</code>, <code>Carousel</code></td>
+</tr>
+<tr>
+<td><code>Web…Chart</code>, <code>GaugeChart</code></td>
+<td><a href="javascript:lpPressLoad('/en/native-components/charts')">charts</a></td>
+</tr>
+<tr>
+<td><code>demoPageRouter</code>, <code>DemoStory</code></td>
+<td><code>DemoPage</code> and <code>webExamples</code> of <code>lupine.web.components/demo</code> (the example browser of lupine.native.components)</td>
+</tr>
+<tr>
+<td><code>ClockIcon</code>, <code>CopyIcon</code> … (svg-props), <code>SvgIconNames</code>, <code>loadSvgIconStyles</code></td>
+<td>the icons of <code>lupine.core/icons</code> with <code>Icon</code> of lupine.web; <code>iconHtml(icons.bold)</code> where HTML is made by hand</td>
+</tr>
+<tr>
+<td><code>YouTubePlayer</code>, <code>MapWrapper</code></td>
+<td><code>YouTubePlayer</code>, <code>MapView</code> (<a href="javascript:lpPressLoad('/en/native-components/media')">Media</a>)</td>
+</tr>
+<tr>
+<td><code>DragFresh</code></td>
+<td><code>onRefresh</code> of <code>ScrollView</code> / <code>Screen</code></td>
+</tr>
+<tr>
+<td><code>WebTextGlow</code>, <code>WebTextScale</code>, <code>WebTextWave</code></td>
+<td><code>TextGlow</code>, <code>TextScale</code>, <code>TextWave</code> (<a href="javascript:lpPressLoad('/en/native-components/motion')">Motion</a>)</td>
+</tr>
+<tr>
+<td><code>createField</code></td>
+<td><code>lupine.web</code> (<a href="javascript:lpPressLoad('/en/essentials/forms')">Forms</a>)</td>
+</tr>
+<tr>
+<td><code>uploadFile</code>, <code>downloadFile</code>, <code>blobToBase64</code> …</td>
+<td><code>lupine.core</code> (<a href="javascript:lpPressLoad('/en/lupine.web.components-libs/upload-file')">uploadFile</a>)</td>
+</tr>
+<tr>
+<td><code>PageTitle</code>, <code>MetaDescription</code>, <code>MetaData</code></td>
+<td><code>setTitle</code>, <code>setMeta</code> (the server, the browser, the window of a desktop app)</td>
+</tr>
+<tr>
+<td><code>Icon</code>, <code>Redirect</code>, the themes (<code>baseThemes</code>, <code>lightThemes</code>, <code>darkThemes</code>, <code>webThemeVars</code>, <code>deriveWebTheme</code>)</td>
+<td><code>lupine.web</code> (<a href="javascript:lpPressLoad('/en/essentials/icons')">Icons</a>, <a href="javascript:lpPressLoad('/en/essentials/theme')">Themes</a>)</td>
+</tr>
+<tr>
+<td><code>WebSvg</code></td>
+<td><code>sanitizeSvgContent</code> (<a href="javascript:lpPressLoad('/en/essentials/icons')">Icons</a>)</td>
+</tr>
+<tr>
+<td><code>HtmlLoad</code></td>
+<td>an async page, or a signal</td>
+</tr>
+<tr>
+<td><code>downloadStream</code>, <code>downloadLink</code></td>
+<td>an <code>&lt;a download&gt;</code> (for a Blob: <code>URL.createObjectURL</code>)</td>
+</tr>
+<tr>
+<td><code>isSafeAreaSupported</code>, <code>backActionHelper</code>, <code>DomUtils</code>, <code>stopPropagation</code></td>
+<td><code>env(safe-area-inset-top)</code> in CSS, <code>onBack</code>, <code>document.querySelector</code>, <code>e.stopPropagation()</code></td>
+</tr>
+</tbody></table>
+<p>In the pages of an admin of lupine.api, <code>adminUi</code> of <code>lupine.api/admin</code> has small helpers in the style of the admin: <code>confirmSheet</code>, <code>promptSheet</code>, <code>openDialog</code>, <code>buttonDialog</code>, <code>Pager</code>, <code>SearchBox</code>, <code>SelectBox</code>, <code>ActionMenu</code>, <code>Meter</code>.</p>

@@ -15,19 +15,19 @@ export const BlockParagraph = (props: { node: DesignNode }) => {
     lineHeight: '1.5',
     ...(p._sys_css || {}),
     '.paragraph-title': {
-       fontWeight: 'bold',
-       marginBottom: '4px',
-    }
+      fontWeight: 'bold',
+      marginBottom: '4px',
+    },
   };
 
   let textContent = p.text;
   if (!textContent && !isPreview) {
-      textContent = '&nbsp;';
+    textContent = '&nbsp;';
   }
 
   return (
     <div css={css} class='block-paragraph' data-design-id={props.node.id}>
-      {p.showTitle === true && <div class="paragraph-title" dangerouslySetInnerHTML={p.titleText} />}
+      {p.showTitle === true && <div class='paragraph-title' dangerouslySetInnerHTML={p.titleText} />}
       <div dangerouslySetInnerHTML={textContent} />
     </div>
   );

@@ -1,60 +1,53 @@
+// node dev/cp-temps.js: the templates of apps/ into create-lupine (packages/create-lupine/templates) and into the
+// repositories of the templates on GitHub (dev/github/<template>, each a git repository of its own).
+const fs = require('fs');
+const path = require('path');
 const copyFolder = require('./cp-folder');
 
-copyFolder('AI_CONTEXT.md', 'packages/create-lupine/templates/common/AI_CONTEXT.md');
-// copyFolder('dev/dev-watch.js', 'packages/create-lupine/templates/common/dev/dev-watch.js');
+// a folder replaces its old copy, so that files that were deleted or moved don't stay there
+const replaceFolder = (src, dest, skip = []) => {
+  if (!fs.existsSync(path.resolve(process.cwd(), src))) return console.log(`Source directory ${src} does not exist. Skipping copy.`);
+  fs.rmSync(path.resolve(process.cwd(), dest), { recursive: true, force: true });
+  copyFolder(src, dest, skip);
+};
+
+const templates = [
+  'lupine-template-cv-starter',
+  'lupine-template-doc-starter',
+  'lupine-template-responsive-starter',
+  'lupine-template-fullstack-starter',
+  'lupine-template-fullstack-note',
+];
+
+// create-lupine
+replaceFolder('.agents/skills/lupine-framework', 'packages/create-lupine/templates/common/.agents/skills/lupine-framework');
 copyFolder('dev/cp-folder.js', 'packages/create-lupine/templates/common/dev/cp-folder.js');
-copyFolder('apps/lupine-template-cv-starter', 'packages/create-lupine/templates/lupine-template-cv-starter');
-copyFolder('apps/lupine-template-doc-starter', 'packages/create-lupine/templates/lupine-template-doc-starter');
-copyFolder('apps/lupine-template-hello-world', 'packages/create-lupine/templates/lupine-template-hello-world');
-copyFolder(
-  'apps/lupine-template-responsive-starter',
-  'packages/create-lupine/templates/lupine-template-responsive-starter'
-);
-copyFolder('apps/server', 'packages/create-lupine/templates/common/apps/server');
+replaceFolder('apps/server', 'packages/create-lupine/templates/common/apps/server');
+// (apps/<template>/docs: the pictures of the READMEs, dev/screenshots.js, only in the repositories; create-lupine takes them
+// out of the README)
+for (const name of templates) {
+  replaceFolder(`apps/${name}`, `packages/create-lupine/templates/${name}`);
+  fs.rmSync(`packages/create-lupine/templates/${name}/docs`, { recursive: true, force: true });
+}
 
-// lupine-template-cv-starter
-copyFolder('AI_CONTEXT.md', 'dev/github/lupine-template-cv-starter/AI_CONTEXT.md');
-// copyFolder('dev/dev-watch.js', 'dev/github/lupine-template-cv-starter/dev/dev-watch.js');
-copyFolder('dev/cp-folder.js', 'dev/github/lupine-template-cv-starter/dev/cp-folder.js');
-copyFolder(
-  'apps/cv-starter/web/markdown',
-  'dev/github/lupine-template-cv-starter/apps/lupine-template-cv-starter/web/markdown'
-);
-copyFolder('apps/lupine-template-cv-starter', 'dev/github/lupine-template-cv-starter/apps/lupine-template-cv-starter');
+// the repositories of the templates: the app in apps/<template>, the server, the skill; their own files (package.json,
+// README.md, docs/ for GitHub Pages ...) are kept
+for (const name of templates) {
+  const repo = `dev/github/${name}`;
+  if (!fs.existsSync(repo)) {
+    console.log(`${repo} does not exist. Skipping.`);
+    continue;
+  }
+  replaceFolder('.agents/skills/lupine-framework', `${repo}/.agents/skills/lupine-framework`);
+  copyFolder('dev/cp-folder.js', `${repo}/dev/cp-folder.js`);
+  replaceFolder('apps/server', `${repo}/apps/server`);
+  replaceFolder(`apps/${name}`, `${repo}/apps/${name}`);
+}
 
-// lupine-template-doc-starter
-copyFolder('AI_CONTEXT.md', 'dev/github/lupine-template-doc-starter/AI_CONTEXT.md');
-// copyFolder('dev/dev-watch.js', 'dev/github/lupine-template-doc-starter/dev/dev-watch.js');
-copyFolder('dev/cp-folder.js', 'dev/github/lupine-template-doc-starter/dev/cp-folder.js');
-copyFolder(
-  'apps/cv-starter/web/markdown',
-  'dev/github/lupine-template-doc-starter/apps/lupine-template-doc-starter/web/markdown'
-);
-copyFolder(
-  'apps/lupine-template-doc-starter',
-  'dev/github/lupine-template-doc-starter/apps/lupine-template-doc-starter'
-);
-
-// lupine-template-responsive-starter
-copyFolder('AI_CONTEXT.md', 'dev/github/lupine-template-responsive-starter/AI_CONTEXT.md');
-// copyFolder('dev/dev-watch.js', 'dev/github/lupine-template-responsive-starter/dev/dev-watch.js');
-copyFolder('dev/cp-folder.js', 'dev/github/lupine-template-responsive-starter/dev/cp-folder.js');
-copyFolder(
-  'apps/lupine-template-responsive-starter',
-  'dev/github/lupine-template-responsive-starter/apps/lupine-template-responsive-starter'
-);
-
-// lupine-image-editor
-copyFolder('AI_CONTEXT.md', 'dev/github/lupine-image-editor/AI_CONTEXT.md');
-// copyFolder('dev/dev-watch.js', 'dev/github/lupine-image-editor/dev/dev-watch.js');
-copyFolder('dev/cp-folder.js', 'dev/github/lupine-image-editor/dev/cp-folder.js');
-
-// lupine-pdf-editor
-copyFolder('AI_CONTEXT.md', 'dev/github/lupine-pdf-editor/AI_CONTEXT.md');
-// copyFolder('dev/dev-watch.js', 'dev/github/lupine-pdf-editor/dev/dev-watch.js');
-copyFolder('dev/cp-folder.js', 'dev/github/lupine-pdf-editor/dev/cp-folder.js');
-
-// lupine-notes-and-tools
-copyFolder('AI_CONTEXT.md', 'dev/github/lupine-notes-and-tools/AI_CONTEXT.md');
-// copyFolder('dev/dev-watch.js', 'dev/github/lupine-notes-and-tools/dev/dev-watch.js');
-copyFolder('dev/cp-folder.js', 'dev/github/lupine-notes-and-tools/dev/cp-folder.js');
+// other repositories: the skill
+for (const name of ['lupine-image-editor', 'lupine-pdf-editor', 'lupine-notes-and-tools']) {
+  const repo = `dev/github/${name}`;
+  if (!fs.existsSync(repo)) continue;
+  replaceFolder('.agents/skills/lupine-framework', `${repo}/.agents/skills/lupine-framework`);
+  copyFolder('dev/cp-folder.js', `${repo}/dev/cp-folder.js`);
+}

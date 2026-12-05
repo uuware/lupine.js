@@ -1,71 +1,42 @@
-<h3 id="架构与工作流-architecture-workflow"><a class="header-anchor" href="#架构与工作流-architecture-workflow">#</a>🏗️ 架构与工作流 (Architecture &amp; Workflow)</h3><p>Lupine.js 运行一个单例服务器实例，可以同时服务多个域名和应用程序。</p>
-<p><strong>1. 应用定义 (App Definition)</strong>
-应用在 <code>.env</code> 文件中通过 <code>APPS</code> 变量定义（例如 <code>APPS=doc,demo</code>）。域名映射也在 <code>.env</code> 中配置（例如 <code>DOMAINS@demo=example.com</code>）。</p>
-<p><strong>2. 编译 (Compilation)</strong>
-在构建/开发期间，<code>dev-watch.js</code> 读取每个应用目录下的 <code>lupine.json</code> 以找到 <code>webEntryPoints</code> 并进行编译。</p>
-<p><strong>3. 请求流程 (Request Flow)</strong>
-当请求到达时：</p>
-<ol>
-<li><strong>应用解析</strong>: <code>AppHelper</code> 根据请求的主机名识别目标应用。</li>
-<li><strong>模块加载</strong>: 加载对应的 <code>ApiModule</code> (在 <code>api/src/index.ts</code> 中定义)。</li>
-<li><strong>路由</strong>: <code>RootApi</code> 尝试匹配 API 路由。如果未匹配，则回退到 <code>StaticServer</code>。</li>
+<h1 id="后端-api"><a class="header-anchor" href="#后端-api">#</a>后端 API</h1><h2 id="一次请求"><a class="header-anchor" href="#一次请求">#</a>一次请求</h2><ol>
+<li><strong>找到应用</strong>：服务器按域名找到应用（<code>.env</code> 的 <code>APPS</code>、<code>DOMAINS:应用名</code>）。</li>
+<li><strong>加载模块</strong>：应用的 <code>apiModule</code>。</li>
+<li><strong>路由</strong>：<code>ApiRouter</code> 依次尝试，返回 <code>true</code> 的处理函数结束请求。</li>
+<li><strong>静态文件与 SSR</strong>：都没有匹配时由 <code>StaticServer</code> 处理——有文件就发送文件，没有就由 <a href="javascript:lpPressLoad('/zh/essentials/ssr')">SSR</a> 生成页面。</li>
 </ol>
-<p><strong>4. 静态服务与 SSR</strong>
-<code>StaticServer</code>:</p>
+<p>构建时 <code>lupine-build</code> 读取每个应用的 <code>lupine.json</code>：</p>
 <ul>
-<li>检查请求的静态文件是否存在。</li>
-<li>如果未找到，它将触发 <strong>SSR</strong> (<code>serverSideRenderPage</code>)。</li>
+<li><code>webEntryPoints</code>：前端入口。<code>&quot;format&quot;: &quot;esm&quot;</code> 生成可以 export 的 bundle，用 <code>import(url)</code> 加载（例如大的第三方库；默认 <code>iife</code>）。没有 <code>html</code> 的入口只是一个脚本。</li>
+<li><code>apiEntryPoint</code>：后端入口。没有时应用会得到一个默认的 API，负责提供文件和服务器端渲染页面。</li>
+<li><code>copyFiles</code>：编译后复制的文件。<code>&quot;{node_modules}/three/build/three.module.min.js&quot;</code> 从 npm 包的安装位置取文件。</li>
+<li><code>nativeApp</code>（默认 <code>app</code>）：前端 import 的原生应用（lupine.native）所在的文件夹，页面和应用编译成一个 bundle。这时编译从 lupine.native.core 取设置：<code>.web.tsx</code> 优先于 <code>.tsx</code>（没有 <code>nativeApp</code> 的网站前端也是这样）、文件的 loader（声音、视频、字体、<code>.wasm</code>）和常量；<code>lupine-native --app=my-app</code> 也据此找到应用。<code>nativeOut</code>（默认 <code>dist/native</code>，相对项目目录）是 lupine-native 构建原生应用的目录。</li>
 </ul>
-<p>这确保了一个单一入口点可以无缝处理 API、静态资源和 SSR 页面生成。</p>
-<p>后端服务的主模块。每一个有后端的 App 都必须实装一个 <code>ApiModule</code>。</p>
-<pre><code class="language-typescript">import { ApiModule } from &#39;lupine.api&#39;;
-import { RootApi } from &#39;./service/root-api&#39;;
+<p>所有前端都有这些常量：<code>process.env.NODE_ENV</code>（env 文件的 <code>NODE_ENV</code>）、<code>APP_VARIANT</code>（<code>&#39;&#39;</code>）、<code>APP_VERSION</code> 和 <code>APP_BUILD</code>（原生应用 package.json 的 <code>version</code> 和 <code>lupineNative.build</code>，没有原生应用时取 <code>web/package.json</code>）。</p>
+<h2 id="前后端一起"><a class="header-anchor" href="#前后端一起">#</a>前后端一起</h2><pre><code class="language-ts">// api/src/index.ts
+import { ApiHelper, ApiModule, ApiRouter, IApiBase, StaticServer } from &#39;lupine.api&#39;;
 
-export const apiModule = new ApiModule(new RootApi());
-</code></pre>
-<h3 id="rootapi-与-staticserver"><a class="header-anchor" href="#rootapi-与-staticserver">#</a>🌳 RootApi 与 StaticServer</h3><p><code>RootApi</code> 是应用程序逻辑的入口点。它通常挂载特定的 API 以及 <code>StaticServer</code> 来处理文件请求和 SSR 回退。</p>
-<pre><code class="language-typescript">// src/service/root-api.ts
-import { IApiBase, ApiRouter, StaticServer } from &#39;lupine.api&#39;;
-
-export class RootApi implements IApiBase {
-  protected router = new ApiRouter();
-
+class RootApi implements IApiBase {
+  private router = new ApiRouter();
   constructor() {
-    this.mountRoutes();
-  }
-
-  protected mountRoutes() {
-    // 1. 挂载你的 App API
-    this.router.use(&#39;/api&#39;, new Api().getRouter());
-
-    // 2. 挂载静态服务器 (Static Server) (处理静态文件 + SSR)
-    // 重要：必须放在最后以捕获非 API 请求
+    this.router.get(&#39;/api/health&#39;, async (req, res) =&gt; {
+      ApiHelper.sendJson(req, res, { status: &#39;ok&#39;, uptime: process.uptime() });
+      return true;
+    });
     const staticServer = new StaticServer();
     this.router.use(&#39;*&#39;, staticServer.processRequest.bind(staticServer));
   }
-}
-</code></pre>
-<h3 id="健康检查示例-health-check"><a class="header-anchor" href="#健康检查示例-health-check">#</a>🏥 健康检查示例 (Health Check)</h3><p>这是一个简单的 API 端点示例（例如用于健康检查）。</p>
-<pre><code class="language-typescript">// src/service/api.ts
-import { IApiBase, ApiRouter, ServerRequest } from &#39;lupine.api&#39;;
-import { ServerResponse } from &#39;http&#39;;
-
-export class Api implements IApiBase {
-  protected router = new ApiRouter();
-
-  constructor() {
-    this.router.use(&#39;/health-check&#39;, this.healthCheck.bind(this));
-  }
-
-  async healthCheck(req: ServerRequest, res: ServerResponse) {
-    res.writeHead(200, { &#39;Content-Type&#39;: &#39;application/json&#39; });
-    res.write(JSON.stringify({ status: &#39;OK&#39;, uptime: process.uptime() }));
-    res.end();
-    return true; // 返回 true 表示请求已被处理
-  }
-
-  public getRouter() {
+  getRouter() {
     return this.router;
   }
 }
+export const apiModule = new ApiModule(new RootApi());
 </code></pre>
+<pre><code class="language-tsx">// web/src/pages/health.tsx
+import { PageProps } from &#39;lupine.web&#39;;
+
+export const HealthPage = async (props: PageProps) =&gt; {
+  const { json } = await props.renderPageFunctions.fetchData(&#39;/api/health&#39;);
+  return &lt;p&gt;{`${json.status} ${json.uptime}`}&lt;/p&gt;;
+};
+</code></pre>
+<p>更多见 <a href="javascript:lpPressLoad('/zh/lupine.api/api')">API 模块</a> 和 <a href="javascript:lpPressLoad('/zh/lupine.api/app')">服务器</a>。</p>

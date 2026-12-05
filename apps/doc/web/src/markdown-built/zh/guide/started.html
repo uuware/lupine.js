@@ -1,17 +1,69 @@
-<h1 id="了解-lupine-js"><a class="header-anchor" href="#了解-lupine-js">#</a>了解 Lupine.js</h1><p>Lupine.js 是一个包含前后端服务的全功能 Web 应用程序框架。</p>
-<ul>
-<li><strong>前端 (Front-End)</strong>: <code>lupine.web</code> 是一个极其轻量级的框架，使用 React TSX 语法，让熟悉 React 的开发者零成本上手。</li>
-<li><strong>后端 (Back-End)</strong>: <code>lupine.api</code> 是一个高效且精简的框架（类似 Express），从底层原生支持服务端渲染 (SSR)。</li>
-<li><strong>全平台</strong>: 通过 Capacitor 和 Electron，仅需维护一份代码，即可同时发布 Web、iOS、Android 和桌面端应用程序。</li>
+<h1 id="了解-lupine-js"><a class="header-anchor" href="#了解-lupine-js">#</a>了解 Lupine.js</h1><p>Lupine.js 是一套用 TypeScript 和 TSX 写应用的框架，没有虚拟 DOM，没有专用编译器，依赖极少。</p>
+<table>
+<thead>
+<tr>
+<th>包</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lupine.core</code></td>
+<td>大家共用的部分：signal 和普通工具函数。<code>lupine.web</code> 和 <code>lupine.native.core</code> 都把它全部转出，应用从这两个包导入就行</td>
+</tr>
+<tr>
+<td><code>lupine.web</code></td>
+<td>网页前端：TSX、路由、CSS-in-JS、主题、SSR</td>
+</tr>
+<tr>
+<td><code>lupine.web.components</code></td>
+<td>网页组件库（桌面和手机）；五端通用的组件在 <code>lupine.native.components</code></td>
+</tr>
+<tr>
+<td><code>lupine.api</code></td>
+<td>Node.js 后端：多应用、路由、数据库、SSR、管理面板</td>
+</tr>
+<tr>
+<td><code>lupine.press</code></td>
+<td>用 Markdown 写文档站（这个站点就是）</td>
+</tr>
+<tr>
+<td><code>lupine.native.*</code></td>
+<td>原生应用：iOS、Android、macOS、Windows，同一份代码也能编译成网页</td>
+</tr>
+</tbody></table>
+<h2 id="第一个组件"><a class="header-anchor" href="#第一个组件">#</a>第一个组件</h2><pre><code class="language-tsx">import { createSignal, CssProps } from &#39;lupine.web&#39;;
+
+const Counter = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  const css: CssProps = {
+    padding: &#39;20px&#39;,
+    textAlign: &#39;center&#39;,
+    button: { padding: &#39;4px 16px&#39;, &#39;&amp;:hover&#39;: { color: &#39;red&#39; } },
+  };
+  return (
+    &lt;div css={css}&gt;
+      &lt;p&gt;count: {count}&lt;/p&gt;
+      &lt;button onClick={() =&gt; setCount(count() + 1)}&gt;+1&lt;/button&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p>组件函数只运行一次；点击只更新那一处文字。注意是 <code>{count}</code>，不是 <code>{count()}</code>——原因见 <a href="javascript:lpPressLoad('/zh/essentials/signals')">Signal</a>。</p>
+<h2 id="开始"><a class="header-anchor" href="#开始">#</a>开始</h2><pre><code class="language-bash">npx create-lupine@latest my-app
+cd my-app
+npm install
+npm run dev
+</code></pre>
+<p>打开 <a href="http://localhost:11080">http://localhost:11080</a>。原生应用见 <a href="javascript:lpPressLoad('/zh/native/started')">原生：开始</a>。</p>
+<h2 id="接下来读什么"><a class="header-anchor" href="#接下来读什么">#</a>接下来读什么</h2><ul>
+<li><a href="javascript:lpPressLoad('/zh/essentials/signals')">Signal 响应式</a>：状态、派生值、副作用</li>
+<li><a href="javascript:lpPressLoad('/zh/essentials/rendering')">组件与渲染</a>：条件、列表、异步内容、ref</li>
+<li><a href="javascript:lpPressLoad('/zh/essentials/forms')">表单</a> 与 <a href="javascript:lpPressLoad('/zh/essentials/list')">列表</a></li>
+<li><a href="javascript:lpPressLoad('/zh/essentials/ssr')">SSR</a>、<a href="javascript:lpPressLoad('/zh/essentials/page-route')">路由</a>、<a href="javascript:lpPressLoad('/zh/essentials/css-in-js')">CSS-in-JS</a>、<a href="javascript:lpPressLoad('/zh/essentials/theme')">主题</a></li>
+<li><a href="javascript:lpPressLoad('/zh/essentials/api')">后端 API</a></li>
+<li><a href="javascript:lpPressLoad('/zh/lupine.web.components/index')">组件</a> 与 <a href="javascript:lpPressLoad('/zh/native/overview')">原生应用</a></li>
 </ul>
-<h2 id="核心特性-core-essentials"><a class="header-anchor" href="#核心特性-core-essentials">#</a>核心特性 (Core Essentials)</h2><p>Lupine.js 的设计哲学是<strong>简单</strong>与<strong>高性能</strong>。以下是我们引以为傲的核心功能：</p>
-<h3 id="服务端渲染-ssr-优先-essentials-ssr"><a class="header-anchor" href="#服务端渲染-ssr-优先-essentials-ssr">#</a><a href="javascript:lpPressLoad('/zh/essentials/ssr')">⚡ 服务端渲染 (SSR) 优先</a></h3><p>Lupine 从一开始就是为 SSR 设计的。它自动处理样式注入、SEO 元数据和状态注水，确保你的应用拥有极致的首屏加载速度和搜索引擎友好性。</p>
-<h3 id="内置-css-in-js-essentials-css-in-js"><a class="header-anchor" href="#内置-css-in-js-essentials-css-in-js">#</a><a href="javascript:lpPressLoad('/zh/essentials/css-in-js')">🎨 内置 CSS-in-JS</a></h3><p>告别复杂的 CSS 配置。Lupine 内置了强大的样式系统，支持作用域样式、嵌套选择器、媒体查询和动态样式，完全无运行时负担。</p>
-<h3 id="强大的页面路由-essentials-page-route"><a class="header-anchor" href="#强大的页面路由-essentials-page-route">#</a><a href="javascript:lpPressLoad('/zh/essentials/page-route')">🛣️ 强大的页面路由</a></h3><p>一个灵活的函数式路由系统，支持嵌套路由、路由守卫、参数解析和中间件，为构建复杂的单页应用 (SPA) 提供了坚实基础。</p>
-<h3 id="主题系统-essentials-theme"><a class="header-anchor" href="#主题系统-essentials-theme">#</a><a href="javascript:lpPressLoad('/zh/essentials/theme')">🌗 主题系统</a></h3><p>开箱即用的主题支持（亮色/暗色模式）。Lupine 确保在 SSR 阶段就注入正确的主题变量，彻底消除了页面加载时的“样式闪烁” (FOUC) 问题。</p>
-<h3 id="高性能列表渲染-essentials-list"><a class="header-anchor" href="#高性能列表渲染-essentials-list">#</a><a href="javascript:lpPressLoad('/zh/essentials/list')">📝 高性能列表渲染</a></h3><p>独创的 Spot-Update 技术，使得在渲染和编辑大型列表时，能够直接更新 DOM 节点，而无需触发昂贵的 React 虚拟 DOM 重计算。</p>
-<h3 id="全栈开发体验-essentials-api"><a class="header-anchor" href="#全栈开发体验-essentials-api">#</a><a href="javascript:lpPressLoad('/zh/essentials/api')">📡 全栈开发体验</a></h3><p>前后端一体化设计。<code>lupine.api</code> 提供了极简的 API 定义方式，与前端配合无间，让全栈开发变得前所未有的简单。</p>
-<h3 id="ai-辅助开发"><a class="header-anchor" href="#ai-辅助开发">#</a>🤖 AI 辅助开发</h3><p>我们在项目根目录提供了一个专属的 <code>AI_CONTEXT.md</code> 文件。当请求 AI 为本项目编写代码时，请先将此文件提供给 AI。其中包含了 Lupine.js 独有的关键规则（例如“禁用 React Hooks”）和设计模式。</p>
-<h4 id="提示词示例-example-prompt"><a class="header-anchor" href="#提示词示例-example-prompt">#</a>提示词示例 (Example Prompt)</h4><blockquote>
-<p>&quot;请先阅读 <code>AI_CONTEXT.md</code>。创建一个‘用户资料’组件，包含标准的设置列表（头像、姓名、邮箱）和一个保存按钮。&quot;</p>
+<h2 id="ai-辅助开发"><a class="header-anchor" href="#ai-辅助开发">#</a>AI 辅助开发</h2><p>项目里的 <code>.agents/skills/lupine-framework</code> 是一个技能（skill），写明了这个框架特有的规则：signal、CSS-in-JS、SSR、原生应用、后端。支持技能的 AI 助手会自动使用它；否则让 AI 写代码前先读它：</p>
+<blockquote>
+<p>请先阅读 <code>.agents/skills/lupine-framework/SKILL.md</code>。创建一个“用户资料”组件，包含标准的设置列表（头像、姓名、邮箱）和一个保存按钮。</p>
 </blockquote>

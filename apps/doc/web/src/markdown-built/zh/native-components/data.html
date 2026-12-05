@@ -1,0 +1,83 @@
+<h1 id="数据"><a class="header-anchor" href="#数据">#</a>数据</h1><p>长列表、分组、下拉刷新、排序见 <a href="javascript:lpPressLoad('/zh/native/lists')">列表</a>。</p>
+<h2 id="数据表"><a class="header-anchor" href="#数据表">#</a>数据表</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Button } from &#39;lupine.native.components&#39;;
+import { Column, DataTable } from &#39;lupine.native.components/table&#39;;
+
+interface User {
+  id: number;
+  name: string;
+  role: string;
+  age: number;
+}
+const columns: Column&lt;User&gt;[] = [
+  { key: &#39;name&#39;, title: &#39;名字&#39;, sortable: true, flex: 2 },
+  { key: &#39;role&#39;, title: &#39;角色&#39;, filter: true },
+  { key: &#39;age&#39;, title: &#39;年龄&#39;, align: &#39;right&#39;, sortable: true, format: (v) =&gt; `${v}` },
+  { key: &#39;id&#39;, title: &#39;&#39;, width: 90, render: (u) =&gt; &lt;Button title=&#39;编辑&#39; size=&#39;small&#39; onPress={() =&gt; console.log(u.id)} /&gt; },
+];
+const Users = () =&gt; {
+  const [users] = createSignal&lt;User[]&gt;([{ id: 1, name: &#39;Ada&#39;, role: &#39;admin&#39;, age: 36 }]);
+  const [selected, setSelected] = createSignal&lt;ReadonlySet&lt;string | number&gt;&gt;(new Set());
+  return &lt;DataTable columns={columns} rows={users} rowKey={(u) =&gt; u.id} search pageSize={20} selection=&#39;multi&#39; selected={selected} onSelect={setSelected} striped /&gt;;
+};
+</code></pre>
+<p><code>remote</code> 由服务器分页（<code>onChange</code> 给出页、排序、搜索和筛选）；<code>height</code> 让行在表头下滚动，只创建可见的行；<code>resizable</code> 可以调列宽。</p>
+<h2 id="分页-统计-说明"><a class="header-anchor" href="#分页-统计-说明">#</a>分页、统计、说明</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Descriptions, Paging, Statistic } from &#39;lupine.native.components&#39;;
+
+const Show = () =&gt; {
+  const [page, setPage] = createSignal(1);
+  const [size, setSize] = createSignal(20);
+  const total = 480;
+  const [sales] = createSignal(12345.6);
+  return (
+    &lt;&gt;
+      &lt;Paging page={page} pages={() =&gt; 20} onChange={setPage} /&gt;
+      &lt;Paging page={page} pages={() =&gt; Math.ceil(total / size())} onChange={setPage} size={size} sizes={[10, 20, 50]} onSize={(n) =&gt; (setSize(n), setPage(1))} /&gt;
+      &lt;Statistic title=&#39;销售额&#39; value={sales} decimals={1} prefix=&#39;€ &#39; trend={12.5} animate={600} /&gt;
+      &lt;Descriptions title=&#39;订单&#39; columns={2} items={[{ label: &#39;编号&#39;, value: &#39;A-17&#39; }, { label: &#39;状态&#39;, value: &#39;已发货&#39; }]} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p>给了 <code>size</code>、<code>sizes</code> 和 <code>onSize</code>，就可以选每页多少条（<code>20 条/页</code>，点开是一张选项表）。</p>
+<h2 id="树"><a class="header-anchor" href="#树">#</a>树</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Tree } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const Files = () =&gt; {
+  const [checked, setChecked] = createSignal&lt;ReadonlySet&lt;string&gt;&gt;(new Set());
+  return (
+    &lt;Tree
+      items={[{ key: &#39;src&#39;, label: &#39;src&#39;, icon: icons.folder, items: [{ key: &#39;app&#39;, label: &#39;app.tsx&#39; }] }]}
+      open={[&#39;src&#39;]}
+      checked={checked}
+      onCheck={setChecked}
+      onSelect={(node) =&gt; console.log(node.key)}
+    /&gt;
+  );
+};
+</code></pre>
+<h2 id="时间轴与折叠"><a class="header-anchor" href="#时间轴与折叠">#</a>时间轴与折叠</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Accordion, Button, Carousel, Collapse, T, Timeline } from &#39;lupine.native.components&#39;;
+
+const Show = () =&gt; {
+  const [open, setOpen] = createSignal(false);
+  return (
+    &lt;&gt;
+      &lt;Timeline items={[{ title: &#39;下单&#39;, time: &#39;9:00&#39; }, { title: &#39;发货&#39;, status: &#39;active&#39; }, { title: &#39;送达&#39;, status: &#39;pending&#39; }]} /&gt;
+      &lt;Accordion items={[{ title: &#39;问题&#39;, content: () =&gt; &lt;T&gt;回答&lt;/T&gt; }]} /&gt;
+      &lt;Button title=&#39;更多&#39; onPress={() =&gt; setOpen(!open())} /&gt;
+      &lt;Collapse open={open}&gt;&lt;T&gt;...&lt;/T&gt;&lt;/Collapse&gt;
+      &lt;Carousel slides={[&lt;T&gt;1&lt;/T&gt;, &lt;T&gt;2&lt;/T&gt;]} height={120} autoplay loop dots /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>Carousel</code> 也可以用 <code>data</code> 加 <code>renderItem</code>（数据可以变）。像横幅那样，页与页之间可以有间隔，点可以用自己的颜色，signal 为真时自动播放会等着：</p>
+<pre><code class="language-tsx">&lt;Carousel
+  data={slides} renderItem={(s) =&gt; &lt;Image src={s.pic} style={{ height: 150, borderRadius: 8 }} /&gt;}
+  height={160} gap={8} autoplay interval={4000} paused={editing} dotColor={col(&#39;error&#39;)} arrows={false} style={{ borderRadius: 8 }}
+  index={page} onChange={setPage}
+/&gt;
+</code></pre>

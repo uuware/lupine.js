@@ -1,0 +1,28 @@
+{
+  "private": true,
+  "description": "Sign in with Apple for lupine native apps (iOS, macOS).",
+  "lupineNative": {
+    "ios": {
+      "sources": "apple",
+      "frameworks": [
+        "AuthenticationServices"
+      ],
+      "entitlements": {
+        "com.apple.developer.applesignin": [
+          "Default"
+        ]
+      }
+    },
+    "macos": {
+      "sources": "apple",
+      "frameworks": [
+        "AuthenticationServices"
+      ],
+      "entitlements": {
+        "com.apple.developer.applesignin": [
+          "Default"
+        ]
+      }
+    }
+  }
+}

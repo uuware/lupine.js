@@ -7,7 +7,7 @@ description: 轻量级前端 & 高效后端框架
 
 在一个被庞大的元框架 (Meta-frameworks) 和复杂构建链主导的世界里，**Lupine.js** 提出了一个简单的问题：_如果我们能拥有现代全栈框架的威力，却不需要那些臃肿的负担，会怎样？_
 
-Lupine.js 是一个 **轻量级 (7kb gzipped)** 的 **全栈** Web 框架，它结合了类 React 的前端体验和类 Express 的后端架构。它是完全从零开始设计，旨在实现极致的速度、简洁和高效。
+Lupine.js 是一个 **轻量级 (10kb gzipped)** 的 **全栈** Web 框架，它结合了类 React 的前端体验和类 Express 的后端架构。它是完全从零开始设计，旨在实现极致的速度、简洁和高效。
 
 ![Lupine.js](/lupine.js/assets/og-image.png)
 
@@ -15,7 +15,7 @@ Lupine.js 是一个 **轻量级 (7kb gzipped)** 的 **全栈** Web 框架，它�
 
 ### 1. 🪶 极其轻量的前端
 
-`lupine.web` 前端包极其小巧——仅 **7kb gzipped**。然而，它保留了你熟悉和喜爱的开发体验：**TSX 语法** (React JSX)、组件和 Hooks。没有沉重的运行时需要下载，这意味着即使在慢速网络下，你的页面也能瞬间加载。
+`lupine.web` 前端包极其小巧——仅 **10kb gzipped**。然而，它保留了你熟悉和喜爱的开发体验：**TSX 语法** (React JSX)、组件和 signal。没有沉重的运行时需要下载，这意味着即使在慢速网络下，你的页面也能瞬间加载。
 
 ### 2. ⚡ 内置服务端渲染 (SSR)
 

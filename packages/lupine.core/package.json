@@ -1,0 +1,71 @@
+{
+  "name": "lupine.core",
+  "version": "1.1.2",
+  "license": "MIT",
+  "author": "uuware.com",
+  "homepage": "https://github.com/uuware/lupine.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/uuware/lupine.js.git",
+    "directory": "packages/lupine.core"
+  },
+  "description": "What lupine.web and lupine.native share: signals, the renderer (lupine.core/render) with its html hosts (lupine.core/html), and plain helpers, for browsers, Node and native apps.",
+  "main": "src/index.ts",
+  "source": "src/index.ts",
+  "types": "src/index.ts",
+  "files": [
+    "src",
+    "!src/**/*.test.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">= 20"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "browser": "./src/index.ts",
+      "umd": "./src/index.ts",
+      "import": "./src/index.ts",
+      "require": "./src/index.ts"
+    },
+    "./render": {
+      "types": "./src/render/index.ts",
+      "browser": "./src/render/index.ts",
+      "umd": "./src/render/index.ts",
+      "import": "./src/render/index.ts",
+      "require": "./src/render/index.ts"
+    },
+    "./html": {
+      "types": "./src/html/index.ts",
+      "browser": "./src/html/index.ts",
+      "umd": "./src/html/index.ts",
+      "import": "./src/html/index.ts",
+      "require": "./src/html/index.ts"
+    },
+    "./dom-value": {
+      "types": "./src/dom-value.ts",
+      "browser": "./src/dom-value.ts",
+      "umd": "./src/dom-value.ts",
+      "import": "./src/dom-value.ts",
+      "require": "./src/dom-value.ts"
+    },
+    "./icons": {
+      "types": "./src/icon-set.ts",
+      "browser": "./src/icon-set.ts",
+      "umd": "./src/icon-set.ts",
+      "import": "./src/icon-set.ts",
+      "require": "./src/icon-set.ts"
+    }
+  },
+  "scripts": {
+    "npm-publish": "npm publish --access public",
+    "build": "tsc",
+    "icons": "node scripts/icons.mjs",
+    "test:build": "npx esbuild src/*.test.ts --outdir=dist-test --platform=node --bundle --format=cjs",
+    "test:run": "node --test dist-test/*.test.js",
+    "test": "npm run test:build && npm run test:run"
+  }
+}

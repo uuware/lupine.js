@@ -144,39 +144,30 @@ const spinnerStyle = {
 };
 ```
 
-引擎会自动处理作用域，你的 `spin` 动画绝不会污染其他组件的同名动画。
+关键帧的名字在 CSS 里是全局的，请加上前缀，例如 `my-spin`。
 
 ## 5. 动态样式更新
 
-既然是 CSS-in-JS，不仅要静态编译，还要能动态变化。Lupine 提供了一个底层的 `updateStyles` API，允许你根据逻辑动态修改样式。
-
-> **注意**：对于简单的动态变化（如开关、颜色切换），通常建议切换 `class` 或使用 `style={{ ... }}` 行内样式。但如果你需要动态修改**伪类**（如 hover 颜色）或**媒体查询**，`updateStyles` 就派上用场了。
+会变的样式交给 signal：切换类名，或使用行内样式。连 hover 颜色也可以——让它读一个 CSS 变量：
 
 ```tsx
-import { updateStyles, RefProps } from 'lupine.web';
+import { createSignal, CssProps } from 'lupine.web';
 
 const DynamicComponent = () => {
-  // 定义初始样式对象
-  const css: any = {
-    color: 'blue',
-    '&:hover': { color: 'darkblue' }, // ！！！动态修改 hover 颜色，行内样式做不到！！！
+  const [color, setColor] = createSignal('blue');
+  const css: CssProps = {
+    color: 'var(--my-color)',
+    '&:hover': { color: 'black', borderColor: 'var(--my-color)' },
+    '&.large': { fontSize: '24px' },
   };
-
-  const ref: RefProps = {}; // 用来获取组件生成的唯一 ID
-
-  const toggleTheme = () => {
-    // 修改样式对象
-    css.color = 'red';
-    css['&:hover'].color = 'darkred';
-
-    // 应用更新
-    // ref.id 会拿到类似 L123 的 ID，updateStyles 会找到对应的 <style> 标签并更新它
-    updateStyles(`${ref.id}`, css);
-  };
-
   return (
-    <div ref={ref} css={css} onClick={toggleTheme}>
-      点我改变主题色（包括 Hover 颜色！）
+    <div
+      css={css}
+      class={() => (color() === 'red' ? 'large' : '')}
+      style={() => `--my-color: ${color()}`}
+      onClick={() => setColor(color() === 'red' ? 'blue' : 'red')}
+    >
+      点我改变颜色（包括 hover）
     </div>
   );
 };

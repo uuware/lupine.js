@@ -70,18 +70,13 @@ for (let i = 0; i < args.length; i++) {
 }
 const cwd = process.cwd();
 
+// Every template is an app for the web, iOS, Android, macOS and Windows (lupine.native, in app/), with a site and
+// a server (web/, api/: lupine.web, lupine.api).
 const TEMPLATES = [
-  {
-    name: 'hello-world',
-    dir: 'lupine-template-hello-world',
-    display: 'Hello World',
-    itemType: 'frontend',
-    color: green,
-  },
   {
     name: 'doc-starter',
     dir: 'lupine-template-doc-starter',
-    display: 'Documentation Starter',
+    display: 'Documentation Starter (Markdown, sidebar, languages)',
     itemType: 'frontend',
     color: green,
     needsPress: true,
@@ -89,7 +84,7 @@ const TEMPLATES = [
   {
     name: 'cv-starter',
     dir: 'lupine-template-cv-starter',
-    display: 'CV Starter',
+    display: 'CV Starter (Markdown, languages)',
     itemType: 'frontend',
     color: green,
     needsPress: true,
@@ -98,7 +93,7 @@ const TEMPLATES = [
     name: 'responsive-starter-tabs',
     dir: 'lupine-template-responsive-starter',
     layout: 'tabs',
-    display: 'Responsive Starter (tabs)',
+    display: 'App Starter with tabs (notes on the device, finance, tools, settings)',
     itemType: 'frontend',
     color: green,
   },
@@ -106,19 +101,225 @@ const TEMPLATES = [
     name: 'responsive-starter-sidemenu',
     dir: 'lupine-template-responsive-starter',
     layout: 'sidemenu',
-    display: 'Responsive Starter (sidemenu)',
+    display: 'App Starter with a side menu (notes on the device, finance, tools, settings)',
+    itemType: 'frontend',
+    color: green,
+  },
+  {
+    name: 'fullstack-note',
+    dir: 'lupine-template-fullstack-note',
+    display: 'Full-stack Notes (the app with sign-in and notes on the server: tabs, side menu, settings)',
+    itemType: 'frontend',
+    color: green,
+  },
+  {
+    name: 'fullstack-starter',
+    dir: 'lupine-template-fullstack-starter',
+    display: 'Full-stack Starter (the app with accounts and an API, an admin site, a database)',
     itemType: 'frontend',
     color: green,
   },
 ];
 
+const templatesRoot = () => path.resolve(fileURLToPath(import.meta.url), '../templates');
+
+/** apps/<appName> from the template: names, the page for GitHub Pages, the id of the app. */
+function scaffoldApp(root, appName, templateObj) {
+  const templateDir = path.join(templatesRoot(), templateObj.dir);
+  const appsDir = path.join(root, 'apps');
+  if (!fs.existsSync(appsDir)) {
+    fs.mkdirSync(appsDir);
+  }
+
+  const targetAppDir = path.join(appsDir, appName);
+
+  function replaceStr(filepath, fromToArr) {
+    let content = fs.readFileSync(filepath, 'utf-8');
+    for (const { from, to } of fromToArr) {
+      content = content.replace(new RegExp(from, 'g'), to);
+    }
+    fs.writeFileSync(filepath, content);
+  }
+
+  copyDir(templateDir, targetAppDir);
+  // if templateDir\web\src\appName exists, rename it to github-pj-name
+  const githubName = path.join(targetAppDir, `web/src/${templateObj?.dir}`);
+  if (templateObj?.dir && fs.existsSync(githubName)) {
+    fs.renameSync(githubName, path.join(targetAppDir, 'web/src/github-pj-name'));
+    replaceStr(path.join(targetAppDir, 'web/src/github-pj-name/index.tsx'), [
+      { from: `/${templateObj?.dir}`, to: '/github-pj-name' },
+      { from: `${templateObj?.dir}/`, to: 'github-pj-name/' },
+    ]);
+    replaceStr(path.join(targetAppDir, 'web/src/github-pj-name/index.html'), [
+      { from: `/${templateObj?.dir}`, to: '/github-pj-name' },
+      { from: `${templateObj?.dir}/`, to: 'github-pj-name/' },
+      // the web analytics of the template's own demo page
+      { from: '\\s*<!-- Remove Cloudflare Web Analytics[\\s\\S]*?<!-- End Cloudflare Web Analytics -->', to: '' },
+    ]);
+    replaceStr(path.join(targetAppDir, 'web/src/github-pj-name/404.html'), [
+      { from: `/${templateObj?.dir}`, to: '/github-pj-name' },
+      { from: `${templateObj?.dir}/`, to: 'github-pj-name/' },
+    ]);
+    replaceStr(path.join(targetAppDir, 'lupine.json'), [
+      { from: `/${templateObj?.dir}`, to: '/github-pj-name' },
+      { from: `${templateObj?.dir}/`, to: 'github-pj-name/' },
+    ]);
+  }
+
+  if (templateObj?.layout) {
+    const frameFile = path.join(targetAppDir, 'app/src/app.tsx');
+    if (fs.existsSync(frameFile)) {
+      let content = fs.readFileSync(frameFile, 'utf-8');
+      content = content.replace(/const DEFAULT_LAYOUT = '.*';/, `const DEFAULT_LAYOUT = '${templateObj.layout}';`);
+      fs.writeFileSync(frameFile, content);
+    }
+  }
+
+  changePkgName(path.join(targetAppDir, 'lupine.json'), appName);
+  changePkgName(path.join(targetAppDir, 'api', 'package.json'), appName + '-api');
+  changePkgName(path.join(targetAppDir, 'web', 'package.json'), appName + '-web');
+  // the app (lupine.native): its package, the name of the app and its id (com.example.myproject: change it to yours)
+  const appPkgPath = path.join(targetAppDir, 'app', 'package.json');
+  if (fs.existsSync(appPkgPath)) {
+    const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf-8'));
+    appPkg.name = appName + '-app';
+    if (appPkg.lupineNative) {
+      appPkg.lupineNative.name = appName.split(/[^a-zA-Z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('') || 'App';
+      appPkg.lupineNative.id = `com.example.${appName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'app'}`;
+    }
+    fs.writeFileSync(appPkgPath, JSON.stringify(appPkg, null, 2) + '\n');
+  }
+  // the name of the template in its README and in the code (commands, env keys, host names): the name of the project.
+  // The links to the template's repository and demo stay; its page for GitHub Pages is web/src/github-pj-name.
+  if (templateObj?.dir) {
+    const dir = templateObj.dir;
+    const rename = (file) => {
+      const content = fs.readFileSync(file, 'utf-8');
+      const renamed = content
+        .replace(new RegExp(`web/src/${dir}`, 'g'), 'web/src/github-pj-name')
+        .replace(new RegExp(`(?<!uuware/|github\\.io/)${dir}`, 'g'), appName);
+      if (renamed !== content) fs.writeFileSync(file, renamed);
+    };
+    const walk = (folder) => {
+      if (!fs.existsSync(folder)) return;
+      for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+        const file = path.join(folder, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== 'node_modules' && entry.name !== 'markdown-built' && entry.name !== 'github-pj-name') walk(file);
+        } else if (/\.(ts|tsx)$/.test(entry.name)) rename(file);
+      }
+    };
+    const readme = path.join(targetAppDir, 'README.md');
+    if (fs.existsSync(readme)) {
+      // the pictures of the template (dev/screenshots.js) aren't in the package
+      fs.writeFileSync(readme, fs.readFileSync(readme, 'utf-8').replace(/<!-- screenshots[^>]*?-->[\s\S]*?<!-- \/screenshots -->\n*/, ''));
+      rename(readme);
+    }
+    ['app/src', 'web/src', 'api/src'].forEach((folder) => walk(path.join(targetAppDir, folder)));
+  }
+
+  return targetAppDir;
+}
+
+/** The scripts of an app: npm run <prefix>run-android ... (clickable in the NPM scripts of the editor). */
+function appScripts(appName, prefix = '') {
+  const app = `--app=${appName}`;
+  return {
+    ...(prefix ? { [`${prefix}build`]: `lupine-build --env=.env.production --dev=0 --obfuscate=0 --apps=${appName}` } : {}),
+    [`${prefix}bump`]: `lupine-native bump ${app}`,
+    [`${prefix}icons`]: `lupine-native icons ${app}`,
+    [`${prefix}build-android`]: `lupine-native android --release ${app}`,
+    [`${prefix}run-android`]: `lupine-native android --install --run ${app}`,
+    [`${prefix}run-ios`]: `lupine-native ios --install --run ${app}`,
+    [`${prefix}run-mac`]: `lupine-native macos --run ${app}`,
+    [`${prefix}run-exe`]: `lupine-native windows --run ${app}`,
+  };
+}
+
+/** The template of --template=, otherwise asked. */
+async function chooseTemplate(template) {
+  if (!template || !TEMPLATES.find((t) => t.name === template)) {
+    if (template && !TEMPLATES.find((t) => t.name === template)) {
+      console.log(`"${template}" isn't a valid template. Please choose from below:`);
+    } else {
+      console.log('Select a template:');
+    }
+
+    TEMPLATES.forEach((t, i) => {
+      console.log(`  ${t.color(i + 1 + '. ' + (t.display || t.name))}`);
+    });
+
+    const templateIdx = await prompt(`Select a template (${green('1-' + TEMPLATES.length)}): `);
+    const selected = TEMPLATES[parseInt(templateIdx) - 1];
+    if (!selected) {
+      throw new Error(red('✖ Invalid template selected'));
+    }
+    template = selected.name;
+  }
+  return TEMPLATES.find((t) => t.name === template);
+}
+
+
+/**
+ * --add-app [name] [--template=...]: one more app in the project of this folder (apps/<name>, its scripts with the
+ * prefix "<name>:"). .env isn't changed (it has your comments and settings): what to add there is printed.
+ */
+async function addApp(name, template, versions) {
+  const pkgPath = path.join(cwd, 'package.json');
+  const pkg = fs.existsSync(pkgPath) ? JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) : null;
+  const isProject = pkg && fs.existsSync(path.join(cwd, 'apps')) && fs.existsSync(path.join(cwd, '.env')) && pkg.dependencies?.['lupine.api'];
+  if (!isProject) {
+    console.log(red('✖ Run it in the folder of a lupine project (package.json with lupine.api, apps/, .env).'));
+    return;
+  }
+  const valid = (n) => /^[a-z0-9][a-z0-9-]*$/.test(n) && !fs.existsSync(path.join(cwd, 'apps', n));
+  while (!name || !valid(name)) {
+    if (name) console.log(red(`✖ "${name}": lowercase letters, digits and -, and not a folder in apps/ yet.`));
+    name = await prompt('Name of the app (the folder in apps/): ');
+  }
+  const templateObj = await chooseTemplate(template);
+  console.log(`\nAdding apps/${name} (${templateObj.name})...`);
+  const appDir = scaffoldApp(cwd, name, templateObj);
+
+  // package.json: the scripts of the app ("<name>:run-android" ...), the packages of the template; nothing is replaced
+  pkg.scripts = pkg.scripts || {};
+  const scripts = appScripts(name, `${name}:`);
+  if (fs.existsSync(path.join(appDir, 'web/src/github-pj-name'))) {
+    scripts[`${name}:cp-docs`] = `node dev/cp-folder.js dist/server_root/${name}_web/github-pj-name docs`;
+  }
+  for (const [k, v] of Object.entries(scripts)) if (!pkg.scripts[k]) pkg.scripts[k] = v;
+  if (templateObj.needsPress) {
+    pkg.dependencies['lupine.press'] = pkg.dependencies['lupine.press'] || versions['lupine.press'];
+    pkg.devDependencies = pkg.devDependencies || {};
+    pkg.devDependencies['gray-matter'] = pkg.devDependencies['gray-matter'] || '^4.0.3';
+    pkg.devDependencies['marked'] = pkg.devDependencies['marked'] || '^17.0.1';
+  }
+  fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
+
+  const apps = (fs.readFileSync(path.join(cwd, '.env'), 'utf-8').match(/^APPS=(.*)$/m)?.[1] || '').trim();
+  console.log(green(`\n✔ apps/${name}, and its scripts in package.json (npm run ${name}:run-mac ...)`));
+  console.log(`\nNext, by hand:\n`);
+  console.log(`  1. .env: add the app to APPS, and the domain the server knows it by (more than one: comma separated):`);
+  console.log(bold(`       APPS=${apps ? apps + ',' : ''}${name}`));
+  console.log(bold(`       DOMAINS:${name}=${name}.localhost`));
+  console.log(`     (${name}.localhost: in the browser on this computer; add the real domain for the server.`);
+  console.log(`      With SSL for this domain: SSL_KEY_PATH:${name}=... and SSL_CRT_PATH:${name}=...)`);
+  console.log(`  2. npm install`);
+  console.log(`  3. npm run dev, then http://${name}.localhost:<HTTP_PORT of .env>`);
+  console.log(`  4. the id of the app (com.example...): apps/${name}/app/package.json, lupineNative.id`);
+  console.log(``);
+}
+
 async function init() {
   console.log('Fetching latest versions...');
   const versions = {
-    'lupine.api': getLatestVersion('lupine.api', '^1.0.1'),
-    'lupine.web': getLatestVersion('lupine.web', '^1.0.1'),
-    'lupine.components': getLatestVersion('lupine.components', '^1.0.1'),
-    'lupine.press': getLatestVersion('lupine.press', '^1.0.1')
+    'lupine.api': getLatestVersion('lupine.api', '^1.2.44'),
+    'lupine.web': getLatestVersion('lupine.web', '^1.3.1'),
+    'lupine.core': getLatestVersion('lupine.core', '^1.1.2'),
+    'lupine.web.components': getLatestVersion('lupine.web.components', '^1.3.2'),
+    'lupine.native.core': getLatestVersion('lupine.native.core', '^1.1.1'),
+    'lupine.native.components': getLatestVersion('lupine.native.components', '^1.1.1'),
+    'lupine.press': getLatestVersion('lupine.press', '^1.3.1'),
   };
 
   if (argv['update-version']) {
@@ -162,6 +363,8 @@ async function init() {
     return;
   }
 
+  if (argv['add-app']) return addApp(argv._[0], argv.template || argv.t, versions);
+
   let targetDir = argv._[0];
   let template = argv.template || argv.t;
 
@@ -204,118 +407,45 @@ async function init() {
     fs.mkdirSync(root, { recursive: true });
   }
 
-  if (!template || !TEMPLATES.find((t) => t.name === template)) {
-    if (template && !TEMPLATES.find((t) => t.name === template)) {
-      console.log(`"${template}" isn't a valid template. Please choose from below:`);
-    } else {
-      console.log('Select a template:');
-    }
-
-    TEMPLATES.forEach((t, i) => {
-      console.log(`  ${t.color(i + 1 + '. ' + (t.display || t.name))}`);
-    });
-
-    const templateIdx = await prompt(`Select a template (${green('1-' + TEMPLATES.length)}): `);
-    const selected = TEMPLATES[parseInt(templateIdx) - 1];
-    if (!selected) {
-      throw new Error(red('✖ Invalid template selected'));
-    }
-    template = selected.name;
-  }
-
-  const templateObj = TEMPLATES.find((t) => t.name === template);
-  const templateDirName = templateObj?.dir || template;
-
-  const templateDir = path.resolve(fileURLToPath(import.meta.url), '../templates', templateDirName);
-  const commonDir = path.resolve(fileURLToPath(import.meta.url), '../templates', 'common');
-
-  // ... (copy logic remains same)
+  const templateObj = await chooseTemplate(template);
+  const commonDir = path.join(templatesRoot(), 'common');
 
   console.log(`\nScaffolding project in ${root}...`);
 
   copyDir(commonDir, root);
   fs.renameSync(path.join(root, '_gitignore'), path.join(root, '.gitignore'));
   fs.renameSync(path.join(root, '_env'), path.join(root, '.env'));
-
-  const appsDir = path.join(root, 'apps');
-  if (!fs.existsSync(appsDir)) {
-    fs.mkdirSync(appsDir);
-  }
+  // .env gets the keys and passwords of the project: only its owner reads it
+  fs.chmodSync(path.join(root, '.env'), 0o600);
 
   const appName = path.basename(root);
-  const targetAppDir = path.join(appsDir, appName);
-
-  function replaceStr(filepath, fromToArr) {
-    let content = fs.readFileSync(filepath, 'utf-8');
-    for (const { from, to } of fromToArr) {
-      content = content.replace(new RegExp(from, 'g'), to);
-    }
-    fs.writeFileSync(filepath, content);
-  }
-
-  copyDir(templateDir, targetAppDir);
-  // if templateDir\web\src\appName exists, rename it to github-pj-name
-  const githubName = path.join(targetAppDir, `web/src/${templateObj?.dir}`);
-  if (templateObj?.dir && fs.existsSync(githubName)) {
-    fs.renameSync(githubName, path.join(targetAppDir, 'web/src/github-pj-name'));
-    replaceStr(path.join(targetAppDir, 'web/src/github-pj-name/index.tsx'), [
-      { from: `/${templateObj?.dir}`, to: '/github-pj-name' },
-      { from: `${templateObj?.dir}/`, to: 'github-pj-name/' },
-    ]);
-    replaceStr(path.join(targetAppDir, 'web/src/github-pj-name/index.html'), [
-      { from: `/${templateObj?.dir}`, to: '/github-pj-name' },
-      { from: `${templateObj?.dir}/`, to: 'github-pj-name/' },
-    ]);
-    replaceStr(path.join(targetAppDir, 'web/src/github-pj-name/404.html'), [
-      { from: `/${templateObj?.dir}`, to: '/github-pj-name' },
-      { from: `${templateObj?.dir}/`, to: 'github-pj-name/' },
-    ]);
-    replaceStr(path.join(targetAppDir, 'lupine.json'), [
-      { from: `/${templateObj?.dir}`, to: '/github-pj-name' },
-      { from: `${templateObj?.dir}/`, to: 'github-pj-name/' },
-    ]);
-  }
-
-  if (templateObj?.layout) {
-    const frameFile = path.join(targetAppDir, 'web/src/frames/app-responsive-frame.tsx');
-    if (fs.existsSync(frameFile)) {
-      let content = fs.readFileSync(frameFile, 'utf-8');
-      content = content.replace(/const DEFAULT_LAYOUT = '.*';/, `const DEFAULT_LAYOUT = '${templateObj.layout}';`);
-      fs.writeFileSync(frameFile, content);
-    }
-  }
-
-  changePkgName(path.join(targetAppDir, 'lupine.json'), appName);
-  changePkgName(path.join(targetAppDir, 'api', 'package.json'), appName + '-api');
-  changePkgName(path.join(targetAppDir, 'web', 'package.json'), appName + '-web');
+  const targetAppDir = scaffoldApp(root, appName, templateObj);
 
   const pkg = {
     name: appName,
     version: '0.0.0',
     private: true,
     workspaces: ['apps/*', 'apps/*/*', 'packages/*'],
-    '//desktop': 'If you want to build desktop applications, please run `npm run add-electron` first.',
     scripts: {
-      'add-electron': 'npm install -D electron@^35.2.0 electron-builder@^26.0.12',
-      'app1:build-win': `electron-builder --win --config apps/${appName}/electron/builder.json`,
-      'app1:build-linux': `electron-builder --linux --config apps/${appName}/electron/builder.json`,
-      'app1:build-mac': `export CSC_IDENTITY_AUTO_DISCOVERY=true && electron-builder --mac --x64 --config apps/${appName}/electron/builder.json`,
-      'app1:unpack-mac': `npx asar extract dist/build/mac-arm64-unpacked/${appName}.app/Contents/Resources/app.asar dist/build/mac-arm64-unpacked/${appName}.app/Contents/Resources/app.asar-unpack`,
-      'app1:unpack-linux': `npx asar extract dist/build/linux-arm64-unpacked/resources/app.asar dist/build/linux-arm64-unpacked/resources/app.asar-unpack`,
-      'app1:unpack-win': `npx asar extract dist/build/win-unpacked/resources/app.asar dist/build/win-unpacked/resources/app.asar-unpack`,
-      'app1:desktop': `electron apps/${appName}/electron/main.js`,
-      'app1:sync': `npm run sync --workspace=${appName}-web`,
-      'app1:open-ios': `npm run open-ios --workspace=${appName}-web`,
-      'app1:open-android': `npm run open-android --workspace=${appName}-web`,
       dev: 'lupine-build --env=.env.development --dev=1 --cmd=start-dev',
       build: 'lupine-build --env=.env.production --dev=0 --obfuscate=0',
-      'build-mobile': 'lupine-build --env=.env.mobile --dev=0 --mobile=1',
       'start-dev': 'node dist/server_root/server/server-loader.js --env=.env.development',
       'start-production': 'node dist/server_root/server/server-loader.js --env=.env.production',
+      // the apps: npm run native -- macos --app=<the folder in apps/> --run (ios, android, windows, web; test macos)
+      native: 'lupine-native',
+      // the app: npm run run-android, run-ios, run-mac, run-exe, build-android, bump, icons
+      ...appScripts(appName),
+      // a folder with what the server needs (dist/release/<name>): copy it to the server
+      release: `lupine-build --env=.env.production --dev=0 --obfuscate=0 --release=dist/release/${appName}`,
       format: 'prettier --write "**/*.{js,json,css,scss,md,html,yaml,ts,jsx,tsx}"',
     },
     dependencies: {
-      'lupine.api': 'file:packages/lupine.api',
+      'lupine.api': versions['lupine.api'],
+      'lupine.core': versions['lupine.core'],
+      'lupine.web': versions['lupine.web'],
+      'lupine.web.components': versions['lupine.web.components'],
+      'lupine.native.core': versions['lupine.native.core'],
+      'lupine.native.components': versions['lupine.native.components'],
     },
     devDependencies: {
       typescript: '^5.7.2',
@@ -324,16 +454,13 @@ async function init() {
     },
   };
 
-  pkg.dependencies = {
-    'lupine.api': versions['lupine.api'],
-    'lupine.components': versions['lupine.components'],
-    'lupine.web': versions['lupine.web'],
-  };
-
   if (templateObj && templateObj.needsPress) {
     pkg.dependencies['lupine.press'] = versions['lupine.press'];
     pkg.devDependencies['gray-matter'] = '^4.0.3';
     pkg.devDependencies['marked'] = '^17.0.1';
+  }
+  // the page for GitHub Pages: npm run build, then npm run cp-docs
+  if (fs.existsSync(path.join(targetAppDir, 'web/src/github-pj-name'))) {
     pkg.scripts['cp-docs'] = `node dev/cp-folder.js dist/server_root/${appName}_web/github-pj-name docs`;
   }
 
@@ -356,13 +483,15 @@ async function init() {
     });
 
     envContent = envContent.replace(/{APP-NAME}/g, appName);
-    fs.writeFileSync(path.join(root, '.env'), envContent);
+    fs.writeFileSync(path.join(root, '.env'), envContent, { mode: 0o600 });
+    fs.chmodSync(path.join(root, '.env'), 0o600);
   }
 
   console.log(`\nDone. Now run:\n`);
   console.log(`  cd ${targetDir}`);
   console.log(`  npm install`);
-  console.log(`  npm run dev`);
+  console.log(`  npm run dev                                   # the site`);
+  console.log(`  npm run run-mac                               # the app (run-ios, run-android, run-exe)`);
   console.log(``);
 }
 

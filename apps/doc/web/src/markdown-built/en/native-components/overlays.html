@@ -1,0 +1,78 @@
+<h1 id="overlays"><a class="header-anchor" href="#overlays">#</a>Overlays</h1><p><code>&lt;OverlayHost /&gt;</code> has to be the last thing of the app.</p>
+<h2 id="messages-and-questions"><a class="header-anchor" href="#messages-and-questions">#</a>Messages and questions</h2><pre><code class="language-tsx">import { ActionSheet, Banner, Button, Loading, MessageBox, Toast } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const run = async () =&gt; {
+  Toast.success(&#39;Saved&#39;);
+  Banner.show({ title: &#39;New message&#39;, text: &#39;Hello&#39;, icon: icons.chat, onPress: () =&gt; {} });
+
+  if (await MessageBox.confirm({ title: &#39;Delete&#39;, message: &#39;This can’t be undone&#39;, destructive: true })) {
+    await Loading.during(new Promise((done) =&gt; setTimeout(done, 1000)), &#39;Please wait…&#39;);
+  }
+  const choice = await ActionSheet.select({
+    title: &#39;Sort by&#39;,
+    selected: &#39;date&#39;,
+    options: [{ label: &#39;Date&#39;, value: &#39;date&#39; }, { label: &#39;Name&#39;, value: &#39;name&#39; }],
+  }); // null if cancelled
+  await MessageBox.alert({ message: String(choice) });
+};
+const Page = () =&gt; &lt;Button title=&#39;Run&#39; onPress={run} /&gt;;
+</code></pre>
+<p>With texts as <code>options</code> the result is the index (<code>-1</code> if cancelled), and a question with an input field is <code>MessageBox.prompt</code>:</p>
+<pre><code class="language-tsx">const index = await ActionSheet.select({ title: &#39;Photo&#39;, options: [&#39;Take a photo&#39;, &#39;Choose one&#39;, &#39;Delete&#39;], destructive: 2 });
+const name = await MessageBox.prompt({ title: &#39;Name&#39;, value: &#39;Ann&#39;, placeholder: &#39;Your name&#39;, required: true }); // null if cancelled
+</code></pre>
+<p>While something takes a while, e.g. an upload, <code>showProgress</code> shows a box at the bottom; the page can still be used:</p>
+<pre><code class="language-tsx">const box = showProgress(&#39;photo.jpg&#39;);
+await uploadFile(file, &#39;/api/upload&#39;, { onProgress: (part) =&gt; box.set(part) }); // 0..1
+box.close();
+</code></pre>
+<p>In a page of lupine.web (no <code>OverlayHost</code>) they make one of their own over the page, so a site can use them, too.</p>
+<h2 id="panels"><a class="header-anchor" href="#panels">#</a>Panels</h2><p>Opened and closed by a signal:</p>
+<pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { BottomSheet, Button, Dialog, DragSheet, SideMenu, SlidePanel, T } from &#39;lupine.native.components&#39;;
+
+const Page = () =&gt; {
+  const [open, setOpen] = createSignal(&#39;&#39;);
+  const close = () =&gt; setOpen(&#39;&#39;);
+  return (
+    &lt;View style={{ flex: 1 }}&gt;
+      &lt;Button title=&#39;Sheet&#39; onPress={() =&gt; setOpen(&#39;sheet&#39;)} /&gt;
+      &lt;BottomSheet visible={() =&gt; open() === &#39;sheet&#39;} onClose={close}&gt;
+        &lt;View style={{ padding: 20 }}&gt;&lt;T&gt;...&lt;/T&gt;&lt;/View&gt;
+      &lt;/BottomSheet&gt;
+      &lt;SlidePanel visible={() =&gt; open() === &#39;panel&#39;} onClose={close} title=&#39;Settings&#39;&gt;&lt;T&gt;...&lt;/T&gt;&lt;/SlidePanel&gt;
+      &lt;SideMenu visible={() =&gt; open() === &#39;menu&#39;} onClose={close}&gt;&lt;T&gt;...&lt;/T&gt;&lt;/SideMenu&gt;
+      &lt;Dialog visible={() =&gt; open() === &#39;dialog&#39;} onClose={close} title=&#39;Rate&#39; buttons={[{ title: &#39;OK&#39;, kind: &#39;primary&#39;, onPress: close }]}&gt;
+        &lt;T&gt;...&lt;/T&gt;
+      &lt;/Dialog&gt;
+      &lt;DragSheet heights={[0.15, 0.5, 0.9]} at={0} onChange={(index) =&gt; console.log(index)}&gt;&lt;T&gt;Drag to one of these heights&lt;/T&gt;&lt;/DragSheet&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<h2 id="menus-hints-tours"><a class="header-anchor" href="#menus-hints-tours">#</a>Menus, hints, tours</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { Button, PopupMenu, startTour, T, Tooltip, TourTarget } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const Page = () =&gt; (
+  &lt;View&gt;
+    &lt;PopupMenu items={[{ label: &#39;Edit&#39;, value: &#39;edit&#39;, icon: icons.edit }, { label: &#39;Delete&#39;, value: &#39;delete&#39;, destructive: true }]} onSelect={(value) =&gt; console.log(value)}&gt;
+      &lt;T&gt;⋯&lt;/T&gt;
+    &lt;/PopupMenu&gt;
+    &lt;Tooltip text=&#39;Shown while it is held&#39; placement=&#39;top&#39;&gt;&lt;T&gt;?&lt;/T&gt;&lt;/Tooltip&gt;
+    &lt;TourTarget id=&#39;save&#39;&gt;&lt;Button title=&#39;Save&#39; /&gt;&lt;/TourTarget&gt;
+    &lt;Button title=&#39;Tour&#39; onPress={() =&gt; startTour([{ target: &#39;save&#39;, title: &#39;Save&#39;, text: &#39;Saves your work&#39; }, { text: &#39;That’s all&#39; }])} /&gt;
+  &lt;/View&gt;
+);
+</code></pre>
+<h2 id="windows"><a class="header-anchor" href="#windows">#</a>Windows</h2><pre><code class="language-tsx">import { Button, openWindow, T } from &#39;lupine.native.components&#39;;
+
+const Page = () =&gt; &lt;Button title=&#39;Window&#39; onPress={() =&gt; openWindow({ title: &#39;Tools&#39;, x: 40, y: 80, width: 300, height: 200, resizable: true, content: (close) =&gt; &lt;T&gt;...&lt;/T&gt; })} /&gt;;
+</code></pre>
+<h2 id="an-overlay-of-your-own"><a class="header-anchor" href="#an-overlay-of-your-own">#</a>An overlay of your own</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { openOverlay } from &#39;lupine.native.components&#39;;
+
+const show = () =&gt;
+  openOverlay((remove) =&gt; &lt;View onPress={remove} style={{ position: &#39;absolute&#39;, top: 0, left: 0, right: 0, bottom: 0, backgroundColor: &#39;rgba(0,0,0,0.5)&#39; }} /&gt;);
+</code></pre>

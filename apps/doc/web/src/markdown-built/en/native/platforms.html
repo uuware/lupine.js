@@ -1,0 +1,150 @@
+<h1 id="platforms"><a class="header-anchor" href="#platforms">#</a>Platforms</h1><table>
+<thead>
+<tr>
+<th></th>
+<th>iOS</th>
+<th>Android</th>
+<th>macOS</th>
+<th>Windows</th>
+<th>Web</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>From version</td>
+<td>15.1</td>
+<td>7.0 (24)</td>
+<td>11</td>
+<td>10</td>
+<td>modern browsers</td>
+</tr>
+<tr>
+<td>UI</td>
+<td>UIKit</td>
+<td>Android widgets</td>
+<td>AppKit</td>
+<td>painted; fields are the system&#39;s</td>
+<td>DOM</td>
+</tr>
+<tr>
+<td>JS engine</td>
+<td>Hermes</td>
+<td>Hermes</td>
+<td>Hermes</td>
+<td>Hermes</td>
+<td>the browser</td>
+</tr>
+<tr>
+<td>WebGL 2</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes (OpenGL 3.3)</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Camera, photos, videos</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes (HTTPS)</td>
+</tr>
+<tr>
+<td>Barcodes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>depends on the browser</td>
+</tr>
+<tr>
+<td>Location</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Motion</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+<td>browsers of phones</td>
+</tr>
+<tr>
+<td>Biometrics</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>Windows Hello</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Notifications</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>while it runs</td>
+<td>while it runs</td>
+</tr>
+<tr>
+<td>Haptics</td>
+<td>yes</td>
+<td>yes</td>
+<td>ignored</td>
+<td>ignored</td>
+<td>vibration (some)</td>
+</tr>
+<tr>
+<td>Brightness, volume</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Pickers, share, print</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes (share: copies, or shows the file)</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>desktop</code>, <code>startProcess</code></td>
+<td></td>
+<td></td>
+<td>yes</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td>SSR</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>WebView</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>needs WebView2</td>
+<td><code>iframe</code></td>
+</tr>
+</tbody></table>
+<h2 id="all-platforms"><a class="header-anchor" href="#all-platforms">#</a>All platforms</h2><ul>
+<li>No DOM, <code>Blob</code>, <code>XMLHttpRequest</code>; packages of npm work if they don&#39;t need them.</li>
+<li>Styles are <a href="javascript:lpPressLoad('/en/native/style')">those of the documentation</a>: no <code>borderStyle: dashed</code>, no 3D transformations, no scaling of one axis.</li>
+<li>Shadows, gradients and corners are everywhere; details (how a blur fades) differ a little.</li>
+<li>Each platform renders text in its own way, so widths differ a little: don&#39;t rely on where lines break.</li>
+<li>Controls of the system (<code>Button</code>, <code>Switch</code>, <code>Slider</code>) look as they do there; for one look use <code>lupine.native.components</code>.</li>
+</ul>
+<h2 id="windows"><a class="header-anchor" href="#windows">#</a>Windows</h2><p>One window paints the whole tree of views; only the focused field, WebView and video are windows of the system. Therefore painted buttons, switches and the like have no UI Automation (screen readers) yet. No runtime is needed.</p>
+<h2 id="android"><a class="header-anchor" href="#android">#</a>Android</h2><p>For the back button see <a href="javascript:lpPressLoad('/en/native/navigation')">Navigation</a>. Notifications aren&#39;t exact; plain HTTP works in debug builds only.</p>
+<h2 id="web"><a class="header-anchor" href="#web">#</a>Web</h2><p>Sound needs a user&#39;s action first; clipboard, camera and location need HTTPS; <code>secureStorage</code> is <code>localStorage</code>.</p>

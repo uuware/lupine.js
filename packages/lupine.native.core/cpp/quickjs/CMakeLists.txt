@@ -1,0 +1,12 @@
+# QuickJS from its single file (-DQUICKJS=<folder>), which slices.c includes
+add_library(lupine_quickjs STATIC slices.c)
+set_target_properties(lupine_quickjs PROPERTIES C_STANDARD 11 POSITION_INDEPENDENT_CODE ON)
+target_include_directories(lupine_quickjs PUBLIC ${QUICKJS} ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+  target_compile_options(lupine_quickjs PRIVATE /experimental:c11atomics /w)
+else()
+  target_compile_options(lupine_quickjs PRIVATE -funsigned-char -w)
+endif()
+if(UNIX AND NOT APPLE)
+  target_link_libraries(lupine_quickjs PUBLIC m)
+endif()

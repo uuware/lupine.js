@@ -1,17 +1,69 @@
-<h1 id="introduction-to-lupine-js"><a class="header-anchor" href="#introduction-to-lupine-js">#</a>Introduction to Lupine.js</h1><p>Lupine.js is a full-featured web application framework that includes both Front-End and Back-End services.</p>
-<ul>
-<li><strong>Front-End</strong>: <code>lupine.web</code> is an extremely lightweight framework using React TSX syntax, allowing React developers to get started with zero learning curve.</li>
-<li><strong>Back-End</strong>: <code>lupine.api</code> is a highly efficient and simplified framework (similar to Express) that supports Server-Side Rendering (SSR) natively from scratch.</li>
-<li><strong>Cross-Platform</strong>: With Capacitor and Electron, you can maintain a single codebase to deploy Web, iOS, Android, and Desktop applications simultaneously.</li>
+<h1 id="what-is-lupine-js"><a class="header-anchor" href="#what-is-lupine-js">#</a>What is Lupine.js?</h1><p>Lupine.js is a framework for apps in TypeScript and TSX: no virtual DOM, no compiler of its own, hardly any dependencies.</p>
+<table>
+<thead>
+<tr>
+<th>Package</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lupine.core</code></td>
+<td>what all of them share: signals and plain helpers. <code>lupine.web</code> and <code>lupine.native.core</code> pass all of it on, so an app imports from those</td>
+</tr>
+<tr>
+<td><code>lupine.web</code></td>
+<td>web front ends: TSX, router, CSS-in-JS, themes, SSR</td>
+</tr>
+<tr>
+<td><code>lupine.web.components</code></td>
+<td>components for web pages (desktop and mobile); those for five platforms are in <code>lupine.native.components</code></td>
+</tr>
+<tr>
+<td><code>lupine.api</code></td>
+<td>Node.js back ends: several apps, router, databases, SSR, admin console</td>
+</tr>
+<tr>
+<td><code>lupine.press</code></td>
+<td>documentation sites from Markdown (this one, for example)</td>
+</tr>
+<tr>
+<td><code>lupine.native.*</code></td>
+<td>native apps for iOS, Android, macOS, Windows; the same code also builds as a web page</td>
+</tr>
+</tbody></table>
+<h2 id="a-first-component"><a class="header-anchor" href="#a-first-component">#</a>A first component</h2><pre><code class="language-tsx">import { createSignal, CssProps } from &#39;lupine.web&#39;;
+
+const Counter = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  const css: CssProps = {
+    padding: &#39;20px&#39;,
+    textAlign: &#39;center&#39;,
+    button: { padding: &#39;4px 16px&#39;, &#39;&amp;:hover&#39;: { color: &#39;red&#39; } },
+  };
+  return (
+    &lt;div css={css}&gt;
+      &lt;p&gt;count: {count}&lt;/p&gt;
+      &lt;button onClick={() =&gt; setCount(count() + 1)}&gt;+1&lt;/button&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p>The component function runs once; a click updates that one text. Mind that it is <code>{count}</code>, not <code>{count()}</code>: see <a href="javascript:lpPressLoad('/en/essentials/signals')">Signals</a>.</p>
+<h2 id="start"><a class="header-anchor" href="#start">#</a>Start</h2><pre><code class="language-bash">npx create-lupine@latest my-app
+cd my-app
+npm install
+npm run dev
+</code></pre>
+<p>Open <a href="http://localhost:11080">http://localhost:11080</a>. For native apps see <a href="javascript:lpPressLoad('/en/native/started')">Native: getting started</a>.</p>
+<h2 id="what-to-read-next"><a class="header-anchor" href="#what-to-read-next">#</a>What to read next</h2><ul>
+<li><a href="javascript:lpPressLoad('/en/essentials/signals')">Signals</a>: state, derived values, effects</li>
+<li><a href="javascript:lpPressLoad('/en/essentials/rendering')">Components and rendering</a>: conditions, lists, async content, ref</li>
+<li><a href="javascript:lpPressLoad('/en/essentials/forms')">Forms</a> and <a href="javascript:lpPressLoad('/en/essentials/list')">lists</a></li>
+<li><a href="javascript:lpPressLoad('/en/essentials/ssr')">SSR</a>, <a href="javascript:lpPressLoad('/en/essentials/page-route')">router</a>, <a href="javascript:lpPressLoad('/en/essentials/css-in-js')">CSS-in-JS</a>, <a href="javascript:lpPressLoad('/en/essentials/theme')">themes</a></li>
+<li><a href="javascript:lpPressLoad('/en/essentials/api')">Back end</a></li>
+<li><a href="javascript:lpPressLoad('/en/lupine.web.components/index')">Components</a> and <a href="javascript:lpPressLoad('/en/native/overview')">native apps</a></li>
 </ul>
-<h2 id="core-essentials"><a class="header-anchor" href="#core-essentials">#</a>Core Essentials</h2><p>Lupine.js is designed for <strong>Simplicity</strong> and <strong>High Performance</strong>. Here are our core features:</p>
-<h3 id="server-side-rendering-ssr-first-essentials-ssr"><a class="header-anchor" href="#server-side-rendering-ssr-first-essentials-ssr">#</a><a href="javascript:lpPressLoad('/en/essentials/ssr')">⚡ Server-Side Rendering (SSR) First</a></h3><p>Lupine is built for SSR from day one. It automatically handles style injection, SEO metadata, and state hydration, ensuring your app has blazing fast initial load times and is search engine friendly.</p>
-<h3 id="built-in-css-in-js-essentials-css-in-js"><a class="header-anchor" href="#built-in-css-in-js-essentials-css-in-js">#</a><a href="javascript:lpPressLoad('/en/essentials/css-in-js')">🎨 Built-in CSS-in-JS</a></h3><p>Say goodbye to complex CSS configurations. Lupine comes with a powerful built-in styling system supporting scoped styles, nested selectors, media queries, and dynamic styling—all with zero runtime overhead.</p>
-<h3 id="powerful-page-router-essentials-page-route"><a class="header-anchor" href="#powerful-page-router-essentials-page-route">#</a><a href="javascript:lpPressLoad('/en/essentials/page-route')">🛣️ Powerful Page Router</a></h3><p>A flexible functional routing system supporting nested routes, route guards, parameter parsing, and middleware, providing a solid foundation for complex Single Page Applications (SPA).</p>
-<h3 id="theme-system-essentials-theme"><a class="header-anchor" href="#theme-system-essentials-theme">#</a><a href="javascript:lpPressLoad('/en/essentials/theme')">🌗 Theme System</a></h3><p>Out-of-the-box theme support (Light/Dark modes). Lupine ensures correct theme variables are injected during SSR, completely eliminating the &quot;Flash of Unstyled Content&quot; (FOUC) issue.</p>
-<h3 id="high-performance-list-rendering-essentials-list"><a class="header-anchor" href="#high-performance-list-rendering-essentials-list">#</a><a href="javascript:lpPressLoad('/en/essentials/list')">📝 High-Performance List Rendering</a></h3><p>Our unique Spot-Update technology allows direct DOM updates when rendering and editing large lists, bypassing expensive React Virtual DOM re-calculations.</p>
-<h3 id="full-stack-development-essentials-api"><a class="header-anchor" href="#full-stack-development-essentials-api">#</a><a href="javascript:lpPressLoad('/en/essentials/api')">📡 Full-Stack Development</a></h3><p>Integrated front-end and back-end design. <code>lupine.api</code> offers a minimalist way to define APIs that work seamlessly with the front-end, making full-stack development easier than ever.</p>
-<h3 id="ai-assisted-development"><a class="header-anchor" href="#ai-assisted-development">#</a>🤖 AI Assisted Development</h3><p>We provide a dedicated <code>AI_CONTEXT.md</code> file in the project root. When asking AI to write code for this project, please provide this file to the AI first. It contains critical rules (e.g., &quot;No React Hooks&quot;) and design patterns unique to Lupine.js.</p>
-<h4 id="example-prompt"><a class="header-anchor" href="#example-prompt">#</a>Example Prompt</h4><blockquote>
-<p>&quot;Read <code>AI_CONTEXT.md</code> first. Create a &#39;User Profile&#39; component that includes a standard settings list (Avatar, Name, Email) and a save button.&quot;</p>
+<h2 id="working-with-ai"><a class="header-anchor" href="#working-with-ai">#</a>Working with AI</h2><p><code>.agents/skills/lupine-framework</code> in a project is a skill with the rules of this framework: signals, CSS-in-JS, SSR, native apps, the back end. Assistants that read skills use it by themselves; otherwise let the AI read it first:</p>
+<blockquote>
+<p>Read <code>.agents/skills/lupine-framework/SKILL.md</code> first. Create a &quot;User Profile&quot; component with a standard settings list (avatar, name, email) and a save button.</p>
 </blockquote>

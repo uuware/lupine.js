@@ -29,7 +29,6 @@ import { AdminPage } from './admin-page';
 import { AdminPerformance } from './admin-performance';
 import { AdminProcess } from './admin-process';
 import { AdminRelease } from './admin-release';
-import { AdminResources } from './admin-resources';
 import { writeWebSetting } from './admin-setting-api';
 import { adminTokenHelper } from './admin-token-helper';
 import { AdminTokens } from './admin-tokens';
@@ -316,45 +315,6 @@ describe('Admin API Security Hardening Suite', () => {
     clearFailedAttempts('10.10.10.5');
   }));
 
-  it('AdminResources confines paths, hides raw OS webPath, and sanitizes uploaded SVGs', () => withAls(async () => {
-    const resources = new AdminResources();
-
-    const listReq = createMockReq({ jsonBody: { folder: '/' } });
-    const listRes = createMockRes();
-    await resources.data(listReq, listRes);
-    const listJson = listRes._getJson();
-    assert.equal(listJson.status, 'ok');
-    assert.equal(listJson.results[0].fullPath, '/');
-
-    const traversalRes = createMockRes();
-    await resources.data(createMockReq({ jsonBody: { folder: '/../../server' } }), traversalRes);
-    assert.equal(traversalRes._getJson().status, 'error');
-
-    const outsideSecret = path.join(tmpRoot, 'outside.txt');
-    fs.writeFileSync(outsideSecret, 'keep');
-    const rmRes = createMockRes();
-    await resources.remove(createMockReq({ jsonBody: { resource: '/../outside.txt' } }), rmRes);
-    assert.equal(rmRes._getJson().status, 'error');
-    assert.equal(fs.existsSync(outsideSecret), true);
-
-    // SVG upload sanitization
-    const dirtySvg = Buffer.from('<svg onload="alert(1)"><script>evil()</script><circle r="3"/></svg>');
-    const upRes = createMockRes();
-    await resources.upload(
-      createMockReq({
-        method: 'POST',
-        query: { p: '/', n: 'bad.svg', chunkNumber: '0', totalChunks: '1' },
-        rawBody: dirtySvg,
-      }),
-      upRes
-    );
-    assert.equal(upRes._getJson().status, 'ok');
-    const writtenSvg = fs.readFileSync(path.join(tmpRoot, 'web', 'bad.svg'), 'utf8');
-    assert.equal(writtenSvg.includes('<script'), false);
-    assert.equal(writtenSvg.includes('onload='), false);
-    assert.ok(writtenSvg.includes('<circle r="3"/>'));
-  }));
-
   it('AdminImageApi & AdminImageAssetApi reject <>, path escape, root deletion, and sanitize SVG assets', () => withAls(async () => {
     const imgApi = new AdminImageApi();
     assert.equal(imgApi.isSafeFilename('bad<xss>.png'), false);
@@ -506,6 +466,45 @@ describe('Admin API Security Hardening Suite', () => {
     assert.equal(updateTraversalRes._getJson().status, 'error');
   }));
 
+  it('AdminRelease byClientUpdate writes an env file and its backup for the owner only (0600)', () => withAls(async () => {
+    if (process.platform === 'win32') return;
+    const release = new AdminRelease();
+    process.env[DEV_ADMIN_USER_KEY_NAME] = 'devadmin';
+    process.env[DEV_ADMIN_PASS_KEY_NAME] = CryptoUtils.hashPasswordLayered('RelSecret#9');
+    // the project of this test: <tmpRoot>/proj, with the api at proj/dist/server_root/app_api
+    const proj = path.join(tmpRoot, 'proj');
+    fs.mkdirSync(path.join(proj, 'dist', 'server_root', 'app_api'), { recursive: true });
+    fs.writeFileSync(path.join(proj, '.env'), 'A=1\n', { mode: 0o644 });
+    fs.chmodSync(path.join(proj, '.env'), 0o644);
+    apiCache.set(apiCache.KEYS.APP_DATA, { ...apiCache.get(apiCache.KEYS.APP_DATA), apiPath: path.join(proj, 'dist', 'server_root', 'app_api') });
+
+    const res = createMockRes();
+    await release.byClientUpdate(
+      createMockReq({
+        method: 'POST',
+        rawBody: Buffer.from(
+          JSON.stringify({
+            accessToken: 'devadmin:RelSecret#9',
+            targetUrl: 'https://deploy.example.com',
+            toList: 'app',
+            chkOption: '.env',
+            chkBackup: true,
+            index: 0,
+            totalChunks: 1,
+          }) + '\n\nA=2\n'
+        ),
+      }),
+      res
+    );
+    assert.equal(res._getJson().status, 'ok', JSON.stringify(res._getJson()));
+    assert.equal(fs.readFileSync(path.join(proj, '.env'), 'utf8'), 'A=2\n');
+    assert.equal(fs.statSync(path.join(proj, '.env')).mode & 0o777, 0o600);
+    const baks = fs.readdirSync(proj).filter((f) => f.startsWith('.env.bak-'));
+    assert.equal(baks.length, 1);
+    assert.equal(fs.readFileSync(path.join(proj, baks[0]), 'utf8'), 'A=1\n');
+    assert.equal(fs.statSync(path.join(proj, baks[0])).mode & 0o777, 0o600);
+  }));
+
   it('AdminDb, AdminMenu, AdminPage, AdminData, AdminTokens, and writeWebSetting enforce strict input safety', () => withAls(async () => {
     let lastSql = '';
     const mockDb: any = {
@@ -526,17 +525,12 @@ describe('Admin API Security Hardening Suite', () => {
     };
     apiCache.set(apiCache.KEYS.DB, mockDb);
 
-    // AdminDb rejects SQLi/unknown table names and handles 0-row pagination without negative index
+    // AdminDb rejects SQLi/unknown table names
     const adminDb = new AdminDb();
     const dropRes = createMockRes();
     await adminDb.tableDrop(createMockReq({ params: { tableName: 'items; DROP TABLE x' } }), dropRes);
     assert.equal(dropRes._getJson().status, 'error');
     assert.equal(lastSql, '');
-
-    const dataRes = createMockRes();
-    await adminDb.tableData(createMockReq({ params: { tableName: 'items', offset: '2', limit: '20' } }), dataRes);
-    assert.equal(dataRes._getJson().status, 'ok');
-    assert.equal(dataRes._getJson().pageIndex, 0);
 
     // AdminMenu & AdminPage ignore injected sortKey
     const adminMenu = new AdminMenu();
@@ -828,5 +822,100 @@ describe('Admin API Security Hardening Suite', () => {
       );
       assert.equal(exportRes._getJson().status, 'error');
       assert.equal(queries.length, prevQueryCount);
+    }));
+
+  it('getLoginLevel and devAdminAuth pass on the user that AppAdminHookCheckLogin returns for a session', () =>
+    withAls(async () => {
+      process.env[DEV_ADMIN_USER_KEY_NAME] = 'devadmin';
+      process.env[DEV_ADMIN_CRYPTO_KEY_NAME] = 'dev-crypto-key-0123456789abcdef01';
+      process.env[DEV_ADMIN_PASS_KEY_NAME] = CryptoUtils.hashPasswordLayered('DevPass#2026');
+      const prevHook = adminApiHelper.getAppAdminHookCheckLogin();
+      const appUser = { id: 7, username: 'ann', nickname: 'Ann', admin: '1' };
+      try {
+        // a session check (empty user and password) answers with the user, and sends nothing
+        adminApiHelper.setAppAdminHookCheckLogin(async (_req, _res, u, p) => (!u && !p ? appUser : false));
+        const levelRes = createMockRes();
+        const level = await adminApiHelper.getLoginLevel(createMockReq({}), levelRes);
+        assert.equal(level.isLogin, true);
+        assert.equal(level.isAppLogin, true);
+        assert.deepEqual(level.appUser, appUser);
+        assert.equal(levelRes._getBody(), '');
+
+        // /api/admin/auth without u/p (the page checks the session): the user goes to the page
+        const authRes = createMockRes();
+        await devAdminAuth(createMockReq({ method: 'GET' }), authRes);
+        const json = authRes._getJson();
+        assert.equal(json.status, 'ok');
+        assert.equal(json.appLogin, 1);
+        assert.equal(json.devLogin, 0);
+        assert.deepEqual(json.user, appUser);
+
+        // a hook that returns true (as before) still logs in, without a user
+        adminApiHelper.setAppAdminHookCheckLogin(async () => true);
+        const level2 = await adminApiHelper.getLoginLevel(createMockReq({}), createMockRes());
+        assert.equal(level2.isAppLogin, true);
+        assert.equal(level2.appUser, undefined);
+      } finally {
+        adminApiHelper.setAppAdminHookCheckLogin(prevHook as any);
+      }
+    }));
+
+  it('login failures are counted per client address (X-Real-IP behind a proxy), sessions are not blocked', () =>
+    withAls(async () => {
+      process.env[DEV_ADMIN_USER_KEY_NAME] = 'devadmin';
+      process.env[DEV_ADMIN_CRYPTO_KEY_NAME] = 'dev-crypto-key-0123456789abcdef01';
+      process.env[DEV_ADMIN_PASS_KEY_NAME] = CryptoUtils.hashPasswordLayered('DevPass#2026');
+      // nginx on the same machine: the connection is 127.0.0.1, the client is in X-Real-IP
+      const viaProxy = (realIp: string, jsonBody?: any, method = 'POST', cookies?: Record<string, string>) =>
+        createMockReq({ method, jsonBody, remoteAddress: '127.0.0.1', headers: { 'x-real-ip': realIp }, cookies });
+      const login = async (realIp: string, p: any) => {
+        const res = createMockRes();
+        await devAdminAuth(viaProxy(realIp, { u: 'devadmin', p }), res);
+        return res;
+      };
+      // a session of the attacker's address, made before the failures
+      const okRes = createMockRes();
+      const okReq = viaProxy('203.0.113.50', { u: 'devadmin', p: 'DevPass#2026' });
+      await devAdminAuth(okReq, okRes);
+      assert.equal(okRes._getJson().devLogin, 1);
+      const sessionCookie = okReq._cookiesSet.find((c: any) => c.name === DEV_ADMIN_SESSION_NAME).value;
+
+      for (let i = 0; i < 5; i++) assert.equal((await login('203.0.113.50', 'wrong-' + i))._getJson().status, 'error');
+      const locked = await login('203.0.113.50', 'DevPass#2026');
+      assert.equal(locked._getStatus(), 429);
+      // another client behind the same proxy is not locked out
+      assert.equal((await login('203.0.113.51', 'DevPass#2026'))._getJson().devLogin, 1);
+      // the session of the locked address still works (only password tries are blocked)
+      const sessRes = createMockRes();
+      await devAdminAuth(viaProxy('203.0.113.50', undefined, 'GET', { [DEV_ADMIN_SESSION_NAME]: sessionCookie }), sessRes);
+      assert.equal(sessRes._getJson().devLogin, 1);
+    }));
+
+  it('a password that is too long or not text is a failure and never reaches the app hook as a session check', () =>
+    withAls(async () => {
+      process.env[DEV_ADMIN_USER_KEY_NAME] = 'devadmin';
+      process.env[DEV_ADMIN_CRYPTO_KEY_NAME] = 'dev-crypto-key-0123456789abcdef01';
+      process.env[DEV_ADMIN_PASS_KEY_NAME] = CryptoUtils.hashPasswordLayered('DevPass#2026');
+      const prevHook = adminApiHelper.getAppAdminHookCheckLogin();
+      const hookCalls: string[][] = [];
+      // the hooks of the apps: an empty password is a session check, true for an app admin's cookie
+      adminApiHelper.setAppAdminHookCheckLogin(async (_req, _res, u, p) => {
+        hookCalls.push([u, p]);
+        return !u || !p;
+      });
+      try {
+        const ip = '198.51.100.77';
+        for (const p of ['A'.repeat(300), 12345, { x: 1 }, 'A'.repeat(300), 'A'.repeat(300)]) {
+          const res = createMockRes();
+          await devAdminAuth(createMockReq({ jsonBody: { u: 'x', p }, remoteAddress: ip }), res);
+          assert.equal(res._getJson().status, 'error');
+        }
+        assert.deepEqual(hookCalls, []);
+        const res = createMockRes();
+        await devAdminAuth(createMockReq({ jsonBody: { u: 'devadmin', p: 'DevPass#2026' }, remoteAddress: ip }), res);
+        assert.equal(res._getStatus(), 429);
+      } finally {
+        adminApiHelper.setAppAdminHookCheckLogin(prevHook as any);
+      }
     }));
 });

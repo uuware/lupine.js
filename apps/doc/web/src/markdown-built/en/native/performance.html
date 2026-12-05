@@ -1,0 +1,28 @@
+<h1 id="performance"><a class="header-anchor" href="#performance">#</a>Performance</h1><ul>
+<li><strong>Updates are cheap</strong>: a write to a signal changes one property of a control. There is nothing to memoize and nothing renders again.</li>
+<li><strong>JS runs on the UI thread</strong>: a frame has 16 ms (8 ms at 120 Hz). Long computations belong in a <a href="javascript:lpPressLoad('/en/native/cpp-modules')">C++ module</a> (<code>native.call</code> has threads of its own), or in pieces with <code>setTimeout</code>.</li>
+<li><strong>Animation</strong>: prefer <code>transition</code>, which the platform does. Values of each frame should be <code>translateX/Y</code>, <code>scale</code>, <code>rotate</code> or <code>opacity</code>: they don&#39;t cause layout.</li>
+<li><strong>Lists</strong>: for long ones use <code>List</code> (one height, fastest) or <code>VirtualList</code>; keep objects that haven&#39;t changed.</li>
+<li><strong>Styles</strong>: <code>style={{ color: () =&gt; ... }}</code> writes less than <code>style={() =&gt; ({...})}</code>; keep common styles in constants.</li>
+<li><strong>Canvas</strong>: paint what doesn&#39;t change to <code>createOffscreen</code>. Thousands of shapes in a frame are fine; text costs most.</li>
+<li><strong>Pictures</strong>: use the size that is needed, and thumbnails in lists.</li>
+<li><strong>Memos</strong>: <code>createMemo</code> for expensive derived values: it computes only when something has changed.</li>
+<li><strong>Cleaning up</strong>: timers, <code>onFrame</code> and events need <code>onCleanup</code>; a page is removed when one goes back, but what isn&#39;t cleaned up goes on.</li>
+</ul>
+<h2 id="measuring"><a class="header-anchor" href="#measuring">#</a>Measuring</h2><pre><code class="language-tsx">import { createSignal, onFrame, Text } from &#39;lupine.native.core&#39;;
+
+const Fps = () =&gt; {
+  const [fps, setFps] = createSignal(0);
+  let frames = 0;
+  let since = performance.now();
+  onFrame((now) =&gt; {
+    frames++;
+    if (now - since &lt; 1000) return;
+    setFps(Math.round((frames * 1000) / (now - since)));
+    frames = 0;
+    since = now;
+  });
+  return &lt;Text&gt;{() =&gt; `${fps()} fps`}&lt;/Text&gt;;
+};
+</code></pre>
+<p>Measure release builds on devices: debug builds have no bytecode, simulators no real GPU.</p>

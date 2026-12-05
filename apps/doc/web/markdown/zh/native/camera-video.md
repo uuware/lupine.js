@@ -1,0 +1,79 @@
+---
+title: 相机、视频、网页
+---
+
+# 相机、视频、网页
+
+## Camera
+
+取景、拍照、录像、扫码。需要 `permissions` 里的 `camera`（录像的声音要 `microphone`）。
+
+```tsx
+import { Camera, CameraHandle, createSignal, Text, View } from 'lupine.native.core';
+
+const Scanner = () => {
+  let camera: CameraHandle;
+  const [code, setCode] = createSignal('');
+  const [front, setFront] = createSignal(false);
+  return (
+    <View style={{ flex: 1 }}>
+      <Camera
+        style={{ flex: 1 }}
+        facing={() => (front() ? 'front' : 'back')}
+        torch={false}
+        ref={(c) => (camera = c)}
+        onBarcode={(b) => setCode(`${b.format}: ${b.text}`)}
+        onError={(message) => console.log(message)}
+      />
+      <Text onPress={() => setFront(!front())}>切换</Text>
+      <Text onPress={async () => console.log(await camera.takePhoto())}>拍照</Text>
+      <Text>{code}</Text>
+    </View>
+  );
+};
+```
+
+`startVideo()` 开始，`stopVideo()` 返回文件路径。`onBarcode` 在画面里有码时反复调用；Windows 没有扫码。只需要一张照片时用 `pickImages({ camera: true })`。
+
+## Video
+
+```tsx
+import { createSignal, Handle, Text, Video, View } from 'lupine.native.core';
+
+const Movie = () => {
+  const [paused, setPaused] = createSignal(false);
+  let video: Handle;
+  return (
+    <View>
+      <Video src='https://example.com/a.mp4' paused={paused} controls resizeMode='contain' ref={(h) => (video = h)} onEnd={() => setPaused(true)} style={{ width: '100%', aspectRatio: 16 / 9 }} />
+      <Text onPress={() => video.command('seek', 30)}>00:30</Text>
+    </View>
+  );
+};
+```
+
+`muted`、`loop`、`headers`（需要登录的地址）、`onLoad`、`onError`。
+
+## WebView
+
+```tsx
+import { Handle, WebView } from 'lupine.native.core';
+
+const page = `<button onclick="lupine.postMessage('clicked')">Click</button>`;
+const Page = () => {
+  let view: Handle;
+  return (
+    <WebView
+      html={page}
+      ref={(h) => (view = h)}
+      onMessage={(text) => {
+        console.log(text);
+        view.command('eval', 'document.body.style.background = "#eef"');
+      }}
+      style={{ flex: 1 }}
+    />
+  );
+};
+```
+
+`src` 显示网址。Windows 需要系统的 WebView2。

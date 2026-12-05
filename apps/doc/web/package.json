@@ -6,7 +6,9 @@
     "build-md": "node ../build.js"
   },
   "dependencies": {
-    "lupine.press": "^1.0.1"
+    "lupine.press": "^1.0.1",
+    "lupine.web": "^1.2.0",
+    "lupine.web.components": "^1.2.0"
   },
   "devDependencies": {}
 }

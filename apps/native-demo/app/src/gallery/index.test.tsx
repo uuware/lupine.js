@@ -1,0 +1,285 @@
+/// <reference path="../../../../../packages/lupine.native.core/src/native-globals.d.ts" />
+// Every component, event and service of the framework on the real platform.
+import {
+  appState, clipboard, createAudioContext, createOffscreen, decodeFile, files, language, loadImage, measureText, native as modules, paintPng, Platform, storage, windowInfo,
+} from 'lupine.native.core';
+import { runApp } from 'lupine.native.core/native';
+import tone from '../../assets/tone.m4a';
+import { checkDesktop } from './desktop.check';
+import { checkDevice } from './device.check';
+import { checkFeatures } from './features.check';
+import { checkTouch } from './touch.check';
+import { graphics } from './graphics';
+import { graphicsChecks, pixelChecks } from './graphics-checks';
+import { App, loaded, messages, pixels, scrolled, scroller, setGroup, touches, video, web } from './gallery';
+
+const native = globalThis.__lupine;
+const act = (id: string, action: string, arg?: unknown) => native.test!(id, action, arg);
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+const until = async (fn: () => unknown, ms = 5000) => {
+  for (let t = 0; t < ms && !fn(); t += 50) await sleep(50);
+  return fn();
+};
+
+let passed = 0;
+let failed = 0;
+const check = (name: string, actual: unknown, expected: unknown = true) => {
+  const ok = typeof expected === 'function' ? expected(actual) : actual === expected;
+  if (ok) passed++;
+  else failed++;
+  console.log(`TEST ${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ` -> ${actual}${typeof expected === 'function' ? '' : `, expected ${expected}`}`}`);
+};
+const attempt = async (name: string, fn: () => Promise<unknown>, expected: unknown = true) => {
+  try {
+    check(name, await fn(), expected);
+  } catch (e: any) {
+    check(name, `error: ${e.message || e}`, expected);
+  }
+};
+const shot = async (name: string) => {
+  await sleep(700);
+  if (Platform.OS === 'macos' || Platform.OS === 'windows') act('', 'screenshot', `shot-${name}.png`);
+  else {
+    console.log(`SHOT ${name}`);
+    await sleep(2500);
+  }
+};
+
+runApp(App);
+
+// a mono wav, 0.2 s of 440 Hz
+const wav = (rate = 22050) => {
+  const n = Math.round(rate * 0.2);
+  const v = new DataView(new ArrayBuffer(44 + n * 2));
+  const text = (at: number, s: string) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF');
+  v.setUint32(4, 36 + n * 2, true);
+  text(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  text(36, 'data');
+  v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, 20000 * Math.sin((2 * Math.PI * 440 * i) / rate), true);
+  return v.buffer;
+};
+
+const components = async () => {
+  await until(() => act('t-plain', 'width') > 0, 10000);
+  await sleep(300);
+  check('text: spans are measured', act('t-spans', 'height') > 20);
+  check('text: line height', Math.abs(act('t-height', 'height') - 56) <= 2);
+  check('text: one line', act('t-lines', 'height') < 26);
+  check('window', windowInfo().width > 200 && windowInfo().height > 300);
+  check('measureText', Math.abs(measureText('mmmm', '20px sans-serif').width - 2 * measureText('mm', '20px sans-serif').width) < 1);
+  await shot('1-text');
+  act('b-move', 'click');
+  await shot('2-animated');
+
+  setGroup(1);
+  await until(() => act('c-area', 'width') > 0);
+  await sleep(300);
+  check('switch', act('c-switch', 'value'), true);
+  act('c-switch', 'toggle');
+  await sleep(100);
+  check('slider', Math.round(act('c-slider', 'value')), 30);
+  // the engine asks the system about languages
+  check('upper case', 'straße é я ı'.toUpperCase(), 'STRASSE É Я I');
+  check('lower case', 'ÀÉÑ ДЖ ΣΑΣ'.toLowerCase(), 'àéñ дж σας');
+  check('normalize', ['é'.normalize('NFD').length, 'e\u0301'.normalize('NFC'), 'ﬁ①'.normalize('NFKC')].join(), '2,é,fi1');
+  // where é is among the e depends on the language
+  check('localeCompare', /^a[eé]{3}fz$/.test(['f', 'é', 'z', 'e', 'É', 'a'].sort((a, b) => a.localeCompare(b)).join('').toLowerCase()), true);
+  check('dates', /2026|26/.test(new Date(2026, 11, 1, 13, 5).toLocaleDateString()) && /[01]?[13]\D05/.test(new Date(2026, 11, 1, 13, 5).toLocaleTimeString()), true);
+  check('numbers', (1234567.5).toLocaleString('en'), '1,234,567.5');
+  act('c-area', 'focus');
+  await sleep(300);
+  act('c-area', 'type', 'one\ntwo');
+  await sleep(100);
+  check('values', act('c-values', 'text'), 'off 30 7');
+  check('text area', String(act('c-area', 'text')).replace(/\r/g, ''), 'one\ntwo');
+  check('image: size', await until(() => loaded().startsWith('2x2')));
+  check('image: shown', act('i-contain', 'loaded'), true);
+  check('image: error', await until(() => loaded().includes('error'), 15000));
+  await shot('3-controls');
+
+  setGroup(2);
+  await until(() => act('canvas', 'width') > 0);
+  check('canvas has its size', act('canvas', 'height'), 120);
+  const at = (type: string, x: number, y: number) => act('touch', 'touch', `${type},${Date.now()},0|1,${x},${y},${x},${y}`);
+  at('start', 40, 40);
+  at('move', 70, 50);
+  at('move', 100, 60);
+  at('end', 100, 60);
+  check('pan', touches(), 'pan 60,20');
+  at('start', 30, 30);
+  at('end', 30, 30);
+  await until(() => touches().startsWith('tap'), 1000);
+  check('tap', touches(), 'tap 30,30');
+  act('press', 'click');
+  check('press', touches(), 'press');
+  await shot('4-canvas');
+
+  setGroup(3);
+  await until(() => act('row-0', 'width') > 0);
+  check('list: only visible rows exist', act('row-500', 'text'), '<missing>');
+  scroller.scrollTo({ y: 500 * 30, animated: false });
+  await until(() => act('row-500', 'text') !== '<missing>');
+  check('list: after scrolling', act('row-500', 'text'), 'row 500 of 1000');
+  check('scroll event', scrolled(), '15000');
+  check('list: rows out of sight are gone', act('row-0', 'text'), '<missing>');
+  act('next', 'click');
+  await sleep(600);
+  check('pager', act('page', 'text'), 'page 1');
+  const embedded = await until(() => messages().includes('hello'), 40000);
+  check('web view: message', embedded || `messages "${messages()}"`);
+  web.command('eval', 'window.lupine.postMessage(String(6 * 7))');
+  await until(() => messages().includes('42'));
+  check('web view: eval', messages().includes('42'));
+  await until(() => video(), 8000);
+  check('video', video(), '160x120');
+  await shot('5-media');
+
+  setGroup(5);
+  await until(graphics);
+  await sleep(300);
+  graphicsChecks(check);
+  await pixelChecks(check, pixels).catch((e) => check('pixels', `error: ${e.stack}`));
+  await shot('6-gl');
+};
+
+const services = async () => {
+  const dir = `${files.cache}/check`;
+  await attempt('files', async () => {
+    await files.remove(dir);
+    await files.mkdir(`${dir}/sub`);
+    await files.write(`${dir}/a.txt`, 'héllo 你好 🙂');
+    await files.append(`${dir}/a.txt`, '!');
+    await files.write(`${dir}/b.bin`, new Uint8Array([1, 2, 255]));
+    await files.copy(`${dir}/a.txt`, `${dir}/sub/c.txt`);
+    await files.move(`${dir}/b.bin`, `${dir}/d.bin`);
+    const list = (await files.list(dir)).sort().join();
+    const size = (await files.stat(`${dir}/d.bin`))?.size;
+    return `${await files.readText(`${dir}/sub/c.txt`)} ${list} ${size} ${(await files.read(`${dir}/d.bin`)).join()} ${await files.exists(`${dir}/b.bin`)}`;
+  }, 'héllo 你好 🙂! a.txt,d.bin,sub 3 1,2,255 false');
+  await attempt('missing file', () => files.readText(`${dir}/none`).then(() => 'read', () => 'error'), 'error');
+  storage.set('check', 'x 你');
+  check('storage', storage.get('check'), 'x 你');
+  storage.set('check', null);
+  check('storage: removed', storage.get('check'), null);
+  check('language', language().length >= 2);
+  check('app state', appState(), 'active');
+  await attempt('clipboard', async () => (await clipboard.set('copied 你好'), clipboard.get()), 'copied 你好');
+  await attempt('fetch', async () => {
+    const r = await fetch('https://example.com/');
+    return `${r.status} ${/text\/html/.test(r.headers.get('content-type') || '')} ${(await r.text()).includes('Example Domain')}`;
+  }, '200 true true');
+  await attempt('fetch: failure', () => fetch('https://example.invalid/').then(() => 'answer', () => 'error'), 'error');
+  await attempt('canvas to png to picture', async () => {
+    const png = await paintPng(30, 20, 2, (ctx) => {
+      ctx.fillStyle = '#ff0000';
+      ctx.fillRect(0, 0, 30, 20);
+      ctx.fillText('x', 5, 10);
+    });
+    await files.write(`${dir}/p.png`, png);
+    const image = await loadImage(`${dir}/p.png`);
+    const off = createOffscreen(10, 10);
+    off.context.drawImage(image as any, 0, 0);
+    return `${image.width}x${image.height} ${png[1] === 0x50}`;
+  }, '60x40 true');
+  await attempt('a picture file that has changed', async () => {
+    for (const width of [20, 50]) {
+      await files.write(`${dir}/changes.png`, await paintPng(width, 20, 1, (ctx) => ctx.fillRect(0, 0, width, 20)));
+      if ((await loadImage(`${dir}/changes.png`)).width !== width) return `not ${width}`;
+    }
+    return 'both';
+  }, 'both');
+  await attempt('picture from data', async () => ((i) => `${i.width}x${i.height}`)(await loadImage(pixels)), '2x2');
+  await attempt('unknown function', () => modules.call('no.such').then(() => 'answer', () => 'error'), 'error');
+  check('URL, TextDecoder, atob', `${new URL('/b?c=1', 'https://a.example/x').href} ${new TextDecoder().decode(new TextEncoder().encode('你'))} ${atob(btoa('ab'))}`, 'https://a.example/b?c=1 你 ab');
+  await attempt('frames', () => new Promise((done) => {
+    let n = 0;
+    const start = performance.now();
+    requestAnimationFrame(function step() {
+      if (++n < 30) requestAnimationFrame(step);
+      else done(Math.round(30000 / (performance.now() - start)));
+    });
+  }), (fps: number) => (console.log(`TEST ${fps} frames per second`), fps > 20));
+
+  const ctx = createAudioContext();
+  if (!ctx) return console.log('TEST no sound device');
+  const t0 = ctx.currentTime;
+  await sleep(400);
+  check('audio: time runs', ctx.currentTime - t0, (d: number) => d > 0.2 && d < 1);
+  await attempt('audio: decode', async () => {
+    const b = await ctx.decodeAudioData(wav());
+    const data = b.getChannelData(0);
+    return `${b.numberOfChannels} ${Math.abs(b.duration - 0.2) < 0.01} ${Math.max(...data) > 0.5}`;
+  }, '1 true true');
+  await attempt('audio: aac, decoded by the platform', async () => {
+    const b = await decodeFile(ctx, tone);
+    return Math.abs(b.duration - 0.5) < 0.1 && Math.max(...b.getChannelData(0)) > 0.3;
+  });
+  await attempt('base64', async () => {
+    await files.writeBase64(`${dir}/b64`, 'aGVsbG8=');
+    return `${await files.readText(`${dir}/b64`)} ${await files.readBase64(`${dir}/b64`)}`;
+  }, 'hello aGVsbG8=');
+  await attempt('audio: a graph plays to its end', async () => {
+    const b = await ctx.decodeAudioData(wav());
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    const pan = ctx.createStereoPanner();
+    source.buffer = b;
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.05, ctx.currentTime + 0.05);
+    source.connect(gain);
+    gain.connect(filter);
+    filter.connect(pan);
+    pan.connect(ctx.destination);
+    let ended = false;
+    source.onended = () => (ended = true);
+    source.start();
+    return until(() => ended, 2000);
+  });
+  if (Platform.OS !== 'web')
+    await attempt('audio: the device sleeps without sound and wakes with it', async () => {
+      const t = ctx.currentTime;
+      const since = performance.now();
+      modules.callSync('audio.idle', 0.3);
+      if (!(await until(() => modules.callSync('audio.idle') === true, 5000))) return 'awake';
+      await sleep(700);
+      const drift = ctx.currentTime - t - (performance.now() - since) / 1000;
+      const last = ctx.currentTime;
+      modules.callSync('audio.peak');
+      const o = ctx.createOscillator();
+      const gain = ctx.createGain();
+      gain.gain.value = 0.02;
+      o.connect(gain);
+      gain.connect(ctx.destination);
+      let ended = false;
+      o.onended = () => (ended = true);
+      o.start();
+      o.stop(ctx.currentTime + 0.3);
+      const sounded = await until(() => ended, 3000);
+      modules.callSync('audio.idle', 20);
+      return `${Math.abs(drift) < 0.3} ${ctx.currentTime > last} ${sounded} ${Number(modules.callSync('audio.peak')) > 0.01} ${modules.callSync('audio.idle')}`;
+    }, 'true true true true false');
+};
+
+(async () => {
+  await components();
+  await services();
+  act('group-device', 'click');
+  await until(() => act('d-info', 'width') > 0);
+  await checkDevice({ check, attempt, until, shot });
+  setGroup(6);
+  await checkFeatures({ check, attempt, until, shot });
+  act('group-touch', 'click');
+  await checkTouch({ check, until, shot });
+  await checkDesktop(attempt);
+  console.log(`TEST RESULT ${failed ? 'FAILED' : 'PASSED'} ${passed} ok, ${failed} failed`);
+})().catch((e) => console.log(`TEST RESULT FAILED ${e && e.stack}`));

@@ -13,7 +13,7 @@ describe('PageRouter Engine', () => {
     renderPageFunctions: {} as any
   });
 
-  const mockVNode = (type: any, props: any, children: any[] = []): VNode<any> => ({ type, props: { ...props, children }, html: [] });
+  const mockVNode = (type: any, props: any, children: any[] = []): VNode<any> => ({ $$typeof: Symbol.for('lupine.vnode'), type, props: { ...props, children }, html: [] }) as any;
 
   it('should correctly register and match exact basic routes', async () => {
     const router = new PageRouter();
@@ -160,6 +160,7 @@ describe('PageRouter Engine', () => {
         querySelector: (selector: string) => (selector === '.internal-placeholder' ? mockEl : null),
         querySelectorAll: () => [],
         getElementsByTagName: () => [],
+        createTreeWalker: () => ({ nextNode: () => null }),
       };
 
       const result = await router.handleRoute('/page', createDummyProps('/page'), true);
@@ -190,5 +191,36 @@ describe('PageRouter Engine', () => {
     const errored = await router.handleRoute('/admin/boom', createDummyProps('/admin/boom'), false);
     assert.equal(errored.vnode?.props.id, 'err');
     assert.equal(errored.vnode?.props.msg, 'explode');
+  });
+  it('keep: the options come last, and the page of such a route is in a box with data-keep', async () => {
+    const router = new PageRouter();
+    const note = async (props: PageProps) => mockVNode('div', { id: 'note' });
+    const app = async (props: PageProps) => mockVNode('div', { id: 'app' });
+    router.use('/note/:id', note);
+    router.use('*', app, { keep: true });
+
+    const n = await router.handleRoute('/note/1', createDummyProps('/note/1'), false);
+    assert.equal(n.vnode?.props.id, 'note');
+    assert.equal(n.keep, undefined);
+
+    const a = await router.handleRoute('/me', createDummyProps('/me'), false);
+    assert.ok(a.keep, 'the key of the page that stays');
+    assert.equal(a.vnode?.type, 'div');
+    assert.equal(a.vnode?.props['data-keep'], a.keep);
+    assert.deepEqual(a.vnode?.props.style, { display: 'contents' });
+    assert.equal(a.vnode?.props.children.props.id, 'app');
+
+    // another address of the same route: the same key (on the server, and without a document, it is made again)
+    const b = await router.handleRoute('/settings', createDummyProps('/settings'), true);
+    assert.equal(b.keep, a.keep);
+  });
+
+  it('keep: a sub-router is not taken for options', async () => {
+    const sub = new PageRouter();
+    sub.use('/x', async () => mockVNode('div', { id: 'x' }));
+    const router = new PageRouter();
+    router.use('/sub', sub);
+    const r = await router.handleRoute('/sub/x', createDummyProps('/sub/x'), false);
+    assert.equal(r.vnode?.props.id, 'x');
   });
 });
