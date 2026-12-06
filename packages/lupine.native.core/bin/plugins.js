@@ -1,7 +1,7 @@
 // The plugins of an app: "lupineNative": { "plugins": { "wechat": { "appId": "..." } } } in its package.json.
 // A plugin is a folder of lupine.native.plugins (its name) or an npm package; what it brings along for each platform is in "lupineNative" of its own package.json:
 //   android: { sources, manifest, dependencies }        ios, macos: { sources, frameworks, libraries, flags, xcframeworks, resources,
-//   modules: classes, res                               urlSchemes, queriesSchemes, plist, entitlements }
+//   modules: classes, res                               urlSchemes, queriesSchemes, plist, entitlements, privacy }
 //   windows, macos: { packages: [{ name, url, sha256, files: { "path inside": "name next to the program" } }] }; {arch}: x64 or arm64
 // and for all of them C++:   cpp: { sources, register: "function(lupine::Modules&)" }
 // {{id}} (of the app) and {{option}} are filled in, also in source files.
@@ -147,11 +147,44 @@ const orientations = ({ orientation }) => {
   return { UISupportedInterfaceOrientations: orientation === 'portrait' ? [list[0]] : orientation === 'landscape' ? list.slice(2) : [list[0], ...list.slice(2)], 'UISupportedInterfaceOrientations~ipad': list };
 };
 
-/** Writes plist.xml, urls.xml and (if there are any) app.entitlements; returns variables for CMake. */
+// the APIs of lupine.native.core that need a reason in the privacy manifest of an iOS app (PrivacyInfo.xcprivacy):
+// localStorage (NSUserDefaults), the files of the app (fstat, std::filesystem), timers and audio (mach_absolute_time);
+// plugins add theirs with "privacy", apps with lupineNative.ios.privacy, as { category: [reasons] }
+const privacyApis = {
+  NSPrivacyAccessedAPICategoryUserDefaults: ['CA92.1'],
+  NSPrivacyAccessedAPICategoryFileTimestamp: ['C617.1'],
+  NSPrivacyAccessedAPICategorySystemBootTime: ['35F9.1'],
+};
+const privacyManifest = (apis) =>
+  `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n` +
+  `  <key>NSPrivacyTracking</key><false/>\n  <key>NSPrivacyTrackingDomains</key><array/>\n  <key>NSPrivacyCollectedDataTypes</key><array/>\n` +
+  `  <key>NSPrivacyAccessedAPITypes</key>${toPlist(Object.entries(apis).map(([type, reasons]) => ({ NSPrivacyAccessedAPIType: type, NSPrivacyAccessedAPITypeReasons: [...new Set(reasons)] })))}\n</dict>\n</plist>\n`;
+
+/** Writes plist.xml, urls.xml, (if there are any) app.entitlements and on iOS PrivacyInfo.xcprivacy; returns variables for CMake. */
 exports.apple = async (list, outDir, config, platform) => {
   const dir = path.join(outDir, 'plugins');
   const keep = new Set();
-  const all = { sources: [], libraries: [], embed: [], resources: [], urlSchemes: [], queriesSchemes: [], plist: { ...usageTexts(config), ...(platform === 'ios' && orientations(config)), ...config[platform]?.plist }, entitlements: { ...config[platform]?.entitlements } };
+  const all = {
+    sources: [],
+    libraries: [],
+    embed: [],
+    resources: [],
+    urlSchemes: [],
+    queriesSchemes: [],
+    plist: {
+      // the encryption of HTTPS and of the system is exempt: no question about export compliance at each upload (an app
+      // with encryption of its own: lupineNative.ios.plist / macos.plist { "ITSAppUsesNonExemptEncryption": true })
+      ITSAppUsesNonExemptEncryption: false,
+      ...usageTexts(config),
+      ...(platform === 'ios' && orientations(config)),
+      ...config[platform]?.plist,
+    },
+    entitlements: { ...config[platform]?.entitlements },
+    privacy: { ...privacyApis },
+  };
+  const addPrivacy = (more) => {
+    for (const [k, v] of Object.entries(more || {})) all.privacy[k] = [...(all.privacy[k] || []), ...v];
+  };
   for (const { name, dir: from, values, spec } of list) {
     if (spec.sources) {
       const files = copy(path.join(from, spec.sources), path.join(dir, name), values);
@@ -169,7 +202,9 @@ exports.apple = async (list, outDir, config, platform) => {
     all.queriesSchemes.push(...(spec.queriesSchemes || []));
     Object.assign(all.plist, spec.plist);
     for (const [k, v] of Object.entries(spec.entitlements || {})) if (v.length) all.entitlements[k] = [...(all.entitlements[k] || []), ...v];
+    addPrivacy(spec.privacy);
   }
+  addPrivacy(config[platform]?.privacy);
   if (all.queriesSchemes.length) all.plist.LSApplicationQueriesSchemes = [...new Set(all.queriesSchemes)];
   const write = (name, text) => {
     const file = path.join(dir, name);
@@ -184,6 +219,8 @@ exports.apple = async (list, outDir, config, platform) => {
   const entitlements = Object.keys(all.entitlements).length
     ? write('app.entitlements', `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n${entries(all.entitlements)}</dict>\n</plist>\n`)
     : '';
+  // the App Store wants it from iOS apps
+  if (platform === 'ios') all.resources.push(write('PrivacyInfo.xcprivacy', privacyManifest(all.privacy)));
   removeOthers(dir, keep);
   return {
     LUPINE_PLUGINS: dir,

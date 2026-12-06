@@ -1,6 +1,6 @@
 {
   "name": "lupine.press",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "description": "A documentation generator for lupine.js: markdown sites for the web (lupine.press), and as apps for iOS, Android, macOS, Windows and the web (lupine.press/native)",
   "main": "src/index.ts",
   "exports": {

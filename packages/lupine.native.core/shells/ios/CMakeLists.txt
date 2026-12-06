@@ -17,6 +17,7 @@ set(LUPINE_CATALOG "" CACHE PATH "asset catalog with the icon and the splash scr
 set(LUPINE_ICON "" CACHE STRING "its icon")
 set(LUPINE_LAUNCH_SCREEN "<dict/>" CACHE STRING "UILaunchScreen")
 set(LUPINE_TEAM "" CACHE STRING "Apple development team, for devices")
+set(LUPINE_REBUNDLE "" CACHE FILEPATH "script that bundles the JS again before a build in Xcode (lupine-native ios --open)")
 
 # what lupine-native has collected from the plugins of the app
 set(LUPINE_PLUGINS "" CACHE PATH "plist.xml and urls.xml")
@@ -77,7 +78,18 @@ set_target_properties(app PROPERTIES
   XCODE_ATTRIBUTE_CLANG_ENABLE_MODULES YES
   XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC YES
   XCODE_ATTRIBUTE_SWIFT_VERSION 5.0
-  XCODE_ATTRIBUTE_ENABLE_BITCODE NO)
+  XCODE_ATTRIBUTE_ENABLE_BITCODE NO
+  # Product → Archive makes an app that can go to the App Store / TestFlight (else a "Generic Xcode Archive")
+  XCODE_ATTRIBUTE_SKIP_INSTALL NO
+  XCODE_ATTRIBUTE_INSTALL_PATH "$(LOCAL_APPS_DIR)"
+  XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic
+  XCODE_ATTRIBUTE_ENABLE_USER_SCRIPT_SANDBOXING NO
+  XCODE_GENERATE_SCHEME ON)
+# Run and Archive in Xcode take the newest JS of the app: it is bundled again first (lupine-native skips it, it has just
+# bundled it)
+if(LUPINE_REBUNDLE)
+  add_custom_command(TARGET app PRE_BUILD COMMAND sh ${LUPINE_REBUNDLE} VERBATIM)
+endif()
 if(LUPINE_ASSETS)
   add_custom_command(TARGET app POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory ${LUPINE_ASSETS} $<TARGET_BUNDLE_CONTENT_DIR:app>/assets)
 endif()

@@ -38,10 +38,41 @@ Without it a release build is signed with the debug key, which is only for tryin
 
 ## iOS, macOS
 
-- `--device --team=<id>` signs with the certificates and profiles that are on this Mac; `--provision` lets Xcode register the app id and the device with Apple.
-- For the App Store, the build folder `<nativeOut>/<app>/ios/build-device` has the Xcode project that CMake made; archive and upload with Xcode.
+- `--device --team=<id>` signs with the certificates and profiles that are on this Mac; `--provision` lets Xcode register the app id and the device with Apple. The team can also come from the variable `LUPINE_TEAM`.
 - Usage texts and other entries of Info.plist belong in `lupineNative.ios.plist` (`macos.plist`), capabilities in `entitlements`. Plugins add their own.
+- Info.plist says `ITSAppUsesNonExemptEncryption` false (HTTPS and the encryption of the system are exempt), so App Store Connect doesn't ask about export compliance at each upload. An app with encryption of its own sets it to `true` in `ios.plist`.
+- An iOS app gets the privacy manifest `PrivacyInfo.xcprivacy` that the App Store wants, with the reasons for the APIs lupine.native.core uses (UserDefaults for `localStorage`, file timestamps, the time since the start). Plugins add theirs; an app adds more with `lupineNative.ios.privacy`: `{ "NSPrivacyAccessedAPICategoryDiskSpace": ["E174.1"] }`.
 - Sign and notarize a macOS program with `codesign` and `notarytool` after the build. Files of `macos.files` that are programs are signed ad hoc by the build.
+
+## The App Store and TestFlight
+
+```bash
+npx lupine-native ios --app=my-app --ipa --release --device --team=ABCDE12345 --env=.env.mobile   # archive, .ipa
+npx lupine-native ios --app=my-app --upload                                                        # to App Store Connect
+```
+
+- `--ipa` archives the app and exports `<nativeOut>/<app>/ios/<name>-<version>-<build>.ipa` for App Store Connect. The first time, add `--provision`: Xcode makes the distribution certificate and the profile for the App Store with the account in Xcode → Settings → Accounts.
+- `--upload` uploads the newest `.ipa` of the folder (with `--variant`, the folder of the variant). After some minutes of processing it is in TestFlight.
+- Uploading needs an App Store Connect API key, in `dist/cert` of the project (another folder: `--cert=<folder>`; `dist` is not in git):
+
+```
+dist/cert/AuthKey_<KEY_ID>.p8   App Store Connect → Users and Access → Integrations → App Store Connect API → Team Keys:
+                                +, access App Manager; the key can be downloaded only once
+dist/cert/appstore.json         { "keyId": "<KEY_ID>", "issuerId": "<the Issuer ID above the keys>" }
+```
+
+Without a key, upload the `.ipa` with Transporter (free in the Mac App Store), or in Xcode (see below): Product → Archive, then Distribute App.
+
+## Xcode and Android Studio
+
+```bash
+npx lupine-native ios     --app=my-app --open --release --device --team=ABCDE12345
+npx lupine-native android --app=my-app --open --release
+```
+
+- The first time `--open` makes the project (the iOS project of CMake, without building it; an Android Studio project in `<nativeOut>/<app>/android/studio`) and opens it; after that it opens it. `--rebuild` makes it again: after a change of `lupineNative` (id, name, version, icons, permissions, plugins) or of `--env` and `--variant`, which the project keeps.
+- Before each build in Xcode or Android Studio the JavaScript is bundled again with the same options, so Run and Archive always take the newest code and assets; after a change of the code, build again there.
+- The Xcode project is made by CMake: what is changed in Xcode is lost when it is made again; settings belong in `lupineNative`. The app module in Android Studio is the shell in lupine.native.core: a change of its Kotlin or C++ changes the package.
 
 ## Windows
 

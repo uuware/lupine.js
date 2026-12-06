@@ -38,10 +38,41 @@ keytool -genkeypair -v -keystore my-release.keystore -alias my-app -keyalg RSA -
 
 ## iOS、macOS
 
-- `--device --team=<id>` 用这台 Mac 上已有的证书和描述文件签名；`--provision` 让 Xcode 向 Apple 登记应用 id 和设备。
-- 上架 App Store：构建文件夹 `<nativeOut>/<应用>/ios/build-device` 里有 CMake 生成的 Xcode 工程，用 Xcode Archive 并上传。
+- `--device --team=<id>` 用这台 Mac 上已有的证书和描述文件签名；`--provision` 让 Xcode 向 Apple 登记应用 id 和设备。team 也可以用环境变量 `LUPINE_TEAM` 给。
 - 隐私用途说明和其他 Info.plist 项写在 `lupineNative.ios.plist`（`macos.plist`）里，能力写在 `entitlements` 里。插件会加上它们自己需要的项。
+- Info.plist 里 `ITSAppUsesNonExemptEncryption` 是 false（HTTPS 和系统自带的加密属于豁免），所以每次上传时 App Store Connect 不再问出口合规的问题。自己实现了加密的应用在 `ios.plist` 里把它设成 `true`。
+- iOS 应用自动带上 App Store 要求的隐私清单 `PrivacyInfo.xcprivacy`，写明 lupine.native.core 用到的 API 的理由（`localStorage` 用的 UserDefaults、文件时间戳、启动以来的时间）。插件会加上自己的；应用用 `lupineNative.ios.privacy` 再加：`{ "NSPrivacyAccessedAPICategoryDiskSpace": ["E174.1"] }`。
 - macOS 程序在构建后用 `codesign` 和 `notarytool` 签名并公证。`macos.files` 里的可执行文件，构建时会做临时签名（ad hoc）。
+
+## App Store 和 TestFlight
+
+```bash
+npx lupine-native ios --app=my-app --ipa --release --device --team=ABCDE12345 --env=.env.mobile   # archive，.ipa
+npx lupine-native ios --app=my-app --upload                                                        # 上传到 App Store Connect
+```
+
+- `--ipa` 会 archive 并导出给 App Store Connect 的 `<nativeOut>/<应用>/ios/<名字>-<版本>-<build>.ipa`。第一次加上 `--provision`：Xcode 会用 Xcode → Settings → Accounts 里的账号生成发布证书和 App Store 的描述文件。
+- `--upload` 上传文件夹里最新的 `.ipa`（有 `--variant` 时是这个变体的文件夹）。处理几分钟后就出现在 TestFlight 里。
+- 上传需要 App Store Connect 的 API key，放在项目的 `dist/cert` 里（别的文件夹：`--cert=<文件夹>`；`dist` 不进 git）：
+
+```
+dist/cert/AuthKey_<KEY_ID>.p8   App Store Connect → 用户和访问 → 集成 → App Store Connect API → 团队密钥：
+                                +，权限选 App 管理；key 只能下载一次
+dist/cert/appstore.json         { "keyId": "<KEY_ID>", "issuerId": "<密钥列表上方的 Issuer ID>" }
+```
+
+没有 key 时，用 Transporter（Mac App Store 里免费）上传 `.ipa`，或者在 Xcode 里（见下）：Product → Archive，然后 Distribute App。
+
+## Xcode 和 Android Studio
+
+```bash
+npx lupine-native ios     --app=my-app --open --release --device --team=ABCDE12345
+npx lupine-native android --app=my-app --open --release
+```
+
+- 第一次 `--open` 会生成项目（iOS 是 CMake 生成的 Xcode 项目，只配置不编译；Android 是 `<nativeOut>/<应用>/android/studio` 里的 Android Studio 项目）然后打开；以后直接打开。`--rebuild` 重新生成：`lupineNative` 改了（id、名字、版本、图标、权限、插件），或者要换 `--env`、`--variant` 时（项目里记着这些）。
+- 在 Xcode 或 Android Studio 里每次编译之前，都会用同样的参数重新打包 JavaScript，所以 Run 和 Archive 用的总是最新的代码和资源；改了代码，在那边重新编译就行。
+- Xcode 项目是 CMake 生成的：在 Xcode 里改的东西重新生成时会丢掉，设置要写在 `lupineNative` 里。Android Studio 里的 app 模块就是 lupine.native.core 里的 shell：改它的 Kotlin 或 C++ 就是改这个包本身。
 
 ## Windows
 
