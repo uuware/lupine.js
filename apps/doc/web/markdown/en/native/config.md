@@ -55,6 +55,7 @@ All settings of an app are in `lupineNative` of its `package.json`; its version 
 | `variants` | | settings for one store or edition, chosen with `--variant`, see [Release](release) |
 | `android.signing` | | properties file with the release key, see [Release](release) |
 | `ios`, `macos`: `plist`, `entitlements` | | added to Info.plist and to the entitlements |
+| `ios.privacy` | | more reasons for the privacy manifest: `{ "<category>": ["<reason>"] }` (see [Release](release)) |
 | `macos`, `windows`: `files` | | `{ "folder": "source folder" }`: folders that come with the program, see [Desktops](desktop) |
 | `windows.webp` | | `true`: WebP pictures from the network can be shown on Windows. With `.webp` files in the app the decoder is added anyway |
 

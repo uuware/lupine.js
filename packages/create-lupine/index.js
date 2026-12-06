@@ -231,6 +231,11 @@ function appScripts(appName, prefix = '') {
     [`${prefix}build-android`]: `lupine-native android --release ${app}`,
     [`${prefix}run-android`]: `lupine-native android --install --run ${app}`,
     [`${prefix}run-ios`]: `lupine-native ios --install --run ${app}`,
+    // Xcode and Android Studio; the App Store (--team=<Apple team> or LUPINE_TEAM; the API key for uploads in dist/cert)
+    [`${prefix}open-ios`]: `lupine-native ios --open --release --device ${app}`,
+    [`${prefix}build-ios`]: `lupine-native ios --ipa --release --device ${app}`,
+    [`${prefix}upload-ios`]: `lupine-native ios --upload ${app}`,
+    [`${prefix}open-android`]: `lupine-native android --open --release ${app}`,
     [`${prefix}run-mac`]: `lupine-native macos --run ${app}`,
     [`${prefix}run-exe`]: `lupine-native windows --run ${app}`,
   };
@@ -433,7 +438,7 @@ async function init() {
       'start-production': 'node dist/server_root/server/server-loader.js --env=.env.production',
       // the apps: npm run native -- macos --app=<the folder in apps/> --run (ios, android, windows, web; test macos)
       native: 'lupine-native',
-      // the app: npm run run-android, run-ios, run-mac, run-exe, build-android, bump, icons
+      // the app: npm run run-android, run-ios, run-mac, run-exe, build-android, build-ios, upload-ios, open-ios, open-android, bump, icons
       ...appScripts(appName),
       // a folder with what the server needs (dist/release/<name>): copy it to the server
       release: `lupine-build --env=.env.production --dev=0 --obfuscate=0 --release=dist/release/${appName}`,

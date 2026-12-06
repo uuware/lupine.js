@@ -22,10 +22,32 @@ keyPassword=...
 </code></pre>
 <p>Without it a release build is signed with the debug key, which is only for trying it out. With Google Play App Signing this key is the upload key. Release builds refuse plain <code>http://</code> and <code>ws://</code>; debug builds allow them, for the server on your computer.</p>
 <h2 id="ios-macos"><a class="header-anchor" href="#ios-macos">#</a>iOS, macOS</h2><ul>
-<li><code>--device --team=&lt;id&gt;</code> signs with the certificates and profiles that are on this Mac; <code>--provision</code> lets Xcode register the app id and the device with Apple.</li>
-<li>For the App Store, the build folder <code>&lt;nativeOut&gt;/&lt;app&gt;/ios/build-device</code> has the Xcode project that CMake made; archive and upload with Xcode.</li>
+<li><code>--device --team=&lt;id&gt;</code> signs with the certificates and profiles that are on this Mac; <code>--provision</code> lets Xcode register the app id and the device with Apple. The team can also come from the variable <code>LUPINE_TEAM</code>.</li>
 <li>Usage texts and other entries of Info.plist belong in <code>lupineNative.ios.plist</code> (<code>macos.plist</code>), capabilities in <code>entitlements</code>. Plugins add their own.</li>
+<li>Info.plist says <code>ITSAppUsesNonExemptEncryption</code> false (HTTPS and the encryption of the system are exempt), so App Store Connect doesn&#39;t ask about export compliance at each upload. An app with encryption of its own sets it to <code>true</code> in <code>ios.plist</code>.</li>
+<li>An iOS app gets the privacy manifest <code>PrivacyInfo.xcprivacy</code> that the App Store wants, with the reasons for the APIs lupine.native.core uses (UserDefaults for <code>localStorage</code>, file timestamps, the time since the start). Plugins add theirs; an app adds more with <code>lupineNative.ios.privacy</code>: <code>{ &quot;NSPrivacyAccessedAPICategoryDiskSpace&quot;: [&quot;E174.1&quot;] }</code>.</li>
 <li>Sign and notarize a macOS program with <code>codesign</code> and <code>notarytool</code> after the build. Files of <code>macos.files</code> that are programs are signed ad hoc by the build.</li>
+</ul>
+<h2 id="the-app-store-and-testflight"><a class="header-anchor" href="#the-app-store-and-testflight">#</a>The App Store and TestFlight</h2><pre><code class="language-bash">npx lupine-native ios --app=my-app --ipa --release --device --team=ABCDE12345 --env=.env.mobile   # archive, .ipa
+npx lupine-native ios --app=my-app --upload                                                        # to App Store Connect
+</code></pre>
+<ul>
+<li><code>--ipa</code> archives the app and exports <code>&lt;nativeOut&gt;/&lt;app&gt;/ios/&lt;name&gt;-&lt;version&gt;-&lt;build&gt;.ipa</code> for App Store Connect. The first time, add <code>--provision</code>: Xcode makes the distribution certificate and the profile for the App Store with the account in Xcode → Settings → Accounts.</li>
+<li><code>--upload</code> uploads the newest <code>.ipa</code> of the folder (with <code>--variant</code>, the folder of the variant). After some minutes of processing it is in TestFlight.</li>
+<li>Uploading needs an App Store Connect API key, in <code>dist/cert</code> of the project (another folder: <code>--cert=&lt;folder&gt;</code>; <code>dist</code> is not in git):</li>
+</ul>
+<pre><code>dist/cert/AuthKey_&lt;KEY_ID&gt;.p8   App Store Connect → Users and Access → Integrations → App Store Connect API → Team Keys:
+                                +, access App Manager; the key can be downloaded only once
+dist/cert/appstore.json         { &quot;keyId&quot;: &quot;&lt;KEY_ID&gt;&quot;, &quot;issuerId&quot;: &quot;&lt;the Issuer ID above the keys&gt;&quot; }
+</code></pre>
+<p>Without a key, upload the <code>.ipa</code> with Transporter (free in the Mac App Store), or in Xcode (see below): Product → Archive, then Distribute App.</p>
+<h2 id="xcode-and-android-studio"><a class="header-anchor" href="#xcode-and-android-studio">#</a>Xcode and Android Studio</h2><pre><code class="language-bash">npx lupine-native ios     --app=my-app --open --release --device --team=ABCDE12345
+npx lupine-native android --app=my-app --open --release
+</code></pre>
+<ul>
+<li>The first time <code>--open</code> makes the project (the iOS project of CMake, without building it; an Android Studio project in <code>&lt;nativeOut&gt;/&lt;app&gt;/android/studio</code>) and opens it; after that it opens it. <code>--rebuild</code> makes it again: after a change of <code>lupineNative</code> (id, name, version, icons, permissions, plugins) or of <code>--env</code> and <code>--variant</code>, which the project keeps.</li>
+<li>Before each build in Xcode or Android Studio the JavaScript is bundled again with the same options, so Run and Archive always take the newest code and assets; after a change of the code, build again there.</li>
+<li>The Xcode project is made by CMake: what is changed in Xcode is lost when it is made again; settings belong in <code>lupineNative</code>. The app module in Android Studio is the shell in lupine.native.core: a change of its Kotlin or C++ changes the package.</li>
 </ul>
 <h2 id="windows"><a class="header-anchor" href="#windows">#</a>Windows</h2><p>A release build puts the bytecode and the app&#39;s assets (pictures, fonts, sounds, videos, web pages) into the <code>.exe</code>, which reads them from itself and unpacks nothing; with <code>--no-one-file</code> they stay next to it.</p>
 <p>Libraries are never put into it, because a program that writes a library and loads it looks like malware to virus scanners. So next to the <code>.exe</code> there may be <code>hermes.dll</code> (only with <code>--hermes=prebuilt</code>), <code>WebView2Loader.dll</code> (apps with a <code>WebView</code>), the libraries of plugins (<code>onnx</code> brings <code>onnxruntime.dll</code> and the VC++ runtime, which a fresh Windows doesn&#39;t have) and the folders of <code>windows.files</code>. Zip the folder or give it to an installer; no runtime has to be installed. Sign the <code>.exe</code>: the assets in it are not encrypted, but the signature breaks when somebody changes them.</p>

@@ -159,6 +159,9 @@ npx lupine-native android --app=apps/my-app --run --serial=<adb device>
 npx lupine-native android --app=apps/my-app --release --install   # onto a connected phone: uses a build that is there or builds; asks for the device if several
 npx lupine-native devices                                     # connected phones (Android, iOS)
 npx lupine-native bump --app=my-app                           # store release: version x.y.z -> x.y.(z+1), build + 1; the code reads APP_VERSION
+npx lupine-native ios     --app=apps/my-app --ipa --release --device --team=<team>   # App Store: archive, .ipa (first time --provision)
+npx lupine-native ios     --app=apps/my-app --upload        # newest .ipa to App Store Connect / TestFlight; API key in dist/cert (AuthKey_<id>.p8, appstore.json {keyId, issuerId})
+npx lupine-native ios     --app=apps/my-app --open --release --device --team=<team>  # Xcode project (android --open: Android Studio); bundles the JS before each build there; --rebuild after lupineNative changes
 npx lupine-native windows --app=apps/my-app --run         # on a Mac or Linux --run opens it in Wine
 npx lupine-native docker  android --app=apps/my-app       # builds in Docker, nothing installed
 ```

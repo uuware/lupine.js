@@ -55,6 +55,7 @@ title: 配置参考
 | `variants` | | 某个商店或某个版本专用的设置，用 `--variant` 选择，见 [发布](release) |
 | `android.signing` | | 存放发布密钥信息的属性文件，见 [发布](release) |
 | `ios`、`macos`：`plist`、`entitlements` | | 加到 Info.plist 和 entitlements 里 |
+| `ios.privacy` | | 隐私清单里再加的理由：`{ "<类别>": ["<理由>"] }`（见 [发布](release)） |
 | `macos`、`windows`：`files` | | `{ "文件夹": "源文件夹" }`：随程序一起发布的文件夹，见 [桌面](desktop) |
 | `windows.webp` | | `true`：Windows 上可以显示来自网络的 WebP 图片。应用里有 `.webp` 文件时会自动加入解码器 |
 

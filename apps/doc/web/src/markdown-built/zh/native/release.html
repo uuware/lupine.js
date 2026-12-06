@@ -22,10 +22,32 @@ keyPassword=...
 </code></pre>
 <p>没有设置时，发布版用调试密钥签名，只能自己试用。使用 Google Play 应用签名时，这个密钥就是上传密钥。发布版拒绝明文的 <code>http://</code> 和 <code>ws://</code>；调试版允许，方便连接你电脑上的服务器。</p>
 <h2 id="ios-macos"><a class="header-anchor" href="#ios-macos">#</a>iOS、macOS</h2><ul>
-<li><code>--device --team=&lt;id&gt;</code> 用这台 Mac 上已有的证书和描述文件签名；<code>--provision</code> 让 Xcode 向 Apple 登记应用 id 和设备。</li>
-<li>上架 App Store：构建文件夹 <code>&lt;nativeOut&gt;/&lt;应用&gt;/ios/build-device</code> 里有 CMake 生成的 Xcode 工程，用 Xcode Archive 并上传。</li>
+<li><code>--device --team=&lt;id&gt;</code> 用这台 Mac 上已有的证书和描述文件签名；<code>--provision</code> 让 Xcode 向 Apple 登记应用 id 和设备。team 也可以用环境变量 <code>LUPINE_TEAM</code> 给。</li>
 <li>隐私用途说明和其他 Info.plist 项写在 <code>lupineNative.ios.plist</code>（<code>macos.plist</code>）里，能力写在 <code>entitlements</code> 里。插件会加上它们自己需要的项。</li>
+<li>Info.plist 里 <code>ITSAppUsesNonExemptEncryption</code> 是 false（HTTPS 和系统自带的加密属于豁免），所以每次上传时 App Store Connect 不再问出口合规的问题。自己实现了加密的应用在 <code>ios.plist</code> 里把它设成 <code>true</code>。</li>
+<li>iOS 应用自动带上 App Store 要求的隐私清单 <code>PrivacyInfo.xcprivacy</code>，写明 lupine.native.core 用到的 API 的理由（<code>localStorage</code> 用的 UserDefaults、文件时间戳、启动以来的时间）。插件会加上自己的；应用用 <code>lupineNative.ios.privacy</code> 再加：<code>{ &quot;NSPrivacyAccessedAPICategoryDiskSpace&quot;: [&quot;E174.1&quot;] }</code>。</li>
 <li>macOS 程序在构建后用 <code>codesign</code> 和 <code>notarytool</code> 签名并公证。<code>macos.files</code> 里的可执行文件，构建时会做临时签名（ad hoc）。</li>
+</ul>
+<h2 id="app-store-和-testflight"><a class="header-anchor" href="#app-store-和-testflight">#</a>App Store 和 TestFlight</h2><pre><code class="language-bash">npx lupine-native ios --app=my-app --ipa --release --device --team=ABCDE12345 --env=.env.mobile   # archive，.ipa
+npx lupine-native ios --app=my-app --upload                                                        # 上传到 App Store Connect
+</code></pre>
+<ul>
+<li><code>--ipa</code> 会 archive 并导出给 App Store Connect 的 <code>&lt;nativeOut&gt;/&lt;应用&gt;/ios/&lt;名字&gt;-&lt;版本&gt;-&lt;build&gt;.ipa</code>。第一次加上 <code>--provision</code>：Xcode 会用 Xcode → Settings → Accounts 里的账号生成发布证书和 App Store 的描述文件。</li>
+<li><code>--upload</code> 上传文件夹里最新的 <code>.ipa</code>（有 <code>--variant</code> 时是这个变体的文件夹）。处理几分钟后就出现在 TestFlight 里。</li>
+<li>上传需要 App Store Connect 的 API key，放在项目的 <code>dist/cert</code> 里（别的文件夹：<code>--cert=&lt;文件夹&gt;</code>；<code>dist</code> 不进 git）：</li>
+</ul>
+<pre><code>dist/cert/AuthKey_&lt;KEY_ID&gt;.p8   App Store Connect → 用户和访问 → 集成 → App Store Connect API → 团队密钥：
+                                +，权限选 App 管理；key 只能下载一次
+dist/cert/appstore.json         { &quot;keyId&quot;: &quot;&lt;KEY_ID&gt;&quot;, &quot;issuerId&quot;: &quot;&lt;密钥列表上方的 Issuer ID&gt;&quot; }
+</code></pre>
+<p>没有 key 时，用 Transporter（Mac App Store 里免费）上传 <code>.ipa</code>，或者在 Xcode 里（见下）：Product → Archive，然后 Distribute App。</p>
+<h2 id="xcode-和-android-studio"><a class="header-anchor" href="#xcode-和-android-studio">#</a>Xcode 和 Android Studio</h2><pre><code class="language-bash">npx lupine-native ios     --app=my-app --open --release --device --team=ABCDE12345
+npx lupine-native android --app=my-app --open --release
+</code></pre>
+<ul>
+<li>第一次 <code>--open</code> 会生成项目（iOS 是 CMake 生成的 Xcode 项目，只配置不编译；Android 是 <code>&lt;nativeOut&gt;/&lt;应用&gt;/android/studio</code> 里的 Android Studio 项目）然后打开；以后直接打开。<code>--rebuild</code> 重新生成：<code>lupineNative</code> 改了（id、名字、版本、图标、权限、插件），或者要换 <code>--env</code>、<code>--variant</code> 时（项目里记着这些）。</li>
+<li>在 Xcode 或 Android Studio 里每次编译之前，都会用同样的参数重新打包 JavaScript，所以 Run 和 Archive 用的总是最新的代码和资源；改了代码，在那边重新编译就行。</li>
+<li>Xcode 项目是 CMake 生成的：在 Xcode 里改的东西重新生成时会丢掉，设置要写在 <code>lupineNative</code> 里。Android Studio 里的 app 模块就是 lupine.native.core 里的 shell：改它的 Kotlin 或 C++ 就是改这个包本身。</li>
 </ul>
 <h2 id="windows"><a class="header-anchor" href="#windows">#</a>Windows</h2><p>发布版把字节码和应用的资源（图片、字体、声音、视频、网页）放进 <code>.exe</code>，程序直接从自身读取，不解压任何东西；用 <code>--no-one-file</code> 时它们留在程序旁边。</p>
 <p>库永远不会放进 <code>.exe</code>，因为自己写出库再加载的程序在杀毒软件看来像恶意软件。所以 <code>.exe</code> 旁边可能有 <code>hermes.dll</code>（只在 <code>--hermes=prebuilt</code> 时）、<code>WebView2Loader.dll</code>（带 <code>WebView</code> 的应用）、插件的库（<code>onnx</code> 带有 <code>onnxruntime.dll</code> 和 VC++ 运行库，全新的 Windows 没有它们）以及 <code>windows.files</code> 里的文件夹。把整个文件夹打成 zip 或交给安装程序即可；不需要安装任何运行库。给 <code>.exe</code> 签名：里面的资源没有加密，但被人改动后签名就会失效。</p>

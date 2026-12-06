@@ -555,6 +555,30 @@ void MacHost::updatePlaceholder(Entry& e) {
   }
 }
 
+// The shape of a box shadow: the rounded box (as CSS), not what the view and its children draw. Without it, Core Animation
+// works the shape out from the drawing, and a view at a fractional position (centred in a row of a fractional height)
+// gets a second, offset shadow under it, cut off at the bounds of its parent.
+static void updateShadowPath(CALayer* layer, NSRect bounds) {
+  if (layer.shadowOpacity <= 0) {
+    layer.shadowPath = nil;
+    return;
+  }
+  const CGFloat r = MIN(layer.cornerRadius, MIN(bounds.size.width, bounds.size.height) / 2);
+  const CACornerMask m = layer.maskedCorners;
+  const CGFloat x0 = NSMinX(bounds), y0 = NSMinY(bounds), x1 = NSMaxX(bounds), y1 = NSMaxY(bounds);
+  const auto at = [&](CACornerMask c) { return (m & c) ? r : 0; };
+  CGMutablePathRef path = CGPathCreateMutable();
+  const CGFloat tl = at(kCALayerMinXMinYCorner), tr = at(kCALayerMaxXMinYCorner), br = at(kCALayerMaxXMaxYCorner), bl = at(kCALayerMinXMaxYCorner);
+  CGPathMoveToPoint(path, nullptr, x0 + tl, y0);
+  CGPathAddArcToPoint(path, nullptr, x1, y0, x1, y1, tr);
+  CGPathAddArcToPoint(path, nullptr, x1, y1, x0, y1, br);
+  CGPathAddArcToPoint(path, nullptr, x0, y1, x0, y0, bl);
+  CGPathAddArcToPoint(path, nullptr, x0, y0, x1, y0, tl);
+  CGPathCloseSubpath(path);
+  layer.shadowPath = path;
+  CGPathRelease(path);
+}
+
 void MacHost::updateCorners(Entry& e) {
   CALayer* layer = e.view.layer;
   double radius = e.radius;
@@ -573,6 +597,7 @@ void MacHost::updateCorners(Entry& e) {
   e.gradient.cornerRadius = radius;
   e.gradient.maskedCorners = layer.maskedCorners;
   if (e.type == "image") layer.masksToBounds = radius > 0;
+  updateShadowPath(layer, e.view.bounds);
 }
 
 void MacHost::setSource(int node, const std::string& src) {
@@ -836,12 +861,22 @@ void MacHost::setProp(int node, const std::string& name, const Value& value) {
   } else if (name == "boxShadow") {
     ShadowSpec s;
     const bool on = parseShadow(toString(value), s);
-    e.view.shadow = on ? [NSShadow new] : nil;
+    // AppKit copies the view's shadow onto the layer again when the appearance changes: it must be this one, not a
+    // default NSShadow (grey and sharp)
+    NSShadow* shadow = nil;
+    if (on) {
+      shadow = [NSShadow new];
+      shadow.shadowColor = s.color;
+      shadow.shadowOffset = NSMakeSize(s.x, s.y);
+      shadow.shadowBlurRadius = s.blur;
+    }
+    e.view.shadow = shadow;
     layer.masksToBounds = NO;
     layer.shadowOpacity = on ? 1 : 0;
     layer.shadowColor = s.color.CGColor;
     layer.shadowOffset = CGSizeMake(s.x, s.y);
     layer.shadowRadius = s.blur / 2;
+    updateShadowPath(layer, e.view.bounds);
   } else if (name == "borderColor") {
     layer.borderColor = toColor(value).CGColor;
   } else if (name == "borderWidth") {
@@ -972,6 +1007,7 @@ void MacHost::setFrame(int node, const Rect& r) {
   Entry& e = views_.at(node);
   e.frame = r;
   place(e, false);
+  updateShadowPath(e.view.layer, e.view.bounds);
   layoutLabel(e);
   if (e.gradient) {
     [CATransaction begin];

@@ -2,6 +2,11 @@
 // lupine-native <web|macos|ios|android|windows> [--app=apps/native-demo] [--run] [--release] [--test]
 // lupine-native <android|ios> --install [--serial=<id or name>] [--rebuild|--no-build] [--in=<folder or file>] [--run]: onto a phone, see install.js
 // lupine-native devices: the connected phones and tablets
+// lupine-native <ios|android> --open: the project in Xcode / Android Studio (made the first time, --rebuild: made again);
+//   they bundle the JS again before each of their builds
+// lupine-native ios --ipa --release --device --team=...: for the App Store / TestFlight: archive and .ipa (--provision:
+//   Xcode may make the certificates and profiles it needs)
+// lupine-native ios --upload [--cert=dist/cert]: the newest .ipa to App Store Connect, with the API key in dist/cert
 // lupine-native bump --app=...: the next version for the stores (1.1.0 -> 1.1.1, build + 1), see bump.js; --bump before a build
 // lupine-native icons --app=... [--out=...]: the icons and site.webmanifest of the site (lupine-build) into web/assets
 // --app: the folder of the app, or the name of one in apps/ (apps/<name>/lupine.json: "nativeApp", default "app")
@@ -184,7 +189,7 @@ const makeBundle = async () => {
   return file;
 };
 
-const cmake = (build, defines, generator = [], buildArgs = ['--parallel', option('jobs', '8')]) => {
+const cmake = (build, defines, generator = [], buildArgs = ['--parallel', option('jobs', '8')], { configureOnly = false } = {}) => {
   const all = {
     LUPINE_CORE: core,
     LUPINE_DEPS: deps.root,
@@ -212,12 +217,142 @@ const cmake = (build, defines, generator = [], buildArgs = ['--parallel', option
   const real = (p) => (fs.existsSync(p) ? fs.realpathSync(p) : path.resolve(p));
   if (source && real(source) !== real(shellDir)) fs.rmSync(build, { recursive: true, force: true });
   sh('cmake', ['-S', shellDir, '-B', build, ...generator, ...list]);
-  sh('cmake', ['--build', build, '--config', 'Release', ...buildArgs]);
+  if (!configureOnly) sh('cmake', ['--build', build, '--config', 'Release', ...buildArgs], { env: { ...process.env, LUPINE_NO_REBUNDLE: '1' } });
+};
+
+// ---- the projects for Xcode and Android Studio (--open), the App Store (--ipa, --upload)
+
+/** this command again, to bundle the JS only (--bundle-only): what Xcode and Android Studio run before a build */
+const rebundleCommand = () => [process.execPath, __filename, ...args.filter((a) => !/^--(open|install(=.*)?|in=.*|run|rebuild|no-build|bump|ipa|upload|provision|serial=.*)$/.test(a)), '--bundle-only'];
+const shQuote = (a) => `'${String(a).replace(/'/g, `'\\''`)}'`;
+const openIn = (what, appName) => {
+  console.log(`[lupine-native] ${what}`);
+  console.log(
+    appName === 'Xcode'
+      ? '[lupine-native] made by CMake, and made again by lupine-native builds and --rebuild: what is changed in Xcode is lost (the settings belong in lupineNative of package.json)'
+      : `[lupine-native] the app module is the shell in ${path.relative(process.cwd(), shellDir)}: changes to its Kotlin or C++ change lupine.native.core itself`
+  );
+  if (process.platform !== 'darwin') return console.log(`[lupine-native] open it in ${appName}`);
+  if (appName === 'Android Studio' && !fs.existsSync('/Applications/Android Studio.app')) return console.log('[lupine-native] Android Studio is not in /Applications: open the folder in it');
+  sh('open', appName === 'Xcode' ? [what] : ['-a', appName, what]);
+};
+
+/** --ipa: archive (the project is configured already) and export the .ipa for App Store Connect */
+const exportIpa = (project, team) => {
+  const name = `${config.name}-${app.version}-${config.build || 1}`;
+  const dir = path.join(outDir, 'archive');
+  const archive = path.join(dir, `${name}.xcarchive`);
+  const exported = path.join(dir, 'export');
+  fs.rmSync(archive, { recursive: true, force: true });
+  fs.rmSync(exported, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  // --provision: Xcode may make what signing needs (a distribution certificate, a profile for the App Store) with the
+  // account in its settings
+  const provision = flag('provision') ? ['-allowProvisioningUpdates'] : [];
+  sh('xcodebuild', ['archive', '-project', project, '-scheme', 'app', '-configuration', 'Release', '-destination', 'generic/platform=iOS', '-archivePath', archive, '-quiet', ...provision], {
+    env: { ...process.env, LUPINE_NO_REBUNDLE: '1' },
+  });
+  // the archive leaves a link (that leads nowhere) where the app of a build goes: builds in Xcode stop at it
+  const link = path.join(path.dirname(project), 'Release-iphoneos', `${config.name}.app`);
+  if (fs.lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(link);
+  const options = path.join(dir, 'ExportOptions.plist');
+  const entries = { method: 'app-store-connect', teamID: team, destination: 'export', signingStyle: 'automatic', uploadSymbols: true, manageAppVersionAndBuildNumber: false };
+  const value = (v) => (typeof v === 'boolean' ? `<${v}/>` : `<string>${v}</string>`);
+  fs.writeFileSync(
+    options,
+    `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n${Object.entries(entries)
+      .map(([k, v]) => `  <key>${k}</key>${value(v)}\n`)
+      .join('')}</dict>\n</plist>\n`
+  );
+  try {
+    sh('xcodebuild', ['-exportArchive', '-archivePath', archive, '-exportPath', exported, '-exportOptionsPlist', options, ...provision]);
+  } catch (e) {
+    if (!provision.length) console.error('[lupine-native] no certificate or profile for the App Store? --provision lets Xcode make them (with the account in Xcode → Settings → Accounts)');
+    throw e;
+  }
+  const ipa = fs.readdirSync(exported).find((f) => f.endsWith('.ipa'));
+  if (!ipa) throw new Error(`no .ipa in ${exported}`);
+  const result = path.join(outDir, `${name}.ipa`);
+  fs.renameSync(path.join(exported, ipa), result);
+  console.log(`[lupine-native] version ${app.version}, build ${config.build || 1}: upload it with --upload (upload-ios), or with Transporter`);
+  return result;
+};
+
+/** --upload: the newest .ipa of --ipa to App Store Connect (then TestFlight), with the API key in dist/cert */
+const uploadIpa = () => {
+  const certDir = path.resolve(option('cert', path.join('dist', 'cert')));
+  let key = null;
+  try {
+    key = JSON.parse(fs.readFileSync(path.join(certDir, 'appstore.json'), 'utf8'));
+  } catch {}
+  const p8 = key && key.keyId ? path.join(certDir, `AuthKey_${key.keyId}.p8`) : '';
+  if (!key || !key.keyId || !key.issuerId || !fs.existsSync(p8)) {
+    console.error(
+      [
+        `[lupine-native] uploading needs an App Store Connect API key, in ${certDir} (another folder: --cert=<folder>):`,
+        '  AuthKey_<KEY_ID>.p8   App Store Connect → Users and Access → Integrations → App Store Connect API → Team Keys: +,',
+        '                        access App Manager; download the key (it can be downloaded only once)',
+        '  appstore.json         {"keyId": "<KEY_ID>", "issuerId": "<Issuer ID, shown above the keys>"}',
+        '  (keep them out of git: dist/ is ignored)',
+        'Without a key: upload the .ipa with Transporter (free in the Mac App Store), or in Xcode: --open, Product → Archive, Distribute App.',
+      ].join('\n')
+    );
+    process.exit(1);
+  }
+  const ipas = (fs.existsSync(outDir) ? fs.readdirSync(outDir) : []).filter((f) => f.endsWith('.ipa')).map((f) => path.join(outDir, f));
+  ipas.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  if (!ipas.length) throw new Error(`no .ipa in ${path.relative(process.cwd(), outDir)}: build it first (--ipa, build-ios)`);
+  console.log(`[lupine-native] uploading ${path.relative(process.cwd(), ipas[0])}`);
+  sh('xcrun', ['altool', '--upload-app', '-f', ipas[0], '-t', 'ios', '--api-key', key.keyId, '--api-issuer', key.issuerId, '--p8-file-path', p8]);
+  console.log('[lupine-native] uploaded: in App Store Connect → TestFlight once it is processed (some minutes)');
+  return ipas[0];
+};
+
+/** Android: what goes into the app besides the code: the bundle and the assets */
+const androidPackage = (file) => {
+  const assets = path.join(outDir, 'package');
+  fs.rmSync(assets, { recursive: true, force: true });
+  fs.mkdirSync(assets, { recursive: true });
+  fs.copyFileSync(file, path.join(assets, path.basename(file)));
+  if (fs.existsSync(path.join(outDir, 'assets'))) fs.cpSync(path.join(outDir, 'assets'), path.join(assets, 'assets'), { recursive: true });
+  return assets;
+};
+
+/** --open: a project for Android Studio around the app module of the shell, with the settings lupine-native passes as -P */
+const writeStudio = (dir, properties, sdk) => {
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  const slash = (p) => String(p).replace(/\\/g, '/');
+  const kotlin = (v) => JSON.stringify(slash(v)).replace(/\$/g, '\\$');
+  fs.cpSync(path.join(shellDir, 'gradle'), path.join(dir, 'gradle'), { recursive: true });
+  for (const f of ['gradlew', 'gradlew.bat']) fs.copyFileSync(path.join(shellDir, f), path.join(dir, f));
+  fs.chmodSync(path.join(dir, 'gradlew'), 0o755);
+  const settings = fs.readFileSync(path.join(shellDir, 'settings.gradle.kts'), 'utf8').replace(/rootProject\.name = .*/, `rootProject.name = ${kotlin(config.name)}`);
+  fs.writeFileSync(path.join(dir, 'settings.gradle.kts'), `${settings.trimEnd()}\nproject(":app").projectDir = file(${kotlin(path.join(shellDir, 'app'))})\n`);
+  const [cmd, ...rest] = rebundleCommand();
+  fs.writeFileSync(
+    path.join(dir, 'build.gradle.kts'),
+    `${fs.readFileSync(path.join(shellDir, 'build.gradle.kts'), 'utf8').trimEnd()}\n\n` +
+      '// made by lupine-native android --open: the JS of the app (and its assets) is bundled again before every build here\n' +
+      `val lupineBundle = tasks.register<Exec>("lupineBundle") {\n  workingDir(file(${kotlin(process.cwd())}))\n  commandLine(${[cmd, ...rest].map(kotlin).join(', ')})\n}\n` +
+      'subprojects {\n  tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(lupineBundle) }\n}\n'
+  );
+  // .properties files are read as ISO-8859-1: other characters as \\uXXXX
+  const escape = (v) => slash(v).replace(/[^\x20-\x7e]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  const own = Object.entries(properties).map(([k, v]) => `${k}=${escape(v)}`).join('\n');
+  fs.writeFileSync(path.join(dir, 'gradle.properties'), `${fs.readFileSync(path.join(shellDir, 'gradle.properties'), 'utf8').trimEnd()}\n# lupine-native android --open\n${own}\n`);
+  fs.writeFileSync(path.join(dir, 'local.properties'), `sdk.dir=${escape(sdk)}\n`);
 };
 
 // A bundle of an earlier build (another of app.js / app.hbc / app.qbc) must not stay in the app.
 const removeOldBundles = (...dirs) =>
-  dirs.forEach((dir) => ['app.js', 'app.hbc', 'app.qbc'].forEach((f) => fs.rmSync(path.join(dir, f), { force: true })));
+  dirs.forEach((dir) => {
+    // Product → Archive in Xcode leaves the app as a link into its archive folder, which the next build can't write into
+    try {
+      if (fs.lstatSync(dir).isSymbolicLink()) fs.unlinkSync(dir);
+    } catch {}
+    ['app.js', 'app.hbc', 'app.qbc'].forEach((f) => fs.rmSync(path.join(dir, f), { force: true }));
+  });
 
 // Windows, --one-file (release builds by default, --no-one-file): the program contains the code and the assets, where nobody
 // changes them. Libraries stay next to it: a program that writes libraries and loads them looks like malware.
@@ -277,11 +412,18 @@ const platforms = {
   // the simulator by default; --device builds for a device (unsigned unless --team=<id>). Only what is already on this
   // Mac is used for signing; --provision lets Xcode register the app id and the device with Apple.
   async ios() {
-    const file = await makeBundle();
-    const device = flag('device') || installing;
-    const team = option('team', '');
+    const device = flag('device') || installing || flag('ipa');
+    const team = option('team', '') || process.env.LUPINE_TEAM || '';
     const sdk = device ? 'iphoneos' : 'iphonesimulator';
     const build = path.join(outDir, device ? 'build-device' : 'build');
+    const project = path.join(build, 'lupine_ios.xcodeproj');
+    // what Xcode runs before a build of its own: this command, bundling only
+    const rebundle = path.join(outDir, 'rebundle.sh');
+    // --open: the project there is opened (Xcode bundles the JS again when it builds); --rebuild: made again
+    if (flag('open') && fs.existsSync(project) && fs.existsSync(rebundle) && !flag('rebuild')) return openIn(project, 'Xcode'), project;
+    if (flag('ipa') && (!team || !release)) throw new Error('--ipa: --release and --team=<Apple team> (or LUPINE_TEAM)');
+    const file = await makeBundle();
+    fs.writeFileSync(rebundle, `#!/bin/sh\n# lupine-native: the JS of the app again before a build in Xcode; not when lupine-native builds\n[ -n "$LUPINE_NO_REBUNDLE" ] && exit 0\ncd ${shQuote(process.cwd())} && exec ${rebundleCommand().map(shQuote).join(' ')}\n`);
     removeOldBundles(path.join(build, `Release-${sdk}`, `${config.name}.app`));
     const plugin = await plugins.apple(plugins.load(appDir, config, 'ios'), outDir, config, 'ios');
     const arch = device ? 'arm64' : process.arch === 'arm64' ? 'arm64' : 'x86_64';
@@ -289,10 +431,14 @@ const platforms = {
     else if (engine === 'hermes') hermesStatic = await hermes.build({ platform: 'ios', arch, simulator: !device });
     cmake(
       build,
-      { ...plugin, ...(await engineDefines()), ...icons.ios(appDir, config, outDir), LUPINE_BUNDLE: file, LUPINE_TEAM: team, CMAKE_SYSTEM_NAME: 'iOS', CMAKE_OSX_SYSROOT: sdk, CMAKE_OSX_ARCHITECTURES: arch, CMAKE_OSX_DEPLOYMENT_TARGET: '15.1' },
+      { ...plugin, ...(await engineDefines()), ...icons.ios(appDir, config, outDir), LUPINE_BUNDLE: file, LUPINE_TEAM: team, LUPINE_REBUNDLE: rebundle, CMAKE_SYSTEM_NAME: 'iOS', CMAKE_OSX_SYSROOT: sdk, CMAKE_OSX_ARCHITECTURES: arch, CMAKE_OSX_DEPLOYMENT_TARGET: '15.1' },
       ['-G', 'Xcode'],
-      ['--', '-sdk', sdk, '-quiet', ...(flag('provision') ? ['-allowProvisioningUpdates'] : []), ...(!device ? ['CODE_SIGN_IDENTITY=-'] : team ? [] : ['CODE_SIGNING_ALLOWED=NO'])]
+      ['--', '-sdk', sdk, '-quiet', ...(flag('provision') ? ['-allowProvisioningUpdates'] : []), ...(!device ? ['CODE_SIGN_IDENTITY=-'] : team ? [] : ['CODE_SIGNING_ALLOWED=NO'])],
+      // --open, --ipa: only the project (Xcode builds it, or the archive does)
+      { configureOnly: flag('open') || flag('ipa') }
     );
+    if (flag('open')) return openIn(project, 'Xcode'), project;
+    if (flag('ipa')) return exportIpa(project, team);
     const result = path.join(build, `Release-${sdk}`, `${config.name}.app`);
     if (flag('run') && !device) {
       // --simulator=<name or id>, otherwise one that is already booted
@@ -346,12 +492,11 @@ const platforms = {
 
   async android() {
     if (engine !== 'hermes') throw new Error('Android: Hermes only');
+    // --open: the project there is opened (Android Studio bundles the JS again when it builds); --rebuild: made again
+    const studio = path.join(outDir, 'studio');
+    if (flag('open') && fs.existsSync(path.join(studio, 'settings.gradle.kts')) && !flag('rebuild')) return openIn(studio, 'Android Studio'), studio;
     const file = await makeBundle();
-    const assets = path.join(outDir, 'package');
-    fs.rmSync(assets, { recursive: true, force: true });
-    fs.mkdirSync(assets, { recursive: true });
-    fs.copyFileSync(file, path.join(assets, path.basename(file)));
-    if (fs.existsSync(path.join(outDir, 'assets'))) fs.cpSync(path.join(outDir, 'assets'), path.join(assets, 'assets'), { recursive: true });
+    const assets = androidPackage(file);
     const plugin = plugins.android(plugins.load(appDir, config, 'android'), outDir);
     const permissions = plugins.androidPermissions(config).map((p) => `  <uses-permission android:name="android.permission.${p}" />\n`).join('');
     const manifest = path.join(outDir, 'AndroidManifest.xml');
@@ -387,6 +532,11 @@ const platforms = {
       lupineTesting: test ? 'ON' : 'OFF',
       lupineAbis: abis,
     };
+    if (flag('open')) {
+      writeStudio(studio, properties, sdk);
+      openIn(studio, 'Android Studio');
+      return studio;
+    }
     // (npm and git don't always keep that it is a program)
     const [gradle, first] = process.platform === 'win32' ? [path.join(shellDir, 'gradlew.bat'), []] : ['sh', [path.join(shellDir, 'gradlew')]];
     sh(gradle, [...first, `${flag('bundle') ? 'bundle' : 'assemble'}${type}`, '--console=plain', '--project-cache-dir', path.join(outDir, 'gradle'), ...Object.entries(properties).map(([k, v]) => `-P${k}=${v}`)], {
@@ -468,6 +618,8 @@ const runTest = async () => {
         '       lupine-native test <macos|ios|android|windows> [--app=dir]: the tests of the app',
         '       lupine-native bump [--app=dir]: the next version (Android and iOS: the same version and build)',
         '       lupine-native icons [--app=dir] [--out=folder]: the icons of the site (web/assets) from lupineNative.icon',
+        '       lupine-native <ios|android> --open: the project in Xcode / Android Studio',
+        '       lupine-native ios --ipa --release --device --team=<team>: archive and .ipa for the App Store; --upload: to App Store Connect',
         '       lupine-native devices: the connected phones and tablets',
         '       lupine-native doctor [platform]: what is missing on this computer',
         '       lupine-native docker <android|windows|web> ...: in a container, without the tools here',
@@ -475,7 +627,16 @@ const runTest = async () => {
     );
     process.exit(2);
   }
+  // --bundle-only: the JS (and the assets) again, for Xcode and Android Studio before their builds (see --open)
+  if (flag('bundle-only')) {
+    const file = await makeBundle();
+    if (platform === 'android') androidPackage(file);
+    return;
+  }
+  if ((flag('open') && !['ios', 'android'].includes(platform)) || ((flag('ipa') || flag('upload')) && platform !== 'ios')) throw new Error('--open: ios or android; --ipa, --upload: ios');
   doctor.check(platform, { source: hermesMode === 'source', run: (flag('run') || installing || testing) && !option('vm', '') });
+  // --upload: nothing is built
+  if (flag('upload')) return uploadIpa();
   if (testing) return runTest();
   // --bump: the next version, right before the build (and the code gets it)
   if (flag('bump')) {
