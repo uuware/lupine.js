@@ -64,7 +64,7 @@ class MainActivity : Activity() {
     if (Build.VERSION.SDK_INT >= 33)
       onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { host.back() }
 
-    val name = listOf("app.hbc", "app.js").first { it in assets.list("")!! }
+    val name = listOf("app.hbc", "app.qbc", "app.js").first { it in assets.list("")!! }
     host.run(assets.open(name).use { it.readBytes() }, name)
     intent?.dataString?.let { host.app("url", it) }
     host.modules.forEach { it.start() }

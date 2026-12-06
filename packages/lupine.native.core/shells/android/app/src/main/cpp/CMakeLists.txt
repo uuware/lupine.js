@@ -4,7 +4,10 @@ set(CMAKE_CXX_STANDARD 20)
 
 set(LUPINE_CORE ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../.. CACHE PATH "")
 set(HERMES_STATIC "" CACHE PATH "Hermes as static libraries (bin/hermes.js), @ABI@ stands for the ABI; empty: that of Maven")
-if(HERMES_STATIC)
+set(LUPINE_ENGINE jsi CACHE STRING "jsi (Hermes) or quickjs (QuickJS-ng, from -DQUICKJS=<its source>)")
+if(LUPINE_ENGINE STREQUAL "quickjs")
+  # cpp/quickjs: part of lupine_core
+elseif(HERMES_STATIC)
   string(REPLACE "@ABI@" "${ANDROID_ABI}" HERMES_STATIC "${HERMES_STATIC}")
   set(HERMES_INCLUDE ${HERMES_STATIC}/include)
   file(GLOB HERMES_LIBRARIES ${HERMES_STATIC}/lib/*.a)

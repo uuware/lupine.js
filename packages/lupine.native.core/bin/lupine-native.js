@@ -491,7 +491,6 @@ const platforms = {
   },
 
   async android() {
-    if (engine !== 'hermes') throw new Error('Android: Hermes only');
     // --open: the project there is opened (Android Studio bundles the JS again when it builds); --rebuild: made again
     const studio = path.join(outDir, 'studio');
     if (flag('open') && fs.existsSync(path.join(studio, 'settings.gradle.kts')) && !flag('rebuild')) return openIn(studio, 'Android Studio'), studio;
@@ -503,7 +502,7 @@ const platforms = {
     fs.writeFileSync(manifest, `<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n${permissions}${plugin.manifest.root}  <application>${plugin.manifest.application}</application>\n</manifest>\n`);
     const sdk = doctor.androidSdk();
     const abis = option('abis', 'arm64-v8a,x86_64');
-    if (!prebuilt) for (const arch of abis.split(',')) hermesStatic = (await hermes.build({ platform: 'android', arch, sdk })).replace(`-${arch}-`, '-@ABI@-');
+    if (engine === 'hermes' && !prebuilt) for (const arch of abis.split(',')) hermesStatic = (await hermes.build({ platform: 'android', arch, sdk })).replace(`-${arch}-`, '-@ABI@-');
     const type = release ? 'Release' : 'Debug';
     const images = icons.android(appDir, config, outDir);
     const properties = {
@@ -511,6 +510,9 @@ const platforms = {
       lupineHermes: prebuilt ? (await deps.hermes()).version : '',
       lupineJsi: prebuilt ? await deps.jsi() : '',
       lupineHermesStatic: hermesStatic,
+      // --engine=quickjs: QuickJS-ng from its source instead of Hermes
+      lupineEngine: engine === 'quickjs' ? 'quickjs' : 'jsi',
+      lupineQuickjs: engine === 'quickjs' ? (await deps.quickjs()).dir : '',
       lupineOut: outDir,
       lupineAssets: assets,
       lupineAppId: config.id,

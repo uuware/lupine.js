@@ -107,7 +107,7 @@ Rather than shipping external `.dll` or `.framework` runtime blobs next to your 
 - **Hermes (default)**: Source code is compiled ahead-of-time to Hermes bytecode (`.hbc`) during the build.
   - On **iOS, Android, and macOS**, C++ talks to Hermes directly via **JSI** (`engine_jsi.cpp`).
   - On **Windows**, Hermes built from source talks JSI as well, and the whole `.exe` is cross-compiled straight from macOS or Linux with `llvm-mingw`. With `--hermes=prebuilt`, the app uses Microsoft's prebuilt `hermes.dll` through its **Node-API C ABI** (`engine_napi.cpp`)—a plain C interface, so even that `.exe` can be cross-compiled from macOS or Linux!
-- **QuickJS-ng (`--engine=quickjs`)**: Available on iOS, macOS, and Windows for binaries a quarter to a third smaller and shorter GC pauses.
+- **QuickJS-ng (`--engine=quickjs`)**: Available on iOS, Android, macOS, and Windows for binaries a sixth to a third smaller and shorter GC pauses.
 
 ### 3. Five Native Platform Shells
 Each shell is lean, purpose-built, and maps Lupine primitives directly to system capabilities:
@@ -143,7 +143,7 @@ All benchmarks below are reproducible from [`apps/native-bench`](https://github.
 | Platform | Hermes from source (default) | Hermes prebuilt | QuickJS-ng |
 | --- | ---: | ---: | ---: |
 | **iOS** (simulator) | **3.9 MB** | 9.0 MB | **2.9 MB** |
-| **Android** arm64 (APK) | **5.4 MB** | 6.5 MB | — |
+| **Android** arm64 (APK) | **5.4 MB** | 6.5 MB | **4.6 MB** |
 | **macOS** | **4.9 MB** | 14.4 MB | **3.3 MB** |
 | **Windows** x64 (`.exe`) | **4.8 MB** | 9.6 MB (with `hermes.dll`) | **3.7 MB** |
 

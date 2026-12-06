@@ -6,6 +6,8 @@ fun setting(name: String, fallback: String) = providers.gradleProperty(name).get
 
 val core = setting("lupineCore", "$projectDir/../../..")
 val out = setting("lupineOut", "$projectDir/build")
+// Hermes from Maven: not with Hermes from source (lupineHermesStatic) or QuickJS-ng (lupineEngine=quickjs)
+val hermesFromMaven = setting("lupineHermesStatic", "").isEmpty() && setting("lupineEngine", "jsi") != "quickjs"
 layout.buildDirectory.set(file("$out/build"))
 
 android {
@@ -31,6 +33,8 @@ android {
           "-DCMAKE_BUILD_TYPE=RelWithDebInfo", // in debug builds, too: sound and scripts are far too slow without
           "-DLUPINE_CORE=$core",
           "-DHERMES_STATIC=${setting("lupineHermesStatic", "")}",
+          "-DLUPINE_ENGINE=${setting("lupineEngine", "jsi")}",
+          "-DQUICKJS=${setting("lupineQuickjs", "")}",
           "-DLUPINE_JSI=${setting("lupineJsi", "")}",
           "-DLUPINE_TESTING=${setting("lupineTesting", "OFF")}",
           "-DLUPINE_APP_MODULES=${setting("lupineModules", "")}",
@@ -64,8 +68,8 @@ android {
     }
   }
 
-  // Hermes as static libraries, or (a version of it) from Maven
-  sourceSets.getByName("main").kotlin.directories += if (setting("lupineHermesStatic", "").isEmpty()) "src/prebuilt/java" else "src/static/java"
+  // Hermes as static libraries (or QuickJS-ng: also in liblupine.so), or (a version of it) from Maven
+  sourceSets.getByName("main").kotlin.directories += if (hermesFromMaven) "src/prebuilt/java" else "src/static/java"
 
   // the permissions that the app asks for
   setting("lupineManifest", "").let { file -> if (file.isNotEmpty()) listOf("debug", "release").forEach { sourceSets.getByName(it).manifest.srcFile(file) } }
@@ -81,7 +85,7 @@ android {
     res.directories += "$plugins/res"
   }
 
-  // app.js or app.hbc
+  // app.js, app.hbc or app.qbc
   sourceSets.getByName("main").assets.directories += setting("lupineAssets", "$projectDir/src/main/assets")
 
   externalNativeBuild {
@@ -106,7 +110,7 @@ android {
 }
 
 dependencies {
-  if (setting("lupineHermesStatic", "").isEmpty()) {
+  if (hermesFromMaven) {
     implementation("com.facebook.hermes:hermes-android:${setting("lupineHermes", "260318099.0.9")}")
     implementation("com.facebook.fbjni:fbjni:0.7.0")
     implementation("com.facebook.soloader:nativeloader:0.12.1")

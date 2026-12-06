@@ -108,7 +108,7 @@ lupine-native <web|macos|ios|android|windows> [选项]
 | `--bundle` | Android：生成供 Google Play 使用的 `.aab`，而不是 `.apk` |
 | `--one-file`、`--no-one-file` | Windows：把字节码和资源放进 `.exe`；发布版默认这样做 |
 | `--llvm-mingw=<文件夹>` | 在 Mac 或 Linux 上构建 Windows 程序时，使用另一个 llvm-mingw（或环境变量 `LLVM_MINGW`） |
-| `--engine=quickjs` | 用 QuickJS 代替 Hermes（Android 除外） |
+| `--engine=quickjs` | 用 QuickJS-ng 代替 Hermes |
 | `--hermes=source\|prebuilt` | 在本机编译 Hermes 并链接进程序（默认），或使用预编译的库 |
 | `--watch` | 网页：源码改动后重新打包 |
 | `--test` | 使用 `test` 入口并打开外壳的测试接口，见 [测试](testing) |

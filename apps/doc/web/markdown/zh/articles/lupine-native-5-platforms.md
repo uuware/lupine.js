@@ -107,7 +107,7 @@ app/src (TSX) ──esbuild──▶ app.js / app.hbc (+ 资源文件)
 - **Hermes（默认）**：构建时将 JS 编译为 Hermes 字节码（`.hbc`）。
   - 在 **iOS、Android 和 macOS** 上，C++ 层通过 **JSI**（`engine_jsi.cpp`）直接与 Hermes 通信。
   - 在 **Windows** 上，从源码编译的 Hermes 同样走 JSI，整个 `.exe` 在 macOS 或 Linux 上用 `llvm-mingw` 直接交叉编译。使用 `--hermes=prebuilt` 时，应用通过 **Node-API C ABI**（`engine_napi.cpp`）调用微软预编译的 `hermes.dll`——纯 C 接口，所以这种 `.exe` 同样可以在 macOS 或 Linux 上交叉编译！
-- **QuickJS-ng（`--engine=quickjs`）**：支持 iOS、macOS 和 Windows，发布包体积再缩小约四分之一到三分之一，垃圾回收停顿更短。
+- **QuickJS-ng（`--engine=quickjs`）**：支持 iOS、Android、macOS 和 Windows，发布包体积再缩小约六分之一到三分之一，垃圾回收停顿更短。
 
 ### 3. 五端外壳（Shell）的实现方式
 - **iOS（`shells/ios`）与 macOS（`shells/macos`）**：Objective-C++ 外壳直接驱动 `UIKit`（`UIView`、`UILabel`、`UIGestureRecognizer`、`CALayer` 动画）和 `AppKit`（`NSView`、桌面窗口管理、菜单和外部进程调用）。
@@ -141,7 +141,7 @@ app/src (TSX) ──esbuild──▶ app.js / app.hbc (+ 资源文件)
 | 平台 | Hermes 源码编译（默认） | Hermes 预编译库 | QuickJS-ng |
 | --- | ---: | ---: | ---: |
 | **iOS** (simulator) | **3.9 MB** | 9.0 MB | **2.9 MB** |
-| **Android** arm64 (APK) | **5.4 MB** | 6.5 MB | — |
+| **Android** arm64 (APK) | **5.4 MB** | 6.5 MB | **4.6 MB** |
 | **macOS** | **4.9 MB** | 14.4 MB | **3.3 MB** |
 | **Windows** x64 (`.exe`) | **4.8 MB** | 9.6 MB（含 `hermes.dll`） | **3.7 MB** |
 

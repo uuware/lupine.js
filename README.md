@@ -98,7 +98,7 @@ flowchart LR
 
 - **No virtual DOM, no compiler of its own, no web view.** A signal is connected to the property of the control that shows it.
 - **JavaScript runs on the UI thread**: an event, all that it changes and one layout (Yoga) are one step, so fields and gestures don't lag behind.
-- **The engine is part of the program**: Hermes is built from source once and linked in; the app is bytecode, made when you build. No dll next to the exe, no framework in the app. **QuickJS is the other choice** (`--engine=quickjs`): a quarter to a third smaller, shorter pauses, slower scripts.
+- **The engine is part of the program**: Hermes is built from source once and linked in; the app is bytecode, made when you build. No dll next to the exe, no framework in the app. **QuickJS is the other choice** (`--engine=quickjs`): a sixth to a third smaller, shorter pauses, slower scripts.
 - **Tested on the platforms**: each app has tests that run in the real app (`lupine-native test ios`, on phones, in Wine or a Windows machine), with screenshots.
 
 ## What you need
@@ -175,13 +175,13 @@ The iPhone XR is a phone of 2018 (A12), the REDMI Note 15 Pro an Android phone o
 
 |  | KB | KB compressed |
 | --- | ---: | ---: |
-| apps/hello-world: the smallest page, a counter | 16.2 | 6.5 |
-| lupine.web: signals, TSX, rendering | 16.0 | 6.4 |
-| lupine.web, with a button of lupine.web.components | 16.3 | 6.5 |
-| lupine.native as a web page | 40.4 | 15.6 |
-| lupine.native as a web page, with a button | 55.5 | 21.6 |
-| lupine.native as a web page, with a pie chart | 57.8 | 23.1 |
-| a lupine.web page that contains a button of lupine.native | 68.9 | 26.3 |
+| apps/hello-world: the smallest page, a counter | 16.8 | 7.2 |
+| lupine.web: signals, TSX, rendering | 16.6 | 7.1 |
+| lupine.web, with a button of lupine.web.components | 16.9 | 7.2 |
+| lupine.native as a web page | 36.1 | 14.2 |
+| lupine.native as a web page, with a button | 46.6 | 18.4 |
+| lupine.native as a web page, with a pie chart | 55.9 | 22.7 |
+| a lupine.web page that contains a button of lupine.native | 48.2 | 18.9 |
 
 <!-- /bench -->
 
@@ -239,7 +239,7 @@ Lupine.js is greatly inspired by [React](https://react.dev/) and [Preact](https:
 | What | Used for | License |
 | --- | --- | --- |
 | [Hermes](https://github.com/facebook/hermes) (Meta; with Boost.Context) | **the JavaScript engine (default)** on iOS, Android, macOS and Windows; `--hermes=prebuilt`: the builds of Meta and Microsoft | MIT |
-| [QuickJS-ng](https://github.com/quickjs-ng/quickjs) (Fabrice Bellard, Charlie Gordon, the QuickJS-ng contributors) | **the other JavaScript engine (optional)**: `--engine=quickjs`, for iOS, macOS and Windows; the smallest programs and the shortest pauses of the garbage collector, slower scripts ([measured](#measured)) | MIT |
+| [QuickJS-ng](https://github.com/quickjs-ng/quickjs) (Fabrice Bellard, Charlie Gordon, the QuickJS-ng contributors) | **the other JavaScript engine (optional)**: `--engine=quickjs`, on every native platform; the smallest programs and the shortest pauses of the garbage collector, slower scripts ([measured](#measured)) | MIT |
 | [libwebp](https://chromium.googlesource.com/webm/libwebp) (Google) | reads WebP on Windows, in apps with such pictures | BSD 3-Clause |
 | [Yoga](https://github.com/facebook/yoga) and JSI, from [React Native](https://github.com/facebook/react-native) | flexbox layout; C++ interface of Hermes | MIT |
 | [miniaudio](https://github.com/mackron/miniaudio) | audio devices, wav / mp3 / flac decoders (the Web Audio mixer is our own) | public domain or MIT-0 |

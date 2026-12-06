@@ -47,7 +47,7 @@ The template `fullstack-note` (`npx create-lupine`) on the five platforms, built
 
 - **No virtual DOM**: a component function runs once and connects signals with properties of controls. An update writes the new value to that one control.
 - **No compiler of its own**: plain TSX, bundled by esbuild. A signal is passed as a function: `{count}` or `{() => count() * 2}`, not `{count()}`.
-- **The engine is part of the program**: Hermes is built from source and linked in, and the app is bytecode. A release build is 4 to 6 MB. QuickJS can take its place on iOS, macOS and Windows (`--engine=quickjs`).
+- **The engine is part of the program**: Hermes is built from source and linked in, and the app is bytecode. A release build is 4 to 6 MB. QuickJS-ng can take its place on every platform (`--engine=quickjs`).
 - **Synchronous**: JavaScript runs on the UI thread; an event, what it changes and one layout are one step, so fields and gestures are never a step behind.
 - **The same everywhere**: components, styles, gestures, canvas and audio behave alike on five platforms; what differs is in [Platforms](platforms).
 

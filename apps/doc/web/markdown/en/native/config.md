@@ -108,7 +108,7 @@ lupine-native <web|macos|ios|android|windows> [options]
 | `--bundle` | Android: an `.aab` for Google Play instead of an `.apk` |
 | `--one-file`, `--no-one-file` | Windows: the bytecode and the assets inside the `.exe`; release builds do it by default |
 | `--llvm-mingw=<folder>` | Windows on a Mac or Linux: another llvm-mingw than the downloaded one (or the variable `LLVM_MINGW`) |
-| `--engine=quickjs` | QuickJS instead of Hermes (not Android) |
+| `--engine=quickjs` | QuickJS-ng instead of Hermes |
 | `--hermes=source\|prebuilt` | Hermes built here and linked into the program (default), or the prebuilt libraries |
 | `--watch` | web: bundle again when a source changes |
 | `--test` | the `test` entry and the test functions of the shell, see [Testing](testing) |

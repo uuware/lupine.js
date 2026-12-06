@@ -33,9 +33,12 @@
   "bytes": 3011559
  },
  "android": {
-  "bytes": 5652903
+  "bytes": 5685267
  },
  "android-prebuilt": {
   "bytes": 6782281
+ },
+ "android-quickjs": {
+  "bytes": 4773831
  }
 }
