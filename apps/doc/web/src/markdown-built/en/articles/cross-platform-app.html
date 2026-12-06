@@ -1,38 +1,160 @@
-<h1 id="one-code-base-five-platforms-native-lupine-js"><a class="header-anchor" href="#one-code-base-five-platforms-native-lupine-js">#</a>One code base, five platforms: native lupine.js</h1><p>There are two usual ways to write an app once for every platform: a web page in a shell, or a runtime with a virtual DOM that drives native views. <code>lupine.native</code> is a third one: <strong>the same TSX and signals drive the native controls of each platform directly</strong>. No web view, no virtual DOM, no compiler of its own.</p>
-<h2 id="what-it-looks-like"><a class="header-anchor" href="#what-it-looks-like">#</a>What it looks like</h2><pre><code class="language-tsx">import { createSignal, Platform, Text, TextInput, View } from &#39;lupine.native.core&#39;;
-import { Button } from &#39;lupine.native.components&#39;;
+<h1 id="signals-styles-and-components-for-every-platform"><a class="header-anchor" href="#signals-styles-and-components-for-every-platform">#</a>Signals, styles and components for every platform</h1><p>lupine.js writes web sites and apps in the same TSX. This article is about what they share: signals for state, styles in JavaScript, and a library of more than 100 components that look and behave the same on iOS, Android, macOS, Windows and the web. How the native side works inside, with sizes and measurements, is in the next article, <a href="javascript:lpPressLoad('/en/articles/lupine-native-5-platforms')">Lupine.js Native: five platforms in depth</a>.</p>
+<h2 id="from-a-web-view-to-native-controls"><a class="header-anchor" href="#from-a-web-view-to-native-controls">#</a>From a web view to native controls</h2><p>The first version of lupine.js made apps the usual way: the web page in a shell. Desktop apps were Electron, phone apps were Capacitor, and both showed the page in a web view. It worked, but every app carried a browser (Electron) or depended on the system&#39;s web view, started slowly, used a lot of memory, and its controls were web controls in a native frame.</p>
+<p>lupine.js 1.x replaces the shell with <code>lupine.native</code>: the same TSX and signals drive the controls of each platform directly, UIKit on iOS, AppKit on macOS, Android views, and its own Direct2D drawing on Windows. There is no web view. A release build, with its JavaScript engine, is 4 to 6 MB, input and gestures are handled on the UI thread without a bridge, and the web version is still there for the browser. The sizes, the engines and the measurements: <a href="javascript:lpPressLoad('/en/articles/lupine-native-5-platforms')">the next article</a>. An app that went this way, from Capacitor and Electron to native: <a href="javascript:lpPressLoad('/en/articles/lupine-notes-and-tools')">Lupine Notes &amp; Tools</a>.</p>
+<h2 id="signals"><a class="header-anchor" href="#signals">#</a>Signals</h2><pre><code class="language-tsx">import { createMemo, createSignal } from &#39;lupine.web&#39;;
 
-export const App = () =&gt; {
-  const [name, setName] = createSignal(&#39;&#39;);
+export const Counter = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  const double = createMemo(() =&gt; count() * 2);
   return (
-    &lt;View style={{ flex: 1, padding: 24, gap: 12, justifyContent: &#39;center&#39; }}&gt;
-      &lt;Text style={{ fontSize: 24, fontWeight: &#39;700&#39; }}&gt;{() =&gt; `Hello ${name() || Platform.OS}`}&lt;/Text&gt;
-      &lt;TextInput value={name} onChangeText={setName} placeholder=&#39;Your name&#39; /&gt;
-      &lt;Button title=&#39;Clear&#39; kind=&#39;primary&#39; disabled={() =&gt; !name()} onPress={() =&gt; setName(&#39;&#39;)} /&gt;
-    &lt;/View&gt;
+    &lt;div&gt;
+      &lt;p&gt;count: {count}, double: {double}&lt;/p&gt;
+      &lt;button onClick={() =&gt; setCount(count() + 1)}&gt;Add&lt;/button&gt;
+    &lt;/div&gt;
   );
 };
 </code></pre>
-<p>The component function runs once. While you type, only the text of the title and the state of the button are written, straight to the <code>UILabel</code>, the Android <code>TextView</code> or the DOM element.</p>
-<img src="/lupine.js/assets/doc/templates/fullstack-note-macos-1-home.png" width="100%" alt="fullstack-note on macOS">
+<p>The component function runs once. <code>{count}</code> passes the signal itself, so the text that shows it is connected to it: a click changes that one text, nothing is rendered again and nothing is compared. <code>{count()}</code> would be the value at the start, shown once. There is no compiler that rewrites your code; a function where something should follow a signal is the whole rule.</p>
+<p>Signals live in <code>lupine.core</code>, which <code>lupine.web</code> and <code>lupine.native.core</code> both re-export. The same <code>createSignal</code>, <code>createMemo</code>, <code>createEffect</code>, <code>For</code> and <code>Show</code> work in a web page and in an app; a store of signals can be shared by both. More: <a href="javascript:lpPressLoad('/en/essentials/signals')">Signals</a>, <a href="javascript:lpPressLoad('/en/essentials/rendering')">Components and rendering</a>.</p>
+<h2 id="styles"><a class="header-anchor" href="#styles">#</a>Styles</h2><p>A web page has CSS, an app has style objects. lupine.js keeps both in JavaScript, next to the component.</p>
+<p>On the web, the <code>css</code> prop is CSS-in-JS with nested selectors. The element gets a unique class name, and when the server renders the page the styles are part of the HTML:</p>
+<pre><code class="language-tsx">import { CssProps } from &#39;lupine.web&#39;;
 
-<p><img src="/lupine.js/assets/doc/templates/fullstack-note-windows-17-notes.png" width="49%" alt="fullstack-note on Windows"> <img src="/lupine.js/assets/doc/templates/fullstack-note-web-1.png" width="49%" alt="fullstack-note on the web"></p>
-<p><img src="/lupine.js/assets/doc/templates/fullstack-note-ios-1-home.png" width="200" alt="fullstack-note on iOS"> <img src="/lupine.js/assets/doc/templates/fullstack-note-ios-22-home-dark.png" width="200" alt="fullstack-note on iOS, dark"> <img src="/lupine.js/assets/doc/templates/fullstack-note-android-4-chinese.png" width="200" alt="fullstack-note on Android, Chinese"> <img src="/lupine.js/assets/doc/templates/fullstack-note-android-8-components.png" width="200" alt="fullstack-note on Android, components"></p>
-<p>The same app, the template <code>fullstack-note</code>, on macOS, Windows, the web, iOS and Android.</p>
-<h2 id="how-it-works"><a class="header-anchor" href="#how-it-works">#</a>How it works</h2><ul>
-<li>JavaScript runs in <a href="https://hermesengine.dev">Hermes</a>, layout is done by <a href="https://yogalayout.dev">Yoga</a>. These are the only foreign parts; the engine is linked into the program, so a release build is 4 to 6 MB.</li>
-<li>JS runs on the UI thread: all changes of an event are one layout, nothing arrives late from another thread.</li>
-<li>Each platform has a small shell that makes and updates the controls: UIKit on iOS, AppKit on macOS, Android widgets, and on Windows one window that paints them itself.</li>
-<li>On the web the same components are DOM elements, and the server can render the first page.</li>
+const Card = (p: { title: string }) =&gt; {
+  const css: CssProps = {
+    padding: &#39;20px&#39;,
+    borderRadius: &#39;8px&#39;,
+    backgroundColor: &#39;var(--secondary-bg-color)&#39;,
+    &#39;.&amp;-title&#39;: { color: &#39;var(--primary-accent-color)&#39; }, // &amp; : the unique class name
+    &#39;&amp;:hover&#39;: { opacity: 0.9 },
+    &#39;@media (max-width: 480px)&#39;: { padding: &#39;12px&#39; },
+  };
+  return (
+    &lt;div css={css}&gt;
+      &lt;h2 class=&#39;&amp;-title&#39;&gt;{p.title}&lt;/h2&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p>In an app, <code>style</code> is an object of properties (flexbox layout, numbers in density-independent pixels). Any value may be a function, so a style follows signals; <code>media()</code> gives values for narrow and wide windows; <code>col()</code> is a color of the theme:</p>
+<pre><code class="language-tsx">import { media, Text, View } from &#39;lupine.native.core&#39;;
+import { col } from &#39;lupine.native.components&#39;;
+
+const Card = (p: { title: string }) =&gt; (
+  &lt;View style={{ padding: 20, borderRadius: 8, backgroundColor: col(&#39;bgElevated&#39;), flexDirection: media({ base: &#39;column&#39;, mobileAbove: &#39;row&#39; }) }}&gt;
+    &lt;Text style={{ fontSize: 18, color: col(&#39;primary&#39;) }}&gt;{p.title}&lt;/Text&gt;
+  &lt;/View&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Web (<code>lupine.web</code>)</th>
+<th>Apps (<code>lupine.native.core</code>)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>how</td>
+<td>the <code>css</code> prop, nested selectors</td>
+<td><code>style</code>, an object of properties</td>
+</tr>
+<tr>
+<td>changing values</td>
+<td><code>class={() =&gt; ...}</code>, <code>style={() =&gt; ...}</code></td>
+<td>any value may be a function</td>
+</tr>
+<tr>
+<td>wide and narrow</td>
+<td><code>@media</code> in the <code>css</code> object</td>
+<td><code>media({ base, mobileAbove, ... })</code></td>
+</tr>
+<tr>
+<td>colors of the theme</td>
+<td>CSS variables: <code>var(--primary-color)</code></td>
+<td><code>col(&#39;text&#39;)</code></td>
+</tr>
+</tbody></table>
+<p>The colors of the themes are the same on both sides: a site has them as CSS variables, an app as <code>col()</code>, and a theme chosen in one is the theme of the other. More: <a href="javascript:lpPressLoad('/en/essentials/styles')">Styles</a>, <a href="javascript:lpPressLoad('/en/essentials/themes')">Themes</a>.</p>
+<h2 id="components"><a class="header-anchor" href="#components">#</a>Components</h2><p><code>lupine.native.components</code> has the parts an app is made of, for all five platforms:</p>
+<table>
+<thead>
+<tr>
+<th>Group</th>
+<th>For example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="javascript:lpPressLoad('/en/native-components/layout')">Layout</a></td>
+<td><code>Screen</code>, <code>Header</code>, <code>Section</code>, <code>Card</code>, <code>Grid</code>, <code>Columns</code>, <code>Splitter</code>, <code>DrawerLayout</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/native-components/basics')">Buttons and display</a></td>
+<td><code>Button</code>, <code>IconButton</code>, <code>Badge</code>, <code>Avatar</code>, <code>Statistic</code>, <code>Progress</code>, <code>Steps</code>, <code>EmptyView</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/native-components/forms')">Forms</a></td>
+<td><code>TextField</code>, <code>PasswordField</code>, <code>Select</code>, <code>Checkbox</code>, <code>RadioGroup</code>, <code>SegmentedControl</code>, <code>RangeSlider</code>, <code>TagInput</code>, <code>createForm</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/native-components/pickers')">Pickers</a></td>
+<td><code>DatePicker</code>, <code>TimePicker</code>, <code>Calendar</code>, <code>Wheels</code>, <code>ColorPicker</code>, <code>Cascader</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/native-components/navigation')">Navigation</a></td>
+<td><code>Pages</code> and <code>router</code>, <code>NavBar</code> (a tab bar on phones, a column on wide windows), <code>Tabs</code>, <code>SideMenu</code>, <code>MenuBar</code>, <code>Tree</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/native-components/overlays')">Overlays</a></td>
+<td><code>ActionSheet</code>, <code>MessageBox</code>, <code>Dialog</code>, <code>BottomSheet</code>, <code>Toast</code>, <code>Tooltip</code>, <code>PopupMenu</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/native-components/data')">Data</a></td>
+<td><code>SortList</code>, <code>VirtualList</code>, <code>InfiniteList</code>, <code>Swipeable</code>, <code>DataTable</code>, <code>Accordion</code>, <code>Timeline</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/native-components/charts')">Charts</a></td>
+<td>line, area, bar, column, pie, donut, radar, scatter, heat map, gauge</td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/native-components/media')">Media</a></td>
+<td><code>Markdown</code>, <code>Html</code>, pictures with zoom, video, maps, <code>QRCode</code>, <code>Barcode</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/native-components/motion')">Motion</a></td>
+<td><code>FadeIn</code>, <code>Presence</code>, <code>Shake</code>, <code>Pulse</code>, <code>Particles</code>, <code>Carousel</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/native-components/game')">Games</a></td>
+<td>a game loop, scores, sounds, boards, joystick and D-pad</td>
+</tr>
+</tbody></table>
+<p><img src="/lupine.js/assets/doc/demo/buttons.png" width="200" alt="Buttons"> <img src="/lupine.js/assets/doc/demo/form.png" width="200" alt="A form"> <img src="/lupine.js/assets/doc/demo/calendar.png" width="200" alt="Calendar"></p>
+<p><img src="/lupine.js/assets/doc/demo/sheet-actionsheet.png" width="160" alt="ActionSheet"> <img src="/lupine.js/assets/doc/demo/column.png" width="200" alt="Column chart"> <img src="/lupine.js/assets/doc/demo/gauge.png" width="200" alt="Gauge"></p>
+<p>Every component can be tried on the <a href="javascript:lpPressLoad('/lupine.js/demo')">/demo</a> page of this site, which is itself the web version of the examples app.</p>
+<h2 id="how-one-component-runs-on-five-platforms"><a class="header-anchor" href="#how-one-component-runs-on-five-platforms">#</a>How one component runs on five platforms</h2><ul>
+<li><strong>Built from primitives only.</strong> The components are written against the primitives of <code>lupine.native.core</code>: <code>View</code>, <code>Text</code>, <code>TextInput</code>, <code>Image</code>, <code>ScrollView</code>, <code>Canvas</code> and a few more. Each platform has a small shell that makes these primitives out of its own controls: <code>UIView</code> and <code>UILabel</code> on iOS, <code>NSView</code> on macOS, Android views, Direct2D drawing on Windows, DOM elements in the browser. A component is written once; of all its files, seven ask <code>Platform.OS</code> for small differences (the keyboard of iOS, the menu bar of macOS).</li>
+<li><strong>One layout model.</strong> Styles are objects with flexbox: Yoga lays them out in the apps, the browser&#39;s CSS flexbox on the web. The same numbers give the same page.</li>
+<li><strong>Colors and texts are functions.</strong> <code>col(&#39;text&#39;)</code> and <code>tr(&#39;nav.home&#39;, &#39;Home&#39;)</code> are read where they are used, so a new theme or a new language changes those properties, without rendering anything again.</li>
+<li><strong>One renderer.</strong> <code>lupine.web</code> and <code>lupine.native.core</code> share the renderer of <code>lupine.core</code>, so the components are also ordinary components of a web page, with HTML around them, and the server can render them:</li>
 </ul>
-<h2 id="more-than-buttons"><a class="header-anchor" href="#more-than-buttons">#</a>More than buttons</h2><p>Gestures and spring animations, Canvas 2D, WebGL 2 (three.js as it is), audio with low latency, files, WebSocket, camera and barcodes, notifications, location, biometrics; plugins for purchases, ads and sign-in; and <a href="javascript:lpPressLoad('/en/native-components/overview')">components</a> for all five platforms: themes, languages, forms, pickers, overlays, charts, tables, games.</p>
-<h2 id="try-it"><a class="header-anchor" href="#try-it">#</a>Try it</h2><pre><code class="language-bash">npx create-lupine@latest my-app               # choose a template
+<pre><code class="language-tsx">import &#39;lupine.native.core/web&#39;;
+import { Button, Toast } from &#39;lupine.native.components&#39;;
+
+export const ContactPage = () =&gt; (
+  &lt;div class=&#39;contact&#39;&gt;
+    &lt;h1&gt;Contact&lt;/h1&gt;
+    &lt;Button title=&#39;Send&#39; kind=&#39;primary&#39; onPress={() =&gt; Toast.success(&#39;Sent&#39;)} /&gt;
+  &lt;/div&gt;
+);
+</code></pre>
+<ul>
+<li><strong>Tested on each platform.</strong> A <code>testID</code> names a control; the tests of an app press and type into the real controls of iOS, Android, macOS, Windows and the browser, and take the pictures you see in these pages.</li>
+</ul>
+<h2 id="try-it"><a class="header-anchor" href="#try-it">#</a>Try it</h2><pre><code class="language-bash">npx create-lupine@latest my-app     # choose a template
 cd my-app
 npm install
-npm run native -- macos   --app=my-app --run
-npm run native -- ios     --app=my-app --run
-npm run native -- android --app=my-app --run
-npm run native -- windows --app=my-app --run
-npm run dev                                   # the web site
+npm run dev                         # the web site
+npm run run-mac                     # or run-ios, run-android, run-exe
 </code></pre>
-<p><code>npx lupine-native doctor</code> tells which tools (Xcode, Android Studio ...) are missing. Begin with <a href="javascript:lpPressLoad('/en/native/started')">Native: getting started</a>.</p>
+<p>See <a href="javascript:lpPressLoad('/en/guide/templates')">Templates</a> and <a href="javascript:lpPressLoad('/en/native/started')">Native: getting started</a>. Next: <a href="javascript:lpPressLoad('/en/articles/lupine-native-5-platforms')">Lupine.js Native: five platforms in depth</a>.</p>

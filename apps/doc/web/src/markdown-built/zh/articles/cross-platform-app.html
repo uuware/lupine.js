@@ -1,38 +1,160 @@
-<h1 id="一套代码-五个平台-原生的-lupine-js"><a class="header-anchor" href="#一套代码-五个平台-原生的-lupine-js">#</a>一套代码，五个平台：原生的 lupine.js</h1><p>“一次编写，到处运行”通常有两种做法：把网页装进外壳，或者用一个带虚拟 DOM 的运行时去驱动原生视图。<code>lupine.native</code> 走第三条路：<strong>同一份 TSX 和 signal 直接驱动每个平台的原生控件</strong>。没有 WebView，没有虚拟 DOM，没有专用编译器。</p>
-<h2 id="看起来是这样"><a class="header-anchor" href="#看起来是这样">#</a>看起来是这样</h2><pre><code class="language-tsx">import { createSignal, Platform, Text, TextInput, View } from &#39;lupine.native.core&#39;;
-import { Button } from &#39;lupine.native.components&#39;;
+<h1 id="signals-样式与跨平台组件"><a class="header-anchor" href="#signals-样式与跨平台组件">#</a>Signals、样式与跨平台组件</h1><p>在 lupine.js 里，网站和应用用同一种 TSX 来写。这篇文章讲它们共用的部分：管理状态的 signal、写在 JavaScript 里的样式，以及一套 100 多个组件的组件库，在 iOS、Android、macOS、Windows 和网页上外观和行为都一致。原生端内部怎么实现、体积和实测数据，请看下一篇：<a href="javascript:lpPressLoad('/zh/articles/lupine-native-5-platforms')">Lupine.js Native 五端实现详解</a>。</p>
+<h2 id="从-webview-到原生控件"><a class="header-anchor" href="#从-webview-到原生控件">#</a>从 WebView 到原生控件</h2><p>lupine.js 的首发版本用的是常见做法：把网页放进一个外壳。桌面端用 Electron，手机端用 Capacitor，两者都在 WebView 里显示页面。这样能用，但每个应用要么自带一个浏览器（Electron），要么依赖系统的 WebView；启动慢，占内存多，控件也只是套在原生窗口里的网页控件。</p>
+<p>lupine.js 1.x 用 <code>lupine.native</code> 换掉了外壳：同一份 TSX 和 signal 直接驱动各平台自己的控件，iOS 上是 UIKit，macOS 上是 AppKit，Android 上是 Android View，Windows 上是自己用 Direct2D 绘制。不再有 WebView。一个发布版连同 JavaScript 引擎只有 4 到 6 MB，输入和手势在 UI 线程上处理，不经过桥接，性能大大提升；网页版依然保留，给浏览器用。体积、引擎和实测数据见<a href="javascript:lpPressLoad('/zh/articles/lupine-native-5-platforms')">下一篇文章</a>。一个走过这条路、从 Capacitor 和 Electron 换成原生的应用：<a href="javascript:lpPressLoad('/zh/articles/lupine-notes-and-tools')">Lupine Notes &amp; Tools</a>。</p>
+<h2 id="signals"><a class="header-anchor" href="#signals">#</a>Signals</h2><pre><code class="language-tsx">import { createMemo, createSignal } from &#39;lupine.web&#39;;
 
-export const App = () =&gt; {
-  const [name, setName] = createSignal(&#39;&#39;);
+export const Counter = () =&gt; {
+  const [count, setCount] = createSignal(0);
+  const double = createMemo(() =&gt; count() * 2);
   return (
-    &lt;View style={{ flex: 1, padding: 24, gap: 12, justifyContent: &#39;center&#39; }}&gt;
-      &lt;Text style={{ fontSize: 24, fontWeight: &#39;700&#39; }}&gt;{() =&gt; `你好 ${name() || Platform.OS}`}&lt;/Text&gt;
-      &lt;TextInput value={name} onChangeText={setName} placeholder=&#39;你的名字&#39; /&gt;
-      &lt;Button title=&#39;清空&#39; kind=&#39;primary&#39; disabled={() =&gt; !name()} onPress={() =&gt; setName(&#39;&#39;)} /&gt;
-    &lt;/View&gt;
+    &lt;div&gt;
+      &lt;p&gt;count: {count}, double: {double}&lt;/p&gt;
+      &lt;button onClick={() =&gt; setCount(count() + 1)}&gt;加一&lt;/button&gt;
+    &lt;/div&gt;
   );
 };
 </code></pre>
-<p>组件函数只运行一次。输入时，只有标题的文字和按钮的状态会被写入，直接写到 <code>UILabel</code>、Android 的 <code>TextView</code> 或 DOM 元素上。</p>
-<img src="/lupine.js/assets/doc/templates/fullstack-note-macos-1-home.png" width="100%" alt="fullstack-note，macOS">
+<p>组件函数只运行一次。<code>{count}</code> 传的是 signal 本身，显示它的那段文字就和它连在一起：点一下按钮，只改那一段文字，不重新渲染，也不做比较。写成 <code>{count()}</code> 则是开始时的值，只显示一次。没有改写代码的编译器；规则只有一条：哪里要跟着 signal 变，哪里就写成函数。</p>
+<p>Signal 在 <code>lupine.core</code> 里，<code>lupine.web</code> 和 <code>lupine.native.core</code> 都重新导出了它。同样的 <code>createSignal</code>、<code>createMemo</code>、<code>createEffect</code>、<code>For</code> 和 <code>Show</code> 在网页和应用里都能用，一个由 signal 组成的 store 也可以两边共用。详见 <a href="javascript:lpPressLoad('/zh/essentials/signals')">Signals</a>、<a href="javascript:lpPressLoad('/zh/essentials/rendering')">组件与渲染</a>。</p>
+<h2 id="样式"><a class="header-anchor" href="#样式">#</a>样式</h2><p>网页用 CSS，应用用样式对象。lupine.js 把两者都写在 JavaScript 里，放在组件旁边。</p>
+<p>在网页上，<code>css</code> 属性就是支持嵌套选择器的 CSS-in-JS。元素会得到一个唯一的类名；服务器渲染页面时，样式直接写进 HTML：</p>
+<pre><code class="language-tsx">import { CssProps } from &#39;lupine.web&#39;;
 
-<p><img src="/lupine.js/assets/doc/templates/fullstack-note-windows-17-notes.png" width="49%" alt="fullstack-note，Windows"> <img src="/lupine.js/assets/doc/templates/fullstack-note-web-1.png" width="49%" alt="fullstack-note，网页"></p>
-<p><img src="/lupine.js/assets/doc/templates/fullstack-note-ios-1-home.png" width="200" alt="fullstack-note，iOS"> <img src="/lupine.js/assets/doc/templates/fullstack-note-ios-22-home-dark.png" width="200" alt="fullstack-note，iOS 深色"> <img src="/lupine.js/assets/doc/templates/fullstack-note-android-4-chinese.png" width="200" alt="fullstack-note，Android 中文"> <img src="/lupine.js/assets/doc/templates/fullstack-note-android-8-components.png" width="200" alt="fullstack-note，Android 组件"></p>
-<p>同一个应用（模板 <code>fullstack-note</code>）在 macOS、Windows、网页、iOS 和 Android 上。</p>
-<h2 id="工作原理"><a class="header-anchor" href="#工作原理">#</a>工作原理</h2><ul>
-<li>JavaScript 运行在 <a href="https://hermesengine.dev">Hermes</a> 里，布局由 <a href="https://yogalayout.dev">Yoga</a> 完成。外来部件只有这两个；引擎直接链接进程序，所以发布包是 4 到 6 MB。</li>
-<li>JS 在 UI 线程运行：一次事件里的所有改动合并成一次布局，不会有从别的线程迟到的更新。</li>
-<li>每个平台有一个小小的外壳负责创建和更新控件：iOS 用 UIKit，macOS 用 AppKit，Android 用 Android 控件，Windows 上则是一个自己绘制所有控件的窗口。</li>
-<li>在网页上，同样的组件是 DOM 元素，服务器可以渲染第一个页面。</li>
+const Card = (p: { title: string }) =&gt; {
+  const css: CssProps = {
+    padding: &#39;20px&#39;,
+    borderRadius: &#39;8px&#39;,
+    backgroundColor: &#39;var(--secondary-bg-color)&#39;,
+    &#39;.&amp;-title&#39;: { color: &#39;var(--primary-accent-color)&#39; }, // &amp; ：唯一的类名
+    &#39;&amp;:hover&#39;: { opacity: 0.9 },
+    &#39;@media (max-width: 480px)&#39;: { padding: &#39;12px&#39; },
+  };
+  return (
+    &lt;div css={css}&gt;
+      &lt;h2 class=&#39;&amp;-title&#39;&gt;{p.title}&lt;/h2&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<p>在应用里，<code>style</code> 是一个属性对象（flexbox 布局，数值是与密度无关的像素）。任何值都可以是函数，样式就能跟着 signal 变；<code>media()</code> 给窄窗口和宽窗口不同的值；<code>col()</code> 取主题里的颜色：</p>
+<pre><code class="language-tsx">import { media, Text, View } from &#39;lupine.native.core&#39;;
+import { col } from &#39;lupine.native.components&#39;;
+
+const Card = (p: { title: string }) =&gt; (
+  &lt;View style={{ padding: 20, borderRadius: 8, backgroundColor: col(&#39;bgElevated&#39;), flexDirection: media({ base: &#39;column&#39;, mobileAbove: &#39;row&#39; }) }}&gt;
+    &lt;Text style={{ fontSize: 18, color: col(&#39;primary&#39;) }}&gt;{p.title}&lt;/Text&gt;
+  &lt;/View&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>网页（<code>lupine.web</code>）</th>
+<th>应用（<code>lupine.native.core</code>）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>写法</td>
+<td><code>css</code> 属性，嵌套选择器</td>
+<td><code>style</code>，属性对象</td>
+</tr>
+<tr>
+<td>会变的值</td>
+<td><code>class={() =&gt; ...}</code>、<code>style={() =&gt; ...}</code></td>
+<td>任何值都可以是函数</td>
+</tr>
+<tr>
+<td>宽屏与窄屏</td>
+<td><code>css</code> 对象里的 <code>@media</code></td>
+<td><code>media({ base, mobileAbove, ... })</code></td>
+</tr>
+<tr>
+<td>主题颜色</td>
+<td>CSS 变量：<code>var(--primary-color)</code></td>
+<td><code>col(&#39;text&#39;)</code></td>
+</tr>
+</tbody></table>
+<p>两边的主题颜色是同一套：网站里是 CSS 变量，应用里是 <code>col()</code>，在一边选的主题就是另一边的主题。详见<a href="javascript:lpPressLoad('/zh/essentials/styles')">样式</a>、<a href="javascript:lpPressLoad('/zh/essentials/themes')">主题</a>。</p>
+<h2 id="组件"><a class="header-anchor" href="#组件">#</a>组件</h2><p><code>lupine.native.components</code> 提供了组成一个应用所需的部件，五个平台都能用：</p>
+<table>
+<thead>
+<tr>
+<th>分类</th>
+<th>例如</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="javascript:lpPressLoad('/zh/native-components/layout')">布局</a></td>
+<td><code>Screen</code>、<code>Header</code>、<code>Section</code>、<code>Card</code>、<code>Grid</code>、<code>Columns</code>、<code>Splitter</code>、<code>DrawerLayout</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/native-components/basics')">按钮与展示</a></td>
+<td><code>Button</code>、<code>IconButton</code>、<code>Badge</code>、<code>Avatar</code>、<code>Statistic</code>、<code>Progress</code>、<code>Steps</code>、<code>EmptyView</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/native-components/forms')">表单</a></td>
+<td><code>TextField</code>、<code>PasswordField</code>、<code>Select</code>、<code>Checkbox</code>、<code>RadioGroup</code>、<code>SegmentedControl</code>、<code>RangeSlider</code>、<code>TagInput</code>、<code>createForm</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/native-components/pickers')">选择器</a></td>
+<td><code>DatePicker</code>、<code>TimePicker</code>、<code>Calendar</code>、<code>Wheels</code>、<code>ColorPicker</code>、<code>Cascader</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/native-components/navigation')">导航</a></td>
+<td><code>Pages</code> 与 <code>router</code>、<code>NavBar</code>（手机上是标签栏，宽窗口里是侧栏）、<code>Tabs</code>、<code>SideMenu</code>、<code>MenuBar</code>、<code>Tree</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/native-components/overlays')">浮层</a></td>
+<td><code>ActionSheet</code>、<code>MessageBox</code>、<code>Dialog</code>、<code>BottomSheet</code>、<code>Toast</code>、<code>Tooltip</code>、<code>PopupMenu</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/native-components/data')">数据</a></td>
+<td><code>SortList</code>、<code>VirtualList</code>、<code>InfiniteList</code>、<code>Swipeable</code>、<code>DataTable</code>、<code>Accordion</code>、<code>Timeline</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/native-components/charts')">图表</a></td>
+<td>折线、面积、条形、柱状、饼图、环形、雷达、散点、热力图、仪表盘</td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/native-components/media')">媒体</a></td>
+<td><code>Markdown</code>、<code>Html</code>、可缩放的图片、视频、地图、<code>QRCode</code>、<code>Barcode</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/native-components/motion')">动效</a></td>
+<td><code>FadeIn</code>、<code>Presence</code>、<code>Shake</code>、<code>Pulse</code>、<code>Particles</code>、<code>Carousel</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/native-components/game')">游戏</a></td>
+<td>游戏循环、计分、音效、棋盘、摇杆和方向键</td>
+</tr>
+</tbody></table>
+<p><img src="/lupine.js/assets/doc/demo/buttons.png" width="200" alt="按钮"> <img src="/lupine.js/assets/doc/demo/form.png" width="200" alt="表单"> <img src="/lupine.js/assets/doc/demo/calendar.png" width="200" alt="日历"></p>
+<p><img src="/lupine.js/assets/doc/demo/sheet-actionsheet.png" width="160" alt="ActionSheet"> <img src="/lupine.js/assets/doc/demo/column.png" width="200" alt="柱状图"> <img src="/lupine.js/assets/doc/demo/gauge.png" width="200" alt="仪表盘"></p>
+<p>每个组件都可以在本站的 <a href="javascript:lpPressLoad('/lupine.js/demo')">/demo</a> 页面上试用，这个页面本身就是示例应用的网页版。</p>
+<h2 id="一个组件怎样跑在五个平台上"><a class="header-anchor" href="#一个组件怎样跑在五个平台上">#</a>一个组件怎样跑在五个平台上</h2><ul>
+<li><strong>只用基础元素搭建。</strong> 组件都是基于 <code>lupine.native.core</code> 的基础元素写的：<code>View</code>、<code>Text</code>、<code>TextInput</code>、<code>Image</code>、<code>ScrollView</code>、<code>Canvas</code> 等少数几个。每个平台有一层很薄的外壳，用自己的控件实现这些基础元素：iOS 上是 <code>UIView</code> 和 <code>UILabel</code>，macOS 上是 <code>NSView</code>，Android 上是 Android View，Windows 上是 Direct2D 绘制，浏览器里是 DOM 元素。组件只写一次；在所有文件里，只有 7 个会查询 <code>Platform.OS</code> 来处理细小差异（比如 iOS 的键盘、macOS 的菜单栏）。</li>
+<li><strong>同一种布局模型。</strong> 样式是带 flexbox 的对象：应用里由 Yoga 布局，网页上由浏览器的 CSS flexbox 布局。同样的数值得到同样的页面。</li>
+<li><strong>颜色和文字都是函数。</strong> <code>col(&#39;text&#39;)</code> 和 <code>tr(&#39;nav.home&#39;, &#39;首页&#39;)</code> 在使用的地方读取，所以换主题或换语言时只改这些属性，什么都不用重新渲染。</li>
+<li><strong>同一个渲染器。</strong> <code>lupine.web</code> 和 <code>lupine.native.core</code> 共用 <code>lupine.core</code> 的渲染器，所以这些组件也是网页里的普通组件，可以和 HTML 混在一起，也能由服务器渲染：</li>
 </ul>
-<h2 id="不止按钮"><a class="header-anchor" href="#不止按钮">#</a>不止按钮</h2><p>手势和弹簧动画、Canvas 2D、WebGL 2（three.js 原样可用）、低延迟音频、文件、WebSocket、相机和条码、通知、定位、生物识别；内购、广告和登录的插件；以及五个平台通用的 <a href="javascript:lpPressLoad('/zh/native-components/overview')">组件</a>：主题、多语言、表单、选择器、弹层、图表、表格、游戏。</p>
-<h2 id="试一试"><a class="header-anchor" href="#试一试">#</a>试一试</h2><pre><code class="language-bash">npx create-lupine@latest my-app               # 选择一个模板
+<pre><code class="language-tsx">import &#39;lupine.native.core/web&#39;;
+import { Button, Toast } from &#39;lupine.native.components&#39;;
+
+export const ContactPage = () =&gt; (
+  &lt;div class=&#39;contact&#39;&gt;
+    &lt;h1&gt;联系我们&lt;/h1&gt;
+    &lt;Button title=&#39;发送&#39; kind=&#39;primary&#39; onPress={() =&gt; Toast.success(&#39;已发送&#39;)} /&gt;
+  &lt;/div&gt;
+);
+</code></pre>
+<ul>
+<li><strong>在每个平台上测试。</strong> 用 <code>testID</code> 给控件命名；应用的测试会在 iOS、Android、macOS、Windows 和浏览器的真实控件上点击、输入，并拍下你在这些文档里看到的截图。</li>
+</ul>
+<h2 id="试一试"><a class="header-anchor" href="#试一试">#</a>试一试</h2><pre><code class="language-bash">npx create-lupine@latest my-app     # 选一个模板
 cd my-app
 npm install
-npm run native -- macos   --app=my-app --run
-npm run native -- ios     --app=my-app --run
-npm run native -- android --app=my-app --run
-npm run native -- windows --app=my-app --run
-npm run dev                                   # 网站
+npm run dev                         # 网站
+npm run run-mac                     # 或 run-ios、run-android、run-exe
 </code></pre>
-<p><code>npx lupine-native doctor</code> 会告诉你缺少哪些工具（Xcode、Android Studio……）。从 <a href="javascript:lpPressLoad('/zh/native/started')">原生应用：开始</a> 读起。</p>
+<p>参见<a href="javascript:lpPressLoad('/zh/guide/templates')">模板</a>和<a href="javascript:lpPressLoad('/zh/native/started')">原生：快速开始</a>。下一篇：<a href="javascript:lpPressLoad('/zh/articles/lupine-native-5-platforms')">Lupine.js Native 五端实现详解</a>。</p>

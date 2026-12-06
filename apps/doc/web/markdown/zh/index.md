@@ -47,6 +47,7 @@ sidebar:
     items:
       - /zh/articles/introduce-lupine.js
       - /zh/articles/cross-platform-app
+      - /zh/articles/lupine-native-5-platforms
       - /zh/articles/ssr-comparison
       - /zh/articles/css-in-js-lupine.js
       - /zh/articles/lupine-image-editor
@@ -67,7 +68,7 @@ styles:
 
 features:
   - title: 响应式，没有虚拟 DOM
-    details: '组件函数只运行一次，signal 变化时只更新读过它的那一处。没有专用编译器，最小的页面 gzip 后仅 6.5 KB。'
+    details: '组件函数只运行一次，signal 变化时只更新读过它的那一处。没有专用编译器，最小的页面 gzip 后仅 7.1 KB。'
   - title: 全栈与 SSR
     details: 'lupine.api 是类似 Express 的后端，自带服务端渲染：首屏就是完整的 HTML、样式和主题。'
   - title: 五个平台

@@ -66,7 +66,7 @@ export const App = () => {
 
 ## 目标
 
-- **小**：最小的网页压缩后 6.5 KB，包含 signal、渲染和 CSS-in-JS。原生发布包连同 JavaScript 引擎（Hermes）是 4 到 6 MB。
+- **小**：最小的网页压缩后 7.1 KB，包含 signal、渲染和 CSS-in-JS。原生发布包连同 JavaScript 引擎（Hermes）是 4 到 6 MB。
 - **依赖少**：应用里只有 Hermes 和 Yoga（flexbox 布局），构建用 esbuild，服务器端只有少数几个库。
 - **内置服务器端渲染**：lupine.api 渲染第一个页面，带上样式、主题和 meta 标签，之后由浏览器接管。
 - **一台 Mac 打包五个平台**：iOS、Android、macOS、Windows（交叉编译）和网页。

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // node dev/screenshots.js --app=<name in apps/> [--platforms=web,macos,windows,ios,android] [--size=1000x680]
 //   [--vm="Windows 11"] [--serial=<android device>] [--avd=<android emulator>] [--simulator=<iOS simulator>] [--fast]
-//   [--choose]
+//   [--choose] [--seconds=<time limit of a test run, default 300>]
 // node dev/screenshots.js --root: the README of lupine.js shows some of the pictures of the apps, copied to docs/screenshots
 //   (its marker: <!-- screenshots macos=<app>:<number> ios=<app>:<number>,<app>:<number> ... -->)
 // Pictures of an app on the five platforms for its README. The test entry of the app (lupine-native test) prints
@@ -142,6 +142,7 @@ const native = async (platform) => {
   if (platform === 'macos' || platform === 'windows') list.push(`--size=${size}`);
   if (platform === 'windows' && option('vm', '')) list.push(`--vm=${option('vm', '')}`);
   if ((platform === 'ios' || platform === 'android') && flag('fast')) list.push('--fast');
+  if (option('seconds', '')) list.push(`--seconds=${option('seconds', '')}`);
   let serial = '';
   if (platform === 'ios') serial = simulator();
   if (platform === 'android') androidDemo((serial = await androidDevice()), true);

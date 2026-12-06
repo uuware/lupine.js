@@ -1,0 +1,213 @@
+<h1 id="lupine-js-native-one-codebase-five-platforms-ios-android-macos-windows-and-web"><a class="header-anchor" href="#lupine-js-native-one-codebase-five-platforms-ios-android-macos-windows-and-web">#</a>Lupine.js Native: One Codebase, Five Platforms (iOS, Android, macOS, Windows, and Web)</h1><p>When I first introduced <strong>Lupine.js</strong> (<a href="https://dev.to/uuware/lupinejs-the-lightweight-frontend-efficient-backend-framework-21ok"><em>The Lightweight Frontend &amp; Efficient Backend Framework</em></a>), it was built around one simple goal: full-stack web development with SSR, CSS-in-JS, and a ~7 KB frontend—without the bloat of modern meta-frameworks.</p>
+<p>Since then, we completed a major architectural refactoring. Today, <strong>Lupine.js 1.x</strong> takes that same philosophy—<em>small binaries, zero hidden magic, direct control</em>—and extends it far beyond the browser.</p>
+<p>With <strong><code>lupine.native</code></strong>, one TypeScript/TSX codebase now runs natively across <strong>5 platforms</strong>:</p>
+<ul>
+<li><strong>iOS</strong> (UIKit)</li>
+<li><strong>Android</strong> (Android Views / Kotlin + JNI)</li>
+<li><strong>macOS</strong> (AppKit)</li>
+<li><strong>Windows</strong> (Single native Win32 window rendered with Direct2D &amp; DirectWrite)</li>
+<li><strong>Web</strong> (Standard DOM + full-stack SSR via <code>lupine.web</code> and <code>lupine.api</code>)</li>
+</ul>
+<p><strong>No WebView. No Virtual DOM. No custom compiler.</strong> Just signals driving each platform&#39;s real controls, producing <strong>4 to 6 MB</strong> native release builds with the JavaScript engine linked right inside.</p>
+<img src="/lupine.js/assets/doc/templates/fullstack-note-macos-1-home.png" width="640" alt="macOS fullstack-note">
+
+<table>
+<thead>
+<tr>
+<th align="center">Windows (<code>responsive-starter</code>)</th>
+<th align="center">Web (<code>doc-starter</code>)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="center"><img src="/lupine.js/assets/doc/templates/responsive-starter-windows-8-finance.png" width="360" alt="Windows"></td>
+<td align="center"><img src="/lupine.js/assets/doc/templates/doc-starter-web-1.png" width="360" alt="Web"></td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th align="center">iOS (<code>fullstack-note</code>)</th>
+<th align="center">iOS (<code>cv-starter</code>)</th>
+<th align="center">Android (<code>fullstack-note</code>)</th>
+<th align="center">Android Dark (<code>responsive-starter</code>)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="center"><img src="/lupine.js/assets/doc/templates/fullstack-note-ios-1-home.png" width="180" alt="iOS Home"></td>
+<td align="center"><img src="/lupine.js/assets/doc/templates/cv-starter-ios-3-chinese.png" width="180" alt="iOS CV"></td>
+<td align="center"><img src="/lupine.js/assets/doc/templates/fullstack-note-android-8-components.png" width="180" alt="Android Components"></td>
+<td align="center"><img src="/lupine.js/assets/doc/templates/responsive-starter-android-11-dark.png" width="180" alt="Android Dark"></td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="why-a-third-path-for-cross-platform"><a class="header-anchor" href="#why-a-third-path-for-cross-platform">#</a>Why a &quot;Third Path&quot; for Cross-Platform?</h2><p>Most cross-platform frameworks fall into one of two camps:</p>
+<ol>
+<li><strong>Web-in-a-shell (WebView / Electron / Tauri)</strong>: Easy to share code with the web, but you ship a browser engine or rely on WebView quirks, deal with browser memory overhead, and miss out on truly native UI primitives.</li>
+<li><strong>Virtual DOM + Async Native Bridge</strong>: You get native views, but your UI continuously diffs virtual trees in JavaScript and serializes batches of mutations across a bridge to the UI thread—causing subtle input lag or gesture desyncs under load.</li>
+</ol>
+<p><strong><code>lupine.native</code> takes a third path:</strong></p>
+<ol>
+<li><strong>Fine-grained signals instead of a Virtual DOM</strong>: Component functions run <strong>once</strong>. Reactive expressions (<code>{count}</code> or <code>{() =&gt; ...}</code>) bind directly to the exact property of the native control or DOM node.</li>
+<li><strong>Synchronous JS on the UI thread</strong>: JavaScript runs directly on the UI thread. When you tap a button or type a character, the event handler, all resulting signal updates, and a single <strong>Yoga</strong> flexbox layout pass happen synchronously in one step—inputs and gestures never lag a frame behind.</li>
+<li><strong>No custom compiler</strong>: You write standard TSX, bundled by <strong>esbuild</strong>. Reactivity is explicit and transparent: pass a function (<code>() =&gt; count() * 2</code> or <code>{count}</code>) where you want reactivity.</li>
+</ol>
+<hr>
+<h2 id="what-it-looks-like-in-code"><a class="header-anchor" href="#what-it-looks-like-in-code">#</a>What It Looks Like in Code</h2><p>Here is a complete cross-platform counter + input app that runs identically on iOS, Android, macOS, Windows, and the Web:</p>
+<pre><code class="language-tsx">import { createSignal, Platform, Text, TextInput, View } from &#39;lupine.native.core&#39;;
+import { Button } from &#39;lupine.native.components&#39;;
+import { runApp } from &#39;lupine.native.core/native&#39;; // on the web: &#39;lupine.native.core/web&#39;
+
+export const App = () =&gt; {
+  const [name, setName] = createSignal(&#39;&#39;);
+  return (
+    &lt;View style={{ flex: 1, padding: 24, gap: 12, justifyContent: &#39;center&#39; }}&gt;
+      &lt;Text style={{ fontSize: 24, fontWeight: &#39;700&#39; }}&gt;
+        {() =&gt; `Hello ${name() || Platform.OS}`}
+      &lt;/Text&gt;
+      &lt;TextInput value={name} onChangeText={setName} placeholder=&#39;Your name&#39; /&gt;
+      &lt;Button
+        title=&#39;Clear&#39;
+        kind=&#39;primary&#39;
+        disabled={() =&gt; !name()}
+        onPress={() =&gt; setName(&#39;&#39;)}
+      /&gt;
+    &lt;/View&gt;
+  );
+};
+
+runApp(App);
+</code></pre>
+<p>When <code>name</code> changes on keystrokes, <code>App</code> does <strong>not</strong> re-render. Only the text property of that single <code>UILabel</code> / <code>TextView</code> / <code>NSTextField</code> / DirectWrite text block / DOM node and the <code>disabled</code> state of the button are updated.</p>
+<hr>
+<h2 id="under-the-hood-the-refactored-architecture"><a class="header-anchor" href="#under-the-hood-the-refactored-architecture">#</a>Under the Hood: The Refactored Architecture</h2><p>To cover all five platforms cleanly without duplicating framework logic, we split the core of Lupine.js into layered packages:</p>
+<pre><code class="language-text">app/src (TSX) ──esbuild──▶ app.js / app.hbc (+ assets)
+  ├── lupine.native.components   themes, i18n, router, Screen, forms, overlays, lists, charts, games
+  ├── lupine.native.plugins      AdMob, Alipay, Apple/Google Sign-In, RevenueCat, WeChat, PDF, ONNX
+  └── lupine.native.core         primitives, platform APIs, Yoga layout, `lupine-native` CLI
+        ├── shells/ios           Objective-C++ ──▶ UIKit (iOS 15.1+)
+        ├── shells/android       Kotlin + JNI  ──▶ Android Views (API 24+)
+        ├── shells/macos         Objective-C++ ──▶ AppKit (macOS 11+)
+        ├── shells/windows       C++ Win32     ──▶ Direct2D &amp; DirectWrite + OpenGL 3.3 (Windows 10+)
+        └── shells/web           TypeScript    ──▶ DOM + SSR (`renderToString`)
+  └── lupine.core                signals, region-based renderer, themes, i18n, icons (shared with lupine.web!)
+</code></pre>
+<h3 id="1-one-core-renderer-lupine-core-shared-by-web-native"><a class="header-anchor" href="#1-one-core-renderer-lupine-core-shared-by-web-native">#</a>1. One Core Renderer (<code>lupine.core</code>) Shared by Web &amp; Native</h3><p>During the refactoring, we extracted the reactive engine (<code>createSignal</code>, <code>createMemo</code>, <code>createEffect</code>) and the region-based tree/list reconciler into <strong><code>lupine.core</code></strong>—zero dependencies, zero DOM assumptions.</p>
+<p>Both <strong><code>lupine.web</code></strong> (for web sites) and <strong><code>lupine.native.core</code></strong> (for 5-platform apps) run on this exact same renderer. Every platform simply implements a tiny <code>Host&lt;N&gt;</code> interface (<code>createNode</code>, <code>setProp</code>, <code>setEvent</code>, <code>insert</code>, <code>remove</code>).</p>
+<h3 id="2-two-embedded-javascript-engines-hermes-default-quickjs-ng"><a class="header-anchor" href="#2-two-embedded-javascript-engines-hermes-default-quickjs-ng">#</a>2. Two Embedded JavaScript Engines: Hermes (Default) &amp; QuickJS-ng</h3><p>Rather than shipping external <code>.dll</code> or <code>.framework</code> runtime blobs next to your app, <strong><code>lupine.native</code> builds the JS engine from source once and statically links it into your binary</strong>:</p>
+<ul>
+<li><strong>Hermes (default)</strong>: Source code is compiled ahead-of-time to Hermes bytecode (<code>.hbc</code>) during the build.<ul>
+<li>On <strong>iOS, Android, and macOS</strong>, C++ talks to Hermes directly via <strong>JSI</strong> (<code>engine_jsi.cpp</code>).</li>
+<li>On <strong>Windows</strong>, Hermes built from source talks JSI as well, and the whole <code>.exe</code> is cross-compiled straight from macOS or Linux with <code>llvm-mingw</code>. With <code>--hermes=prebuilt</code>, the app uses Microsoft&#39;s prebuilt <code>hermes.dll</code> through its <strong>Node-API C ABI</strong> (<code>engine_napi.cpp</code>)—a plain C interface, so even that <code>.exe</code> can be cross-compiled from macOS or Linux!</li>
+</ul>
+</li>
+<li><strong>QuickJS-ng (<code>--engine=quickjs</code>)</strong>: Available on iOS, macOS, and Windows for binaries a quarter to a third smaller and shorter GC pauses.</li>
+</ul>
+<h3 id="3-five-native-platform-shells"><a class="header-anchor" href="#3-five-native-platform-shells">#</a>3. Five Native Platform Shells</h3><p>Each shell is lean, purpose-built, and maps Lupine primitives directly to system capabilities:</p>
+<ul>
+<li><strong>iOS (<code>shells/ios</code>) &amp; macOS (<code>shells/macos</code>)</strong>: Objective-C++ shells driving <code>UIKit</code> (<code>UIView</code>, <code>UILabel</code>, <code>UIGestureRecognizer</code>, <code>CALayer</code> animations) and <code>AppKit</code> (<code>NSView</code>, multi-window desktop menus &amp; <code>startProcess</code>).</li>
+<li><strong>Android (<code>shells/android</code>)</strong>: Kotlin views (<code>Views.kt</code>, <code>Input.kt</code>, <code>GLView.kt</code>, <code>Camera.kt</code>, etc.) paired with a thin C++ JNI layer (<code>android_host.cpp</code>).</li>
+<li><strong>Windows (<code>shells/windows</code>)</strong>: A single native Win32 window that paints the entire Yoga view tree with <strong>Direct2D and DirectWrite</strong>—requiring zero external runtimes and producing a single standalone <code>.exe</code>. Focused text inputs, <code>&lt;Video&gt;</code>, and <code>&lt;WebView&gt;</code> use real Win32/WebView2 controls, <code>&lt;GL&gt;</code> uses OpenGL 3.3, and a built-in software rasterizer fallback lets you run and inspect the <code>.exe</code> directly on macOS/Linux via <strong>Wine</strong> (or <code>LUPINE_RENDERER=software</code>).</li>
+<li><strong>Web (<code>shells/web</code>)</strong>: Standard DOM elements with CSS Flexbox layout. Even better, your native app can live <strong>inside a full-stack <code>lupine.web</code> + <code>lupine.api</code> site with full SSR</strong>:<ul>
+<li><code>renderToString</code> awaits async components (<code>fetchData()</code>) on the server and outputs real HTML + CSS <code>@media</code> rules (<code>media({ base: &#39;column&#39;, mobileAbove: &#39;row&#39; })</code>) before any JS loads.</li>
+<li>Using <code>PageRouter</code> with <code>{ keep: true }</code>, navigating between SSR marketing/content pages and the app preserves your app&#39;s exact scroll positions, open tabs, and input state!</li>
+</ul>
+</li>
+</ul>
+<h3 id="4-write-shared-c-modules-once-for-all-native-platforms"><a class="header-anchor" href="#4-write-shared-c-modules-once-for-all-native-platforms">#</a>4. Write Shared C++ Modules Once for All Native Platforms</h3><p>Need heavy image processing, audio DSP, or an existing C/C++ library? Add a <code>native/module.cpp</code> and register functions with <code>lupineRegisterModules</code>. You get automatic async worker-queue execution (<code>native.call(&#39;calc.sum&#39;, buffer)</code>) or synchronous UI-thread calls (<code>native.callSync</code>) across iOS, Android, macOS, and Windows from one C++ file.</p>
+<hr>
+<h2 id="beyond-buttons-everything-included"><a class="header-anchor" href="#beyond-buttons-everything-included">#</a>Beyond Buttons: Everything Included</h2><p><code>lupine.native</code> isn&#39;t limited to basic forms and text. Out of the box, the same TSX API covers:</p>
+<ul>
+<li><strong>Graphics &amp; 3D</strong>: <code>&lt;Canvas&gt;</code> (2D), <code>&lt;Svg&gt;</code>, <code>&lt;Icon&gt;</code>, and <code>&lt;GL&gt;</code> (full <strong>WebGL 2</strong>—even <strong>three.js</strong> runs as-is on all 5 platforms).</li>
+<li><strong>Media &amp; Hardware</strong>: Low-latency Web Audio (<code>miniaudio</code> backend on native, Web Audio on web), microphone recording, <code>&lt;Camera&gt;</code>, barcode scanning, <code>&lt;Video&gt;</code>, notifications, geolocation, biometrics (Face ID / Touch ID / Windows Hello), haptics, clipboard, sharing, printing, and WebSockets.</li>
+<li><strong>UI Library (<code>lupine.native.components</code>)</strong>: Unified cross-platform <code>Pages</code> + responsive <code>NavBar</code> (bottom tabs on mobile, side rail on desktop/wide screens), <code>OverlayHost</code> (sheets, dialogs, toasts), forms, pickers, <code>DataTable</code>, <code>Markdown</code>, <code>QRCode</code>/<code>Barcode</code>, charts, 2D game helpers, live theming (<code>col()</code>, <code>deriveTheme</code>), and i18n (<code>tr()</code>, <code>addTexts</code>). The groups of components and how one of them runs on every platform: <a href="javascript:lpPressLoad('/en/articles/cross-platform-app')">Signals, styles and components</a>.</li>
+<li><strong>On-Demand Native Plugins (<code>lupine.native.plugins</code>)</strong>: Declared in <code>package.json</code> under <code>lupineNative.plugins</code> so unused SDKs add zero bytes—supporting <strong>WeChat</strong>, <strong>Alipay</strong>, <strong>Sign in with Apple</strong>, <strong>Google Sign-In</strong>, <strong>RevenueCat</strong> (<code>purchases</code>), <strong>AdMob</strong>, <strong>PDF rendering</strong>, and on-device AI inference with <strong>ONNX Runtime</strong> (Core ML on Apple, NNAPI on Android, Web Worker on Web).</li>
+</ul>
+<hr>
+<h2 id="real-numbers-binary-size-performance"><a class="header-anchor" href="#real-numbers-binary-size-performance">#</a>Real Numbers: Binary Size &amp; Performance</h2><p>All benchmarks below are reproducible from <a href="https://github.com/uuware/lupine.js/tree/main/apps/native-bench"><code>apps/native-bench</code></a> (measured on a 2020 Intel Core i7 MacBook Pro, Windows 11 Parallels VM, iPhone XR, Huawei nova 7, and REDMI Note 15 Pro):</p>
+<h3 id="release-binary-size-small-app"><a class="header-anchor" href="#release-binary-size-small-app">#</a>Release Binary Size (Small App)</h3><table>
+<thead>
+<tr>
+<th>Platform</th>
+<th align="right">Hermes from source (default)</th>
+<th align="right">Hermes prebuilt</th>
+<th align="right">QuickJS-ng</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>iOS</strong> (simulator)</td>
+<td align="right"><strong>3.9 MB</strong></td>
+<td align="right">9.0 MB</td>
+<td align="right"><strong>2.9 MB</strong></td>
+</tr>
+<tr>
+<td><strong>Android</strong> arm64 (APK)</td>
+<td align="right"><strong>5.4 MB</strong></td>
+<td align="right">6.5 MB</td>
+<td align="right">—</td>
+</tr>
+<tr>
+<td><strong>macOS</strong></td>
+<td align="right"><strong>4.9 MB</strong></td>
+<td align="right">14.4 MB</td>
+<td align="right"><strong>3.3 MB</strong></td>
+</tr>
+<tr>
+<td><strong>Windows</strong> x64 (<code>.exe</code>)</td>
+<td align="right"><strong>4.8 MB</strong></td>
+<td align="right">9.6 MB (with <code>hermes.dll</code>)</td>
+<td align="right"><strong>3.7 MB</strong></td>
+</tr>
+</tbody></table>
+<p>On the <strong>Web</strong>:</p>
+<ul>
+<li>Minimal <code>lupine.web</code> page (signals, TSX, rendering): <strong>7.1 KB</strong> compressed (<code>16.6 KB</code> raw)</li>
+<li>Minimal <code>lupine.native</code> app as a web page: <strong>14.2 KB</strong> compressed (<code>36.1 KB</code> raw), or <strong>18.4 KB</strong> with a themed <code>Button</code></li>
+</ul>
+<h3 id="engine-device-ui-performance"><a class="header-anchor" href="#engine-device-ui-performance">#</a>Engine &amp; Device UI Performance</h3><ul>
+<li><strong>GC Pause (longest step while 400,000 objects are live)</strong>:<ul>
+<li>Windows: <code>7.1 ms</code> (Hermes source) / <code>1.5 ms</code> (QuickJS-ng)</li>
+<li>macOS: <code>3.2 ms</code> (Hermes source) / <code>0.4 ms</code> (QuickJS-ng)</li>
+</ul>
+</li>
+<li><strong>Framework UI Operations (1,000 rows of 3 views)</strong>:<ul>
+<li>Change 100 of 1,000 rows: <code>15.6 ms</code> (iPhone XR), <code>6.9 ms</code> (REDMI Note 15 Pro), <code>5.1 ms</code> (macOS), <code>2.2 ms</code> (Windows), <code>0.7 ms</code> (Web)</li>
+<li>Frame rates hit the display cap (<strong>60 fps</strong> on iPhone XR / Huawei nova 7 / Web, <strong>120 fps</strong> on REDMI Note 15 Pro) across scrolling lists, fades, motion, Canvas 2D, and OpenGL scenes.</li>
+</ul>
+</li>
+</ul>
+<hr>
+<h2 id="developer-experience-5-targets-from-one-mac-or-docker"><a class="header-anchor" href="#developer-experience-5-targets-from-one-mac-or-docker">#</a>Developer Experience: 5 Targets From One Mac (or Docker)</h2><p>You don&#39;t need five machines on your desk to build and test five platforms:</p>
+<pre><code class="language-bash">npx create-lupine@latest my-app     # Pick from 5 full-stack/cross-platform templates
+cd my-app
+npm install
+npx lupine-native doctor            # Checks missing tools (Xcode, Android SDK, CMake, Wine...)
+</code></pre>
+<p>Run any target with one command:</p>
+<pre><code class="language-bash">npm run dev                         # Full-stack Web + SSR + Node.js API (http://localhost:11080)
+npm run run-mac                     # Native macOS app
+npm run run-exe                     # Cross-compiles Windows .exe via llvm-mingw and runs it in Wine!
+npm run native -- ios --app=my-app --run
+npm run native -- android --app=my-app --run
+</code></pre>
+<p>No Android Studio or Windows toolchain installed? Build inside a container with zero local setup:</p>
+<pre><code class="language-bash">npx lupine-native docker android --app=my-app
+npx lupine-native docker windows --app=my-app
+</code></pre>
+<p>And every template ships with <strong>real UI integration tests</strong> (<code>npx lupine-native test &lt;platform&gt;</code>) that drive actual native controls via <code>testID</code> (<code>click</code>, <code>type</code>, <code>focus</code>, <code>text</code>, sizes and positions) and capture screenshots—even driving a Windows 11 Parallels VM directly from macOS (<code>--vm=&quot;Windows 11&quot;</code>).</p>
+<h3 id="templates-ready-out-of-the-box"><a class="header-anchor" href="#templates-ready-out-of-the-box">#</a>Templates Ready Out of the Box</h3><p>Running <code>npx create-lupine@latest</code> gives you five starter templates that all build to iOS, Android, macOS, Windows, and Web:</p>
+<ul>
+<li><strong><code>fullstack-note</code></strong>: Tabs, side menu, authentication, and server-synced notes</li>
+<li><strong><code>fullstack-starter</code></strong>: Accounts, database-backed API, admin console, and 5-platform app</li>
+<li><strong><code>responsive-starter</code></strong>: Adaptive tabs/sidebar app with local notes, finance tracker, and tools</li>
+<li><strong><code>doc-starter</code></strong>: Markdown documentation site (<code>lupine.press</code>) packaged as native apps &amp; GitHub Pages</li>
+<li><strong><code>cv-starter</code></strong>: Multi-language Markdown CV as a site and native app</li>
+</ul>
+<hr>
+<h2 id="battle-tested-in-production"><a class="header-anchor" href="#battle-tested-in-production">#</a>Battle-Tested in Production</h2><p>This isn&#39;t a toy architecture. We built Lupine.js and <code>lupine.native</code> by shipping real software with it—including a full production music app (with its website and admin console), a desktop video tool for macOS and Windows, and roughly <strong>40 games and utility apps</strong> running across iOS, Android, macOS, Windows, and the Web (published on Google Play and the App Store).</p>
+<hr>
+<h2 id="try-lupine-js-today"><a class="header-anchor" href="#try-lupine-js-today">#</a>Try Lupine.js Today</h2><p>If you want one TypeScript codebase that covers <strong>SSR websites, Node.js APIs, and 4–6 MB native apps on iOS, Android, macOS, and Windows</strong> without dragging along a WebView or Virtual DOM:</p>
+<ul>
+<li><strong>GitHub</strong>: <a href="https://github.com/uuware/lupine.js">https://github.com/uuware/lupine.js</a></li>
+<li><strong>Documentation</strong>: <a href="javascript:lpPressLoad('/en/guide/introduction')">Introduction</a>, <a href="javascript:lpPressLoad('/en/guide/quick-start')">Quick start</a>, <a href="javascript:lpPressLoad('/en/guide/templates')">Templates</a></li>
+</ul>
+<p>Give <strong>Lupine.js</strong> a star on GitHub and spin up your first 5-platform app with <code>npx create-lupine@latest</code>!</p>

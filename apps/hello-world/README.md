@@ -1,6 +1,6 @@
 # hello-world
 
-The smallest app of lupine.web: a counter, made in the browser only (without the router of lupine.web the server sends `index.html` as it is; the templates (`apps/lupine-template-*`) have pages that the server renders first). 6.5 KB compressed; `node apps/native-bench/scripts/web.mjs` measures it and builds it into `dist/hello-world` (open its `index.html`).
+The smallest app of lupine.web: a counter, made in the browser only (without the router of lupine.web the server sends `index.html` as it is; the templates (`apps/lupine-template-*`) have pages that the server renders first). 7.1 KB compressed; `node apps/native-bench/scripts/web.mjs` measures it and builds it into `dist/hello-world` (open its `index.html`).
 
 | Part | Where |
 | --- | --- |

@@ -66,7 +66,7 @@ The same signals, the same TSX. `View` is a `UIView` on iOS, an Android view, an
 
 ## What it aims at
 
-- **Small**: the smallest web page is 6.5 KB compressed, with signals, rendering and CSS-in-JS. A native release build is 4 to 6 MB with its JavaScript engine (Hermes).
+- **Small**: the smallest web page is 7.1 KB compressed, with signals, rendering and CSS-in-JS. A native release build is 4 to 6 MB with its JavaScript engine (Hermes).
 - **Few dependencies**: Hermes and Yoga (the flexbox layout) in the apps, esbuild for the build, a few libraries on the server.
 - **Server-side rendering built in**: lupine.api renders the first page with its styles, theme and meta tags; the browser then takes over.
 - **Five targets from one Mac**: iOS, Android, macOS, Windows (cross-compiled) and the web.

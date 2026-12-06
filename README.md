@@ -2,7 +2,7 @@
 
 One TypeScript code base for web sites, Node.js back ends and native apps on **iOS, Android, macOS and Windows**. Signals instead of a virtual DOM, the controls of each platform instead of a web view, and no compiler of its own.
 
-- **6.5 KB**: the smallest web page, compressed, with signals, rendering and CSS-in-JS.
+- **7.1 KB**: the smallest web page, compressed, with signals, rendering and CSS-in-JS.
 - **4 to 6 MB**: a native release build with its JavaScript engine, on every platform. Nothing else to install.
 - **Five targets from one Mac**: iOS, Android, macOS, Windows (cross-compiled; run via Wine) and the web. Android and Windows can also be built in Docker on macOS and Linux, or natively on Windows.
 - **Server-side rendering built in**: lupine.api renders lupine.web pages; the browser takes over.

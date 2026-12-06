@@ -1,0 +1,212 @@
+<h1 id="lupine-js-的-native-5-端实现-一套代码覆盖-ios-android-macos-windows-和-web"><a class="header-anchor" href="#lupine-js-的-native-5-端实现-一套代码覆盖-ios-android-macos-windows-和-web">#</a>Lupine.js 的 Native 5 端实现：一套代码覆盖 iOS、Android、macOS、Windows 和 Web</h1><p>在 Lupine.js 第一次发布时（<a href="https://dev.to/uuware/lupinejs-the-lightweight-frontend-efficient-backend-framework-21ok"><em>Lupine.js - The Lightweight Frontend &amp; Efficient Backend Framework</em></a>），它的核心目标是：用不到 7 KB 的前端和极简的 Node.js 后端，开箱即用地提供服务端渲染（SSR）和内置 CSS-in-JS，摆脱现代重型元框架的臃肿。</p>
+<p>在这之后，我们对整个框架做了一次非常彻底的重构。如今的 <strong>Lupine.js 1.x</strong> 将“极小体积、零黑盒魔法、完全掌控”的设计哲学从浏览器延伸到了全平台。</p>
+<p>借助全新的 <strong><code>lupine.native</code></strong>，同一份 TypeScript / TSX 代码库可以直接覆盖 <strong>5 个端设备</strong>：</p>
+<ul>
+<li><strong>iOS</strong>（UIKit 原生控件）</li>
+<li><strong>Android</strong>（Android 原生视图 / Kotlin + JNI）</li>
+<li><strong>macOS</strong>（AppKit 原生控件）</li>
+<li><strong>Windows</strong>（单窗口 Win32 + Direct2D &amp; DirectWrite 自绘与原生输入控件）</li>
+<li><strong>Web</strong>（标准 DOM，支持静态页面与 <code>lupine.web</code> + <code>lupine.api</code> 完整 SSR）</li>
+</ul>
+<p><strong>没有 WebView，没有虚拟 DOM，也没有专用编译器。</strong> 同一份 TSX 和 Signals 直接驱动各个平台的真实控件，内置链接 JavaScript 引擎后的原生发布包只有 <strong>4 到 6 MB</strong>。</p>
+<img src="/lupine.js/assets/doc/templates/fullstack-note-macos-1-home.png" width="640" alt="macOS fullstack-note">
+
+<table>
+<thead>
+<tr>
+<th align="center">Windows (<code>responsive-starter</code>)</th>
+<th align="center">Web (<code>doc-starter</code>)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="center"><img src="/lupine.js/assets/doc/templates/responsive-starter-windows-8-finance.png" width="360" alt="Windows"></td>
+<td align="center"><img src="/lupine.js/assets/doc/templates/doc-starter-web-1.png" width="360" alt="Web"></td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th align="center">iOS (<code>fullstack-note</code>)</th>
+<th align="center">iOS (<code>cv-starter</code>)</th>
+<th align="center">Android (<code>fullstack-note</code>)</th>
+<th align="center">Android 深色 (<code>responsive-starter</code>)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="center"><img src="/lupine.js/assets/doc/templates/fullstack-note-ios-1-home.png" width="180" alt="iOS Home"></td>
+<td align="center"><img src="/lupine.js/assets/doc/templates/cv-starter-ios-3-chinese.png" width="180" alt="iOS CV"></td>
+<td align="center"><img src="/lupine.js/assets/doc/templates/fullstack-note-android-8-components.png" width="180" alt="Android Components"></td>
+<td align="center"><img src="/lupine.js/assets/doc/templates/responsive-starter-android-11-dark.png" width="180" alt="Android Dark"></td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="为什么选择-第三条路"><a class="header-anchor" href="#为什么选择-第三条路">#</a>为什么选择“第三条路”？</h2><p>目前常见的“一次编写，到处运行”方案主要分为两类：</p>
+<ol>
+<li><strong>网页套壳（WebView / Electron / Tauri）</strong>：Web 代码复用度高，但需要携带浏览器内核或受限于系统 WebView 的差异与内存开销，难以拥有真正原生的交互和轻量体量。</li>
+<li><strong>虚拟 DOM + 异步原生桥接</strong>：虽然能渲染原生视图，但每次状态变化都要在 JS 里做虚拟 DOM Diff，再把变更指令跨线程序列化发给原生 UI 线程，在快速输入、列表滚动或高频手势时容易出现“慢一拍”的问题。</li>
+</ol>
+<p><strong><code>lupine.native</code> 走了第三条路：</strong></p>
+<ol>
+<li><strong>细粒度 Signals，没有虚拟 DOM</strong>：组件函数<strong>只运行一次</strong>。JSX 中的响应式表达式（如 <code>{count}</code> 或 <code>{() =&gt; ...}</code>）直接与对应原生控件或 DOM 节点的单个属性绑定，更新状态时只修改那一个控件的属性。</li>
+<li><strong>JS 同步运行在 UI 线程</strong>：一次点击或输入事件、它触发的所有 Signal 更新、以及一次 <strong>Yoga</strong> Flexbox 布局计算都在同一步内同步完成，输入框和手势跟手，不会比线程桥接慢半拍。</li>
+<li><strong>没有专用编译器</strong>：使用标准的 TSX 语法和 <strong>esbuild</strong> 打包。想让某个位置响应状态变化，只需要传入函数（<code>{count}</code> 或 <code>{() =&gt; count() * 2}</code>），语义清晰、无任何编译期黑魔法。</li>
+</ol>
+<hr>
+<h2 id="代码长什么样"><a class="header-anchor" href="#代码长什么样">#</a>代码长什么样？</h2><p>下面这个包含响应式输入和按钮状态的应用，无需修改任何业务代码，就可以同时跑在 iOS、Android、macOS、Windows 和 Web 五个平台上：</p>
+<pre><code class="language-tsx">import { createSignal, Platform, Text, TextInput, View } from &#39;lupine.native.core&#39;;
+import { Button } from &#39;lupine.native.components&#39;;
+import { runApp } from &#39;lupine.native.core/native&#39;; // 网页端为 &#39;lupine.native.core/web&#39;
+
+export const App = () =&gt; {
+  const [name, setName] = createSignal(&#39;&#39;);
+  return (
+    &lt;View style={{ flex: 1, padding: 24, gap: 12, justifyContent: &#39;center&#39; }}&gt;
+      &lt;Text style={{ fontSize: 24, fontWeight: &#39;700&#39; }}&gt;
+        {() =&gt; `你好 ${name() || Platform.OS}`}
+      &lt;/Text&gt;
+      &lt;TextInput value={name} onChangeText={setName} placeholder=&#39;你的名字&#39; /&gt;
+      &lt;Button
+        title=&#39;清空&#39;
+        kind=&#39;primary&#39;
+        disabled={() =&gt; !name()}
+        onPress={() =&gt; setName(&#39;&#39;)}
+      /&gt;
+    &lt;/View&gt;
+  );
+};
+
+runApp(App);
+</code></pre>
+<p>在键盘输入过程中，<code>App</code> 组件函数<strong>不会重新执行</strong>；只有 <code>Text</code> 对应的原生控件文本（<code>UILabel</code> / <code>TextView</code> / <code>NSTextField</code> / DirectWrite 文本 / DOM 节点）以及 <code>Button</code> 的禁用状态会被直接更新。</p>
+<hr>
+<h2 id="重构后的核心架构拆解"><a class="header-anchor" href="#重构后的核心架构拆解">#</a>重构后的核心架构拆解</h2><p>为了让同一套核心能力无缝覆盖 Web 和四个原生平台，我们在这次重构中把整个框架重新分层：</p>
+<pre><code class="language-text">app/src (TSX) ──esbuild──▶ app.js / app.hbc (+ 资源文件)
+  ├── lupine.native.components   主题、多语言、路由、Screen、表单、弹层、列表、图表、游戏组件
+  ├── lupine.native.plugins      微信、支付宝、Apple/Google 登录、RevenueCat 内购、AdMob、PDF、ONNX
+  └── lupine.native.core         基础原语、平台能力、Yoga 布局、`lupine-native` CLI
+        ├── shells/ios           Objective-C++ ──▶ UIKit (iOS 15.1+)
+        ├── shells/android       Kotlin + JNI  ──▶ Android Views (API 24+)
+        ├── shells/macos         Objective-C++ ──▶ AppKit (macOS 11+)
+        ├── shells/windows       C++ Win32     ──▶ Direct2D &amp; DirectWrite + OpenGL 3.3 (Windows 10+)
+        └── shells/web           TypeScript    ──▶ DOM + SSR (`renderToString`)
+  └── lupine.core                Signals、区域渲染器、主题、多语言、图标（与 lupine.web 共用）
+</code></pre>
+<h3 id="1-web-与-native-共用同一套渲染核心-lupine-core"><a class="header-anchor" href="#1-web-与-native-共用同一套渲染核心-lupine-core">#</a>1. Web 与 Native 共用同一套渲染核心（<code>lupine.core</code>）</h3><p>我们把响应式系统（<code>createSignal</code>、<code>createMemo</code>、<code>createEffect</code>）以及基于 Region 的节点/列表增量更新器抽离成零依赖、不假设 DOM 存在的 <strong><code>lupine.core</code></strong>。</p>
+<p>无论是面向网站的 <strong><code>lupine.web</code></strong>，还是面向五端应用的 <strong><code>lupine.native.core</code></strong>，底层都跑在同一套渲染器上。每个平台只需要实现一个极简的 <code>Host&lt;N&gt;</code> 接口（创建节点、设置属性、绑定事件、插入/移除节点）。</p>
+<h3 id="2-js-引擎直接静态链接进程序-hermes-默认-与-quickjs-ng"><a class="header-anchor" href="#2-js-引擎直接静态链接进程序-hermes-默认-与-quickjs-ng">#</a>2. JS 引擎直接静态链接进程序：Hermes（默认）与 QuickJS-ng</h3><p>发布应用时不需要在 <code>.exe</code> 旁边附带一堆 <code>.dll</code> 或外部框架。<strong><code>lupine.native</code> 会从源码编译 JS 引擎并直接静态链接进可执行文件</strong>：</p>
+<ul>
+<li><strong>Hermes（默认）</strong>：构建时将 JS 编译为 Hermes 字节码（<code>.hbc</code>）。<ul>
+<li>在 <strong>iOS、Android 和 macOS</strong> 上，C++ 层通过 <strong>JSI</strong>（<code>engine_jsi.cpp</code>）直接与 Hermes 通信。</li>
+<li>在 <strong>Windows</strong> 上，从源码编译的 Hermes 同样走 JSI，整个 <code>.exe</code> 在 macOS 或 Linux 上用 <code>llvm-mingw</code> 直接交叉编译。使用 <code>--hermes=prebuilt</code> 时，应用通过 <strong>Node-API C ABI</strong>（<code>engine_napi.cpp</code>）调用微软预编译的 <code>hermes.dll</code>——纯 C 接口，所以这种 <code>.exe</code> 同样可以在 macOS 或 Linux 上交叉编译！</li>
+</ul>
+</li>
+<li><strong>QuickJS-ng（<code>--engine=quickjs</code>）</strong>：支持 iOS、macOS 和 Windows，发布包体积再缩小约四分之一到三分之一，垃圾回收停顿更短。</li>
+</ul>
+<h3 id="3-五端外壳-shell-的实现方式"><a class="header-anchor" href="#3-五端外壳-shell-的实现方式">#</a>3. 五端外壳（Shell）的实现方式</h3><ul>
+<li><strong>iOS（<code>shells/ios</code>）与 macOS（<code>shells/macos</code>）</strong>：Objective-C++ 外壳直接驱动 <code>UIKit</code>（<code>UIView</code>、<code>UILabel</code>、<code>UIGestureRecognizer</code>、<code>CALayer</code> 动画）和 <code>AppKit</code>（<code>NSView</code>、桌面窗口管理、菜单和外部进程调用）。</li>
+<li><strong>Android（<code>shells/android</code>）</strong>：Kotlin 原生视图（<code>Views.kt</code>、<code>Input.kt</code>、<code>GLView.kt</code>、<code>Camera.kt</code> 等）配合轻量 C++ JNI 层（<code>android_host.cpp</code>）。</li>
+<li><strong>Windows（<code>shells/windows</code>）</strong>：一个原生 Win32 窗口用 <strong>Direct2D 和 DirectWrite</strong> 绘制整棵 Yoga 视图树，无需安装任何外部运行时即可生成单文件 <code>.exe</code>；仅聚焦中的输入框、<code>&lt;Video&gt;</code> 和 <code>&lt;WebView&gt;</code> 使用系统原生控件，<code>&lt;GL&gt;</code> 使用 OpenGL 3.3。同时内置了纯软件光栅化回退（<code>LUPINE_RENDERER=software</code>），让你可以在 Mac / Linux 上直接通过 <strong>Wine</strong> 运行和测试 <code>.exe</code>。</li>
+<li><strong>Web（<code>shells/web</code>）</strong>：渲染为标准 DOM 元素和 CSS Flexbox 布局。更重要的是，五端应用可以直接作为 <strong><code>lupine.web</code> + <code>lupine.api</code> 全栈站点的一部分，享受完整的 SSR</strong>：<ul>
+<li>服务端 <code>renderToString</code> 会等待异步组件（<code>fetchData()</code>）完成数据拉取，并根据 <code>media({ base: &#39;column&#39;, mobileAbove: &#39;row&#39; })</code> 直接输出带 <code>@media</code> 断点的首屏 HTML 与 CSS。</li>
+<li>结合 <code>PageRouter</code> 的 <code>{ keep: true }</code> 模式，用户在网站文章页与应用页面之间来回切换时，应用实例会被保留，输入内容、滚动位置和打开的页面状态都不会丢失。</li>
+</ul>
+</li>
+</ul>
+<h3 id="4-一份-c-模块覆盖四个原生平台"><a class="header-anchor" href="#4-一份-c-模块覆盖四个原生平台">#</a>4. 一份 C++ 模块覆盖四个原生平台</h3><p>遇到高耗时计算、音视频编解码或需要复用已有 C/C++ 库时，只需编写一份 <code>native/module.cpp</code> 并通过 <code>lupineRegisterModules</code> 注册，即可在 JS 中用 <code>native.call(&#39;calc.sum&#39;, buffer)</code> 在独立工作线程中异步执行，或用 <code>native.callSync</code> 在 UI 线程同步返回结果，一套 C++ 代码同时服务 iOS、Android、macOS 和 Windows。</p>
+<hr>
+<h2 id="不止基础控件-完整的能力栈"><a class="header-anchor" href="#不止基础控件-完整的能力栈">#</a>不止基础控件：完整的能力栈</h2><p><code>lupine.native</code> 为 5 个平台提供了高度一致的内置能力：</p>
+<ul>
+<li><strong>图形与 3D</strong>：<code>&lt;Canvas&gt;</code>（2D 绘图）、<code>&lt;Svg&gt;</code>、<code>&lt;Icon&gt;</code>、以及 <code>&lt;GL&gt;</code>（完整的 <strong>WebGL 2</strong> 支持，<strong>three.js</strong> 可原样直接运行）。</li>
+<li><strong>多媒体与硬件接口</strong>：基于 <code>miniaudio</code> 的低延迟 Web Audio 混音与麦克风录音、<code>&lt;Camera&gt;</code> 与条码识别、<code>&lt;Video&gt;</code>、通知、定位、生物识别（Face ID / Touch ID / Windows Hello）、触感反馈、剪贴板、系统分享、打印和 WebSocket。</li>
+<li><strong>跨平台组件库（<code>lupine.native.components</code>）</strong>：统一主题（<code>col()</code>、<code>deriveTheme</code>）与多语言（<code>tr()</code>、<code>addTexts</code>），提供 <code>Pages</code> + 响应式 <code>NavBar</code>（手机端为底部标签栏，桌面/宽屏自动变为侧边导航栏）、<code>Screen</code>、<code>OverlayHost</code>（弹窗、ActionSheet、Toast）、表单、选择器、<code>DataTable</code>、<code>Markdown</code>、<code>QRCode</code>/<code>Barcode</code>、图表及 2D 游戏辅助模块。组件的分类，以及一个组件怎样跑在每个平台上，见上一篇：<a href="javascript:lpPressLoad('/zh/articles/cross-platform-app')">Signals、样式与跨平台组件</a>。</li>
+<li><strong>按需编译的第三方 SDK 插件（<code>lupine.native.plugins</code>）</strong>：只需在 <code>package.json</code> 的 <code>lupineNative.plugins</code> 中声明需要的插件，未启用的插件不会编入包内。已支持 <strong>微信（登录/支付/分享/客服）</strong>、<strong>支付宝</strong>、<strong>Sign in with Apple</strong>、<strong>Google 登录</strong>、<strong>RevenueCat 内购订阅</strong>、<strong>AdMob 广告</strong>、<strong>PDF 渲染</strong>，以及基于 <strong>ONNX Runtime</strong> 的端侧 AI 推理（Apple 上调用 Core ML，Android 上调用 NNAPI，Web 上运行于 Worker）。</li>
+</ul>
+<hr>
+<h2 id="实测数据-包体积与性能表现"><a class="header-anchor" href="#实测数据-包体积与性能表现">#</a>实测数据：包体积与性能表现</h2><p>以下数据均来自仓库内可复现的基准测试 <a href="https://github.com/uuware/lupine.js/tree/main/apps/native-bench"><code>apps/native-bench</code></a>（测试设备包括 2020 款 Intel Core i7 MacBook Pro、Parallels Windows 11 虚拟机、iPhone XR、华为 nova 7 和 REDMI Note 15 Pro）：</p>
+<h3 id="小型应用-release-发布包体积"><a class="header-anchor" href="#小型应用-release-发布包体积">#</a>小型应用 Release 发布包体积</h3><table>
+<thead>
+<tr>
+<th>平台</th>
+<th align="right">Hermes 源码编译（默认）</th>
+<th align="right">Hermes 预编译库</th>
+<th align="right">QuickJS-ng</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>iOS</strong> (simulator)</td>
+<td align="right"><strong>3.9 MB</strong></td>
+<td align="right">9.0 MB</td>
+<td align="right"><strong>2.9 MB</strong></td>
+</tr>
+<tr>
+<td><strong>Android</strong> arm64 (APK)</td>
+<td align="right"><strong>5.4 MB</strong></td>
+<td align="right">6.5 MB</td>
+<td align="right">—</td>
+</tr>
+<tr>
+<td><strong>macOS</strong></td>
+<td align="right"><strong>4.9 MB</strong></td>
+<td align="right">14.4 MB</td>
+<td align="right"><strong>3.3 MB</strong></td>
+</tr>
+<tr>
+<td><strong>Windows</strong> x64 (<code>.exe</code>)</td>
+<td align="right"><strong>4.8 MB</strong></td>
+<td align="right">9.6 MB（含 <code>hermes.dll</code>）</td>
+<td align="right"><strong>3.7 MB</strong></td>
+</tr>
+</tbody></table>
+<p>在 <strong>Web 端</strong>：</p>
+<ul>
+<li><code>lupine.web</code> 最小页面（Signals、TSX、渲染）：<strong>7.1 KB</strong>（gzip 压缩后，未压缩 <code>16.6 KB</code>）</li>
+<li><code>lupine.native</code> 应用打包为网页：<strong>14.2 KB</strong>（gzip 压缩后，未压缩 <code>36.1 KB</code>）；带主题 <code>Button</code> 为 <strong>18.4 KB</strong></li>
+</ul>
+<h3 id="引擎-gc-与-ui-帧率"><a class="header-anchor" href="#引擎-gc-与-ui-帧率">#</a>引擎 GC 与 UI 帧率</h3><ul>
+<li><strong>40 万对象存活时的最长 GC 单步停顿</strong>：<ul>
+<li>Windows：<code>7.1 ms</code>（Hermes 源码）/ <code>1.5 ms</code>（QuickJS-ng）</li>
+<li>macOS：<code>3.2 ms</code>（Hermes 源码）/ <code>0.4 ms</code>（QuickJS-ng）</li>
+</ul>
+</li>
+<li><strong>1000 行（每行 3 个视图）修改其中 100 行</strong>：<ul>
+<li>iPhone XR <code>15.6 ms</code>、REDMI Note 15 Pro <code>6.9 ms</code>、macOS <code>5.1 ms</code>、Windows <code>2.2 ms</code>、Web <code>0.7 ms</code></li>
+</ul>
+</li>
+<li><strong>真实绘制帧率</strong>：在列表滚动、透明度渐变、位移、Canvas 2D 和 OpenGL 场景中均能跑满设备刷新率上限（iPhone XR / 华为 nova 7 / Web 为 <strong>60 fps</strong>，REDMI Note 15 Pro 为 <strong>120 fps</strong>）。</li>
+</ul>
+<hr>
+<h2 id="一台-mac-或-docker-搞定-5-端构建与自动化测试"><a class="header-anchor" href="#一台-mac-或-docker-搞定-5-端构建与自动化测试">#</a>一台 Mac（或 Docker）搞定 5 端构建与自动化测试</h2><p>你不需要准备五台电脑来构建和测试五个平台：</p>
+<pre><code class="language-bash">npx create-lupine@latest my-app     # 选择 5 个模板之一
+cd my-app
+npm install
+npx lupine-native doctor            # 自动诊断缺少哪些环境（Xcode、Android SDK、CMake、Wine...）
+</code></pre>
+<p>一条命令运行任意端：</p>
+<pre><code class="language-bash">npm run dev                         # Web 站点 + SSR + Node.js 后端 (http://localhost:11080)
+npm run run-mac                     # 原生 macOS 应用
+npm run run-exe                     # 在 Mac 上用 llvm-mingw 交叉编译 .exe 并通过 Wine 直接运行
+npm run native -- ios --app=my-app --run
+npm run native -- android --app=my-app --run
+</code></pre>
+<p>如果本地不想安装 Android SDK 或 Windows 编译工具链，也可以直接用 Docker 构建：</p>
+<pre><code class="language-bash">npx lupine-native docker android --app=my-app
+npx lupine-native docker windows --app=my-app
+</code></pre>
+<p>此外，所有模板都自带基于真实原生控件的自动化集成测试（<code>npx lupine-native test &lt;平台&gt;</code>）：通过 <code>testID</code> 直接点击按钮、输入文本、校验结果并自动截图，甚至支持从 Mac 直接调度 Parallels 中的 Windows 11 虚拟机完成真机渲染测试（<code>--vm=&quot;Windows 11&quot;</code>）。</p>
+<h3 id="开箱即用的-5-个模板-npx-create-lupine-latest"><a class="header-anchor" href="#开箱即用的-5-个模板-npx-create-lupine-latest">#</a>开箱即用的 5 个模板（<code>npx create-lupine@latest</code>）</h3><p>所有模板均同时支持 iOS、Android、macOS、Windows 与 Web（含服务端）：</p>
+<ul>
+<li><strong><code>fullstack-note</code></strong>：标签栏 + 侧边栏、账号登录与服务端同步笔记</li>
+<li><strong><code>fullstack-starter</code></strong>：完整账号体系、数据库 API、管理后台与 5 端应用</li>
+<li><strong><code>responsive-starter</code></strong>：自适应导航应用，内置本地笔记、记账、工具与深浅色主题切换</li>
+<li><strong><code>doc-starter</code></strong>：将 Markdown 文档站（<code>lupine.press</code>）同时打包为网站与 5 端原生应用</li>
+<li><strong><code>cv-starter</code></strong>：支持多语言的 Markdown 个人简历网站与 5 端应用</li>
+</ul>
+<hr>
+<h2 id="已经在真实产品中得到验证"><a class="header-anchor" href="#已经在真实产品中得到验证">#</a>已经在真实产品中得到验证</h2><p>这套架构并不是纸上谈兵。我们用 Lupine.js 和 <code>lupine.native</code> 开发并维护着自己的真实商业与个人产品——包括一套完整的音乐学习应用（含配套官网与管理后台）、macOS / Windows 桌面视频工具，以及约 <strong>40 款游戏与效率工具</strong>，分别以同一套代码运行在 iOS、Android、macOS、Windows 和 Web 上（多数已上架 Google Play，部分已上架 App Store）。</p>
+<hr>
+<h2 id="立即体验"><a class="header-anchor" href="#立即体验">#</a>立即体验</h2><p>如果你正在寻找一个不用 WebView、不用虚拟 DOM，仅靠一套 TypeScript 代码就能同时覆盖 <strong>SSR 网站、Node.js 后端以及 4–6 MB 原生多端应用</strong> 的框架，欢迎试用 Lupine.js：</p>
+<ul>
+<li><strong>GitHub 仓库</strong>：<a href="https://github.com/uuware/lupine.js">https://github.com/uuware/lupine.js</a></li>
+<li><strong>文档</strong>：<a href="javascript:lpPressLoad('/zh/guide/introduction')">简介</a>、<a href="javascript:lpPressLoad('/zh/guide/quick-start')">快速开始</a>、<a href="javascript:lpPressLoad('/zh/guide/templates')">模板</a></li>
+</ul>
+<p>欢迎在 GitHub 上给 <strong>Lupine.js</strong> 点个 Star，并用 <code>npx create-lupine@latest</code> 创建你的第一个 5 端原生应用！</p>

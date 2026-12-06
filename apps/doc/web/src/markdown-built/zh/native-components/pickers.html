@@ -41,7 +41,7 @@ export const ask = async () =&gt; {
 </tr>
 <tr>
 <td><code>Calendar</code></td>
-<td>一个月：<code>value</code>、<code>onChange</code>、<code>min</code>、<code>max</code>、<code>weekStart</code>（0 周日，1 周一）、<code>marked</code>（日期下面的小圆点）</td>
+<td>一个月：<code>value</code>、<code>onChange</code>、<code>min</code>、<code>max</code>、<code>weekStart</code>（0 周日，1 周一）、<code>marked</code>（日期下面的小圆点，会跟着其中读取的 signal 更新）、<code>onMonthChange(year, month)</code>（切换到另一个月时调用，0 是一月）</td>
 </tr>
 <tr>
 <td><code>formatDate(date, mode?)</code></td>
