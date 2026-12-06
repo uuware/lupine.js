@@ -36,7 +36,7 @@ export const ask = async () => {
 | `DatePicker` `TimePicker` `DateTimePicker` | 字段：`value`（`Date \| null`）、`onChange`、`min`、`max`、`minuteStep` |
 | `pickDate({ value?, mode?, title?, min?, max?, minuteStep? })` | 只弹出面板；返回 `Date` 或 `null` |
 | `DateWheels` | 放在页面里的滚轮：`value`、`onChange`、`mode`（`'date'`、`'time'`、`'datetime'`）、`min`、`max`、`minuteStep` |
-| `Calendar` | 一个月：`value`、`onChange`、`min`、`max`、`weekStart`（0 周日，1 周一）、`marked`（日期下面的小圆点） |
+| `Calendar` | 一个月：`value`、`onChange`、`min`、`max`、`weekStart`（0 周日，1 周一）、`marked`（日期下面的小圆点，会跟着其中读取的 signal 更新）、`onMonthChange(year, month)`（切换到另一个月时调用，0 是一月） |
 | `formatDate(date, mode?)` | 按当前语言、以选择器的格式写出日期 |
 
 年、月、日的顺序和月份名称跟随语言（控件的文字，见[概览](overview)）。

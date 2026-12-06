@@ -38,7 +38,7 @@ The web version is in [The web and SSR](web-target).
 | Notifications | yes | yes | yes | while it runs | while it runs |
 | Haptics | yes | yes | ignored | ignored | vibration (some) |
 | Brightness, volume | yes | yes | no | no | no |
-| Pickers, share, print | yes | yes | yes | yes (share: copies, or shows the file) | yes |
+| Pickers, share, print | yes | yes | yes | yes (share: copies, or shows the file) | yes (share: a file is downloaded on computers) |
 | `desktop`, `startProcess` | | | yes | yes | |
 | SSR | | | | | yes |
 | WebView | yes | yes | yes | needs WebView2 | `iframe` |

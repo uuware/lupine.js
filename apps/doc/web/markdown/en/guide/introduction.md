@@ -45,7 +45,7 @@ The component function runs once. `count` is connected to the one text that show
 - **No virtual DOM.** There is no tree to compare. A signal knows the places that read it (a text, an attribute, a list row) and writes the new value there.
 - **No compiler of its own.** Plain TSX, bundled by esbuild. That is why you write `{count}` (a function, followed) and not `{count()}` (a value, read once).
 - **The controls of each platform.** A native app uses UIKit on iOS, AppKit on macOS, Android views, and its own Direct2D drawing on Windows. There is no web view. The JavaScript engine (Hermes, or QuickJS) is linked into the program.
-- **Small.** The smallest web page with signals, rendering and CSS-in-JS is 6.5 KB compressed. A native release build, with its JavaScript engine, is 4 to 6 MB on every platform.
+- **Small.** The smallest web page with signals, rendering and CSS-in-JS is 7.1 KB compressed. A native release build, with its JavaScript engine, is 4 to 6 MB on every platform.
 - **Server-side rendering built in.** `lupine.api` renders `lupine.web` pages on the server, so search engines and the first paint get the full HTML; the browser then takes over.
 - **Five targets from one Mac.** iOS, Android, macOS, Windows (cross-compiled, run with Wine) and the web. Android and Windows also build in Docker, or on Windows itself.
 

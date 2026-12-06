@@ -45,7 +45,7 @@ export const Counter = () => {
 - **没有虚拟 DOM。** 没有要比较的树。signal 知道哪些地方读过它（一段文字、一个属性、列表的一行），新值直接写到那里。
 - **没有自己的编译器。** 普通的 TSX，由 esbuild 打包。所以要写 `{count}`（一个函数，会跟着变），而不是 `{count()}`（一个值，只读一次）。
 - **用各平台自己的控件。** 原生应用在 iOS 上用 UIKit，macOS 上用 AppKit，Android 上用 Android 的 View，Windows 上用 Direct2D 自己绘制。没有 web view。JavaScript 引擎（Hermes 或 QuickJS）直接链接进程序。
-- **体积小。** 带 signal、渲染和 CSS-in-JS 的最小网页压缩后 6.5 KB。原生应用的发布包连同 JavaScript 引擎，在每个平台上都是 4 到 6 MB。
+- **体积小。** 带 signal、渲染和 CSS-in-JS 的最小网页压缩后 7.1 KB。原生应用的发布包连同 JavaScript 引擎，在每个平台上都是 4 到 6 MB。
 - **内置服务器端渲染（SSR）。** `lupine.api` 在服务器上渲染 `lupine.web` 的页面，搜索引擎和首屏拿到的就是完整的 HTML，之后由浏览器接手。
 - **一台 Mac 出五个平台。** iOS、Android、macOS、Windows（交叉编译，用 Wine 运行）和网页。Android 和 Windows 也可以在 Docker 里或直接在 Windows 上构建。
 

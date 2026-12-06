@@ -1,6 +1,6 @@
 # lupine.web
 
-The web front end of [lupine.js](https://github.com/uuware/lupine.js): TSX, signals, a router, CSS-in-JS, themes and server-side rendering, without a virtual DOM. The smallest page is 6.5 KB compressed.
+The web front end of [lupine.js](https://github.com/uuware/lupine.js): TSX, signals, a router, CSS-in-JS, themes and server-side rendering, without a virtual DOM. The smallest page is 7.1 KB compressed.
 
 ```tsx
 import { createSignal, mountInnerComponent } from 'lupine.web';

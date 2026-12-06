@@ -47,6 +47,7 @@ sidebar:
     items:
       - /en/articles/introduce-lupine.js
       - /en/articles/cross-platform-app
+      - /en/articles/lupine-native-5-platforms
       - /en/articles/ssr-comparison
       - /en/articles/css-in-js-lupine.js
       - /en/articles/lupine-image-editor
@@ -67,7 +68,7 @@ styles:
 
 features:
   - title: Reactive, no virtual DOM
-    details: 'A component function runs once; when a signal changes, only the places that have read it are updated. No compiler of its own; the smallest page is 6.5 KB gzipped.'
+    details: 'A component function runs once; when a signal changes, only the places that have read it are updated. No compiler of its own; the smallest page is 7.1 KB gzipped.'
   - title: Full stack with SSR
     details: 'lupine.api is a back end in the style of Express with server-side rendering: the first page is complete HTML with styles and theme.'
   - title: Five platforms

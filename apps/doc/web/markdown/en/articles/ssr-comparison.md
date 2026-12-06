@@ -85,7 +85,7 @@ A crawler or a link preview that opens `/product/42` gets the title and the meta
 
 | | Next.js / React | Angular | lupine.js |
 | --- | --- | --- | --- |
-| Smallest page | tens of KB and more | about 100 KB and more | 6.5 KB compressed |
+| Smallest page | tens of KB and more | about 100 KB and more | 7.1 KB compressed |
 | In the browser after SSR | hydration of the virtual DOM | hydration, change detection | renders the page once, then signals |
 | Concepts | server and client components, server actions | modules, dependency injection | functions, signals |
 

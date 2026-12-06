@@ -85,7 +85,7 @@ bindRouter(pageRouter);
 
 | | Next.js / React | Angular | lupine.js |
 | --- | --- | --- | --- |
-| 最小页面 | 几十 KB 以上 | 约 100 KB 以上 | 压缩后 6.5 KB |
+| 最小页面 | 几十 KB 以上 | 约 100 KB 以上 | 压缩后 7.1 KB |
 | SSR 之后浏览器做什么 | 虚拟 DOM 水合 | 水合、变更检测 | 渲染一次页面，之后靠 signal |
 | 概念 | 服务器组件和客户端组件、Server Actions | 模块、依赖注入 | 函数、signal |
 

@@ -30,7 +30,7 @@ export const Counter = () =&gt; {
 <li><strong>No virtual DOM.</strong> There is no tree to compare. A signal knows the places that read it (a text, an attribute, a list row) and writes the new value there.</li>
 <li><strong>No compiler of its own.</strong> Plain TSX, bundled by esbuild. That is why you write <code>{count}</code> (a function, followed) and not <code>{count()}</code> (a value, read once).</li>
 <li><strong>The controls of each platform.</strong> A native app uses UIKit on iOS, AppKit on macOS, Android views, and its own Direct2D drawing on Windows. There is no web view. The JavaScript engine (Hermes, or QuickJS) is linked into the program.</li>
-<li><strong>Small.</strong> The smallest web page with signals, rendering and CSS-in-JS is 6.5 KB compressed. A native release build, with its JavaScript engine, is 4 to 6 MB on every platform.</li>
+<li><strong>Small.</strong> The smallest web page with signals, rendering and CSS-in-JS is 7.1 KB compressed. A native release build, with its JavaScript engine, is 4 to 6 MB on every platform.</li>
 <li><strong>Server-side rendering built in.</strong> <code>lupine.api</code> renders <code>lupine.web</code> pages on the server, so search engines and the first paint get the full HTML; the browser then takes over.</li>
 <li><strong>Five targets from one Mac.</strong> iOS, Android, macOS, Windows (cross-compiled, run with Wine) and the web. Android and Windows also build in Docker, or on Windows itself.</li>
 </ul>

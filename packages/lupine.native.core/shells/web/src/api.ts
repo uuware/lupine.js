@@ -61,6 +61,7 @@ const saveImage = async (path: string) => {
   a.href = URL.createObjectURL(new Blob([await read(path)]));
   a.download = path.split('/').pop()!;
   a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 };
 export const addSaveImage = () => addDefaults({ 'save.image': saveImage });
 
@@ -68,9 +69,11 @@ export const addShare = () =>
   addDefaults({
     share: async (text, url, file, title) => {
       if (file) {
-        // browsers that can't share files keep it
-        const f = new File([await read(file)], file.split('/').pop()!, { type: file.endsWith('.pdf') ? 'application/pdf' : /\.jpe?g$/.test(file) ? 'image/jpeg' : file.endsWith('.png') ? 'image/png' : '' });
-        if (navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f], title: title || undefined }).catch(() => {});
+        // a computer (its main pointer isn't a finger) downloads the file; a phone shares it, or keeps it when it can't
+        if (matchMedia('(pointer: coarse)').matches) {
+          const f = new File([await read(file)], file.split('/').pop()!, { type: file.endsWith('.pdf') ? 'application/pdf' : /\.jpe?g$/.test(file) ? 'image/jpeg' : file.endsWith('.png') ? 'image/png' : '' });
+          if (navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f], title: title || undefined }).catch(() => {});
+        }
         return saveImage(file);
       }
       if (navigator.share) return navigator.share({ text: text || undefined, url: url || undefined, title: title || undefined }).catch(() => {});

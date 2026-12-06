@@ -205,14 +205,25 @@ export const DatePicker = /* @__PURE__ */ dateField('date');
 export const TimePicker = /* @__PURE__ */ dateField('time');
 export const DateTimePicker = /* @__PURE__ */ dateField('datetime');
 
-/** A month. weekStart: 0 is Sunday */
-export const Calendar = (p: { value: MaybeSignal<Date | null>; onChange: (value: Date) => void; min?: Date; max?: Date; weekStart?: 0 | 1; marked?: (d: Date) => boolean; testID?: string }) => {
+/** A month. weekStart: 0 is Sunday. marked: days with a dot, read again when the signals it reads change.
+ * onMonthChange: another month is shown (month 0 is January). */
+export const Calendar = (p: {
+  value: MaybeSignal<Date | null>;
+  onChange: (value: Date) => void;
+  min?: Date;
+  max?: Date;
+  weekStart?: 0 | 1;
+  marked?: (d: Date) => boolean;
+  onMonthChange?: (year: number, month: number) => void;
+  testID?: string;
+}) => {
   const weekStart = p.weekStart ?? 0;
   const first = untrack(() => val(p.value)) ?? new Date();
   const [shown, setShown] = createSignal({ y: first.getFullYear(), m: first.getMonth() });
   const move = (by: number) => {
     const d = new Date(shown().y, shown().m + by, 1);
     setShown({ y: d.getFullYear(), m: d.getMonth() });
+    p.onMonthChange?.(d.getFullYear(), d.getMonth());
   };
   const today = dayOf(new Date());
   const weeks = createMemo(() => {
@@ -244,7 +255,7 @@ export const Calendar = (p: { value: MaybeSignal<Date | null>; onChange: (value:
                     style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: () => (d.getTime() === today && !on() ? theme().c.primary : 'transparent'), backgroundColor: () => (on() ? theme().c.primary : 'transparent') }}
                   >
                     <Text style={{ fontSize: 16, fontWeight: () => (on() ? '600' : '400'), color: () => theme().c[on() ? 'onPrimary' : other || off ? 'textDisabled' : 'text'] }}>{d.getDate()}</Text>
-                    {p.marked?.(d) && <View style={{ position: 'absolute', bottom: 3, width: 5, height: 5, borderRadius: 3, backgroundColor: () => theme().c[on() ? 'onPrimary' : 'primary'] }} />}
+                    {p.marked && <View style={{ position: 'absolute', bottom: 3, width: 5, height: 5, borderRadius: 3, opacity: () => (p.marked!(d) ? 1 : 0), backgroundColor: () => theme().c[on() ? 'onPrimary' : 'primary'] }} />}
                   </View>
                 </View>
               );

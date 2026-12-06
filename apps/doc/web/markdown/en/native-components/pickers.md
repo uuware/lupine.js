@@ -36,7 +36,7 @@ export const ask = async () => {
 | `DatePicker` `TimePicker` `DateTimePicker` | fields: `value` (`Date \| null`), `onChange`, `min`, `max`, `minuteStep` |
 | `pickDate({ value?, mode?, title?, min?, max?, minuteStep? })` | the sheet alone; a `Date`, or `null` |
 | `DateWheels` | the wheels inside a page: `value`, `onChange`, `mode` (`'date'`, `'time'`, `'datetime'`), `min`, `max`, `minuteStep` |
-| `Calendar` | a month: `value`, `onChange`, `min`, `max`, `weekStart` (0 Sunday, 1 Monday), `marked` (a dot under a day) |
+| `Calendar` | a month: `value`, `onChange`, `min`, `max`, `weekStart` (0 Sunday, 1 Monday), `marked` (a dot under a day; it follows the signals it reads), `onMonthChange(year, month)` (another month is shown; 0 is January) |
 | `formatDate(date, mode?)` | the date as the pickers show it, in the current language |
 
 The order of year, month and day and the names of months follow the language (texts of the controls, see [Overview](overview)).
