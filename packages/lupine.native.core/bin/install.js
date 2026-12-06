@@ -132,8 +132,12 @@ exports.shouldBuild = async (result, appDir, { rebuild, noBuild }) => {
   const when = age < 60 ? `${age} min ago` : age < 2880 ? `${Math.round(age / 60)} h ago` : `${Math.round(age / 1440)} days ago`;
   console.log(`[lupine-native] there is a build from ${when}: ${path.relative(process.cwd(), result)}${changed ? '\n[lupine-native] the source of the app has changed since then' : ''}`);
   if (!interactive()) return changed;
-  const answer = (await ask(`use it (u) or build again (b)? [${changed ? 'b' : 'u'}] `)).toLowerCase();
-  return answer ? answer.startsWith('b') : changed;
+  console.log('  1) use it\n  2) build again');
+  for (;;) {
+    const answer = await ask(`1 or 2? [${changed ? 2 : 1}] `);
+    if (!answer) return changed;
+    if (answer === '1' || answer === '2') return answer === '2';
+  }
 };
 
 /** Installs, and with run also starts it and shows what it writes. */
@@ -149,7 +153,16 @@ exports.install = (platform, { adb, device, result, id, run: start, sh }) => {
     }
     if (start) {
       sh(adb, [...on, 'shell', 'am', 'start', '-n', `${id}/com.uuware.lupine.MainActivity`]);
-      sh(adb, [...on, 'logcat', '-s', 'lupine']);
+      // only what this start of the app writes: logcat begins with all it has kept, other apps included (a test build
+      // of the same app, an earlier run)
+      let pid = '';
+      for (let i = 0; i < 30 && !pid; i++) {
+        try {
+          pid = execFileSync(adb, [...on, 'shell', 'pidof', id], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split(/\s+/)[0];
+        } catch {}
+        if (!pid) execFileSync('sleep', ['0.1']);
+      }
+      sh(adb, [...on, 'logcat', ...(pid ? [`--pid=${pid}`] : ['-T', '1']), '-s', 'lupine']);
     }
   } else {
     sh('xcrun', ['devicectl', 'device', 'install', 'app', '--device', device.id, result]);
