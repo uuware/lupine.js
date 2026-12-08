@@ -12,7 +12,7 @@ title: 文字与输入
 | `selectable` | 可以选择复制 |
 | `onPress` | 点击（嵌套的部分也可以） |
 
-样式：`color fontSize fontWeight fontStyle fontFamily lineHeight letterSpacing textDecorationLine textAlign`。嵌套的 `Text` 可以改颜色、大小、粗细、斜体、字体、装饰线和背景色。
+样式：`color fontSize fontWeight fontStyle fontFamily lineHeight letterSpacing textDecorationLine textAlign`，以及 `textGradient: 'linear-gradient(90deg, #1677ff, #ff2d55)'`（文字用渐变色填充，照样能换行、能选中）。嵌套的 `Text` 可以改颜色、大小、粗细、斜体、字体、装饰线和背景色。
 
 ```tsx
 import { createSignal, Text } from 'lupine.native.core';
@@ -48,6 +48,7 @@ const Login = () => {
 
 - 受控：`value` 是 signal，`onChangeText` 写回，可以在输入时改写（例如转大写），光标保留，不打断输入法。
 - `keyboardType`：`default`、`number`（数字）、`decimal`（还有正负号和小数点）、`email`；`returnKey`：`done search send next go`。
+- `onContentSize({ width, height })`：`multiline` 输入框里文字的大小，变化时调用，用来让输入框随文字增高。
 - `autoFocus`、`editable`、`onFocus`、`onBlur`、`placeholderColor`。
 - `bare`：没有自己的边框和背景，用来做自己的外观。
 - 点击输入框以外的地方会收起键盘。键盘遮住的高度在 `insets().bottom` 里；`KeyboardScrollView`（`lupine.native.components`）会把焦点所在的输入框滚到可见处。

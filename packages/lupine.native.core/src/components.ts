@@ -153,6 +153,9 @@ export interface TextInputProps extends BaseProps<TextStyle> {
   bare?: boolean;
   onChangeText?: (text: string) => void;
   onSubmit?: (text: string) => void;
+  /** the size that its text needs (with its padding): a text area that grows with its lines sets its height from it.
+   * At the start, and whenever it changes (typing, a new value, another width). */
+  onContentSize?: (size: { width: number; height: number }) => void;
 }
 /** A text field; with multiline a text area. */
 export const TextInput = ({ multiline, ...props }: TextInputProps): VNode => ({ type: multiline ? 'textarea' : 'input', native: true, $$typeof: VNODE, props });
@@ -225,11 +228,16 @@ export interface VideoProps extends BaseProps<ViewStyle> {
   controls?: boolean;
   headers?: MaybeSignal<RequestHeaders | undefined>;
   resizeMode?: 'cover' | 'contain';
-  onLoad?: (p: { width: number; height: number }) => void;
+  /** its size, and its length in seconds (0: not known, a live stream) */
+  onLoad?: (p: { width: number; height: number; duration: number }) => void;
+  /** where it is, in seconds: a few times a second while it plays, and after a seek */
+  onProgress?: (p: { position: number; duration: number }) => void;
+  /** true while it waits for data, false when it goes on */
+  onBuffering?: (buffering: boolean) => void;
   onEnd?: () => void;
   onError?: (message: string) => void;
 }
-/** ref.command('seek', seconds). */
+/** ref.command('seek', seconds); ref.command('fullscreen', true / false): the whole screen (where the platform has it). */
 export const Video = (props: VideoProps): VNode => ({ type: 'video', native: true, $$typeof: VNODE, props: withHeaders(props) });
 
 /** A view that a plugin brings along: export const Map = nativeView<MapProps>('my.map') */

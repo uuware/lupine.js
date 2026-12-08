@@ -40,5 +40,17 @@
  },
  "android-quickjs": {
   "bytes": 4773831
+ },
+ "macos-aot": {
+  "bytes": 6503966
+ },
+ "android-aot": {
+  "bytes": 6923651
+ },
+ "ios-aot": {
+  "bytes": 5431079
+ },
+ "windows-aot": {
+  "bytes": 6325760
  }
 }

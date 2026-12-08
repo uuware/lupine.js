@@ -48,7 +48,7 @@ export const Components = () => {
         </View>
         <View style={line}>
           {/* the icons themselves, not their names: a name alone is only there after another place used the icon */}
-          {[icons.home, icons.grid, icons.bell, icons.user, icons.settings, icons.camera, icons.image, icons.heart, icons.clock, icons.lock, icons.palette, icons.language, icons.sun, icons.moon, icons.trash, icons.search].map((icon) => (
+          {[icons.home, icons.grid, icons.bell, icons.user, icons.settings, icons.camera, icons.image, icons.heart, icons.clock, icons.lock, icons.palette, icons.languages, icons.sun, icons.moon, icons.trash, icons.search].map((icon) => (
             <Icon name={icon} color={col('primary')} />
           ))}
         </View>

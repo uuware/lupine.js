@@ -60,6 +60,10 @@ export const webTest = (id: string, action: string, arg?: unknown): any => {
     case 'toggle':
       el.click();
       return true;
+    case 'longPress':
+      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', button: 2 }));
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+      return true;
     case 'text':
       return input ? input.value : el instanceof HTMLButtonElement && el.title ? el.title : (el.textContent || '').replace(/ /g, ' ');
     case 'value':

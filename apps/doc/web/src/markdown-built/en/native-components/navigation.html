@@ -232,7 +232,7 @@ const items: MenuItem[] = [
       { key: &#39;quit&#39;, label: &#39;Quit&#39; },
     ],
   },
-  { key: &#39;help&#39;, label: &#39;Help&#39;, icon: icons.help },
+  { key: &#39;help&#39;, label: &#39;Help&#39;, icon: icons.circleHelp },
 ];
 
 export const Desktop = () =&gt; {
@@ -271,9 +271,10 @@ export const Desktop = () =&gt; {
 <td><code>items</code> (<code>label</code>, <code>icon</code>, <code>onPress</code>), <code>onSelect(index)</code>, <code>separator</code> (<code>&#39;chevron&#39;</code> or <code>&#39;slash&#39;</code>), <code>max</code>, <code>narrowMax</code> (3): the middle becomes &quot;…&quot;</td>
 </tr>
 </tbody></table>
-<h3 id="keyboard-shortcuts"><a class="header-anchor" href="#keyboard-shortcuts">#</a>Keyboard shortcuts</h3><p><code>onShortcut({ &#39;mod+s&#39;: save, escape: close })</code> runs while the component lives; <code>mod</code> is ⌘ on Apple systems and Ctrl elsewhere. <code>onKey(fn)</code> gets every key of a hardware keyboard (<code>key</code>, <code>ctrl</code>, <code>meta</code>, <code>alt</code>, <code>shift</code>), not the text typed into a field. <code>shortcutText(&#39;mod+shift+s&#39;)</code> is how a menu shows it (⇧⌘S or Ctrl+Shift+S), <code>matchShortcut(shortcut, key)</code> tests one.</p>
+<h3 id="keyboard-shortcuts"><a class="header-anchor" href="#keyboard-shortcuts">#</a>Keyboard shortcuts</h3><p><code>onShortcut({ &#39;mod+s&#39;: save, escape: close })</code> runs while the component lives; <code>mod</code> is ⌘ on Apple systems and Ctrl elsewhere. <code>onKey(fn)</code> gets every key of a hardware keyboard (<code>key</code>, <code>ctrl</code>, <code>meta</code>, <code>alt</code>, <code>shift</code>, <code>field</code>), not the text typed into a field: of the keys pressed in a field only Escape comes, and with <code>onKey(fn, { fields: true })</code> also ArrowUp, ArrowDown, Enter, Tab, PageUp and PageDown, with <code>field</code> true. On desktops and in pages Escape is also back (<code>onBack</code> closes a dialog or a sheet); a handler that has done something with Escape calls <code>escapeUsed()</code> (from lupine.native.core), so that the same key doesn&#39;t also go back. <code>onShortcut</code> and <code>Hotkeys</code> do that for you. <code>shortcutText(&#39;mod+shift+s&#39;)</code> is how a menu shows it (⇧⌘S or Ctrl+Shift+S), <code>matchShortcut(shortcut, key)</code> tests one. Shortcuts with titles for a help sheet, and layers for dialogs: <a href="#hotkeys-and-a-command-palette"><code>Hotkeys</code></a>.</p>
 <h2 id="steps"><a class="header-anchor" href="#steps">#</a>Steps</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { Steps, T, TextField, Wizard } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
 
 export const Order = () =&gt; {
   const [step, setStep] = createSignal(1); // from 0
@@ -281,9 +282,18 @@ export const Order = () =&gt; {
   return (
     &lt;&gt;
       &lt;Steps titles={[&#39;Address&#39;, &#39;Payment&#39;, &#39;Done&#39;]} step={step} onPress={setStep} /&gt;
+      &lt;Steps
+        vertical
+        items={[
+          { title: &#39;Order placed&#39;, description: &#39;Monday 10:24&#39;, status: &#39;done&#39; },
+          { title: &#39;Payment refused&#39;, description: &#39;The card was declined.&#39;, status: &#39;error&#39; },
+          { title: &#39;Shipped&#39;, description: &#39;Within 2 days&#39;, status: &#39;wait&#39;, icon: icons.send },
+        ]}
+      /&gt;
       &lt;Wizard
+        vertical
         steps={[
-          { title: &#39;Name&#39;, content: () =&gt; &lt;TextField label=&#39;Name&#39; value={name} onChangeText={setName} /&gt;, valid: () =&gt; !!name() },
+          { title: &#39;Name&#39;, description: &#39;As on your card&#39;, content: () =&gt; &lt;TextField label=&#39;Name&#39; value={name} onChangeText={setName} /&gt;, valid: () =&gt; !!name() },
           { title: &#39;Check&#39;, content: () =&gt; &lt;T&gt;{name}&lt;/T&gt; },
         ]}
         onDone={() =&gt; console.log(&#39;done&#39;)}
@@ -292,5 +302,80 @@ export const Order = () =&gt; {
   );
 };
 </code></pre>
-<p><code>Steps</code> shows where you are (<code>titles</code>, <code>step</code> from 0, <code>error</code>); done steps can be pressed (<code>onPress</code>). <code>Wizard</code> adds the content of the current step and Back / Next buttons; Next waits for <code>valid</code>, the last one is <code>doneText</code> (default &quot;Finish&quot;) and calls <code>onDone</code>.</p>
+<p><code>Steps</code> shows where you are: <code>titles</code>, or <code>items</code> (<code>title</code>, <code>description</code>, <code>status</code>, <code>icon</code> instead of the number, and <code>content</code> under the description when vertical); <code>step</code> from 0, <code>error</code> (the current step failed), <code>vertical</code>. Without its own <code>status</code> (<code>&#39;done&#39;</code>, <code>&#39;current&#39;</code>, <code>&#39;error&#39;</code>, <code>&#39;wait&#39;</code>) a step is done before <code>step</code>, current at it and waiting after it. Done steps can be pressed (<code>onPress</code>).</p>
+<p><code>Wizard</code> adds the content of the current step and Back / Next buttons; Next waits for <code>valid</code>, the last one is <code>doneText</code> (default &quot;Finish&quot;) and calls <code>onDone</code>. Steps may have a <code>description</code>. With <code>vertical</code> the content and the buttons are under the title of the current step.</p>
+<h2 id="toolbars-and-filters"><a class="header-anchor" href="#toolbars-and-filters">#</a>Toolbars and filters</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { DropdownMenu, Toolbar } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const Editor = () =&gt; {
+  const [bold, setBold] = createSignal(false);
+  const [kind, setKind] = createSignal(&#39;all&#39;);
+  const [sort, setSort] = createSignal(&#39;new&#39;);
+  return (
+    &lt;&gt;
+      &lt;Toolbar
+        items={[
+          { key: &#39;bold&#39;, icon: icons.bold, label: &#39;Bold&#39;, selected: bold, onPress: () =&gt; setBold(!bold()) },
+          { key: &#39;link&#39;, icon: icons.link, label: &#39;Link&#39;, onPress: () =&gt; {} },
+          { key: &#39;image&#39;, icon: icons.image, label: &#39;Picture&#39;, onPress: () =&gt; {} },
+          { key: &#39;code&#39;, icon: icons.code, label: &#39;Code&#39;, disabled: true },
+          { key: &#39;clear&#39;, icon: icons.removeFormatting, label: &#39;Clear formatting&#39;, destructive: true, onPress: () =&gt; {} },
+        ]}
+      /&gt;
+      &lt;DropdownMenu
+        items={[
+          { key: &#39;kind&#39;, options: [{ label: &#39;All&#39;, value: &#39;all&#39; }, { label: &#39;Books&#39;, value: &#39;books&#39;, icon: icons.book }], value: kind, onChange: setKind },
+          { key: &#39;sort&#39;, options: [{ label: &#39;Newest&#39;, value: &#39;new&#39; }, { label: &#39;Price&#39;, value: &#39;price&#39; }], value: sort, onChange: setSort },
+        ]}
+      /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Toolbar</code></td>
+<td>a row of icon buttons; what doesn&#39;t fit goes into a menu behind &quot;…&quot; at the end: <code>items</code> (<code>key</code>, <code>icon</code>, <code>label</code> (in that menu, and for screen readers), <code>onPress</code>, <code>disabled</code>, <code>selected</code>, <code>destructive</code>), <code>iconSize</code> (20), <code>gap</code> (4), <code>align</code> (<code>&#39;start&#39;</code>, <code>&#39;center&#39;</code>, <code>&#39;end&#39;</code>), <code>menuWidth</code>, <code>style</code></td>
+</tr>
+<tr>
+<td><code>DropdownMenu</code></td>
+<td>filters in a bar at the top of a list: a press drops the options of one below the bar, over the list. <code>items</code> (<code>key</code>, <code>options</code>, <code>value</code>, <code>onChange</code>, <code>title</code> (shown when no option has the value), <code>disabled</code>), <code>activeColor</code>, <code>maxHeight</code> (of the panel, default 60% of the window), <code>style</code></td>
+</tr>
+</tbody></table>
+<h2 id="hotkeys-and-a-command-palette"><a class="header-anchor" href="#hotkeys-and-a-command-palette">#</a>Hotkeys and a command palette</h2><pre><code class="language-tsx">import { Button, Command, CommandPalette, Hotkeys, KeyCaps, openCommandPalette, setThemePref, themePref } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const commands: Command[] = [
+  { id: &#39;new&#39;, group: &#39;File&#39;, title: &#39;New file&#39;, icon: icons.filePlus, shortcut: &#39;mod+n&#39;, run: () =&gt; console.log(&#39;new&#39;) },
+  { id: &#39;save&#39;, group: &#39;File&#39;, title: &#39;Save&#39;, icon: icons.save, shortcut: &#39;mod+s&#39;, run: () =&gt; console.log(&#39;save&#39;) },
+  { id: &#39;theme&#39;, group: &#39;View&#39;, title: &#39;Toggle dark theme&#39;, icon: icons.moon, keywords: &#39;dark light mode&#39;, run: () =&gt; setThemePref(themePref() === &#39;dark&#39; ? &#39;light&#39; : &#39;dark&#39;) },
+  { id: &#39;keys&#39;, group: &#39;Help&#39;, title: &#39;Keyboard shortcuts&#39;, icon: icons.keyboard, run: Hotkeys.showHelp },
+];
+
+export const Desktop = () =&gt; {
+  Hotkeys.add({
+    &#39;mod+s&#39;: { run: () =&gt; console.log(&#39;save&#39;), title: &#39;Save&#39; },
+    &#39;shift+?&#39;: { run: Hotkeys.showHelp, title: &#39;Keyboard shortcuts&#39; },
+  });
+  return (
+    &lt;&gt;
+      &lt;CommandPalette commands={commands} /&gt;
+      &lt;Button title=&#39;Commands&#39; icon={icons.command} onPress={async () =&gt; console.log(await openCommandPalette(commands))} /&gt;
+      &lt;KeyCaps keys=&#39;mod+k&#39; /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>Hotkeys.add(map, { modal? })</code> adds keyboard shortcuts of desktops and the web while the component lives, and returns the function that removes them. A value is a function, or <code>{ run, title?, group?, when?, fields? }</code>: <code>title</code> puts it into the list of <code>Hotkeys.showHelp()</code> (a sheet), <code>when</code> turns it on and off, <code>fields</code> lets it work in a text field too, for ArrowUp, ArrowDown, Enter, Tab, PageUp and PageDown (keys typed into a field are otherwise the field&#39;s, except with Ctrl or ⌘; Escape always comes). A <code>run</code> that returns <code>false</code> passes the key on. <code>mod</code> is ⌘ on a Mac and Ctrl elsewhere; <code>&#39;shift+?&#39;</code> also matches a <code>?</code> typed without shift. With <code>modal</code>, the hotkeys added before get no keys while these exist (a dialog). <code>Hotkeys.list()</code> and <code>Hotkeys.text(keys)</code> (⇧⌘S or Ctrl+Shift+S) are for lists of your own; <code>KeyCaps</code> shows a shortcut as keys.</p>
+<p><code>openCommandPalette(commands, { placeholder? })</code> opens a field with the commands that fit what is typed (every word has to be found in the <code>title</code>, <code>keywords</code> or <code>group</code>), the best first, kept together by group; Enter runs one. It answers with the <code>id</code> of the command that was run, or <code>null</code>. A <code>Command</code> has <code>id</code>, <code>title</code>, <code>icon</code>, <code>shortcut</code> (shown on the right; it isn&#39;t registered, see <code>Hotkeys</code>), <code>group</code>, <code>keywords</code>, <code>disabled</code>, <code>run</code>. <code>CommandPalette</code> renders nothing and opens it with <code>hotkey</code> (default <code>&#39;mod+k&#39;</code>); <code>onRun(id)</code> gets what was run.</p>
+<p>The arrow keys (and Ctrl+N, Ctrl+P) move through the list while the search field has the focus; Escape closes it.</p>
+<img src="/lupine.js/assets/doc/demo/command-palette.png" width="320" alt="openCommandPalette">
+
 <h2 id="lower-level"><a class="header-anchor" href="#lower-level">#</a>Lower level</h2><p><code>createSwipeBack({ back })</code> is the drag from the left edge that <code>Pages</code> uses, for stacks of your own: it returns <code>x()</code> (the drag, <code>null</code> without a finger) and an <code>Edge</code> component. <code>latch(fn)</code> is a memo that stays <code>true</code> once <code>fn</code> was true (content created on first visit).</p>

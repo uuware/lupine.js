@@ -78,6 +78,112 @@ export const Show = () =&gt; {
 </tr>
 </tbody></table>
 <p><img src="/lupine.js/assets/doc/demo/presence.png" width="280" alt="Presence"> <img src="/lupine.js/assets/doc/demo/count.png" width="280" alt="CountUp"> <img src="/lupine.js/assets/doc/demo/texts.png" width="280" alt="TextWave, TextGlow, TextScale"></p>
+<h2 id="text-effects"><a class="header-anchor" href="#text-effects">#</a>Text effects</h2><pre><code class="language-tsx">import { createSignal, Text, View } from &#39;lupine.native.core&#39;;
+import { Button, col, formatNumber, GradientText, RollingNumber, RollingText, ShinyText, Typewriter, WordRotate } from &#39;lupine.native.components&#39;;
+
+export const Hero = () =&gt; {
+  const [sales, setSales] = createSignal(1234);
+  const [state, setState] = createSignal(&#39;BOARDING&#39;);
+  return (
+    &lt;View style={{ gap: 12 }}&gt;
+      &lt;Typewriter texts={[&#39;Hello, world.&#39;, &#39;Typed letter by letter.&#39;]} style={{ fontSize: 20 }} /&gt;
+      &lt;View style={{ flexDirection: &#39;row&#39;, alignItems: &#39;center&#39;, gap: 6 }}&gt;
+        &lt;Text style={{ fontSize: 22, color: col(&#39;text&#39;) }}&gt;Apps for&lt;/Text&gt;
+        &lt;WordRotate words={[&#39;iOS&#39;, &#39;Android&#39;, &#39;the web&#39;]} effect=&#39;slide&#39; interval={1600} /&gt;
+      &lt;/View&gt;
+      &lt;RollingNumber value={sales} style={{ fontSize: 34, fontWeight: &#39;700&#39; }} /&gt;
+      &lt;RollingNumber value={() =&gt; sales() * 1.5} format={(v) =&gt; `$${formatNumber(v, { decimals: 2 })}`} /&gt;
+      &lt;RollingText text={state} style={{ fontSize: 22, fontFamily: &#39;monospace&#39; }} /&gt;
+      &lt;GradientText text=&#39;Lupine&#39; size={34} colors={[&#39;#1677ff&#39;, &#39;#ff2d55&#39;]} move={3000} /&gt;
+      &lt;ShinyText text=&#39;A light runs over it&#39; size={20} weight={600} /&gt;
+      &lt;Button title=&#39;More&#39; onPress={() =&gt; (setSales(sales() + 987), setState(&#39;DEPARTED&#39;))} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Typewriter</code></td>
+<td>texts typed letter by letter with a blinking caret: <code>texts</code> (one, or several that are typed, deleted and typed in turn), <code>speed</code> (70 ms a letter), <code>deleteSpeed</code> (35), <code>pause</code> (1600 ms a whole text stays), <code>loop</code> (default with several), <code>caret</code> (<code>&#39;|&#39;</code>, or <code>false</code>), <code>caretColor</code>, <code>onDone</code>, <code>style</code></td>
+</tr>
+<tr>
+<td><code>WordRotate</code></td>
+<td>words that take turns: <code>words</code>, <code>interval</code> (2200 ms), <code>effect</code> (<code>&#39;slide&#39;</code> default, <code>&#39;fade&#39;</code>, <code>&#39;zoom&#39;</code>, <code>&#39;flip&#39;</code>: turned over like a board), <code>duration</code>, <code>style</code></td>
+</tr>
+<tr>
+<td><code>RollingNumber</code></td>
+<td>a number whose digits roll to a new value like the wheels of a counter: <code>value</code>, <code>format</code> (default <code>formatNumber</code>: 1,234), <code>duration</code> (800), <code>style</code></td>
+</tr>
+<tr>
+<td><code>RollingText</code></td>
+<td>a text whose changed letters roll in from below one after another, as on a departure board: <code>text</code>, <code>duration</code>, <code>stagger</code>, <code>style</code></td>
+</tr>
+<tr>
+<td><code>GradientText</code></td>
+<td>a text in a gradient: <code>text</code>, <code>size</code> (32), <code>weight</code>, <code>family</code>, <code>colors</code>, <code>angle</code> (90: from left to right, as in CSS), <code>move</code> (ms for the colors to flow along it once; default still), <code>style</code></td>
+</tr>
+<tr>
+<td><code>ShinyText</code></td>
+<td>a text with a light that runs over it: <code>text</code>, <code>size</code>, <code>weight</code>, <code>family</code>, <code>color</code>, <code>shine</code>, <code>duration</code> (2600 ms), <code>style</code></td>
+</tr>
+</tbody></table>
+<p><code>GradientText</code> and <code>ShinyText</code> are a <code>Text</code> with the <code>textGradient</code> style: they wrap like any text, and <code>style</code> may add <code>textAlign</code>, <code>numberOfLines</code> and so on.</p>
+<h2 id="touches-lists-backgrounds"><a class="header-anchor" href="#touches-lists-backgrounds">#</a>Touches, lists, backgrounds</h2><pre><code class="language-tsx">import { createSignal, Text, View } from &#39;lupine.native.core&#39;;
+import { AnimatedList, Background, Button, col, confetti, Ripple, Shimmer, T } from &#39;lupine.native.components&#39;;
+
+export const Feed = () =&gt; {
+  const [names, setNames] = createSignal&lt;readonly string[]&gt;([&#39;Ada&#39;, &#39;Alan&#39;, &#39;Grace&#39;]);
+  const [loading, setLoading] = createSignal(true);
+  return (
+    &lt;View style={{ gap: 12 }}&gt;
+      &lt;Ripple onPress={() =&gt; confetti()} style={{ height: 64, borderRadius: 14, backgroundColor: col(&#39;primary&#39;), alignItems: &#39;center&#39;, justifyContent: &#39;center&#39; }}&gt;
+        &lt;Text style={{ color: &#39;#ffffff&#39;, fontSize: 16 }}&gt;Press me&lt;/Text&gt;
+      &lt;/Ripple&gt;
+      &lt;Shimmer on={loading} style={{ height: 60, borderRadius: 12, backgroundColor: col(&#39;bgSecondary&#39;) }} /&gt;
+      &lt;AnimatedList each={names} stagger={90}&gt;
+        {(name: string) =&gt; &lt;T style={{ padding: 10 }}&gt;{name}&lt;/T&gt;}
+      &lt;/AnimatedList&gt;
+      &lt;Background kind=&#39;dots&#39; fade style={{ height: 150, alignItems: &#39;center&#39;, justifyContent: &#39;center&#39; }}&gt;
+        &lt;T kind=&#39;title&#39;&gt;Welcome&lt;/T&gt;
+      &lt;/Background&gt;
+      &lt;Button title=&#39;Add&#39; onPress={() =&gt; (setNames([...names(), &#39;Linus&#39;]), setLoading(false))} /&gt;
+      &lt;Button title=&#39;Rain&#39; onPress={() =&gt; confetti({ kind: &#39;rain&#39;, duration: 2000 })} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Ripple</code></td>
+<td>a pressable area with the ripple of Android: a circle grows from where it is touched, cut by the corners (<code>borderRadius</code> in <code>style</code>). <code>onPress</code>, <code>onLongPress</code>, <code>color</code>, <code>duration</code>, <code>disabled</code>, <code>style</code>, children</td>
+</tr>
+<tr>
+<td><code>Shimmer</code></td>
+<td>a band of light that moves over what is in it again and again, for things that load: <code>on</code> (default always), <code>duration</code> (1500), <code>color</code>, <code>style</code>, children</td>
+</tr>
+<tr>
+<td><code>AnimatedList</code></td>
+<td>rows that come in one after another (a <code>FadeIn</code> each, a little later): <code>each</code> (a list or a signal: items added later come in too) with a function as child, or rows as children; <code>stagger</code> (70 ms), <code>from</code>, <code>distance</code>, <code>duration</code>, <code>style</code></td>
+</tr>
+<tr>
+<td><code>Background</code></td>
+<td>something cheap drawn behind content on a canvas: <code>kind</code> (<code>&#39;dots&#39;</code> default, <code>&#39;grid&#39;</code>, <code>&#39;linear&#39;</code>, <code>&#39;radial&#39;</code>, <code>&#39;aurora&#39;</code>: soft colors that move slowly), <code>color</code> (of dots and lines; default the border color), <code>colors</code> (of gradients and the aurora), <code>gap</code> (20), <code>size</code> (of a dot, 1.5), <code>angle</code> (of a linear gradient), <code>fade</code> (it fades towards the edges), <code>style</code>, children</td>
+</tr>
+</tbody></table>
+<p><code>confetti(options?)</code> throws confetti over everything at once and returns a function that takes it away. <code>kind</code> is <code>&#39;burst&#39;</code> (default), <code>&#39;cannons&#39;</code> (from both bottom corners) or <code>&#39;rain&#39;</code> (for <code>duration</code> ms, 2500, at <code>rate</code> a second); the other options are those of a burst of <code>Particles</code> (below): <code>confetti({ shapes: [&#39;star&#39;], colors: [&#39;#ffcc00&#39;], count: 50 })</code>.</p>
+<h2 id="less-motion"><a class="header-anchor" href="#less-motion">#</a>Less motion</h2><p><code>reduceMotion()</code> is true when the user asks the system for less motion (reduce motion, animations off); it is read once. Effects that only move for their looks then stay still or only fade: <code>FadeIn</code>, <code>Pulse</code>, <code>Spin</code>, <code>Shake</code> and all the effects above (<code>WordRotate</code> fades, <code>confetti</code> shows nothing). Check it in movements of your own.</p>
 <h2 id="particles"><a class="header-anchor" href="#particles">#</a>Particles</h2><p>Confetti, snow, fireworks: put <code>Particles</code> last in the page, over everything.</p>
 <pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { Button, Particles, ParticlesHandle } from &#39;lupine.native.components&#39;;

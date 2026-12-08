@@ -7,6 +7,7 @@
 // lupine-native ios --ipa --release --device --team=...: for the App Store / TestFlight: archive and .ipa (--provision:
 //   Xcode may make the certificates and profiles it needs)
 // lupine-native ios --upload [--cert=dist/cert]: the newest .ipa to App Store Connect, with the API key in dist/cert
+// --aot (experimental, Hermes from source): the JavaScript compiled to machine code (Static Hermes) instead of bytecode
 // lupine-native bump --app=...: the next version for the stores (1.1.0 -> 1.1.1, build + 1), see bump.js; --bump before a build
 // lupine-native icons --app=... [--out=...]: the icons and site.webmanifest of the site (lupine-build) into web/assets
 // --app: the folder of the app, or the name of one in apps/ (apps/<name>/lupine.json: "nativeApp", default "app")
@@ -71,6 +72,10 @@ const engine = option('engine', config.engine || 'hermes');
 const hermesMode = engine === 'hermes' && platform !== 'web' ? option('hermes', config.hermes || 'source') : '';
 if (hermesMode && !['source', 'prebuilt'].includes(hermesMode)) throw new Error('--hermes: source or prebuilt');
 const prebuilt = hermesMode === 'prebuilt';
+// --aot (experimental): the app compiled to machine code with Static Hermes (shermes: JS -> C -> the compiler of the platform)
+// instead of bytecode for the interpreter; Hermes from source only
+const aot = flag('aot') && platform !== 'web';
+if (aot && (engine !== 'hermes' || prebuilt)) throw new Error('--aot: Hermes from source only (not --engine=quickjs or --hermes=prebuilt)');
 let hermesStatic = '';
 const fast = testing && flag('fast');
 const shell = path.resolve(option('shell', path.join('dist', 'native', `test-shell-${platform}${flag('device') ? '-device' : ''}${engine === 'hermes' ? '' : `-${engine}`}${prebuilt ? '-prebuilt' : ''}`)));
@@ -131,6 +136,7 @@ const engineDefines = async () => ({
   LUPINE_ENGINE: engine === 'quickjs' ? engine : platform === 'windows' && prebuilt ? 'napi' : 'jsi',
   HERMES_STATIC: hermesStatic,
   QUICKJS: engine === 'quickjs' ? (await deps.quickjs()).dir : '',
+  LUPINE_AOT_SOURCE: aot ? path.join(outDir, 'app.c') : '',
 });
 /** the bytecode compiler */
 const compilerOf = async () => (engine === 'quickjs' ? (await deps.quickjs()).tool : deps.hermesc());
@@ -186,6 +192,13 @@ const makeBundle = async () => {
     watch: flag('watch'),
   });
   console.log(`[lupine-native] ${path.relative(process.cwd(), file)} ${(fs.statSync(file).size / 1024).toFixed(1)} KB`);
+  if (aot) {
+    // the C of the app, which CMake compiles into the program; the shells still read app.hbc, which says only that
+    const c = path.join(outDir, 'app.c');
+    execFileSync(await hermes.shermes(), ['-emit-c', '-O', '-g0', '-Xes6-block-scoping', '-w', '-exported-unit=lupine_app', '-o', c, path.join(outDir, 'app.js')]);
+    fs.writeFileSync(file, 'aot');
+    console.log(`[lupine-native] ${path.relative(process.cwd(), c)} ${(fs.statSync(c).size / 1048576).toFixed(1)} MB of C`);
+  }
   return file;
 };
 
@@ -399,7 +412,7 @@ const platforms = {
 
   async macos() {
     if (prebuilt) await deps.hermesApple();
-    else if (engine === 'hermes') hermesStatic = await hermes.build({ platform: 'macos', arch: process.arch === 'arm64' ? 'arm64' : 'x86_64' });
+    else if (engine === 'hermes') hermesStatic = await hermes.build({ platform: 'macos', arch: process.arch === 'arm64' ? 'arm64' : 'x86_64', aot });
     const file = await makeBundle();
     const build = path.join(outDir, 'build');
     removeOldBundles(path.join(build, `${config.name}.app/Contents/Resources`));
@@ -428,7 +441,7 @@ const platforms = {
     const plugin = await plugins.apple(plugins.load(appDir, config, 'ios'), outDir, config, 'ios');
     const arch = device ? 'arm64' : process.arch === 'arm64' ? 'arm64' : 'x86_64';
     if (prebuilt) await deps.hermesApple();
-    else if (engine === 'hermes') hermesStatic = await hermes.build({ platform: 'ios', arch, simulator: !device });
+    else if (engine === 'hermes') hermesStatic = await hermes.build({ platform: 'ios', arch, simulator: !device, aot });
     cmake(
       build,
       { ...plugin, ...(await engineDefines()), ...icons.ios(appDir, config, outDir), LUPINE_BUNDLE: file, LUPINE_TEAM: team, LUPINE_REBUNDLE: rebundle, CMAKE_SYSTEM_NAME: 'iOS', CMAKE_OSX_SYSROOT: sdk, CMAKE_OSX_ARCHITECTURES: arch, CMAKE_OSX_DEPLOYMENT_TARGET: '15.1' },
@@ -461,7 +474,7 @@ const platforms = {
     const mingw = option('llvm-mingw', '') || process.env.LLVM_MINGW || (process.platform === 'win32' ? '' : await deps.llvmMingw());
     if (prebuilt) {
       if (!(await deps.hermesDll(file))) throw new Error('Microsoft has no hermes.dll for this bytecode: --hermes=source');
-    } else if (engine === 'hermes') hermesStatic = await hermes.build({ platform: 'windows', mingw: mingw && path.resolve(mingw), toolchain: path.join(shellDir, 'mingw.cmake'), arch: !mingw && process.arch === 'arm64' ? 'arm64' : 'x64' });
+    } else if (engine === 'hermes') hermesStatic = await hermes.build({ platform: 'windows', mingw: mingw && path.resolve(mingw), toolchain: path.join(shellDir, 'mingw.cmake'), arch: !mingw && process.arch === 'arm64' ? 'arm64' : 'x64', aot });
     removeOldBundles(build, path.join(build, 'Release'));
     if (!prebuilt) [build, path.join(build, 'Release')].forEach((d) => fs.rmSync(path.join(d, 'hermes.dll'), { force: true }));
     const webview = /type: ?"webview"/.test(fs.readFileSync(file.replace(/\.\w+$/, '.js'), 'utf8'));
@@ -502,7 +515,7 @@ const platforms = {
     fs.writeFileSync(manifest, `<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n${permissions}${plugin.manifest.root}  <application>${plugin.manifest.application}</application>\n</manifest>\n`);
     const sdk = doctor.androidSdk();
     const abis = option('abis', 'arm64-v8a,x86_64');
-    if (engine === 'hermes' && !prebuilt) for (const arch of abis.split(',')) hermesStatic = (await hermes.build({ platform: 'android', arch, sdk })).replace(`-${arch}-`, '-@ABI@-');
+    if (engine === 'hermes' && !prebuilt) for (const arch of abis.split(',')) hermesStatic = (await hermes.build({ platform: 'android', arch, sdk, aot })).replace(`-${arch}-`, '-@ABI@-');
     const type = release ? 'Release' : 'Debug';
     const images = icons.android(appDir, config, outDir);
     const properties = {
@@ -513,6 +526,7 @@ const platforms = {
       // --engine=quickjs: QuickJS-ng from its source instead of Hermes
       lupineEngine: engine === 'quickjs' ? 'quickjs' : 'jsi',
       lupineQuickjs: engine === 'quickjs' ? (await deps.quickjs()).dir : '',
+      lupineAot: aot ? path.join(outDir, 'app.c') : '',
       lupineOut: outDir,
       lupineAssets: assets,
       lupineAppId: config.id,
@@ -622,6 +636,7 @@ const runTest = async () => {
         '       lupine-native icons [--app=dir] [--out=folder]: the icons of the site (web/assets) from lupineNative.icon',
         '       lupine-native <ios|android> --open: the project in Xcode / Android Studio',
         '       lupine-native ios --ipa --release --device --team=<team>: archive and .ipa for the App Store; --upload: to App Store Connect',
+        '       --aot (experimental): the JavaScript as machine code (Static Hermes) instead of bytecode',
         '       lupine-native devices: the connected phones and tablets',
         '       lupine-native doctor [platform]: what is missing on this computer',
         '       lupine-native docker <android|windows|web> ...: in a container, without the tools here',

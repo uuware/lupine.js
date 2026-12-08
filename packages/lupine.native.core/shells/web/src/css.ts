@@ -61,8 +61,11 @@ export const tags: { [type: string]: string } = {
 };
 
 /** translateX / translateY are custom properties, so that each can change alone */
-export const translateCss = 'translate(var(--ln-x,0px),var(--ln-y,0px)) rotate(var(--ln-r,0deg)) scale(var(--ln-s,1))';
-export const transforms: { [name: string]: string } = { translateX: '--ln-x', translateY: '--ln-y', rotate: '--ln-r', scale: '--ln-s' };
+export const translateCss =
+  'perspective(1000px) translate(var(--ln-x,0px),var(--ln-y,0px)) rotate(var(--ln-r,0deg)) rotateX(var(--ln-rx,0deg)) rotateY(var(--ln-ry,0deg)) scale(var(--ln-s,1)) scale(var(--ln-sx,1),var(--ln-sy,1))';
+export const transforms: { [name: string]: string } = {
+  translateX: '--ln-x', translateY: '--ln-y', rotate: '--ln-r', rotateX: '--ln-rx', rotateY: '--ln-ry', scale: '--ln-s', scaleX: '--ln-sx', scaleY: '--ln-sy',
+};
 
 const unitless = new Set(['flex', 'flexGrow', 'flexShrink', 'opacity', 'aspectRatio', 'fontWeight', 'zIndex']);
 const renamed: { [name: string]: string } = { textDecorationLine: 'text-decoration' };
@@ -86,7 +89,10 @@ export const toCss = (name: string, value: PropValue): [string, string | null][]
       : typeof value === 'number' && !unitless.has(name)
       ? `${value}px`
       : String(value);
-  if (name in transforms) return [[transforms[name], value === undefined || value === null ? null : name === 'rotate' ? `${value}deg` : name === 'scale' ? String(value) : css]];
+  if (name in transforms) return [[transforms[name], value === undefined || value === null ? null : name.startsWith('rotate') ? `${value}deg` : name.startsWith('scale') ? String(value) : css]];
+  // the gradient shows through the letters
+  if (name === 'textGradient')
+    return [['background-image', value ? String(value) : null], ['-webkit-background-clip', value ? 'text' : null], ['background-clip', value ? 'text' : null], ['-webkit-text-fill-color', value ? 'transparent' : null]];
   const names = pairs[name] || [renamed[name] || camelToHyphens(name)];
   return names.map((n) => [n, css] as [string, string | null]);
 };

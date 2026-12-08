@@ -46,7 +46,7 @@ The web version is in [The web and SSR](web-target).
 ## All platforms
 
 - No DOM, `Blob`, `XMLHttpRequest`; packages of npm work if they don't need them.
-- Styles are [those of the documentation](style): no `borderStyle: dashed`, no 3D transformations, no scaling of one axis.
+- Styles are [those of the documentation](style): no `borderStyle: dashed`; 3D turns (`rotateX`, `rotateY`) have one fixed perspective.
 - Shadows, gradients and corners are everywhere; details (how a blur fades) differ a little.
 - Each platform renders text in its own way, so widths differ a little: don't rely on where lines break.
 - Controls of the system (`Button`, `Switch`, `Slider`) look as they do there; for one look use `lupine.native.components`.

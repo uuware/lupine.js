@@ -5,7 +5,7 @@ import * as icons from 'lupine.core/icons';
 export const Discover = () => {
   const create = async () => {
     const options = [
-      { label: t('discover.note', 'New note'), value: 'note', icon: icons.edit },
+      { label: t('discover.note', 'New note'), value: 'note', icon: icons.pencil },
       { label: t('discover.photo', 'Take photo'), value: 'photo', icon: icons.camera },
       { label: t('discover.task', 'New task'), value: 'task', icon: icons.check },
     ];

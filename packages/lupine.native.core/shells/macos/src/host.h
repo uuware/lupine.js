@@ -57,7 +57,7 @@ class MacHost : public AppleHost {
     Insets padding;
     Rect frame;
     double transition = 0; // ms
-    double value = 0, scale = 1, rotate = 0;
+    double value = 0, scale = 1, rotate = 0, scaleX = 1, scaleY = 1, rotateX = 0, rotateY = 0;
     float translateX = 0, translateY = 0;
     bool module = false; // a view of a plugin
     bool translated = false, paging = false, paused = false, loop = false;
@@ -66,8 +66,11 @@ class MacHost : public AppleHost {
     int scrolls = 0;
     double corners[4] = {-1, -1, -1, -1}, radius = 0;
     CAGradientLayer* gradient = nil;
+    NSView* border = nil; // of a scroll view, over what it shows
     std::string placeholder, src, headers;
     NSColor* placeholderColor = nil;
+    bool contentSizeOn = false, contentSizeDue = false;
+    std::string contentSize; // the last one sent
   };
 
  private:
@@ -78,6 +81,7 @@ class MacHost : public AppleHost {
   void layoutLabel(Entry& e);
   void place(Entry& e, bool animated);
   void transform(Entry& e);
+  void sendContentSize(int node);
   void updateCorners(Entry& e);
   void updatePlaceholder(Entry& e);
   void scrollToPage(Entry& e, bool animated);

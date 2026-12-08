@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { describe, it } from 'node:test';
-import { matchShortcut, shortcutText } from './keys';
+import { matchShortcut, parseKey, shortcutText } from './keys';
 import {
   checkState, clampSplit, clampWindowPos, clampWindowSize, closeTab, collapseCrumbs, dropIndex, flattenTree, groupKeys, menuBarKey, MenuItem, moveItem, pageNumbers, pathToKey, renameTab, scrollHideStep, splitFromPx, splitToPx, toggleChecked, toggleOpen,
 } from './nav-logic';
@@ -115,5 +115,12 @@ describe('shortcuts', () => {
   });
   it('text', () => {
     assert.deepEqual([shortcutText('mod+shift+s', true), shortcutText('mod+shift+s', false), shortcutText('f2', true), shortcutText('escape', false)], ['⇧⌘S', 'Ctrl+Shift+S', 'F2', 'Escape']);
+  });
+});
+
+describe('keys', () => {
+  it('parseKey: the modifiers, and f for a key pressed in a text field', () => {
+    assert.deepEqual(parseKey('Enter,sf'), { key: 'Enter', ctrl: false, meta: false, alt: false, shift: true, field: true });
+    assert.deepEqual(parseKey(',,cm'), { key: ',', ctrl: true, meta: true, alt: false, shift: false, field: false });
   });
 });

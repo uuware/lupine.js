@@ -1,0 +1,19 @@
+{
+  "circle": "round ring ellipse",
+  "square": "box rectangle",
+  "triangle": "delta pyramid",
+  "diamond": "rhombus lozenge rotated square",
+  "hexagon": "polygon six sides",
+  "octagon": "polygon eight sides stop",
+  "pentagon": "polygon five sides",
+  "circle-dashed": "dashed dotted round selection placeholder",
+  "cylinder": "database tube barrel can",
+  "infinity": "endless loop forever unlimited",
+  "asterisk": "star required wildcard multiply",
+  "dot": "point bullet small circle",
+  "rectangle-horizontal": "landscape box wide",
+  "rectangle-vertical": "portrait box tall",
+  "squircle": "superellipse rounded square app icon",
+  "cone": "3d geometry funnel",
+  "spiral": "swirl coil vortex hypnotic"
+}

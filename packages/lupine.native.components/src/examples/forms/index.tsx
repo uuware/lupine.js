@@ -40,7 +40,7 @@ const Buttons = () => {
         <Button testID='bold' title='Bold' selected={bold} onPress={() => setBold(!bold())} />
         <Button testID='play' kind='primary' title={() => (playing() ? 'Pause' : 'Play')} icon={() => (playing() ? icons.pause : icons.play)} selected={playing} onPress={() => setPlaying(!playing())} />
         <IconButton testID='like' name={icons.heart} selected={liked} onPress={() => setLiked(!liked())} />
-        <IconButton name={icons.share} onPress={() => Toast.info('Share')} />
+        <IconButton name={icons.shareNodes} onPress={() => Toast.info('Share')} />
       </View>
       <T kind='caption' testID='buttons-value'>{() => `${bold()} ${playing()} ${liked()}`}</T>
     </>
@@ -144,6 +144,43 @@ const FormDemo = () => {
   );
 };
 
+/** createForm with rules that look at other fields or answer later, a submit that waits, and errors of the server */
+const SignUpDemo = () => {
+  const [done, setDone] = createSignal('');
+  const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+  const form = createForm(
+    { user: '', mail: '', password: '', again: '' },
+    {
+      user: [rules.required(), rules.min(3), async (v: string) => (await wait(300), v === 'admin' && 'Taken')],
+      mail: [rules.required(), rules.email()],
+      password: [rules.required(), rules.min(8)],
+      again: [rules.required(), rules.sameAs('password')],
+    },
+    {
+      showErrors: 'blur',
+      onSubmit: async (v) => {
+        await wait(600);
+        if (v.mail === 'taken@example.com') return { mail: 'Already registered' };
+        setDone(`welcome ${v.user}`);
+      },
+    },
+  );
+  return (
+    <>
+      <TextField testID='su-user' label='User name' {...form.text('user')} hint={() => (form.checking() ? 'checking…' : '')} />
+      <TextField testID='su-mail' label='Email' keyboardType='email' {...form.text('mail')} />
+      <PasswordField testID='su-password' label='Password' {...form.text('password')} />
+      <PasswordField testID='su-again' label='Password again' {...form.text('again')} />
+      <View style={row}>
+        <Button testID='su-send' kind='primary' title='Sign up' loading={form.submitting} onPress={() => void form.submit()} />
+        <Button testID='su-reset' title='Reset' onPress={() => (form.reset(), setDone(''))} />
+        <T kind='caption' testID='su-dirty'>{() => (form.dirty() ? 'changed' : 'unchanged')}</T>
+      </View>
+      <T testID='su-done'>{() => done() || ' '}</T>
+    </>
+  );
+};
+
 const RangeDemo = () => {
   const [v, setV] = createSignal<readonly [number, number]>([20, 70]);
   return (
@@ -216,6 +253,7 @@ export const forms: Example[] = [
   { id: 'tags', title: 'TagInput', render: Tags },
   { id: 'select', title: 'Select', render: Selects },
   { id: 'form', title: 'createForm', render: FormDemo },
+  { id: 'signup', title: 'createForm: async rules, sameAs, submit, errors of the server', render: SignUpDemo },
   { id: 'range', title: 'RangeSlider', render: RangeDemo },
   { id: 'progress', title: 'Progress, ProgressRing', render: ProgressDemo },
   { id: 'stars', title: 'Stars', render: StarsDemo },

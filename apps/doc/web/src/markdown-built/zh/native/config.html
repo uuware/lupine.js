@@ -283,11 +283,15 @@
 </tr>
 <tr>
 <td><code>--engine=quickjs</code></td>
-<td>用 QuickJS 代替 Hermes（Android 除外）</td>
+<td>用 QuickJS-ng 代替 Hermes</td>
 </tr>
 <tr>
 <td><code>--hermes=source|prebuilt</code></td>
 <td>在本机编译 Hermes 并链接进程序（默认），或使用预编译的库</td>
+</tr>
+<tr>
+<td><code>--aot</code></td>
+<td>实验性：把 JavaScript 编译成机器码（Static Hermes）代替字节码，见 <a href="javascript:lpPressLoad('/zh/articles/js-machine-code')">JS 编译成机器码</a></td>
 </tr>
 <tr>
 <td><code>--watch</code></td>

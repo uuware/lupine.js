@@ -13,6 +13,7 @@ sidebar:
       - /zh/native-components/charts
       - /zh/native-components/media
       - /zh/native-components/motion
+      - /zh/native-components/chat
       - /zh/native-components/game
 ---
 

@@ -202,7 +202,7 @@ const items: MenuItem[] = [
       { key: 'quit', label: '退出' },
     ],
   },
-  { key: 'help', label: '帮助', icon: icons.help },
+  { key: 'help', label: '帮助', icon: icons.circleHelp },
 ];
 
 export const Desktop = () => {
@@ -227,13 +227,14 @@ export const Desktop = () => {
 
 ### 快捷键
 
-`onShortcut({ 'mod+s': save, escape: close })` 在组件存在期间有效；`mod` 在苹果系统上是 ⌘，其他系统上是 Ctrl。`onKey(fn)` 收到实体键盘的每个按键（`key`、`ctrl`、`meta`、`alt`、`shift`），不包括输入框里打的字。`shortcutText('mod+shift+s')` 是菜单里的写法（⇧⌘S 或 Ctrl+Shift+S），`matchShortcut(shortcut, key)` 用来判断是否匹配。
+`onShortcut({ 'mod+s': save, escape: close })` 在组件存在期间有效；`mod` 在苹果系统上是 ⌘，其他系统上是 Ctrl。`onKey(fn)` 收到实体键盘的每个按键（`key`、`ctrl`、`meta`、`alt`、`shift`、`field`），不包括输入框里打的字：输入框里按的键只有 Esc 会传过来；用 `onKey(fn, { fields: true })` 时还有 ArrowUp、ArrowDown、Enter、Tab、PageUp 和 PageDown，这时 `field` 为 true。在桌面系统和网页上，Esc 同时也是返回（`onBack` 会关掉对话框或底部面板）；处理了 Esc 的代码调用 `escapeUsed()`（来自 lupine.native.core），同一次按键就不会再触发返回。`onShortcut` 和 `Hotkeys` 已经替你调用了。`shortcutText('mod+shift+s')` 是菜单里的写法（⇧⌘S 或 Ctrl+Shift+S），`matchShortcut(shortcut, key)` 用来判断是否匹配。需要带标题、能列在帮助面板里的快捷键，或者给对话框用的分层，见 [`Hotkeys`](#快捷键和命令面板)。
 
 ## 步骤
 
 ```tsx
 import { createSignal } from 'lupine.native.core';
 import { Steps, T, TextField, Wizard } from 'lupine.native.components';
+import * as icons from 'lupine.core/icons';
 
 export const Order = () => {
   const [step, setStep] = createSignal(1); // 从 0 开始
@@ -241,9 +242,18 @@ export const Order = () => {
   return (
     <>
       <Steps titles={['地址', '支付', '完成']} step={step} onPress={setStep} />
+      <Steps
+        vertical
+        items={[
+          { title: '已下单', description: '周一 10:24', status: 'done' },
+          { title: '支付被拒', description: '银行卡被拒绝了。', status: 'error' },
+          { title: '已发货', description: '2 天内', status: 'wait', icon: icons.send },
+        ]}
+      />
       <Wizard
+        vertical
         steps={[
-          { title: '姓名', content: () => <TextField label='姓名' value={name} onChangeText={setName} />, valid: () => !!name() },
+          { title: '姓名', description: '和卡上的一致', content: () => <TextField label='姓名' value={name} onChangeText={setName} />, valid: () => !!name() },
           { title: '确认', content: () => <T>{name}</T> },
         ]}
         onDone={() => console.log('done')}
@@ -253,7 +263,83 @@ export const Order = () => {
 };
 ```
 
-`Steps` 显示进行到哪一步（`titles`、`step` 从 0 开始、`error`）；已完成的步骤可以点击（`onPress`）。`Wizard` 再加上当前步骤的内容和“上一步”“下一步”按钮；“下一步”要等 `valid` 为真，最后一步的按钮是 `doneText`（默认“完成”），点击调用 `onDone`。
+`Steps` 显示进行到哪一步：`titles`，或者 `items`（`title`、`description`、`status`、代替序号的 `icon`，以及竖排时显示在描述下面的 `content`）；`step` 从 0 开始，`error`（当前步骤出错），`vertical`（竖排）。没有自己的 `status`（`'done'`、`'current'`、`'error'`、`'wait'`）时，`step` 之前的步骤算完成，等于 `step` 的是当前步骤，之后的是等待中。已完成的步骤可以点击（`onPress`）。
+
+`Wizard` 再加上当前步骤的内容和“上一步”“下一步”按钮；“下一步”要等 `valid` 为真，最后一步的按钮是 `doneText`（默认“完成”），点击调用 `onDone`。步骤可以带 `description`。加上 `vertical` 时，内容和按钮显示在当前步骤的标题下面。
+
+## 工具栏和筛选
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { DropdownMenu, Toolbar } from 'lupine.native.components';
+import * as icons from 'lupine.core/icons';
+
+export const Editor = () => {
+  const [bold, setBold] = createSignal(false);
+  const [kind, setKind] = createSignal('all');
+  const [sort, setSort] = createSignal('new');
+  return (
+    <>
+      <Toolbar
+        items={[
+          { key: 'bold', icon: icons.bold, label: '粗体', selected: bold, onPress: () => setBold(!bold()) },
+          { key: 'link', icon: icons.link, label: '链接', onPress: () => {} },
+          { key: 'image', icon: icons.image, label: '图片', onPress: () => {} },
+          { key: 'code', icon: icons.code, label: '代码', disabled: true },
+          { key: 'clear', icon: icons.removeFormatting, label: '清除格式', destructive: true, onPress: () => {} },
+        ]}
+      />
+      <DropdownMenu
+        items={[
+          { key: 'kind', options: [{ label: '全部', value: 'all' }, { label: '图书', value: 'books', icon: icons.book }], value: kind, onChange: setKind },
+          { key: 'sort', options: [{ label: '最新', value: 'new' }, { label: '价格', value: 'price' }], value: sort, onChange: setSort },
+        ]}
+      />
+    </>
+  );
+};
+```
+
+| 名称 | 属性 |
+| --- | --- |
+| `Toolbar` | 一行图标按钮；放不下的收进末尾 “…” 后面的菜单：`items`（`key`、`icon`、`label`（显示在那个菜单里，也供读屏使用）、`onPress`、`disabled`、`selected`、`destructive`），`iconSize`（20），`gap`（4），`align`（`'start'`、`'center'`、`'end'`），`menuWidth`，`style` |
+| `DropdownMenu` | 列表顶部的一排筛选：点击其中一个，它的选项从栏下方展开，盖在列表上。`items`（`key`、`options`、`value`、`onChange`、`title`（没有选项匹配当前值时显示）、`disabled`），`activeColor`，`maxHeight`（展开面板的高度，默认窗口的 60%），`style` |
+
+## 快捷键和命令面板
+
+```tsx
+import { Button, Command, CommandPalette, Hotkeys, KeyCaps, openCommandPalette, setThemePref, themePref } from 'lupine.native.components';
+import * as icons from 'lupine.core/icons';
+
+const commands: Command[] = [
+  { id: 'new', group: '文件', title: '新建文件', icon: icons.filePlus, shortcut: 'mod+n', run: () => console.log('new') },
+  { id: 'save', group: '文件', title: '保存', icon: icons.save, shortcut: 'mod+s', run: () => console.log('save') },
+  { id: 'theme', group: '视图', title: '切换深色主题', icon: icons.moon, keywords: 'dark light 深色 浅色', run: () => setThemePref(themePref() === 'dark' ? 'light' : 'dark') },
+  { id: 'keys', group: '帮助', title: '键盘快捷键', icon: icons.keyboard, run: Hotkeys.showHelp },
+];
+
+export const Desktop = () => {
+  Hotkeys.add({
+    'mod+s': { run: () => console.log('save'), title: '保存' },
+    'shift+?': { run: Hotkeys.showHelp, title: '键盘快捷键' },
+  });
+  return (
+    <>
+      <CommandPalette commands={commands} />
+      <Button title='命令' icon={icons.command} onPress={async () => console.log(await openCommandPalette(commands))} />
+      <KeyCaps keys='mod+k' />
+    </>
+  );
+};
+```
+
+`Hotkeys.add(map, { modal? })` 为桌面系统和网页添加快捷键，在组件存在期间有效，返回移除它们的函数。值是一个函数，或 `{ run, title?, group?, when?, fields? }`：有 `title` 的会列在 `Hotkeys.showHelp()`（一个底部面板）里，`when` 控制它何时有效，`fields` 让 ArrowUp、ArrowDown、Enter、Tab、PageUp、PageDown 在输入框里也起作用（否则在输入框里按的键归输入框，带 Ctrl 或 ⌘ 的除外；Esc 总会传过来）。`run` 返回 `false` 时按键会继续传下去。`mod` 在 Mac 上是 ⌘，其他系统上是 Ctrl；`'shift+?'` 也匹配不按 Shift 打出的 `?`。加上 `modal` 后，只要这些快捷键还在，之前添加的就收不到按键（用于对话框）。`Hotkeys.list()` 和 `Hotkeys.text(keys)`（⇧⌘S 或 Ctrl+Shift+S）用于自己做列表；`KeyCaps` 把快捷键显示成键帽。
+
+`openCommandPalette(commands, { placeholder? })` 打开一个搜索框，下面列出和输入内容匹配的命令（每个词都要在 `title`、`keywords` 或 `group` 里找到），最匹配的在前，同组的放在一起；回车执行。它返回被执行命令的 `id`，或 `null`。`Command` 有 `id`、`title`、`icon`、`shortcut`（显示在右侧；并不会注册，见 `Hotkeys`）、`group`、`keywords`、`disabled`、`run`。`CommandPalette` 不渲染任何东西，按 `hotkey`（默认 `'mod+k'`）时打开命令面板；`onRun(id)` 收到被执行的命令。
+
+搜索框有焦点时，方向键（以及 Ctrl+N、Ctrl+P）在列表里上下移动，Esc 关闭。
+
+<img src="/lupine.js/assets/doc/demo/command-palette.png" width="320" alt="openCommandPalette">
 
 ## 底层部件
 

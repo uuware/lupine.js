@@ -5,9 +5,9 @@ import * as icons from &#39;lupine.core/icons&#39;;
 export const Settings = () =&gt; {
   const [push, setPush] = createSignal(true);
   return (
-    &lt;Screen title=&#39;Settings&#39; onBack={router.back} grouped right={&lt;IconButton name={icons.help} onPress={() =&gt; router.push(&#39;/help&#39;)} /&gt;}&gt;
+    &lt;Screen title=&#39;Settings&#39; onBack={router.back} grouped right={&lt;IconButton name={icons.circleHelp} onPress={() =&gt; router.push(&#39;/help&#39;)} /&gt;}&gt;
       &lt;Section title=&#39;General&#39;&gt;
-        &lt;Row label=&#39;Language&#39; value=&#39;English&#39; icon={icons.language} onPress={() =&gt; router.push(&#39;/language&#39;)} /&gt;
+        &lt;Row label=&#39;Language&#39; value=&#39;English&#39; icon={icons.languages} onPress={() =&gt; router.push(&#39;/language&#39;)} /&gt;
         &lt;Row label=&#39;Notifications&#39; icon={icons.bell} iconColor=&#39;#e5383b&#39; right={&lt;Switch value={push} onValueChange={setPush} /&gt;} /&gt;
         &lt;Row label=&#39;Website&#39; href=&#39;https://example.com&#39; /&gt;
       &lt;/Section&gt;
@@ -47,7 +47,7 @@ export const Settings = () =&gt; {
 <td>pull to refresh</td>
 </tr>
 </tbody></table>
-<p><code>Header</code> is the title bar alone (<code>title</code>, <code>onBack</code>, <code>left</code>, <code>right</code>). <code>Section</code> groups rows on a card (<code>title</code> above it), with lines between them. <code>Row</code> props: <code>label</code>, <code>value</code> (grey, on the right), <code>icon</code> with <code>iconColor</code>, <code>right</code> (a switch, a badge), <code>onPress</code>, <code>href</code>, <code>chevron</code> (shown by default when the row can be pressed), <code>destructive</code>, and children below the label (a slider). <code>Line</code> is a separator.</p>
+<p><code>Header</code> is the title bar alone (<code>title</code>, <code>onBack</code>, <code>left</code>, <code>right</code>). <code>Section</code> groups rows on a card (<code>title</code> above it), with lines between them. <code>Row</code> props: <code>label</code>, <code>value</code> (grey, on the right), <code>icon</code> with <code>iconColor</code>, <code>right</code> (a switch, a badge), <code>onPress</code>, <code>href</code>, <code>chevron</code> (shown by default when the row can be pressed), <code>destructive</code>, and children below the label (a slider). <code>Line</code> is a separator (see <a href="#dividers">Dividers</a>).</p>
 <p><code>href</code> makes a row a link: a path of the app opens its page (<code>router.push</code>), an address with a scheme (<code>https:</code>, <code>mailto:</code>) opens outside; on the web it is an <code>&lt;a href&gt;</code>, so a middle click opens a new tab. <code>T</code> and <code>Button</code> take <code>href</code> too.</p>
 <img src="/lupine.js/assets/doc/demo/screen-rows.png" width="240" alt="Screen, Section, Row">
 
@@ -136,6 +136,140 @@ export const Feed = () =&gt; (
 );
 </code></pre>
 <p><code>ParallaxHeader</code> (<code>background</code>, <code>height</code> default 240, <code>title</code>, <code>onBack</code>, <code>right</code>, <code>foreground</code>): the picture moves slower than the page, grows when pulled down and turns into a title bar when scrolled away. <code>ScrollHideHeader</code> (<code>header</code>, <code>headerHeight</code>, and the props of a <code>ScrollView</code>) hides the header while you scroll down and shows it again when you scroll up.</p>
+<h2 id="dividers"><a class="header-anchor" href="#dividers">#</a>Dividers</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { col, Divider, Line, T } from &#39;lupine.native.components&#39;;
+
+export const Parts = () =&gt; (
+  &lt;&gt;
+    &lt;Divider /&gt;
+    &lt;Divider text=&#39;or&#39; /&gt;
+    &lt;Divider text=&#39;Details&#39; align=&#39;left&#39; dashed /&gt;
+    &lt;Divider thickness={2} color={col(&#39;primary&#39;)} /&gt;
+    &lt;View style={{ flexDirection: &#39;row&#39;, alignItems: &#39;center&#39;, height: 24 }}&gt;
+      &lt;T href=&#39;/docs&#39;&gt;Docs&lt;/T&gt;
+      &lt;Divider vertical /&gt;
+      &lt;T href=&#39;/source&#39;&gt;Source&lt;/T&gt;
+    &lt;/View&gt;
+    &lt;Line dashed /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Divider</code></td>
+<td>a line between parts, with space around it: <code>text</code> (or children) in the line, <code>align</code> (<code>&#39;center&#39;</code> default, <code>&#39;left&#39;</code>, <code>&#39;right&#39;</code>), <code>vertical</code> (as high as its row), <code>dashed</code>, <code>color</code>, <code>thickness</code>, <code>spacing</code> (12 above and below, 8 beside a vertical one), <code>style</code>, <code>textStyle</code></td>
+</tr>
+<tr>
+<td><code>Line</code></td>
+<td>the line alone, without space: <code>vertical</code>, <code>dashed</code>, <code>color</code> (default the separator color), <code>thickness</code> (1), <code>style</code></td>
+</tr>
+</tbody></table>
+<h2 id="columns-of-different-heights"><a class="header-anchor" href="#columns-of-different-heights">#</a>Columns of different heights</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { Masonry, T } from &#39;lupine.native.components&#39;;
+
+export const Notes = () =&gt; {
+  const [notes] = createSignal([{ text: &#39;Short&#39; }, { text: &#39;A longer note that takes several lines&#39; }, { text: &#39;Middle&#39; }]);
+  return (
+    &lt;&gt;
+      &lt;Masonry items={notes} columns={2} gap={8} render={(note) =&gt; &lt;T style={{ padding: 10 }}&gt;{note.text}&lt;/T&gt;} /&gt;
+      &lt;Masonry minWidth={100}&gt;
+        &lt;View style={{ height: 60 }} /&gt;
+        &lt;View style={{ height: 120 }} /&gt;
+        &lt;View style={{ height: 80 }} /&gt;
+      &lt;/Masonry&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>Masonry</code> puts each item into the shortest column (a waterfall). The items are measured, so they may have any height. Props: <code>items</code> with <code>render(item, index)</code>, or children; <code>columns</code> (a number or a signal), or as many as fit <code>minWidth</code> (150); <code>gap</code> (10); <code>style</code>. The items of <code>items</code> tell themselves apart, so no two may be equal.</p>
+<img src="/lupine.js/assets/doc/demo/masonry.png" width="300" alt="Masonry">
+
+<h2 id="edges-that-fade-headers-that-stick"><a class="header-anchor" href="#edges-that-fade-headers-that-stick">#</a>Edges that fade, headers that stick</h2><pre><code class="language-tsx">import { col, ScrollShadow, Sticky, StickyScrollView, T } from &#39;lupine.native.components&#39;;
+
+export const Lists = () =&gt; (
+  &lt;&gt;
+    &lt;ScrollShadow style={{ height: 180 }}&gt;
+      {Array.from({ length: 20 }, (_, i) =&gt; &lt;T style={{ padding: 8 }}&gt;{`Row ${i + 1}`}&lt;/T&gt;)}
+    &lt;/ScrollShadow&gt;
+    &lt;StickyScrollView style={{ height: 300 }}&gt;
+      &lt;T&gt;Each header stays at the top until the next one pushes it away.&lt;/T&gt;
+      &lt;Sticky style={{ padding: 8, backgroundColor: col(&#39;primaryBg&#39;) }}&gt;&lt;T&gt;Fruit&lt;/T&gt;&lt;/Sticky&gt;
+      &lt;T&gt;Apple&lt;/T&gt;
+      &lt;T&gt;Banana&lt;/T&gt;
+      &lt;Sticky style={{ padding: 8, backgroundColor: col(&#39;primaryBg&#39;) }}&gt;&lt;T&gt;Bread&lt;/T&gt;&lt;/Sticky&gt;
+      &lt;T&gt;Rye&lt;/T&gt;
+    &lt;/StickyScrollView&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p><code>ScrollShadow</code> is a <code>ScrollView</code> whose edges fade where there is more to scroll to: top and bottom, or left and right with <code>horizontal</code>. <code>size</code> is the length of the fade (28), <code>color</code> what is behind it (default the background of the theme; on a card <code>col(&#39;bgElevated&#39;)</code>). Like a <code>ScrollView</code>, it needs a height.</p>
+<p><code>StickyScrollView</code> is a <code>ScrollView</code> in which its <code>Sticky</code> children (those directly in it) stay at the top while you scroll past them, until the next one pushes them away. The one that sticks is drawn a second time over the top, so what is in it is made twice. A <code>Sticky</code> has the background of the theme; <code>style</code> changes it.</p>
+<h2 id="a-table-of-contents"><a class="header-anchor" href="#a-table-of-contents">#</a>A table of contents</h2><pre><code class="language-tsx">import { ScrollView, View } from &#39;lupine.native.core&#39;;
+import { Anchor, AnchorTarget, createAnchor, T } from &#39;lupine.native.components&#39;;
+
+const parts = [
+  { id: &#39;intro&#39;, title: &#39;Intro&#39; },
+  { id: &#39;usage&#39;, title: &#39;Usage&#39; },
+  { id: &#39;props&#39;, title: &#39;Props&#39;, level: 1 },
+];
+
+export const Guide = () =&gt; {
+  const anchor = createAnchor({ onChange: (id) =&gt; console.log(id) });
+  return (
+    &lt;View style={{ flex: 1, flexDirection: &#39;row&#39; }}&gt;
+      &lt;Anchor anchor={anchor} items={parts} style={{ width: 120 }} /&gt;
+      &lt;ScrollView {...anchor.scroll} style={{ flex: 1 }}&gt;
+        {parts.map((part) =&gt; (
+          &lt;AnchorTarget anchor={anchor} id={part.id} style={{ padding: 12 }}&gt;
+            &lt;T kind=&#39;subtitle&#39;&gt;{part.title}&lt;/T&gt;
+            &lt;T&gt;...&lt;/T&gt;
+          &lt;/AnchorTarget&gt;
+        ))}
+      &lt;/ScrollView&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>createAnchor({ offset?, onChange? })</code></td>
+<td>connects a <code>ScrollView</code> (<code>{...anchor.scroll}</code>: <code>ref</code>, <code>onScroll</code>, <code>onLayout</code>) with its parts: <code>active()</code> (the id of the part shown), <code>scrollTo(id, animated?)</code>, <code>measure()</code> (after the parts changed their layout). <code>offset</code>: px from the top where a part counts as reached (a header over the page)</td>
+</tr>
+<tr>
+<td><code>AnchorTarget</code></td>
+<td>a part of the page, anywhere in that scroll view: <code>anchor</code>, <code>id</code>, <code>style</code></td>
+</tr>
+<tr>
+<td><code>Anchor</code></td>
+<td>the links: <code>anchor</code>, <code>items</code> (<code>id</code>, <code>title</code>, <code>level</code> 0 to 2: further in), <code>horizontal</code> (a row that scrolls instead of a column with a line on the left), <code>style</code></td>
+</tr>
+</tbody></table>
+<p>A press on a link scrolls to its part. While you scroll, the part at the top is marked; at the end of the page, the last one.</p>
+<h2 id="what-fits-in-a-row"><a class="header-anchor" href="#what-fits-in-a-row">#</a>What fits in a row</h2><pre><code class="language-tsx">import { Avatar, col, OverflowList, Tag } from &#39;lupine.native.components&#39;;
+
+const tags = [&#39;design&#39;, &#39;web&#39;, &#39;mobile&#39;, &#39;native&#39;, &#39;signals&#39;, &#39;themes&#39;, &#39;charts&#39;];
+const people = [&#39;Ada Lovelace&#39;, &#39;Alan Turing&#39;, &#39;Grace Hopper&#39;, &#39;Linus Torvalds&#39;, &#39;Barbara Liskov&#39;];
+
+export const Labels = () =&gt; (
+  &lt;&gt;
+    &lt;OverflowList items={tags} render={(tag) =&gt; &lt;Tag label={tag} /&gt;} onMore={(hidden) =&gt; console.log(hidden)} /&gt;
+    &lt;OverflowList items={people} gap={4} render={(name) =&gt; &lt;Avatar name={name} color=&#39;auto&#39; size=&#39;sm&#39; ring /&gt;} more={(n) =&gt; &lt;Avatar name={`+ ${n}`} size=&#39;sm&#39; ring color={col(&#39;separator&#39;)} /&gt;} /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p><code>OverflowList</code> shows as many <code>items</code> as fit in its width and a &quot;+N&quot; pill for the rest, and follows changes of the width. Props: <code>items</code>, <code>render(item, index)</code>, <code>gap</code> (6), <code>more(hidden)</code> (another end instead of the pill), <code>onMore(items)</code> (a press on it gets the hidden items), <code>style</code>. Each item is made twice: once hidden, to measure it.</p>
 <h2 id="the-keyboard"><a class="header-anchor" href="#the-keyboard">#</a>The keyboard</h2><p><code>Screen</code> scrolls the focused field above the keyboard. For a page of your own use <code>KeyboardScrollView</code>: a <code>ScrollView</code> that does the same.</p>
 <pre><code class="language-tsx">import { KeyboardScrollView, TextField } from &#39;lupine.native.components&#39;;
 

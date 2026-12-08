@@ -17,7 +17,7 @@ export const NoteDetail = (p: { id: string }) => {
       right={
         <Show when={note}>
           <View style={{ flexDirection: 'row' }}>
-            <IconButton name={icons.edit} color={col('headerText')} onPress={() => router.push('/edit', { id: p.id })} testID='detail-edit' />
+            <IconButton name={icons.pencil} color={col('headerText')} onPress={() => router.push('/edit', { id: p.id })} testID='detail-edit' />
             <IconButton name={icons.trash} color={col('error')} onPress={remove} testID='detail-delete' />
           </View>
         </Show>

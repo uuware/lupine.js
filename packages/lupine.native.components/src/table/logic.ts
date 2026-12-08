@@ -92,3 +92,39 @@ export const columnWidths = (columns: readonly { width?: number; minWidth?: numb
     rest -= small.reduce((sum, c) => sum + min(c), 0);
   }
 };
+
+// ---- tree rows
+
+export type RowKey = string | number;
+export interface TreeEntry<R> {
+  row: R;
+  key: RowKey;
+  /** 0: a row of the top */
+  depth: number;
+  /** it has rows below it */
+  kids: boolean;
+  /** they are shown */
+  open: boolean;
+}
+
+/**
+ * The rows that are shown of a tree, in order. arrange: sorts each level. match: only the rows that match and those
+ * above them, which are open (the others stay as they are).
+ */
+export const treeRows = <R>(
+  rows: readonly R[],
+  o: { childRows: (row: R) => readonly R[] | undefined | null; keyOf: (row: R) => RowKey; open: ReadonlySet<RowKey>; arrange?: (rows: readonly R[]) => readonly R[]; match?: (row: R) => boolean },
+): TreeEntry<R>[] => {
+  const walk = (list: readonly R[], depth: number): TreeEntry<R>[] => {
+    const out: TreeEntry<R>[] = [];
+    for (const row of o.arrange ? o.arrange(list) : list) {
+      const key = o.keyOf(row);
+      const kids = o.childRows(row) || [];
+      const below = kids.length && (o.match || o.open.has(key)) ? walk(kids, depth + 1) : [];
+      if (o.match && !below.length && !o.match(row)) continue;
+      out.push({ row, key, depth, kids: kids.length > 0, open: below.length > 0 || (!o.match && kids.length > 0 && o.open.has(key)) }, ...below);
+    }
+    return out;
+  };
+  return walk(rows, 0);
+};

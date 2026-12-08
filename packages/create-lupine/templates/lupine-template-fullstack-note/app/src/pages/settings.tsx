@@ -23,14 +23,14 @@ export const Settings = () => {
     <Screen title={tr('nav.settings', 'Settings')} onBack={() => void router.back()} grouped testID='page-settings'>
       <Section title={tr('settings.appearance', 'Appearance')}>
         <Row label={tr('settings.theme', 'Theme')} icon={icons.palette} iconColor='#5e5ce6' value={() => label(themePref())} onPress={pickTheme} testID='settings-theme' />
-        <Row label={tr('settings.language', 'Language')} icon={icons.language} iconColor='#34c759' value={() => languages.find((l) => l.code === lang())!.name} onPress={pickLang} testID='settings-language' />
-        <Row label={tr('settings.textSize', 'Text size')} icon={icons.edit} iconColor='#ff9f0a' value={() => `${Math.round(size() * 100)}%`} testID='settings-size'>
+        <Row label={tr('settings.language', 'Language')} icon={icons.languages} iconColor='#34c759' value={() => languages.find((l) => l.code === lang())!.name} onPress={pickLang} testID='settings-language' />
+        <Row label={tr('settings.textSize', 'Text size')} icon={icons.pencil} iconColor='#ff9f0a' value={() => `${Math.round(size() * 100)}%`} testID='settings-size'>
           <Slider value={size} min={0.8} max={1.4} step={0.1} onValueChange={setSize} testID='size-slider' />
         </Row>
       </Section>
       <Section title={tr('settings.notifications', 'Notifications')}>
         <Row label={tr('settings.pushEnabled', 'Push notifications')} icon={icons.bell} iconColor='#ff3b30' right={<Switch value={push} onValueChange={setPush} testID='settings-push' />} />
-        <Row label={tr('settings.sound', 'Sound')} icon={icons.volume} iconColor='#ff2d55' right={<Switch value={sound} onValueChange={setSound} />} />
+        <Row label={tr('settings.sound', 'Sound')} icon={icons.volume2} iconColor='#ff2d55' right={<Switch value={sound} onValueChange={setSound} />} />
       </Section>
       <Section title={tr('settings.storage', 'Storage')}>
         <Row label={tr('settings.clearCache', 'Clear cache')} destructive onPress={clear} testID='settings-clear' />

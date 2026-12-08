@@ -100,7 +100,7 @@ runApp(App);
 <li>On <strong>Windows</strong>, Hermes built from source talks JSI as well, and the whole <code>.exe</code> is cross-compiled straight from macOS or Linux with <code>llvm-mingw</code>. With <code>--hermes=prebuilt</code>, the app uses Microsoft&#39;s prebuilt <code>hermes.dll</code> through its <strong>Node-API C ABI</strong> (<code>engine_napi.cpp</code>)—a plain C interface, so even that <code>.exe</code> can be cross-compiled from macOS or Linux!</li>
 </ul>
 </li>
-<li><strong>QuickJS-ng (<code>--engine=quickjs</code>)</strong>: Available on iOS, macOS, and Windows for binaries a quarter to a third smaller and shorter GC pauses.</li>
+<li><strong>QuickJS-ng (<code>--engine=quickjs</code>)</strong>: Available on iOS, Android, macOS, and Windows for binaries a sixth to a third smaller and shorter GC pauses.</li>
 </ul>
 <h3 id="3-five-native-platform-shells"><a class="header-anchor" href="#3-five-native-platform-shells">#</a>3. Five Native Platform Shells</h3><p>Each shell is lean, purpose-built, and maps Lupine primitives directly to system capabilities:</p>
 <ul>
@@ -143,7 +143,7 @@ runApp(App);
 <td><strong>Android</strong> arm64 (APK)</td>
 <td align="right"><strong>5.4 MB</strong></td>
 <td align="right">6.5 MB</td>
-<td align="right">—</td>
+<td align="right"><strong>4.6 MB</strong></td>
 </tr>
 <tr>
 <td><strong>macOS</strong></td>

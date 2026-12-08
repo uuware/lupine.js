@@ -107,7 +107,7 @@ const Effects = () => {
     <>
       <View style={{ ...row, gap: 28 }}>
         <Pulse on={on} scale={1.2}><Icon name={icons.heart} fill size={34} color='#ff2d55' /></Pulse>
-        <Spin on={on}><Icon name={icons.refresh} size={34} color={col('primary')} /></Spin>
+        <Spin on={on}><Icon name={icons.refreshCw} size={34} color={col('primary')} /></Spin>
         <Shake trigger={errors}><View style={{ ...ball, borderRadius: 8, width: 80, backgroundColor: col('error') }} /></Shake>
       </View>
       <View style={row}><Button size='small' title='Pause' onPress={() => setOn(!on())} /><Button testID='shake' size='small' title='Shake' onPress={() => setErrors(errors() + 1)} /></View>

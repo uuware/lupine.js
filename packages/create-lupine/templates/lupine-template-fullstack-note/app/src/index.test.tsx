@@ -46,6 +46,13 @@ const toastSoon = async (ms = 6000) => {
   return toast();
 };
 const at = (id: string) => Math.round(act(id, 'screenX'));
+/** waits until cond is true, at most ms; true when it is */
+const until = async (cond: () => boolean, ms = 3000) => {
+  for (let t = 0; t < ms && !cond(); t += 100) await sleep(100);
+  return cond();
+};
+/** page 2 of the pager is in view (its left edge where the card begins, not one page further right) */
+const onPage2 = () => act('pager-page-1', 'screenX') < 60;
 
 // ---- the fake API: what the app sends, and the answers of api/src/service (user-api.ts, notes-api.ts)
 const realFetch = globalThis.fetch;
@@ -162,7 +169,9 @@ const main = async () => {
   await shot('6-panel');
   await press('panel-close');
   check('panel removed', exists('home-panel'), false);
-  await press('pager-dot-1');
+  // the dot scrolls smoothly; on a slow phone that may take longer than the wait of press, so wait until it is there
+  await press('pager-dot-1', 0);
+  check('the dot turns the pager to page 2', await until(onPage2), true);
   await shot('7-pager');
 
   // tabs
@@ -364,7 +373,7 @@ const main = async () => {
     await press('menu-theme');
     await press('side-menu-mask');
     check('menu closed', exists('side-menu'), false);
-    check('the pager is where it was', act('pager-page-1', 'screenX') < 60, true);
+    check('the pager is still on page 2', onPage2(), true);
     await shot('22-home-dark');
   }
   console.log(`TEST RESULT ${failed ? 'FAILED' : 'PASSED'} ${passed} ok, ${failed} failed`);

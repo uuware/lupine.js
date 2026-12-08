@@ -12,7 +12,7 @@ export const addDeviceInfo = () => {
     const version = /(?:Windows NT|Android|OS X|OS) ([\d._]+)/.exec(navigator.userAgent)?.[1].replace(/_/g, '.') || '';
     const clock12 = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12;
     const fontScale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
-    return [version, navigator.platform, navigator.vendor, '', location.host, tablet ? 1 : 0, window.devicePixelRatio, Intl.DateTimeFormat().resolvedOptions().timeZone, clock12 ? 0 : 1, fontScale].join('\n');
+    return [version, navigator.platform, navigator.vendor, '', location.host, tablet ? 1 : 0, window.devicePixelRatio, Intl.DateTimeFormat().resolvedOptions().timeZone, clock12 ? 0 : 1, fontScale, matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0].join('\n');
   });
 };
 export const addVibrate = () => {

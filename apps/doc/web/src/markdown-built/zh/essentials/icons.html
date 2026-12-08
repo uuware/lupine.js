@@ -1,11 +1,11 @@
-<h1 id="图标"><a class="header-anchor" href="#图标">#</a>图标</h1><p><code>lupine.core/icons</code> 是 lupine.js 的图标：24 × 24，用线条绘制，网页和应用里完全一样。每个图标是单独的导出，所以页面或应用里只包含它导入的图标。</p>
+<h1 id="图标"><a class="header-anchor" href="#图标">#</a>图标</h1><p><code>lupine.core/icons</code> 是 lupine.js 的图标：共 538 个，24 × 24，用线条绘制，网页和应用里完全一样。每个图标是单独的导出，所以页面或应用里只包含它导入的图标。</p>
 <p>网页上用 <code>lupine.web</code> 的 <code>Icon</code>：</p>
 <pre><code class="language-tsx">import { Icon } from &#39;lupine.web&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
 const Toolbar = (props: { onClose: () =&gt; void }) =&gt; (
   &lt;div&gt;
-    &lt;Icon name={icons.close} onClick={props.onClose} /&gt; {/* 1em，文字的颜色 */}
+    &lt;Icon name={icons.x} onClick={props.onClose} /&gt; {/* 1em，文字的颜色 */}
     &lt;Icon name={icons.star} size={20} fill /&gt;
   &lt;/div&gt;
 );
@@ -31,36 +31,182 @@ const Rating = () =&gt; &lt;Icon name={icons.star} size={20} color={col(&#39;war
 </tr>
 <tr>
 <td><code>size</code></td>
-<td>数字（px）或 CSS 尺寸；默认 <code>1em</code></td>
-<td>数字；默认 22</td>
+<td><code>xs</code> 14、<code>sm</code> 18、<code>md</code> 22、<code>lg</code> 28、<code>xl</code> 36，数字（px）或 CSS 尺寸；默认 <code>1em</code></td>
+<td>同样的名字或数字；默认 <code>md</code>（22）</td>
 </tr>
 <tr>
 <td>颜色</td>
-<td><code>currentColor</code>：文字的颜色，用 CSS 设置</td>
+<td><code>color</code>，或 <code>currentColor</code>：文字的颜色</td>
 <td><code>color</code>；默认 <code>col(&#39;text&#39;)</code></td>
-</tr>
-<tr>
-<td><code>fill</code></td>
-<td>填充形状</td>
-<td>填充形状</td>
 </tr>
 <tr>
 <td>其他</td>
 <td><code>class</code>、<code>style</code>、<code>onClick</code>、<code>title</code> 等 SVG 属性</td>
-<td><code>style</code></td>
+<td><code>style</code>、<code>testID</code></td>
 </tr>
 </tbody></table>
-<p>接受图标的组件（<code>NavBar</code> 的项、<code>Row</code>、按钮 …）接受同样的对象：<code>icon={icons.home}</code>。</p>
-<h2 id="所有图标"><a class="header-anchor" href="#所有图标">#</a>所有图标</h2><pre><code class="language-text">alignCenter alignJustify alignLeft alignRight back bell bold calendar camera chat check chevronDown chevronLeft
-chevronRight chevronUp circle clearFormat clock close code contrast copy crop download edit eraser error external
-eyeOff eye file filter flipHorizontal flipVertical folder frame grid grip heart help highlight hint home image indent
-info italic language layerDown layerUp layers link listOrdered list lock logo mail menu merge minus moon more mosaic
-move music outdent palette pause paw play plus redo refresh resize restart rotate roundedCorner search select settings
-share shield sliders smile sort star strikethrough success sun tag textColor text tone trash trophy underline undo
-unlink upload user vibrate volume warning zoomIn zoomOut
-</code></pre>
-<img src="/lupine.js/assets/doc/demo/icons.png" width="620" alt="lupine.core/icons 的全部图标">
+<p>两边的样式和动画完全一样：</p>
+<table>
+<thead>
+<tr>
+<th>Prop</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>strokeWidth</code></td>
+<td><code>thin</code> 1.5、<code>regular</code> 2（默认）、<code>bold</code> 2.5，或数字</td>
+</tr>
+<tr>
+<td><code>fill</code></td>
+<td>填充形状（实心的心、星）</td>
+</tr>
+<tr>
+<td><code>duotone</code></td>
+<td>双色：线条下面用同色浅浅地填充</td>
+</tr>
+<tr>
+<td><code>gradient</code>、<code>gradientAngle</code></td>
+<td>线条的渐变色（<code>[&#39;#ff5f6d&#39;, &#39;#ffc371&#39;]</code>）和角度（默认 135）</td>
+</tr>
+<tr>
+<td><code>rotate</code>、<code>flipH</code>、<code>flipV</code></td>
+<td>旋转角度、水平/垂直镜像</td>
+</tr>
+<tr>
+<td><code>glow</code>、<code>shadow</code></td>
+<td>发光（true 或颜色）、下方阴影</td>
+</tr>
+<tr>
+<td><code>frame</code>、<code>frameColor</code>、<code>frameBorder</code>、<code>framePadding</code></td>
+<td>放在圆形 <code>circle</code>、方形 <code>square</code> 或圆角方形 <code>rounded</code> 里</td>
+</tr>
+<tr>
+<td><code>badge</code>、<code>badgeColor</code></td>
+<td>右上角的角标：小圆点（<code>true</code>）、数字（超过 99 显示 99+）或短文字</td>
+</tr>
+<tr>
+<td><code>animation</code></td>
+<td><code>spin</code>、<code>pulse</code>、<code>beat</code>、<code>beatFade</code>、<code>fade</code>、<code>bounce</code>、<code>shake</code>、<code>wiggle</code>、<code>ring</code>、<code>flip</code>、<code>rays</code></td>
+</tr>
+<tr>
+<td><code>duration</code>、<code>delay</code>、<code>iterations</code>、<code>reverse</code>、<code>paused</code></td>
+<td>动画的时长、延迟、次数、反向、暂停；系统设置“减少动态效果”时都不动</td>
+</tr>
+</tbody></table>
+<pre><code class="language-tsx">import { Icon, IconStack } from &#39;lupine.native.components&#39;; // 或 lupine.web
+import * as icons from &#39;lupine.core/icons&#39;;
 
+&lt;Icon name={icons.bell} size=&#39;lg&#39; badge={3} /&gt;
+&lt;Icon name={icons.heart} size=&#39;xl&#39; gradient={[&#39;#ff5f6d&#39;, &#39;#ffc371&#39;]} animation=&#39;beat&#39; /&gt;
+&lt;Icon name={icons.check} frame=&#39;circle&#39; frameColor=&#39;#2f9e44&#39; color=&#39;#fff&#39; strokeWidth=&#39;bold&#39; /&gt;
+&lt;IconStack size={36} layers={[{ name: icons.file }, { name: icons.plus, size: 16, place: &#39;bottom-right&#39;, frame: &#39;circle&#39; }]} /&gt;
+</code></pre>
+<p><code>IconStack</code> 把几个图标叠在一起：每一层是一个 <code>Icon</code> 的属性，加上位置 <code>place</code>（<code>center</code>、<code>top-left</code>、<code>bottom-right</code> …）和偏移 <code>offset</code>。</p>
+<p>接受图标的组件（<code>NavBar</code> 的项、<code>Row</code>、按钮 …）接受同样的对象：<code>icon={icons.home}</code>。</p>
+<h2 id="所有图标"><a class="header-anchor" href="#所有图标">#</a>所有图标</h2><p>共 538 个，分 22 类：箭头、界面、操作、状态、文字编辑、设计、文件、媒体、音乐、通讯、人物、设备、开发、图表、时间、购物、地图与出行、天气与自然、生活、游戏、形状，以及 Lupine 标志。全部是为 lupine.js 统一绘制的：24 × 24，四周留 2 px，线宽 2，圆头圆角，只有轮廓线。</p>
+<p><strong>图标浏览器</strong>里可以看到全部图标：按名字或同义词搜索（搜 <code>close</code> 能找到 <code>x</code>），按类别切换，点一个图标就显示它的代码，以及细线、粗线、双色、渐变、圆框几种样子。它是 <a href="javascript:lpPressLoad('/lupine.js/demo')">/demo</a> 和原生 demo 应用里 Icons 组的第一个示例。</p>
+<img src="/lupine.js/assets/doc/demo/icon-browser.png" width="320" alt="图标浏览器">
+
+<p>名字描述图标画的是什么，用 kebab-case；导出名是对应的 camelCase（<code>arrow-left</code> → <code>icons.arrowLeft</code>）：</p>
+<ul>
+<li><code>circle-*</code> 是放在圆里的图形（<code>circle-check</code>、<code>circle-x</code>、<code>circle-help</code>），<code>square-*</code> 是放在圆角方框里（<code>square-pen</code>、<code>square-check</code>）。</li>
+<li><code>*-plus</code>、<code>*-minus</code>、<code>*-check</code>、<code>*-x</code>、<code>*-search</code>、<code>*-cog</code>、<code>*-pen</code>、<code>*-lock</code>：物体加一个小标记（<code>user-plus</code>、<code>file-check</code>、<code>folder-search</code>）。</li>
+<li><code>*-off</code>：物体加一道斜线（<code>eye-off</code>、<code>bell-off</code>、<code>wifi-off</code>）；<code>-up</code> <code>-down</code> <code>-left</code> <code>-right</code>：同一个图形转了方向。</li>
+</ul>
+<img src="/lupine.js/assets/doc/demo/icons.png" width="620" alt="lupine.core/icons 的全部图标（按类别）">
+
+<p>以前版本的名字和现在对应的图标：</p>
+<table>
+<thead>
+<tr>
+<th>以前</th>
+<th>现在</th>
+<th>以前</th>
+<th>现在</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>back</code></td>
+<td><code>chevronLeft</code></td>
+<td><code>layerUp</code> / <code>layerDown</code></td>
+<td><code>bringForward</code> / <code>sendBackward</code></td>
+</tr>
+<tr>
+<td><code>close</code></td>
+<td><code>x</code></td>
+<td><code>logo</code></td>
+<td><code>lupine</code></td>
+</tr>
+<tr>
+<td><code>edit</code></td>
+<td><code>pencil</code></td>
+<td><code>more</code></td>
+<td><code>ellipsis</code></td>
+</tr>
+<tr>
+<td><code>chat</code></td>
+<td><code>messageCircle</code></td>
+<td><code>paw</code></td>
+<td><code>pawPrint</code></td>
+</tr>
+<tr>
+<td><code>success</code> / <code>error</code></td>
+<td><code>circleCheck</code> / <code>circleX</code></td>
+<td><code>refresh</code></td>
+<td><code>refreshCw</code></td>
+</tr>
+<tr>
+<td><code>warning</code></td>
+<td><code>triangleAlert</code></td>
+<td><code>restart</code> / <code>rotate</code></td>
+<td><code>rotateCcw</code> / <code>rotateCw</code></td>
+</tr>
+<tr>
+<td><code>help</code> / <code>hint</code></td>
+<td><code>circleHelp</code> / <code>lightbulb</code></td>
+<td><code>resize</code></td>
+<td><code>expand</code></td>
+</tr>
+<tr>
+<td><code>external</code></td>
+<td><code>externalLink</code></td>
+<td><code>select</code></td>
+<td><code>squareDashed</code></td>
+</tr>
+<tr>
+<td><code>language</code></td>
+<td><code>languages</code></td>
+<td><code>share</code></td>
+<td><code>shareNodes</code>（现在的 <code>share</code> 是方框加箭头）</td>
+</tr>
+<tr>
+<td><code>clearFormat</code></td>
+<td><code>removeFormatting</code></td>
+<td><code>sliders</code></td>
+<td><code>slidersHorizontal</code></td>
+</tr>
+<tr>
+<td><code>highlight</code></td>
+<td><code>highlighter</code></td>
+<td><code>sort</code></td>
+<td><code>arrowUpDown</code></td>
+</tr>
+<tr>
+<td><code>grip</code></td>
+<td><code>gripVertical</code></td>
+<td><code>text</code> / <code>tone</code></td>
+<td><code>type</code> / <code>audioWaveform</code></td>
+</tr>
+<tr>
+<td><code>volume</code></td>
+<td><code>volume2</code>（现在的 <code>volume</code> 是只有喇叭）</td>
+<td></td>
+<td></td>
+</tr>
+</tbody></table>
+<p><code>lupine.core/icon-catalog</code> 的 <code>iconCatalog</code> 是所有类别、各自的图标和搜索用的同义词，可以用来做自己的图标浏览器；只显示图标的应用不需要它。</p>
+<p>图标本身是 lupine.core 里的 <code>icons/&lt;类别&gt;/&lt;名字&gt;.svg</code>。改动后在那里运行 <code>npm run icons</code>，生成 <code>src/icon-set.ts</code> 和 <code>src/icon-catalog.ts</code>；<code>node scripts/icon-check.mjs</code> 检查是否符合规范，<code>node scripts/icon-sheet.mjs icons/&lt;类别&gt; --out=sheet.png</code> 生成一张总表方便查看。</p>
 <h2 id="自己的图标"><a class="header-anchor" href="#自己的图标">#</a>自己的图标</h2><p>图标是一个 <code>{ 名字: 路径数据 }</code> 对象，坐标范围 24 × 24：</p>
 <pre><code class="language-tsx">const mine = { mine: &#39;M4 4L20 20M20 4L4 20&#39; };
 

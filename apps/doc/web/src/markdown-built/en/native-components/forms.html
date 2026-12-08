@@ -1,4 +1,4 @@
-<h1 id="forms"><a class="header-anchor" href="#forms">#</a>Forms</h1><h2 id="a-form"><a class="header-anchor" href="#a-form">#</a>A form</h2><p><code>createForm</code> keeps the values and checks them. An error shows once its field has been changed, or after <code>validate()</code>.</p>
+<h1 id="forms"><a class="header-anchor" href="#forms">#</a>Forms</h1><h2 id="a-form"><a class="header-anchor" href="#a-form">#</a>A form</h2><p><code>createForm</code> keeps the values and checks them. An error shows once its field has been changed (or left, see <code>showErrors</code> below), or after <code>validate()</code> or <code>submit()</code>.</p>
 <pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { Button, Checkbox, createForm, DatePicker, Field, PasswordField, rules, SegmentedControl, Select, Stepper, TextField, Toast } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
@@ -37,7 +37,7 @@ export const SignUp = () =&gt; {
 </thead>
 <tbody><tr>
 <td><code>text(name)</code></td>
-<td><code>value</code>, <code>onChangeText</code> and <code>error</code> for a text field</td>
+<td><code>value</code>, <code>onChangeText</code>, <code>onBlur</code>, <code>error</code> and <code>ref</code> for a text field</td>
 </tr>
 <tr>
 <td><code>field(name)</code></td>
@@ -53,39 +53,317 @@ export const SignUp = () =&gt; {
 </tr>
 <tr>
 <td><code>valid()</code></td>
-<td>are all values right (without showing errors)</td>
+<td>are all values right (without showing errors; rules that answer later are not asked)</td>
 </tr>
 <tr>
 <td><code>validate()</code></td>
-<td>shows every error; <code>true</code> if there are none</td>
+<td>shows every error and goes to the first one; <code>true</code> if there are none</td>
+</tr>
+<tr>
+<td><code>validateAll()</code></td>
+<td>the same with the rules that answer later: a promise of <code>true</code> or <code>false</code></td>
+</tr>
+<tr>
+<td><code>submit()</code></td>
+<td><code>validateAll()</code>, then <code>onSubmit</code>; a promise of <code>true</code> when it went through</td>
+</tr>
+<tr>
+<td><code>setErrors({ name: message })</code></td>
+<td>messages of your own at fields, e.g. of the server; they go when the field is changed</td>
+</tr>
+<tr>
+<td><code>dirty()</code></td>
+<td>a value is not the one it started with</td>
+</tr>
+<tr>
+<td><code>checking()</code> <code>submitting()</code></td>
+<td>rules that answer later are running / <code>onSubmit</code> is running</td>
+</tr>
+<tr>
+<td><code>formError()</code></td>
+<td>the message of what <code>onSubmit</code> threw, else <code>&#39;&#39;</code></td>
+</tr>
+<tr>
+<td><code>anchor(name)</code></td>
+<td>the <code>ref</code> of a view around a control that isn&#39;t a text field, to scroll to it</td>
+</tr>
+<tr>
+<td><code>scroll()</code></td>
+<td><code>ref</code> and <code>onScroll</code> for the <code>ScrollView</code> around the form</td>
 </tr>
 <tr>
 <td><code>reset()</code></td>
 <td>the first values, no errors</td>
 </tr>
 </tbody></table>
-<p><code>rules.required()</code>, <code>rules.email()</code>, <code>rules.pattern(regexp)</code>, <code>rules.min(n)</code>, <code>rules.max(n)</code> (<code>min</code>/<code>max</code>: of a number, or the length of a text); the last argument of each is a message of your own. Except for <code>required</code>, an empty value passes. A rule of your own is a function of the value that returns what is wrong, or nothing: <code>(v: string) =&gt; v.includes(&#39; &#39;) &amp;&amp; &#39;No spaces&#39;</code>.</p>
+<p><code>rules.required()</code>, <code>rules.email()</code>, <code>rules.pattern(regexp)</code>, <code>rules.min(n)</code>, <code>rules.max(n)</code> (<code>min</code>/<code>max</code>: of a number, or the length of a text), <code>rules.sameAs(name)</code> (the same as another field: a password typed again); the last argument of each is a message of your own. Except for <code>required</code>, an empty value passes. A rule of your own is a function of the value that returns what is wrong, or nothing: <code>(v: string) =&gt; v.includes(&#39; &#39;) &amp;&amp; &#39;No spaces&#39;</code>. Its second argument is all the values of the form.</p>
 <p>Controls without a label (<code>Checkbox</code>, <code>Stepper</code>, <code>Chips</code>, <code>SegmentedControl</code> ...) don&#39;t show errors themselves: put them into a <code>Field</code> (<code>label</code>, <code>error</code>, <code>hint</code>).</p>
 <img src="/lupine.js/assets/doc/demo/form.png" width="320" alt="createForm">
 
+<p>A rule may also answer later, with a promise (is the name taken?), and the form may be sent with <code>submit()</code>:</p>
+<pre><code class="language-tsx">import { ScrollView, View } from &#39;lupine.native.core&#39;;
+import { Button, col, createForm, PasswordField, rules, T, TextField } from &#39;lupine.native.components&#39;;
+import { nameTaken, signUp } from &#39;./api&#39;; // calls of your own to the server
+
+export const Register = () =&gt; {
+  const form = createForm(
+    { user: &#39;&#39;, mail: &#39;&#39;, password: &#39;&#39;, again: &#39;&#39; },
+    {
+      user: [rules.required(), rules.min(3), async (v: string) =&gt; (await nameTaken(v)) &amp;&amp; &#39;Taken&#39;],
+      mail: [rules.required(), rules.email()],
+      password: [rules.required(), rules.min(8)],
+      again: [rules.required(), rules.sameAs(&#39;password&#39;)],
+    },
+    {
+      showErrors: &#39;blur&#39;,
+      onSubmit: async (values) =&gt; {
+        const answer = await signUp(values); // what it throws is formError()
+        if (answer.mailTaken) return { mail: &#39;Already registered&#39; }; // shown at the field
+      },
+    }
+  );
+  return (
+    &lt;ScrollView {...form.scroll()} style={{ flex: 1 }}&gt;
+      &lt;View style={{ gap: 14, padding: 16 }}&gt;
+        &lt;TextField label=&#39;User name&#39; {...form.text(&#39;user&#39;)} hint={() =&gt; (form.checking() ? &#39;checking…&#39; : &#39;&#39;)} /&gt;
+        &lt;TextField label=&#39;Email&#39; keyboardType=&#39;email&#39; {...form.text(&#39;mail&#39;)} /&gt;
+        &lt;PasswordField label=&#39;Password&#39; {...form.text(&#39;password&#39;)} /&gt;
+        &lt;PasswordField label=&#39;Password again&#39; {...form.text(&#39;again&#39;)} /&gt;
+        &lt;T kind=&#39;caption&#39; style={{ color: col(&#39;error&#39;) }}&gt;{form.formError}&lt;/T&gt;
+        &lt;Button title=&#39;Sign up&#39; kind=&#39;primary&#39; block loading={form.submitting} disabled={() =&gt; !form.dirty()} onPress={() =&gt; void form.submit()} /&gt;
+      &lt;/View&gt;
+    &lt;/ScrollView&gt;
+  );
+};
+</code></pre>
+<p>The third argument of <code>createForm</code> has the options:</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>onSubmit(values)</code></td>
+<td>what <code>submit()</code> does with valid values. It may return (or resolve to) <code>{ name: message }</code>: errors of the server, shown at those fields. What it throws is shown by <code>formError()</code></td>
+</tr>
+<tr>
+<td><code>showErrors</code></td>
+<td><code>&#39;change&#39;</code> (default): an error shows once its field was changed; <code>&#39;blur&#39;</code>: once the field was left</td>
+</tr>
+</tbody></table>
+<p>A rule that answers later runs when its text field is left and in <code>validateAll()</code> and <code>submit()</code>; <code>checking()</code> is true meanwhile. <code>validate()</code>, <code>validateAll()</code> and <code>submit()</code> scroll to the first field with an error and put the focus in it, when the form has <code>{...form.scroll()}</code> on its <code>ScrollView</code>; text fields are found by <code>text(name)</code>, other controls by a view around them with <code>ref={form.anchor(&#39;agree&#39;)}</code>.</p>
 <h2 id="text-fields"><a class="header-anchor" href="#text-fields">#</a>Text fields</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
 import { EditableLabel, PasswordField, SearchInput, TextField } from &#39;lupine.native.components&#39;;
 
 export const Fields = () =&gt; {
   const [query, setQuery] = createSignal(&#39;&#39;);
   const [note, setNote] = createSignal(&#39;&#39;);
+  const [site, setSite] = createSignal(&#39;&#39;);
   const [name, setName] = createSignal(&#39;Untitled&#39;);
   return (
     &lt;View style={{ gap: 12 }}&gt;
       &lt;SearchInput value={query} onChangeText={setQuery} /&gt;
-      &lt;TextField label=&#39;Note&#39; multiline clearable value={note} onChangeText={setNote} error={() =&gt; (note().length &gt; 100 ? &#39;Too long&#39; : null)} hint=&#39;Up to 100 characters&#39; /&gt;
+      &lt;TextField label=&#39;Note&#39; multiline minRows={2} maxRows={5} clearable value={note} onChangeText={setNote} error={() =&gt; (note().length &gt; 100 ? &#39;Too long&#39; : null)} hint=&#39;Up to 100 characters&#39; /&gt;
+      &lt;TextField label=&#39;Website&#39; prefix=&#39;https://&#39; suffix=&#39;.com&#39; value={site} onChangeText={setSite} /&gt;
+      &lt;TextField label=&#39;Weight&#39; keyboardType=&#39;decimal&#39; suffix=&#39;kg&#39; /&gt;
       &lt;PasswordField label=&#39;Password&#39; /&gt;
       &lt;EditableLabel value={name} onSave={(v) =&gt; void setName(v)} required placeholder=&#39;Press to edit&#39; /&gt;
     &lt;/View&gt;
   );
 };
 </code></pre>
-<p><code>TextField</code> takes the props of <code>TextInput</code> (<code>value</code>, <code>onChangeText</code>, <code>placeholder</code>, <code>keyboardType</code>, <code>multiline</code>, <code>secureTextEntry</code> ...) plus <code>label</code>, <code>error</code>, <code>hint</code>, <code>icon</code>, <code>clearable</code>, <code>right</code> and <code>containerStyle</code>. <code>SearchInput</code> is a <code>TextField</code> with a search icon and a clear button, <code>PasswordField</code> one with an eye to show the password. <code>EditableLabel</code> is a text that becomes an input when pressed; <code>onSave</code> may return <code>false</code> (or a promise of it) to keep the old text.</p>
+<p><code>TextField</code> takes the props of <code>TextInput</code> (<code>value</code>, <code>onChangeText</code>, <code>placeholder</code>, <code>keyboardType</code>, <code>multiline</code>, <code>secureTextEntry</code> ...) plus <code>label</code>, <code>error</code>, <code>hint</code>, <code>icon</code>, <code>clearable</code>, <code>prefix</code> and <code>suffix</code> (a text before or after the input, such as <code>&#39;https://&#39;</code> or <code>&#39;kg&#39;</code>, or anything, such as a little <code>PopupMenu</code>), <code>right</code> and <code>containerStyle</code>. <code>SearchInput</code> is a <code>TextField</code> with a search icon and a clear button, <code>PasswordField</code> one with an eye to show the password. <code>EditableLabel</code> is a text that becomes an input when pressed; <code>onSave</code> may return <code>false</code> (or a promise of it) to keep the old text.</p>
+<p>With <code>multiline</code> the field grows with its text from <code>minRows</code> (2) to <code>maxRows</code> (8) lines, then it scrolls. The height comes from the size of its text (<code>onContentSize</code>), so it is right for any font.</p>
+<h2 id="suggestions"><a class="header-anchor" href="#suggestions">#</a>Suggestions</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Autocomplete } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+import { findCities } from &#39;./api&#39;; // (query) =&gt; Promise&lt;{ label, value, description }[]&gt;
+
+export const Places = () =&gt; {
+  const [fruit, setFruit] = createSignal(&#39;&#39;);
+  const [city, setCity] = createSignal(&#39;&#39;);
+  return (
+    &lt;&gt;
+      &lt;Autocomplete label=&#39;Fruit&#39; options={[&#39;Apple&#39;, &#39;Apricot&#39;, &#39;Banana&#39;, &#39;Grape&#39;]} value={fruit} onChangeText={setFruit} clearable emptyText=&#39;No such fruit&#39; /&gt;
+      &lt;Autocomplete label=&#39;City&#39; icon={icons.mapPin} search={findCities} minChars={2} value={city} onChangeText={setCity} onSelect={(o) =&gt; console.log(o.value)} autoSelect /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>Autocomplete</code> is a text field with suggestions under it (over it when there is no room below); the back button and Escape close them. A chosen suggestion goes to <code>onSelect</code> and its label into the field.</p>
+<table>
+<thead>
+<tr>
+<th>Prop</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>options</code></td>
+<td>texts or <code>{ label, value?, description?, icon?, disabled? }</code>: those that have the typed text, the ones that start with it first</td>
+</tr>
+<tr>
+<td><code>search(query)</code></td>
+<td>instead of <code>options</code>: the suggestions now or as a promise (a spinner meanwhile), <code>debounce</code> ms after the last key (250)</td>
+</tr>
+<tr>
+<td><code>minChars</code></td>
+<td>letters before suggestions show (1; 0: all of them on focus)</td>
+</tr>
+<tr>
+<td><code>maxItems</code> <code>maxHeight</code></td>
+<td>at most so many suggestions (8), the height of the list (300; more scrolls)</td>
+</tr>
+<tr>
+<td><code>filter(option, query)</code></td>
+<td>another test than &quot;has the text&quot; (with <code>options</code>)</td>
+</tr>
+<tr>
+<td><code>highlight</code></td>
+<td>the typed part in bold (default true)</td>
+</tr>
+<tr>
+<td><code>emptyText</code></td>
+<td>shown when nothing matches; without it the list hides</td>
+</tr>
+<tr>
+<td><code>autoSelect</code></td>
+<td>Enter takes the first suggestion</td>
+</tr>
+</tbody></table>
+<p>Also the props of a text field: <code>value</code> with <code>onChangeText</code> (without them it keeps its own text), <code>label</code>, <code>hint</code>, <code>error</code>, <code>icon</code>, <code>placeholder</code>, <code>clearable</code>, <code>disabled</code>, <code>autoFocus</code>, <code>keyboardType</code>, <code>returnKey</code>, <code>onSubmit</code>, <code>onFocus</code>, <code>onBlur</code>.</p>
+<img src="/lupine.js/assets/doc/demo/autocomplete.png" width="320" alt="Autocomplete">
+
+<h2 id="codes"><a class="header-anchor" href="#codes">#</a>Codes</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { OTP } from &#39;lupine.native.components&#39;;
+import { checkCode } from &#39;./api&#39;; // (code) =&gt; Promise&lt;boolean&gt;
+
+export const Verify = () =&gt; {
+  const [code, setCode] = createSignal(&#39;&#39;);
+  const [error, setError] = createSignal&lt;string | null&gt;(null);
+  return (
+    &lt;&gt;
+      &lt;OTP
+        label=&#39;Verification code&#39;
+        value={code}
+        onChange={(c) =&gt; (setCode(c), setError(null))}
+        onComplete={async (c) =&gt; setError((await checkCode(c)) ? null : &#39;Wrong code&#39;)}
+        error={error}
+        shake
+      /&gt;
+      &lt;OTP label=&#39;PIN&#39; length={4} secure size=&#39;large&#39; center /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>OTP</code> shows a one-time code or a PIN in boxes, one character each. Typing goes to the next box and deleting back; a pasted code (&quot;123 456&quot;, &quot;G-123456&quot;) fills all of them, and a long press pastes what is on the clipboard (<code>pasteOnLongPress</code>, default true).</p>
+<table>
+<thead>
+<tr>
+<th>Prop</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>length</code></td>
+<td>boxes (6)</td>
+</tr>
+<tr>
+<td><code>value</code> <code>onChange</code></td>
+<td>the code; without <code>value</code> the boxes keep their own</td>
+</tr>
+<tr>
+<td><code>onComplete(code)</code></td>
+<td>every box is filled</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td><code>&#39;number&#39;</code> (digits, the default) or <code>&#39;text&#39;</code> (letters and digits, in upper case unless <code>keepCase</code>)</td>
+</tr>
+<tr>
+<td><code>secure</code></td>
+<td>dots instead of the characters</td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td><code>true</code> makes the boxes red; a text is also shown under them. <code>shake</code>: they shake when it comes</td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td><code>&#39;small&#39;</code>, <code>&#39;medium&#39;</code> (default), <code>&#39;large&#39;</code>, or the width of a box; <code>gap</code> (8) between them</td>
+</tr>
+<tr>
+<td><code>center</code> <code>disabled</code> <code>autoFocus</code> <code>label</code> <code>hint</code></td>
+<td>as in other fields</td>
+</tr>
+</tbody></table>
+<p><code>cleanCode(text, length, kind?)</code> keeps of a text what may be in the boxes.</p>
+<img src="/lupine.js/assets/doc/demo/otp.png" width="320" alt="OTP">
+
+<h2 id="number-keys"><a class="header-anchor" href="#number-keys">#</a>Number keys</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { KeypadField, NumberKeyboard, openNumberKeyboard, T } from &#39;lupine.native.components&#39;;
+
+export const Pay = () =&gt; {
+  const [amount, setAmount] = createSignal(&#39;&#39;);
+  const [pin, setPin] = createSignal(&#39;&#39;);
+  return (
+    &lt;&gt;
+      &lt;T style={{ fontSize: 22 }}&gt;{() =&gt; amount() || &#39;0&#39;}&lt;/T&gt;
+      &lt;NumberKeyboard decimal decimals={2} maxLength={9} value={amount} onChange={setAmount} onDone={() =&gt; console.log(amount())} /&gt;
+      &lt;KeypadField label=&#39;PIN&#39; secure random maxLength={6} value={pin} onChange={setPin} placeholder=&#39;6 digits&#39; /&gt;
+    &lt;/&gt;
+  );
+};
+
+export const askId = async () =&gt; {
+  const id = await openNumberKeyboard({ title: &#39;ID number&#39;, extraKey: &#39;X&#39;, maxLength: 18 }); // null if cancelled
+  if (id) console.log(id);
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>NumberKeyboard</code></td>
+<td>keys for numbers, in the page: <code>value</code> with <code>onChange</code> (the keys change it), or <code>onKey(key)</code> for every key (<code>&#39;0&#39;</code> to <code>&#39;9&#39;</code>, <code>&#39;.&#39;</code>, <code>&#39;delete&#39;</code>); <code>onDone</code> adds a Done key (<code>doneText</code>); <code>random</code> puts the digits in another order each time (a PIN)</td>
+</tr>
+<tr>
+<td><code>openNumberKeyboard(options)</code></td>
+<td>the keys in a sheet, with what is typed above them: <code>value</code>, <code>title</code>, <code>placeholder</code>, <code>secure</code> (dots), <code>random</code>; the text, or <code>null</code></td>
+</tr>
+<tr>
+<td><code>KeypadField</code></td>
+<td>a field that opens that sheet: <code>value</code>, <code>onChange</code>, <code>label</code>, <code>error</code>, <code>hint</code>, <code>placeholder</code>, <code>title</code>, <code>secure</code> (its value as dots), <code>random</code>, <code>disabled</code></td>
+</tr>
+</tbody></table>
+<p>All three take <code>decimal</code> (a point key; a leading 0 is replaced by the next digit), <code>decimals</code> (digits after the point), <code>maxLength</code> and <code>extraKey</code> (another key at the bottom left instead of the point, such as the X of an ID number). <code>pressKey(value, key, options)</code> is what a key does to a value.</p>
+<h2 id="masks"><a class="header-anchor" href="#masks">#</a>Masks</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { applyMask, MaskInput, unmask } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const Payment = () =&gt; {
+  const [phone, setPhone] = createSignal(&#39;&#39;);
+  const [card, setCard] = createSignal(&#39;&#39;);
+  const [date, setDate] = createSignal(&#39;&#39;);
+  return (
+    &lt;&gt;
+      &lt;MaskInput label=&#39;Phone&#39; mask=&#39;(999) 999-9999&#39; value={phone} onChange={(raw, text) =&gt; (setPhone(raw), console.log(text))} /&gt;
+      &lt;MaskInput label=&#39;Card&#39; mask=&#39;9999 9999 9999 9999&#39; value={card} onChange={setCard} icon={icons.creditCard} /&gt;
+      &lt;MaskInput label=&#39;Date&#39; mask=&#39;99/99/9999&#39; placeholder=&#39;MM/DD/YYYY&#39; value={date} onChange={setDate} /&gt;
+    &lt;/&gt;
+  );
+};
+
+applyMask(&#39;(999) 999-9999&#39;, &#39;5551&#39;); // &#39;(555) 1&#39;
+unmask(&#39;(999) 999-9999&#39;, &#39;(555) 12&#39;); // &#39;55512&#39;
+</code></pre>
+<p><code>MaskInput</code> is a text field that formats what is typed. In the <code>mask</code>, <code>9</code> is a digit, <code>a</code> a letter and <code>*</code> either; the rest is added by the field. <code>value</code> holds the raw characters, <code>onChange(raw, text)</code> gets them and the formatted text. The other props are those of <code>TextField</code>, except <code>onChangeText</code> and <code>maxLength</code>. <code>applyMask(mask, raw)</code> and <code>unmask(mask, text)</code> convert between the two.</p>
 <h2 id="numbers"><a class="header-anchor" href="#numbers">#</a>Numbers</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { InputNumber, RangeSlider, Stepper } from &#39;lupine.native.components&#39;;
 
@@ -103,6 +381,54 @@ export const Numbers = () =&gt; {
 };
 </code></pre>
 <p><code>Stepper</code>: <code>value</code>, <code>onChange</code>, <code>min</code>, <code>max</code>, <code>step</code>, <code>format</code>. <code>InputNumber</code> is a field to type into with − and + (<code>label</code>, <code>unit</code>, <code>error</code>, <code>hint</code>, <code>min</code>, <code>max</code>, <code>step</code>); what isn&#39;t a number is dropped when the field is left. <code>RangeSlider</code> has two thumbs: <code>value</code> (<code>[from, to]</code>), <code>onChange</code>, <code>min</code> (0), <code>max</code> (100), <code>step</code>, <code>minDistance</code>, <code>format</code> (labels above), <code>onEnd</code>. A single slider is <code>Slider</code> of lupine.native.core.</p>
+<h2 id="sliders-and-knobs"><a class="header-anchor" href="#sliders-and-knobs">#</a>Sliders and knobs</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { col, Knob, MarkSlider, RangeSlider } from &#39;lupine.native.components&#39;;
+
+export const Mixer = () =&gt; {
+  const [level, setLevel] = createSignal(40);
+  const [price, setPrice] = createSignal&lt;readonly [number, number]&gt;([20, 60]);
+  const [volume, setVolume] = createSignal(30);
+  const [pan, setPan] = createSignal(0);
+  return (
+    &lt;&gt;
+      &lt;MarkSlider value={level} onChange={setLevel} step={10} ticks bubble marks={[0, 50, 100]} format={(v) =&gt; `${v}%`} /&gt;
+      &lt;RangeSlider value={price} onChange={setPrice} step={5} bubble=&#39;always&#39; marks={[{ value: 0, label: &#39;Free&#39; }, { value: 50 }, { value: 100, label: &#39;$100&#39; }]} format={(v) =&gt; `$${v}`} /&gt;
+      &lt;View style={{ flexDirection: &#39;row&#39;, gap: 28 }}&gt;
+        &lt;Knob value={volume} onChange={setVolume} label=&#39;Volume&#39; /&gt;
+        &lt;Knob mode=&#39;turn&#39; size={80} min={-50} max={50} value={pan} onChange={setPan} label=&#39;Pan&#39; color={col(&#39;warning&#39;)} /&gt;
+      &lt;/View&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>MarkSlider</code> is one thumb on a track that the components draw (not the <code>Slider</code> of the platform): <code>value</code>, <code>onChange</code>, <code>min</code> (0), <code>max</code> (100), <code>step</code>, <code>color</code>, <code>disabled</code>, <code>onEnd</code>. It and <code>RangeSlider</code> also take:</p>
+<table>
+<thead>
+<tr>
+<th>Prop</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>marks</code></td>
+<td>values under the track: <code>[0, 50, 100]</code> (their text from <code>format</code>), or <code>{ value, label? }</code> (without a label only a tick)</td>
+</tr>
+<tr>
+<td><code>ticks</code></td>
+<td>a small tick at every step (up to 100 of them)</td>
+</tr>
+<tr>
+<td><code>bubble</code></td>
+<td>the value above the thumb while it is moved (<code>true</code>), or <code>&#39;always&#39;</code></td>
+</tr>
+<tr>
+<td><code>format(value)</code></td>
+<td>the text of a value</td>
+</tr>
+</tbody></table>
+<p><code>Knob</code> is a rotary control: an arc shows the value, the number and <code>label</code> are in the middle. Props: <code>value</code>, <code>onChange</code>, <code>min</code> (0), <code>max</code> (100), <code>step</code> (1), <code>size</code> (96), <code>mode</code> (<code>&#39;drag&#39;</code>, the default: up or to the right makes it more, <code>travel</code> px (200) for the whole range; <code>&#39;turn&#39;</code>: the value is where the finger is around it), <code>format</code>, <code>color</code>, <code>disabled</code>, <code>onEnd</code>.</p>
+<img src="/lupine.js/assets/doc/demo/sliders-knob.png" width="300" alt="MarkSlider, RangeSlider with marks, Knob, Stars">
+
 <h2 id="choices"><a class="header-anchor" href="#choices">#</a>Choices</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
 import { Checkbox, Chips, Radio, RadioGroup, SegmentedControl, Stars } from &#39;lupine.native.components&#39;;
 
@@ -124,7 +450,32 @@ export const Choices = () =&gt; {
   );
 };
 </code></pre>
-<p><code>options</code> of <code>RadioGroup</code>, <code>SegmentedControl</code>, <code>Chips</code> and <code>Select</code> are values (<code>[&#39;a&#39;, &#39;b&#39;]</code>) or <code>{ label, value, icon?, disabled? }</code>. <code>Chips</code> picks one (<code>value</code> a value) or, with <code>multiple</code>, several (<code>value</code> an array). <code>Checkbox</code> and <code>Radio</code> take <code>label</code>, <code>disabled</code> and children. <code>Stars</code> with a plain number instead of a signal keeps the pressed value itself: <code>&lt;Stars value={item.level} onChange={(v) =&gt; save(v)} /&gt;</code>.</p>
+<p><code>options</code> of <code>RadioGroup</code>, <code>SegmentedControl</code>, <code>Chips</code> and <code>Select</code> are values (<code>[&#39;a&#39;, &#39;b&#39;]</code>) or <code>{ label, value, icon?, disabled? }</code>. <code>Chips</code> picks one (<code>value</code> a value) or, with <code>multiple</code>, several (<code>value</code> an array). <code>Checkbox</code> and <code>Radio</code> take <code>label</code>, <code>disabled</code> and children. <code>Stars</code> with a plain number instead of a signal keeps the pressed value itself: <code>&lt;Stars value={item.level} onChange={(v) =&gt; save(v)} /&gt;</code>. With <code>allowHalf</code> the left half of a star is half of it, <code>icon</code> gives another shape (<code>icons.heart</code>), and <code>readonly</code> shows the value without taking presses.</p>
+<h2 id="groups-and-cards"><a class="header-anchor" href="#groups-and-cards">#</a>Groups and cards</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { CheckboxCard, CheckboxGroup, RadioGroup } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const plans = [
+  { label: &#39;Basic&#39;, value: &#39;basic&#39;, description: &#39;1 user, 10 GB&#39;, icon: icons.user },
+  { label: &#39;Team&#39;, value: &#39;team&#39;, description: &#39;Up to 10 users, 1 TB&#39;, icon: icons.users },
+  { label: &#39;Company&#39;, value: &#39;company&#39;, description: &#39;Everyone, no limits&#39;, disabled: true },
+];
+
+export const Plan = () =&gt; {
+  const [langs, setLangs] = createSignal&lt;readonly string[]&gt;([&#39;ts&#39;]);
+  const [plan, setPlan] = createSignal&lt;string | null&gt;(&#39;basic&#39;);
+  const [backup, setBackup] = createSignal(false);
+  return (
+    &lt;&gt;
+      &lt;CheckboxGroup options={[{ label: &#39;TypeScript&#39;, value: &#39;ts&#39; }, { label: &#39;Rust&#39;, value: &#39;rust&#39; }, { label: &#39;Go&#39;, value: &#39;go&#39; }]} value={langs} onChange={setLangs} min={1} max={2} /&gt;
+      &lt;RadioGroup cards options={plans} value={plan} onChange={setPlan} /&gt;
+      &lt;CheckboxCard title=&#39;Backup&#39; description=&#39;Every night&#39; icon={icons.cloud} value={backup} onChange={setBackup} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>CheckboxGroup</code> is a list of check boxes: <code>options</code>, <code>value</code> (an array, in the order of the options), <code>onChange</code>, <code>horizontal</code>, and <code>min</code> / <code>max</code> (how many may be checked; the others can&#39;t be pressed then). With <code>cards</code>, <code>CheckboxGroup</code> and <code>RadioGroup</code> show each option as a card with its <code>description</code> and <code>icon</code>.</p>
+<p>A card alone: <code>CheckboxCard</code> (<code>value</code>, <code>onChange</code>) and <code>RadioCard</code> (<code>on</code>, <code>onPress</code>) take <code>title</code>, <code>description</code>, <code>icon</code>, <code>disabled</code>, <code>style</code> and children. Both are a <code>ChoiceCard</code>, whose <code>mark</code> in the corner is <code>&#39;check&#39;</code>, <code>&#39;radio&#39;</code> or <code>&#39;none&#39;</code>.</p>
 <h2 id="tags"><a class="header-anchor" href="#tags">#</a>Tags</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { TagInput } from &#39;lupine.native.components&#39;;
 
@@ -137,19 +488,75 @@ export const Tags = () =&gt; {
 <h2 id="select"><a class="header-anchor" href="#select">#</a>Select</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { Select } from &#39;lupine.native.components&#39;;
 
+const food = [
+  { label: &#39;Apple&#39;, value: &#39;apple&#39;, group: &#39;Fruit&#39; },
+  { label: &#39;Banana&#39;, value: &#39;banana&#39;, group: &#39;Fruit&#39; },
+  { label: &#39;Kale&#39;, value: &#39;kale&#39;, group: &#39;Vegetables&#39;, description: &#39;Dark green leaves&#39; },
+  { label: &#39;Rice&#39;, value: &#39;rice&#39;, group: &#39;Grains&#39; },
+];
+
 export const Languages = () =&gt; {
   const [one, setOne] = createSignal&lt;string | null&gt;(null);
   const [some, setSome] = createSignal&lt;readonly string[]&gt;([]);
+  const [meals, setMeals] = createSignal&lt;readonly string[]&gt;([&#39;banana&#39;, &#39;kale&#39;]);
   const options = [{ label: &#39;English&#39;, value: &#39;en&#39; }, { label: &#39;中文&#39;, value: &#39;zh&#39; }, { label: &#39;日本語&#39;, value: &#39;ja&#39; }];
   return (
     &lt;&gt;
       &lt;Select label=&#39;Language&#39; options={options} value={one} onChange={setOne} placeholder=&#39;Choose&#39; /&gt;
       &lt;Select label=&#39;Spoken&#39; multiple search options={options} value={some} onChange={setSome} /&gt;
+      &lt;Select label=&#39;Food&#39; multiple tags options={food} value={meals} onChange={setMeals} /&gt;
     &lt;/&gt;
   );
 };
 </code></pre>
-<p>The options open in a sheet from the bottom; <code>search</code> adds a field above them, <code>multiple</code> a Done button. Also <code>title</code>, <code>error</code>, <code>hint</code>, <code>disabled</code>. More pickers (wheels, dates, colors, levels): <a href="javascript:lpPressLoad('/en/native-components/pickers')">Pickers</a>.</p>
+<p>The options open in a sheet from the bottom; <code>search</code> adds a field above them, <code>multiple</code> a Done button. Options with a <code>group</code> are under a header with that text (the groups in the order in which they first come), and a <code>description</code> is a second line under the label. With <code>multiple</code>, <code>tags</code> shows the chosen ones as small tags in the field, each with an x. Also <code>title</code>, <code>error</code>, <code>hint</code>, <code>disabled</code>. More pickers (wheels, dates, colors, levels): <a href="javascript:lpPressLoad('/en/native-components/pickers')">Pickers</a>.</p>
+<h2 id="a-tree-select"><a class="header-anchor" href="#a-tree-select">#</a>A tree select</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { TreeNode, TreeSelect } from &#39;lupine.native.components&#39;;
+
+const places: TreeNode[] = [
+  { key: &#39;eu&#39;, label: &#39;Europe&#39;, items: [{ key: &#39;fr&#39;, label: &#39;France&#39; }, { key: &#39;de&#39;, label: &#39;Germany&#39; }] },
+  { key: &#39;as&#39;, label: &#39;Asia&#39;, items: [{ key: &#39;jp&#39;, label: &#39;Japan&#39; }, { key: &#39;cn&#39;, label: &#39;China&#39;, items: [{ key: &#39;bj&#39;, label: &#39;Beijing&#39; }, { key: &#39;sh&#39;, label: &#39;Shanghai&#39; }] }] },
+];
+
+export const Regions = () =&gt; {
+  const [one, setOne] = createSignal&lt;string | null&gt;(&#39;sh&#39;);
+  const [many, setMany] = createSignal&lt;readonly string[]&gt;([&#39;fr&#39;, &#39;de&#39;]);
+  return (
+    &lt;&gt;
+      &lt;TreeSelect label=&#39;City&#39; items={places} value={one} onChange={setOne} leafOnly /&gt;
+      &lt;TreeSelect label=&#39;Countries&#39; multiple tags items={places} value={many} onChange={setMany} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>TreeSelect</code> opens the nodes of a <a href="javascript:lpPressLoad('/en/native-components/data')"><code>Tree</code></a> in a sheet. Without <code>multiple</code> it picks one node (<code>leafOnly</code>: only one without children) and <code>onChange</code> gets its key and the node. With <code>multiple</code> the nodes have check boxes: <code>value</code> holds the keys of the checked leaves, checking a node checks its children, and <code>tags</code> shows the chosen ones as tags (a node whose leaves are all checked as one). Also <code>label</code>, <code>error</code>, <code>hint</code>, <code>placeholder</code>, <code>title</code>, <code>disabled</code>.</p>
+<h2 id="signatures-and-cropping"><a class="header-anchor" href="#signatures-and-cropping">#</a>Signatures and cropping</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Button, Cropper, CropperHandle, Signature, SignatureHandle } from &#39;lupine.native.components&#39;;
+
+export const Sign = () =&gt; {
+  let pad: SignatureHandle;
+  return (
+    &lt;&gt;
+      &lt;Signature ref={(h) =&gt; (pad = h)} height={180} onChange={(strokes) =&gt; console.log(strokes.length)} /&gt;
+      &lt;Button title=&#39;Save&#39; onPress={async () =&gt; console.log(pad.isEmpty() ? &#39;empty&#39; : await pad.toPng({ background: &#39;#ffffff&#39; }))} /&gt;
+    &lt;/&gt;
+  );
+};
+
+export const Photo = (p: { photo: string }) =&gt; {
+  let cropper: CropperHandle;
+  return (
+    &lt;&gt;
+      &lt;Cropper src={p.photo} shape=&#39;circle&#39; height={260} ref={(h) =&gt; (cropper = h)} onChange={(rect) =&gt; console.log(rect)} /&gt;
+      &lt;Button title=&#39;Use it&#39; onPress={async () =&gt; console.log(await cropper.toPng({ width: 160 }))} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>Signature</code> is a pad to sign on with a finger or the mouse, with undo and clear at the top right (<code>toolbar={false}</code>: without them). Props: <code>penColor</code> (the text color), <code>penWidth</code> (2.5), <code>height</code> (200), <code>placeholder</code>, <code>disabled</code>, <code>onChange(strokes)</code>, <code>ref</code>. The handle has <code>clear()</code>, <code>undo()</code>, <code>isEmpty()</code>, <code>strokes()</code>, <code>toPath()</code> (SVG path data), <code>toSvg({ color?, background? })</code> (a whole SVG file) and <code>toPng({ color?, background?, scale? })</code> (a data: URL, 2 pixels per point).</p>
+<p><code>Cropper</code> shows a picture under a fixed frame; it is moved and zoomed with two fingers, a double tap or the slider below it (<code>zoomBar={false}</code>: without). Props: <code>src</code>, <code>shape</code> (<code>&#39;rect&#39;</code> default, <code>&#39;circle&#39;</code> for avatars), <code>aspect</code> (width / height of the rectangle, 1), <code>height</code> (320), <code>maxZoom</code> (4), <code>onChange(rect)</code>, <code>ref</code>. A <code>CropRect</code> is <code>{ x, y, width, height }</code> in pixels of the picture; the handle has <code>rect()</code>, <code>toPng({ width? })</code> (a data: URL; a circle has transparent corners) and <code>reset()</code>.</p>
+<img src="/lupine.js/assets/doc/demo/signature.png" width="300" alt="Signature">
+
 <h2 id="parts-for-controls-of-your-own"><a class="header-anchor" href="#parts-for-controls-of-your-own">#</a>Parts for controls of your own</h2><table>
 <thead>
 <tr>
@@ -167,7 +574,7 @@ export const Languages = () =&gt; {
 </tr>
 <tr>
 <td><code>SelectBox</code></td>
-<td>a field that shows <code>text()</code> and calls <code>onPress</code>: the base of <code>Select</code> and the pickers</td>
+<td>a field that shows <code>text()</code> (or <code>tags()</code>: small tags with an x) and calls <code>onPress</code>: the base of <code>Select</code> and the pickers</td>
 </tr>
 <tr>
 <td><code>toOptions(list)</code></td>

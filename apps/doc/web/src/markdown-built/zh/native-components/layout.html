@@ -5,9 +5,9 @@ import * as icons from &#39;lupine.core/icons&#39;;
 export const Settings = () =&gt; {
   const [push, setPush] = createSignal(true);
   return (
-    &lt;Screen title=&#39;设置&#39; onBack={router.back} grouped right={&lt;IconButton name={icons.help} onPress={() =&gt; router.push(&#39;/help&#39;)} /&gt;}&gt;
+    &lt;Screen title=&#39;设置&#39; onBack={router.back} grouped right={&lt;IconButton name={icons.circleHelp} onPress={() =&gt; router.push(&#39;/help&#39;)} /&gt;}&gt;
       &lt;Section title=&#39;通用&#39;&gt;
-        &lt;Row label=&#39;语言&#39; value=&#39;简体中文&#39; icon={icons.language} onPress={() =&gt; router.push(&#39;/language&#39;)} /&gt;
+        &lt;Row label=&#39;语言&#39; value=&#39;简体中文&#39; icon={icons.languages} onPress={() =&gt; router.push(&#39;/language&#39;)} /&gt;
         &lt;Row label=&#39;通知&#39; icon={icons.bell} iconColor=&#39;#e5383b&#39; right={&lt;Switch value={push} onValueChange={setPush} /&gt;} /&gt;
         &lt;Row label=&#39;网站&#39; href=&#39;https://example.com&#39; /&gt;
       &lt;/Section&gt;
@@ -47,7 +47,7 @@ export const Settings = () =&gt; {
 <td>下拉刷新</td>
 </tr>
 </tbody></table>
-<p><code>Header</code> 是单独的标题栏（<code>title</code>、<code>onBack</code>、<code>left</code>、<code>right</code>）。<code>Section</code> 把若干行放在一张卡片上（<code>title</code> 在上方），行之间有分隔线。<code>Row</code> 的属性：<code>label</code>、<code>value</code>（右侧的灰色文字）、<code>icon</code> 和 <code>iconColor</code>、<code>right</code>（开关、徽标）、<code>onPress</code>、<code>href</code>、<code>chevron</code>（可点击时默认显示）、<code>destructive</code>，子元素显示在标签下方（例如滑块）。<code>Line</code> 是分隔线。</p>
+<p><code>Header</code> 是单独的标题栏（<code>title</code>、<code>onBack</code>、<code>left</code>、<code>right</code>）。<code>Section</code> 把若干行放在一张卡片上（<code>title</code> 在上方），行之间有分隔线。<code>Row</code> 的属性：<code>label</code>、<code>value</code>（右侧的灰色文字）、<code>icon</code> 和 <code>iconColor</code>、<code>right</code>（开关、徽标）、<code>onPress</code>、<code>href</code>、<code>chevron</code>（可点击时默认显示）、<code>destructive</code>，子元素显示在标签下方（例如滑块）。<code>Line</code> 是分隔线（见<a href="#%E5%88%86%E9%9A%94%E7%BA%BF">分隔线</a>）。</p>
 <p><code>href</code> 让一行变成链接：应用内的路径打开对应页面（<code>router.push</code>），带协议的地址（<code>https:</code>、<code>mailto:</code>）在外部打开；网页上它是 <code>&lt;a href&gt;</code>，中键点击会打开新标签页。<code>T</code> 和 <code>Button</code> 也支持 <code>href</code>。</p>
 <img src="/lupine.js/assets/doc/demo/screen-rows.png" width="240" alt="Screen, Section, Row">
 
@@ -136,6 +136,140 @@ export const Feed = () =&gt; (
 );
 </code></pre>
 <p><code>ParallaxHeader</code>（<code>background</code>、<code>height</code> 默认 240、<code>title</code>、<code>onBack</code>、<code>right</code>、<code>foreground</code>）：图片比页面滚得慢，下拉时放大，滚走后变成标题栏。<code>ScrollHideHeader</code>（<code>header</code>、<code>headerHeight</code>，以及 <code>ScrollView</code> 的属性）向下滚时隐藏头部，向上滚时再显示。</p>
+<h2 id="分隔线"><a class="header-anchor" href="#分隔线">#</a>分隔线</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { col, Divider, Line, T } from &#39;lupine.native.components&#39;;
+
+export const Parts = () =&gt; (
+  &lt;&gt;
+    &lt;Divider /&gt;
+    &lt;Divider text=&#39;或者&#39; /&gt;
+    &lt;Divider text=&#39;详情&#39; align=&#39;left&#39; dashed /&gt;
+    &lt;Divider thickness={2} color={col(&#39;primary&#39;)} /&gt;
+    &lt;View style={{ flexDirection: &#39;row&#39;, alignItems: &#39;center&#39;, height: 24 }}&gt;
+      &lt;T href=&#39;/docs&#39;&gt;文档&lt;/T&gt;
+      &lt;Divider vertical /&gt;
+      &lt;T href=&#39;/source&#39;&gt;源码&lt;/T&gt;
+    &lt;/View&gt;
+    &lt;Line dashed /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Divider</code></td>
+<td>各部分之间的分隔线，四周留有空白：<code>text</code>（或子元素）显示在线中间，<code>align</code>（<code>&#39;center&#39;</code> 默认、<code>&#39;left&#39;</code>、<code>&#39;right&#39;</code>），<code>vertical</code>（竖线，和所在行一样高），<code>dashed</code>，<code>color</code>，<code>thickness</code>，<code>spacing</code>（上下 12，竖线左右 8），<code>style</code>，<code>textStyle</code></td>
+</tr>
+<tr>
+<td><code>Line</code></td>
+<td>只有线本身，不留空白：<code>vertical</code>、<code>dashed</code>、<code>color</code>（默认分隔线颜色）、<code>thickness</code>（1）、<code>style</code></td>
+</tr>
+</tbody></table>
+<h2 id="高度不一的多列"><a class="header-anchor" href="#高度不一的多列">#</a>高度不一的多列</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { Masonry, T } from &#39;lupine.native.components&#39;;
+
+export const Notes = () =&gt; {
+  const [notes] = createSignal([{ text: &#39;短&#39; }, { text: &#39;一条比较长的笔记，会占好几行&#39; }, { text: &#39;中等长度&#39; }]);
+  return (
+    &lt;&gt;
+      &lt;Masonry items={notes} columns={2} gap={8} render={(note) =&gt; &lt;T style={{ padding: 10 }}&gt;{note.text}&lt;/T&gt;} /&gt;
+      &lt;Masonry minWidth={100}&gt;
+        &lt;View style={{ height: 60 }} /&gt;
+        &lt;View style={{ height: 120 }} /&gt;
+        &lt;View style={{ height: 80 }} /&gt;
+      &lt;/Masonry&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>Masonry</code> 把每一项放进当前最短的那一列（瀑布流）。每一项都会被测量，所以高度可以各不相同。属性：<code>items</code> 加 <code>render(item, index)</code>，或者直接用子元素；<code>columns</code>（数字或信号），不设时按 <code>minWidth</code>（150）放下尽可能多的列；<code>gap</code>（10）；<code>style</code>。<code>items</code> 里的项以自身来区分，所以不能有两个相等的项。</p>
+<img src="/lupine.js/assets/doc/demo/masonry.png" width="300" alt="Masonry">
+
+<h2 id="渐隐的边缘-吸顶的标题"><a class="header-anchor" href="#渐隐的边缘-吸顶的标题">#</a>渐隐的边缘、吸顶的标题</h2><pre><code class="language-tsx">import { col, ScrollShadow, Sticky, StickyScrollView, T } from &#39;lupine.native.components&#39;;
+
+export const Lists = () =&gt; (
+  &lt;&gt;
+    &lt;ScrollShadow style={{ height: 180 }}&gt;
+      {Array.from({ length: 20 }, (_, i) =&gt; &lt;T style={{ padding: 8 }}&gt;{`第 ${i + 1} 行`}&lt;/T&gt;)}
+    &lt;/ScrollShadow&gt;
+    &lt;StickyScrollView style={{ height: 300 }}&gt;
+      &lt;T&gt;每个标题都停在顶部，直到被下一个标题推走。&lt;/T&gt;
+      &lt;Sticky style={{ padding: 8, backgroundColor: col(&#39;primaryBg&#39;) }}&gt;&lt;T&gt;水果&lt;/T&gt;&lt;/Sticky&gt;
+      &lt;T&gt;苹果&lt;/T&gt;
+      &lt;T&gt;香蕉&lt;/T&gt;
+      &lt;Sticky style={{ padding: 8, backgroundColor: col(&#39;primaryBg&#39;) }}&gt;&lt;T&gt;面包&lt;/T&gt;&lt;/Sticky&gt;
+      &lt;T&gt;黑麦面包&lt;/T&gt;
+    &lt;/StickyScrollView&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p><code>ScrollShadow</code> 是一个 <code>ScrollView</code>，在还能继续滚动的一侧边缘渐隐：上下两边，加 <code>horizontal</code> 时是左右两边。<code>size</code> 是渐隐的长度（28），<code>color</code> 是它后面的颜色（默认主题背景色；放在卡片上用 <code>col(&#39;bgElevated&#39;)</code>）。和 <code>ScrollView</code> 一样，它需要一个高度。</p>
+<p><code>StickyScrollView</code> 也是一个 <code>ScrollView</code>，其中的 <code>Sticky</code> 子元素（直接放在里面的）滚过时会停在顶部，直到被下一个推走。停住的那个会在顶部再画一份，所以它里面的内容会创建两次。<code>Sticky</code> 带主题背景色，可以用 <code>style</code> 修改。</p>
+<h2 id="目录"><a class="header-anchor" href="#目录">#</a>目录</h2><pre><code class="language-tsx">import { ScrollView, View } from &#39;lupine.native.core&#39;;
+import { Anchor, AnchorTarget, createAnchor, T } from &#39;lupine.native.components&#39;;
+
+const parts = [
+  { id: &#39;intro&#39;, title: &#39;简介&#39; },
+  { id: &#39;usage&#39;, title: &#39;用法&#39; },
+  { id: &#39;props&#39;, title: &#39;属性&#39;, level: 1 },
+];
+
+export const Guide = () =&gt; {
+  const anchor = createAnchor({ onChange: (id) =&gt; console.log(id) });
+  return (
+    &lt;View style={{ flex: 1, flexDirection: &#39;row&#39; }}&gt;
+      &lt;Anchor anchor={anchor} items={parts} style={{ width: 120 }} /&gt;
+      &lt;ScrollView {...anchor.scroll} style={{ flex: 1 }}&gt;
+        {parts.map((part) =&gt; (
+          &lt;AnchorTarget anchor={anchor} id={part.id} style={{ padding: 12 }}&gt;
+            &lt;T kind=&#39;subtitle&#39;&gt;{part.title}&lt;/T&gt;
+            &lt;T&gt;……&lt;/T&gt;
+          &lt;/AnchorTarget&gt;
+        ))}
+      &lt;/ScrollView&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>createAnchor({ offset?, onChange? })</code></td>
+<td>把一个 <code>ScrollView</code>（<code>{...anchor.scroll}</code>：<code>ref</code>、<code>onScroll</code>、<code>onLayout</code>）和其中的各部分连起来：<code>active()</code>（当前显示的部分的 id）、<code>scrollTo(id, animated?)</code>、<code>measure()</code>（各部分布局变化后重新测量）。<code>offset</code>：距顶部多少 px 算是到达了某部分（页面上方有头部时）</td>
+</tr>
+<tr>
+<td><code>AnchorTarget</code></td>
+<td>页面的一个部分，可以在那个滚动视图里的任何位置：<code>anchor</code>、<code>id</code>、<code>style</code></td>
+</tr>
+<tr>
+<td><code>Anchor</code></td>
+<td>链接列表：<code>anchor</code>、<code>items</code>（<code>id</code>、<code>title</code>、<code>level</code> 0 到 2：缩进层级）、<code>horizontal</code>（一行可横向滚动的链接，代替左侧带竖线的一列）、<code>style</code></td>
+</tr>
+</tbody></table>
+<p>点击链接会滚动到对应部分。滚动时，顶部的那一部分会被标出；到了页面底部，标出最后一部分。</p>
+<h2 id="一行放得下多少"><a class="header-anchor" href="#一行放得下多少">#</a>一行放得下多少</h2><pre><code class="language-tsx">import { Avatar, col, OverflowList, Tag } from &#39;lupine.native.components&#39;;
+
+const tags = [&#39;设计&#39;, &#39;网页&#39;, &#39;手机&#39;, &#39;原生&#39;, &#39;信号&#39;, &#39;主题&#39;, &#39;图表&#39;];
+const people = [&#39;Ada Lovelace&#39;, &#39;Alan Turing&#39;, &#39;Grace Hopper&#39;, &#39;Linus Torvalds&#39;, &#39;Barbara Liskov&#39;];
+
+export const Labels = () =&gt; (
+  &lt;&gt;
+    &lt;OverflowList items={tags} render={(tag) =&gt; &lt;Tag label={tag} /&gt;} onMore={(hidden) =&gt; console.log(hidden)} /&gt;
+    &lt;OverflowList items={people} gap={4} render={(name) =&gt; &lt;Avatar name={name} color=&#39;auto&#39; size=&#39;sm&#39; ring /&gt;} more={(n) =&gt; &lt;Avatar name={`+ ${n}`} size=&#39;sm&#39; ring color={col(&#39;separator&#39;)} /&gt;} /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p><code>OverflowList</code> 按自身宽度显示尽可能多的 <code>items</code>，其余的用一个 “+N” 小圆标代替，宽度变化时会重新计算。属性：<code>items</code>、<code>render(item, index)</code>、<code>gap</code>（6）、<code>more(hidden)</code>（用别的内容代替小圆标）、<code>onMore(items)</code>（点击它时拿到被隐藏的项）、<code>style</code>。每一项会创建两次：一次隐藏起来用于测量。</p>
 <h2 id="键盘"><a class="header-anchor" href="#键盘">#</a>键盘</h2><p><code>Screen</code> 会把有焦点的输入框滚到键盘上方。自己做的页面可以用 <code>KeyboardScrollView</code>，它是做同样事情的 <code>ScrollView</code>。</p>
 <pre><code class="language-tsx">import { KeyboardScrollView, TextField } from &#39;lupine.native.components&#39;;
 

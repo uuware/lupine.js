@@ -113,7 +113,7 @@ title: 参考
 | 导出 | |
 | --- | --- |
 | `createField(initial)` | 带 `input` 和 `check` 属性的 signal（[表单](forms)） |
-| `Icon` | `<Icon name={icons.close} size? fill? />`，`lupine.core/icons` 中的图标（[图标](../essentials/icons)） |
+| `Icon` | `<Icon name={icons.x} size? fill? />`，`lupine.core/icons` 中的图标（[图标](../essentials/icons)） |
 
 ## 来自 lupine.core
 

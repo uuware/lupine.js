@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { describe, it } from 'node:test';
-import { bands, decimalsFor, extent, formatCompact, formatNumber, formatPercent, labelEvery, line, niceNum, niceTicks, pieAngles, placeTooltip, polar, scale, segments, stack, thin, toPolar } from './geometry';
+import { bands, decimalsFor, extent, formatCompact, chartNumber, formatPercent, funnelStages, labelEvery, line, niceNum, niceTicks, pieAngles, placeTooltip, polar, rings, scale, segments, stack, thin, toPolar } from './geometry';
 
 const record = () => {
   const calls: string[] = [];
@@ -95,7 +95,7 @@ describe('circles', () => {
 
 describe('texts', () => {
   it('numbers', () => {
-    assert.deepEqual([12345.678, -0.001, 1000, -2.5].map((v) => formatNumber(v)), ['12,345.68', '0', '1,000', '-2.5']);
+    assert.deepEqual([12345.678, -0.001, 1000, -2.5].map((v) => chartNumber(v)), ['12,345.68', '0', '1,000', '-2.5']);
     assert.deepEqual([1500, 15000, 2e6, 2.5e6, 0.25].map((v) => formatCompact(v, v / 5)), ['1,500', '15k', '2M', '2.5M', '0.25']);
     assert.equal(formatPercent(0.123), '12.3%');
     assert.deepEqual([0.25, 5, 0.1].map(decimalsFor), [2, 0, 1]);
@@ -104,5 +104,22 @@ describe('texts', () => {
     const b = { x: 0, y: 0, w: 200, h: 100 };
     assert.deepEqual(placeTooltip({ x: 50, y: 50 }, 60, 40, b), { x: 60, y: 30 });
     assert.deepEqual(placeTooltip({ x: 180, y: 5 }, 60, 40, b), { x: 110, y: 0 });
+  });
+});
+
+describe('funnel and rings', () => {
+  it('stages', () => {
+    const s = funnelStages([1000, 500, null, 250], { width: 200, height: 106, gap: 2, minWidth: 10 });
+    assert.deepEqual(s.map((x) => x.top), [200, 100, 10, 50]);
+    assert.deepEqual(s.map((x) => x.bottom), [100, 10, 10, 50]);
+    assert.deepEqual(s.map((x) => x.y), [0, 27, 54, 81]);
+    assert.equal(s[0].h, 25);
+    assert.deepEqual(s.map((x) => x.ofFirst), [1, 0.5, 0, 0.25]);
+    assert.deepEqual(s.map((x) => x.ofPrevious), [1, 0.5, 0, 0]);
+    assert.deepEqual(funnelStages([4, 2], { width: 100, height: 10, narrow: false }).map((x) => x.bottom), [100, 50]);
+    assert.deepEqual(funnelStages([], { width: 100, height: 10 }), []);
+  });
+  it('rings', () => {
+    assert.deepEqual(rings(2, 100, 20, 0.5), [{ r: 80, width: 20, step: 40 }, { r: 40, width: 20, step: 40 }]);
   });
 });

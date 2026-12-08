@@ -1,33 +1,51 @@
-// Makes src/icon-set.ts from icons/*.svg (24 x 24, strokes): the path data of each icon, made once here with svgToPath
-// of lupine.native.core, so that an app has only the icons that it uses. Run it after an icon is added or changed:
-// npm run icons
-import { buildSync } from 'esbuild';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+// Makes src/icon-set.ts and src/icon-catalog.ts from icons/<category>/<name>.svg (24 x 24, strokes): the path data of
+// each icon, made once here with svgToPath of lupine.native.core, so that an app has only the icons that it uses; and
+// the categories with their icons and words to search by (icons/categories.json, icons/<category>/tags.json) for the
+// icon browser. Run it after an icon is added or changed: npm run icons
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { checkIcons, root } from './icon-check.mjs';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const code = buildSync({ entryPoints: [join(root, '../lupine.native.core/src/svg.ts')], bundle: true, format: 'esm', write: false }).outputFiles[0].text;
-const { svgToPath } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
-
-export const iconPaths = () =>
-  readdirSync(join(root, 'icons'))
-    .filter((file) => file.endsWith('.svg'))
-    .sort()
-    .map((file) => {
-      const svg = readFileSync(join(root, 'icons', file), 'utf8');
-      const inner = svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'));
-      return [file.slice(0, -4), svgToPath(inner)];
-    });
+const list = checkIcons();
+const bad = list.filter((icon) => icon.errors.length);
+if (bad.length) {
+  for (const icon of bad) for (const e of icon.errors) console.log(`✗ ${icon.category}/${icon.name}: ${e}`);
+  console.log(`${bad.length} icons are wrong (node scripts/icon-check.mjs), nothing made`);
+  process.exit(1);
+}
 
 const camel = (name) => name.replace(/-(\w)/g, (_, c) => c.toUpperCase());
-const lines = iconPaths().map(([name, path]) => `export const ${camel(name)} = { ${name.includes('-') ? `'${name}'` : name}: '${path}' };`);
+const byName = [...list].sort((a, b) => a.name.localeCompare(b.name));
+const lines = byName.map(({ name, path }) => `export const ${camel(name)} = { ${name.includes('-') ? `'${name}'` : name}: '${path}' };`);
 writeFileSync(
   join(root, 'src/icon-set.ts'),
-  `// Made by scripts/icons.mjs from icons/*.svg (npm run icons), don't change it here.
-// { name: path data }: <Icon name={icons.back} /> (import * as icons from 'lupine.core/icons'); a page has
+  `// Made by scripts/icons.mjs from icons/<category>/*.svg (npm run icons), don't change it here.
+// { name: path data }: <Icon name={icons.chevronLeft} /> (import * as icons from 'lupine.core/icons'); a page has
 // only those that it uses.
 ${lines.join('\n')}
 `,
 );
-console.log(`src/icon-set.ts: ${lines.length} icons`);
+
+const categories = JSON.parse(readFileSync(join(root, 'icons/categories.json'), 'utf8'));
+const known = new Set(categories.map((c) => c.id));
+for (const icon of list) if (!known.has(icon.category)) throw new Error(`icons/${icon.category}: not in icons/categories.json`);
+const catalog = categories
+  .map(({ id, en, zh }) => {
+    const tagFile = join(root, 'icons', id, 'tags.json');
+    const tags = existsSync(tagFile) ? JSON.parse(readFileSync(tagFile, 'utf8')) : {};
+    const icons = list.filter((icon) => icon.category === id).map(({ name }) => (tags[name] ? [name, tags[name]] : [name]));
+    return { id, en, zh, icons };
+  })
+  .filter((c) => c.icons.length);
+writeFileSync(
+  join(root, 'src/icon-catalog.ts'),
+  `// Made by scripts/icons.mjs from icons/categories.json and icons/<category>/ (npm run icons), don't change it here.
+// The icons of lupine.core/icons by category, each [name, words to search by] (for an icon browser; an app that
+// only shows icons doesn't need it): import { iconCatalog } from 'lupine.core/icon-catalog';
+export type IconCategory = { id: string; en: string; zh: string; icons: [name: string, tags?: string][] };
+export const iconCatalog: IconCategory[] = [
+${catalog.map((c) => `  ${JSON.stringify(c)},`).join('\n')}
+];
+`,
+);
+console.log(`src/icon-set.ts: ${lines.length} icons; src/icon-catalog.ts: ${catalog.length} categories`);

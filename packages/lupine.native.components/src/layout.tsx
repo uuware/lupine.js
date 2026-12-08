@@ -125,7 +125,7 @@ export const ParallaxHeader = (p: { height?: number; background: Child; title?: 
         <View style={{ width: 80, flexDirection: 'row' }}>
           {p.onBack && (
             <View style={{ borderRadius: 19, backgroundColor: () => (shown() > 0.5 ? 'transparent' : 'rgba(0,0,0,0.35)') }}>
-              <IconButton name={icons.back} size={22} color={() => (shown() > 0.5 ? theme().c.headerText : '#ffffff')} onPress={p.onBack} testID={p.testID ? `${p.testID}-back` : 'header-back'} />
+              <IconButton name={icons.chevronLeft} size={22} color={() => (shown() > 0.5 ? theme().c.headerText : '#ffffff')} onPress={p.onBack} testID={p.testID ? `${p.testID}-back` : 'header-back'} />
             </View>
           )}
         </View>
@@ -262,45 +262,120 @@ export const Timeline = (p: { items: TimelineItem[]; horizontal?: boolean; numbe
   );
 };
 
-/** Where one is in a number of steps. Done ones can be pressed to go back. */
-export const Steps = (p: { titles: Str[]; step: () => number; error?: () => boolean; onPress?: (step: number) => void; testID?: string }) => (
-  <View testID={p.testID} style={{ flexDirection: 'row' }}>
-    {p.titles.map((title, i) => {
-      const state = () => (p.step() > i ? 'done' : p.step() === i ? (p.error?.() ? 'error' : 'now') : 'later');
-      const color = () => theme().c[state() === 'later' ? 'border' : state() === 'error' ? 'error' : 'primary'];
-      return (
-        <View style={{ flexGrow: 1, flexBasis: 0, alignItems: 'center' }}>
-          {i > 0 && <View style={{ position: 'absolute', top: 13, left: '-50%', right: '50%', marginHorizontal: 20, height: 2, backgroundColor: () => theme().c[p.step() >= i ? 'primary' : 'separator'] }} />}
-          <View
-            testID={p.testID && `${p.testID}-${i}`} feedback={false} onPress={() => state() === 'done' && p.onPress?.(i)}
-            style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: color, backgroundColor: () => (state() === 'later' ? 'transparent' : color()), alignItems: 'center', justifyContent: 'center' }}
-          >
-            {() => (state() === 'done' || state() === 'error' ? <Icon name={state() === 'done' ? icons.check : icons.close} size={15} color={col('onPrimary')} /> : <Text style={{ fontSize: 13, fontWeight: '700', color: () => theme().c[state() === 'now' ? 'onPrimary' : 'textSecondary'] }}>{i + 1}</Text>)}
-          </View>
-          <Text numberOfLines={2} style={{ marginTop: 6, marginHorizontal: 4, fontSize: 12, textAlign: 'center', fontWeight: () => (p.step() === i ? '600' : 'normal'), color: () => theme().c[p.step() === i ? 'text' : 'textSecondary'] }}>{title}</Text>
-        </View>
-      );
-    })}
-  </View>
-);
+export type StepStatus = 'done' | 'current' | 'error' | 'wait';
+export interface StepItem {
+  title: Str;
+  /** a line or two under the title */
+  description?: Str;
+  /** default: by step (before it done, at it current, after it wait) */
+  status?: MaybeSignal<StepStatus>;
+  /** instead of the number */
+  icon?: IconName;
+  /** vertical: under the description (the form of the step) */
+  content?: Child;
+}
 
-/** Steps, the content of the current one, and buttons. valid: may one go on? */
-export const Wizard = (p: { steps: { title: Str; content: () => Child; valid?: () => boolean }[]; onDone: () => void; doneText?: Str; testID?: string }) => {
+/**
+ * Where one is in a number of steps: titles, or items with a description and a status of their own; across, or vertical.
+ * Done ones can be pressed to go back. testIDs: <id>-<i> (the circle), <id>-<i>-title.
+ */
+export const Steps = (p: { titles?: Str[]; items?: StepItem[]; step?: () => number; error?: () => boolean; vertical?: boolean; onPress?: (step: number) => void; testID?: string }) => {
+  const items: StepItem[] = p.items ?? (p.titles ?? []).map((title) => ({ title }));
+  const step = p.step ?? (() => -1);
+  const state = (i: number): StepStatus => {
+    const own = items[i].status;
+    if (own !== undefined) return val(own);
+    return step() > i ? 'done' : step() === i ? (p.error?.() ? 'error' : 'current') : 'wait';
+  };
+  const color = (i: number) => () => theme().c[state(i) === 'wait' ? 'border' : state(i) === 'error' ? 'error' : 'primary'];
+  const circle = (i: number) => (
+    <View
+      testID={p.testID && `${p.testID}-${i}`} feedback={false} onPress={() => state(i) === 'done' && p.onPress?.(i)}
+      style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: color(i), backgroundColor: () => (state(i) === 'wait' ? 'transparent' : color(i)()), alignItems: 'center', justifyContent: 'center' }}
+    >
+      {() => {
+        const s = state(i);
+        if (s === 'done' || s === 'error') return <Icon name={s === 'done' ? icons.check : icons.x} size={15} color={col('onPrimary')} />;
+        const fg = () => theme().c[s === 'current' ? 'onPrimary' : 'textSecondary'];
+        return items[i].icon ? <Icon name={items[i].icon!} size={15} color={fg} /> : <Text style={{ fontSize: 13, fontWeight: '700', color: fg }}>{i + 1}</Text>;
+      }}
+    </View>
+  );
+  const current = (i: number) => state(i) === 'current' || state(i) === 'error';
+  const titleColor = (i: number) => () => theme().c[state(i) === 'error' ? 'error' : current(i) ? 'text' : 'textSecondary'];
+  if (p.vertical)
+    return (
+      <View testID={p.testID}>
+        {items.map((item, i) => {
+          const last = i === items.length - 1;
+          return (
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <View style={{ width: 28, alignItems: 'center' }}>
+                {circle(i)}
+                {!last && <View style={{ flex: 1, width: 2, minHeight: 14, marginVertical: 4, borderRadius: 1, backgroundColor: () => theme().c[state(i) === 'done' ? 'primary' : 'separator'] }} />}
+              </View>
+              <View style={{ flex: 1, paddingTop: 4, paddingBottom: last ? 0 : 18, gap: 3 }}>
+                <Text testID={p.testID && `${p.testID}-${i}-title`} style={{ fontSize: 15, fontWeight: () => (current(i) ? '600' : 'normal'), color: titleColor(i) }}>{item.title}</Text>
+                {item.description !== undefined && <Text style={{ fontSize: 13, lineHeight: 18, color: col('textTertiary') }}>{item.description}</Text>}
+                {item.content}
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    );
+  return (
+    <View testID={p.testID} style={{ flexDirection: 'row' }}>
+      {items.map((item, i) => (
+        <View style={{ flexGrow: 1, flexBasis: 0, alignItems: 'center' }}>
+          {i > 0 && <View style={{ position: 'absolute', top: 13, left: '-50%', right: '50%', marginHorizontal: 20, height: 2, backgroundColor: () => theme().c[state(i - 1) === 'done' ? 'primary' : 'separator'] }} />}
+          {circle(i)}
+          <Text testID={p.testID && `${p.testID}-${i}-title`} numberOfLines={2} style={{ marginTop: 6, marginHorizontal: 4, fontSize: 12, textAlign: 'center', fontWeight: () => (current(i) ? '600' : 'normal'), color: titleColor(i) }}>{item.title}</Text>
+          {item.description !== undefined && <Text numberOfLines={2} style={{ marginTop: 2, marginHorizontal: 4, fontSize: 11, textAlign: 'center', color: col('textTertiary') }}>{item.description}</Text>}
+        </View>
+      ))}
+    </View>
+  );
+};
+
+/** Steps, the content of the current one, and buttons. valid: may one go on? vertical: the content and the buttons under the title of the step. */
+export const Wizard = (p: { steps: { title: Str; description?: Str; content: () => Child; valid?: () => boolean }[]; onDone: () => void; doneText?: Str; vertical?: boolean; testID?: string }) => {
   const id = p.testID || 'wizard';
   const [step, setStep] = createSignal(0);
   const last = () => step() === p.steps.length - 1;
   const ok = () => p.steps[step()].valid?.() ?? true;
+  const buttons = () => (
+    <View style={{ flexDirection: 'row', justifyContent: p.vertical ? 'flex-start' : 'space-between', gap: 10 }}>
+      <Button title={() => t('ln.previous', 'Back')} disabled={() => step() === 0} onPress={() => setStep(step() - 1)} size={p.vertical ? 'small' : undefined} testID={`${id}-back`} />
+      <Button title={() => (last() ? val(p.doneText ?? t('ln.finish', 'Finish')) : t('ln.next', 'Next'))} kind='primary' disabled={() => !ok()} onPress={() => (last() ? p.onDone() : setStep(step() + 1))} size={p.vertical ? 'small' : undefined} testID={`${id}-next`} />
+    </View>
+  );
+  const page = (s: (typeof p.steps)[number], i: number) => {
+    const visited = latch(() => step() >= i);
+    return <View style={{ display: () => (step() === i ? 'flex' : 'none') }}>{() => (visited() ? untrack(s.content) : null)}</View>;
+  };
+  if (p.vertical)
+    return (
+      <View testID={p.testID}>
+        <Steps
+          vertical step={step} onPress={setStep} testID={id}
+          items={p.steps.map((s, i) => ({
+            title: s.title, description: s.description,
+            content: (
+              <View style={{ display: () => (step() === i ? 'flex' : 'none'), gap: 12, paddingTop: 8 }}>
+                {page(s, i)}
+                {() => (step() === i ? buttons() : null)}
+              </View>
+            ),
+          }))}
+        />
+      </View>
+    );
   return (
     <View testID={p.testID} style={{ gap: 18 }}>
-      <Steps titles={p.steps.map((s) => s.title)} step={step} onPress={setStep} testID={id} />
-      {p.steps.map((s, i) => {
-        const visited = latch(() => step() >= i);
-        return <View style={{ display: () => (step() === i ? 'flex' : 'none') }}>{() => (visited() ? untrack(s.content) : null)}</View>;
-      })}
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Button title={() => t('ln.previous', 'Back')} disabled={() => step() === 0} onPress={() => setStep(step() - 1)} testID={`${id}-back`} />
-        <Button title={() => (last() ? val(p.doneText ?? t('ln.finish', 'Finish')) : t('ln.next', 'Next'))} kind='primary' disabled={() => !ok()} onPress={() => (last() ? p.onDone() : setStep(step() + 1))} testID={`${id}-next`} />
-      </View>
+      <Steps items={p.steps.map((s) => ({ title: s.title, description: s.description }))} step={step} onPress={setStep} testID={id} />
+      {p.steps.map(page)}
+      {buttons()}
     </View>
   );
 };

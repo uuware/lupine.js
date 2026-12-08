@@ -135,6 +135,28 @@ describe('recorded canvas', () => {
     c.fillRect(0, 0, 1, 1);
     assert.deepEqual(c.commands.slice(0, 17), [op.fillGradient, 0, 0, 0, 0, 10, 0, 0, 2, 0, 0xffffff, 1, 1, 0, 1, 0, 13]);
   });
+  it('a line in a gradient: the gradient, the line, the path; and copied whole', () => {
+    const c = new RecordedContext(10, 10);
+    const g = c.createLinearGradient(0, 0, 10, 0);
+    g.addColorStop(0, '#ff0000');
+    g.addColorStop(1, '#0000ff');
+    c.strokeStyle = g;
+    c.globalAlpha = 0.5;
+    c.lineWidth = 3;
+    c.lineCap = 'round';
+    c.setLineDash([2, 1]);
+    c.beginPath();
+    c.moveTo(0, 5);
+    c.lineTo(10, 5);
+    c.stroke();
+    assert.deepEqual(c.commands, [op.strokeGradient, 0, 0, 0, 10, 0, 0, 0, 2, 0, 0xff0000, 0.5, 1, 0x0000ff, 0.5, 3, 1, 0, 10, 2, 2, 1, 6, 0, 0, 5, 1, 10, 5]);
+    const outer = new RecordedContext(10, 10);
+    outer.drawImage({ width: 10, height: 10, context: c }, 0, 0);
+    outer.fillRect(0, 0, 1, 1);
+    // all of it is there, and what comes after it too
+    assert.ok(outer.commands.includes(op.strokeGradient));
+    assert.equal(outer.commands[outer.commands.length - 18], op.fill);
+  });
 });
 
 describe('gestures', () => {

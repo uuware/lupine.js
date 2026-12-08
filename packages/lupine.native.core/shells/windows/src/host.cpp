@@ -227,11 +227,15 @@ bool WinHost::setLook(View& v, const std::string& name, const Value& value) {
   } else if (name == "overflow") v.clip = toString(value) == "hidden";
   else if (name == "opacity") v.opacity.go(static_cast<float>(toNumber(value, 1)), v.parent ? v.transition : 0);
   else if (name == "scale") v.scale.go(static_cast<float>(toNumber(value, 1)), v.parent ? v.transition : 0);
+  else if (name == "scaleX") v.scaleX.go(static_cast<float>(toNumber(value, 1)), v.parent ? v.transition : 0);
+  else if (name == "scaleY") v.scaleY.go(static_cast<float>(toNumber(value, 1)), v.parent ? v.transition : 0);
   else if (name == "rotate") v.rotate = static_cast<float>(toNumber(value));
+  else if (name == "rotateX") v.rotateX = static_cast<float>(toNumber(value));
+  else if (name == "rotateY") v.rotateY = static_cast<float>(toNumber(value));
   else if (name == "transition") v.transition = toNumber(value);
   else if (name == "hidden") v.hidden = toBool(value);
   else return false;
-  if (v.opacity.ms > 0 || v.scale.ms > 0) startTicking();
+  if (v.opacity.ms > 0 || v.scale.ms > 0 || v.scaleX.ms > 0 || v.scaleY.ms > 0) startTicking();
   return true;
 }
 
@@ -254,9 +258,11 @@ bool WinHost::setTextProp(View& v, const std::string& name, const Value& value) 
   } else if (name == "textAlign") s.align = toString(value) == "center" ? 1 : toString(value) == "right" ? 2 : 0;
   else if (name == "numberOfLines") s.lines = toInt(value);
   else if (name == "color") v.hasColor = toColor(toString(value), v.color);
+  else if (name == "textGradient") v.textGradient = parseGradient(toString(value), v.textAngle);
   else return false;
   v.layout = nullptr;
   if (v.edit) openEdit(v); // the font
+  contentSizeLater(v);
   return true;
 }
 
@@ -329,7 +335,7 @@ void WinHost::setProp(int node, const std::string& name, const Value& value) {
   } else if (!setLook(v, name, value) && !setTextProp(v, name, value)) {
     return;
   }
-  if (name == "text" || name == "spans" || name == "color" || name == "value" || name == "title" || name == "backgroundColor") redraw(v);
+  if (name == "text" || name == "spans" || name == "color" || name == "textGradient" || name == "value" || name == "title" || name == "backgroundColor") redraw(v);
   else redraw();
 }
 
@@ -384,12 +390,14 @@ void WinHost::listen(int node, const std::string& event) {
   View& v = view(node);
   v.events.insert(event);
   if (v.module) v.module->listen(event);
+  if (event == "contentSize") contentSizeLater(v);
 }
 
 void WinHost::setPadding(int node, const Insets& padding) {
   View& v = view(node);
   v.padding = padding;
   v.layout = nullptr;
+  contentSizeLater(v);
   redraw(v);
 }
 
@@ -399,6 +407,7 @@ void WinHost::setFrame(int node, const Rect& r) {
   v.shadow = nullptr;
   if (v.module) v.module->resize(static_cast<int>(std::lround(r.width * scale_)), static_cast<int>(std::lround(r.height * scale_)));
   if (v.paging) v.scrollX.set(v.page * r.width);
+  contentSizeLater(v);
   redraw();
 }
 
@@ -808,6 +817,11 @@ void WinHost::setItem(const std::string& key, const Value& value) {
 Value WinHost::test(int node, const std::string& action, const Value& arg) {
   View& v = view(node);
   if (action == "click" || action == "toggle") return activate(v);
+  if (action == "longPress") {
+    if (!v.on("longPress")) return false;
+    emit(node, "longPress", {});
+    return true;
+  }
   if (action == "touch") {
     if (!v.on("touch")) return false;
     emit(node, "touch", arg);
@@ -891,6 +905,7 @@ Value WinHost::test(int node, const std::string& action, const Value& arg) {
     return layout && sizeOf(layout).height <= v.frame.height - v.padding.top - v.padding.bottom + 1;
   }
   if (action == "screenX") return static_cast<double>(toWindow(v).e / scale_);
+  if (action == "screenY") return static_cast<double>(toWindow(v).f / scale_);
   if (action == "value" && v.type == "slider") return v.number;
   if (action == "value") return v.number != 0;
   if (action == "enabled") return !v.disabled;
@@ -899,11 +914,9 @@ Value WinHost::test(int node, const std::string& action, const Value& arg) {
   if (action == "y") return static_cast<double>(v.frame.y + v.ty.now);
   if (action == "width") return static_cast<double>(v.frame.width);
   if (action == "height") return static_cast<double>(v.frame.height);
-  if (action == "screenshot") {
-    // what is on the screen, with the text field that is being edited
-    RedrawWindow(root_, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
-    Bitmap shot(width_, height_);
-    BITMAPINFOHEADER info = {sizeof info, width_, -height_, 1, 32, BI_RGB};
+  // what is on the screen in this part of the window (pixels), with the windows in it (a text field, a video)
+  const auto grab = [&](int left, int top, int width, int height, uint32_t* out) {
+    BITMAPINFOHEADER info = {sizeof info, width, -height, 1, 32, BI_RGB};
     void* bits = nullptr;
     HDC screen = GetDC(root_), dc = CreateCompatibleDC(screen);
     HBITMAP bitmap = CreateDIBSection(dc, reinterpret_cast<BITMAPINFO*>(&info), DIB_RGB_COLORS, &bits, nullptr, 0);
@@ -918,17 +931,36 @@ Value WinHost::test(int node, const std::string& action, const Value& arg) {
       HBITMAP picture = CreateCompatibleBitmap(screen, whole.right - whole.left, whole.bottom - whole.top);
       HGDIOBJ before = SelectObject(all, picture);
       PrintWindow(window_, all, 2); // PW_RENDERFULLCONTENT
-      BitBlt(dc, 0, 0, width_, height_, all, at.x - whole.left, at.y - whole.top, SRCCOPY);
+      BitBlt(dc, 0, 0, width, height, all, at.x - whole.left + left, at.y - whole.top + top, SRCCOPY);
       SelectObject(all, before);
       DeleteObject(picture);
       DeleteDC(all);
-    } else BitBlt(dc, 0, 0, width_, height_, screen, 0, 0, SRCCOPY);
+    } else BitBlt(dc, 0, 0, width, height, screen, left, top, SRCCOPY);
     GdiFlush();
-    for (size_t i = 0; i < shot.pixels.size(); i++) shot.pixels[i] = static_cast<uint32_t*>(bits)[i] | 0xff000000;
+    for (int i = 0; i < width * height; i++) out[i] = static_cast<uint32_t*>(bits)[i] | 0xff000000;
     SelectObject(dc, old);
     DeleteObject(bitmap);
     DeleteDC(dc);
     ReleaseDC(root_, screen);
+  };
+  if (action == "pixel") { // "x,y" in the view -> "r,g,b,a": what the screen shows there
+    float x = 0, y = 0;
+    std::sscanf(toString(arg).c_str(), "%f,%f", &x, &y);
+    // the box of its layout, not turned or scaled with it
+    Matrix m = v.parent ? toWindow(*v.parent) : Matrix{scale_, 0, 0, scale_, 0, 0};
+    if (v.parent && v.parent->type == "scroll") m = m * Matrix::translate(-v.parent->scrollX.now, -v.parent->scrollY.now);
+    (m * Matrix::translate(v.frame.x + v.tx.now, v.frame.y + v.ty.now)).map(x, y, x, y);
+    const int px = static_cast<int>(std::floor(x)), py = static_cast<int>(std::floor(y));
+    if (px < 0 || py < 0 || px >= width_ || py >= height_) return std::string("0,0,0,0");
+    UpdateWindow(root_); // what is waiting to be drawn
+    uint32_t c = 0;
+    grab(px, py, 1, 1, &c);
+    return std::to_string((c >> 16) & 255) + "," + std::to_string((c >> 8) & 255) + "," + std::to_string(c & 255) + ",255";
+  }
+  if (action == "screenshot") {
+    RedrawWindow(root_, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+    Bitmap shot(width_, height_);
+    grab(0, 0, width_, height_, shot.pixels.data());
     const auto png = encodePng(shot);
     FILE* f = _wfopen(toWide(toString(arg)).c_str(), L"wb");
     if (!f) return false;

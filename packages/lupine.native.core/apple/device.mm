@@ -43,15 +43,17 @@ LN_MODULE
   sysctlbyname("hw.model", model, &size, nullptr, 0);
   const BOOL tablet = NO;
   const double scale = self.host.controller.backingScaleFactor, fontScale = 1;
+  const BOOL still = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
 #else
   sysctlbyname("hw.machine", model, &size, nullptr, 0);
   if (const char* simulated = getenv("SIMULATOR_MODEL_IDENTIFIER")) strlcpy(model, simulated, sizeof model);
   const BOOL tablet = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
   const double scale = UIScreen.mainScreen.scale, fontScale = [UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize / 17;
+  const BOOL still = UIAccessibilityIsReduceMotionEnabled();
 #endif
   NSDictionary* info = NSBundle.mainBundle.infoDictionary;
   const BOOL clock24 = ![[NSDateFormatter dateFormatFromTemplate:@"j" options:0 locale:NSLocale.currentLocale] containsString:@"a"];
-  return [@[ os, @(model), @"Apple", info[@"CFBundleShortVersionString"] ?: @"", info[@"CFBundleIdentifier"] ?: @"", tablet ? @"1" : @"0", @(scale), NSTimeZone.localTimeZone.name, clock24 ? @"1" : @"0", @(fontScale) ] componentsJoinedByString:@"\n"];
+  return [@[ os, @(model), @"Apple", info[@"CFBundleShortVersionString"] ?: @"", info[@"CFBundleIdentifier"] ?: @"", tablet ? @"1" : @"0", @(scale), NSTimeZone.localTimeZone.name, clock24 ? @"1" : @"0", @(fontScale), still ? @"1" : @"0" ] componentsJoinedByString:@"\n"];
 }
 
 - (BOOL)call:(NSString*)name args:(NSArray*)args done:(LNDone)done {

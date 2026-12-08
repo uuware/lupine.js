@@ -36,7 +36,7 @@ const Movie = () =&gt; {
   );
 };
 </code></pre>
-<p><code>muted</code>, <code>loop</code>, <code>headers</code> (for addresses that need a session), <code>onLoad</code>, <code>onError</code>.</p>
+<p><code>muted</code>, <code>loop</code>, <code>headers</code> (for addresses that need a session), <code>onLoad({ width, height, duration })</code>, <code>onProgress({ position, duration })</code> (seconds, a few times a second while it plays, and after a seek), <code>onBuffering(waiting)</code>, <code>onEnd</code>, <code>onError</code>. Commands: <code>seek</code> (seconds) and <code>fullscreen</code> (<code>true</code> / <code>false</code>). With these <code>VideoPlayer</code> of lupine.native.components makes a player with its own controls (<a href="javascript:lpPressLoad('/en/native-components/media')">Media</a>).</p>
 <h2 id="webview"><a class="header-anchor" href="#webview">#</a>WebView</h2><pre><code class="language-tsx">import { Handle, WebView } from &#39;lupine.native.core&#39;;
 
 const page = `&lt;button onclick=&quot;lupine.postMessage(&#39;clicked&#39;)&quot;&gt;Click&lt;/button&gt;`;

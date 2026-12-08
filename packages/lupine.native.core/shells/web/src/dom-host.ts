@@ -268,6 +268,7 @@ export const domHost: Host<HTMLElement> = {
       if (el.type === 'checkbox') el.checked = !!value;
       else if (el.type === 'range') el.value = String(value ?? 0);
       else setInputValue(el, value);
+      (el as any).lnContentSize?.();
     } else if (name === 'disabled') el.disabled = !!value;
     else if (name === 'placeholder') el.placeholder = value ?? '';
     else if (name === 'secureTextEntry') el.type = value ? 'password' : 'text';
@@ -348,7 +349,10 @@ export const domHost: Host<HTMLElement> = {
     } else if (name === 'longPress') {
       let timer: any;
       const stop = () => clearTimeout(timer);
-      el.addEventListener('pointerdown', () => {
+      let mouse = false;
+      el.addEventListener('pointerdown', (e: PointerEvent) => {
+        mouse = e.pointerType === 'mouse';
+        if (mouse && e.button !== 0) return;
         stop();
         timer = setTimeout(() => {
           // no press after it
@@ -357,12 +361,46 @@ export const domHost: Host<HTMLElement> = {
         }, 500);
       });
       for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'pointermove']) el.addEventListener(t, (e: any) => (t !== 'pointermove' || Math.hypot(e.movementX, e.movementY) > 4) && stop());
-      el.addEventListener('contextmenu', (e) => e.preventDefault());
+      // a right click is a long press (a context menu); a held finger already made one
+      el.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (mouse) (stop(), call());
+      });
     } else if (name === 'load') {
       const media = el as any;
       el.addEventListener(el.tagName === 'VIDEO' ? 'loadedmetadata' : 'load', () =>
-        call(el.tagName === 'IFRAME' ? media.src : { width: media.naturalWidth || media.videoWidth, height: media.naturalHeight || media.videoHeight })
+        call(
+          el.tagName === 'IFRAME'
+            ? media.src
+            : el.tagName === 'VIDEO'
+            ? { width: media.videoWidth, height: media.videoHeight, duration: Number.isFinite(media.duration) ? media.duration : 0 }
+            : { width: media.naturalWidth, height: media.naturalHeight },
+        )
       );
+    } else if (name === 'contentSize') {
+      // the size its text needs: the height of a text area for all its lines (scrollHeight, measured at no height)
+      let last = '';
+      const send = () => {
+        if (!el.isConnected) return;
+        const height = el.style.height;
+        el.style.height = '0px';
+        const size = { width: el.scrollWidth, height: el.scrollHeight };
+        el.style.height = height;
+        const key = `${size.width},${size.height}`;
+        if (key !== last) call(((last = key), size));
+      };
+      (el as any).lnContentSize = () => requestAnimationFrame(send);
+      el.addEventListener('input', send);
+      new ResizeObserver(send).observe(el);
+      requestAnimationFrame(send);
+    } else if (name === 'progress') {
+      const video = el as HTMLVideoElement;
+      const send = () => call({ position: video.currentTime || 0, duration: Number.isFinite(video.duration) ? video.duration : 0 });
+      for (const t of ['timeupdate', 'seeked', 'loadedmetadata']) el.addEventListener(t, send);
+    } else if (name === 'buffering') {
+      el.addEventListener('waiting', () => call(true));
+      for (const t of ['playing', 'canplay', 'pause']) el.addEventListener(t, () => call(false));
     } else if (name === 'error') {
       el.addEventListener('error', () => call('cannot load'));
     } else if (name === 'end') {
@@ -429,6 +467,10 @@ export const domHost: Host<HTMLElement> = {
     } else if (name === 'seek') el.currentTime = Number(value);
     else if (name === 'play') el.play();
     else if (name === 'pause') el.pause();
+    else if (name === 'fullscreen') {
+      if (value === false || value === 0) void (document.fullscreenElement === el && document.exitFullscreen());
+      else void el.requestFullscreen?.().catch(() => {});
+    }
     else if (name === 'eval') el.contentWindow?.eval?.(String(value));
   },
   measure: (el) => {

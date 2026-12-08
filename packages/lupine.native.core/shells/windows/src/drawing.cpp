@@ -245,6 +245,26 @@ void drawCommands(Painter& painter, const float* p, size_t n, const std::string&
         p += 2 + size;
         break;
       }
+      case 13: {
+        // the gradient as in 12, along the line of 11
+        Paint paint;
+        paint.kind = p[0] != 0 ? Paint::Radial : Paint::Linear;
+        std::copy(p + 1, p + 7, paint.geometry);
+        const size_t stops = static_cast<size_t>(p[7]);
+        p += 8;
+        for (size_t i = 0; i < stops; i++, p += 3) paint.stops.push_back({p[0], color(p[1], p[2])});
+        Stroke s;
+        s.width = p[0];
+        s.cap = static_cast<int>(p[1]);
+        s.join = static_cast<int>(p[2]);
+        s.miter = p[3];
+        const size_t dashes = static_cast<size_t>(p[4]);
+        s.dash.assign(p + 5, p + 5 + dashes);
+        const size_t size = static_cast<size_t>(p[5 + dashes]);
+        if (stops) painter.stroke(p + 6 + dashes, size, s, paint);
+        p += 6 + dashes + size;
+        break;
+      }
       case 20:
       case 21: {
         LineSpec line;

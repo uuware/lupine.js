@@ -75,6 +75,64 @@ NSString* LNText(NSArray* args, NSUInteger i) {
 - (void)dealloc { [_item removeObserver:self forKeyPath:@"status"]; }
 @end
 
+static double secondsOf(CMTime t) {
+  const double s = CMTimeGetSeconds(t);
+  return std::isfinite(s) && s > 0 ? s : 0;
+}
+
+@implementation LNPlayerWatch {
+  __weak AVPlayer* _player;
+  id _periodic;
+  BOOL _observing, _waiting;
+}
+- (instancetype)initWithPlayer:(AVPlayer*)player {
+  if ((self = [super init])) _player = player;
+  return self;
+}
+- (void)setOnProgress:(void (^)(double, double))onProgress {
+  _onProgress = [onProgress copy];
+  AVPlayer* player = _player;
+  if (_periodic || !player) return;
+  __weak LNPlayerWatch* me = self;
+  // also when the time jumps (a seek) and when it starts or stops
+  _periodic = [player addPeriodicTimeObserverForInterval:CMTimeMakeWithSeconds(0.25, 600) queue:dispatch_get_main_queue() usingBlock:^(CMTime) { [me progressNow]; }];
+}
+- (void)progressNow {
+  AVPlayer* player = _player;
+  if (!player || !_onProgress) return;
+  _onProgress(secondsOf(player.currentTime), secondsOf(player.currentItem.duration));
+}
+- (void)setOnBuffering:(void (^)(BOOL))onBuffering {
+  _onBuffering = [onBuffering copy];
+  AVPlayer* player = _player;
+  if (_observing || !player) return;
+  _observing = YES;
+  [player addObserver:self forKeyPath:@"timeControlStatus" options:NSKeyValueObservingOptionInitial context:nil];
+}
+- (void)observeValueForKeyPath:(NSString*)path ofObject:(id)object change:(NSDictionary*)change context:(void*)context {
+  __weak LNPlayerWatch* me = self;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    LNPlayerWatch* watch = me;
+    AVPlayer* player = watch ? watch->_player : nil;
+    if (!player) return;
+    const BOOL waiting = player.timeControlStatus == AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate;
+    if (waiting == watch->_waiting) return;
+    watch->_waiting = waiting;
+    if (watch->_onBuffering) watch->_onBuffering(waiting);
+  });
+}
+- (void)stop {
+  AVPlayer* player = _player;
+  if (_periodic) [player removeTimeObserver:_periodic];
+  if (_observing) [player removeObserver:self forKeyPath:@"timeControlStatus"];
+  _periodic = nil;
+  _observing = NO;
+  _onProgress = nil;
+  _onBuffering = nil;
+}
+- (void)dealloc { [self stop]; }
+@end
+
 namespace lupine {
 
 NSString* toNS(const Value& v) {
@@ -146,6 +204,58 @@ bool parseGradient(const std::string& css, GradientSpec& out) {
   for (size_t i = 0; i < out.stops.size(); i++)
     if (out.stops[i] < 0) out.stops[i] = out.stops.size() > 1 ? (double)i / (out.stops.size() - 1) : 0;
   return out.colors.size() > 1;
+}
+
+void paintGradient(CGContextRef c, const GradientSpec& g, CGRect box) {
+  if (g.colors.size() < 2) return;
+  std::vector<CGFloat> components, locations;
+  CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  for (size_t i = 0; i < g.colors.size(); i++) {
+    CGColorRef color = CGColorCreateCopyByMatchingToColorSpace(space, kCGRenderingIntentDefault, g.colors[i].CGColor, nullptr);
+    const CGFloat* k = color ? CGColorGetComponents(color) : nullptr;
+    const size_t n = color ? CGColorGetNumberOfComponents(color) : 0;
+    if (n == 4) components.insert(components.end(), {k[0], k[1], k[2], k[3]});
+    else components.insert(components.end(), {0, 0, 0, 0});
+    if (color) CGColorRelease(color);
+    locations.push_back(g.stops[i]);
+  }
+  CGGradientRef gradient = CGGradientCreateWithColorComponents(space, components.data(), locations.data(), g.colors.size());
+  // the line goes through the middle; as long as the corners are on it
+  const double a = g.angle * M_PI / 180, dx = sin(a), dy = -cos(a);
+  const double half = (fabs(box.size.width * dx) + fabs(box.size.height * dy)) / 2;
+  const CGPoint mid = CGPointMake(CGRectGetMidX(box), CGRectGetMidY(box));
+  // the context has its origin at the top: y grows downwards, as in CSS
+  CGContextDrawLinearGradient(c, gradient, CGPointMake(mid.x - dx * half, mid.y - dy * half), CGPointMake(mid.x + dx * half, mid.y + dy * half),
+      kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+  CGGradientRelease(gradient);
+  CGColorSpaceRelease(space);
+}
+
+std::string pixelOf(CGImageRef image, double x, double y) {
+  const long w = image ? (long)CGImageGetWidth(image) : 0, h = image ? (long)CGImageGetHeight(image) : 0;
+  const long px = (long)floor(x), py = (long)floor(y);
+  if (px < 0 || py < 0 || px >= w || py >= h) return "0,0,0,0";
+  uint8_t rgba[4] = {};
+  CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CGContextRef c = CGBitmapContextCreate(rgba, 1, 1, 8, 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+  CGColorSpaceRelease(space);
+  CGContextSetBlendMode(c, kCGBlendModeCopy);
+  CGContextSetInterpolationQuality(c, kCGInterpolationNone);
+  // the pixel lands on the only one of the context (whose origin is at the bottom)
+  CGContextDrawImage(c, CGRectMake(-px, py + 1 - h, w, h), image);
+  CGContextRelease(c);
+  const int a = rgba[3];
+  if (a > 0 && a < 255)
+    for (int k = 0; k < 3; k++) rgba[k] = (uint8_t)std::min(255, (rgba[k] * 255 + a / 2) / a);
+  char text[32];
+  std::snprintf(text, sizeof text, "%d,%d,%d,%d", rgba[0], rgba[1], rgba[2], a);
+  return text;
+}
+
+std::string videoLoaded(CGSize size, AVPlayerItem* item) {
+  char text[96];
+  std::snprintf(text, sizeof text, "%.2f,%.2f,%.3f", size.width, size.height, item ? secondsOf(item.duration) : 0.0);
+  return text;
 }
 
 NSArray* contentTypes(const std::string& mimeTypes) {
@@ -318,6 +428,12 @@ Drawing Drawing::make(const Bytes& bytes, const std::string& texts) {
       case 10: i += 5 + (size_t)p[4]; break;
       case 11: i += 9 + (size_t)p[7] + (size_t)p[8 + (size_t)p[7]]; break;
       case 12: i += 11 + (size_t)p[8] * 3 + (size_t)p[10 + (size_t)p[8] * 3]; break;
+      case 13: {
+        // the gradient as in 12, then the line as in 11
+        const size_t at = 9 + (size_t)p[8] * 3, dashes = (size_t)p[at + 4];
+        i += at + 6 + dashes + (size_t)p[at + 5 + dashes];
+        break;
+      }
       case 20: case 21: i += 13; break;
       case 30: i += 12; break;
       case 41: i += 6; break;
@@ -397,7 +513,9 @@ static void paintCommands(CGContextRef c, const Drawing& drawing) {
         CGContextStrokePath(c);
         break;
       }
-      case 12: {
+      case 12:
+      case 13: {
+        // a gradient over a path (12), or over the outline of its line (13)
         const bool radial = p[0] != 0;
         const CGPoint a = CGPointMake(p[1], p[2]), b = CGPointMake(p[3], p[4]);
         const float r0 = p[5], r1 = p[6];
@@ -409,14 +527,31 @@ static void paintCommands(CGContextRef c, const Drawing& drawing) {
           locations.push_back(p[0]);
           components.insert(components.end(), {((v >> 16) & 255) / 255.0, ((v >> 8) & 255) / 255.0, (v & 255) / 255.0, (CGFloat)p[2]});
         }
-        const bool evenOdd = p[0] != 0;
-        const size_t n = (size_t)p[1];
-        p += 2;
         CGContextSaveGState(c);
+        bool evenOdd = false;
+        float width = 1;
+        size_t n;
+        if (code == 12) {
+          evenOdd = p[0] != 0;
+          n = (size_t)p[1];
+          p += 2;
+        } else {
+          width = p[0];
+          CGContextSetLineWidth(c, p[0]);
+          CGContextSetLineCap(c, p[1] == 1 ? kCGLineCapRound : p[1] == 2 ? kCGLineCapSquare : kCGLineCapButt);
+          CGContextSetLineJoin(c, p[2] == 1 ? kCGLineJoinRound : p[2] == 2 ? kCGLineJoinBevel : kCGLineJoinMiter);
+          CGContextSetMiterLimit(c, p[3]);
+          const size_t dashes = (size_t)p[4];
+          std::vector<CGFloat> dash(p + 5, p + 5 + dashes);
+          CGContextSetLineDash(c, 0, dash.data(), dashes);
+          n = (size_t)p[5 + dashes];
+          p += 6 + dashes;
+        }
         setPath(n);
+        if (code == 13) CGContextReplacePathWithStrokedPath(c);
         if (evenOdd) CGContextEOClip(c);
         else CGContextClip(c);
-        if (stops) {
+        if (stops && width > 0) {
           CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
           CGGradientRef gradient = CGGradientCreateWithColorComponents(space, components.data(), locations.data(), stops);
           const CGGradientDrawingOptions both = kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation;

@@ -2,7 +2,7 @@ import { Child, nativeHost } from 'lupine.native.core';
 import { AppKeys, flush } from 'lupine.core';
 import { createRenderer } from 'lupine.core/render';
 import { createDomHost, setNativeHosts } from 'lupine.core/html';
-import { addWebEnv, installServices, services, setWindowInfo } from 'lupine.native.core/services';
+import { addWebEnv, handleBack, installServices, services, setWindowInfo } from 'lupine.native.core/services';
 import { watchAppState } from 'lupine.native.core';
 import { call, callSync, emit, on } from './services';
 import { addBaseCss, domHost } from './dom-host';
@@ -106,11 +106,17 @@ installServices({
   on,
 });
 if (typeof document === 'object') document.addEventListener('visibilitychange', () => emit('appState', document.hidden ? 'background' : 'active'));
+const told = ['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape', 'PageUp', 'PageDown'];
 if (typeof document === 'object')
   document.addEventListener('keydown', (e) => {
-    // what is typed into a field belongs to the field
-    if (e.isComposing || (/^(INPUT|TEXTAREA)$/.test((e.target as Element).tagName) && !e.ctrlKey && !e.metaKey)) return;
-    emit('key', `${e.key},${e.ctrlKey ? 'c' : ''}${e.metaKey ? 'm' : ''}${e.altKey ? 'a' : ''}${e.shiftKey ? 's' : ''}`);
+    // what is typed into a field belongs to the field; keys that move or leave (arrows up and down, Enter, Tab,
+    // Escape, pages) are told also, marked f: a list under a search field, Shift+Enter in a chat
+    if (e.isComposing) return;
+    const field = /^(INPUT|TEXTAREA)$/.test((e.target as Element).tagName) && !e.ctrlKey && !e.metaKey;
+    if (field && !told.includes(e.key)) return;
+    emit('key', `${e.key},${e.ctrlKey ? 'c' : ''}${e.metaKey ? 'm' : ''}${e.altKey ? 'a' : ''}${e.shiftKey ? 's' : ''}${field ? 'f' : ''}`);
+    // Escape is back, as on the desktops (a dialog or a sheet closes)
+    if (e.key === 'Escape') handleBack('key');
   });
 watchAppState();
 

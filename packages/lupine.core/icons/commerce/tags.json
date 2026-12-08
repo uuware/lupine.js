@@ -1,0 +1,22 @@
+{
+  "shopping-cart": "cart basket buy checkout trolley",
+  "shopping-bag": "bag buy shop purchase",
+  "credit-card": "card payment pay bank debit",
+  "wallet": "money purse payment",
+  "banknote": "money cash bill payment",
+  "coins": "money cash change currency",
+  "receipt": "bill invoice purchase",
+  "store": "shop market storefront",
+  "truck": "delivery shipping transport lorry",
+  "gift": "present box surprise",
+  "percent": "discount sale percentage",
+  "badge-percent": "discount sale offer deal",
+  "barcode": "scan product code",
+  "piggy-bank": "savings money save",
+  "dollar-sign": "money currency usd price",
+  "euro": "money currency eur price",
+  "japanese-yen": "money currency yen jpy yuan cny price",
+  "ticket": "admission event coupon pass",
+  "calculator": "math calculate count",
+  "handshake": "deal agreement partnership"
+}

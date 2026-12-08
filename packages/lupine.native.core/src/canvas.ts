@@ -26,7 +26,7 @@ export interface Pixels {
 type PathData = number[];
 
 export const op = {
-  save: 1, restore: 2, transform: 3, clip: 4, fill: 10, stroke: 11, fillGradient: 12, text: 20, strokeText: 21, image: 30, shadow: 41, blend: 42, clear: 50,
+  save: 1, restore: 2, transform: 3, clip: 4, fill: 10, stroke: 11, fillGradient: 12, strokeGradient: 13, text: 20, strokeText: 21, image: 30, shadow: 41, blend: 42, clear: 50,
 } as const;
 
 class PathBuilder {
@@ -442,7 +442,13 @@ export class RecordedContext implements State {
   private strokePath(p: PathData) {
     if (!p.length) return;
     this.effects();
-    this.commands.push(op.stroke, ...this.strokeColor(), this.lineWidth, Math.max(0, caps.indexOf(this.lineCap)), Math.max(0, joins.indexOf(this.lineJoin)), this.miterLimit, this.dash.length, ...this.dash, p.length);
+    const line = [this.lineWidth, Math.max(0, caps.indexOf(this.lineCap)), Math.max(0, joins.indexOf(this.lineJoin)), this.miterLimit, this.dash.length, ...this.dash, p.length];
+    const style = this.strokeStyle;
+    if (style instanceof Gradient) {
+      this.commands.push(op.strokeGradient, style.kind, ...style.geometry, style.stops.length / 3);
+      for (let i = 0; i < style.stops.length; i += 3) this.commands.push(style.stops[i], style.stops[i + 1], style.stops[i + 2] * this.globalAlpha);
+      this.commands.push(...line);
+    } else this.commands.push(op.stroke, ...this.strokeColor(), ...line);
     this.append(p);
   }
 
@@ -575,6 +581,11 @@ const copyCommands = (from: number[], to: number[], texts: number[]) => {
     } else if (c === op.fillGradient) {
       const stops = from[i + 8];
       n = 11 + stops * 3 + from[i + 10 + stops * 3];
+    } else if (c === op.strokeGradient) {
+      // the gradient as in fillGradient, then the line as in stroke
+      const at = 9 + from[i + 8] * 3;
+      const dash = from[i + at + 4];
+      n = at + 6 + dash + from[i + at + 5 + dash];
     } else if (c === op.text || c === op.strokeText) n = 13;
     else if (c === op.image) n = 12;
     else if (c === op.shadow) n = 6;

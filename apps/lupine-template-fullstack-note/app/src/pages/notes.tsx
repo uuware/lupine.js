@@ -78,7 +78,7 @@ export const Notes = () => {
   return (
     <Screen
       title={tr('notes.title', 'My notes')} onBack={() => void router.back()} testID='page-notes'
-      right={<Show when={api.user}><IconButton name={icons.refresh} onPress={() => void load()} testID='notes-refresh' /></Show>}
+      right={<Show when={api.user}><IconButton name={icons.refreshCw} onPress={() => void load()} testID='notes-refresh' /></Show>}
       refreshing={loading} onRefresh={() => void load()}
     >
       <View style={{ padding: 16, gap: 12, width: '100%', maxWidth: 720, alignSelf: 'center' }}>
@@ -99,13 +99,13 @@ export const Notes = () => {
           </View>
           <Show when={error}>
             <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Icon name={icons.warning} color={col('error')} />
+              <Icon name={icons.triangleAlert} color={col('error')} />
               <T style={{ flex: 1 }} testID='notes-error'>{error}</T>
               <Button title={tr('notes.retry', 'Try again')} size='small' onPress={() => void load()} testID='notes-retry' />
             </Card>
           </Show>
           <Show when={() => loaded() && !notes().length && !error()}>
-            <EmptyView icon={icons.edit} title={tr('notes.empty', 'No notes yet')} />
+            <EmptyView icon={icons.pencil} title={tr('notes.empty', 'No notes yet')} />
           </Show>
           <For each={notes}>
             {(n) => (

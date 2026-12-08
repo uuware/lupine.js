@@ -21,7 +21,7 @@ export const GamePage = (p: { testID?: string; children?: Child }) => (
 export const GameHeader = (p: { title?: Str; game?: Game; onBack?: () => void; left?: Child; right?: Child; plain?: boolean; testID?: string }) => (
   <View testID={p.testID} style={{ paddingTop: () => insets().top, backgroundColor: () => (p.plain ? 'transparent' : theme().c.bgElevated), ...(p.plain ? null : { boxShadow: '0 2px 8px rgba(0,0,0,0.18)' }) }}>
     <View style={{ height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>
-      <View style={{ minWidth: 92, flexDirection: 'row' }}>{p.onBack && <IconButton name={icons.back} size={26} testID='header-back' onPress={() => (p.game?.play('click'), p.onBack!())} />}{p.left}</View>
+      <View style={{ minWidth: 92, flexDirection: 'row' }}>{p.onBack && <IconButton name={icons.chevronLeft} size={26} testID='header-back' onPress={() => (p.game?.play('click'), p.onBack!())} />}{p.left}</View>
       <Text numberOfLines={1} style={{ flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600', color: col('text') }}>{p.title || ''}</Text>
       <View style={{ minWidth: 92, flexDirection: 'row', justifyContent: 'flex-end' }}>{p.right}</View>
     </View>
@@ -179,21 +179,21 @@ const Settings = (p: { game: Game }) => {
   return (
     <Page game={g} title={tr('settings.title', 'Settings')} testID='settings-page'>
       <Section title={tr('settings.pref_group', 'Preferences')}>
-        <Row label={tr('settings.language', 'Language')} value={() => languages.find((l) => l.code === lang())?.name ?? lang()} icon={icons.language} iconColor='#007AFF' onPress={() => open('language')} testID='settings-language' />
+        <Row label={tr('settings.language', 'Language')} value={() => languages.find((l) => l.code === lang())?.name ?? lang()} icon={icons.languages} iconColor='#007AFF' onPress={() => open('language')} testID='settings-language' />
         <Row label={tr('settings.theme', 'Theme')} value={() => themeName(themePref())} icon={icons.palette} iconColor='#5856D6' onPress={() => open('theme')} testID='settings-theme' />
         {g.music && <Row label={tr('settings.music', 'Music')} icon={icons.music} iconColor='#FF2D55' right={<Switch value={g.musicOn} onValueChange={g.setMusic} testID='settings-music' />} />}
-        {g.music?.styles && <Row label={g.music.stylesTitle ?? tr('settings.music_style', 'Music Style')} value={() => g.music!.styles!.find((s) => s.id === g.music!.style?.())?.name() ?? ''} icon={icons.tone} iconColor='#0284c7' onPress={() => open('music')} testID='settings-music-style' />}
-        <Row label={tr('settings.sound', 'Sound')} icon={icons.volume} iconColor='#FF9500' right={<Switch value={g.sound} onValueChange={(on) => (g.setSound(on), g.play('click'))} testID='settings-sound' />} />
+        {g.music?.styles && <Row label={g.music.stylesTitle ?? tr('settings.music_style', 'Music Style')} value={() => g.music!.styles!.find((s) => s.id === g.music!.style?.())?.name() ?? ''} icon={icons.audioWaveform} iconColor='#0284c7' onPress={() => open('music')} testID='settings-music-style' />}
+        <Row label={tr('settings.sound', 'Sound')} icon={icons.volume2} iconColor='#FF9500' right={<Switch value={g.sound} onValueChange={(on) => (g.setSound(on), g.play('click'))} testID='settings-sound' />} />
         <Row label={tr('settings.vibrate', 'Vibration')} icon={icons.vibrate} iconColor='#34C759' right={<Switch value={g.vibration} onValueChange={g.setVibration} testID='settings-vibrate' />} />
       </Section>
       <Section title={tr('settings.app_group', 'Application & Legal')}>
-        {g.share && <Row label={tr('settings.share_app', 'Share App')} icon={icons.share} iconColor='#34C759' onPress={g.share} testID='settings-share' />}
-        <Row label={tr('settings.privacy', 'Privacy Policy')} icon={icons.shield} iconColor='#32ADE6' right={<Icon name={icons.external} size={16} color={col('textTertiary')} />} chevron={false} onPress={() => link(links.privacy)} />
-        <Row label={tr('settings.terms', 'Terms of Use')} icon={icons.file} iconColor='#FF9500' right={<Icon name={icons.external} size={16} color={col('textTertiary')} />} chevron={false} onPress={() => link(links.terms)} />
-        <Row label={tr('settings.support', 'Customer Support')} icon={icons.chat} iconColor='#AF52DE' right={<Icon name={icons.external} size={16} color={col('textTertiary')} />} chevron={false} onPress={() => link(`mailto:${links.support ?? 'support@uuware.com'}?subject=${encodeURIComponent(g.title())}`)} />
+        {g.share && <Row label={tr('settings.share_app', 'Share App')} icon={icons.shareNodes} iconColor='#34C759' onPress={g.share} testID='settings-share' />}
+        <Row label={tr('settings.privacy', 'Privacy Policy')} icon={icons.shield} iconColor='#32ADE6' right={<Icon name={icons.externalLink} size={16} color={col('textTertiary')} />} chevron={false} onPress={() => link(links.privacy)} />
+        <Row label={tr('settings.terms', 'Terms of Use')} icon={icons.file} iconColor='#FF9500' right={<Icon name={icons.externalLink} size={16} color={col('textTertiary')} />} chevron={false} onPress={() => link(links.terms)} />
+        <Row label={tr('settings.support', 'Customer Support')} icon={icons.messageCircle} iconColor='#AF52DE' right={<Icon name={icons.externalLink} size={16} color={col('textTertiary')} />} chevron={false} onPress={() => link(`mailto:${links.support ?? 'support@uuware.com'}?subject=${encodeURIComponent(g.title())}`)} />
       </Section>
       <Section title={tr('settings.about_group', 'About & Credits')}>
-        <Row label={tr('settings.about_lupine', 'About Lupine Games')} icon={icons.paw} iconColor='#007AFF' onPress={() => open('about')} testID='settings-about' />
+        <Row label={tr('settings.about_lupine', 'About Lupine Games')} icon={icons.pawPrint} iconColor='#007AFF' onPress={() => open('about')} testID='settings-about' />
       </Section>
     </Page>
   );
@@ -246,7 +246,7 @@ const MusicPage = (p: { game: Game }) => {
       <Section title={m.stylesHeading ?? tr('settings.available_styles', 'Styles')}>{m.styles!.map((s) => <Row label={s.name} right={<Check on={() => s.id === m.style?.()} />} chevron={false} onPress={() => pick(s.id)} testID={`music-${s.id}`} />)}</Section>
       <Section>
         {m.next && <Row label={tr('settings.next_song', 'Next Song')} icon={icons.music} iconColor='#FF2D55' chevron={false} onPress={() => m.next!()} testID='music-next' />}
-        {m.setVolume && <Row label={tr('settings.music_volume', 'Music Volume')} icon={icons.volume} iconColor='#FF9500' chevron={false} right={<Slider value={m.volume ?? (() => 1)} min={0} max={1} onValueChange={m.setVolume} style={{ width: 150 }} testID='music-volume' />} />}
+        {m.setVolume && <Row label={tr('settings.music_volume', 'Music Volume')} icon={icons.volume2} iconColor='#FF9500' chevron={false} right={<Slider value={m.volume ?? (() => 1)} min={0} max={1} onValueChange={m.setVolume} style={{ width: 150 }} testID='music-volume' />} />}
       </Section>
     </Page>
   );
@@ -264,7 +264,7 @@ const About = (p: { game: Game }) => {
     <Page game={p.game} title={tr('settings.about_lupine', 'About Lupine Games')} testID='settings-about-page'>
       <View style={{ padding: 16, gap: 14 }}>
         <View style={{ alignItems: 'center', gap: 6, paddingVertical: 18 }}>
-          <View style={{ width: 76, height: 76, borderRadius: 20, marginBottom: 6, backgroundColor: '#0284c7', alignItems: 'center', justifyContent: 'center' }}><Icon name={icons.paw} size={42} color='#ffffff' /></View>
+          <View style={{ width: 76, height: 76, borderRadius: 20, marginBottom: 6, backgroundColor: '#0284c7', alignItems: 'center', justifyContent: 'center' }}><Icon name={icons.pawPrint} size={42} color='#ffffff' /></View>
           <T kind='title'>Lupine Games</T>
           <T kind='secondary' style={{ fontSize: 13 }}>{tr('about.lupine_subtitle', 'Clean • Minimalist • Brain-Challenging')}</T>
         </View>
@@ -282,7 +282,7 @@ const About = (p: { game: Game }) => {
             <T style={{ fontSize: 14, fontWeight: '600' }}>{tr('about.official_website', 'Official Website')}</T>
             <T kind='caption'>{website}</T>
           </View>
-          <Icon name={icons.external} size={16} color={col('textSecondary')} />
+          <Icon name={icons.externalLink} size={16} color={col('textSecondary')} />
         </Card>
         <View style={{ alignItems: 'center', gap: 3 }}>{Object.entries({ crafted: 'Engineered with ❤️ by UUWare Games', powered: 'Powered by Lupine.js Framework', copyright: 'Copyright © 2026 UUWare. All rights reserved.' }).map(([x, text]) => <T kind='caption'>{tr(`about.credits_${x}`, text)}</T>)}</View>
       </View>

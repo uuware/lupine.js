@@ -20,7 +20,7 @@ export const Settings = () => {
     <Screen title={tr('nav.settings', 'Settings')} onBack={back} grouped testID='page-settings'>
       <Section title={tr('settings.appearance', 'Appearance')}>
         <Row label={tr('settings.theme', 'Theme')} icon={icons.palette} iconColor='#5e5ce6' value={() => label(themePref())} onPress={pickTheme} testID='settings-theme' />
-        <Row label={tr('settings.language', 'Language')} icon={icons.language} iconColor='#34c759' value={() => languages.find((l) => l.code === lang())?.name || lang()} onPress={pickLang} testID='settings-language' />
+        <Row label={tr('settings.language', 'Language')} icon={icons.languages} iconColor='#34c759' value={() => languages.find((l) => l.code === lang())?.name || lang()} onPress={pickLang} testID='settings-language' />
       </Section>
       <Section title={tr('settings.app', 'App')}>
         {/* WEB.API_BASE_URL of the env file of the build; the web version uses its own site */}

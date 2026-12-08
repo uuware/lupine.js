@@ -113,7 +113,7 @@ For texts that follow the user's language, use `t`, `setLanguages`, `setLang` of
 | Export | |
 | --- | --- |
 | `createField(initial)` | a signal with `input` and `check` attributes ([Forms](forms)) |
-| `Icon` | `<Icon name={icons.close} size? fill? />`, an icon of `lupine.core/icons` ([Icons](../essentials/icons)) |
+| `Icon` | `<Icon name={icons.x} size? fill? />`, an icon of `lupine.core/icons` ([Icons](../essentials/icons)) |
 
 ## From lupine.core
 

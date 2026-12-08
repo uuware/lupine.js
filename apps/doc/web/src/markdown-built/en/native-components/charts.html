@@ -53,11 +53,23 @@ export const Sales = () =&gt; {
 <td><code>rows</code>, <code>columns</code>, <code>values[row][column]</code>; <code>min</code>, <code>max</code>, <code>color</code>, <code>diverging</code>, <code>cellHeight</code></td>
 </tr>
 <tr>
+<td><code>CompositeChart</code></td>
+<td>data as a line chart, and each series has a <code>kind</code> (<code>&#39;line&#39;</code> default, <code>&#39;area&#39;</code>, <code>&#39;column&#39;</code>): columns, lines and areas over the same categories on one value axis; <code>stacked</code> stacks the columns. Also the props of the line chart</td>
+</tr>
+<tr>
+<td><code>FunnelChart</code></td>
+<td><code>data: { label, value, color? }[]</code> (the stages, from the top); <code>shape</code> (<code>&#39;funnel&#39;</code>: each narrows to the next one, <code>&#39;bars&#39;</code>: each as wide as its value), <code>minWidth</code> (the narrowest, a share of the widest: 0.1)</td>
+</tr>
+<tr>
+<td><code>RadialBarChart</code></td>
+<td><code>data: { label, value, color? }[]</code> (one ring each, from the outside in); <code>max</code> (a whole ring, default the largest value), <code>sweep</code> (270°: the names are in the space left), <code>inner</code> (the empty middle, 0.3 of the radius)</td>
+</tr>
+<tr>
 <td><code>Sparkline</code></td>
 <td><code>values</code>, <code>kind</code> (<code>&#39;line&#39;</code>, <code>&#39;area&#39;</code>, <code>&#39;column&#39;</code>), <code>color</code>, <code>width</code>, <code>height</code>: a small chart without axes</td>
 </tr>
 </tbody></table>
-<p>Every chart except <code>Sparkline</code> also takes:</p>
+<p>Every chart except <code>Sparkline</code> (and <code>BarsList</code>, below) also takes:</p>
 <table>
 <thead>
 <tr>
@@ -138,5 +150,35 @@ export const More = () =&gt; (
   &lt;/&gt;
 );
 </code></pre>
-<h2 id="colors-and-numbers"><a class="header-anchor" href="#colors-and-numbers">#</a>Colors and numbers</h2><p><code>setChartPalette({ light: [...], dark: [...] })</code> replaces the eight default colors of the series (chosen to stay apart for color-blind readers). <code>formatNumber(v, maxDecimals?)</code> writes 12,345.68, <code>formatCompact(v)</code> 15k or 2M, <code>formatPercent(fraction, decimals?)</code> 12.5%.</p>
+<h2 id="mixed-charts-funnels-rings-bar-lists"><a class="header-anchor" href="#mixed-charts-funnels-rings-bar-lists">#</a>Mixed charts, funnels, rings, bar lists</h2><pre><code class="language-tsx">import { BarsList, CompositeChart, FunnelChart, RadialBarChart } from &#39;lupine.native.components/charts&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const Shop = () =&gt; (
+  &lt;&gt;
+    &lt;CompositeChart
+      title=&#39;Orders and visits&#39;
+      data={{
+        categories: [&#39;Mon&#39;, &#39;Tue&#39;, &#39;Wed&#39;, &#39;Thu&#39;, &#39;Fri&#39;],
+        series: [
+          { name: &#39;Orders&#39;, kind: &#39;column&#39;, values: [42, 51, 38, 64, 72] },
+          { name: &#39;Returns&#39;, kind: &#39;column&#39;, values: [6, 9, 4, 8, 11] },
+          { name: &#39;Visits (×10)&#39;, kind: &#39;line&#39;, values: [55, 62, 49, 71, 80] },
+        ],
+      }}
+    /&gt;
+    &lt;FunnelChart title=&#39;Sales funnel&#39; data={[{ label: &#39;Visits&#39;, value: 12400 }, { label: &#39;Cart&#39;, value: 2900 }, { label: &#39;Paid&#39;, value: 1180 }]} /&gt;
+    &lt;RadialBarChart title=&#39;Goals&#39; max={100} showValues formatValue={(v) =&gt; `${v}%`} data={[{ label: &#39;Move&#39;, value: 82 }, { label: &#39;Exercise&#39;, value: 64 }, { label: &#39;Sleep&#39;, value: 91 }]} /&gt;
+    &lt;BarsList
+      labelTitle=&#39;Page&#39;
+      valueTitle=&#39;Visits&#39;
+      data={[{ label: &#39;/home&#39;, value: 4820, icon: icons.home }, { label: &#39;/pricing&#39;, value: 1290, icon: icons.tag }, { label: &#39;/blog&#39;, value: 760 }]}
+      onPress={(item) =&gt; console.log(item.label)}
+    /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p>A touch on a stage of a <code>FunnelChart</code> shows its share of the stage before; each stage shows its value and its share of the first. <code>BarsList</code> is not drawn on a canvas: it is rows of labels in bars as long as their values, with the values at the right (pages, sources, countries). Its props: <code>data</code> (<code>label</code>, <code>value</code>, <code>color</code>, <code>icon</code>), <code>max</code> (a whole bar, default the largest), <code>sort</code> (the largest first, default true), <code>formatValue</code>, <code>color</code> (default the first color of the charts), <code>labelTitle</code> and <code>valueTitle</code> (over the columns), <code>barHeight</code> (32), <code>onPress(item, index)</code>, <code>style</code>.</p>
+<img src="/lupine.js/assets/doc/demo/composite-chart.png" width="300" alt="CompositeChart">
+
+<h2 id="colors-and-numbers"><a class="header-anchor" href="#colors-and-numbers">#</a>Colors and numbers</h2><p><code>setChartPalette({ light: [...], dark: [...] })</code> replaces the eight default colors of the series (chosen to stay apart for color-blind readers). <code>formatCompact(v)</code> writes 15k or 2M, <code>formatPercent(fraction, decimals?)</code> 12.5%.</p>
 <p>A line chart of thousands of values stays fast: the points are thinned to what the width can show.</p>

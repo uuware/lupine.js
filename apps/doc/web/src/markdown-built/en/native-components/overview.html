@@ -1,4 +1,4 @@
-<h1 id="lupine-native-components"><a class="header-anchor" href="#lupine-native-components">#</a>lupine.native.components</h1><p>Components for apps of <a href="javascript:lpPressLoad('/en/native/overview')">lupine.native</a>: pages and a router, forms, pickers, sheets and messages, lists, tables, charts, media, motion and parts for games. They look the same on iOS, Android, macOS, Windows and the web, take their colors from the theme and their texts from the language, and also work inside pages of <a href="#in-pages-of-lupine-web">lupine.web</a>.</p>
+<h1 id="lupine-native-components"><a class="header-anchor" href="#lupine-native-components">#</a>lupine.native.components</h1><p>Components for apps of <a href="javascript:lpPressLoad('/en/native/overview')">lupine.native</a>: pages and a router, forms, pickers, sheets and messages, lists, tables, charts, media, motion, chat and parts for games. They look the same on iOS, Android, macOS, Windows and the web, take their colors from the theme and their texts from the language, and also work inside pages of <a href="#in-pages-of-lupine-web">lupine.web</a>.</p>
 <pre><code class="language-tsx">import { createEffect, untrack, View } from &#39;lupine.native.core&#39;;
 import { Button, col, NavBar, NavItem, OverlayHost, Pages, router, Screen, setLanguages, syncAppearance, Toast, tr } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
@@ -48,7 +48,7 @@ export const App = () =&gt; {
 </thead>
 <tbody><tr>
 <td><code>lupine.native.components</code></td>
-<td>themes, languages, router, <a href="javascript:lpPressLoad('/en/native-components/layout')">layout</a>, <a href="javascript:lpPressLoad('/en/native-components/basics')">buttons and display</a>, <a href="javascript:lpPressLoad('/en/native-components/forms')">forms</a>, <a href="javascript:lpPressLoad('/en/native-components/pickers')">pickers</a>, <a href="javascript:lpPressLoad('/en/native-components/navigation')">navigation</a>, <a href="javascript:lpPressLoad('/en/native-components/overlays')">overlays</a>, <a href="javascript:lpPressLoad('/en/native-components/data')">data</a>, <a href="javascript:lpPressLoad('/en/native-components/media')">media</a> (pictures, video, maps), <a href="javascript:lpPressLoad('/en/native-components/motion')">motion</a></td>
+<td>themes, languages, router, <a href="javascript:lpPressLoad('/en/native-components/layout')">layout</a>, <a href="javascript:lpPressLoad('/en/native-components/basics')">buttons and display</a>, <a href="javascript:lpPressLoad('/en/native-components/forms')">forms</a>, <a href="javascript:lpPressLoad('/en/native-components/pickers')">pickers</a>, <a href="javascript:lpPressLoad('/en/native-components/navigation')">navigation</a>, <a href="javascript:lpPressLoad('/en/native-components/overlays')">overlays</a>, <a href="javascript:lpPressLoad('/en/native-components/data')">data</a>, <a href="javascript:lpPressLoad('/en/native-components/media')">media</a> (pictures, uploads, code, sound, video, maps), <a href="javascript:lpPressLoad('/en/native-components/motion')">motion</a>, <a href="javascript:lpPressLoad('/en/native-components/chat')">chat and AI</a></td>
 </tr>
 <tr>
 <td><code>lupine.native.components/charts</code></td>
@@ -300,5 +300,6 @@ const mine: ExampleGroup = {
 };
 export const App = () =&gt; &lt;ExampleBrowser groups={[...exampleGroups, mine]} title=&#39;Components&#39; /&gt;;
 </code></pre>
+<p>The group Pages has whole pages made of the components: sign in with a new account and a forgotten password, settings, and a profile. Copy their code from the browser as a start for the first pages of an app.</p>
 <p><code>ExampleBrowser</code> props: <code>groups</code> (default <code>exampleGroups</code>), <code>title</code>, <code>overlays</code> (<code>false</code> when the page already has an <code>OverlayHost</code>). The examples have tests: <code>runExampleTests({ only?, groups?, looks? })</code> of <code>lupine.native.components/examples/run</code> opens each example and runs its test, in a native app built for tests or in a browser.</p>
 <img src="/lupine.js/assets/doc/demo/browser-wide.png" width="100%" alt="ExampleBrowser">

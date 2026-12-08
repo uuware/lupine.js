@@ -35,6 +35,7 @@ android {
           "-DHERMES_STATIC=${setting("lupineHermesStatic", "")}",
           "-DLUPINE_ENGINE=${setting("lupineEngine", "jsi")}",
           "-DQUICKJS=${setting("lupineQuickjs", "")}",
+          "-DLUPINE_AOT_SOURCE=${setting("lupineAot", "")}",
           "-DLUPINE_JSI=${setting("lupineJsi", "")}",
           "-DLUPINE_TESTING=${setting("lupineTesting", "OFF")}",
           "-DLUPINE_APP_MODULES=${setting("lupineModules", "")}",

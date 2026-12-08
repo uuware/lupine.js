@@ -1,6 +1,6 @@
 import { usePictures } from './pictures';
 import { createSignal, Image, ScrollView, View } from 'lupine.native.core';
-import { ActionSheet, Banner, Button, Chips, col, Dialog, DragSheet, Icon, Loading, MessageBox, openImages, openSheet, PopupMenu, showProgress, startTour, T, TextField, Toast, Tooltip, TourTarget, Zoomable } from '../../index';
+import { ActionSheet, Avatar, Banner, Button, Chips, col, ContextMenu, Dialog, DragSheet, Icon, Loading, MessageBox, openImages, openSheet, Popover, PopupMenu, Row, showProgress, Snackbar, startTour, T, TextField, Toast, Tooltip, TourTarget, Zoomable } from '../../index';
 import type { Example } from '../types';
 import * as icons from 'lupine.core/icons';
 
@@ -65,15 +65,15 @@ const Sheets = () => {
 
 const Menus = () => {
   const items = [
-    { label: 'Edit', value: 'edit', icon: icons.edit },
-    { label: 'Share', value: 'share', icon: icons.share, selected: true },
+    { label: 'Edit', value: 'edit', icon: icons.pencil },
+    { label: 'Share', value: 'share', icon: icons.shareNodes, selected: true },
     { label: 'Locked', value: 'locked', icon: icons.lock, disabled: true },
     { label: 'Delete', value: 'delete', icon: icons.trash, destructive: true },
   ];
   return (
     <View style={{ ...row, justifyContent: 'space-between' }}>
       <PopupMenu testID='menu-left' align='start' items={items} onSelect={(v) => setResult(`menu ${v}`)} style={{ padding: 8, borderRadius: 8, backgroundColor: col('primaryBg') }}><T>PopupMenu</T></PopupMenu>
-      <PopupMenu testID='menu-right' items={items} onSelect={(v) => setResult(`menu ${v}`)} style={{ padding: 8 }}><Icon name={icons.more} size={26} /></PopupMenu>
+      <PopupMenu testID='menu-right' items={items} onSelect={(v) => setResult(`menu ${v}`)} style={{ padding: 8 }}><Icon name={icons.ellipsis} size={26} /></PopupMenu>
     </View>
   );
 };
@@ -110,7 +110,7 @@ const TourDemo = () => (
 const Busy = () => (
   <View style={row}>
     <Button testID='loading-show' title='Loading' onPress={() => void Loading.during(new Promise((done) => setTimeout(done, 1500)), 'Saving…').then(() => setResult('saved'))} />
-    <Button testID='banner-show' title='Banner' onPress={() => Banner.show({ title: 'Ada', text: 'Are you coming tonight? We start at eight, and there will be cake.', icon: icons.chat, onPress: () => setResult('banner pressed') })} />
+    <Button testID='banner-show' title='Banner' onPress={() => Banner.show({ title: 'Ada', text: 'Are you coming tonight? We start at eight, and there will be cake.', icon: icons.messageCircle, onPress: () => setResult('banner pressed') })} />
     <Button title='Toast' onPress={() => Toast.success('Saved')} />
     <Button testID='progress-show' title='Progress' onPress={() => {
       const box = showProgress('photo.jpg');
@@ -154,6 +154,90 @@ const Dragged = () => {
   );
 };
 
+/** Snackbar: at the bottom, with a button, one after another; Toast.show with a button */
+const Snacks = () => {
+  const [items, setItems] = createSignal(['Photo 1', 'Photo 2', 'Photo 3']);
+  const remove = (name: string) => {
+    const before = items();
+    setItems(before.filter((x) => x !== name));
+    Snackbar.show(`${name} deleted`, { action: { label: 'Undo', onPress: () => setItems(before) } });
+  };
+  return (
+    <>
+      <View style={row}>
+        {() => items().map((name) => <Button testID={`snack-${name.replace(' ', '')}`} size='small' kind='outline' icon={icons.trash} title={name} onPress={() => remove(name)} />)}
+      </View>
+      <T kind='caption' testID='snack-value'>{() => items().join(', ')}</T>
+      <View style={row}>
+        <Button testID='snack-many' size='small' title='Three in a row' onPress={() => ['One', 'Two', 'Three'].forEach((n) => Snackbar.show(n, { ms: 1500 }))} />
+        <Button size='small' title='Error, closable' onPress={() => Snackbar.show('Upload failed', { kind: 'error', closable: true, action: { label: 'Retry', onPress: () => Toast.info('Retry') } })} />
+        <Button testID='toast-with-action' size='small' title='Toast with a button' onPress={() => Toast.show({ kind: 'success', text: 'Sent', action: { label: 'View', onPress: () => setResult('toast action') } })} />
+      </View>
+    </>
+  );
+};
+
+/** Popover: anything in a bubble */
+const Popovers = () => {
+  const [color, setColor] = createSignal('#1677ff');
+  return (
+    <View style={row}>
+      <Popover
+        testID='pop' title='Color'
+        content={(close) => (
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {['#1677ff', '#2f9e44', '#e8590c', '#c2255c'].map((c) => (
+              <View testID={`pop-${c.slice(1)}`} onPress={() => (setColor(c), close())} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c }} />
+            ))}
+          </View>
+        )}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderRadius: 8, borderWidth: 1, borderColor: col('border') }}>
+          <View testID='pop-color' style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: color }} />
+          <T>{color}</T>
+        </View>
+      </Popover>
+      <Popover
+        placement='top' width={240}
+        content={() => (
+          <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+            <Avatar name='Ada Lovelace' color='auto' size='lg' status='online' />
+            <View style={{ flex: 1 }}><T style={{ fontWeight: '600' }}>Ada Lovelace</T><T kind='caption'>Mathematician, wrote the first program</T></View>
+          </View>
+        )}
+      >
+        <T style={{ color: col('primary') }}>@ada (a card)</T>
+      </Popover>
+      <Popover trigger='hover' content={() => <T>Shown while the mouse stays</T>}>
+        <Button size='small' kind='ghost' title='Hover me' />
+      </Popover>
+    </View>
+  );
+};
+
+/** ContextMenu: a long press, or a right click */
+const Context = () => {
+  const [done, setDone] = createSignal('');
+  const items = [
+    { label: 'Copy', value: 'copy', icon: icons.copy },
+    { label: 'Share', value: 'share', icon: icons.share },
+    { label: 'Pin', value: 'pin', icon: icons.pin },
+    { label: 'Delete', value: 'delete', icon: icons.trash, destructive: true },
+  ];
+  return (
+    <>
+      <View style={{ borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: col('separator') }}>
+        {['Notes', 'Photos'].map((name) => (
+          <ContextMenu testID={`ctx-${name}`} items={items} onSelect={(v) => setDone(`${v} ${name}`)}>
+            <Row label={name} icon={name === 'Notes' ? icons.fileText : icons.image} value='hold, or right click' />
+          </ContextMenu>
+        ))}
+      </View>
+      <T kind='caption' testID='ctx-value'>{done}</T>
+    </>
+  );
+};
+
 export const overlays: Example[] = [
   {
     id: 'questions', title: 'ActionSheet.select, MessageBox.prompt, confirm', render: Questions,
@@ -176,9 +260,12 @@ export const overlays: Example[] = [
   },
   { id: 'sheets', title: 'Dialog, openSheet', render: Sheets },
   { id: 'menus', title: 'PopupMenu', render: Menus },
+  { id: 'context', title: 'ContextMenu: a long press, or a right click', render: Context },
+  { id: 'popover', title: 'Popover', render: Popovers },
   { id: 'tips', title: 'Tooltip', render: Tips },
   { id: 'tour', title: 'startTour, TourTarget', render: TourDemo },
   { id: 'busy', title: 'Loading, Banner, Toast', render: Busy },
+  { id: 'snackbar', title: 'Snackbar, Toast.show with a button', render: Snacks },
   { id: 'pictures', title: 'openImages, Zoomable', render: Pictures },
   { id: 'dragsheet', title: 'DragSheet', render: Dragged },
 ];

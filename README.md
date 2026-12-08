@@ -183,6 +183,22 @@ The iPhone XR is a phone of 2018 (A12), the REDMI Note 15 Pro an Android phone o
 | lupine.native as a web page, with a pie chart | 55.9 | 22.7 |
 | a lupine.web page that contains a button of lupine.native | 48.2 | 18.9 |
 
+### JavaScript compiled to machine code (--aot, experimental)
+
+`--aot` compiles the JavaScript of the app to machine code with Static Hermes (JavaScript → C → the C compiler of the platform) and links it into the program; the engine stays the same Hermes. It is not for speed: an app of views and signals spends its time in the native views, not in JavaScript, and the program grows. It is an option when the JavaScript must be protected as well as possible, with no bytecode in the package to take apart, only machine code of the platform, and the whole app as one binary. More in [JavaScript as machine code](https://uuware.github.io/lupine.js/en/articles/js-machine-code).
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/bench/aot-size-dark.svg"><img alt="A small app, release build (MB)" src="docs/bench/aot-size-light.svg" width="820"></picture>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/bench/aot-speed-dark.svg"><img alt="Huawei nova 7, ms (less is better)" src="docs/bench/aot-speed-light.svg" width="820"></picture>
+
+| time with machine code | macOS | Windows (VM) | Huawei nova 7 | iPhone XR |
+| --- | ---: | ---: | ---: | ---: |
+| js: loops | -34 % | -33 % | -58 % | -39 % |
+| js: strings (regular expressions) | +44 % | +34 % | +28 % | +32 % |
+| js: all of it | +3 % | -2 % | -1 % | -4 % |
+| ui: create 1000 rows | -3 % | -11 % | -6 % | -4 % |
+| ui: remove 1000 rows | 0 % | -2 % | +7 % | +5 % |
+
 <!-- /bench -->
 
 What is measured and how, and the scripts to do it yourself: [apps/native-bench](apps/native-bench/README.md).

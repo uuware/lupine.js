@@ -4,7 +4,7 @@ title: 概览
 
 # lupine.native.components
 
-[lupine.native](../native/overview) 应用的组件库：页面和路由、表单、选择器、底部面板和消息、列表、表格、图表、媒体、动效，以及做游戏用的部件。它们在 iOS、Android、macOS、Windows 和网页上外观一致，颜色取自主题，文字取自当前语言，也可以直接用在 [lupine.web 的页面](#在-lupine-web-页面中使用)里。
+[lupine.native](../native/overview) 应用的组件库：页面和路由、表单、选择器、底部面板和消息、列表、表格、图表、媒体、动效、对话，以及做游戏用的部件。它们在 iOS、Android、macOS、Windows 和网页上外观一致，颜色取自主题，文字取自当前语言，也可以直接用在 [lupine.web 的页面](#在-lupine-web-页面中使用)里。
 
 ```tsx
 import { createEffect, untrack, View } from 'lupine.native.core';
@@ -53,7 +53,7 @@ export const App = () => {
 
 | 导入 | 内容 |
 | --- | --- |
-| `lupine.native.components` | 主题、多语言、路由、[布局](layout)、[按钮和展示](basics)、[表单](forms)、[选择器](pickers)、[导航](navigation)、[弹层](overlays)、[数据](data)、[媒体](media)（图片、视频、地图）、[动效](motion) |
+| `lupine.native.components` | 主题、多语言、路由、[布局](layout)、[按钮和展示](basics)、[表单](forms)、[选择器](pickers)、[导航](navigation)、[弹层](overlays)、[数据](data)、[媒体](media)（图片、上传、代码、声音、视频、地图）、[动效](motion)、[对话与 AI](chat) |
 | `lupine.native.components/charts` | [图表](charts) |
 | `lupine.native.components/table` | [`DataTable`](data) |
 | `lupine.native.components/markdown` | [`Markdown`、`Html`](media) |
@@ -261,6 +261,8 @@ const mine: ExampleGroup = {
 };
 export const App = () => <ExampleBrowser groups={[...exampleGroups, mine]} title='组件' />;
 ```
+
+“页面”分组里是用这些组件做成的完整页面：登录（以及注册和找回密码）、设置和个人资料。可以在浏览器里复制它们的代码，作为应用最初几个页面的起点。
 
 `ExampleBrowser` 的属性：`groups`（默认 `exampleGroups`）、`title`、`overlays`（页面已有 `OverlayHost` 时设为 `false`）。示例带有测试：`lupine.native.components/examples/run` 的 `runExampleTests({ only?, groups?, looks? })` 依次打开每个示例并运行它的测试，可以在为测试构建的原生应用里运行，也可以在浏览器里运行。
 

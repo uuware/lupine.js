@@ -1,3 +1,4 @@
+import { formatNumber } from '../format';
 // The math of the charts.
 
 export interface Point {
@@ -185,24 +186,43 @@ export const decimalsFor = (step: number) => {
   for (let d = 0; d < 10; d++) if (Math.abs(Math.round(step * 10 ** d) - step * 10 ** d) < 1e-6) return d;
   return 10;
 };
-/** 12345.678 -> 12,345.68; no zeros at the end */
-export const formatNumber = (v: number, maxDecimals = 2): string => {
-  const [i, d = ''] = Math.abs(v).toFixed(maxDecimals).split('.');
-  const decimals = d.replace(/0+$/, '');
-  const text = i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (decimals ? '.' + decimals : '');
-  return v < 0 && text !== '0' ? '-' + text : text;
-};
+/** the numbers of the charts: 12345.678 -> 12,345.68 (formatNumber of the package with maxDecimals, default 2) */
+export const chartNumber = (v: number, maxDecimals = 2): string => formatNumber(v, { maxDecimals });
 /** 15000 -> 15k, 2000000 -> 2M */
 export const formatCompact = (v: number, step = 0): string => {
   const a = Math.abs(v);
   const units: [number, number, string][] = [[1e12, 1e12, 'T'], [1e9, 1e9, 'B'], [1e6, 1e6, 'M'], [1e4, 1e3, 'k']];
-  for (const [from, unit, suffix] of units) if (a >= from) return formatNumber(v / unit, Math.min(2, decimalsFor(step / unit))) + suffix;
-  return formatNumber(v, Math.min(6, decimalsFor(step) || (a > 0 && a < 1 ? 2 : 0)));
+  for (const [from, unit, suffix] of units) if (a >= from) return chartNumber(v / unit, Math.min(2, decimalsFor(step / unit))) + suffix;
+  return chartNumber(v, Math.min(6, decimalsFor(step) || (a > 0 && a < 1 ? 2 : 0)));
 };
-export const formatPercent = (fraction: number, decimals = 1) => formatNumber(fraction * 100, decimals) + '%';
+export const formatPercent = (fraction: number, decimals = 1) => chartNumber(fraction * 100, decimals) + '%';
 
 /** right of the anchor, or left where there is no room; inside of bounds */
 export const placeTooltip = (anchor: Point, w: number, h: number, bounds: Box, gap = 10): Point => {
   const x = anchor.x + gap + w > bounds.x + bounds.w ? anchor.x - gap - w : anchor.x + gap;
   return { x: clamp(x, bounds.x, Math.max(bounds.x, bounds.x + bounds.w - w)), y: clamp(anchor.y - h / 2, bounds.y, Math.max(bounds.y, bounds.y + bounds.h - h)) };
+};
+
+// ---- funnel and rings
+
+/** The stages of a funnel, from the top: widths by the largest value (at least minWidth), each one narrowing to the next. */
+export const funnelStages = (values: Value[], o: { width: number; height: number; gap?: number; minWidth?: number; narrow?: boolean }) => {
+  const n = values.length;
+  const gap = o.gap ?? 2;
+  const h = Math.max(1, (o.height - gap * (n - 1)) / Math.max(1, n));
+  const max = Math.max(1e-9, ...values.map((v) => (isNum(v) ? v : 0)));
+  const first = isNum(values[0]) ? values[0] : 0;
+  const widthOf = (v: Value) => Math.max(o.minWidth ?? 0, ((isNum(v) && v > 0 ? v : 0) / max) * o.width);
+  return values.map((v, i) => {
+    const value = isNum(v) ? v : 0;
+    const before = i > 0 && isNum(values[i - 1]) ? values[i - 1]! : 0;
+    const top = widthOf(v);
+    return { index: i, value, y: i * (h + gap), h, top, bottom: o.narrow !== false && i < n - 1 ? Math.min(top, widthOf(values[i + 1])) : top, ofFirst: first > 0 ? value / first : 0, ofPrevious: i === 0 ? 1 : before > 0 ? value / before : 0 };
+  });
+};
+
+/** Rings from the outside in, between radius and hole: the middle of each and the width of its bar. */
+export const rings = (n: number, radius: number, hole: number, fill = 0.72) => {
+  const step = (radius - hole) / Math.max(1, n);
+  return Array.from({ length: n }, (_, i) => ({ r: radius - step * (i + 0.5), width: step * fill, step }));
 };

@@ -116,7 +116,7 @@ export const openImages = (p: { images: readonly string[]; index?: number; onLon
         </View>
         {arrow(-1, icons.chevronLeft)}
         {arrow(1, icons.chevronRight)}
-        <View style={{ position: 'absolute', top: () => insets().top + 6, left: 10, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.45)' }}><IconButton name={icons.close} size={22} color='#ffffff' onPress={close} testID='images-close' /></View>
+        <View style={{ position: 'absolute', top: () => insets().top + 6, left: 10, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.45)' }}><IconButton name={icons.x} size={22} color='#ffffff' onPress={close} testID='images-close' /></View>
         {p.images.length > 1 && (
           <View pointerEvents='none' style={{ position: 'absolute', left: 0, right: 0, bottom: () => insets().bottom + 14, alignItems: 'center' }}>
             <View style={{ paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.45)' }}><Text testID='images-index' style={{ fontSize: 14, color: '#ffffff' }}>{() => `${index() + 1} / ${p.images.length}`}</Text></View>

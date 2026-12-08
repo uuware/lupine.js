@@ -5,6 +5,10 @@ import { setLang, setThemePref } from 'lupine.native.components';
 import { runExampleTests, tester } from 'lupine.native.components/examples/run';
 import { App } from './app';
 
+// --define=ONLY=icons,forms: those groups alone (and no screenshots of the looks)
+declare const ONLY: string;
+const only = typeof ONLY === 'undefined' ? undefined : ONLY.split(',');
+
 runApp(App);
 
 (async () => {
@@ -12,5 +16,5 @@ runApp(App);
   setThemePref('light');
   setLang('en');
   await tester.shot('home');
-  await runExampleTests({ looks: true });
+  await runExampleTests(only ? { only } : { looks: true });
 })().catch((e) => console.log(`TEST RESULT FAILED ${e && e.stack}`));

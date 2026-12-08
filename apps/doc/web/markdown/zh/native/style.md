@@ -55,8 +55,9 @@ const Row = () => (
 | `boxShadow` | `0 2px 6px rgba(0,0,0,0.3)` |
 | `opacity` `overflow: 'hidden'` `zIndex` | |
 | `translateX translateY scale rotate` | 不影响布局；平移可以是 `'100%'`，旋转是度 |
+| `scaleX scaleY rotateX rotateY` | 沿一个轴缩放（`scaleX: -1` 是镜像），以及带一点透视的 3D 旋转（翻转的卡片） |
 
-只有一边的边框（`borderBottomWidth`、`borderBottomColor`）画成视图内部的一条线，不影响布局。不支持的写法（`borderStyle`、`filter`、3D 变换）在 TypeScript 里就是错误。
+只有一边的边框（`borderBottomWidth`、`borderBottomColor`）画成视图内部的一条线，不影响布局。不支持的写法（`borderStyle`、`filter`、`perspective`）在 TypeScript 里就是错误。
 
 ## 响应式
 

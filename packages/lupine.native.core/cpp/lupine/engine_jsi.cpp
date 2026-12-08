@@ -4,6 +4,11 @@
 
 #include "engine.h"
 
+#ifdef LUPINE_AOT
+// lupine-native --aot: the app as machine code (shermes -exported-unit=lupine_app)
+extern "C" SHUnit* sh_export_lupine_app();
+#endif
+
 namespace lupine {
 namespace {
 
@@ -127,7 +132,14 @@ class JsiEngine : public JsEngine {
   }
 
   bool evaluate(std::string code, const std::string& url) override {
+#ifdef LUPINE_AOT
+    // the app is part of the program; what the shell has read (app.hbc) says only that
+    (void)code;
+    (void)url;
+    return guard([&] { static_cast<facebook::hermes::HermesRuntime&>(*runtime_).evaluateSHUnit(sh_export_lupine_app); });
+#else
     return guard([&] { runtime_->evaluateJavaScript(std::make_shared<jsi::StringBuffer>(std::move(code)), url); });
+#endif
   }
 
   void call(const std::string& name, const std::vector<Value>& args) override {

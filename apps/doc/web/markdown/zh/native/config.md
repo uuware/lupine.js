@@ -110,6 +110,7 @@ lupine-native <web|macos|ios|android|windows> [选项]
 | `--llvm-mingw=<文件夹>` | 在 Mac 或 Linux 上构建 Windows 程序时，使用另一个 llvm-mingw（或环境变量 `LLVM_MINGW`） |
 | `--engine=quickjs` | 用 QuickJS-ng 代替 Hermes |
 | `--hermes=source\|prebuilt` | 在本机编译 Hermes 并链接进程序（默认），或使用预编译的库 |
+| `--aot` | 实验性：把 JavaScript 编译成机器码（Static Hermes）代替字节码，见 [JS 编译成机器码](../articles/js-machine-code) |
 | `--watch` | 网页：源码改动后重新打包 |
 | `--test` | 使用 `test` 入口并打开外壳的测试接口，见 [测试](testing) |
 | `--jobs=<n>` | 并行编译数，默认 8 |

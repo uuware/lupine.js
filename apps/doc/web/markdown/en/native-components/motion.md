@@ -56,6 +56,85 @@ export const Show = () => {
 
 <img src="/lupine.js/assets/doc/demo/presence.png" width="280" alt="Presence"> <img src="/lupine.js/assets/doc/demo/count.png" width="280" alt="CountUp"> <img src="/lupine.js/assets/doc/demo/texts.png" width="280" alt="TextWave, TextGlow, TextScale">
 
+## Text effects
+
+```tsx
+import { createSignal, Text, View } from 'lupine.native.core';
+import { Button, col, formatNumber, GradientText, RollingNumber, RollingText, ShinyText, Typewriter, WordRotate } from 'lupine.native.components';
+
+export const Hero = () => {
+  const [sales, setSales] = createSignal(1234);
+  const [state, setState] = createSignal('BOARDING');
+  return (
+    <View style={{ gap: 12 }}>
+      <Typewriter texts={['Hello, world.', 'Typed letter by letter.']} style={{ fontSize: 20 }} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Text style={{ fontSize: 22, color: col('text') }}>Apps for</Text>
+        <WordRotate words={['iOS', 'Android', 'the web']} effect='slide' interval={1600} />
+      </View>
+      <RollingNumber value={sales} style={{ fontSize: 34, fontWeight: '700' }} />
+      <RollingNumber value={() => sales() * 1.5} format={(v) => `$${formatNumber(v, { decimals: 2 })}`} />
+      <RollingText text={state} style={{ fontSize: 22, fontFamily: 'monospace' }} />
+      <GradientText text='Lupine' size={34} colors={['#1677ff', '#ff2d55']} move={3000} />
+      <ShinyText text='A light runs over it' size={20} weight={600} />
+      <Button title='More' onPress={() => (setSales(sales() + 987), setState('DEPARTED'))} />
+    </View>
+  );
+};
+```
+
+| Name | Props |
+| --- | --- |
+| `Typewriter` | texts typed letter by letter with a blinking caret: `texts` (one, or several that are typed, deleted and typed in turn), `speed` (70 ms a letter), `deleteSpeed` (35), `pause` (1600 ms a whole text stays), `loop` (default with several), `caret` (`'\|'`, or `false`), `caretColor`, `onDone`, `style` |
+| `WordRotate` | words that take turns: `words`, `interval` (2200 ms), `effect` (`'slide'` default, `'fade'`, `'zoom'`, `'flip'`: turned over like a board), `duration`, `style` |
+| `RollingNumber` | a number whose digits roll to a new value like the wheels of a counter: `value`, `format` (default `formatNumber`: 1,234), `duration` (800), `style` |
+| `RollingText` | a text whose changed letters roll in from below one after another, as on a departure board: `text`, `duration`, `stagger`, `style` |
+| `GradientText` | a text in a gradient: `text`, `size` (32), `weight`, `family`, `colors`, `angle` (90: from left to right, as in CSS), `move` (ms for the colors to flow along it once; default still), `style` |
+| `ShinyText` | a text with a light that runs over it: `text`, `size`, `weight`, `family`, `color`, `shine`, `duration` (2600 ms), `style` |
+
+`GradientText` and `ShinyText` are a `Text` with the `textGradient` style: they wrap like any text, and `style` may add `textAlign`, `numberOfLines` and so on.
+
+## Touches, lists, backgrounds
+
+```tsx
+import { createSignal, Text, View } from 'lupine.native.core';
+import { AnimatedList, Background, Button, col, confetti, Ripple, Shimmer, T } from 'lupine.native.components';
+
+export const Feed = () => {
+  const [names, setNames] = createSignal<readonly string[]>(['Ada', 'Alan', 'Grace']);
+  const [loading, setLoading] = createSignal(true);
+  return (
+    <View style={{ gap: 12 }}>
+      <Ripple onPress={() => confetti()} style={{ height: 64, borderRadius: 14, backgroundColor: col('primary'), alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: '#ffffff', fontSize: 16 }}>Press me</Text>
+      </Ripple>
+      <Shimmer on={loading} style={{ height: 60, borderRadius: 12, backgroundColor: col('bgSecondary') }} />
+      <AnimatedList each={names} stagger={90}>
+        {(name: string) => <T style={{ padding: 10 }}>{name}</T>}
+      </AnimatedList>
+      <Background kind='dots' fade style={{ height: 150, alignItems: 'center', justifyContent: 'center' }}>
+        <T kind='title'>Welcome</T>
+      </Background>
+      <Button title='Add' onPress={() => (setNames([...names(), 'Linus']), setLoading(false))} />
+      <Button title='Rain' onPress={() => confetti({ kind: 'rain', duration: 2000 })} />
+    </View>
+  );
+};
+```
+
+| Name | Props |
+| --- | --- |
+| `Ripple` | a pressable area with the ripple of Android: a circle grows from where it is touched, cut by the corners (`borderRadius` in `style`). `onPress`, `onLongPress`, `color`, `duration`, `disabled`, `style`, children |
+| `Shimmer` | a band of light that moves over what is in it again and again, for things that load: `on` (default always), `duration` (1500), `color`, `style`, children |
+| `AnimatedList` | rows that come in one after another (a `FadeIn` each, a little later): `each` (a list or a signal: items added later come in too) with a function as child, or rows as children; `stagger` (70 ms), `from`, `distance`, `duration`, `style` |
+| `Background` | something cheap drawn behind content on a canvas: `kind` (`'dots'` default, `'grid'`, `'linear'`, `'radial'`, `'aurora'`: soft colors that move slowly), `color` (of dots and lines; default the border color), `colors` (of gradients and the aurora), `gap` (20), `size` (of a dot, 1.5), `angle` (of a linear gradient), `fade` (it fades towards the edges), `style`, children |
+
+`confetti(options?)` throws confetti over everything at once and returns a function that takes it away. `kind` is `'burst'` (default), `'cannons'` (from both bottom corners) or `'rain'` (for `duration` ms, 2500, at `rate` a second); the other options are those of a burst of `Particles` (below): `confetti({ shapes: ['star'], colors: ['#ffcc00'], count: 50 })`.
+
+## Less motion
+
+`reduceMotion()` is true when the user asks the system for less motion (reduce motion, animations off); it is read once. Effects that only move for their looks then stay still or only fade: `FadeIn`, `Pulse`, `Spin`, `Shake` and all the effects above (`WordRotate` fades, `confetti` shows nothing). Check it in movements of your own.
+
 ## Particles
 
 Confetti, snow, fireworks: put `Particles` last in the page, over everything.

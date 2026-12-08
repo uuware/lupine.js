@@ -52,7 +52,7 @@ const Movie = () => {
 };
 ```
 
-`muted`、`loop`、`headers`（需要登录的地址）、`onLoad`、`onError`。
+`muted`、`loop`、`headers`（需要登录的地址）、`onLoad({ width, height, duration })`、`onProgress({ position, duration })`（秒；播放时每秒几次，跳转后也会调用）、`onBuffering(waiting)`、`onEnd`、`onError`。命令：`seek`（秒）和 `fullscreen`（`true` / `false`）。lupine.native.components 的 `VideoPlayer` 用这些做成了带控制栏的播放器（[媒体](../native-components/media)）。
 
 ## WebView
 

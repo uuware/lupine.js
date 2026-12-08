@@ -387,7 +387,7 @@ export const SortList = <T,>(p: { items: MaybeSignal<readonly T[]>; onChange: (i
               })}
               style={{ width: 44, height: '100%', alignItems: 'center', justifyContent: 'center' }}
             >
-              <Icon name={icons.grip} size={20} color={() => theme().c[on() ? 'primary' : 'textTertiary']} />
+              <Icon name={icons.gripVertical} size={20} color={() => theme().c[on() ? 'primary' : 'textTertiary']} />
             </View>
           );
           return (

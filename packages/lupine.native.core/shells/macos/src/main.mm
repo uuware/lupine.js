@@ -86,11 +86,16 @@ static NSString* nameOfKey(NSEvent* event) {
   const NSEventModifierFlags flags = event.modifierFlags;
   const bool control = flags & NSEventModifierFlagControl, command = flags & NSEventModifierFlagCommand;
   NSResponder* focus = _window.firstResponder;
-  // what is typed into a field or a page belongs to it
+  // what is typed into a field or a page belongs to it; keys that move or leave (arrows up and down, Enter, Tab,
+  // Escape, pages) are told also, marked f: a list under a search field, Shift+Enter in a chat
   if ([focus isKindOfClass:NSTextView.class] && ((NSTextView*)focus).hasMarkedText) return;
-  if (!control && !command && [focus conformsToProtocol:@protocol(NSTextInputClient)]) return;
   NSString* name = nameOfKey(event);
-  if (name.length) _runtime->dispatchEvent(0, "key", std::string(name.UTF8String) + "," + (control ? "c" : "") + (command ? "m" : "") + (flags & NSEventModifierFlagOption ? "a" : "") + (flags & NSEventModifierFlagShift ? "s" : ""));
+  const bool field = !control && !command && [focus conformsToProtocol:@protocol(NSTextInputClient)];
+  static NSSet* told = [NSSet setWithArray:@[ @"ArrowUp", @"ArrowDown", @"Enter", @"Tab", @"Escape", @"PageUp", @"PageDown" ]];
+  if (field && ![told containsObject:name]) return;
+  if (name.length) _runtime->dispatchEvent(0, "key", std::string(name.UTF8String) + "," + (control ? "c" : "") + (command ? "m" : "") + (flags & NSEventModifierFlagOption ? "a" : "") + (flags & NSEventModifierFlagShift ? "s" : "") + (field ? "f" : ""));
+  // Escape is back, as on Windows (a dialog or a sheet closes; it never ends the app)
+  if ([name isEqualToString:@"Escape"]) _runtime->dispatchEvent(0, "back", std::string("key"));
 }
 
 - (void)resize {

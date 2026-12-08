@@ -53,10 +53,62 @@ export const Users = () => {
 | `height` | the rows scroll below the header, and only the visible ones exist (thousands of rows) |
 | `resizable` | the widths of the columns can be dragged |
 | `loading` `empty` `striped` `dense` `toolbar` | a spinner, the text without rows, stripes, lower rows, content beside the search |
+| `frozen` | the first n columns (and the check boxes) stay while the others scroll sideways; `scrollRef` gets the view that scrolls (`scrollTo({ x })`) |
+| `expand(row)` `expandable(row)` `expanded` | a part under a row, opened with the arrow at its start; which rows can be opened (default all); the keys of those open at the start |
+| `childRows(row)` `open` | rows below rows: a tree. The first column shows the level and a toggle; `open` are the keys of the rows open at the start |
 
 The entry also exports the logic without views: `sortRows`, `filterRows`, `pageOf`, `nextSort`, `compareText` (a2 before a10), `cellValue`, `cellText`, `columnWidths`.
 
 <img src="/lupine.js/assets/doc/demo/long.png" width="320" alt="DataTable">
+
+Wide tables, rows that open, and trees:
+
+```tsx
+import { Text } from 'lupine.native.core';
+import { DataTable } from 'lupine.native.components/table';
+
+interface Order {
+  id: number;
+  customer: string;
+  total: number;
+  items: string[];
+}
+interface File {
+  id: string;
+  name: string;
+  size: number;
+  items?: File[];
+}
+
+export const Orders = (p: { orders: Order[] }) => (
+  <DataTable<Order>
+    rows={p.orders}
+    expandable={(o) => o.items.length > 0}
+    expand={(o) => o.items.map((item) => <Text>{`· ${item}`}</Text>)}
+    columns={[
+      { key: 'customer', title: 'Customer', width: 140 },
+      { key: 'total', title: 'Total', align: 'right', width: 100, format: (v) => `$${v.toFixed(2)}` },
+      { key: 'id', title: 'Number', align: 'right', width: 100 },
+    ]}
+    frozen={1}
+  />
+);
+
+export const Files = (p: { files: File[] }) => (
+  <DataTable<File>
+    rows={p.files}
+    childRows={(f) => f.items}
+    open={['src']}
+    search
+    columns={[
+      { key: 'name', title: 'Name', sortable: true, flex: 2 },
+      { key: 'size', title: 'Size', align: 'right', width: 80, sortable: true, format: (v) => `${v} kB` },
+    ]}
+  />
+);
+```
+
+In a tree, sorting is within each level, and a search shows the rows that match with the rows above them. With `height`, the parts of `expand` should keep the rows of one height, or all rows are made.
 
 ## Paging, numbers, descriptions
 
@@ -83,6 +135,30 @@ export const Report = () => {
 | `Paging` | `page`, `pages` (functions), `onChange`; `compact` shows `3 / 20`; `size`, `sizes` and `onSize` add a choice of rows per page |
 | `Statistic` | `title`, `value`, `decimals`, `prefix`, `suffix`, `trend` (percent, green up or red down), `icon`, `color`, `animate` (ms to count to a new value) |
 | `Descriptions` | `items` (`label`, `value`: a text or any content, `span`), `columns`, `title`, `labelWidth` (110), `bordered` |
+
+## Numbers, sizes, times
+
+```tsx
+import { formatFileSize, formatNumber, relativeTime, Time } from 'lupine.native.components';
+
+formatNumber(1234567.891); // '1,234,567.891'
+formatNumber(1234, { compact: true }); // '1.2K'
+formatNumber(1234.5, { separator: '.', point: ',' }); // '1.234,5'
+formatFileSize(1572864); // '1.5 MB'
+formatFileSize(1500000, { si: true }); // '1.5 MB'
+relativeTime(Date.now() - 3 * 60000); // '3 minutes ago'
+
+export const Seen = (p: { at: number }) => <Time date={p.at} style={{ fontSize: 13 }} />;
+```
+
+| Name | Meaning |
+| --- | --- |
+| `formatNumber(n, { decimals?, maxDecimals?, compact?, separator?, point? })` | groups of three digits (`separator`, default `','`; `''` for none), `point` (`'.'`), `decimals` (default as the number has them, at most 3), `maxDecimals` (at most so many, without zeros at the end: 12345.678 with 2 is 12,345.68), `compact` (1.2K, 3.4M, 5B, 6T) |
+| `formatFileSize(bytes, { decimals?, si? })` | 1.5 KB, 1.4 MB; 1 KB is 1024 bytes, with `si` 1000 |
+| `relativeTime(date, { now?, words? })` | "just now" (under 45 seconds), "3 minutes ago", "in 2 days", in the language of the app; `words` uses the texts of the package instead of `Intl.RelativeTimeFormat` |
+| `Time` | that text in a `Text` that keeps itself up to date: `date` (a `Date`, ms or a text), `words`, `style` |
+
+`relativeParts(ms)` and `relativeWords(value, unit)` are the parts of `relativeTime`.
 
 ## Trees
 

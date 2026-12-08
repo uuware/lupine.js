@@ -1,4 +1,4 @@
-import { Child, For, gesture, Handle, MaybeSignal, onBack, Platform, ScrollView, Show, Style, Text, TextInput, View, ViewStyle, windowInfo } from 'lupine.native.core';
+import { Child, escapeUsed, For, gesture, Handle, MaybeSignal, onBack, Platform, ScrollView, Show, Style, Text, TextInput, View, ViewStyle, windowInfo } from 'lupine.native.core';
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'lupine.core';
 import { onKey, shortcutText } from './keys';
 import { openOverlay, SideMenu } from './overlay';
@@ -27,7 +27,7 @@ export const Breadcrumb = (p: { items: MaybeSignal<Crumb[]>; onSelect?: (index: 
           i > 0 && (p.separator === 'slash' ? <Text style={{ marginHorizontal: 6, fontSize: 14, color: col('textTertiary') }}>/</Text> : <Icon name={icons.chevronRight} size={14} color={col('textTertiary')} style={{ marginHorizontal: 4 }} />),
           n === 'more' ? (
             <View testID={`${id}-more`} onPress={() => setAll(true)} style={{ paddingHorizontal: 4, paddingVertical: 4 }}>
-              <Icon name={icons.more} size={16} color={col('textSecondary')} />
+              <Icon name={icons.ellipsis} size={16} color={col('textSecondary')} />
             </View>
           ) : (
             <View
@@ -272,7 +272,7 @@ export const EditableTabs = (p: {
         {() =>
           tab().closable !== false && (
             <View testID={`${id}-close-${q.tabKey}`} onPress={() => close(q.tabKey)} style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name={icons.close} size={13} color={col('textSecondary')} />
+              <Icon name={icons.x} size={13} color={col('textSecondary')} />
             </View>
           )
         }
@@ -369,6 +369,7 @@ export const MenuBar = (p: { items: MenuItem[]; onSelect?: (item: MenuItem) => v
   onKey((k) => {
     if (!state().open.length) return;
     const r = menuBarKey(p.items, state(), k.key);
+    if (r && k.key === 'Escape') escapeUsed(); // the menus closed: not also back
     if (r) setState(r.state);
     if (r?.select) pick(r.select);
   });

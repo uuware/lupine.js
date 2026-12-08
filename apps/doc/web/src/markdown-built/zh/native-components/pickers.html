@@ -41,7 +41,7 @@ export const ask = async () =&gt; {
 </tr>
 <tr>
 <td><code>Calendar</code></td>
-<td>一个月：<code>value</code>、<code>onChange</code>、<code>min</code>、<code>max</code>、<code>weekStart</code>（0 周日，1 周一）、<code>marked</code>（日期下面的小圆点，会跟着其中读取的 signal 更新）、<code>onMonthChange(year, month)</code>（切换到另一个月时调用，0 是一月）</td>
+<td>一个月：<code>value</code>、<code>onChange</code>、<code>min</code>、<code>max</code>、<code>weekStart</code>（0 周日，1 周一）、<code>marked</code>（日期下面的小圆点）、<code>marks</code>（圆点、角标、颜色，见下文）、<code>disabledDate</code>（不能选的日期）、<code>onMonthChange(year, month)</code>（切换到另一个月时调用，0 是一月）</td>
 </tr>
 <tr>
 <td><code>formatDate(date, mode?)</code></td>
@@ -50,6 +50,112 @@ export const ask = async () =&gt; {
 </tbody></table>
 <p>年、月、日的顺序和月份名称跟随语言（控件的文字，见<a href="javascript:lpPressLoad('/zh/native-components/overview')">概览</a>）。</p>
 <p><img src="/lupine.js/assets/doc/demo/datewheels.png" width="300" alt="DateWheels"> <img src="/lupine.js/assets/doc/demo/calendar.png" width="300" alt="Calendar"></p>
+<p>在 <code>Calendar</code> 的日期上做标记：</p>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Calendar, DayMark } from &#39;lupine.native.components&#39;;
+
+const holidays = [&#39;2026-10-1&#39;, &#39;2026-10-2&#39;];
+
+export const Events = () =&gt; {
+  const [day, setDay] = createSignal&lt;Date | null&gt;(new Date(2026, 9, 12));
+  const marks = (d: Date): DayMark | null =&gt; {
+    if (holidays.includes(`${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`)) return { color: &#39;#e03131&#39;, background: &#39;rgba(224,49,49,0.12)&#39; };
+    if (d.getDate() === 5) return { dots: [&#39;#1677ff&#39;, &#39;#34c759&#39;, &#39;#ff9500&#39;] };
+    if (d.getDate() === 10) return { dots: 1, badge: &#39;3&#39; };
+    if (d.getDate() === 26) return { disabled: true };
+    return null;
+  };
+  return &lt;Calendar value={day} onChange={setDay} weekStart={1} marks={marks} disabledDate={(d) =&gt; d.getDay() === 0} /&gt;;
+};
+</code></pre>
+<p><code>marks(day)</code> 返回一个 <code>DayMark</code> 或者什么都不返回：<code>dots</code>（圆点的颜色，最多 3 个；或者给数字，表示几个主色圆点），<code>badge</code>（右上角的短文字）和 <code>badgeColor</code>（默认错误色），<code>color</code>（数字的颜色：节假日），<code>background</code>（未选中时数字后面的背景），<code>disabled</code>。和 <code>marked</code> 一样，它读取的 signal 变化时会重新计算。</p>
+<p>选择一段日期，有开始和结束：</p>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { DateRange, DateRangePicker, RangeCalendar } from &#39;lupine.native.components&#39;;
+
+const weekend = (d: Date) =&gt; d.getDay() === 0 || d.getDay() === 6;
+
+export const Stay = () =&gt; {
+  const [stay, setStay] = createSignal&lt;DateRange | null&gt;(null);
+  const [work, setWork] = createSignal&lt;DateRange | null&gt;(null);
+  return (
+    &lt;&gt;
+      &lt;DateRangePicker label=&#39;入住&#39; value={stay} onChange={setStay} presets min={new Date()} /&gt;
+      &lt;DateRangePicker label=&#39;工作日&#39; value={work} onChange={setWork} disabledDate={weekend} weekStart={1} format={(d) =&gt; `${d.getMonth() + 1}/${d.getDate()}`} separator=&#39; → &#39; /&gt;
+      &lt;RangeCalendar value={stay} onChange={setStay} presets /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>DateRangePicker</code></td>
+<td>字段，点击后在面板里打开月历：<code>value</code>（<code>{ start, end }</code> 或 <code>null</code>）、<code>onChange</code>（点“完成”时调用；只点了开始日时，就是只有一天的范围）、<code>min</code>、<code>max</code>、<code>disabledDate</code>、<code>weekStart</code>、<code>presets</code>、<code>format</code>（把日期写成文字，默认用 <code>formatDate</code>）、<code>separator</code>（<code>&#39; – &#39;</code>）</td>
+</tr>
+<tr>
+<td><code>RangeCalendar</code></td>
+<td>放在页面里的月历：<code>value</code>、<code>onChange</code>（每点一次调用一次：先是只有开始日、<code>end</code> 为 <code>null</code>，然后两者都有）、<code>min</code>、<code>max</code>、<code>disabledDate</code>、<code>weekStart</code>、<code>presets</code></td>
+</tr>
+<tr>
+<td><code>presets</code></td>
+<td><code>true</code>：月历上方显示“今天”“昨天”“最近 7 天”“最近 30 天”“本月”“上月”按钮；也可以是自己的 <code>{ label, range: () =&gt; ({ start, end }) }[]</code></td>
+</tr>
+<tr>
+<td><code>presetRanges</code>、<code>pickRange</code>、<code>rangeDay</code>、<code>clampRange</code>、<code>sameRange</code></td>
+<td>月历内部用到的计算，自己做日历时可以用</td>
+</tr>
+</tbody></table>
+<p>第一次点的是开始日，第二次点的是结束日（点了更早的日期时，两者互换），再点一次就重新开始。<code>disabledDate</code> 的日期不能点，但范围可以跨过它们。<code>DateRange</code> 里的两个日期都是当天零点。</p>
+<img src="/lupine.js/assets/doc/demo/date-range.png" width="300" alt="DateRangePicker">
+
+<h2 id="月份-季度-年份"><a class="header-anchor" href="#月份-季度-年份">#</a>月份、季度、年份</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { MonthGrid, MonthPicker, QuarterPicker, YearPicker } from &#39;lupine.native.components&#39;;
+
+export const Report = () =&gt; {
+  const [month, setMonth] = createSignal&lt;Date | null&gt;(new Date(2026, 2, 1));
+  const [quarter, setQuarter] = createSignal&lt;Date | null&gt;(null);
+  const [year, setYear] = createSignal&lt;Date | null&gt;(null);
+  return (
+    &lt;&gt;
+      &lt;MonthPicker label=&#39;月份&#39; value={month} onChange={setMonth} /&gt;
+      &lt;QuarterPicker label=&#39;季度&#39; value={quarter} onChange={setQuarter} /&gt;
+      &lt;YearPicker label=&#39;年份&#39; value={year} onChange={setYear} min={new Date(2000, 0, 1)} max={new Date(2030, 11, 31)} /&gt;
+      &lt;MonthGrid value={month} onChange={setMonth} min={new Date(2026, 3, 1)} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>MonthPicker</code> <code>QuarterPicker</code> <code>YearPicker</code></td>
+<td>在底部面板里打开网格的字段：<code>value</code>（<code>Date | null</code>）、<code>onChange</code>、<code>min</code>、<code>max</code></td>
+</tr>
+<tr>
+<td><code>MonthGrid</code> <code>QuarterGrid</code> <code>YearGrid</code></td>
+<td>放在页面里的网格：一年的 12 个月、4 个季度，或者一次 12 个年份</td>
+</tr>
+<tr>
+<td><code>PeriodGrid</code></td>
+<td>同上，用 <code>kind</code>（<code>&#39;month&#39;</code>、<code>&#39;quarter&#39;</code>、<code>&#39;year&#39;</code>）指定</td>
+</tr>
+<tr>
+<td><code>formatPeriod(date, kind)</code>、<code>periodOf(date, kind)</code></td>
+<td>显示为“2026年3月”“2026年第1季度”这样的文字；这个时段及下一个时段的第一天</td>
+</tr>
+</tbody></table>
+<p>值是这个时段的第一天。在 <code>min</code> 之前结束或在 <code>max</code> 之后开始的时段不能选。</p>
 <h2 id="滚轮"><a class="header-anchor" href="#滚轮">#</a>滚轮</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { Picker, Wheel, Wheels } from &#39;lupine.native.components&#39;;
 

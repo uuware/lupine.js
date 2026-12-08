@@ -1,4 +1,4 @@
-<h1 id="表单"><a class="header-anchor" href="#表单">#</a>表单</h1><h2 id="一个表单"><a class="header-anchor" href="#一个表单">#</a>一个表单</h2><p><code>createForm</code> 保存表单的值并检查它们。某个字段被修改过，或调用过 <code>validate()</code> 之后，它的错误才会显示。</p>
+<h1 id="表单"><a class="header-anchor" href="#表单">#</a>表单</h1><h2 id="一个表单"><a class="header-anchor" href="#一个表单">#</a>一个表单</h2><p><code>createForm</code> 保存表单的值并检查它们。某个字段被修改过（或者离开过，见下面的 <code>showErrors</code>），或调用过 <code>validate()</code>、<code>submit()</code> 之后，它的错误才会显示。</p>
 <pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { Button, Checkbox, createForm, DatePicker, Field, PasswordField, rules, SegmentedControl, Select, Stepper, TextField, Toast } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
@@ -37,7 +37,7 @@ export const SignUp = () =&gt; {
 </thead>
 <tbody><tr>
 <td><code>text(name)</code></td>
-<td>给文本框用的 <code>value</code>、<code>onChangeText</code> 和 <code>error</code></td>
+<td>给文本框用的 <code>value</code>、<code>onChangeText</code>、<code>onBlur</code>、<code>error</code> 和 <code>ref</code></td>
 </tr>
 <tr>
 <td><code>field(name)</code></td>
@@ -53,39 +53,317 @@ export const SignUp = () =&gt; {
 </tr>
 <tr>
 <td><code>valid()</code></td>
-<td>所有值是否都正确（不显示错误）</td>
+<td>所有值是否都正确（不显示错误；不等待异步规则）</td>
 </tr>
 <tr>
 <td><code>validate()</code></td>
-<td>显示所有错误；没有错误时返回 <code>true</code></td>
+<td>显示所有错误，并跳到第一个错误；没有错误时返回 <code>true</code></td>
+</tr>
+<tr>
+<td><code>validateAll()</code></td>
+<td>同上，但也检查异步规则：返回 <code>true</code> 或 <code>false</code> 的 promise</td>
+</tr>
+<tr>
+<td><code>submit()</code></td>
+<td>先 <code>validateAll()</code>，再调用 <code>onSubmit</code>；成功时返回 <code>true</code> 的 promise</td>
+</tr>
+<tr>
+<td><code>setErrors({ name: message })</code></td>
+<td>给字段设置自己的错误信息，比如服务器返回的；字段一改就消失</td>
+</tr>
+<tr>
+<td><code>dirty()</code></td>
+<td>有值和初始值不同</td>
+</tr>
+<tr>
+<td><code>checking()</code> <code>submitting()</code></td>
+<td>异步规则正在检查 / <code>onSubmit</code> 正在运行</td>
+</tr>
+<tr>
+<td><code>formError()</code></td>
+<td><code>onSubmit</code> 抛出的错误信息，没有时为 <code>&#39;&#39;</code></td>
+</tr>
+<tr>
+<td><code>anchor(name)</code></td>
+<td>放在非文本框控件外层 View 上的 <code>ref</code>，用来滚动到它</td>
+</tr>
+<tr>
+<td><code>scroll()</code></td>
+<td>给表单外层 <code>ScrollView</code> 用的 <code>ref</code> 和 <code>onScroll</code></td>
 </tr>
 <tr>
 <td><code>reset()</code></td>
 <td>恢复初始值，清除错误</td>
 </tr>
 </tbody></table>
-<p><code>rules.required()</code>、<code>rules.email()</code>、<code>rules.pattern(regexp)</code>、<code>rules.min(n)</code>、<code>rules.max(n)</code>（<code>min</code>/<code>max</code> 用于数字，或文字的长度）；每个规则的最后一个参数可以是自定义的错误信息。除了 <code>required</code>，空值都算通过。自定义规则是一个接收值的函数，返回错误信息或什么都不返回：<code>(v: string) =&gt; v.includes(&#39; &#39;) &amp;&amp; &#39;不能有空格&#39;</code>。</p>
+<p><code>rules.required()</code>、<code>rules.email()</code>、<code>rules.pattern(regexp)</code>、<code>rules.min(n)</code>、<code>rules.max(n)</code>（<code>min</code>/<code>max</code> 用于数字，或文字的长度）、<code>rules.sameAs(name)</code>（和另一个字段相同，比如再输一次密码）；每个规则的最后一个参数可以是自定义的错误信息。除了 <code>required</code>，空值都算通过。自定义规则是一个接收值的函数，返回错误信息或什么都不返回：<code>(v: string) =&gt; v.includes(&#39; &#39;) &amp;&amp; &#39;不能有空格&#39;</code>。它的第二个参数是表单的所有值。</p>
 <p>没有标签的控件（<code>Checkbox</code>、<code>Stepper</code>、<code>Chips</code>、<code>SegmentedControl</code>……）自己不显示错误：把它们放进 <code>Field</code>（<code>label</code>、<code>error</code>、<code>hint</code>）。</p>
 <img src="/lupine.js/assets/doc/demo/form.png" width="320" alt="createForm">
 
+<p>规则也可以稍后才给出答案，返回一个 promise（比如用户名是否已被占用）；表单可以用 <code>submit()</code> 提交：</p>
+<pre><code class="language-tsx">import { ScrollView, View } from &#39;lupine.native.core&#39;;
+import { Button, col, createForm, PasswordField, rules, T, TextField } from &#39;lupine.native.components&#39;;
+import { nameTaken, signUp } from &#39;./api&#39;; // 你自己请求服务器的函数
+
+export const Register = () =&gt; {
+  const form = createForm(
+    { user: &#39;&#39;, mail: &#39;&#39;, password: &#39;&#39;, again: &#39;&#39; },
+    {
+      user: [rules.required(), rules.min(3), async (v: string) =&gt; (await nameTaken(v)) &amp;&amp; &#39;已被占用&#39;],
+      mail: [rules.required(), rules.email()],
+      password: [rules.required(), rules.min(8)],
+      again: [rules.required(), rules.sameAs(&#39;password&#39;)],
+    },
+    {
+      showErrors: &#39;blur&#39;,
+      onSubmit: async (values) =&gt; {
+        const answer = await signUp(values); // 抛出的错误显示在 formError() 里
+        if (answer.mailTaken) return { mail: &#39;这个邮箱已经注册过了&#39; }; // 显示在这个字段下面
+      },
+    }
+  );
+  return (
+    &lt;ScrollView {...form.scroll()} style={{ flex: 1 }}&gt;
+      &lt;View style={{ gap: 14, padding: 16 }}&gt;
+        &lt;TextField label=&#39;用户名&#39; {...form.text(&#39;user&#39;)} hint={() =&gt; (form.checking() ? &#39;检查中…&#39; : &#39;&#39;)} /&gt;
+        &lt;TextField label=&#39;邮箱&#39; keyboardType=&#39;email&#39; {...form.text(&#39;mail&#39;)} /&gt;
+        &lt;PasswordField label=&#39;密码&#39; {...form.text(&#39;password&#39;)} /&gt;
+        &lt;PasswordField label=&#39;再输一次密码&#39; {...form.text(&#39;again&#39;)} /&gt;
+        &lt;T kind=&#39;caption&#39; style={{ color: col(&#39;error&#39;) }}&gt;{form.formError}&lt;/T&gt;
+        &lt;Button title=&#39;注册&#39; kind=&#39;primary&#39; block loading={form.submitting} disabled={() =&gt; !form.dirty()} onPress={() =&gt; void form.submit()} /&gt;
+      &lt;/View&gt;
+    &lt;/ScrollView&gt;
+  );
+};
+</code></pre>
+<p><code>createForm</code> 的第三个参数是选项：</p>
+<table>
+<thead>
+<tr>
+<th>选项</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>onSubmit(values)</code></td>
+<td><code>submit()</code> 拿到正确的值后做什么。它可以返回（或 resolve 为）<code>{ name: message }</code>：服务器给的错误，显示在对应字段下面。它抛出的错误由 <code>formError()</code> 显示</td>
+</tr>
+<tr>
+<td><code>showErrors</code></td>
+<td><code>&#39;change&#39;</code>（默认）：字段被修改后显示错误；<code>&#39;blur&#39;</code>：离开字段后才显示</td>
+</tr>
+</tbody></table>
+<p>异步规则在离开文本框时运行，<code>validateAll()</code> 和 <code>submit()</code> 也会运行它们；运行期间 <code>checking()</code> 为真。表单的 <code>ScrollView</code> 上有 <code>{...form.scroll()}</code> 时，<code>validate()</code>、<code>validateAll()</code> 和 <code>submit()</code> 会滚动到第一个有错误的字段，并把焦点放进去：文本框通过 <code>text(name)</code> 找到，其他控件要在外层 View 上加 <code>ref={form.anchor(&#39;agree&#39;)}</code>。</p>
 <h2 id="文本框"><a class="header-anchor" href="#文本框">#</a>文本框</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
 import { EditableLabel, PasswordField, SearchInput, TextField } from &#39;lupine.native.components&#39;;
 
 export const Fields = () =&gt; {
   const [query, setQuery] = createSignal(&#39;&#39;);
   const [note, setNote] = createSignal(&#39;&#39;);
+  const [site, setSite] = createSignal(&#39;&#39;);
   const [name, setName] = createSignal(&#39;未命名&#39;);
   return (
     &lt;View style={{ gap: 12 }}&gt;
       &lt;SearchInput value={query} onChangeText={setQuery} /&gt;
-      &lt;TextField label=&#39;备注&#39; multiline clearable value={note} onChangeText={setNote} error={() =&gt; (note().length &gt; 100 ? &#39;太长了&#39; : null)} hint=&#39;最多 100 个字符&#39; /&gt;
+      &lt;TextField label=&#39;备注&#39; multiline minRows={2} maxRows={5} clearable value={note} onChangeText={setNote} error={() =&gt; (note().length &gt; 100 ? &#39;太长了&#39; : null)} hint=&#39;最多 100 个字符&#39; /&gt;
+      &lt;TextField label=&#39;网站&#39; prefix=&#39;https://&#39; suffix=&#39;.com&#39; value={site} onChangeText={setSite} /&gt;
+      &lt;TextField label=&#39;体重&#39; keyboardType=&#39;decimal&#39; suffix=&#39;kg&#39; /&gt;
       &lt;PasswordField label=&#39;密码&#39; /&gt;
       &lt;EditableLabel value={name} onSave={(v) =&gt; void setName(v)} required placeholder=&#39;点击编辑&#39; /&gt;
     &lt;/View&gt;
   );
 };
 </code></pre>
-<p><code>TextField</code> 接受 <code>TextInput</code> 的属性（<code>value</code>、<code>onChangeText</code>、<code>placeholder</code>、<code>keyboardType</code>、<code>multiline</code>、<code>secureTextEntry</code>……），另有 <code>label</code>、<code>error</code>、<code>hint</code>、<code>icon</code>、<code>clearable</code>、<code>right</code> 和 <code>containerStyle</code>。<code>SearchInput</code> 是带搜索图标和清除按钮的 <code>TextField</code>，<code>PasswordField</code> 带一个显示密码的眼睛图标。<code>EditableLabel</code> 是一段文字，点击后变成输入框；<code>onSave</code> 可以返回 <code>false</code>（或返回它的 promise）来保留原来的文字。</p>
+<p><code>TextField</code> 接受 <code>TextInput</code> 的属性（<code>value</code>、<code>onChangeText</code>、<code>placeholder</code>、<code>keyboardType</code>、<code>multiline</code>、<code>secureTextEntry</code>……），另有 <code>label</code>、<code>error</code>、<code>hint</code>、<code>icon</code>、<code>clearable</code>、<code>prefix</code> 和 <code>suffix</code>（输入框前后的文字，比如 <code>&#39;https://&#39;</code>、<code>&#39;kg&#39;</code>，也可以是任意内容，比如一个小的 <code>PopupMenu</code>）、<code>right</code> 和 <code>containerStyle</code>。<code>SearchInput</code> 是带搜索图标和清除按钮的 <code>TextField</code>，<code>PasswordField</code> 带一个显示密码的眼睛图标。<code>EditableLabel</code> 是一段文字，点击后变成输入框；<code>onSave</code> 可以返回 <code>false</code>（或返回它的 promise）来保留原来的文字。</p>
+<p>加上 <code>multiline</code> 时，输入框随文字增高，从 <code>minRows</code>（2）行到 <code>maxRows</code>（8）行，再多就滚动。高度来自文字实际的大小（<code>onContentSize</code>），换了字体也准确。</p>
+<h2 id="输入提示"><a class="header-anchor" href="#输入提示">#</a>输入提示</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Autocomplete } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+import { findCities } from &#39;./api&#39;; // (query) =&gt; Promise&lt;{ label, value, description }[]&gt;
+
+export const Places = () =&gt; {
+  const [fruit, setFruit] = createSignal(&#39;&#39;);
+  const [city, setCity] = createSignal(&#39;&#39;);
+  return (
+    &lt;&gt;
+      &lt;Autocomplete label=&#39;水果&#39; options={[&#39;苹果&#39;, &#39;杏&#39;, &#39;香蕉&#39;, &#39;葡萄&#39;]} value={fruit} onChangeText={setFruit} clearable emptyText=&#39;没有这种水果&#39; /&gt;
+      &lt;Autocomplete label=&#39;城市&#39; icon={icons.mapPin} search={findCities} minChars={2} value={city} onChangeText={setCity} onSelect={(o) =&gt; console.log(o.value)} autoSelect /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>Autocomplete</code> 是一个文本框，输入时在下面列出建议（下面放不下时显示在上面）；返回键和 Esc 会关闭列表。选中的建议传给 <code>onSelect</code>，它的 label 填进文本框。</p>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>options</code></td>
+<td>文字或 <code>{ label, value?, description?, icon?, disabled? }</code>：只列出包含输入内容的选项，以它开头的排在前面</td>
+</tr>
+<tr>
+<td><code>search(query)</code></td>
+<td>代替 <code>options</code>：立即返回建议，或返回 promise（期间显示加载圈）；最后一次按键后等 <code>debounce</code> 毫秒（250）才运行</td>
+</tr>
+<tr>
+<td><code>minChars</code></td>
+<td>输入几个字后才显示建议（1；为 0 时获得焦点就列出全部）</td>
+</tr>
+<tr>
+<td><code>maxItems</code> <code>maxHeight</code></td>
+<td>最多几条建议（8）、列表的高度（300，更多时可以滚动）</td>
+</tr>
+<tr>
+<td><code>filter(option, query)</code></td>
+<td>代替“包含输入内容”的判断（用于 <code>options</code>）</td>
+</tr>
+<tr>
+<td><code>highlight</code></td>
+<td>输入的部分加粗（默认 true）</td>
+</tr>
+<tr>
+<td><code>emptyText</code></td>
+<td>没有匹配时显示的文字；没有它时列表隐藏</td>
+</tr>
+<tr>
+<td><code>autoSelect</code></td>
+<td>按回车选中第一条建议</td>
+</tr>
+</tbody></table>
+<p>另外还有文本框的属性：<code>value</code> 和 <code>onChangeText</code>（不给时自己保存文字）、<code>label</code>、<code>hint</code>、<code>error</code>、<code>icon</code>、<code>placeholder</code>、<code>clearable</code>、<code>disabled</code>、<code>autoFocus</code>、<code>keyboardType</code>、<code>returnKey</code>、<code>onSubmit</code>、<code>onFocus</code>、<code>onBlur</code>。</p>
+<img src="/lupine.js/assets/doc/demo/autocomplete.png" width="320" alt="Autocomplete">
+
+<h2 id="验证码"><a class="header-anchor" href="#验证码">#</a>验证码</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { OTP } from &#39;lupine.native.components&#39;;
+import { checkCode } from &#39;./api&#39;; // (code) =&gt; Promise&lt;boolean&gt;
+
+export const Verify = () =&gt; {
+  const [code, setCode] = createSignal(&#39;&#39;);
+  const [error, setError] = createSignal&lt;string | null&gt;(null);
+  return (
+    &lt;&gt;
+      &lt;OTP
+        label=&#39;验证码&#39;
+        value={code}
+        onChange={(c) =&gt; (setCode(c), setError(null))}
+        onComplete={async (c) =&gt; setError((await checkCode(c)) ? null : &#39;验证码不对&#39;)}
+        error={error}
+        shake
+      /&gt;
+      &lt;OTP label=&#39;PIN 码&#39; length={4} secure size=&#39;large&#39; center /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>OTP</code> 把一次性验证码或 PIN 码显示在一个个方框里，每格一个字符。输入时自动跳到下一格，删除时退回上一格；粘贴的验证码（“123 456”“G-123456”）会一次填满所有方框，长按也会粘贴剪贴板里的内容（<code>pasteOnLongPress</code>，默认 true）。</p>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>length</code></td>
+<td>方框个数（6）</td>
+</tr>
+<tr>
+<td><code>value</code> <code>onChange</code></td>
+<td>验证码；不给 <code>value</code> 时方框自己保存</td>
+</tr>
+<tr>
+<td><code>onComplete(code)</code></td>
+<td>所有方框都填满了</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td><code>&#39;number&#39;</code>（只能输数字，默认）或 <code>&#39;text&#39;</code>（字母和数字，转成大写，除非设了 <code>keepCase</code>）</td>
+</tr>
+<tr>
+<td><code>secure</code></td>
+<td>用圆点代替字符</td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td><code>true</code> 让方框变红；是文字时还会显示在下面。<code>shake</code>：出错时方框会抖动</td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td><code>&#39;small&#39;</code>、<code>&#39;medium&#39;</code>（默认）、<code>&#39;large&#39;</code>，或一个方框的宽度；方框之间隔 <code>gap</code>（8）</td>
+</tr>
+<tr>
+<td><code>center</code> <code>disabled</code> <code>autoFocus</code> <code>label</code> <code>hint</code></td>
+<td>和其他字段一样</td>
+</tr>
+</tbody></table>
+<p><code>cleanCode(text, length, kind?)</code> 只保留文字里能放进方框的字符。</p>
+<img src="/lupine.js/assets/doc/demo/otp.png" width="320" alt="OTP">
+
+<h2 id="数字键盘"><a class="header-anchor" href="#数字键盘">#</a>数字键盘</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { KeypadField, NumberKeyboard, openNumberKeyboard, T } from &#39;lupine.native.components&#39;;
+
+export const Pay = () =&gt; {
+  const [amount, setAmount] = createSignal(&#39;&#39;);
+  const [pin, setPin] = createSignal(&#39;&#39;);
+  return (
+    &lt;&gt;
+      &lt;T style={{ fontSize: 22 }}&gt;{() =&gt; amount() || &#39;0&#39;}&lt;/T&gt;
+      &lt;NumberKeyboard decimal decimals={2} maxLength={9} value={amount} onChange={setAmount} onDone={() =&gt; console.log(amount())} /&gt;
+      &lt;KeypadField label=&#39;支付密码&#39; secure random maxLength={6} value={pin} onChange={setPin} placeholder=&#39;6 位数字&#39; /&gt;
+    &lt;/&gt;
+  );
+};
+
+export const askId = async () =&gt; {
+  const id = await openNumberKeyboard({ title: &#39;身份证号&#39;, extraKey: &#39;X&#39;, maxLength: 18 }); // 取消时为 null
+  if (id) console.log(id);
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>NumberKeyboard</code></td>
+<td>放在页面里的数字键盘：<code>value</code> 加 <code>onChange</code>（按键会修改它），或者用 <code>onKey(key)</code> 接收每个按键（<code>&#39;0&#39;</code> 到 <code>&#39;9&#39;</code>、<code>&#39;.&#39;</code>、<code>&#39;delete&#39;</code>）；<code>onDone</code> 加一个“完成”键（<code>doneText</code>）；<code>random</code> 每次打乱数字的顺序（输密码时）</td>
+</tr>
+<tr>
+<td><code>openNumberKeyboard(options)</code></td>
+<td>在底部面板里显示键盘，上方显示已输入的内容：<code>value</code>、<code>title</code>、<code>placeholder</code>、<code>secure</code>（显示圆点）、<code>random</code>；返回输入的文字，或 <code>null</code></td>
+</tr>
+<tr>
+<td><code>KeypadField</code></td>
+<td>点击后打开这个面板的字段：<code>value</code>、<code>onChange</code>、<code>label</code>、<code>error</code>、<code>hint</code>、<code>placeholder</code>、<code>title</code>、<code>secure</code>（值显示为圆点）、<code>random</code>、<code>disabled</code></td>
+</tr>
+</tbody></table>
+<p>三者都接受 <code>decimal</code>（小数点键；开头的 0 会被下一个数字替换）、<code>decimals</code>（小数位数）、<code>maxLength</code> 和 <code>extraKey</code>（左下角换成另一个键代替小数点，比如身份证号的 X）。<code>pressKey(value, key, options)</code> 是一个按键对值的作用。</p>
+<h2 id="输入格式"><a class="header-anchor" href="#输入格式">#</a>输入格式</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { applyMask, MaskInput, unmask } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const Payment = () =&gt; {
+  const [phone, setPhone] = createSignal(&#39;&#39;);
+  const [card, setCard] = createSignal(&#39;&#39;);
+  const [date, setDate] = createSignal(&#39;&#39;);
+  return (
+    &lt;&gt;
+      &lt;MaskInput label=&#39;电话&#39; mask=&#39;(999) 999-9999&#39; value={phone} onChange={(raw, text) =&gt; (setPhone(raw), console.log(text))} /&gt;
+      &lt;MaskInput label=&#39;卡号&#39; mask=&#39;9999 9999 9999 9999&#39; value={card} onChange={setCard} icon={icons.creditCard} /&gt;
+      &lt;MaskInput label=&#39;日期&#39; mask=&#39;9999/99/99&#39; placeholder=&#39;YYYY/MM/DD&#39; value={date} onChange={setDate} /&gt;
+    &lt;/&gt;
+  );
+};
+
+applyMask(&#39;(999) 999-9999&#39;, &#39;5551&#39;); // &#39;(555) 1&#39;
+unmask(&#39;(999) 999-9999&#39;, &#39;(555) 12&#39;); // &#39;55512&#39;
+</code></pre>
+<p><code>MaskInput</code> 是会按格式整理输入内容的文本框。<code>mask</code> 里 <code>9</code> 代表一个数字，<code>a</code> 代表一个字母，<code>*</code> 两者都行；其余字符由输入框自动加上。<code>value</code> 保存原始字符，<code>onChange(raw, text)</code> 收到原始字符和整理后的文字。其他属性和 <code>TextField</code> 相同，但没有 <code>onChangeText</code> 和 <code>maxLength</code>。<code>applyMask(mask, raw)</code> 和 <code>unmask(mask, text)</code> 在两者之间转换。</p>
 <h2 id="数字"><a class="header-anchor" href="#数字">#</a>数字</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { InputNumber, RangeSlider, Stepper } from &#39;lupine.native.components&#39;;
 
@@ -103,6 +381,54 @@ export const Numbers = () =&gt; {
 };
 </code></pre>
 <p><code>Stepper</code>：<code>value</code>、<code>onChange</code>、<code>min</code>、<code>max</code>、<code>step</code>、<code>format</code>。<code>InputNumber</code> 是可以输入的数字框，两边有 − 和 +（<code>label</code>、<code>unit</code>、<code>error</code>、<code>hint</code>、<code>min</code>、<code>max</code>、<code>step</code>）；离开输入框时，不是数字的内容会被丢掉。<code>RangeSlider</code> 有两个滑块：<code>value</code>（<code>[from, to]</code>）、<code>onChange</code>、<code>min</code>（0）、<code>max</code>（100）、<code>step</code>、<code>minDistance</code>、<code>format</code>（上方的标签）、<code>onEnd</code>。单个滑块用 lupine.native.core 的 <code>Slider</code>。</p>
+<h2 id="刻度滑块和旋钮"><a class="header-anchor" href="#刻度滑块和旋钮">#</a>刻度滑块和旋钮</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { col, Knob, MarkSlider, RangeSlider } from &#39;lupine.native.components&#39;;
+
+export const Mixer = () =&gt; {
+  const [level, setLevel] = createSignal(40);
+  const [price, setPrice] = createSignal&lt;readonly [number, number]&gt;([20, 60]);
+  const [volume, setVolume] = createSignal(30);
+  const [pan, setPan] = createSignal(0);
+  return (
+    &lt;&gt;
+      &lt;MarkSlider value={level} onChange={setLevel} step={10} ticks bubble marks={[0, 50, 100]} format={(v) =&gt; `${v}%`} /&gt;
+      &lt;RangeSlider value={price} onChange={setPrice} step={5} bubble=&#39;always&#39; marks={[{ value: 0, label: &#39;免费&#39; }, { value: 50 }, { value: 100, label: &#39;100 元&#39; }]} format={(v) =&gt; `${v} 元`} /&gt;
+      &lt;View style={{ flexDirection: &#39;row&#39;, gap: 28 }}&gt;
+        &lt;Knob value={volume} onChange={setVolume} label=&#39;音量&#39; /&gt;
+        &lt;Knob mode=&#39;turn&#39; size={80} min={-50} max={50} value={pan} onChange={setPan} label=&#39;声道&#39; color={col(&#39;warning&#39;)} /&gt;
+      &lt;/View&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>MarkSlider</code> 是画在组件里的单滑块（不是平台的 <code>Slider</code>）：<code>value</code>、<code>onChange</code>、<code>min</code>（0）、<code>max</code>（100）、<code>step</code>、<code>color</code>、<code>disabled</code>、<code>onEnd</code>。它和 <code>RangeSlider</code> 还接受：</p>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>marks</code></td>
+<td>轨道下方的刻度：<code>[0, 50, 100]</code>（文字由 <code>format</code> 决定），或 <code>{ value, label? }</code>（没有 label 时只有刻度线）</td>
+</tr>
+<tr>
+<td><code>ticks</code></td>
+<td>每一步一个小刻度（最多 100 个）</td>
+</tr>
+<tr>
+<td><code>bubble</code></td>
+<td>拖动时在滑块上方显示数值（<code>true</code>），或 <code>&#39;always&#39;</code> 一直显示</td>
+</tr>
+<tr>
+<td><code>format(value)</code></td>
+<td>数值的文字</td>
+</tr>
+</tbody></table>
+<p><code>Knob</code> 是旋钮：一段圆弧表示当前值，中间是数字和 <code>label</code>。属性：<code>value</code>、<code>onChange</code>、<code>min</code>（0）、<code>max</code>（100）、<code>step</code>（1）、<code>size</code>（96）、<code>mode</code>（<code>&#39;drag&#39;</code> 默认：向上或向右拖动变大，拖 <code>travel</code> px（200）走完整个范围；<code>&#39;turn&#39;</code>：手指在旋钮周围的位置就是值）、<code>format</code>、<code>color</code>、<code>disabled</code>、<code>onEnd</code>。</p>
+<img src="/lupine.js/assets/doc/demo/sliders-knob.png" width="300" alt="MarkSlider、带刻度的 RangeSlider、Knob、Stars">
+
 <h2 id="选项"><a class="header-anchor" href="#选项">#</a>选项</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
 import { Checkbox, Chips, Radio, RadioGroup, SegmentedControl, Stars } from &#39;lupine.native.components&#39;;
 
@@ -124,7 +450,32 @@ export const Choices = () =&gt; {
   );
 };
 </code></pre>
-<p><code>RadioGroup</code>、<code>SegmentedControl</code>、<code>Chips</code> 和 <code>Select</code> 的 <code>options</code> 可以是值（<code>[&#39;a&#39;, &#39;b&#39;]</code>），也可以是 <code>{ label, value, icon?, disabled? }</code>。<code>Chips</code> 选一个（<code>value</code> 是一个值），加上 <code>multiple</code> 可以选多个（<code>value</code> 是数组）。<code>Checkbox</code> 和 <code>Radio</code> 接受 <code>label</code>、<code>disabled</code> 和子元素。<code>Stars</code> 的 <code>value</code> 给普通数字而不是 signal 时，它自己记住点击的值：<code>&lt;Stars value={item.level} onChange={(v) =&gt; save(v)} /&gt;</code>。</p>
+<p><code>RadioGroup</code>、<code>SegmentedControl</code>、<code>Chips</code> 和 <code>Select</code> 的 <code>options</code> 可以是值（<code>[&#39;a&#39;, &#39;b&#39;]</code>），也可以是 <code>{ label, value, icon?, disabled? }</code>。<code>Chips</code> 选一个（<code>value</code> 是一个值），加上 <code>multiple</code> 可以选多个（<code>value</code> 是数组）。<code>Checkbox</code> 和 <code>Radio</code> 接受 <code>label</code>、<code>disabled</code> 和子元素。<code>Stars</code> 的 <code>value</code> 给普通数字而不是 signal 时，它自己记住点击的值：<code>&lt;Stars value={item.level} onChange={(v) =&gt; save(v)} /&gt;</code>。加上 <code>allowHalf</code> 时点星星的左半边算半颗，<code>icon</code> 换成别的形状（<code>icons.heart</code>），<code>readonly</code> 只显示不接受点击。</p>
+<h2 id="选项组和选项卡片"><a class="header-anchor" href="#选项组和选项卡片">#</a>选项组和选项卡片</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { CheckboxCard, CheckboxGroup, RadioGroup } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const plans = [
+  { label: &#39;基础版&#39;, value: &#39;basic&#39;, description: &#39;1 个用户，10 GB&#39;, icon: icons.user },
+  { label: &#39;团队版&#39;, value: &#39;team&#39;, description: &#39;最多 10 个用户，1 TB&#39;, icon: icons.users },
+  { label: &#39;企业版&#39;, value: &#39;company&#39;, description: &#39;不限人数，不限容量&#39;, disabled: true },
+];
+
+export const Plan = () =&gt; {
+  const [langs, setLangs] = createSignal&lt;readonly string[]&gt;([&#39;ts&#39;]);
+  const [plan, setPlan] = createSignal&lt;string | null&gt;(&#39;basic&#39;);
+  const [backup, setBackup] = createSignal(false);
+  return (
+    &lt;&gt;
+      &lt;CheckboxGroup options={[{ label: &#39;TypeScript&#39;, value: &#39;ts&#39; }, { label: &#39;Rust&#39;, value: &#39;rust&#39; }, { label: &#39;Go&#39;, value: &#39;go&#39; }]} value={langs} onChange={setLangs} min={1} max={2} /&gt;
+      &lt;RadioGroup cards options={plans} value={plan} onChange={setPlan} /&gt;
+      &lt;CheckboxCard title=&#39;备份&#39; description=&#39;每天夜里&#39; icon={icons.cloud} value={backup} onChange={setBackup} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>CheckboxGroup</code> 是一组复选框：<code>options</code>、<code>value</code>（数组，按选项的顺序）、<code>onChange</code>、<code>horizontal</code>，以及 <code>min</code> / <code>max</code>（最少、最多能勾几个；到了限制，其余的就不能点了）。加上 <code>cards</code> 时，<code>CheckboxGroup</code> 和 <code>RadioGroup</code> 把每个选项显示成一张卡片，带上它的 <code>description</code> 和 <code>icon</code>。</p>
+<p>单独的卡片：<code>CheckboxCard</code>（<code>value</code>、<code>onChange</code>）和 <code>RadioCard</code>（<code>on</code>、<code>onPress</code>）接受 <code>title</code>、<code>description</code>、<code>icon</code>、<code>disabled</code>、<code>style</code> 和子元素。两者都是 <code>ChoiceCard</code>，它角上的标记 <code>mark</code> 可以是 <code>&#39;check&#39;</code>、<code>&#39;radio&#39;</code> 或 <code>&#39;none&#39;</code>。</p>
 <h2 id="标签"><a class="header-anchor" href="#标签">#</a>标签</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { TagInput } from &#39;lupine.native.components&#39;;
 
@@ -137,19 +488,75 @@ export const Tags = () =&gt; {
 <h2 id="下拉选择"><a class="header-anchor" href="#下拉选择">#</a>下拉选择</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { Select } from &#39;lupine.native.components&#39;;
 
+const food = [
+  { label: &#39;苹果&#39;, value: &#39;apple&#39;, group: &#39;水果&#39; },
+  { label: &#39;香蕉&#39;, value: &#39;banana&#39;, group: &#39;水果&#39; },
+  { label: &#39;羽衣甘蓝&#39;, value: &#39;kale&#39;, group: &#39;蔬菜&#39;, description: &#39;深绿色的叶子&#39; },
+  { label: &#39;大米&#39;, value: &#39;rice&#39;, group: &#39;谷物&#39; },
+];
+
 export const Languages = () =&gt; {
   const [one, setOne] = createSignal&lt;string | null&gt;(null);
   const [some, setSome] = createSignal&lt;readonly string[]&gt;([]);
+  const [meals, setMeals] = createSignal&lt;readonly string[]&gt;([&#39;banana&#39;, &#39;kale&#39;]);
   const options = [{ label: &#39;English&#39;, value: &#39;en&#39; }, { label: &#39;中文&#39;, value: &#39;zh&#39; }, { label: &#39;日本語&#39;, value: &#39;ja&#39; }];
   return (
     &lt;&gt;
       &lt;Select label=&#39;语言&#39; options={options} value={one} onChange={setOne} placeholder=&#39;请选择&#39; /&gt;
       &lt;Select label=&#39;会说的语言&#39; multiple search options={options} value={some} onChange={setSome} /&gt;
+      &lt;Select label=&#39;食物&#39; multiple tags options={food} value={meals} onChange={setMeals} /&gt;
     &lt;/&gt;
   );
 };
 </code></pre>
-<p>选项显示在从底部弹出的面板里；<code>search</code> 在上方加一个搜索框，<code>multiple</code> 加一个“完成”按钮。另有 <code>title</code>、<code>error</code>、<code>hint</code>、<code>disabled</code>。更多选择器（滚轮、日期、颜色、多级）见<a href="javascript:lpPressLoad('/zh/native-components/pickers')">选择器</a>。</p>
+<p>选项显示在从底部弹出的面板里；<code>search</code> 在上方加一个搜索框，<code>multiple</code> 加一个“完成”按钮。带 <code>group</code> 的选项归到以它为标题的分组下（分组按第一次出现的顺序排列），<code>description</code> 是标签下面的第二行文字。多选时，<code>tags</code> 把选中的项显示成字段里带 x 的小标签。另有 <code>title</code>、<code>error</code>、<code>hint</code>、<code>disabled</code>。更多选择器（滚轮、日期、颜色、多级）见<a href="javascript:lpPressLoad('/zh/native-components/pickers')">选择器</a>。</p>
+<h2 id="树形选择"><a class="header-anchor" href="#树形选择">#</a>树形选择</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { TreeNode, TreeSelect } from &#39;lupine.native.components&#39;;
+
+const places: TreeNode[] = [
+  { key: &#39;eu&#39;, label: &#39;欧洲&#39;, items: [{ key: &#39;fr&#39;, label: &#39;法国&#39; }, { key: &#39;de&#39;, label: &#39;德国&#39; }] },
+  { key: &#39;as&#39;, label: &#39;亚洲&#39;, items: [{ key: &#39;jp&#39;, label: &#39;日本&#39; }, { key: &#39;cn&#39;, label: &#39;中国&#39;, items: [{ key: &#39;bj&#39;, label: &#39;北京&#39; }, { key: &#39;sh&#39;, label: &#39;上海&#39; }] }] },
+];
+
+export const Regions = () =&gt; {
+  const [one, setOne] = createSignal&lt;string | null&gt;(&#39;sh&#39;);
+  const [many, setMany] = createSignal&lt;readonly string[]&gt;([&#39;fr&#39;, &#39;de&#39;]);
+  return (
+    &lt;&gt;
+      &lt;TreeSelect label=&#39;城市&#39; items={places} value={one} onChange={setOne} leafOnly /&gt;
+      &lt;TreeSelect label=&#39;国家&#39; multiple tags items={places} value={many} onChange={setMany} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>TreeSelect</code> 在底部面板里显示一棵 <a href="javascript:lpPressLoad('/zh/native-components/data')"><code>Tree</code></a> 的节点。不加 <code>multiple</code> 时选一个节点（<code>leafOnly</code>：只能选没有子节点的），<code>onChange</code> 收到它的 key 和节点本身。加 <code>multiple</code> 时节点带复选框：<code>value</code> 保存被勾选的叶子节点的 key，勾选一个节点会勾选它的子节点，<code>tags</code> 把选中的显示成标签（叶子全被勾选的节点合成一个）。另有 <code>label</code>、<code>error</code>、<code>hint</code>、<code>placeholder</code>、<code>title</code>、<code>disabled</code>。</p>
+<h2 id="签名和裁剪"><a class="header-anchor" href="#签名和裁剪">#</a>签名和裁剪</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Button, Cropper, CropperHandle, Signature, SignatureHandle } from &#39;lupine.native.components&#39;;
+
+export const Sign = () =&gt; {
+  let pad: SignatureHandle;
+  return (
+    &lt;&gt;
+      &lt;Signature ref={(h) =&gt; (pad = h)} height={180} onChange={(strokes) =&gt; console.log(strokes.length)} /&gt;
+      &lt;Button title=&#39;保存&#39; onPress={async () =&gt; console.log(pad.isEmpty() ? &#39;空的&#39; : await pad.toPng({ background: &#39;#ffffff&#39; }))} /&gt;
+    &lt;/&gt;
+  );
+};
+
+export const Photo = (p: { photo: string }) =&gt; {
+  let cropper: CropperHandle;
+  return (
+    &lt;&gt;
+      &lt;Cropper src={p.photo} shape=&#39;circle&#39; height={260} ref={(h) =&gt; (cropper = h)} onChange={(rect) =&gt; console.log(rect)} /&gt;
+      &lt;Button title=&#39;使用&#39; onPress={async () =&gt; console.log(await cropper.toPng({ width: 160 }))} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>Signature</code> 是用手指或鼠标签名的画板，右上角有撤销和清除（<code>toolbar={false}</code>：不要它们）。属性：<code>penColor</code>（默认文字颜色）、<code>penWidth</code>（2.5）、<code>height</code>（200）、<code>placeholder</code>、<code>disabled</code>、<code>onChange(strokes)</code>、<code>ref</code>。句柄有 <code>clear()</code>、<code>undo()</code>、<code>isEmpty()</code>、<code>strokes()</code>、<code>toPath()</code>（SVG 路径数据）、<code>toSvg({ color?, background? })</code>（完整的 SVG 文件）和 <code>toPng({ color?, background?, scale? })</code>（data: URL，每点 2 像素）。</p>
+<p><code>Cropper</code> 在固定的取景框下显示一张图片，用两指、双击或下方的滑块移动和缩放（<code>zoomBar={false}</code>：不要滑块）。属性：<code>src</code>、<code>shape</code>（<code>&#39;rect&#39;</code> 默认，<code>&#39;circle&#39;</code> 用于头像）、<code>aspect</code>（矩形的宽高比，1）、<code>height</code>（320）、<code>maxZoom</code>（4）、<code>onChange(rect)</code>、<code>ref</code>。<code>CropRect</code> 是 <code>{ x, y, width, height }</code>，单位是图片的像素；句柄有 <code>rect()</code>、<code>toPng({ width? })</code>（data: URL；圆形时四角透明）和 <code>reset()</code>。</p>
+<img src="/lupine.js/assets/doc/demo/signature.png" width="300" alt="Signature">
+
 <h2 id="自己做控件用的部件"><a class="header-anchor" href="#自己做控件用的部件">#</a>自己做控件用的部件</h2><table>
 <thead>
 <tr>
@@ -167,7 +574,7 @@ export const Languages = () =&gt; {
 </tr>
 <tr>
 <td><code>SelectBox</code></td>
-<td>显示 <code>text()</code> 并在点击时调用 <code>onPress</code> 的字段：<code>Select</code> 和各种选择器的基础</td>
+<td>显示 <code>text()</code>（或 <code>tags()</code>：带 x 的小标签）并在点击时调用 <code>onPress</code> 的字段：<code>Select</code> 和各种选择器的基础</td>
 </tr>
 <tr>
 <td><code>toOptions(list)</code></td>

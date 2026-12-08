@@ -1,0 +1,193 @@
+<h1 id="对话与-ai"><a class="header-anchor" href="#对话与-ai">#</a>对话与 AI</h1><p>用于对话的部件：人与人之间的对话（气泡、分组、日期、已发送消息的状态），以及和助手的对话（流式出现的回答、它的思考过程、它调用的工具）。这些部件自己不发送任何东西：应用把消息放在一个 signal 里，回答到来时修改它们。</p>
+<h2 id="消息"><a class="header-anchor" href="#消息">#</a>消息</h2><pre><code class="language-tsx">import { createSignal, Show, View } from &#39;lupine.native.core&#39;;
+import { ChatList, ChatMessage, col, MessageStatus, PromptInput, TypingDots } from &#39;lupine.native.components&#39;;
+import { sendMessage } from &#39;./api&#39;; // (text, files) =&gt; Promise&lt;void&gt;，自己写的请求
+
+export const Conversation = (p: { typing: () =&gt; boolean }) =&gt; {
+  const [messages, setMessages] = createSignal&lt;ChatMessage[]&gt;([
+    { id: 1, name: &#39;Ada&#39;, text: &#39;明天你来吗？&#39;, time: Date.now() - 3600000 },
+    { id: 2, mine: true, text: &#39;来，七点到。&#39;, time: Date.now() - 3500000, status: &#39;read&#39; },
+  ]);
+  const send = (text: string, files: string[]) =&gt; {
+    const [status, setStatus] = createSignal&lt;MessageStatus&gt;(&#39;sending&#39;);
+    setMessages([...messages(), { id: Date.now(), mine: true, text, time: Date.now(), status }]);
+    sendMessage(text, files).then(() =&gt; setStatus(&#39;sent&#39;), () =&gt; setStatus(&#39;failed&#39;));
+  };
+  return (
+    &lt;View style={{ flex: 1, backgroundColor: col(&#39;bg&#39;) }}&gt;
+      &lt;ChatList messages={messages} onRetry={(m) =&gt; console.log(&#39;again&#39;, m.id)} footer={&lt;Show when={p.typing}&gt;&lt;TypingDots /&gt;&lt;/Show&gt;} /&gt;
+      &lt;PromptInput attach=&#39;images&#39; onSend={send} style={{ margin: 8 }} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<p>一条 <code>ChatMessage</code>：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>在列表里唯一</td>
+</tr>
+<tr>
+<td><code>mine</code></td>
+<td>显示在右边，用主色</td>
+</tr>
+<tr>
+<td><code>name</code> <code>avatar</code></td>
+<td>发送者；头像图片（路径或地址），没有时显示名字的首字母</td>
+</tr>
+<tr>
+<td><code>text</code></td>
+<td>文字；会增长时给 signal</td>
+</tr>
+<tr>
+<td><code>markdown</code></td>
+<td>文字是 Markdown</td>
+</tr>
+<tr>
+<td><code>content()</code></td>
+<td>任意内容，显示在文字下面或代替文字</td>
+</tr>
+<tr>
+<td><code>time</code></td>
+<td>毫秒数，和 <code>Date.now()</code> 一样</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td><code>&#39;sending&#39;</code>、<code>&#39;sent&#39;</code>、<code>&#39;read&#39;</code> 或 <code>&#39;failed&#39;</code>（会变化时给 signal）</td>
+</tr>
+<tr>
+<td><code>plain</code></td>
+<td>不要气泡，占满整个宽度：助手的回答</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ChatList</code></td>
+<td>新消息到来时保持在底部（向上翻过时会出现一个回到底部的按钮），消息之间显示日期：<code>messages</code>、<code>renderMessage(m, info)</code>（换一种样子；<code>info()</code> 是它在分组里的位置）、<code>onRetry(m)</code>、<code>groupMinutes</code>（5）、<code>showNames</code>、<code>showAvatars</code>、<code>header</code>、<code>footer</code>（有人正在输入、建议）、<code>empty</code>、<code>style</code>。它需要一个高度（<code>flex: 1</code>）</td>
+</tr>
+<tr>
+<td><code>ChatBubble</code></td>
+<td>一条消息：上面的字段，以及 <code>first</code> / <code>last</code>（在分组里：名字在第一条上方，头像和时间在最后一条旁边）、<code>showName</code>、<code>showAvatar</code>、<code>onRetry</code>（重新发送失败的消息）、<code>onLongPress</code></td>
+</tr>
+<tr>
+<td><code>PromptInput</code></td>
+<td>随文字增高的输入框，附件显示为小标签，带发送和停止按钮：<code>onSend(text, files)</code>（返回 <code>false</code> 时文字留在输入框里），<code>value</code> 加 <code>onChangeText</code>，<code>busy</code> 加 <code>onStop</code>（用停止按钮代替发送按钮），<code>placeholder</code>，<code>attach</code>（<code>&#39;images&#39;</code> 或 <code>&#39;files&#39;</code>：添加附件的按钮），<code>maxLines</code>（6，再多就滚动），<code>enterSends</code>（桌面系统和网页默认开启：回车发送，Shift+回车或 Alt+回车换行；手机用按钮发送），<code>disabled</code>，<code>style</code></td>
+</tr>
+<tr>
+<td><code>TypingDots</code></td>
+<td>有人正在输入时的三个点</td>
+</tr>
+</tbody></table>
+<p>同一发送者在 <code>groupMinutes</code> 之内的消息是一组：名字只显示一次，头像和时间显示在最后一条旁边。</p>
+<img src="/lupine.js/assets/doc/demo/chat.png" width="320" alt="ChatList、PromptInput">
+
+<h2 id="助手"><a class="header-anchor" href="#助手">#</a>助手</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { ChatList, ChatMessage, PromptInput, StreamingMarkdown, Suggestions, Thinking, ToolCall, ToolStatus } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+import { askModel } from &#39;./api&#39;; // 自己写的请求，回答的各个部分到来时通知
+
+export const Assistant = () =&gt; {
+  const [messages, setMessages] = createSignal&lt;ChatMessage[]&gt;([]);
+  const [busy, setBusy] = createSignal(false);
+  const ask = (question: string) =&gt; {
+    const [thinking, setThinking] = createSignal(true);
+    const [thoughts, setThoughts] = createSignal(&#39;&#39;);
+    const [tool, setTool] = createSignal&lt;ToolStatus&gt;(&#39;running&#39;);
+    const [result, setResult] = createSignal&lt;unknown&gt;(undefined);
+    const [text, setText] = createSignal(&#39;&#39;);
+    const [streaming, setStreaming] = createSignal(true);
+    setBusy(true);
+    setMessages([
+      ...messages(),
+      { id: `q${Date.now()}`, mine: true, text: question, time: Date.now() },
+      {
+        id: `a${Date.now()}`,
+        plain: true,
+        time: Date.now(),
+        content: () =&gt; (
+          &lt;&gt;
+            &lt;Thinking running={thinking} text={thoughts} /&gt;
+            &lt;ToolCall name=&#39;get_weather&#39; args={{ city: &#39;Auckland&#39; }} status={tool} result={result} /&gt;
+            &lt;StreamingMarkdown text={text} cursor={streaming} fontSize={15} /&gt;
+          &lt;/&gt;
+        ),
+      },
+    ]);
+    askModel(question, {
+      onThought: (part: string) =&gt; setThoughts(thoughts() + part),
+      onTool: (answer: unknown) =&gt; (setThinking(false), setResult(answer), setTool(&#39;done&#39;)),
+      onText: (part: string) =&gt; (setThinking(false), setText(text() + part)),
+      onEnd: () =&gt; (setStreaming(false), setBusy(false)),
+    });
+  };
+  const prompts = [&#39;明天天气怎么样？&#39;, &#39;用代码写一个计数器&#39;];
+  return (
+    &lt;&gt;
+      &lt;ChatList messages={messages} showAvatars={false} empty={&lt;Suggestions items={prompts} onPick={ask} icon={icons.sparkles} /&gt;} /&gt;
+      &lt;PromptInput busy={busy} onStop={() =&gt; setBusy(false)} onSend={(question) =&gt; ask(question)} attach=&#39;files&#39; placeholder=&#39;问点什么&#39; /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>StreamingMarkdown</code></td>
+<td>文字不断增长的 Markdown，比如流式出现的回答：只重画最后一块。<code>text</code>（signal）、<code>cursor</code>（文字还在到来时末尾的标记），以及和 <code>Markdown</code> 相同的 <code>fontSize</code>、<code>onLink</code>、<code>image</code>、<code>style</code></td>
+</tr>
+<tr>
+<td><code>Thinking</code></td>
+<td>助手回答之前的思考：<code>running</code> 期间显示加载图标，之后显示用了多久（<code>seconds</code>，默认自动计时）。点击展开 <code>text</code>（Markdown）；<code>open</code> 让它一开始就展开</td>
+</tr>
+<tr>
+<td><code>ToolCall</code></td>
+<td>助手调用的工具：<code>name</code>、<code>status</code>（<code>&#39;running&#39;</code>、<code>&#39;done&#39;</code>、<code>&#39;failed&#39;</code>）、<code>icon</code>；点击展开 <code>args</code> 和 <code>result</code>（对象显示为缩进的 JSON，文字原样显示）；<code>open</code></td>
+</tr>
+<tr>
+<td><code>Suggestions</code></td>
+<td>可以直接点的提问，免得打字：<code>items</code>、<code>onPick(text)</code>、<code>icon</code>、<code>style</code></td>
+</tr>
+</tbody></table>
+<p>回答里的代码块带颜色（<a href="javascript:lpPressLoad('/zh/native-components/media#%E4%BB%A3%E7%A0%81')"><code>CodeBlock</code></a>）。<code>markdown: true</code> 的消息也这样显示文字。</p>
+<h2 id="辅助函数"><a class="header-anchor" href="#辅助函数">#</a>辅助函数</h2><table>
+<thead>
+<tr>
+<th>名称</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>chatGroups(messages, gap?)</code></td>
+<td>每条消息的 <code>first</code> 和 <code>last</code>（是否是分组的第一条、最后一条），以及新的一天从它开始时的 <code>day</code></td>
+</tr>
+<tr>
+<td><code>streamChunks(text)</code></td>
+<td>把 Markdown 切成在末尾继续追加文字时不会再变的若干块</td>
+</tr>
+<tr>
+<td><code>clockTime(time)</code>、<code>dayLabel(time)</code></td>
+<td>09:05；今天、昨天或日期</td>
+</tr>
+<tr>
+<td><code>formatJson(value)</code></td>
+<td>对象写成缩进的 JSON，文字原样返回</td>
+</tr>
+</tbody></table>
+<p><a href="javascript:lpPressLoad('/zh/native-components/overview#%E7%A4%BA%E4%BE%8B')">示例</a>里有一段人与人的对话，还有一个助手：它的回答由定时器一个词一个词地给出，不需要网络。</p>

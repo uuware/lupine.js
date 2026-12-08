@@ -46,7 +46,7 @@ title: 各平台
 ## 所有平台
 
 - 没有 DOM、`Blob`、`XMLHttpRequest`；npm 包要不依赖它们才能用。
-- 样式只有 [文档列出的](style)：没有 `borderStyle: dashed`、3D 变换、非等比缩放。
+- 样式只有 [文档列出的](style)：没有 `borderStyle: dashed`；3D 旋转（`rotateX`、`rotateY`）的透视是固定的。
 - 阴影、渐变、圆角在每个平台上都有，细节（模糊的衰减）略有不同。
 - 字体渲染是平台自己的，文字宽度会有细微差别，不要依赖固定的换行位置。
 - 系统控件（`Button`、`Switch`、`Slider`）的外观随平台不同；要完全一致时用 `lupine.native.components`。

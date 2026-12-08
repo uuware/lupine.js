@@ -18,6 +18,9 @@ const targets = {
   'macos-hermes': ['macos'],
   'macos-hermes-prebuilt': ['macos', '--hermes=prebuilt'],
   'macos-quickjs': ['macos', '--engine=quickjs'],
+  // the app as machine code (Static Hermes), experimental
+  'macos-hermes-aot': ['macos', '--aot'],
+  'windows-hermes-aot': [...windows, vm, '--aot'],
   'windows-hermes': [...windows, vm],
   'windows-hermes-prebuilt': [...windows, vm, '--hermes=prebuilt'],
   'windows-quickjs': [...windows, vm, '--engine=quickjs'],
@@ -30,6 +33,9 @@ const targets = {
   'ios-simulator': ['ios'],
   iphone: ['ios', '--device', `--serial=${option('iphone', '')}`, `--team=${option('team', '')}`, ...(option('iphone-id', '') ? [`--id=${option('iphone-id', '')}`] : [])],
   android: ['android', `--serial=${option('android', '')}`, '--abis=arm64-v8a', ...(option('android-id', '') ? [`--id=${option('android-id', '')}`] : [])],
+  'ios-simulator-aot': ['ios', '--aot'],
+  'iphone-aot': ['ios', '--aot', '--device', `--serial=${option('iphone', '')}`, `--team=${option('team', '')}`, ...(option('iphone-id', '') ? [`--id=${option('iphone-id', '')}`] : [])],
+  'android-aot': ['android', '--aot', `--serial=${option('android', '')}`, '--abis=arm64-v8a', ...(option('android-id', '') ? [`--id=${option('android-id', '')}`] : [])],
 };
 const build = (t) => t.filter((a) => !a.startsWith('--env=') && !a.startsWith('--vm=')).join(' ');
 

@@ -14,7 +14,7 @@ export const NoteSearch = () => {
   const header = (
     <View style={{ backgroundColor: col('header'), paddingTop: () => insets().top }}>
       <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 8, paddingRight: 12 }}>
-        <IconButton name={icons.back} size={24} color={col('headerText')} onPress={() => void router.back()} testID='header-back' />
+        <IconButton name={icons.chevronLeft} size={24} color={col('headerText')} onPress={() => void router.back()} testID='header-back' />
         <SearchInput
           containerStyle={{ flex: 1 }} value={query} onChangeText={setQuery} onSubmit={(q) => searchHistory.add(q)} autoFocus
           placeholder={tr('search.placeholder', 'Search titles and notes…')} testID='search-input'

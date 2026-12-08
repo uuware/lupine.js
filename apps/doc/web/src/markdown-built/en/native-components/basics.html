@@ -56,6 +56,51 @@ export const Buttons = () =&gt; {
 <p><code>IconButton</code>: <code>name</code>, <code>onPress</code>, <code>size</code> (of the icon, default 22), <code>color</code>, <code>selected</code>.</p>
 <img src="/lupine.js/assets/doc/demo/buttons.png" width="320" alt="Button, IconButton">
 
+<h2 id="button-groups"><a class="header-anchor" href="#button-groups">#</a>Button groups</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { ButtonGroup, SplitButton } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const Editor = () =&gt; {
+  const [view, setView] = createSignal&lt;string | null&gt;(&#39;week&#39;);
+  return (
+    &lt;View style={{ gap: 12 }}&gt;
+      &lt;ButtonGroup value={view} onChange={setView} items={[{ key: &#39;day&#39;, title: &#39;Day&#39; }, { key: &#39;week&#39;, title: &#39;Week&#39; }, { key: &#39;month&#39;, title: &#39;Month&#39; }]} /&gt;
+      &lt;ButtonGroup
+        kind=&#39;outline&#39;
+        size=&#39;small&#39;
+        items={[
+          { key: &#39;undo&#39;, title: &#39;Undo&#39;, icon: icons.undo, onPress: () =&gt; {} },
+          { key: &#39;redo&#39;, title: &#39;Redo&#39;, icon: icons.redo, disabled: true },
+          { key: &#39;copy&#39;, icon: icons.copy, onPress: () =&gt; {} },
+        ]}
+      /&gt;
+      &lt;SplitButton
+        title=&#39;Save&#39;
+        icon={icons.save}
+        onPress={() =&gt; console.log(&#39;save&#39;)}
+        items={[{ label: &#39;Save as…&#39;, value: &#39;as&#39; }, { label: &#39;Export&#39;, value: &#39;export&#39;, disabled: true }]}
+        onSelect={(value) =&gt; console.log(value)}
+      /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ButtonGroup</code></td>
+<td>buttons joined into one row, only the outer corners are round: <code>items</code> (<code>key</code>, <code>title</code>, <code>icon</code>, <code>disabled</code>, <code>onPress</code>), <code>value</code> with <code>onChange(key)</code> (one of them is selected: a choice that looks like buttons), <code>kind</code> (<code>&#39;secondary&#39;</code> default, <code>&#39;outline&#39;</code>, <code>&#39;primary&#39;</code>), <code>size</code>, <code>block</code> (the whole width, shared), <code>vertical</code>, <code>style</code></td>
+</tr>
+<tr>
+<td><code>SplitButton</code></td>
+<td>a main action and an arrow beside it that opens a menu of more: <code>title</code>, <code>icon</code>, <code>onPress</code>, <code>items</code> (as in <code>PopupMenu</code>: <code>label</code>, <code>value</code>, <code>icon</code>, <code>destructive</code>, <code>disabled</code>), <code>onSelect(value)</code>, <code>kind</code> (<code>&#39;primary&#39;</code> default), <code>size</code>, <code>disabled</code>, <code>loading</code>, <code>menuWidth</code>, <code>style</code></td>
+</tr>
+</tbody></table>
 <h2 id="floating-buttons"><a class="header-anchor" href="#floating-buttons">#</a>Floating buttons</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { Fab, FloatingIconMenu } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
@@ -88,20 +133,33 @@ export const Texts = () =&gt; (
 );
 </code></pre>
 <p><code>T</code> is a <code>Text</code> in the colors of the theme: <code>kind</code> is <code>&#39;title&#39;</code>, <code>&#39;subtitle&#39;</code>, <code>&#39;body&#39;</code> (default), <code>&#39;secondary&#39;</code> or <code>&#39;caption&#39;</code>; also <code>style</code>, <code>numberOfLines</code>, <code>href</code>, <code>onPress</code>. <code>Icon</code>: <code>name</code> (an icon of <code>lupine.core/icons</code>, see <a href="javascript:lpPressLoad('/en/essentials/icons')">Icons</a>), <code>size</code> (22), <code>color</code> (the text color), <code>fill</code>.</p>
-<h2 id="cards-badges-empty-pages"><a class="header-anchor" href="#cards-badges-empty-pages">#</a>Cards, badges, empty pages</h2><pre><code class="language-tsx">import { Avatar, Badge, Card, EmptyView, Skeleton, T } from &#39;lupine.native.components&#39;;
+<h2 id="cards-badges-empty-pages"><a class="header-anchor" href="#cards-badges-empty-pages">#</a>Cards, badges, empty pages</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { Avatar, AvatarGroup, Badge, Card, col, EmptyView, Icon, Skeleton, T } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
-export const People = () =&gt; (
-  &lt;&gt;
-    &lt;Card onPress={() =&gt; {}} style={{ flexDirection: &#39;row&#39;, gap: 12, alignItems: &#39;center&#39; }}&gt;
-      &lt;Avatar name=&#39;Ada Lovelace&#39; size={44} /&gt;
-      &lt;T kind=&#39;subtitle&#39; style={{ flex: 1 }}&gt;Ada&lt;/T&gt;
-      &lt;Badge count={3} /&gt;
-    &lt;/Card&gt;
-    &lt;Skeleton width=&#39;60%&#39; height={16} /&gt;
-    &lt;EmptyView icon={icons.folder} title=&#39;No files&#39; action=&#39;New&#39; onAction={() =&gt; {}} /&gt;
-  &lt;/&gt;
-);
+const team = [{ name: &#39;Ada Lovelace&#39; }, { name: &#39;Alan Turing&#39; }, { name: &#39;Grace Hopper&#39; }, { name: &#39;Linus Torvalds&#39; }, { name: &#39;Barbara Liskov&#39; }];
+
+export const People = () =&gt; {
+  const [unread, setUnread] = createSignal(3);
+  return (
+    &lt;&gt;
+      &lt;Card onPress={() =&gt; setUnread(0)} style={{ flexDirection: &#39;row&#39;, gap: 12, alignItems: &#39;center&#39; }}&gt;
+        &lt;Avatar name=&#39;Ada Lovelace&#39; src=&#39;https://example.com/ada.jpg&#39; color=&#39;auto&#39; status=&#39;online&#39; /&gt;
+        &lt;T kind=&#39;subtitle&#39; style={{ flex: 1 }}&gt;Ada&lt;/T&gt;
+        &lt;Badge count={unread} /&gt;
+      &lt;/Card&gt;
+      &lt;View style={{ flexDirection: &#39;row&#39;, gap: 18 }}&gt;
+        &lt;Badge count={120}&gt;&lt;Icon name={icons.mail} size={28} /&gt;&lt;/Badge&gt;
+        &lt;Badge dot&gt;&lt;Icon name={icons.messageCircle} size={28} /&gt;&lt;/Badge&gt;
+        &lt;Badge text=&#39;new&#39; color={col(&#39;success&#39;)}&gt;&lt;Icon name={icons.gift} size={28} /&gt;&lt;/Badge&gt;
+        &lt;Avatar icon={icons.user} size=&#39;lg&#39; shape=&#39;square&#39; /&gt;
+      &lt;/View&gt;
+      &lt;AvatarGroup items={team.map((x) =&gt; ({ ...x, color: &#39;auto&#39; as const }))} max={4} onMore={() =&gt; {}} /&gt;
+      &lt;Skeleton width=&#39;60%&#39; height={16} /&gt;
+      &lt;EmptyView icon={icons.folder} title=&#39;No files&#39; action=&#39;New&#39; onAction={() =&gt; {}} /&gt;
+    &lt;/&gt;
+  );
+};
 </code></pre>
 <table>
 <thead>
@@ -112,43 +170,292 @@ export const People = () =&gt; (
 </thead>
 <tbody><tr>
 <td><code>Card</code></td>
-<td><code>onPress</code>, <code>style</code>: a raised box with padding</td>
-</tr>
-<tr>
-<td><code>Avatar</code></td>
-<td><code>name</code> (the initials are shown), <code>size</code> (40)</td>
+<td><code>onPress</code>, <code>style</code>: a raised box with padding; with a cover, a title or actions it has parts (see <a href="#cards-with-parts">Cards with parts</a>)</td>
 </tr>
 <tr>
 <td><code>Badge</code></td>
-<td><code>count</code> (99+ above 99), <code>style</code></td>
+<td><code>count</code> (above <code>max</code>, default 99, it is &quot;99+&quot;; 0 shows nothing unless <code>showZero</code>), <code>text</code> (a short text instead of a number), <code>dot</code>, <code>status</code>, <code>color</code> (default the error color), <code>visible</code>, <code>style</code></td>
+</tr>
+<tr>
+<td><code>Avatar</code></td>
+<td><code>name</code> (the initials), <code>src</code> (a picture; the initials while it loads and when it fails), <code>icon</code> (instead of the initials), <code>size</code> (<code>&#39;sm&#39;</code> 32, <code>&#39;md&#39;</code> 40, <code>&#39;lg&#39;</code> 56, <code>&#39;xl&#39;</code> 72, or a number), <code>shape</code> (<code>&#39;circle&#39;</code>, <code>&#39;square&#39;</code>), <code>color</code> (<code>&#39;auto&#39;</code>: one of 8 colors chosen by the name), <code>textColor</code>, <code>status</code>, <code>ring</code>, <code>onPress</code></td>
+</tr>
+<tr>
+<td><code>AvatarGroup</code></td>
+<td><code>items</code> (props of <code>Avatar</code>) over each other; after <code>max</code> (4) a &quot;+3&quot; that calls <code>onMore</code>; <code>size</code>, <code>shape</code></td>
 </tr>
 <tr>
 <td><code>Skeleton</code></td>
-<td><code>width</code>, <code>height</code>, <code>radius</code>: a pulsing placeholder while data loads</td>
+<td><code>width</code>, <code>height</code>, <code>radius</code>, <code>circle</code> (round, 40 wide by default), <code>animation</code> (<code>&#39;pulse&#39;</code> default, <code>&#39;shimmer&#39;</code>, <code>&#39;none&#39;</code>): a placeholder while data loads; ready-made shapes in <a href="#loading">Loading</a></td>
 </tr>
 <tr>
 <td><code>EmptyView</code></td>
 <td><code>icon</code>, <code>title</code> (default &quot;Nothing here&quot;), <code>action</code> with <code>onAction</code></td>
 </tr>
 </tbody></table>
+<p>A <code>Badge</code> with children sits on their top right corner; <code>offset</code> (<code>[right, top]</code>) moves it from there. Without children it is a mark of its own, in a row or a list. <code>status</code> (<code>UserStatus</code>) is <code>&#39;online&#39;</code> (green), <code>&#39;busy&#39;</code> (red), <code>&#39;away&#39;</code> (orange) or <code>&#39;offline&#39;</code> (grey): a dot with a ring, on a <code>Badge</code> or at the bottom right of an <code>Avatar</code>. <code>ring</code> gives an <code>Avatar</code> a ring of the background color, as in a group.</p>
+<img src="/lupine.js/assets/doc/demo/display.png" width="320" alt="Avatar, AvatarGroup, Tag">
+
+<h2 id="cards-with-parts"><a class="header-anchor" href="#cards-with-parts">#</a>Cards with parts</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Avatar, Button, Card, IconButton, T, Tag } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const Trips = () =&gt; {
+  const [liked, setLiked] = createSignal(false);
+  return (
+    &lt;&gt;
+      &lt;Card
+        cover=&#39;https://example.com/lisbon.jpg&#39;
+        title=&#39;Lisbon in spring&#39;
+        subtitle=&#39;3 days · 2 people&#39;
+        avatar={&lt;Avatar name=&#39;Ada Lovelace&#39; color=&#39;auto&#39; /&gt;}
+        extra={&lt;IconButton name={icons.ellipsis} size={20} /&gt;}
+        actions={[
+          &lt;Button size=&#39;small&#39; kind=&#39;ghost&#39; icon={icons.heart} selected={liked} title=&#39;Like&#39; onPress={() =&gt; setLiked(!liked())} /&gt;,
+          &lt;Button size=&#39;small&#39; kind=&#39;primary&#39; title=&#39;Book&#39; /&gt;,
+        ]}
+      &gt;
+        &lt;T kind=&#39;secondary&#39;&gt;Trams up the hills and the river at sunset.&lt;/T&gt;
+      &lt;/Card&gt;
+      &lt;Card icon={icons.bell} title=&#39;Notifications&#39; subtitle=&#39;No body, only actions&#39; actions={&lt;Button size=&#39;small&#39; title=&#39;Settings&#39; /&gt;} /&gt;
+      &lt;Card title=&#39;Only a title&#39; extra={&lt;Tag tone=&#39;success&#39; label=&#39;New&#39; /&gt;}&gt;
+        &lt;T&gt;And some text under it.&lt;/T&gt;
+      &lt;/Card&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p>With only children a <code>Card</code> is one box with padding. With any of these props it has parts, from the top:</p>
+<table>
+<thead>
+<tr>
+<th>Prop</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>cover</code></td>
+<td>a picture at the top: its address (<code>coverHeight</code> high, default 160), or anything (a <code>Picture</code>, a <code>Carousel</code>)</td>
+</tr>
+<tr>
+<td><code>title</code> <code>subtitle</code></td>
+<td>the header</td>
+</tr>
+<tr>
+<td><code>avatar</code> / <code>icon</code></td>
+<td>left of the title: an <code>Avatar</code> or anything / an icon in a circle</td>
+</tr>
+<tr>
+<td><code>extra</code></td>
+<td>right of the title: a button, a tag, a menu</td>
+</tr>
+<tr>
+<td>children</td>
+<td>the body, under the header</td>
+</tr>
+<tr>
+<td><code>actions</code></td>
+<td>at the bottom on the right, under a line: buttons</td>
+</tr>
+<tr>
+<td><code>onPress</code> <code>style</code> <code>bodyStyle</code></td>
+<td>a press on the card; the style of the card and of its body</td>
+</tr>
+</tbody></table>
+<img src="/lupine.js/assets/doc/demo/card-parts.png" width="320" alt="Card with a cover, a title, an avatar and actions">
+
+<h2 id="tags-and-alerts"><a class="header-anchor" href="#tags-and-alerts">#</a>Tags and alerts</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { Alert, Tag, Toast } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const Order = () =&gt; {
+  const [tags, setTags] = createSignal([&#39;design&#39;, &#39;web&#39;]);
+  return (
+    &lt;View style={{ gap: 12 }}&gt;
+      &lt;View style={{ flexDirection: &#39;row&#39;, flexWrap: &#39;wrap&#39;, gap: 8 }}&gt;
+        &lt;Tag label=&#39;Paid&#39; tone=&#39;success&#39; icon={icons.circleCheck} /&gt;
+        &lt;Tag label=&#39;Pending&#39; tone=&#39;warning&#39; /&gt;
+        &lt;Tag label=&#39;HOT&#39; tone=&#39;error&#39; kind=&#39;solid&#39; size=&#39;small&#39; round /&gt;
+        &lt;Tag label=&#39;Beta&#39; tone=&#39;#7048e8&#39; kind=&#39;outline&#39; /&gt;
+        {() =&gt; tags().map((name) =&gt; &lt;Tag label={name} tone=&#39;primary&#39; onClose={() =&gt; setTags(tags().filter((x) =&gt; x !== name))} /&gt;)}
+      &lt;/View&gt;
+      &lt;Alert kind=&#39;info&#39; text=&#39;A new version is ready.&#39; action={{ label: &#39;Update&#39;, onPress: () =&gt; Toast.info(&#39;Update&#39;) }} /&gt;
+      &lt;Alert kind=&#39;warning&#39; title=&#39;No connection&#39; text=&#39;Changes are kept and sent later.&#39; bar /&gt;
+      &lt;Alert kind=&#39;error&#39; title=&#39;Payment failed&#39; text=&#39;The card was declined.&#39; closable /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Tag</code></td>
+<td>a small label that shows something (a state, a category): <code>label</code>, <code>tone</code>, <code>kind</code> (<code>&#39;soft&#39;</code> default, <code>&#39;solid&#39;</code>, <code>&#39;outline&#39;</code>), <code>size</code> (<code>&#39;small&#39;</code>, <code>&#39;medium&#39;</code>), <code>icon</code>, <code>round</code>, <code>onClose</code> (an x), <code>onPress</code>, children</td>
+</tr>
+<tr>
+<td><code>Alert</code></td>
+<td>a note in the page: <code>kind</code> (<code>&#39;info&#39;</code> default, <code>&#39;success&#39;</code>, <code>&#39;warning&#39;</code>, <code>&#39;error&#39;</code>, each with its icon), <code>title</code>, <code>text</code>, <code>icon</code> (another one, or <code>false</code>), <code>action</code>, <code>closable</code> with <code>onClose</code>, <code>visible</code>, <code>bar</code>, <code>color</code>, children below the text</td>
+</tr>
+</tbody></table>
+<p>To choose, use <code>Chips</code> (<a href="javascript:lpPressLoad('/en/native-components/forms')">Forms</a>), not tags. An <code>Alert</code> stays in the page; a <code>Banner</code> comes from the top and a <code>Toast</code> goes away by itself (<a href="javascript:lpPressLoad('/en/native-components/overlays')">Overlays</a>). Its <code>action</code> is <code>{ label, onPress }</code> (a button at the right) or anything; <code>closable</code> adds an x, and it hides itself unless <code>visible</code> is given; <code>bar</code> draws a line of the color at the left instead of a border.</p>
+<p>A <code>Tone</code> is <code>&#39;default&#39;</code>, <code>&#39;primary&#39;</code>, <code>&#39;success&#39;</code>, <code>&#39;info&#39;</code>, <code>&#39;warning&#39;</code>, <code>&#39;error&#39;</code> or any color. <code>toneColors(tone)</code> returns its <code>[strong color, light background]</code> in the current theme, for controls of your own.</p>
+<h2 id="countdowns-and-texts"><a class="header-anchor" href="#countdowns-and-texts">#</a>Countdowns and texts</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Button, Countdown, createCountdown, Highlight, NoticeBar, TextEllipsis } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const News = (p: { article: string }) =&gt; {
+  const [query] = createSignal(&#39;signal fast&#39;);
+  const code = createCountdown({ ms: 30000, paused: true }); // the button can be pressed again after 30 s
+  return (
+    &lt;&gt;
+      &lt;NoticeBar text=&#39;The shop is closed from December 30 to January 3. Orders made in that time are sent on January 4.&#39; closable /&gt;
+      &lt;NoticeBar tone=&#39;primary&#39; icon={icons.bell} items={[&#39;Ada ordered 2 books&#39;, &#39;Alan left a review&#39;]} onPress={(index) =&gt; console.log(index)} /&gt;
+      &lt;Countdown to={new Date(2027, 0, 1)} format=&#39;D [days] HH:mm:ss&#39; blocks /&gt;
+      &lt;Countdown ms={90000} format=&#39;mm:ss&#39; onEnd={() =&gt; console.log(&#39;time is up&#39;)} /&gt;
+      &lt;Button
+        title={() =&gt; (code.running() ? `Send again in ${code.parts().seconds} s` : &#39;Send code&#39;)}
+        disabled={code.running}
+        onPress={() =&gt; (code.reset(), code.start())}
+      /&gt;
+      &lt;TextEllipsis text={p.article} lines={3} /&gt;
+      &lt;Highlight text={p.article} words={() =&gt; query().split(/\s+/)} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Countdown</code></td>
+<td>the time left to <code>to</code> (a <code>Date</code> or a time in ms) or for <code>ms</code>: <code>format</code>, <code>blocks</code> (each number in a box: <code>blockColor</code>, <code>blockStyle</code>, <code>color</code>), <code>millisecond</code> (it changes with every frame), <code>paused</code>, <code>onEnd</code>, <code>ref</code> (<code>start</code>, <code>pause</code>, <code>reset</code>), <code>style</code></td>
+</tr>
+<tr>
+<td><code>createCountdown(options)</code></td>
+<td>the same as signals: <code>remaining()</code> (ms), <code>parts()</code> (<code>days</code>, <code>hours</code>, <code>minutes</code>, <code>seconds</code>, <code>ms</code>), <code>running()</code>, <code>ended()</code>, and <code>start()</code>, <code>pause()</code>, <code>reset()</code></td>
+</tr>
+<tr>
+<td><code>TextEllipsis</code></td>
+<td><code>text</code> cut to <code>lines</code> (2), with &quot;more&quot; and &quot;less&quot; only when it is longer: <code>expandText</code>, <code>collapseText</code>, <code>toggleAlign</code> (<code>&#39;right&#39;</code> default), <code>expanded</code> with <code>onToggle</code>, <code>style</code>, <code>toggleStyle</code></td>
+</tr>
+<tr>
+<td><code>Highlight</code></td>
+<td><code>text</code> with <code>words</code> marked (a word, a list, or a signal: a search): <code>caseSensitive</code>, <code>color</code>, <code>backgroundColor</code>, <code>markStyle</code>, <code>numberOfLines</code>, <code>onPressMark(word)</code></td>
+</tr>
+<tr>
+<td><code>NoticeBar</code></td>
+<td>a bar with a notice: <code>text</code>, or <code>items</code> that come one after another (<code>interval</code> 3000 ms); <code>tone</code> (default <code>&#39;warning&#39;</code>), <code>icon</code> (or <code>false</code>), <code>color</code>, <code>background</code>, <code>wrap</code>, <code>scrollable</code>, <code>speed</code>, <code>delay</code>, <code>loop</code>, <code>closable</code>, <code>onClose</code>, <code>visible</code>, <code>link</code> (a chevron), <code>onPress(index)</code>, <code>right</code></td>
+</tr>
+</tbody></table>
+<p>A <code>Countdown</code> starts at once unless <code>paused</code>. Its <code>format</code> (default <code>&#39;HH:mm:ss&#39;</code>) has <code>D</code> days, <code>H</code> hours, <code>m</code> minutes, <code>s</code> seconds and <code>S</code> tenths (<code>SS</code> hundredths, <code>SSS</code> ms); two letters pad to two digits and <code>[text]</code> is text. A unit that isn&#39;t in the format goes into the next smaller one: <code>&#39;mm:ss&#39;</code> of two hours is <code>120:00</code>. <code>format</code> may also be a function that gets the parts and returns the text. <code>formatCountdown(&#39;HH:mm:ss&#39;, 3723000)</code> is <code>&#39;01:02:03&#39;</code>.</p>
+<p>A long text in a <code>NoticeBar</code> scrolls when it is wider than the bar (<code>scrollable</code>: <code>&#39;auto&#39;</code> default, <code>true</code> always, <code>false</code> cuts it with …), at <code>speed</code> px per second (50) after <code>delay</code> ms (1000), again and again unless <code>loop={false}</code>. <code>wrap</code> shows all of it on several lines.</p>
 <h2 id="progress-and-ratings"><a class="header-anchor" href="#progress-and-ratings">#</a>Progress and ratings</h2><pre><code class="language-tsx">import { createSignal, Spinner } from &#39;lupine.native.core&#39;;
 import { Progress, ProgressRing, Stars, T } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
 
-export const Loading = () =&gt; {
+export const Status = () =&gt; {
   const [value] = createSignal(0.4); // 0 to 1
   return (
     &lt;&gt;
-      &lt;Progress value={value} height={6} /&gt;
-      &lt;ProgressRing value={value} size={64}&gt;
-        &lt;T kind=&#39;caption&#39;&gt;{() =&gt; `${Math.round(value() * 100)}%`}&lt;/T&gt;
+      &lt;Progress value={value} /&gt;
+      &lt;Progress value={value} striped animated /&gt;
+      &lt;Progress value={value} showValue=&#39;inside&#39; /&gt;
+      &lt;Progress value={value} steps={5} showValue format={(v) =&gt; `${Math.round(v * 5)} / 5`} /&gt;
+      &lt;ProgressRing value={value} showValue /&gt;
+      &lt;ProgressRing value={value} size={80}&gt;
+        &lt;T kind=&#39;caption&#39;&gt;Uploading&lt;/T&gt;
       &lt;/ProgressRing&gt;
       &lt;Stars value={3.5} /&gt;
+      &lt;Stars value={4} icon={icons.heart} color=&#39;#ff2d55&#39; /&gt;
       &lt;Spinner /&gt;
     &lt;/&gt;
   );
 };
 </code></pre>
-<p><code>Progress</code>: <code>value</code> (0 to 1), <code>color</code>, <code>height</code> (6). <code>ProgressRing</code>: <code>value</code>, <code>size</code> (64), <code>width</code> (6), <code>color</code>, <code>trackColor</code>, children in the middle. <code>Stars</code> shows parts of stars (<code>value</code>, <code>max</code> 5, <code>size</code>, <code>color</code>); with <code>onChange</code> it is an input, see <a href="javascript:lpPressLoad('/en/native-components/forms')">Forms</a>. <code>Spinner</code> is a primitive of lupine.native.core.</p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Progress</code></td>
+<td>a bar: <code>value</code> (0 to 1), <code>color</code>, <code>trackColor</code>, <code>height</code> (6; 10 striped, 18 with the value inside), <code>striped</code> (slanted stripes; <code>animated</code>: they move), <code>showValue</code> (the percent after the bar, or <code>&#39;inside&#39;</code>: on the filled part), <code>format(value)</code> (that text), <code>steps</code> (so many segments, those up to the value filled), <code>style</code></td>
+</tr>
+<tr>
+<td><code>ProgressRing</code></td>
+<td>a ring: <code>value</code>, <code>size</code> (64), <code>width</code> (6), <code>color</code>, <code>trackColor</code>, <code>showValue</code> (the percent in the middle), <code>format</code>, children in the middle instead</td>
+</tr>
+<tr>
+<td><code>Stars</code></td>
+<td>parts of stars: <code>value</code>, <code>max</code> (5), <code>size</code> (22), <code>color</code>, <code>emptyColor</code>, <code>icon</code> (another shape, such as <code>icons.heart</code>); with <code>onChange</code> it is an input (<code>allowHalf</code>, <code>readonly</code>), see <a href="javascript:lpPressLoad('/en/native-components/forms')">Forms</a></td>
+</tr>
+</tbody></table>
+<p><code>Spinner</code> is a primitive of lupine.native.core; more kinds of spinners are below.</p>
+<h2 id="loading"><a class="header-anchor" href="#loading">#</a>Loading</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Card, col, LoadingOverlay, LoadingSpinner, SkeletonPreset, T } from &#39;lupine.native.components&#39;;
+
+export const Orders = () =&gt; {
+  const [busy, setBusy] = createSignal(true);
+  return (
+    &lt;&gt;
+      &lt;LoadingSpinner kind=&#39;dots&#39; size=&#39;large&#39; color={col(&#39;success&#39;)} /&gt;
+      &lt;LoadingOverlay loading={busy} text=&#39;Loading…&#39;&gt;
+        &lt;Card&gt;&lt;T&gt;12 new orders&lt;/T&gt;&lt;/Card&gt;
+      &lt;/LoadingOverlay&gt;
+      &lt;SkeletonPreset kind=&#39;avatar&#39; lines={2} animation=&#39;shimmer&#39; loading={busy}&gt;
+        &lt;T&gt;Ada Lovelace wrote the first program.&lt;/T&gt;
+      &lt;/SkeletonPreset&gt;
+      &lt;SkeletonPreset kind=&#39;list&#39; rows={3} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>LoadingSpinner</code></td>
+<td><code>kind</code> (<code>&#39;ring&#39;</code> default, <code>&#39;dots&#39;</code>, <code>&#39;bars&#39;</code>, <code>&#39;pulse&#39;</code>, or <code>&#39;native&#39;</code>: the <code>Spinner</code> of the platform), <code>size</code> (<code>&#39;small&#39;</code>, <code>&#39;medium&#39;</code>, <code>&#39;large&#39;</code> or a number), <code>color</code> (default the primary color), <code>speed</code> (ms of one round), <code>style</code></td>
+</tr>
+<tr>
+<td><code>LoadingOverlay</code></td>
+<td>its children, covered with a spinner and a <code>text</code> while <code>loading</code>; nothing in it can be pressed then. Also <code>kind</code>, <code>size</code>, <code>style</code></td>
+</tr>
+<tr>
+<td><code>SkeletonPreset</code></td>
+<td>skeletons in the shape of what comes: <code>kind</code> (<code>&#39;avatar&#39;</code>, <code>&#39;list&#39;</code>, <code>&#39;card&#39;</code>, <code>&#39;paragraph&#39;</code> default), <code>rows</code> (of a list), <code>lines</code>, <code>animation</code>; with <code>loading</code> the children come when it is false</td>
+</tr>
+</tbody></table>
+<p>A thin bar at the top of the window while a page loads is <code>LoadingBar</code> (<a href="javascript:lpPressLoad('/en/native-components/overlays')">Overlays</a>); <code>Shimmer</code> puts the light of <code>animation=&#39;shimmer&#39;</code> over anything (<a href="javascript:lpPressLoad('/en/native-components/motion')">Motion</a>).</p>
+<h2 id="results"><a class="header-anchor" href="#results">#</a>Results</h2><pre><code class="language-tsx">import { Button, Result } from &#39;lupine.native.components&#39;;
+
+export const Paid = () =&gt; (
+  &lt;Result
+    status=&#39;success&#39;
+    title=&#39;Payment done&#39;
+    text=&#39;A receipt has been sent to your mail.&#39;
+    actions={[&lt;Button kind=&#39;primary&#39; title=&#39;Back home&#39; /&gt;, &lt;Button title=&#39;Details&#39; /&gt;]}
+  /&gt;
+);
+
+export const NotFound = () =&gt; &lt;Result status=&#39;404&#39; text=&#39;The page doesn’t exist, or it was moved.&#39; /&gt;;
+</code></pre>
+<p><code>Result</code> is the end of something on a whole page: a big icon, a <code>title</code>, a <code>text</code>, <code>actions</code> (buttons) and <code>extra</code> (details below them). <code>status</code> is <code>&#39;success&#39;</code>, <code>&#39;error&#39;</code>, <code>&#39;info&#39;</code> (default), <code>&#39;warning&#39;</code>, or <code>&#39;403&#39;</code>, <code>&#39;404&#39;</code>, <code>&#39;500&#39;</code>: those show the number and a title of their own, in the current language. <code>icon</code> replaces the icon.</p>
 <h2 id="copy"><a class="header-anchor" href="#copy">#</a>Copy</h2><pre><code class="language-tsx">import { CopyButton } from &#39;lupine.native.components&#39;;
 
 export const Code = () =&gt; &lt;CopyButton text=&#39;ABC-123&#39; label=&#39;Copy&#39; /&gt;;

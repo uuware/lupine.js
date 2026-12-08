@@ -104,10 +104,67 @@ export const Users = () =&gt; {
 <td><code>loading</code> <code>empty</code> <code>striped</code> <code>dense</code> <code>toolbar</code></td>
 <td>a spinner, the text without rows, stripes, lower rows, content beside the search</td>
 </tr>
+<tr>
+<td><code>frozen</code></td>
+<td>the first n columns (and the check boxes) stay while the others scroll sideways; <code>scrollRef</code> gets the view that scrolls (<code>scrollTo({ x })</code>)</td>
+</tr>
+<tr>
+<td><code>expand(row)</code> <code>expandable(row)</code> <code>expanded</code></td>
+<td>a part under a row, opened with the arrow at its start; which rows can be opened (default all); the keys of those open at the start</td>
+</tr>
+<tr>
+<td><code>childRows(row)</code> <code>open</code></td>
+<td>rows below rows: a tree. The first column shows the level and a toggle; <code>open</code> are the keys of the rows open at the start</td>
+</tr>
 </tbody></table>
 <p>The entry also exports the logic without views: <code>sortRows</code>, <code>filterRows</code>, <code>pageOf</code>, <code>nextSort</code>, <code>compareText</code> (a2 before a10), <code>cellValue</code>, <code>cellText</code>, <code>columnWidths</code>.</p>
 <img src="/lupine.js/assets/doc/demo/long.png" width="320" alt="DataTable">
 
+<p>Wide tables, rows that open, and trees:</p>
+<pre><code class="language-tsx">import { Text } from &#39;lupine.native.core&#39;;
+import { DataTable } from &#39;lupine.native.components/table&#39;;
+
+interface Order {
+  id: number;
+  customer: string;
+  total: number;
+  items: string[];
+}
+interface File {
+  id: string;
+  name: string;
+  size: number;
+  items?: File[];
+}
+
+export const Orders = (p: { orders: Order[] }) =&gt; (
+  &lt;DataTable&lt;Order&gt;
+    rows={p.orders}
+    expandable={(o) =&gt; o.items.length &gt; 0}
+    expand={(o) =&gt; o.items.map((item) =&gt; &lt;Text&gt;{`· ${item}`}&lt;/Text&gt;)}
+    columns={[
+      { key: &#39;customer&#39;, title: &#39;Customer&#39;, width: 140 },
+      { key: &#39;total&#39;, title: &#39;Total&#39;, align: &#39;right&#39;, width: 100, format: (v) =&gt; `$${v.toFixed(2)}` },
+      { key: &#39;id&#39;, title: &#39;Number&#39;, align: &#39;right&#39;, width: 100 },
+    ]}
+    frozen={1}
+  /&gt;
+);
+
+export const Files = (p: { files: File[] }) =&gt; (
+  &lt;DataTable&lt;File&gt;
+    rows={p.files}
+    childRows={(f) =&gt; f.items}
+    open={[&#39;src&#39;]}
+    search
+    columns={[
+      { key: &#39;name&#39;, title: &#39;Name&#39;, sortable: true, flex: 2 },
+      { key: &#39;size&#39;, title: &#39;Size&#39;, align: &#39;right&#39;, width: 80, sortable: true, format: (v) =&gt; `${v} kB` },
+    ]}
+  /&gt;
+);
+</code></pre>
+<p>In a tree, sorting is within each level, and a search shows the rows that match with the rows above them. With <code>height</code>, the parts of <code>expand</code> should keep the rows of one height, or all rows are made.</p>
 <h2 id="paging-numbers-descriptions"><a class="header-anchor" href="#paging-numbers-descriptions">#</a>Paging, numbers, descriptions</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { Descriptions, Paging, Statistic } from &#39;lupine.native.components&#39;;
 
@@ -144,6 +201,42 @@ export const Report = () =&gt; {
 <td><code>items</code> (<code>label</code>, <code>value</code>: a text or any content, <code>span</code>), <code>columns</code>, <code>title</code>, <code>labelWidth</code> (110), <code>bordered</code></td>
 </tr>
 </tbody></table>
+<h2 id="numbers-sizes-times"><a class="header-anchor" href="#numbers-sizes-times">#</a>Numbers, sizes, times</h2><pre><code class="language-tsx">import { formatFileSize, formatNumber, relativeTime, Time } from &#39;lupine.native.components&#39;;
+
+formatNumber(1234567.891); // &#39;1,234,567.891&#39;
+formatNumber(1234, { compact: true }); // &#39;1.2K&#39;
+formatNumber(1234.5, { separator: &#39;.&#39;, point: &#39;,&#39; }); // &#39;1.234,5&#39;
+formatFileSize(1572864); // &#39;1.5 MB&#39;
+formatFileSize(1500000, { si: true }); // &#39;1.5 MB&#39;
+relativeTime(Date.now() - 3 * 60000); // &#39;3 minutes ago&#39;
+
+export const Seen = (p: { at: number }) =&gt; &lt;Time date={p.at} style={{ fontSize: 13 }} /&gt;;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>formatNumber(n, { decimals?, maxDecimals?, compact?, separator?, point? })</code></td>
+<td>groups of three digits (<code>separator</code>, default <code>&#39;,&#39;</code>; <code>&#39;&#39;</code> for none), <code>point</code> (<code>&#39;.&#39;</code>), <code>decimals</code> (default as the number has them, at most 3), <code>maxDecimals</code> (at most so many, without zeros at the end: 12345.678 with 2 is 12,345.68), <code>compact</code> (1.2K, 3.4M, 5B, 6T)</td>
+</tr>
+<tr>
+<td><code>formatFileSize(bytes, { decimals?, si? })</code></td>
+<td>1.5 KB, 1.4 MB; 1 KB is 1024 bytes, with <code>si</code> 1000</td>
+</tr>
+<tr>
+<td><code>relativeTime(date, { now?, words? })</code></td>
+<td>&quot;just now&quot; (under 45 seconds), &quot;3 minutes ago&quot;, &quot;in 2 days&quot;, in the language of the app; <code>words</code> uses the texts of the package instead of <code>Intl.RelativeTimeFormat</code></td>
+</tr>
+<tr>
+<td><code>Time</code></td>
+<td>that text in a <code>Text</code> that keeps itself up to date: <code>date</code> (a <code>Date</code>, ms or a text), <code>words</code>, <code>style</code></td>
+</tr>
+</tbody></table>
+<p><code>relativeParts(ms)</code> and <code>relativeWords(value, unit)</code> are the parts of <code>relativeTime</code>.</p>
 <h2 id="trees"><a class="header-anchor" href="#trees">#</a>Trees</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { Tree, TreeNode } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;

@@ -21,7 +21,7 @@ const PagingDemo = () => {
 
 const DescriptionsDemo = () => (
   <>
-    <Descriptions title='Order 1042' items={[{ label: 'Customer', value: 'Ada Lovelace' }, { label: 'Date', value: '2026-11-30' }, { label: 'Status', value: <View style={{ flexDirection: 'row', gap: 6 }}><Icon name={icons.success} size={18} color={col('success')} /><T>Paid</T></View> }]} />
+    <Descriptions title='Order 1042' items={[{ label: 'Customer', value: 'Ada Lovelace' }, { label: 'Date', value: '2026-11-30' }, { label: 'Status', value: <View style={{ flexDirection: 'row', gap: 6 }}><Icon name={icons.circleCheck} size={18} color={col('success')} /><T>Paid</T></View> }]} />
     <Descriptions bordered columns={2} labelWidth={72} items={[{ label: 'Width', value: '20 cm' }, { label: 'Height', value: '35 cm' }, { label: 'Material', value: 'Spruce and maple', span: 2 }]} />
   </>
 );

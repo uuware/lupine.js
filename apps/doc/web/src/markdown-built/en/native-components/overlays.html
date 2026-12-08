@@ -32,7 +32,7 @@ export const Page = () =&gt; &lt;Button title=&#39;Ask&#39; onPress={run} /&gt;;
 <td>when it is closed</td>
 </tr>
 <tr>
-<td><code>MessageBox.confirm({ title?, message, okText?, cancelText?, destructive? })</code></td>
+<td><code>MessageBox.confirm({ title?, message, okText?, cancelText?, destructive?, onOk? })</code></td>
 <td><code>true</code> for OK</td>
 </tr>
 <tr>
@@ -48,16 +48,20 @@ export const Page = () =&gt; &lt;Button title=&#39;Ask&#39; onPress={run} /&gt;;
 <td>the value, or <code>null</code></td>
 </tr>
 </tbody></table>
-<p><code>selected</code> gets a check mark, <code>destructive</code> is shown in red (an index or a value). Texts left out (OK, Cancel) come in the current language.</p>
+<p><code>selected</code> gets a check mark, <code>destructive</code> is shown in red (an index or a value). Texts left out (OK, Cancel) come in the current language. <code>onOk</code> of <code>confirm</code> is done before the sheet closes: while its promise runs the OK button is a spinner, and when it fails the sheet stays open:</p>
+<pre><code class="language-tsx">const removed = await MessageBox.confirm({ message: &#39;Delete the file?&#39;, destructive: true, onOk: () =&gt; api.remove(id) });
+</code></pre>
 <p><img src="/lupine.js/assets/doc/demo/sheet-actionsheet.png" width="220" alt="ActionSheet.select"> <img src="/lupine.js/assets/doc/demo/sheet-confirm.png" width="220" alt="MessageBox.confirm"></p>
-<h2 id="messages"><a class="header-anchor" href="#messages">#</a>Messages</h2><pre><code class="language-tsx">import { Banner, Loading, showProgress, Toast } from &#39;lupine.native.components&#39;;
+<h2 id="messages"><a class="header-anchor" href="#messages">#</a>Messages</h2><pre><code class="language-tsx">import { Banner, Loading, LoadingBar, showProgress, Toast } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
 export const save = async (upload: (onProgress: (part: number) =&gt; void) =&gt; Promise&lt;void&gt;) =&gt; {
   Toast.success(&#39;Saved&#39;);
-  Banner.show({ title: &#39;New message&#39;, text: &#39;Hello&#39;, icon: icons.chat, onPress: () =&gt; {} });
+  Toast.show({ kind: &#39;success&#39;, text: &#39;Sent&#39;, action: { label: &#39;View&#39;, onPress: () =&gt; {} } });
+  Banner.show({ title: &#39;New message&#39;, text: &#39;Hello&#39;, icon: icons.messageCircle, onPress: () =&gt; {} });
 
   await Loading.during(new Promise((done) =&gt; setTimeout(done, 1000)), &#39;Please wait…&#39;);
+  await LoadingBar.during(fetch(&#39;https://example.com/notes&#39;));
 
   const box = showProgress(&#39;photo.jpg&#39;);
   await upload((part) =&gt; box.set(part)); // 0..1
@@ -76,6 +80,10 @@ export const save = async (upload: (onProgress: (part: number) =&gt; void) =&gt;
 <td>a short message at the top; one at a time, its time follows the length of the text</td>
 </tr>
 <tr>
+<td><code>Toast.show({ text, kind?, ms?, action? })</code></td>
+<td>the same with a button: <code>action</code> is <code>{ label, onPress }</code>; it stays 2 s longer</td>
+</tr>
+<tr>
 <td><code>Banner.show({ title?, text, icon?, ms?, onPress? })</code></td>
 <td>a notification at the top that goes by itself or when pushed up; returns a function that hides it</td>
 </tr>
@@ -91,7 +99,58 @@ export const save = async (upload: (onProgress: (part: number) =&gt; void) =&gt;
 <td><code>showProgress(title?)</code></td>
 <td>a box at the bottom with a percentage while the page can still be used: <code>set(fraction, title?)</code>, <code>close()</code></td>
 </tr>
+<tr>
+<td><code>LoadingBar.start()</code> / <code>done()</code> / <code>fail()</code></td>
+<td>a thin bar at the top of the window while something loads; it creeps on by itself, <code>done</code> fills it, <code>fail</code> fills it in red. Also <code>set(fraction)</code>, <code>value()</code>, <code>during(promise)</code> (start, then done or fail; returns the result)</td>
+</tr>
 </tbody></table>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Button, Snackbar, Toast } from &#39;lupine.native.components&#39;;
+
+export const Photos = () =&gt; {
+  const [items, setItems] = createSignal([&#39;Photo 1&#39;, &#39;Photo 2&#39;, &#39;Photo 3&#39;]);
+  const remove = (name: string) =&gt; {
+    const before = items();
+    setItems(before.filter((x) =&gt; x !== name));
+    Snackbar.show(`${name} deleted`, { action: { label: &#39;Undo&#39;, onPress: () =&gt; setItems(before) } });
+  };
+  const failed = () =&gt;
+    Snackbar.show(&#39;Upload failed&#39;, { kind: &#39;error&#39;, closable: true, action: { label: &#39;Retry&#39;, onPress: () =&gt; Toast.info(&#39;Again&#39;) }, onClose: (why) =&gt; console.log(why) });
+  return (
+    &lt;&gt;
+      {() =&gt; items().map((name) =&gt; &lt;Button title={name} onPress={() =&gt; remove(name)} /&gt;)}
+      &lt;Button title=&#39;Upload&#39; onPress={failed} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>Snackbar.show(text, options?)</code> is a note at the bottom with a button, such as &quot;Undo&quot; or &quot;Retry&quot;. Several wait for each other and come one after another. Options: <code>action</code> (<code>{ label, onPress }</code>), <code>ms</code> (how long it stays: 4 s, 6 s with an action), <code>kind</code> (an icon of <code>&#39;info&#39;</code>, <code>&#39;success&#39;</code>, <code>&#39;warning&#39;</code> or <code>&#39;error&#39;</code>), <code>closable</code> (an x), <code>onClose(why)</code> (<code>&#39;action&#39;</code>, <code>&#39;timeout&#39;</code> or <code>&#39;closed&#39;</code>). It returns <code>{ close }</code>.</p>
+<img src="/lupine.js/assets/doc/demo/snackbar.png" width="220" alt="Snackbar">
+
+<h2 id="asking-in-place-sharing"><a class="header-anchor" href="#asking-in-place-sharing">#</a>Asking in place, sharing</h2><pre><code class="language-tsx">import { Button, Popconfirm, ShareSheet } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const targets = [
+  { key: &#39;message&#39;, label: &#39;Message&#39;, icon: icons.messageCircle, color: &#39;#34c759&#39; },
+  { key: &#39;mail&#39;, label: &#39;Mail&#39;, icon: icons.mail, color: &#39;#1677ff&#39; },
+  { key: &#39;print&#39;, label: &#39;Print&#39;, icon: icons.printer, color: &#39;#8e8e93&#39; },
+];
+
+export const Note = (p: { remove: () =&gt; Promise&lt;void&gt; }) =&gt; (
+  &lt;&gt;
+    &lt;Popconfirm title=&#39;Delete the note?&#39; message=&#39;It can’t be brought back.&#39; okText=&#39;Delete&#39; destructive onConfirm={p.remove}&gt;
+      &lt;Button title=&#39;Delete&#39; kind=&#39;destructive&#39; icon={icons.trash} /&gt;
+    &lt;/Popconfirm&gt;
+    &lt;Button
+      title=&#39;Share&#39;
+      icon={icons.share}
+      onPress={async () =&gt; console.log(await ShareSheet.open({ title: &#39;Share this note&#39;, targets, content: { url: &#39;https://example.com/notes/42&#39; } }))}
+    /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p><code>Popconfirm</code> asks before something is done, in a small bubble next to its children; on narrow windows (phones) it is the sheet of <code>MessageBox.confirm</code> instead (<code>sheet</code>: <code>&#39;auto&#39;</code> default, <code>true</code>, <code>false</code>). Props: <code>title</code>, <code>message</code>, <code>okText</code>, <code>cancelText</code>, <code>destructive</code> (OK in red), <code>icon</code> (default a warning sign; <code>null</code>: none), <code>onConfirm</code> (a promise: the button is a spinner until it is done, and a failure keeps it open), <code>onCancel</code>, <code>placement</code>, <code>disabled</code>, <code>width</code>.</p>
+<p><code>ShareSheet.open(options)</code> shows targets to share to in a sheet from the bottom and answers with the <code>key</code> of the chosen one, or <code>null</code>. Options: <code>title</code>, <code>text</code> (a line under it), <code>targets</code> (<code>key</code>, <code>label</code>, <code>icon</code>, <code>color</code> of its round icon; a list of lists for several rows, each scrolling sideways), <code>content</code> (<code>{ text?, url?, title?, file? }</code>), <code>copy</code> and <code>system</code> (default true with <code>content</code>: Copy link, and More for the share dialog of the system; the sheet does those itself), <code>cancelText</code>.</p>
 <h2 id="panels"><a class="header-anchor" href="#panels">#</a>Panels</h2><p>Panels are opened and closed by a signal:</p>
 <pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
 import { BottomSheet, Button, Dialog, SideMenu, SlidePanel, T } from &#39;lupine.native.components&#39;;
@@ -158,16 +217,22 @@ export const MapPage = () =&gt; {
 <p><code>DragSheet</code> is a sheet in front of the page (its last child) that rests at one of <code>heights</code> (parts of the page&#39;s height); <code>at</code> is the index, <code>mask</code> dims the page, <code>head</code> replaces the handle, and the content may scroll.</p>
 <p><img src="/lupine.js/assets/doc/demo/sheet-dragsheet.png" width="220" alt="DragSheet"> <img src="/lupine.js/assets/doc/demo/sheet-dialog.png" width="220" alt="Dialog"></p>
 <h2 id="menus-hints-tours"><a class="header-anchor" href="#menus-hints-tours">#</a>Menus, hints, tours</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
-import { Button, Icon, PopupMenu, startTour, T, Tooltip, TourTarget } from &#39;lupine.native.components&#39;;
+import { Button, ContextMenu, Icon, Popover, PopupMenu, startTour, T, Tooltip, TourTarget } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
 export const Toolbar = () =&gt; (
   &lt;View style={{ flexDirection: &#39;row&#39;, gap: 12, alignItems: &#39;center&#39; }}&gt;
-    &lt;PopupMenu items={[{ label: &#39;Edit&#39;, value: &#39;edit&#39;, icon: icons.edit }, { label: &#39;Delete&#39;, value: &#39;delete&#39;, destructive: true }]} onSelect={(value) =&gt; console.log(value)}&gt;
-      &lt;Icon name={icons.more} /&gt;
+    &lt;PopupMenu items={[{ label: &#39;Edit&#39;, value: &#39;edit&#39;, icon: icons.pencil }, { label: &#39;Delete&#39;, value: &#39;delete&#39;, destructive: true }]} onSelect={(value) =&gt; console.log(value)}&gt;
+      &lt;Icon name={icons.ellipsis} /&gt;
     &lt;/PopupMenu&gt;
+    &lt;ContextMenu items={[{ label: &#39;Copy&#39;, value: &#39;copy&#39;, icon: icons.copy }, { label: &#39;Delete&#39;, value: &#39;delete&#39;, icon: icons.trash, destructive: true }]} onSelect={(value) =&gt; console.log(value)}&gt;
+      &lt;T&gt;Hold me, or right click&lt;/T&gt;
+    &lt;/ContextMenu&gt;
+    &lt;Popover title=&#39;Share&#39; content={(close) =&gt; &lt;Button title=&#39;Copy the link&#39; icon={icons.copy} onPress={close} /&gt;}&gt;
+      &lt;Icon name={icons.share} /&gt;
+    &lt;/Popover&gt;
     &lt;Tooltip text=&#39;Shown while it is held&#39; placement=&#39;bottom&#39;&gt;
-      &lt;Icon name={icons.help} /&gt;
+      &lt;Icon name={icons.circleHelp} /&gt;
     &lt;/Tooltip&gt;
     &lt;TourTarget id=&#39;save&#39;&gt;
       &lt;Button title=&#39;Save&#39; /&gt;
@@ -190,6 +255,18 @@ export const Toolbar = () =&gt; (
 <tr>
 <td><code>showPopup(rect, items, options?)</code></td>
 <td>the same menu at a rectangle of the window; the value, or <code>null</code></td>
+</tr>
+<tr>
+<td><code>ContextMenu</code></td>
+<td>the same menu for a long press (a right click on desktops and the web) on its children, such as a row of a list: <code>items</code>, <code>onSelect</code>, <code>onOpen</code>, <code>width</code>, <code>disabled</code></td>
+</tr>
+<tr>
+<td><code>Popover</code></td>
+<td>anything in a bubble next to its children: <code>content(close)</code>, <code>title</code>, <code>trigger</code> (<code>&#39;press&#39;</code> default, <code>&#39;longPress&#39;</code>, <code>&#39;hover&#39;</code>), <code>placement</code>, <code>align</code>, <code>width</code>, <code>arrow</code> (default true), <code>onClose</code>; <code>open</code> with <code>onOpenChange</code> shows it by a signal</td>
+</tr>
+<tr>
+<td><code>showPopover(rect, content, options?)</code></td>
+<td>the bubble at a rectangle of the window; returns the function that closes it. The options (<code>PopoverOptions</code>) are those of <code>Popover</code>, and <code>mask: false</code> (nothing over the page that closes it when pressed)</td>
 </tr>
 <tr>
 <td><code>Tooltip</code></td>

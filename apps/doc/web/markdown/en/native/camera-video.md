@@ -52,7 +52,7 @@ const Movie = () => {
 };
 ```
 
-`muted`, `loop`, `headers` (for addresses that need a session), `onLoad`, `onError`.
+`muted`, `loop`, `headers` (for addresses that need a session), `onLoad({ width, height, duration })`, `onProgress({ position, duration })` (seconds, a few times a second while it plays, and after a seek), `onBuffering(waiting)`, `onEnd`, `onError`. Commands: `seek` (seconds) and `fullscreen` (`true` / `false`). With these `VideoPlayer` of lupine.native.components makes a player with its own controls ([Media](../native-components/media)).
 
 ## WebView
 

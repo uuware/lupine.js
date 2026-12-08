@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { describe, it } from 'node:test';
-import { cellText, columnWidths, compareText, filterRows, nextSort, pageOf, sortRows } from './logic';
+import { cellText, columnWidths, compareText, filterRows, nextSort, pageOf, sortRows, treeRows } from './logic';
 
 const rows = [
   { id: 1, name: 'Item 10', price: 5, tag: 'x' },
@@ -43,5 +43,26 @@ describe('table', () => {
     assert.equal(cellText(true), '✓');
     assert.equal(cellText(new Date('2026-01-02T00:00:00Z')), '2026-01-02');
     assert.equal(cellText(null), '');
+  });
+
+  it('tree rows', () => {
+    type N = { id: string; size: number; kids?: N[] };
+    const tree: N[] = [
+      { id: 'b', size: 3, kids: [{ id: 'b2', size: 9 }, { id: 'b1', size: 1, kids: [{ id: 'x', size: 5 }] }] },
+      { id: 'a', size: 2 },
+    ];
+    const base = { childRows: (r: N) => r.kids, keyOf: (r: N) => r.id };
+    const list = (o: Partial<Parameters<typeof treeRows<N>>[1]>) => treeRows(tree, { ...base, open: new Set(), ...o }).map((e) => `${e.key}${e.depth}${e.kids ? (e.open ? '-' : '+') : ''}`).join(' ');
+    assert.equal(list({}), 'b0+ a0');
+    assert.equal(list({ open: new Set(['b']) }), 'b0- b21 b11+ a0');
+    assert.equal(list({ open: new Set(['b', 'b1']) }), 'b0- b21 b11- x2 a0');
+    // a closed parent hides what is open below it
+    assert.equal(list({ open: new Set(['b1']) }), 'b0+ a0');
+    const bySize = (rows: readonly N[]) => sortRows(rows, [{ key: 'size' }], { key: 'size', dir: 'asc' });
+    assert.equal(list({ open: new Set(['b', 'b1']), arrange: bySize }), 'a0 b0- b11- x2 b21');
+    // a search: what matches and the rows above it, open
+    assert.equal(list({ match: (r) => r.id === 'x' }), 'b0- b11- x2');
+    assert.equal(list({ match: (r) => r.id === 'b' }), 'b0+');
+    assert.equal(list({ match: () => false }), '');
   });
 });

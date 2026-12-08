@@ -23,9 +23,18 @@
 #include <vector>
 
 @class AVPlayerItem;
+@class AVPlayer;
 // Tells when a video can be played (its size) or not (the error), as long as it lives.
 @interface LNItemWatch : NSObject
 - (instancetype)initWithItem:(AVPlayerItem*)item done:(void (^)(CGSize size, NSString* error))done;
+@end
+// Where a player is (4 times a second while it plays, and when it jumps) and whether it waits for data.
+@interface LNPlayerWatch : NSObject
+- (instancetype)initWithPlayer:(AVPlayer*)player;
+@property(nonatomic, copy) void (^onProgress)(double position, double duration);
+@property(nonatomic, copy) void (^onBuffering)(BOOL waiting);
+- (void)progressNow; // sends where it is
+- (void)stop;
 @end
 
 namespace lupine {
@@ -45,6 +54,12 @@ struct GradientSpec {
   std::vector<double> stops;
 };
 bool parseGradient(const std::string& css, GradientSpec& out);
+// fills the box with the gradient, its line as in CSS (the corners of the box get the first and the last colour)
+void paintGradient(CGContextRef context, const GradientSpec& g, CGRect box);
+// "r,g,b,a" (0..255, not premultiplied, sRGB) of the pixel at x, y (from the top left) of an image; the test action 'pixel'
+std::string pixelOf(CGImageRef image, double x, double y);
+// "width,height,duration" of the onLoad of a video
+std::string videoLoaded(CGSize size, AVPlayerItem* item);
 struct ShadowSpec {
   double x = 0, y = 0, blur = 0;
   LNColor* color = nil;

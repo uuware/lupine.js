@@ -100,7 +100,7 @@ runApp(App);
 <li>在 <strong>Windows</strong> 上，从源码编译的 Hermes 同样走 JSI，整个 <code>.exe</code> 在 macOS 或 Linux 上用 <code>llvm-mingw</code> 直接交叉编译。使用 <code>--hermes=prebuilt</code> 时，应用通过 <strong>Node-API C ABI</strong>（<code>engine_napi.cpp</code>）调用微软预编译的 <code>hermes.dll</code>——纯 C 接口，所以这种 <code>.exe</code> 同样可以在 macOS 或 Linux 上交叉编译！</li>
 </ul>
 </li>
-<li><strong>QuickJS-ng（<code>--engine=quickjs</code>）</strong>：支持 iOS、macOS 和 Windows，发布包体积再缩小约四分之一到三分之一，垃圾回收停顿更短。</li>
+<li><strong>QuickJS-ng（<code>--engine=quickjs</code>）</strong>：支持 iOS、Android、macOS 和 Windows，发布包体积再缩小约六分之一到三分之一，垃圾回收停顿更短。</li>
 </ul>
 <h3 id="3-五端外壳-shell-的实现方式"><a class="header-anchor" href="#3-五端外壳-shell-的实现方式">#</a>3. 五端外壳（Shell）的实现方式</h3><ul>
 <li><strong>iOS（<code>shells/ios</code>）与 macOS（<code>shells/macos</code>）</strong>：Objective-C++ 外壳直接驱动 <code>UIKit</code>（<code>UIView</code>、<code>UILabel</code>、<code>UIGestureRecognizer</code>、<code>CALayer</code> 动画）和 <code>AppKit</code>（<code>NSView</code>、桌面窗口管理、菜单和外部进程调用）。</li>
@@ -142,7 +142,7 @@ runApp(App);
 <td><strong>Android</strong> arm64 (APK)</td>
 <td align="right"><strong>5.4 MB</strong></td>
 <td align="right">6.5 MB</td>
-<td align="right">—</td>
+<td align="right"><strong>4.6 MB</strong></td>
 </tr>
 <tr>
 <td><strong>macOS</strong></td>

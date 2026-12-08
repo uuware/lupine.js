@@ -754,7 +754,9 @@ void SoftPainter::popLayer() {
 }
 
 void SoftPainter::glyphs(const DWRITE_GLYPH_RUN& run, float x, float y, uint32_t argb) {
-  if (!state.matrix.upright()) return fill(glyphPath(run, x, y), Paint(argb));
+  const Paint paint = textPaint ? *textPaint : Paint(argb);
+  if (textPaint && !textPaint->stops.empty()) argb = textPaint->stops[0].color; // (for the weight)
+  if (!state.matrix.upright()) return fill(glyphPath(run, x, y), paint);
   Mask mask;
   if (!glyphMask(run, x, y, mask)) return;
   // as DirectWrite does it: dark text on light needs more weight than light text on dark
@@ -766,7 +768,7 @@ void SoftPainter::glyphs(const DWRITE_GLYPH_RUN& run, float x, float y, uint32_t
     for (uint8_t& v : mask.data) v = table[v];
   }
   if (state.shadowColor >> 24) castShadow(mask);
-  cover(mask, Paint(argb));
+  cover(mask, paint);
 }
 
 BitmapRef shadowPicture(const Path& shape, float width, float height, float x, float y, float blur, uint32_t argb, float& left, float& top) {

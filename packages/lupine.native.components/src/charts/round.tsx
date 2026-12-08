@@ -3,7 +3,7 @@ import { createMemo } from 'lupine.core';
 import { contrastText, val, withAlpha } from '../index';
 import { ChartData } from './cartesian';
 import { chartColor, ChartFrame, ChartProps, fit, Frame, text, textWidth, tooltip, useHidden, useSelection } from './frame';
-import { clamp, extent, formatCompact, formatNumber, formatPercent, isNum, niceTicks, pieAngles, Point, polar, radians, toPolar } from './geometry';
+import { clamp, extent, formatCompact, chartNumber, formatPercent, isNum, niceTicks, pieAngles, Point, polar, radians, toPolar } from './geometry';
 
 /** a part of a disc or a ring */
 const arc = ({ ctx }: Frame, cx: number, cy: number, r: number, inner: number, start: number, end: number) => {
@@ -46,7 +46,7 @@ export const PieChart = (p: PieChartProps) => {
   const data = () => val(p.data);
   const { hidden, toggle } = useHidden();
   const selection = useSelection(p);
-  const format = p.formatValue ?? ((v: number) => formatNumber(v));
+  const format = p.formatValue ?? ((v: number) => chartNumber(v));
   const color = (i: number) => chartColor(i, data()[i].color, p.colors);
   const angles = createMemo(() => pieAngles(data().map((d, i) => (hidden().has(i) ? 0 : d.value)), p.startAngle));
   const draw = (f: Frame) => {
@@ -121,7 +121,7 @@ export interface GaugeProps extends ChartProps {
 
 export const Gauge = (p: GaugeProps) => {
   const [min, max, sweep] = [p.min ?? 0, p.max ?? 100, clamp(p.sweep ?? 240, 60, 359)];
-  const format = p.formatValue ?? ((v: number) => formatNumber(v));
+  const format = p.formatValue ?? ((v: number) => chartNumber(v));
   const angle = (v: number) => -sweep / 2 + ((clamp(v, min, max) - min) / (max - min)) * sweep;
   let centre = { x: 0, y: 0 };
   /** the value at a point: its angle from the top, clockwise; in the gap at the bottom, the nearer end */
@@ -202,7 +202,7 @@ export const RadarChart = (p: RadarChartProps) => {
   const data = () => val(p.data);
   const { hidden, toggle } = useHidden();
   const selection = useSelection(p);
-  const format = p.formatValue ?? ((v: number) => formatNumber(v));
+  const format = p.formatValue ?? ((v: number) => chartNumber(v));
   const color = (i: number) => chartColor(i, data().series[i].color, p.colors);
   const draw = (f: Frame) => {
     const { ctx, width, height, fontSize, c } = f;

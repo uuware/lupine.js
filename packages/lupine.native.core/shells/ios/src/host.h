@@ -55,7 +55,7 @@ class IosHost : public AppleHost {
     Insets padding;
     Rect frame;
     double transition = 0; // ms
-    double step = 0, value = 0, scale = 1, rotate = 0;
+    double step = 0, value = 0, scale = 1, rotate = 0, scaleX = 1, scaleY = 1, rotateX = 0, rotateY = 0;
     float translateX = 0, translateY = 0;
     bool module = false; // a view of a plugin
     bool translated = false;
@@ -65,6 +65,8 @@ class IosHost : public AppleHost {
     std::string placeholder, src, headers;
     LNColor* placeholderColor = nil;
     bool paused = false, loop = false, muted = false;
+    bool contentSizeOn = false, contentSizeDue = false;
+    std::string contentSize; // the last one sent
   };
 
  private:
@@ -75,6 +77,7 @@ class IosHost : public AppleHost {
   void layoutLabel(Entry& e);
   void updatePlaceholder(Entry& e);
   void updateTransform(Entry& e, bool animated);
+  void sendContentSize(int node);
   void updateCorners(Entry& e);
   void setSource(int node, const std::string& src);
 

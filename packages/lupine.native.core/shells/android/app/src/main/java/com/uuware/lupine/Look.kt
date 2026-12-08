@@ -20,6 +20,49 @@ import kotlin.math.sin
 /** "#rgb" "rgba()" and so on: the parser is the one in C++. */
 fun cssColor(text: String): Int? = LupineHost.nativeColor(text).let { if (it == Long.MIN_VALUE) null else it.toInt() }
 
+class Gradient(val angle: Double, val colors: IntArray, val stops: FloatArray) {
+  /** over a box of w x h px at 0,0 */
+  fun shader(w: Float, h: Float): Shader {
+    val a = Math.toRadians(angle)
+    // as in CSS: the corners get the first and the last color
+    val length = (abs(w * sin(a)) + abs(h * cos(a))).toFloat() / 2
+    val dx = (sin(a) * length).toFloat()
+    val dy = (-cos(a) * length).toFloat()
+    return LinearGradient(w / 2 - dx, h / 2 - dy, w / 2 + dx, h / 2 + dy, colors, stops, Shader.TileMode.CLAMP)
+  }
+}
+
+/** "linear-gradient(135deg, #fff 0%, #000)", null if it isn't one */
+fun parseGradient(css: String): Gradient? {
+  if (!css.startsWith("linear-gradient(")) return null
+  val parts = ArrayList<String>()
+  var depth = 0
+  var from = 0
+  val body = css.substring(16, css.length - 1)
+  for (i in 0..body.length) {
+    val c = if (i < body.length) body[i] else ','
+    if (c == '(') depth++
+    else if (c == ')') depth--
+    else if (c == ',' && depth == 0) {
+      parts.add(body.substring(from, i).trim())
+      from = i + 1
+    }
+  }
+  val sides = mapOf("to top" to 0.0, "to right" to 90.0, "to bottom" to 180.0, "to left" to 270.0, "to bottom right" to 135.0, "to top right" to 45.0, "to bottom left" to 225.0, "to top left" to 315.0)
+  var angle = 180.0
+  if (parts[0].endsWith("deg") || parts[0] in sides) angle = parts.removeAt(0).let { sides[it] ?: it.removeSuffix("deg").toDouble() }
+  if (parts.size < 2) return null
+  val colors = IntArray(parts.size)
+  val stops = FloatArray(parts.size)
+  parts.forEachIndexed { i, part ->
+    val space = part.lastIndexOf(' ')
+    val percent = space > 0 && part.endsWith("%")
+    stops[i] = if (percent) part.substring(space + 1, part.length - 1).toFloat() / 100 else i / (parts.size - 1f)
+    colors[i] = cssColor(if (percent) part.substring(0, space) else part) ?: 0
+  }
+  return Gradient(angle, colors, stops)
+}
+
 /** The background of a view: color or gradient, border, corners, shadow. */
 class Look(private val density: Float) : Drawable() {
   var color = 0
@@ -44,7 +87,6 @@ class Look(private val density: Float) : Drawable() {
   private var gradient: Gradient? = null
   private class Shadow(val x: Float, val y: Float, val blur: Float, val color: Int)
   private var shadow: Shadow? = null
-  private class Gradient(val angle: Double, val colors: IntArray, val stops: FloatArray)
 
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val path = Path()
@@ -72,35 +114,8 @@ class Look(private val density: Float) : Drawable() {
 
   // "linear-gradient(135deg, #fff 0%, #000)"
   fun setGradient(css: String) {
-    gradient = null
+    gradient = parseGradient(css)
     invalidateSelf()
-    if (!css.startsWith("linear-gradient(")) return
-    val parts = ArrayList<String>()
-    var depth = 0
-    var from = 0
-    val body = css.substring(16, css.length - 1)
-    for (i in 0..body.length) {
-      val c = if (i < body.length) body[i] else ','
-      if (c == '(') depth++
-      else if (c == ')') depth--
-      else if (c == ',' && depth == 0) {
-        parts.add(body.substring(from, i).trim())
-        from = i + 1
-      }
-    }
-    val sides = mapOf("to top" to 0.0, "to right" to 90.0, "to bottom" to 180.0, "to left" to 270.0, "to bottom right" to 135.0, "to top right" to 45.0, "to bottom left" to 225.0, "to top left" to 315.0)
-    var angle = 180.0
-    if (parts[0].endsWith("deg") || parts[0] in sides) angle = parts.removeAt(0).let { sides[it] ?: it.removeSuffix("deg").toDouble() }
-    if (parts.size < 2) return
-    val colors = IntArray(parts.size)
-    val stops = FloatArray(parts.size)
-    parts.forEachIndexed { i, part ->
-      val space = part.lastIndexOf(' ')
-      val percent = space > 0 && part.endsWith("%")
-      stops[i] = if (percent) part.substring(space + 1, part.length - 1).toFloat() / 100 else i / (parts.size - 1f)
-      colors[i] = cssColor(if (percent) part.substring(0, space) else part) ?: 0
-    }
-    gradient = Gradient(angle, colors, stops)
   }
 
   // "0 4px 12px rgba(0,0,0,0.2)"
@@ -129,14 +144,7 @@ class Look(private val density: Float) : Drawable() {
     paint.isAntiAlias = true
     val g = gradient
     if (g != null) {
-      val a = Math.toRadians(g.angle)
-      val w = bounds.width().toFloat()
-      val h = bounds.height().toFloat()
-      // as in CSS: the corners get the first and the last color
-      val length = (abs(w * sin(a)) + abs(h * cos(a))).toFloat() / 2
-      val dx = (sin(a) * length).toFloat()
-      val dy = (-cos(a) * length).toFloat()
-      paint.shader = LinearGradient(w / 2 - dx, h / 2 - dy, w / 2 + dx, h / 2 + dy, g.colors, g.stops, Shader.TileMode.CLAMP)
+      paint.shader = g.shader(bounds.width().toFloat(), bounds.height().toFloat())
       canvas.drawPath(path, paint)
       paint.shader = null
     } else if (color != 0) {

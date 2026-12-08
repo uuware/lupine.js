@@ -1,28 +1,46 @@
 // The tests of the examples, on a platform (a shell built with --test) or in a page: each prints "TEST ok|FAIL <name>"
 // and at the end "TEST RESULT PASSED|FAILED".
 import { testAnimation } from './animation/test';
+import { testChartsMore } from './charts/test';
+import { testChat } from './chat/test';
 import { testCharts, testData } from './data/test';
+import { testTableMore } from './data/table-test';
+import { testDisplay } from './display/test';
+import { testDisplayMore } from './display/more-test';
+import { testEffects, testEffectsDisplay } from './effects/test';
+import { testFormsMore } from './forms/more-test';
+import { testPickersMore } from './forms/range-test';
+import { testMedia } from './media/test';
 import { testForms, testPickers } from './forms/test';
 import { testGame } from './game/test';
+import { testIcons } from './icons/test';
+import { testInputsDisplay, testInputsForms, testInputsPickers } from './inputs/test';
 import { exampleGroups } from './groups';
 import { testLists } from './lists/test';
 import { testLooks } from './looks';
 import { testLayout, testNav } from './nav/test';
 import { testOverlays } from './overlays/test';
+import { testPages, testPlayers } from './pages/test';
+import { testStructureForms, testStructureLayout, testStructureMedia } from './structure/test';
 import { openGroup, result, showDemo, tester } from './tester';
 import type { ExampleGroup } from './types';
 
 /** the tests of the groups of the package (by the id of the group) */
 export const exampleTests: { [group: string]: () => Promise<void> } = {
-  forms: testForms,
-  pickers: testPickers,
+  forms: async () => (await testForms(), await testFormsMore(), await testStructureForms(), await testInputsForms()),
+  icons: testIcons,
+  pickers: async () => (await testPickers(), await testPickersMore(), await testInputsPickers()),
   overlays: testOverlays,
   lists: testLists,
-  animation: testAnimation,
+  animation: async () => (await testAnimation(), await testEffects()),
   nav: testNav,
-  layout: testLayout,
-  data: testData,
-  charts: testCharts,
+  layout: async () => (await testLayout(), await testStructureLayout()),
+  display: async () => (await testDisplay(), await testDisplayMore(), await testEffectsDisplay(), await testInputsDisplay()),
+  media: async () => (await testMedia(), await testStructureMedia(), await testPlayers()),
+  data: async () => (await testData(), await testTableMore()),
+  charts: async () => (await testCharts(), await testChartsMore()),
+  chat: testChat,
+  pages: testPages,
   game: testGame,
 };
 

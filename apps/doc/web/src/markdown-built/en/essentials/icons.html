@@ -1,11 +1,11 @@
-<h1 id="icons"><a class="header-anchor" href="#icons">#</a>Icons</h1><p><code>lupine.core/icons</code> has the icons of lupine.js: 24 × 24, drawn with strokes, the same on the web and in apps. Each icon is an export of its own, so a page or an app contains only the icons it imports.</p>
+<h1 id="icons"><a class="header-anchor" href="#icons">#</a>Icons</h1><p><code>lupine.core/icons</code> has the icons of lupine.js: 538 of them, 24 × 24, drawn with lines, the same on the web and in apps. Each icon is an export of its own, so a page or an app contains only the icons it imports.</p>
 <p>On the web, <code>Icon</code> of <code>lupine.web</code>:</p>
 <pre><code class="language-tsx">import { Icon } from &#39;lupine.web&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
 const Toolbar = (props: { onClose: () =&gt; void }) =&gt; (
   &lt;div&gt;
-    &lt;Icon name={icons.close} onClick={props.onClose} /&gt; {/* 1em, the color of the text */}
+    &lt;Icon name={icons.x} onClick={props.onClose} /&gt; {/* 1em, the color of the text */}
     &lt;Icon name={icons.star} size={20} fill /&gt;
   &lt;/div&gt;
 );
@@ -31,36 +31,182 @@ const Rating = () =&gt; &lt;Icon name={icons.star} size={20} color={col(&#39;war
 </tr>
 <tr>
 <td><code>size</code></td>
-<td>number (px) or CSS size; default <code>1em</code></td>
-<td>number; default 22</td>
+<td><code>xs</code> 14, <code>sm</code> 18, <code>md</code> 22, <code>lg</code> 28, <code>xl</code> 36, a number (px) or a CSS size; default <code>1em</code></td>
+<td>the same names or a number; default <code>md</code> (22)</td>
 </tr>
 <tr>
 <td>color</td>
-<td><code>currentColor</code>: the color of the text, set it with CSS</td>
+<td><code>color</code>, or <code>currentColor</code>: the color of the text</td>
 <td><code>color</code>; default <code>col(&#39;text&#39;)</code></td>
-</tr>
-<tr>
-<td><code>fill</code></td>
-<td>fill the shape</td>
-<td>fill the shape</td>
 </tr>
 <tr>
 <td>others</td>
 <td><code>class</code>, <code>style</code>, <code>onClick</code>, <code>title</code> and other SVG attributes</td>
-<td><code>style</code></td>
+<td><code>style</code>, <code>testID</code></td>
 </tr>
 </tbody></table>
-<p>Components that take an icon (<code>NavBar</code> items, <code>Row</code>, buttons ...) take the same objects: <code>icon={icons.home}</code>.</p>
-<h2 id="the-icons"><a class="header-anchor" href="#the-icons">#</a>The icons</h2><pre><code class="language-text">alignCenter alignJustify alignLeft alignRight back bell bold calendar camera chat check chevronDown chevronLeft
-chevronRight chevronUp circle clearFormat clock close code contrast copy crop download edit eraser error external
-eyeOff eye file filter flipHorizontal flipVertical folder frame grid grip heart help highlight hint home image indent
-info italic language layerDown layerUp layers link listOrdered list lock logo mail menu merge minus moon more mosaic
-move music outdent palette pause paw play plus redo refresh resize restart rotate roundedCorner search select settings
-share shield sliders smile sort star strikethrough success sun tag textColor text tone trash trophy underline undo
-unlink upload user vibrate volume warning zoomIn zoomOut
-</code></pre>
-<img src="/lupine.js/assets/doc/demo/icons.png" width="620" alt="All icons of lupine.core/icons">
+<p>Both take the same looks and motions:</p>
+<table>
+<thead>
+<tr>
+<th>Prop</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>strokeWidth</code></td>
+<td><code>thin</code> 1.5, <code>regular</code> 2 (default), <code>bold</code> 2.5, or a number</td>
+</tr>
+<tr>
+<td><code>fill</code></td>
+<td>fills the shape (a solid heart or star)</td>
+</tr>
+<tr>
+<td><code>duotone</code></td>
+<td>the shape filled lightly under its line, in the same color</td>
+</tr>
+<tr>
+<td><code>gradient</code>, <code>gradientAngle</code></td>
+<td>colors along the line (<code>[&#39;#ff5f6d&#39;, &#39;#ffc371&#39;]</code>), at an angle (default 135)</td>
+</tr>
+<tr>
+<td><code>rotate</code>, <code>flipH</code>, <code>flipV</code></td>
+<td>turned by degrees, mirrored</td>
+</tr>
+<tr>
+<td><code>glow</code>, <code>shadow</code></td>
+<td>a glow (true or a color), a shadow below</td>
+</tr>
+<tr>
+<td><code>frame</code>, <code>frameColor</code>, <code>frameBorder</code>, <code>framePadding</code></td>
+<td>in a <code>circle</code>, <code>square</code> or <code>rounded</code> square</td>
+</tr>
+<tr>
+<td><code>badge</code>, <code>badgeColor</code></td>
+<td>a dot (<code>true</code>), a number (over 99: 99+) or a short text at the top right</td>
+</tr>
+<tr>
+<td><code>animation</code></td>
+<td><code>spin</code>, <code>pulse</code>, <code>beat</code>, <code>beatFade</code>, <code>fade</code>, <code>bounce</code>, <code>shake</code>, <code>wiggle</code>, <code>ring</code>, <code>flip</code>, <code>rays</code></td>
+</tr>
+<tr>
+<td><code>duration</code>, <code>delay</code>, <code>iterations</code>, <code>reverse</code>, <code>paused</code></td>
+<td>how it moves; nothing moves when the system asks for less motion</td>
+</tr>
+</tbody></table>
+<pre><code class="language-tsx">import { Icon, IconStack } from &#39;lupine.native.components&#39;; // or lupine.web
+import * as icons from &#39;lupine.core/icons&#39;;
 
+&lt;Icon name={icons.bell} size=&#39;lg&#39; badge={3} /&gt;
+&lt;Icon name={icons.heart} size=&#39;xl&#39; gradient={[&#39;#ff5f6d&#39;, &#39;#ffc371&#39;]} animation=&#39;beat&#39; /&gt;
+&lt;Icon name={icons.check} frame=&#39;circle&#39; frameColor=&#39;#2f9e44&#39; color=&#39;#fff&#39; strokeWidth=&#39;bold&#39; /&gt;
+&lt;IconStack size={36} layers={[{ name: icons.file }, { name: icons.plus, size: 16, place: &#39;bottom-right&#39;, frame: &#39;circle&#39; }]} /&gt;
+</code></pre>
+<p><code>IconStack</code> lays icons over each other: each layer is the props of an <code>Icon</code> with a <code>place</code> (<code>center</code>, <code>top-left</code>, <code>bottom-right</code> …) and an <code>offset</code>.</p>
+<p>Components that take an icon (<code>NavBar</code> items, <code>Row</code>, buttons ...) take the same objects: <code>icon={icons.home}</code>.</p>
+<h2 id="the-icons"><a class="header-anchor" href="#the-icons">#</a>The icons</h2><p>538 icons in 22 categories: arrows, interface, actions, status, text, design, files, media, music, communication, people, devices, development, charts, time, shopping, maps &amp; travel, weather &amp; nature, life, games, shapes, and the Lupine logo. All of them are drawn for lupine.js in one style: a 24 × 24 box with 2 px free around the drawing, lines of 2 with round ends and corners, outlines only.</p>
+<p>The <strong>icon browser</strong> shows them all: search by name or by words (<code>close</code> finds <code>x</code>), pick a category, press an icon to see its code and how it looks thin, bold, in two tones, in a gradient and in a circle. It is the first example of the group Icons in <a href="javascript:lpPressLoad('/lupine.js/demo')">/demo</a> and in the native demo app.</p>
+<img src="/lupine.js/assets/doc/demo/icon-browser.png" width="320" alt="The icon browser">
+
+<p>A name says what the icon shows, in kebab-case; the export is the same in camelCase (<code>arrow-left</code> → <code>icons.arrowLeft</code>):</p>
+<ul>
+<li><code>circle-*</code> is the shape in a circle (<code>circle-check</code>, <code>circle-x</code>, <code>circle-help</code>), <code>square-*</code> in a rounded square (<code>square-pen</code>, <code>square-check</code>).</li>
+<li><code>*-plus</code>, <code>*-minus</code>, <code>*-check</code>, <code>*-x</code>, <code>*-search</code>, <code>*-cog</code>, <code>*-pen</code>, <code>*-lock</code>: the object with a small mark (<code>user-plus</code>, <code>file-check</code>, <code>folder-search</code>).</li>
+<li><code>*-off</code>: the object crossed out (<code>eye-off</code>, <code>bell-off</code>, <code>wifi-off</code>); <code>-up</code> <code>-down</code> <code>-left</code> <code>-right</code>: one drawing turned.</li>
+</ul>
+<img src="/lupine.js/assets/doc/demo/icons.png" width="620" alt="All icons of lupine.core/icons by category">
+
+<p>The names of earlier versions, and their icon now:</p>
+<table>
+<thead>
+<tr>
+<th>Before</th>
+<th>Now</th>
+<th>Before</th>
+<th>Now</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>back</code></td>
+<td><code>chevronLeft</code></td>
+<td><code>layerUp</code> / <code>layerDown</code></td>
+<td><code>bringForward</code> / <code>sendBackward</code></td>
+</tr>
+<tr>
+<td><code>close</code></td>
+<td><code>x</code></td>
+<td><code>logo</code></td>
+<td><code>lupine</code></td>
+</tr>
+<tr>
+<td><code>edit</code></td>
+<td><code>pencil</code></td>
+<td><code>more</code></td>
+<td><code>ellipsis</code></td>
+</tr>
+<tr>
+<td><code>chat</code></td>
+<td><code>messageCircle</code></td>
+<td><code>paw</code></td>
+<td><code>pawPrint</code></td>
+</tr>
+<tr>
+<td><code>success</code> / <code>error</code></td>
+<td><code>circleCheck</code> / <code>circleX</code></td>
+<td><code>refresh</code></td>
+<td><code>refreshCw</code></td>
+</tr>
+<tr>
+<td><code>warning</code></td>
+<td><code>triangleAlert</code></td>
+<td><code>restart</code> / <code>rotate</code></td>
+<td><code>rotateCcw</code> / <code>rotateCw</code></td>
+</tr>
+<tr>
+<td><code>help</code> / <code>hint</code></td>
+<td><code>circleHelp</code> / <code>lightbulb</code></td>
+<td><code>resize</code></td>
+<td><code>expand</code></td>
+</tr>
+<tr>
+<td><code>external</code></td>
+<td><code>externalLink</code></td>
+<td><code>select</code></td>
+<td><code>squareDashed</code></td>
+</tr>
+<tr>
+<td><code>language</code></td>
+<td><code>languages</code></td>
+<td><code>share</code></td>
+<td><code>shareNodes</code> (<code>share</code> is now the box with an arrow)</td>
+</tr>
+<tr>
+<td><code>clearFormat</code></td>
+<td><code>removeFormatting</code></td>
+<td><code>sliders</code></td>
+<td><code>slidersHorizontal</code></td>
+</tr>
+<tr>
+<td><code>highlight</code></td>
+<td><code>highlighter</code></td>
+<td><code>sort</code></td>
+<td><code>arrowUpDown</code></td>
+</tr>
+<tr>
+<td><code>grip</code></td>
+<td><code>gripVertical</code></td>
+<td><code>text</code> / <code>tone</code></td>
+<td><code>type</code> / <code>audioWaveform</code></td>
+</tr>
+<tr>
+<td><code>volume</code></td>
+<td><code>volume2</code> (<code>volume</code> is now the speaker alone)</td>
+<td></td>
+<td></td>
+</tr>
+</tbody></table>
+<p><code>iconCatalog</code> of <code>lupine.core/icon-catalog</code> has the categories with their icons and the words to search by, for a browser of your own; an app that only shows icons doesn&#39;t need it.</p>
+<p>The icons are the files <code>icons/&lt;category&gt;/&lt;name&gt;.svg</code> of lupine.core. After a change, <code>npm run icons</code> there makes <code>src/icon-set.ts</code> and <code>src/icon-catalog.ts</code>; <code>node scripts/icon-check.mjs</code> checks the style, <code>node scripts/icon-sheet.mjs icons/&lt;category&gt; --out=sheet.png</code> draws a sheet to look at.</p>
 <h2 id="icons-of-your-own"><a class="header-anchor" href="#icons-of-your-own">#</a>Icons of your own</h2><p>An icon is an object <code>{ name: path data }</code> for a 24 × 24 box:</p>
 <pre><code class="language-tsx">const mine = { mine: &#39;M4 4L20 20M20 4L4 20&#39; };
 

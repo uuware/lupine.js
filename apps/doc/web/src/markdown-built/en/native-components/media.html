@@ -21,6 +21,232 @@ export const Gallery = () =&gt; (
 <p><code>openImages({ images, index?, onIndex?, onLongPress? })</code> shows pictures in full size: swipe from one to the next, pinch or double tap to zoom, pull down to close. <code>Zoomable</code> makes anything zoomable where it is (pinch, double tap, move); <code>max</code> (default 4), <code>onZoom(zoomed)</code> (e.g. to stop a pager around it meanwhile), <code>onLongPress</code>.</p>
 <img src="/lupine.js/assets/doc/demo/pictures.png" width="300" alt="openImages, Zoomable">
 
+<p>A picture with its states:</p>
+<pre><code class="language-tsx">import { ScrollView, View } from &#39;lupine.native.core&#39;;
+import { lazyPictures, Picture } from &#39;lupine.native.components&#39;;
+
+const photos = [&#39;https://example.com/1.jpg&#39;, &#39;https://example.com/2.jpg&#39;, &#39;https://example.com/3.jpg&#39;];
+
+export const Album = () =&gt; (
+  &lt;ScrollView onScroll={lazyPictures} style={{ flex: 1 }}&gt;
+    &lt;View style={{ flexDirection: &#39;row&#39;, flexWrap: &#39;wrap&#39;, gap: 8 }}&gt;
+      {photos.map((src, index) =&gt; (
+        &lt;Picture src={src} width={120} aspectRatio={4 / 3} radius={10} lazy preview={photos} index={index} /&gt;
+      ))}
+      &lt;Picture src=&#39;https://example.com/me.jpg&#39; width={72} round placeholder=&#39;icon&#39; preview /&gt;
+    &lt;/View&gt;
+  &lt;/ScrollView&gt;
+);
+</code></pre>
+<p><code>Picture</code> is an <code>Image</code> that shows a placeholder while it loads, fades in when it is there, and shows a broken picture that can be pressed to try again when it fails.</p>
+<table>
+<thead>
+<tr>
+<th>Prop</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>src</code></td>
+<td>the address (may be a signal)</td>
+</tr>
+<tr>
+<td><code>width</code> <code>height</code> <code>aspectRatio</code></td>
+<td>a size, or a width and <code>aspectRatio</code> (width / height); without a width it is as wide as there is room</td>
+</tr>
+<tr>
+<td><code>resizeMode</code></td>
+<td><code>&#39;cover&#39;</code> (default), <code>&#39;contain&#39;</code>, <code>&#39;stretch&#39;</code>, <code>&#39;center&#39;</code></td>
+</tr>
+<tr>
+<td><code>radius</code> <code>round</code> <code>background</code></td>
+<td>the corners, a circle, the color behind it while there is no picture</td>
+</tr>
+<tr>
+<td><code>placeholder</code></td>
+<td><code>&#39;skeleton&#39;</code> (default), <code>&#39;icon&#39;</code>, <code>&#39;none&#39;</code>, or anything</td>
+</tr>
+<tr>
+<td><code>fade</code></td>
+<td>ms of the fade (250); 0: none</td>
+</tr>
+<tr>
+<td><code>lazy</code> <code>margin</code> <code>root</code></td>
+<td>it is loaded when it comes within <code>margin</code> px (300) of the window; inside a scroll view that is smaller than the window, <code>root</code> (its handle, or a function that returns it) makes it also wait until it comes near what is visible of that scroll view</td>
+</tr>
+<tr>
+<td><code>retry</code></td>
+<td>the broken picture can be pressed for another try (default true)</td>
+</tr>
+<tr>
+<td><code>preview</code> <code>index</code></td>
+<td>a press shows it in full size; with a list of addresses, all of them to swipe through, this one at <code>index</code></td>
+</tr>
+<tr>
+<td><code>onPress</code> <code>onLoad({ width, height })</code> <code>onError(message)</code></td>
+<td>a press of the loaded picture (instead of <code>preview</code>), it is there, it failed</td>
+</tr>
+<tr>
+<td><code>headers</code></td>
+<td>headers of the request</td>
+</tr>
+</tbody></table>
+<p>Lazy pictures look every 300 ms whether they have come near the window; <code>lazyPictures</code> as the <code>onScroll</code> of the scroll view makes them look at once.</p>
+<h2 id="picture-grids-parts-made-later"><a class="header-anchor" href="#picture-grids-parts-made-later">#</a>Picture grids, parts made later</h2><pre><code class="language-tsx">import { ScrollView, View } from &#39;lupine.native.core&#39;;
+import { ImageList, LazyLoad, lazyLoads, T } from &#39;lupine.native.components&#39;;
+
+const photos = [&#39;https://example.com/1.jpg&#39;, &#39;https://example.com/2.jpg&#39;, &#39;https://example.com/3.jpg&#39;];
+
+export const Trip = () =&gt; (
+  &lt;ScrollView onScroll={lazyLoads} style={{ flex: 1 }}&gt;
+    &lt;ImageList images={photos} columns={3} gap={4} radius={6} /&gt;
+    &lt;ImageList images={[{ src: photos[0], caption: &#39;River&#39; }, { src: photos[1], caption: &#39;Canyon&#39; }]} minWidth={110} aspectRatio={4 / 3} captions=&#39;over&#39; lazy /&gt;
+    &lt;LazyLoad height={300} onShow={() =&gt; console.log(&#39;shown&#39;)} placeholder={&lt;View style={{ flex: 1, backgroundColor: &#39;#eeeeee&#39; }} /&gt;}&gt;
+      &lt;T&gt;Made when it comes near the window&lt;/T&gt;
+    &lt;/LazyLoad&gt;
+  &lt;/ScrollView&gt;
+);
+</code></pre>
+<p><code>ImageList</code> is a grid of <code>Picture</code>s; a press shows them in full size, to swipe through. Props: <code>images</code> (addresses, or <code>{ src, caption }</code>), <code>columns</code> (a number), or as many as fit <code>minWidth</code> (100); <code>gap</code> (4), <code>aspectRatio</code> (1: square), <code>radius</code>, <code>captions</code> (<code>&#39;below&#39;</code> default, or <code>&#39;over&#39;</code> the bottom of the picture), <code>preview</code> (<code>false</code>: no full size), <code>onPress(index)</code> (instead of it), <code>lazy</code>, <code>root</code>, <code>style</code>.</p>
+<p><code>LazyLoad</code> makes what is in it only when it comes within <code>margin</code> px (300) of the window; until then it is a <code>placeholder</code> of <code>height</code> (120). <code>onShow</code> is called once it is made. <code>root</code> as with pictures. Like lazy pictures they look every 300 ms; <code>lazyLoads</code> as the <code>onScroll</code> of the scroll view makes both look at once.</p>
+<h2 id="before-and-after"><a class="header-anchor" href="#before-and-after">#</a>Before and after</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { CompareSlider } from &#39;lupine.native.components&#39;;
+
+export const Retouch = () =&gt; {
+  const [at, setAt] = createSignal(0.5);
+  return &lt;CompareSlider before=&#39;https://example.com/old.jpg&#39; after=&#39;https://example.com/new.jpg&#39; value={at} onChange={setAt} /&gt;;
+};
+</code></pre>
+<p><code>CompareSlider</code> lays two pictures over each other with a line to drag between them: <code>before</code> on the left (on top with <code>vertical</code>), <code>after</code> on the right. They are addresses or anything else. Also <code>value</code> (where the line is, 0 to 1; default 0.5), <code>onChange</code>, <code>labels</code> (the words in the corners, default Before and After; <code>false</code>: none), <code>aspectRatio</code> (4 / 3 when there is no height), <code>style</code>.</p>
+<h2 id="uploads"><a class="header-anchor" href="#uploads">#</a>Uploads</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { formUpload, Toast, Upload, UploadFile } from &#39;lupine.native.components&#39;;
+
+export const Attachments = (p: { token: string }) =&gt; {
+  const [photos, setPhotos] = createSignal&lt;readonly UploadFile[]&gt;([]);
+  const [docs, setDocs] = createSignal&lt;readonly UploadFile[]&gt;([]);
+  const upload = formUpload(&#39;https://example.com/api/upload&#39;, { headers: { Authorization: `Bearer ${p.token}` } });
+  return (
+    &lt;&gt;
+      &lt;Upload value={photos} onChange={setPhotos} upload={upload} max={9} maxSize={10_000_000} onReject={(items) =&gt; Toast.warning(`${items.length} not taken`)} /&gt;
+      &lt;Upload accept=&#39;files&#39; types=&#39;application/pdf&#39; value={docs} onChange={setDocs} upload={upload} max={4} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>Upload</code> chooses photos (a grid of thumbnails) or, with <code>accept=&#39;files&#39;</code>, files (a list). Each one shows its progress while it is sent, an x to remove it and &quot;Try again&quot; when it has failed; a photo is shown in full size when pressed.</p>
+<table>
+<thead>
+<tr>
+<th>Prop</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>value</code> <code>onChange</code></td>
+<td>the files: a signal that you keep with <code>onChange</code>, or those to start with</td>
+</tr>
+<tr>
+<td><code>upload(file, onProgress, signal)</code></td>
+<td>sends a file; <code>onProgress(0..1)</code>; what it returns is kept as <code>url</code>. Without it a file is done at once</td>
+</tr>
+<tr>
+<td><code>accept</code></td>
+<td><code>&#39;images&#39;</code> (default, the photos of the system) or <code>&#39;files&#39;</code> (with <code>types</code>, such as <code>&#39;application/pdf,audio/*&#39;</code>)</td>
+</tr>
+<tr>
+<td><code>multiple</code> <code>camera</code></td>
+<td>more than one at a time (default true); the camera instead of the photos</td>
+</tr>
+<tr>
+<td><code>max</code> <code>maxSize</code></td>
+<td>how many at most (the button goes when there are as many), bytes at most</td>
+</tr>
+<tr>
+<td><code>onReject(items)</code></td>
+<td>files that weren&#39;t taken: <code>{ name, reason }</code>, <code>reason</code> is <code>&#39;max&#39;</code>, <code>&#39;size&#39;</code> or <code>&#39;type&#39;</code></td>
+</tr>
+<tr>
+<td><code>drop</code></td>
+<td>files dropped on it are added (macOS and Windows; default true)</td>
+</tr>
+<tr>
+<td><code>onPreview(file, index)</code></td>
+<td>a press on a photo, instead of showing it in full size</td>
+</tr>
+<tr>
+<td><code>size</code> <code>label</code> <code>icon</code> <code>disabled</code></td>
+<td>the side of a thumbnail (84), the text and icon of the button</td>
+</tr>
+<tr>
+<td><code>ref(handle)</code></td>
+<td><code>add(items)</code> (as if they were chosen), <code>pick()</code>, <code>remove(id)</code>, <code>retry(id)</code>, <code>files()</code></td>
+</tr>
+</tbody></table>
+<p>An <code>UploadFile</code> is <code>{ id, name, uri, size?, status, progress, url?, error? }</code>; <code>status</code> is <code>&#39;uploading&#39;</code>, <code>&#39;done&#39;</code> or <code>&#39;error&#39;</code>. <code>formUpload(url, { field?, data?, headers?, method?, result? })</code> makes an <code>upload</code> that posts the file as <code>multipart/form-data</code> (the field <code>file</code>, and <code>data</code> as more fields) and keeps the <code>url</code> of the JSON answer, or what <code>result(response)</code> returns. The fetch of lupine.native.core doesn&#39;t tell how far it is, so its progress goes from 0 to 1 when the answer comes.</p>
+<img src="/lupine.js/assets/doc/demo/upload.png" width="320" alt="Upload">
+
+<h2 id="long-pages-and-lists"><a class="header-anchor" href="#long-pages-and-lists">#</a>Long pages and lists</h2><pre><code class="language-tsx">import { ScrollView, View } from &#39;lupine.native.core&#39;;
+import { Avatar, BackTop, BackTopScrollView, createBackTop, groupByLetter, IndexedList, T } from &#39;lupine.native.components&#39;;
+
+const rows = () =&gt; Array.from({ length: 100 }, (_, i) =&gt; &lt;T style={{ padding: 12 }}&gt;{`Row ${i + 1}`}&lt;/T&gt;);
+const names = [&#39;Ada Lovelace&#39;, &#39;Alan Turing&#39;, &#39;Émile Borel&#39;, &#39;Grace Hopper&#39;, &#39;9 Lives Café&#39;];
+
+export const Long = () =&gt; {
+  const top = createBackTop({ visibleAfter: 200 });
+  return (
+    &lt;View style={{ flex: 1 }}&gt;
+      &lt;ScrollView ref={top.ref} onScroll={top.onScroll} style={{ flex: 1 }}&gt;{rows()}&lt;/ScrollView&gt;
+      &lt;BackTop control={top} /&gt;
+    &lt;/View&gt;
+  );
+};
+
+export const Short = () =&gt; &lt;BackTopScrollView style={{ flex: 1 }} insetBottom&gt;{rows()}&lt;/BackTopScrollView&gt;;
+
+export const Contacts = () =&gt; (
+  &lt;IndexedList sections={groupByLetter(names, (name) =&gt; name)} itemHeight={52} style={{ flex: 1 }}&gt;
+    {(name: string) =&gt; (
+      &lt;View style={{ flex: 1, flexDirection: &#39;row&#39;, alignItems: &#39;center&#39;, gap: 12, paddingLeft: 16 }}&gt;
+        &lt;Avatar name={name} color=&#39;auto&#39; size=&#39;sm&#39; /&gt;
+        &lt;T&gt;{name}&lt;/T&gt;
+      &lt;/View&gt;
+    )}
+  &lt;/IndexedList&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>createBackTop({ visibleAfter? })</code></td>
+<td>connects a scroll view (<code>ref</code> and <code>onScroll</code>; a <code>VirtualList</code> takes them too) with a <code>BackTop</code>; also <code>visible()</code>, <code>y()</code>, <code>toTop(animated?)</code></td>
+</tr>
+<tr>
+<td><code>BackTop</code></td>
+<td>a round button at the bottom right of the view around the scroll view; it comes after <code>visibleAfter</code> px (400) and scrolls back to the top: <code>control</code>, <code>right</code>, <code>bottom</code> (16), <code>size</code> (44), <code>icon</code>, <code>color</code>, <code>background</code>, <code>onPress</code></td>
+</tr>
+<tr>
+<td><code>BackTopScrollView</code></td>
+<td>both in one: the props of a <code>ScrollView</code>, <code>visibleAfter</code>, <code>backTop</code> (props of the button, or <code>false</code>), <code>insetBottom</code> (above the bottom inset of the screen). Its style is that of the view around, so give it a height (<code>flex: 1</code>)</td>
+</tr>
+<tr>
+<td><code>IndexedList</code></td>
+<td>a <code>SectionList</code> of rows of one height (<code>itemHeight</code>) with an <code>IndexBar</code> at the right: <code>sections</code>, <code>titleHeight</code> (28), <code>title(section)</code>, <code>indexBar</code> (<code>false</code>: without), <code>onSection(key)</code>, <code>ref</code> (<code>scrollToSection(key)</code>, <code>scrollTo</code>), and the props of a <code>VirtualList</code></td>
+</tr>
+<tr>
+<td><code>IndexBar</code></td>
+<td>the letters alone: <code>letters</code>, <code>current</code> (marked), <code>onSelect(letter, index)</code>, <code>bubble</code> (default true), <code>letterHeight</code> (16 at most), <code>color</code></td>
+</tr>
+<tr>
+<td><code>groupByLetter(items, nameOf, keyOf?)</code></td>
+<td>the sections <code>{ key, title?, items }</code>: A to Z without accents (É is E), then <code>#</code>; <code>keyOf(name)</code> gives keys of your own</td>
+</tr>
+</tbody></table>
+<p>A letter of the bar is pressed, or the finger moves over the letters: the list goes to that part, and a bubble shows the letter meanwhile. The bar marks the part at the top.</p>
 <h2 id="markdown-and-html"><a class="header-anchor" href="#markdown-and-html">#</a>Markdown and HTML</h2><pre><code class="language-tsx">import { Html, Markdown } from &#39;lupine.native.components/markdown&#39;;
 
 const text = `# Hello
@@ -40,7 +266,18 @@ export const Article = () =&gt; (
   &lt;/&gt;
 );
 </code></pre>
-<p><code>Markdown</code> shows headings, lists, tasks, bold, italic, links, inline code and code blocks, pictures, quotes and tables with the controls of the platform. <code>Html</code> shows what texts are made of; styles and scripts are ignored. Both take <code>fontSize</code>, <code>onLink</code> (default: <code>openURL</code>), <code>image(src)</code> (the address of a picture in the text) and <code>style</code>. <code>parseMarkdown</code> and <code>parseHtml</code> return the blocks without views.</p>
+<p><code>Markdown</code> shows headings, lists, tasks, bold, italic, links, inline code and code blocks (in colors, by <code>CodeBlock</code>), pictures, quotes and tables with the controls of the platform. <code>Html</code> shows what texts are made of; styles and scripts are ignored. Both take <code>fontSize</code>, <code>onLink</code> (default: <code>openURL</code>), <code>image(src)</code> (the address of a picture in the text) and <code>style</code>. <code>parseMarkdown</code> and <code>parseHtml</code> return the blocks without views.</p>
+<h2 id="code"><a class="header-anchor" href="#code">#</a>Code</h2><pre><code class="language-tsx">import { CodeBlock, tokenize } from &#39;lupine.native.components&#39;;
+
+const source = `const [count, setCount] = createSignal(0);`;
+
+export const Example = () =&gt; &lt;CodeBlock language=&#39;ts&#39; code={source} lineNumbers /&gt;;
+
+const tokens = tokenize(source, &#39;ts&#39;); // [{ type: &#39;keyword&#39;, text: &#39;const&#39; }, { type: &#39;plain&#39;, text: &#39; &#39; }, ...]
+</code></pre>
+<p><code>CodeBlock</code> shows code in colors and scrolls sideways when a line is long. Props: <code>code</code>, <code>language</code> (<code>ts</code>, <code>tsx</code>, <code>js</code>, <code>json</code>, <code>css</code>, <code>html</code>, <code>xml</code>, <code>bash</code>, <code>sh</code>, <code>python</code> …; others are shown without colors), <code>lineNumbers</code>, <code>copy</code> (a copy button, default true), <code>fontSize</code>, <code>colors</code> (other colors for some kinds of tokens), <code>style</code>. The colors follow the light or dark theme (<code>codeColors()</code>). <code>tokenize(code, language)</code> splits code into tokens (<code>keyword</code>, <code>string</code>, <code>number</code>, <code>comment</code>, <code>function</code>, <code>type</code>, <code>tag</code>, <code>attr</code>, <code>property</code>, <code>operator</code>, <code>punct</code>, <code>variable</code>, <code>plain</code>) that together are the code again.</p>
+<img src="/lupine.js/assets/doc/demo/code-block.png" width="300" alt="CodeBlock">
+
 <h2 id="qr-codes-and-bar-codes"><a class="header-anchor" href="#qr-codes-and-bar-codes">#</a>QR codes and bar codes</h2><pre><code class="language-tsx">import { Barcode, encodeQR, qrPath, QRCode } from &#39;lupine.native.components/qrcode&#39;;
 
 export const Codes = () =&gt; (
@@ -57,14 +294,58 @@ const svgPath = qrPath(qr, 4); // one SVG path, with a quiet zone of 4 modules
 <p>To scan codes see <a href="javascript:lpPressLoad('/en/native/camera-video')">Camera and video</a>.</p>
 <img src="/lupine.js/assets/doc/demo/codes.png" width="300" alt="QRCode, Barcode">
 
-<h2 id="video-and-maps"><a class="header-anchor" href="#video-and-maps">#</a>Video and maps</h2><pre><code class="language-tsx">import { MapView, YouTubePlayer } from &#39;lupine.native.components&#39;;
+<h2 id="sound"><a class="header-anchor" href="#sound">#</a>Sound</h2><pre><code class="language-tsx">import { AudioPlayer, createAudioPlayback, MediaControls } from &#39;lupine.native.components&#39;;
+
+export const Lesson = () =&gt; &lt;AudioPlayer src=&#39;sounds/lesson-1.mp3&#39; title=&#39;Lesson 1&#39; subtitle=&#39;Scales&#39; /&gt;;
+
+export const OwnPlayer = () =&gt; {
+  const sound = createAudioPlayback({ src: &#39;sounds/lesson-1.mp3&#39;, loop: true });
+  return (
+    &lt;MediaControls
+      playing={sound.playing}
+      position={sound.position}
+      duration={sound.duration}
+      muted={sound.muted}
+      loading={sound.loading}
+      onPlay={sound.play}
+      onPause={sound.pause}
+      onSeek={sound.seek}
+      onMute={sound.setMuted}
+    /&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AudioPlayer</code></td>
+<td>a sound with a <code>title</code>, a <code>subtitle</code> (an artist) and its controls: <code>src</code> (a bundled or local file) or <code>data</code> (the bytes), <code>loop</code>, <code>autoPlay</code>, <code>onEnd</code>, <code>color</code>, <code>style</code></td>
+</tr>
+<tr>
+<td><code>createAudioPlayback({ src?, data?, volume?, loop?, onEnd? })</code></td>
+<td>plays a sound, without a view: <code>playing()</code>, <code>position()</code> and <code>duration()</code> (seconds), <code>muted()</code>, <code>loading()</code>, <code>error()</code>, and <code>play()</code>, <code>pause()</code>, <code>seek(seconds)</code>, <code>setMuted(muted)</code>. The position is updated four times a second; it stops when its owner goes</td>
+</tr>
+<tr>
+<td><code>MediaControls</code></td>
+<td>the bar of a player: play and pause, the time, a track to seek (it seeks when let go), and a mute button with <code>onMute</code> and a full screen button with <code>onFullscreen</code>. Props as above, and <code>color</code>, <code>style</code></td>
+</tr>
+</tbody></table>
+<p><code>data</code> may be WAV, MP3 or FLAC, and what else the platform decodes. <code>formatClock(seconds)</code> writes 1:15 or 1:02:05. For sound effects and the microphone see <a href="javascript:lpPressLoad('/en/native/audio')">Audio</a>.</p>
+<h2 id="video-and-maps"><a class="header-anchor" href="#video-and-maps">#</a>Video and maps</h2><pre><code class="language-tsx">import { MapView, VideoPlayer, YouTubePlayer } from &#39;lupine.native.components&#39;;
 
 export const Places = () =&gt; (
   &lt;&gt;
+    &lt;VideoPlayer src=&#39;https://example.com/trip.mp4&#39; aspectRatio={16 / 9} onEnd={() =&gt; console.log(&#39;the end&#39;)} /&gt;
     &lt;YouTubePlayer src=&#39;https://youtu.be/aqz-KE-bpKQ?t=30&#39; controls /&gt;
     &lt;MapView lat={52.52} lng={13.4} zoom={13} height={300} /&gt;
   &lt;/&gt;
 );
 </code></pre>
+<p><code>VideoPlayer</code> is a video (a bundled or local file, or an address; <code>headers</code> for one that needs a session) with the bar of <code>MediaControls</code> over it: play and pause, the time, seek, mute and the whole screen. Props: <code>src</code>, <code>aspectRatio</code> (16 / 9), <code>resizeMode</code> (<code>&#39;contain&#39;</code> default, or <code>&#39;cover&#39;</code>), <code>autoPlay</code>, <code>loop</code>, <code>muted</code>, <code>fullscreen</code> (the button, default true), <code>autoHide</code> (the bar goes 3 s after the last press while it plays, and a press on the picture brings it back; default true), <code>onEnd</code>, <code>onError</code>, <code>color</code>, <code>style</code>. While it loads and waits for data it shows a spinner. On Windows a video is a window in front of what the app draws, so there the bar is below the picture and stays.</p>
 <p><code>YouTubePlayer</code> takes an address of YouTube (watch, youtu.be, shorts, embed; a list, <code>t=</code> for the start) or the id of a video, and <code>autoplay</code>, <code>controls</code>, <code>loop</code>, <code>muted</code>; it is 16:9. <code>MapView</code> shows OpenStreetMap around <code>lat</code> and <code>lng</code> with a marker (<code>marker={false}</code> without), <code>zoom</code> 1 to 19, <code>height</code> (300). Both are pages of other sites: an iframe on the web, a <code>WebView</code> in apps. <code>parseYouTube</code>, <code>youTubeEmbedUrl</code> and <code>osmEmbedUrl</code> build the addresses.</p>
 <p>For PDF files and rich text editors in web pages see <a href="javascript:lpPressLoad('/en/lupine.web.components/editors')">lupine.web.components</a>.</p>

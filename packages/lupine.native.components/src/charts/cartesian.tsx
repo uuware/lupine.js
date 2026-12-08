@@ -2,13 +2,15 @@ import { MaybeSignal } from 'lupine.native.core';
 import { createMemo } from 'lupine.core';
 import { blendColor, theme, val, withAlpha } from '../index';
 import { chartColor, ChartFrame, ChartProps, dot, fit, Frame, gridLine, text, textWidth, tooltip, useHidden, useSelection } from './frame';
-import { bands, clamp, extent, formatCompact, formatNumber, isNum, labelEvery, line, niceTicks, Point, scale, segments, stack, thin, Value } from './geometry';
+import { bands, clamp, extent, formatCompact, chartNumber, isNum, labelEvery, line, niceTicks, Point, scale, segments, stack, thin, Value } from './geometry';
 
 export interface Series {
   name: string;
   /** one per category; null: a gap */
   values: Value[];
   color?: string;
+  /** in a CompositeChart: how it is drawn, default 'line' */
+  kind?: 'line' | 'area' | 'column';
 }
 export interface ChartData {
   categories: string[];
@@ -30,7 +32,7 @@ export interface CartesianProps extends ChartProps {
   formatAxis?: (v: number, step: number) => string;
 }
 
-type Kind = 'line' | 'area' | 'column' | 'bar';
+type Kind = 'line' | 'area' | 'column' | 'bar' | 'composite';
 
 /** color of the value axis: the zero line is stronger */
 const gridColor = (f: Frame, v: number) => (v === 0 ? f.c.border : f.c.separator);
@@ -39,9 +41,10 @@ const cartesian = (kind: Kind) => (p: CartesianProps) => {
   const data = () => val(p.data);
   const { hidden, toggle } = useHidden();
   const selection = useSelection(p);
-  const format = p.formatValue ?? ((v: number) => formatNumber(v));
-  const bars = kind === 'column' || kind === 'bar';
+  const format = p.formatValue ?? ((v: number) => chartNumber(v));
   const across = kind === 'bar';
+  const kindOf = (s: Series) => (kind === 'composite' ? (s.kind ?? 'line') : kind);
+  const isBar = (s: Series) => kindOf(s) === 'column' || kindOf(s) === 'bar';
   const color = (i: number) => chartColor(i, data().series[i].color, p.colors);
 
   // what doesn't depend on the size
@@ -49,25 +52,34 @@ const cartesian = (kind: Kind) => (p: CartesianProps) => {
     const { categories, series } = data();
     const n = categories.length;
     const visible = series.map((_, i) => i).filter((i) => !hidden().has(i));
-    const stacked = p.stacked && kind !== 'line' ? stack(visible.map((i) => series[i].values), n) : null;
-    const [low, high] = extent(stacked ? [stacked.min, stacked.max] : visible.flatMap((i) => series[i].values), { zero: p.zero ?? kind !== 'line', min: p.min, max: p.max });
+    // the bars, and the lines and areas over them (a composite chart has both, on one axis)
+    const barList = visible.filter((i) => isBar(series[i]));
+    const lineList = visible.filter((i) => !isBar(series[i]));
+    const stackList = kind === 'composite' ? barList : visible;
+    const stacked = p.stacked && kind !== 'line' && stackList.length ? stack(stackList.map((i) => series[i].values), n) : null;
+    const values = stacked ? [stacked.min, stacked.max, ...(kind === 'composite' ? lineList.flatMap((i) => series[i].values) : [])] : visible.flatMap((i) => series[i].values);
+    const zero = p.zero ?? (kind === 'composite' ? visible.some((i) => kindOf(series[i]) !== 'line') : kind !== 'line');
+    const [low, high] = extent(values, { zero, min: p.min, max: p.max });
     const ticks = niceTicks(low, high, p.ticks ?? (across ? 4 : 5));
     const [min, max] = [p.min ?? ticks.min, p.max ?? ticks.max];
     const shown = ticks.ticks.filter((v) => v >= min - 1e-9 && v <= max + 1e-9);
-    return { categories, series, n, visible, stacked, min, max, ticks: shown, labels: shown.map((v) => (p.formatAxis ?? formatCompact)(v, ticks.step)) };
+    return { categories, series, n, visible, barList, lineList, stacked, min, max, ticks: shown, labels: shown.map((v) => (p.formatAxis ?? formatCompact)(v, ticks.step)) };
   });
 
   const draw = (f: Frame) => {
     const { ctx, width, height, fontSize, c } = f;
     const m = model();
-    const { n, visible } = m;
+    const { n, visible, barList, lineList } = m;
+    const bars = barList.length > 0;
+    // the stack of the lines (areas) unless it is that of the bars
+    const lineStack = kind === 'composite' ? null : m.stacked;
     const names = (s: string[]) => (n > 200 ? s.filter((_, i) => i % Math.ceil(n / 200) === 0) : s);
     const nameWidth = Math.max(0, ...names(m.categories).map((s) => textWidth(f, s)));
     const left = across ? Math.min(nameWidth + 10, width * 0.38) : Math.max(16, ...m.labels.map((s) => textWidth(f, s))) + 8;
     const right = width - (across ? Math.max(8, textWidth(f, m.labels[m.labels.length - 1] || '') / 2 + 2, p.showValues ? Math.max(...visible.flatMap((i) => m.series[i].values.map((v) => (isNum(v) ? textWidth(f, format(v)) : 0)))) + 8 : 0) : 8);
     const top = fontSize / 2 + 4 + (p.showValues && !across ? fontSize + 4 : 0);
     const bottom = height - fontSize - 12;
-    const b = across ? bands(n, top, bottom - top, 0.34, 26 * (p.stacked ? 1 : Math.max(1, visible.length))) : bands(n, left, right - left, 0.34, 36 * (p.stacked ? 1 : Math.max(1, visible.length)));
+    const b = across ? bands(n, top, bottom - top, 0.34, 26 * (p.stacked ? 1 : Math.max(1, barList.length))) : bands(n, left, right - left, 0.34, 36 * (p.stacked ? 1 : Math.max(1, barList.length || visible.length)));
     const at = across ? scale(m.min, m.max, left, right) : scale(m.min, m.max, bottom, top);
     const base = at(clamp(0, m.min, m.max));
     const grown = (v: number) => base + (at(v) - base) * f.progress;
@@ -97,18 +109,18 @@ const cartesian = (kind: Kind) => (p: CartesianProps) => {
     const labels: (() => void)[] = [];
     let anchor: Point = { x: 0, y: 0 };
     if (bars) {
-      const count = m.stacked ? 1 : Math.max(1, visible.length);
+      const count = m.stacked ? 1 : Math.max(1, barList.length);
       const gap = count > 1 && b.band / count > 6 ? 2 : 0;
       const size = (b.band - gap * (count - 1)) / count;
       const ends: number[] = [];
-      visible.forEach((s, k) => {
+      barList.forEach((s, k) => {
         const { values } = m.series[s];
         for (let i = 0; i < n; i++) {
           const v = values[i];
           if (!isNum(v)) continue;
           const negative = v < 0;
           const [from, to] = m.stacked ? (negative ? [m.stacked.high[k][i], m.stacked.low[k][i]] : [m.stacked.low[k][i], m.stacked.high[k][i]]) : [0, v];
-          const outer = !m.stacked || !visible.slice(k + 1).some((o) => (negative ? (m.series[o].values[i] ?? 0) < 0 : (m.series[o].values[i] ?? 0) > 0));
+          const outer = !m.stacked || !barList.slice(k + 1).some((o) => (negative ? (m.series[o].values[i] ?? 0) < 0 : (m.series[o].values[i] ?? 0) > 0));
           let a = m.stacked ? grown(from) : base;
           const z = grown(to);
           // a gap between the parts of a stack
@@ -129,22 +141,23 @@ const cartesian = (kind: Kind) => (p: CartesianProps) => {
         }
       });
       anchor = across ? { x: Math.max(base, ...ends), y: b.center(chosen) } : { x: b.center(chosen) + b.band / 2, y: Math.min(base, ...ends) + 14 };
-    } else {
+    }
+    if (lineList.length) {
       const points = p.points ?? n <= 30;
       const x = (i: number) => (n === 1 ? (left + right) / 2 : b.center(i));
-      const tops = visible.map((s, k) => (m.stacked ? m.stacked.high[k].map((v, i) => ({ x: x(i), y: at(v) })) : m.series[s].values.map((v, i) => (isNum(v) ? { x: x(i), y: at(v) } : null))));
-      if (chosen >= 0) gridLine(f, x(chosen), top, x(chosen), bottom, c.textTertiary);
+      const tops = lineList.map((s, k) => (lineStack ? lineStack.high[k].map((v, i) => ({ x: x(i), y: at(v) })) : m.series[s].values.map((v, i) => (isNum(v) ? { x: x(i), y: at(v) } : null))));
+      if (chosen >= 0 && !bars) gridLine(f, x(chosen), top, x(chosen), bottom, c.textTertiary);
       // from the left to the right at the start
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, f.progress === 1 ? width : left + (right - left) * f.progress, height);
       ctx.clip();
-      visible.forEach((s, k) => {
+      lineList.forEach((s, k) => {
         const own = color(s);
         const path = thin(tops[k], Math.max(50, Math.round(right - left)));
-        if (kind === 'area') {
-          ctx.fillStyle = withAlpha(own, m.stacked ? 0.7 : 0.14);
-          const under = m.stacked ? thin(m.stacked.low[k].map((v, i) => ({ x: x(i), y: at(v) })), Math.max(50, Math.round(right - left))) : null;
+        if (kindOf(m.series[s]) === 'area') {
+          ctx.fillStyle = withAlpha(own, lineStack ? 0.7 : 0.14);
+          const under = lineStack ? thin(lineStack.low[k].map((v, i) => ({ x: x(i), y: at(v) })), Math.max(50, Math.round(right - left))) : null;
           for (const run of segments(path)) {
             ctx.beginPath();
             line(ctx, run, p.curved);
@@ -167,19 +180,20 @@ const cartesian = (kind: Kind) => (p: CartesianProps) => {
           else if (!points) dot(f, run[0].x, run[0].y, 3, own);
         }
       });
-      visible.forEach((s, k) => {
+      lineList.forEach((s, k) => {
         const own = color(s);
         tops[k].forEach((q, i) => {
           if (!q) return;
           if (i === chosen) dot(f, q.x, q.y, 5, own);
           else if (points) dot(f, q.x, q.y, 3.5, own);
-          if (p.showValues) labels.push(() => text(f, format(m.stacked ? m.stacked.high[k][i] : m.series[s].values[i]!), q.x, q.y - fontSize, { align: 'center' }));
+          if (p.showValues) labels.push(() => text(f, format(lineStack ? lineStack.high[k][i] : m.series[s].values[i]!), q.x, q.y - fontSize, { align: 'center' }));
         });
       });
       ctx.restore();
       if (f.progress < 1) labels.length = 0;
       const ys = tops.flatMap((t) => (t[chosen] ? [t[chosen]!.y] : []));
-      anchor = { x: x(chosen), y: ys.length ? Math.min(...ys) : (top + bottom) / 2 };
+      if (!bars) anchor = { x: x(chosen), y: ys.length ? Math.min(...ys) : (top + bottom) / 2 };
+      else if (ys.length) anchor = { x: anchor.x, y: Math.min(anchor.y, ...ys.map((y) => y + 14)) };
     }
     labels.forEach((show) => show());
     if (chosen >= 0 && chosen < n) {
@@ -210,6 +224,8 @@ export const AreaChart = /* @__PURE__ */ cartesian('area');
 export const ColumnChart = /* @__PURE__ */ cartesian('column');
 /** bars to the right */
 export const BarChart = /* @__PURE__ */ cartesian('bar');
+/** Columns, lines and areas over the same categories, on one value axis: each series has its kind (default 'line'); stacked stacks the columns */
+export const CompositeChart = /* @__PURE__ */ cartesian('composite');
 
 /** A line without axes, for a row or a card. */
 export const Sparkline = (p: { values: MaybeSignal<Value[]>; kind?: 'line' | 'area' | 'column'; color?: string; width?: number; height?: number; testID?: string }) => (

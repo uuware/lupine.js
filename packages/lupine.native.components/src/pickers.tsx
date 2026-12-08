@@ -205,8 +205,27 @@ export const DatePicker = /* @__PURE__ */ dateField('date');
 export const TimePicker = /* @__PURE__ */ dateField('time');
 export const DateTimePicker = /* @__PURE__ */ dateField('datetime');
 
-/** A month. weekStart: 0 is Sunday. marked: days with a dot, read again when the signals it reads change.
- * onMonthChange: another month is shown (month 0 is January). */
+/** What a day of a Calendar shows besides its number. */
+export interface DayMark {
+  /** dots under the number: their colors (up to 3), or so many in the primary color */
+  dots?: number | readonly string[];
+  /** a short text at the top right (a count, "new") */
+  badge?: string;
+  /** default the error color */
+  badgeColor?: string;
+  /** the color of the number (a holiday) */
+  color?: string;
+  /** behind the number, when it isn't chosen */
+  background?: string;
+  /** it can't be chosen */
+  disabled?: boolean;
+}
+
+/**
+ * A month. weekStart: 0 is Sunday. marks: dots, a badge, colors of a day, or that it can't be chosen (read again when
+ * the signals it reads change); marked: days with a dot (the same, shorter); disabledDate: days that can't be chosen.
+ * onMonthChange: another month is shown (month 0 is January).
+ */
 export const Calendar = (p: {
   value: MaybeSignal<Date | null>;
   onChange: (value: Date) => void;
@@ -214,6 +233,8 @@ export const Calendar = (p: {
   max?: Date;
   weekStart?: 0 | 1;
   marked?: (d: Date) => boolean;
+  marks?: (d: Date) => DayMark | null | undefined | false;
+  disabledDate?: (d: Date) => boolean;
   onMonthChange?: (year: number, month: number) => void;
   testID?: string;
 }) => {
@@ -247,16 +268,35 @@ export const Calendar = (p: {
           <View style={{ flexDirection: 'row' }}>
             {week.map((d) => {
               const other = d.getMonth() !== untrack(shown).m;
-              const off = (!!p.min && d.getTime() < dayOf(p.min)) || (!!p.max && d > p.max);
+              const mark = createMemo(() => (p.marks && p.marks(d)) || null);
+              const off = () => (!!p.min && d.getTime() < dayOf(p.min)) || (!!p.max && d > p.max) || !!p.disabledDate?.(d) || !!mark()?.disabled;
               const on = () => !!val(p.value) && dayOf(val(p.value)!) === d.getTime();
+              const dots = () => {
+                const m = mark()?.dots;
+                return (typeof m === 'number' ? Array.from({ length: Math.min(3, m) }, () => '') : (m || []).slice(0, 3)).map((c) => (on() ? theme().c.onPrimary : c || theme().c.primary));
+              };
               return (
-                <View testID={other ? undefined : id(d.getDate())} feedback={false} onPress={() => !off && p.onChange(d)} style={{ flex: 1, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+                <View testID={other ? undefined : id(d.getDate())} feedback={false} onPress={() => !off() && p.onChange(d)} style={{ flex: 1, height: 40, alignItems: 'center', justifyContent: 'center' }}>
                   <View
-                    style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: () => (d.getTime() === today && !on() ? theme().c.primary : 'transparent'), backgroundColor: () => (on() ? theme().c.primary : 'transparent') }}
+                    style={{
+                      width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1,
+                      borderColor: () => (d.getTime() === today && !on() ? theme().c.primary : 'transparent'),
+                      backgroundColor: () => (on() ? theme().c.primary : (!other && mark()?.background) || 'transparent'),
+                    }}
                   >
-                    <Text style={{ fontSize: 16, fontWeight: () => (on() ? '600' : '400'), color: () => theme().c[on() ? 'onPrimary' : other || off ? 'textDisabled' : 'text'] }}>{d.getDate()}</Text>
+                    <Text style={{ fontSize: 16, fontWeight: () => (on() ? '600' : '400'), color: () => (on() ? theme().c.onPrimary : other || off() ? theme().c.textDisabled : mark()?.color ?? theme().c.text) }}>{d.getDate()}</Text>
                     {p.marked && <View style={{ position: 'absolute', bottom: 3, width: 5, height: 5, borderRadius: 3, opacity: () => (p.marked!(d) ? 1 : 0), backgroundColor: () => theme().c[on() ? 'onPrimary' : 'primary'] }} />}
+                    {p.marks && !other && (
+                      <View pointerEvents='none' style={{ position: 'absolute', bottom: 3, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 2 }}>
+                        {() => dots().map((c) => <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: c }} />)}
+                      </View>
+                    )}
                   </View>
+                  {p.marks && !other && (() => mark()?.badge ? (
+                    <View pointerEvents='none' testID={id(`badge-${d.getDate()}`)} style={{ position: 'absolute', top: 0, right: 0, minWidth: 15, height: 15, paddingHorizontal: 3, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: mark()?.badgeColor ?? theme().c.error }}>
+                      <Text numberOfLines={1} style={{ fontSize: 9, fontWeight: '700', color: '#ffffff' }}>{mark()!.badge}</Text>
+                    </View>
+                  ) : null)}
                 </View>
               );
             })}
@@ -266,6 +306,102 @@ export const Calendar = (p: {
     </View>
   );
 };
+
+// ---- months, quarters, years
+
+export type PeriodKind = 'month' | 'quarter' | 'year';
+
+/** A month (March 2026), a quarter (Q1 2026) or a year of a date. */
+export const formatPeriod = (d: Date, kind: PeriodKind) =>
+  kind === 'year'
+    ? String(d.getFullYear())
+    : kind === 'quarter'
+      ? t('ln.quarterOf', 'Q{q} {y}', { y: d.getFullYear(), q: Math.floor(d.getMonth() / 3) + 1 })
+      : t('ln.monthOf', '{month} {y}', { y: d.getFullYear(), month: monthName(d.getMonth()) });
+
+/** the first day of the month, quarter or year of a date, and of the next one */
+export const periodOf = (d: Date, kind: PeriodKind): [Date, Date] => {
+  const y = d.getFullYear();
+  const m = kind === 'year' ? 0 : kind === 'quarter' ? Math.floor(d.getMonth() / 3) * 3 : d.getMonth();
+  const months = kind === 'year' ? 12 : kind === 'quarter' ? 3 : 1;
+  return [new Date(y, m, 1), new Date(y, m + months, 1)];
+};
+
+/**
+ * The months of a year (12), its quarters (4), or years (12 at a time) to choose one; onChange gets its first day.
+ * min, max: periods that end before or start after them can't be chosen.
+ */
+export const PeriodGrid = (p: { kind: PeriodKind; value: MaybeSignal<Date | null>; onChange: (value: Date) => void; min?: Date; max?: Date; testID?: string }) => {
+  const kind = p.kind;
+  const startYear = (untrack(() => val(p.value)) ?? new Date()).getFullYear();
+  const [year, setYear] = createSignal(kind === 'year' ? Math.floor(startYear / 12) * 12 : startYear);
+  const step = kind === 'year' ? 12 : 1;
+  const cells = createMemo(() =>
+    kind === 'year' ? range(0, 11).map((i) => new Date(year() + i, 0, 1)) : kind === 'quarter' ? range(0, 3).map((q) => new Date(year(), q * 3, 1)) : range(0, 11).map((m) => new Date(year(), m, 1))
+  );
+  const same = (a: Date | null, b: Date) => !!a && periodOf(a, kind)[0].getTime() === b.getTime();
+  const off = (d: Date) => {
+    const [from, to] = periodOf(d, kind);
+    return (!!p.min && to <= p.min) || (!!p.max && from > p.max);
+  };
+  const now = new Date();
+  const label = (d: Date) => (kind === 'year' ? String(d.getFullYear()) : kind === 'quarter' ? t('ln.quarter', 'Q{q}', { q: d.getMonth() / 3 + 1 }) : monthName(d.getMonth(), true));
+  const key = (d: Date) => (kind === 'year' ? d.getFullYear() : kind === 'quarter' ? `q${d.getMonth() / 3 + 1}` : d.getMonth() + 1);
+  const id = (name: string | number) => p.testID && `${p.testID}-${name}`;
+  const columns = kind === 'quarter' ? 4 : 3;
+  return (
+    <View testID={p.testID} style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <IconButton name={icons.chevronLeft} size={20} onPress={() => setYear(year() - step)} testID={id('previous')} />
+        <Text testID={id('title')} style={{ fontSize: 16, fontWeight: '600', color: col('text') }}>{() => (kind === 'year' ? `${year()} – ${year() + 11}` : String(year()))}</Text>
+        <IconButton name={icons.chevronRight} size={20} onPress={() => setYear(year() + step)} testID={id('next')} />
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+        <For each={cells}>
+          {(d) => {
+            const on = () => same(val(p.value), d);
+            const current = same(now, d);
+            return (
+              <View testID={id(key(d))} feedback={false} onPress={() => !off(d) && p.onChange(d)} style={{ width: `${100 / columns}%`, height: 52, alignItems: 'center', justifyContent: 'center' }}>
+                <View
+                  style={{
+                    height: 36, minWidth: 64, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center',
+                    borderColor: () => (current && !on() ? theme().c.primary : 'transparent'), backgroundColor: () => (on() ? theme().c.primary : 'transparent'),
+                  }}
+                >
+                  <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: () => (on() ? '600' : '400'), color: () => theme().c[on() ? 'onPrimary' : off(d) ? 'textDisabled' : 'text'] }}>{() => label(d)}</Text>
+                </View>
+              </View>
+            );
+          }}
+        </For>
+      </View>
+    </View>
+  );
+};
+export const MonthGrid = (p: Omit<Parameters<typeof PeriodGrid>[0], 'kind'>) => <PeriodGrid {...p} kind='month' />;
+export const QuarterGrid = (p: Omit<Parameters<typeof PeriodGrid>[0], 'kind'>) => <PeriodGrid {...p} kind='quarter' />;
+export const YearGrid = (p: Omit<Parameters<typeof PeriodGrid>[0], 'kind'>) => <PeriodGrid {...p} kind='year' />;
+
+const periodField = (kind: PeriodKind) => (p: FieldProps & { value: MaybeSignal<Date | null>; onChange: (value: Date) => void; min?: Date; max?: Date }) => {
+  const open = async () => {
+    const d = await openSheet<Date>({
+      title: p.title ?? p.label,
+      testID: p.testID && `${p.testID}-sheet`,
+      render: (close) => (
+        <View style={{ paddingHorizontal: 12 }}>
+          <PeriodGrid kind={kind} value={val(p.value)} onChange={close} min={p.min} max={p.max} testID={p.testID && `${p.testID}-grid`} />
+        </View>
+      ),
+    });
+    if (d) p.onChange(d);
+  };
+  return <SelectBox {...p} icon={icons.calendar} text={() => (val(p.value) ? formatPeriod(val(p.value)!, kind) : '')} onPress={open} />;
+};
+/** A field for a month, in a sheet. */
+export const MonthPicker = /* @__PURE__ */ periodField('month');
+export const QuarterPicker = /* @__PURE__ */ periodField('quarter');
+export const YearPicker = /* @__PURE__ */ periodField('year');
 
 // ---- levels
 

@@ -32,7 +32,7 @@ export type { ServerRequest } from './server-request';
 export { svgToPath } from './svg';
 export { drawSvg, Svg } from './svg-draw';
 export type { SvgProps } from './svg-draw';
-export { handleBack, insets, language, onBack, setAppearance, storage, windowInfo } from './app-services';
+export { escapeUsed, handleBack, insets, language, onBack, setAppearance, storage, windowInfo } from './app-services';
 export type { WindowInfo } from './app-services';
 export { createRenderer, nativeHost } from './render';
 export type { Host, EventHandler, PropValue } from './host';

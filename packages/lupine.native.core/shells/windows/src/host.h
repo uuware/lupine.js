@@ -157,6 +157,7 @@ class WinHost : public Host {
   void focusInput(View& v);
   void closeEdit(View& v);
   void onEditChange(View& v);
+  void contentSizeLater(View& v); // onContentSize of an input, if it has changed
   void writeInput(View& v, const std::wstring& text);
   std::wstring editText(View& v);
 

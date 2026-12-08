@@ -55,8 +55,15 @@ export interface ViewStyle extends LayoutStyle {
   translateX?: number | `${number}%`;
   translateY?: number | `${number}%`;
   scale?: number;
+  /** a scale along one axis, times scale (a flip: scaleX -1) */
+  scaleX?: number;
+  scaleY?: number;
   /** degrees */
   rotate?: number;
+  /** degrees around the horizontal and the vertical axis, with a perspective (a card that turns over). Windows has no
+   * perspective: there the view is only as narrow as the turn makes it (cos of the angle). */
+  rotateX?: number;
+  rotateY?: number;
   /** in front of the views beside it that have less, default 0 */
   zIndex?: number;
   overflow?: 'visible' | 'hidden';
@@ -87,6 +94,8 @@ export interface TextStyle extends ViewStyle {
   letterSpacing?: number;
   textDecorationLine?: 'none' | 'underline' | 'line-through';
   textAlign?: 'left' | 'center' | 'right';
+  /** the letters painted with a gradient instead of color: 'linear-gradient(90deg, #ff5f6d, #ffc371)' (as backgroundImage) */
+  textGradient?: string;
 }
 
 /** Every value can also be a function of signals. */

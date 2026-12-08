@@ -38,12 +38,12 @@ export const Settings = () => {
     <Screen title={tr('nav.settings', 'Settings')} onBack={() => void router.back()} grouped testID='page-settings'>
       <Section title={tr('settings.appearance', 'Appearance')}>
         <Row label={tr('settings.theme', 'Theme')} icon={icons.palette} iconColor='#5e5ce6' value={() => themeName(themePref())} onPress={pickTheme} testID='settings-theme' />
-        <Row label={tr('settings.language', 'Language')} icon={icons.language} iconColor='#34c759' value={language} onPress={pickLang} testID='settings-language' />
+        <Row label={tr('settings.language', 'Language')} icon={icons.languages} iconColor='#34c759' value={language} onPress={pickLang} testID='settings-language' />
         <Row label={tr('settings.layout', 'Menu')} icon={icons.menu} iconColor='#ff9f0a' value={() => layoutName(layout())} onPress={pickLayout} testID='settings-layout' />
       </Section>
       <Section title={tr('settings.application', 'Application')}>
-        <Row label={tr('settings.feedback', 'Feedback & support')} icon={icons.chat} iconColor='#30b0c7' onPress={() => openURL('https://github.com/uuware/lupine.js/issues')} />
-        <Row label={tr('settings.clearCache', 'Clear temporary cache')} icon={icons.refresh} iconColor='#8e8e93' onPress={clearCache} testID='settings-clear-cache' />
+        <Row label={tr('settings.feedback', 'Feedback & support')} icon={icons.messageCircle} iconColor='#30b0c7' onPress={() => openURL('https://github.com/uuware/lupine.js/issues')} />
+        <Row label={tr('settings.clearCache', 'Clear temporary cache')} icon={icons.refreshCw} iconColor='#8e8e93' onPress={clearCache} testID='settings-clear-cache' />
         <Row label={tr('nav.about', 'About')} icon={icons.info} iconColor='#1677ff' onPress={() => router.navigate('/about')} testID='settings-about' />
         <Row label={tr('settings.version', 'Version')} value={APP_VERSION} />
       </Section>

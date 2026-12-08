@@ -53,11 +53,23 @@ export const Sales = () =&gt; {
 <td><code>rows</code>、<code>columns</code>、<code>values[row][column]</code>；<code>min</code>、<code>max</code>、<code>color</code>、<code>diverging</code>、<code>cellHeight</code></td>
 </tr>
 <tr>
+<td><code>CompositeChart</code></td>
+<td>数据和折线图相同，每个系列有自己的 <code>kind</code>（<code>&#39;line&#39;</code> 默认、<code>&#39;area&#39;</code>、<code>&#39;column&#39;</code>）：柱、线和面积画在同一组分类、同一根数值轴上；<code>stacked</code> 让柱子堆叠。也接受折线图的属性</td>
+</tr>
+<tr>
+<td><code>FunnelChart</code></td>
+<td><code>data: { label, value, color? }[]</code>（从上到下的各个阶段）；<code>shape</code>（<code>&#39;funnel&#39;</code>：每段收窄到下一段，<code>&#39;bars&#39;</code>：每段的宽度对应它的值），<code>minWidth</code>（最窄的一段占最宽一段的比例：0.1）</td>
+</tr>
+<tr>
+<td><code>RadialBarChart</code></td>
+<td><code>data: { label, value, color? }[]</code>（每项一个圆环，从外到内）；<code>max</code>（一整圈代表的值，默认最大值），<code>sweep</code>（270°：名称写在剩下的空隙里），<code>inner</code>（中间空出的部分，半径的 0.3）</td>
+</tr>
+<tr>
 <td><code>Sparkline</code></td>
 <td><code>values</code>、<code>kind</code>（<code>&#39;line&#39;</code>、<code>&#39;area&#39;</code>、<code>&#39;column&#39;</code>）、<code>color</code>、<code>width</code>、<code>height</code>：没有坐标轴的小图</td>
 </tr>
 </tbody></table>
-<p>除了 <code>Sparkline</code>，所有图表还接受：</p>
+<p>除了 <code>Sparkline</code>（以及下文的 <code>BarsList</code>），所有图表还接受：</p>
 <table>
 <thead>
 <tr>
@@ -138,5 +150,35 @@ export const More = () =&gt; (
   &lt;/&gt;
 );
 </code></pre>
-<h2 id="颜色和数字"><a class="header-anchor" href="#颜色和数字">#</a>颜色和数字</h2><p><code>setChartPalette({ light: [...], dark: [...] })</code> 替换数据系列的八种默认颜色（默认颜色经过挑选，色盲读者也能区分）。<code>formatNumber(v, maxDecimals?)</code> 写成 12,345.68，<code>formatCompact(v)</code> 写成 15k 或 2M，<code>formatPercent(fraction, decimals?)</code> 写成 12.5%。</p>
+<h2 id="组合图-漏斗图-环形条图-条形列表"><a class="header-anchor" href="#组合图-漏斗图-环形条图-条形列表">#</a>组合图、漏斗图、环形条图、条形列表</h2><pre><code class="language-tsx">import { BarsList, CompositeChart, FunnelChart, RadialBarChart } from &#39;lupine.native.components/charts&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const Shop = () =&gt; (
+  &lt;&gt;
+    &lt;CompositeChart
+      title=&#39;订单和访问量&#39;
+      data={{
+        categories: [&#39;周一&#39;, &#39;周二&#39;, &#39;周三&#39;, &#39;周四&#39;, &#39;周五&#39;],
+        series: [
+          { name: &#39;订单&#39;, kind: &#39;column&#39;, values: [42, 51, 38, 64, 72] },
+          { name: &#39;退货&#39;, kind: &#39;column&#39;, values: [6, 9, 4, 8, 11] },
+          { name: &#39;访问量（×10）&#39;, kind: &#39;line&#39;, values: [55, 62, 49, 71, 80] },
+        ],
+      }}
+    /&gt;
+    &lt;FunnelChart title=&#39;销售漏斗&#39; data={[{ label: &#39;访问&#39;, value: 12400 }, { label: &#39;加入购物车&#39;, value: 2900 }, { label: &#39;已支付&#39;, value: 1180 }]} /&gt;
+    &lt;RadialBarChart title=&#39;目标&#39; max={100} showValues formatValue={(v) =&gt; `${v}%`} data={[{ label: &#39;活动&#39;, value: 82 }, { label: &#39;锻炼&#39;, value: 64 }, { label: &#39;睡眠&#39;, value: 91 }]} /&gt;
+    &lt;BarsList
+      labelTitle=&#39;页面&#39;
+      valueTitle=&#39;访问量&#39;
+      data={[{ label: &#39;/home&#39;, value: 4820, icon: icons.home }, { label: &#39;/pricing&#39;, value: 1290, icon: icons.tag }, { label: &#39;/blog&#39;, value: 760 }]}
+      onPress={(item) =&gt; console.log(item.label)}
+    /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p><code>FunnelChart</code> 的每一段显示它的值和占第一段的比例，点击时显示它占上一段的比例。<code>BarsList</code> 不画在画布上：它是一行行标签，标签后面的条形长度对应数值，数值显示在右侧（页面、来源、国家）。它的属性：<code>data</code>（<code>label</code>、<code>value</code>、<code>color</code>、<code>icon</code>），<code>max</code>（一整条代表的值，默认最大值），<code>sort</code>（大的在前，默认 true），<code>formatValue</code>，<code>color</code>（默认图表的第一种颜色），<code>labelTitle</code> 和 <code>valueTitle</code>（两列的标题），<code>barHeight</code>（32），<code>onPress(item, index)</code>，<code>style</code>。</p>
+<img src="/lupine.js/assets/doc/demo/composite-chart.png" width="300" alt="CompositeChart">
+
+<h2 id="颜色和数字"><a class="header-anchor" href="#颜色和数字">#</a>颜色和数字</h2><p><code>setChartPalette({ light: [...], dark: [...] })</code> 替换数据系列的八种默认颜色（默认颜色经过挑选，色盲读者也能区分）。<code>formatCompact(v)</code> 写成 15k 或 2M，<code>formatPercent(fraction, decimals?)</code> 写成 12.5%。</p>
 <p>有几千个数值的折线图也很快：数据点会按宽度能显示的数量精简。</p>

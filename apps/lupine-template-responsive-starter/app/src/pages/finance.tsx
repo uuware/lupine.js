@@ -8,8 +8,8 @@ const ENTRIES = [
   { id: 'salary', title: tr('finance.salary', 'Salary'), day: '12-01', amount: 5200, icon: icons.download, color: '#34c759' },
   { id: 'rent', title: tr('finance.rent', 'Rent'), day: '12-01', amount: -1600, icon: icons.home, color: '#ff9f0a' },
   { id: 'groceries', title: tr('finance.groceries', 'Groceries'), day: '12-02', amount: -230.5, icon: icons.tag, color: '#ff375f' },
-  { id: 'freelance', title: tr('finance.freelance', 'Freelance work'), day: '12-03', amount: 900, icon: icons.edit, color: '#30b0c7' },
-  { id: 'power', title: tr('finance.power', 'Electricity'), day: '12-03', amount: -85, icon: icons.hint, color: '#5e5ce6' },
+  { id: 'freelance', title: tr('finance.freelance', 'Freelance work'), day: '12-03', amount: 900, icon: icons.pencil, color: '#30b0c7' },
+  { id: 'power', title: tr('finance.power', 'Electricity'), day: '12-03', amount: -85, icon: icons.lightbulb, color: '#5e5ce6' },
 ];
 const income = ENTRIES.filter((e) => e.amount > 0).reduce((sum, e) => sum + e.amount, 0);
 const spent = -ENTRIES.filter((e) => e.amount < 0).reduce((sum, e) => sum + e.amount, 0);

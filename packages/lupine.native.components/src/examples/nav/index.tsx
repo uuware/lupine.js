@@ -100,7 +100,7 @@ const Links = () => (
     <View style={{ marginHorizontal: -16, marginTop: -18 }}>
       <Section>
         <Row testID='link-charts' label='Charts' value='/group/charts' icon={icons.sun} iconColor='#00a86b' href='/group/charts' />
-        <Row label='lupine.js on GitHub' icon={icons.external} href='https://github.com/uuware/lupine.js' />
+        <Row label='lupine.js on GitHub' icon={icons.externalLink} href='https://github.com/uuware/lupine.js' />
       </Section>
     </View>
     <T href='/group/data'>A text that is a link</T>
@@ -178,7 +178,7 @@ const DrawerDemo = () => {
     <View style={frame(220)}>
       <DrawerLayout
         testID='drawer' open={open} onChange={setOpen} kind='push' width={200} permanent={() => false}
-        drawer={<View style={{ paddingVertical: 10 }}>{['Inbox', 'Starred', 'Sent'].map((label, i) => <Row label={label} icon={[icons.bell, icons.star, icons.share][i]} onPress={() => setOpen(false)} />)}</View>}
+        drawer={<View style={{ paddingVertical: 10 }}>{['Inbox', 'Starred', 'Sent'].map((label, i) => <Row label={label} icon={[icons.bell, icons.star, icons.shareNodes][i]} onPress={() => setOpen(false)} />)}</View>}
       >
         <View style={{ flex: 1, backgroundColor: col('bg') }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -234,8 +234,8 @@ const FloatingDemo = () => {
     <>
       <View style={{ ...frame(300), backgroundColor: col('bgSecondary') }}>
         <View style={center}><T kind='caption' testID='fab-value'>{last}</T></View>
-        <Fab testID='compose' icon={icons.edit} label='Compose' at={{ left: 14, bottom: 14 }} size={46} onPress={() => setLast('compose')} />
-        <FloatingIconMenu testID='fab' at={{ right: 14, bottom: 14 }} items={[{ key: 'photo', icon: icons.camera, label: 'Photo', onPress: () => setLast('photo') }, { key: 'file', icon: icons.file, label: 'File', onPress: () => setLast('file') }, { key: 'note', icon: icons.edit, label: 'Note', onPress: () => setLast('note') }]} />
+        <Fab testID='compose' icon={icons.pencil} label='Compose' at={{ left: 14, bottom: 14 }} size={46} onPress={() => setLast('compose')} />
+        <FloatingIconMenu testID='fab' at={{ right: 14, bottom: 14 }} items={[{ key: 'photo', icon: icons.camera, label: 'Photo', onPress: () => setLast('photo') }, { key: 'file', icon: icons.file, label: 'File', onPress: () => setLast('file') }, { key: 'note', icon: icons.pencil, label: 'Note', onPress: () => setLast('note') }]} />
       </View>
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button testID='window-a' title='Window A' size='small' onPress={() => note('A', 30)} />
@@ -249,28 +249,7 @@ const FloatingDemo = () => {
   );
 };
 
-// all the icons of lupine.core/icons, with their names (import * as icons: here every icon is used)
-const IconsDemo = () => (
-  <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-    {Object.values(icons).map((icon) => {
-      const name = Object.keys(icon)[0];
-      return (
-        <View testID={`icon-${name}`} style={{ width: 96, alignItems: 'center', gap: 6, paddingVertical: 10 }}>
-          <Icon name={icon} size={24} />
-          <T kind='caption' numberOfLines={1}>{name}</T>
-        </View>
-      );
-    })}
-  </View>
-);
-
 export const layout: Example[] = [
-  {
-    id: 'icons', title: 'Icon (all of lupine.core/icons)', render: IconsDemo,
-    test: async (t) => {
-      t.check('Icon: every icon of lupine.core/icons is shown', t.exists('icon-zoom-in') && t.exists('icon-back') && t.exists('icon-warning'));
-    },
-  },
   { id: 'floating', title: 'Fab, FloatingIconMenu, FloatingWindow', render: FloatingDemo },
   { id: 'responsive', title: 'ShowWhen, Grid, Columns', render: ResponsiveDemo },
   { id: 'split', title: 'Splitter', render: SplitDemo },

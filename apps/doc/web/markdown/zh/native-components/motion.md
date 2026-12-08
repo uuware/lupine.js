@@ -56,6 +56,85 @@ export const Show = () => {
 
 <img src="/lupine.js/assets/doc/demo/presence.png" width="280" alt="Presence"> <img src="/lupine.js/assets/doc/demo/count.png" width="280" alt="CountUp"> <img src="/lupine.js/assets/doc/demo/texts.png" width="280" alt="TextWave, TextGlow, TextScale">
 
+## 文字效果
+
+```tsx
+import { createSignal, Text, View } from 'lupine.native.core';
+import { Button, col, formatNumber, GradientText, RollingNumber, RollingText, ShinyText, Typewriter, WordRotate } from 'lupine.native.components';
+
+export const Hero = () => {
+  const [sales, setSales] = createSignal(1234);
+  const [state, setState] = createSignal('BOARDING');
+  return (
+    <View style={{ gap: 12 }}>
+      <Typewriter texts={['你好，世界。', '一个字一个字地打出来。']} style={{ fontSize: 20 }} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Text style={{ fontSize: 22, color: col('text') }}>应用适用于</Text>
+        <WordRotate words={['iOS', 'Android', '网页']} effect='slide' interval={1600} />
+      </View>
+      <RollingNumber value={sales} style={{ fontSize: 34, fontWeight: '700' }} />
+      <RollingNumber value={() => sales() * 1.5} format={(v) => `¥${formatNumber(v, { decimals: 2 })}`} />
+      <RollingText text={state} style={{ fontSize: 22, fontFamily: 'monospace' }} />
+      <GradientText text='Lupine' size={34} colors={['#1677ff', '#ff2d55']} move={3000} />
+      <ShinyText text='一道光从上面掠过' size={20} weight={600} />
+      <Button title='更多' onPress={() => (setSales(sales() + 987), setState('DEPARTED'))} />
+    </View>
+  );
+};
+```
+
+| 名称 | 属性 |
+| --- | --- |
+| `Typewriter` | 带闪烁光标、逐字打出的文字：`texts`（一段，或几段轮流打出、删除、再打出），`speed`（每个字 70 ms），`deleteSpeed`（35），`pause`（整段停留 1600 ms），`loop`（有多段时默认开启），`caret`（`'\|'`，或 `false`），`caretColor`，`onDone`，`style` |
+| `WordRotate` | 轮流出现的词：`words`、`interval`（2200 ms）、`effect`（`'slide'` 默认、`'fade'`、`'zoom'`、`'flip'`：像翻牌一样翻过来）、`duration`、`style` |
+| `RollingNumber` | 数字的每一位像计数器的滚轮一样滚到新值：`value`、`format`（默认 `formatNumber`：1,234）、`duration`（800）、`style` |
+| `RollingText` | 变化的字母一个接一个从下方滚入，像机场的航班显示牌：`text`、`duration`、`stagger`、`style` |
+| `GradientText` | 渐变色文字：`text`、`size`（32）、`weight`、`family`、`colors`、`angle`（90：从左到右，和 CSS 相同）、`move`（颜色沿文字流动一遍的毫秒数；默认不动）、`style` |
+| `ShinyText` | 有一道光掠过的文字：`text`、`size`、`weight`、`family`、`color`、`shine`、`duration`（2600 ms）、`style` |
+
+`GradientText` 和 `ShinyText` 是带 `textGradient` 样式的 `Text`：和普通文字一样会换行，`style` 里还可以加 `textAlign` 等。
+
+## 点击、列表、背景
+
+```tsx
+import { createSignal, Text, View } from 'lupine.native.core';
+import { AnimatedList, Background, Button, col, confetti, Ripple, Shimmer, T } from 'lupine.native.components';
+
+export const Feed = () => {
+  const [names, setNames] = createSignal<readonly string[]>(['Ada', 'Alan', 'Grace']);
+  const [loading, setLoading] = createSignal(true);
+  return (
+    <View style={{ gap: 12 }}>
+      <Ripple onPress={() => confetti()} style={{ height: 64, borderRadius: 14, backgroundColor: col('primary'), alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: '#ffffff', fontSize: 16 }}>点我</Text>
+      </Ripple>
+      <Shimmer on={loading} style={{ height: 60, borderRadius: 12, backgroundColor: col('bgSecondary') }} />
+      <AnimatedList each={names} stagger={90}>
+        {(name: string) => <T style={{ padding: 10 }}>{name}</T>}
+      </AnimatedList>
+      <Background kind='dots' fade style={{ height: 150, alignItems: 'center', justifyContent: 'center' }}>
+        <T kind='title'>欢迎</T>
+      </Background>
+      <Button title='添加' onPress={() => (setNames([...names(), 'Linus']), setLoading(false))} />
+      <Button title='彩带雨' onPress={() => confetti({ kind: 'rain', duration: 2000 })} />
+    </View>
+  );
+};
+```
+
+| 名称 | 属性 |
+| --- | --- |
+| `Ripple` | 带 Android 水波纹的可点击区域：从点击处扩散出一个圆，被圆角裁掉（`style` 里的 `borderRadius`）。`onPress`、`onLongPress`、`color`、`duration`、`disabled`、`style`、子元素 |
+| `Shimmer` | 一道光反复从内容上扫过，用于正在加载的东西：`on`（默认一直开启）、`duration`（1500）、`color`、`style`、子元素 |
+| `AnimatedList` | 一行接一行出现的列表（每行一个 `FadeIn`，依次延后）：`each`（数组或 signal：后来加入的项也会这样出现）加一个函数作为子元素，或者直接用行作为子元素；`stagger`（70 ms）、`from`、`distance`、`duration`、`style` |
+| `Background` | 画在内容后面、开销很小的背景（画布）：`kind`（`'dots'` 默认、`'grid'`、`'linear'`、`'radial'`、`'aurora'`：缓慢流动的柔和色彩），`color`（点和线的颜色，默认边框色），`colors`（渐变和极光的颜色），`gap`（20），`size`（点的大小，1.5），`angle`（线性渐变的角度），`fade`（向边缘渐隐），`style`，子元素 |
+
+`confetti(options?)` 立刻在所有内容上方撒彩带，返回一个把它撤掉的函数。`kind` 可以是 `'burst'`（默认）、`'cannons'`（从底部两角喷出）或 `'rain'`（持续 `duration` ms，默认 2500，每秒 `rate` 片）；其他选项和 `Particles`（见下文）的一次喷发相同：`confetti({ shapes: ['star'], colors: ['#ffcc00'], count: 50 })`。
+
+## 减少动态效果
+
+用户在系统里要求减少动态效果（减弱动态效果、关闭动画）时，`reduceMotion()` 为 true；它只读取一次。这时只为好看而动的效果会保持静止或只淡入淡出：`FadeIn`、`Pulse`、`Spin`、`Shake`，以及上面所有的效果（`WordRotate` 改为淡入淡出，`confetti` 什么都不显示）。自己做动画时也请检查它。
+
 ## 粒子
 
 彩纸、雪花、烟花：把 `Particles` 放在页面最后，盖在所有内容上面。

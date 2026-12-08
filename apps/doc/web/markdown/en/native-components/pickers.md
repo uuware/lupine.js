@@ -36,12 +36,97 @@ export const ask = async () => {
 | `DatePicker` `TimePicker` `DateTimePicker` | fields: `value` (`Date \| null`), `onChange`, `min`, `max`, `minuteStep` |
 | `pickDate({ value?, mode?, title?, min?, max?, minuteStep? })` | the sheet alone; a `Date`, or `null` |
 | `DateWheels` | the wheels inside a page: `value`, `onChange`, `mode` (`'date'`, `'time'`, `'datetime'`), `min`, `max`, `minuteStep` |
-| `Calendar` | a month: `value`, `onChange`, `min`, `max`, `weekStart` (0 Sunday, 1 Monday), `marked` (a dot under a day; it follows the signals it reads), `onMonthChange(year, month)` (another month is shown; 0 is January) |
+| `Calendar` | a month: `value`, `onChange`, `min`, `max`, `weekStart` (0 Sunday, 1 Monday), `marked` (a dot under a day), `marks` (dots, a badge, colors; see below), `disabledDate` (days that can't be chosen), `onMonthChange(year, month)` (another month is shown; 0 is January) |
 | `formatDate(date, mode?)` | the date as the pickers show it, in the current language |
 
 The order of year, month and day and the names of months follow the language (texts of the controls, see [Overview](overview)).
 
 <img src="/lupine.js/assets/doc/demo/datewheels.png" width="300" alt="DateWheels"> <img src="/lupine.js/assets/doc/demo/calendar.png" width="300" alt="Calendar">
+
+Marks on the days of a `Calendar`:
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { Calendar, DayMark } from 'lupine.native.components';
+
+const holidays = ['2026-11-3', '2026-11-23'];
+
+export const Events = () => {
+  const [day, setDay] = createSignal<Date | null>(new Date(2026, 10, 12));
+  const marks = (d: Date): DayMark | null => {
+    if (holidays.includes(`${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`)) return { color: '#e03131', background: 'rgba(224,49,49,0.12)' };
+    if (d.getDate() === 5) return { dots: ['#1677ff', '#34c759', '#ff9500'] };
+    if (d.getDate() === 10) return { dots: 1, badge: '3' };
+    if (d.getDate() === 26) return { disabled: true };
+    return null;
+  };
+  return <Calendar value={day} onChange={setDay} weekStart={1} marks={marks} disabledDate={(d) => d.getDay() === 0} />;
+};
+```
+
+`marks(day)` returns a `DayMark` or nothing: `dots` (their colors, up to 3, or so many in the primary color), `badge` (a short text at the top right) with `badgeColor` (default the error color), `color` (of the number: a holiday), `background` (behind the number when it isn't chosen) and `disabled`. Like `marked`, it is read again when the signals it reads change.
+
+Two days, a start and an end:
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { DateRange, DateRangePicker, RangeCalendar } from 'lupine.native.components';
+
+const weekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
+
+export const Stay = () => {
+  const [stay, setStay] = createSignal<DateRange | null>(null);
+  const [work, setWork] = createSignal<DateRange | null>(null);
+  return (
+    <>
+      <DateRangePicker label='Stay' value={stay} onChange={setStay} presets min={new Date()} />
+      <DateRangePicker label='Working days' value={work} onChange={setWork} disabledDate={weekend} weekStart={1} format={(d) => `${d.getMonth() + 1}/${d.getDate()}`} separator=' → ' />
+      <RangeCalendar value={stay} onChange={setStay} presets />
+    </>
+  );
+};
+```
+
+| Name | Meaning |
+| --- | --- |
+| `DateRangePicker` | a field that opens a month in a sheet: `value` (`{ start, end }` or `null`), `onChange` (when Done is pressed; a start alone is a range of one day), `min`, `max`, `disabledDate`, `weekStart`, `presets`, `format` (a day as text, default `formatDate`), `separator` (`' – '`) |
+| `RangeCalendar` | the month inside a page: `value`, `onChange` (after each tap: first the start with the end `null`, then both), `min`, `max`, `disabledDate`, `weekStart`, `presets` |
+| `presets` | `true`: buttons above the month for Today, Yesterday, Last 7 days, Last 30 days, This month and Last month; or your own `{ label, range: () => ({ start, end }) }[]` |
+| `presetRanges`, `pickRange`, `rangeDay`, `clampRange`, `sameRange` | what the calendar computes with, for calendars of your own |
+
+The first tap is the start, the second the end (an earlier day: they change places), the next one starts again. Days of `disabledDate` can't be tapped, but a range may go over them. A `DateRange` is two days at midnight.
+
+<img src="/lupine.js/assets/doc/demo/date-range.png" width="300" alt="DateRangePicker">
+
+## Months, quarters, years
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { MonthGrid, MonthPicker, QuarterPicker, YearPicker } from 'lupine.native.components';
+
+export const Report = () => {
+  const [month, setMonth] = createSignal<Date | null>(new Date(2026, 2, 1));
+  const [quarter, setQuarter] = createSignal<Date | null>(null);
+  const [year, setYear] = createSignal<Date | null>(null);
+  return (
+    <>
+      <MonthPicker label='Month' value={month} onChange={setMonth} />
+      <QuarterPicker label='Quarter' value={quarter} onChange={setQuarter} />
+      <YearPicker label='Year' value={year} onChange={setYear} min={new Date(2000, 0, 1)} max={new Date(2030, 11, 31)} />
+      <MonthGrid value={month} onChange={setMonth} min={new Date(2026, 3, 1)} />
+    </>
+  );
+};
+```
+
+| Name | Meaning |
+| --- | --- |
+| `MonthPicker` `QuarterPicker` `YearPicker` | fields that open the grid in a sheet: `value` (`Date \| null`), `onChange`, `min`, `max` |
+| `MonthGrid` `QuarterGrid` `YearGrid` | the grid inside a page: the 12 months of a year, its 4 quarters, or 12 years at a time |
+| `PeriodGrid` | the same with `kind` (`'month'`, `'quarter'`, `'year'`) |
+| `formatPeriod(date, kind)`, `periodOf(date, kind)` | "March 2026", "Q1 2026"; the first day of the period and of the next one |
+
+The value is the first day of the period. Periods that end before `min` or start after `max` can't be chosen.
 
 ## Wheels
 

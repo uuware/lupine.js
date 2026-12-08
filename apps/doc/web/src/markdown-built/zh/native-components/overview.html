@@ -1,4 +1,4 @@
-<h1 id="lupine-native-components"><a class="header-anchor" href="#lupine-native-components">#</a>lupine.native.components</h1><p><a href="javascript:lpPressLoad('/zh/native/overview')">lupine.native</a> 应用的组件库：页面和路由、表单、选择器、底部面板和消息、列表、表格、图表、媒体、动效，以及做游戏用的部件。它们在 iOS、Android、macOS、Windows 和网页上外观一致，颜色取自主题，文字取自当前语言，也可以直接用在 <a href="#%E5%9C%A8-lupine-web-%E9%A1%B5%E9%9D%A2%E4%B8%AD%E4%BD%BF%E7%94%A8">lupine.web 的页面</a>里。</p>
+<h1 id="lupine-native-components"><a class="header-anchor" href="#lupine-native-components">#</a>lupine.native.components</h1><p><a href="javascript:lpPressLoad('/zh/native/overview')">lupine.native</a> 应用的组件库：页面和路由、表单、选择器、底部面板和消息、列表、表格、图表、媒体、动效、对话，以及做游戏用的部件。它们在 iOS、Android、macOS、Windows 和网页上外观一致，颜色取自主题，文字取自当前语言，也可以直接用在 <a href="#%E5%9C%A8-lupine-web-%E9%A1%B5%E9%9D%A2%E4%B8%AD%E4%BD%BF%E7%94%A8">lupine.web 的页面</a>里。</p>
 <pre><code class="language-tsx">import { createEffect, untrack, View } from &#39;lupine.native.core&#39;;
 import { Button, col, NavBar, NavItem, OverlayHost, Pages, router, Screen, setLanguages, syncAppearance, Toast, tr } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
@@ -48,7 +48,7 @@ export const App = () =&gt; {
 </thead>
 <tbody><tr>
 <td><code>lupine.native.components</code></td>
-<td>主题、多语言、路由、<a href="javascript:lpPressLoad('/zh/native-components/layout')">布局</a>、<a href="javascript:lpPressLoad('/zh/native-components/basics')">按钮和展示</a>、<a href="javascript:lpPressLoad('/zh/native-components/forms')">表单</a>、<a href="javascript:lpPressLoad('/zh/native-components/pickers')">选择器</a>、<a href="javascript:lpPressLoad('/zh/native-components/navigation')">导航</a>、<a href="javascript:lpPressLoad('/zh/native-components/overlays')">弹层</a>、<a href="javascript:lpPressLoad('/zh/native-components/data')">数据</a>、<a href="javascript:lpPressLoad('/zh/native-components/media')">媒体</a>（图片、视频、地图）、<a href="javascript:lpPressLoad('/zh/native-components/motion')">动效</a></td>
+<td>主题、多语言、路由、<a href="javascript:lpPressLoad('/zh/native-components/layout')">布局</a>、<a href="javascript:lpPressLoad('/zh/native-components/basics')">按钮和展示</a>、<a href="javascript:lpPressLoad('/zh/native-components/forms')">表单</a>、<a href="javascript:lpPressLoad('/zh/native-components/pickers')">选择器</a>、<a href="javascript:lpPressLoad('/zh/native-components/navigation')">导航</a>、<a href="javascript:lpPressLoad('/zh/native-components/overlays')">弹层</a>、<a href="javascript:lpPressLoad('/zh/native-components/data')">数据</a>、<a href="javascript:lpPressLoad('/zh/native-components/media')">媒体</a>（图片、上传、代码、声音、视频、地图）、<a href="javascript:lpPressLoad('/zh/native-components/motion')">动效</a>、<a href="javascript:lpPressLoad('/zh/native-components/chat')">对话与 AI</a></td>
 </tr>
 <tr>
 <td><code>lupine.native.components/charts</code></td>
@@ -300,5 +300,6 @@ const mine: ExampleGroup = {
 };
 export const App = () =&gt; &lt;ExampleBrowser groups={[...exampleGroups, mine]} title=&#39;组件&#39; /&gt;;
 </code></pre>
+<p>“页面”分组里是用这些组件做成的完整页面：登录（以及注册和找回密码）、设置和个人资料。可以在浏览器里复制它们的代码，作为应用最初几个页面的起点。</p>
 <p><code>ExampleBrowser</code> 的属性：<code>groups</code>（默认 <code>exampleGroups</code>）、<code>title</code>、<code>overlays</code>（页面已有 <code>OverlayHost</code> 时设为 <code>false</code>）。示例带有测试：<code>lupine.native.components/examples/run</code> 的 <code>runExampleTests({ only?, groups?, looks? })</code> 依次打开每个示例并运行它的测试，可以在为测试构建的原生应用里运行，也可以在浏览器里运行。</p>
 <img src="/lupine.js/assets/doc/demo/browser-wide.png" width="100%" alt="ExampleBrowser">

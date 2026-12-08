@@ -115,6 +115,28 @@ if (devices.length) {
 const web = read('web-size');
 if (web) parts.push('### On the web', table(['', 'KB', 'KB compressed'], web.map((x) => [x.name, n(x.bytes / 1024, 1), n(x.gzip / 1024, 1)])));
 
+// --aot (experimental): the app as machine code (Static Hermes) against bytecode, results of run.js --tag=cmp and size.js
+const aot = [['macOS', 'macos-hermes'], ['Windows (VM)', 'windows-hermes'], ['Huawei nova 7', 'android'], ['iPhone XR', 'iphone']].map(([label, k]) => [label, read(`${k}-cmp`), read(`${k}-aot-cmp`)]).filter(([, x, y]) => x && y);
+if (size && size['macos-aot'] && aot.length) {
+  const mb = (k) => (size[k] ? size[k].bytes / 1048576 : null);
+  const series = ['Bytecode (default)', 'Machine code (--aot)'];
+  parts.push('### JavaScript compiled to machine code (--aot, experimental)', '`--aot` compiles the JavaScript of the app to machine code with Static Hermes (JavaScript → C → the C compiler of the platform) and links it into the program; the engine stays the same Hermes. It is not for speed: an app of views and signals spends its time in the native views, not in JavaScript, and the program grows. It is an option when the JavaScript must be protected as well as possible, with no bytecode in the package to take apart, only machine code of the platform, and the whole app as one binary. More in [JavaScript as machine code](https://uuware.github.io/lupine.js/en/articles/js-machine-code).', bars('aot-size', {
+    title: 'A small app, release build (MB)', series, format: (v) => v.toFixed(1),
+    groups: [['iOS (simulator)', 'ios'], ['Android arm64 (apk)', 'android'], ['macOS', 'macos'], ['Windows x64', 'windows']].map(([label, k]) => ({ label, values: [mb(k), mb(`${k}-aot`)] })),
+    note: 'The machine code of an app is about six times its bytecode: 1.2 MB more for this one (133 KB of JavaScript).',
+  }));
+  const phone = aot.find(([label]) => label === 'Huawei nova 7') || aot[0];
+  const measures = [['loops', 'js', 'loops'], ['floats', 'js', 'floats'], ['objects', 'js', 'objects'], ['strings', 'js', 'strings'], ['signals', 'js', 'signals'], ['create 1000 rows', 'ui', 'create 1000 rows'], ['remove 1000 rows', 'ui', 'remove 1000 rows']];
+  parts.push(bars('aot-speed', {
+    title: `${phone[0]}, ms (less is better)`, series, format: (v) => v.toFixed(0),
+    groups: measures.map(([label, suite, name]) => ({ label, values: [get(phone[1], suite, name, 'ms'), get(phone[2], suite, name, 'ms')] })),
+    note: 'Loops become much faster, regular expressions slower (bytecode has them compiled already, machine code parses them again). All of the JavaScript together, and the work of the framework, stay about the same.',
+  }));
+  const pct = (x, y) => (x && y ? `${((y / x - 1) * 100).toFixed(0).replace(/^-0$/, '0').replace(/^(?![-0])/, '+')} %` : '–');
+  const rows = [['js: loops', 'js', 'loops'], ['js: strings (regular expressions)', 'js', 'strings'], ['js: all of it', 'js', 'all'], ['ui: create 1000 rows', 'ui', 'create 1000 rows'], ['ui: remove 1000 rows', 'ui', 'remove 1000 rows']];
+  parts.push(table(['time with machine code', ...aot.map(([label]) => label)], rows.map(([label, suite, name]) => [label, ...aot.map(([, x, y]) => pct(get(x, suite, name, 'ms'), get(y, suite, name, 'ms')))])));
+}
+
 const readme = path.join(root, 'README.md');
 const text = fs.readFileSync(readme, 'utf8');
 const [from, to] = ['<!-- bench -->', '<!-- /bench -->'];

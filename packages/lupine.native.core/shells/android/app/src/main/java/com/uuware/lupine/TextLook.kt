@@ -56,6 +56,9 @@ class TextLook(private val view: TextView, private val density: Float) {
   private var letterSpacing = 0f
   private var decoration = ""
   private val label = view !is Input
+  private var gradient: Gradient? = null
+  // the gradient covers the view: a new size (or padding), a new gradient
+  private val resized = android.view.View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> shade() }
 
   /** true if the property is one of these */
   fun set(name: String, text: String?, number: Double, isNull: Boolean): Boolean {
@@ -113,9 +116,26 @@ class TextLook(private val view: TextView, private val density: Float) {
         view.maxLines = if (number > 0) number.toInt() else Int.MAX_VALUE
         view.ellipsize = if (number > 0) TextUtils.TruncateAt.END else null
       }
+      "textGradient" -> {
+        gradient = if (isNull) null else parseGradient(text ?: "")
+        view.removeOnLayoutChangeListener(resized)
+        if (gradient != null) view.addOnLayoutChangeListener(resized)
+        shade()
+      }
       else -> return false
     }
     return true
+  }
+
+  /** the letters show the gradient (over the whole view, as background-clip: text) */
+  private fun shade() {
+    val g = gradient
+    view.paint.shader = if (g == null || view.width == 0 || view.height == 0) null
+    else g.shader(view.width.toFloat(), view.height.toFloat()).apply {
+      // the text is drawn inside the padding
+      setLocalMatrix(android.graphics.Matrix().apply { setTranslate(-view.totalPaddingLeft.toFloat(), -view.totalPaddingTop.toFloat()) })
+    }
+    view.invalidate()
   }
 
   /** a font was loaded */

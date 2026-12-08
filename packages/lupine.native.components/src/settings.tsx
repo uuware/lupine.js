@@ -32,5 +32,5 @@ export const ThemeRow = (p: { label?: Str; names?: string[]; testID?: string }) 
 
 /** a row of a settings page: the language now, and a sheet to change it */
 export const LanguageRow = (p: { label?: Str; testID?: string }) => (
-  <Row label={p.label || tr('ln.language', 'Language')} value={() => languages.find((l) => l.code === lang())?.name ?? lang()} icon={icons.language} iconColor='#007AFF' onPress={() => void pickLanguage()} testID={p.testID || 'language-row'} />
+  <Row label={p.label || tr('ln.language', 'Language')} value={() => languages.find((l) => l.code === lang())?.name ?? lang()} icon={icons.languages} iconColor='#007AFF' onPress={() => void pickLanguage()} testID={p.testID || 'language-row'} />
 );

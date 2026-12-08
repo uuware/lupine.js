@@ -667,7 +667,7 @@ const HEditorPluginBasic: HEditorPluginProps = {
     },
     removeformat: {
       name: 'removeformat',
-      label: `${iconHtml(icons.clearFormat, 18)}`,
+      label: `${iconHtml(icons.removeFormatting, 18)}`,
       style: 'margin-left: 3px;margin-right: 3px;',
     },
   },
@@ -716,7 +716,7 @@ const HEditorPluginColor: HEditorPluginProps = {
     },
     backColor: {
       name: 'backColor',
-      label: `${iconHtml(icons.highlight, 18)}`,
+      label: `${iconHtml(icons.highlighter, 18)}`,
     },
   },
   onButtonClick: (editor: HEditor, plugin: HEditorPluginProps, btnid: string) => {

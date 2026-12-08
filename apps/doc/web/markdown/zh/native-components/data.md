@@ -53,10 +53,62 @@ export const Users = () => {
 | `height` | 行在表头下方滚动，只有可见的行存在（适合几千行） |
 | `resizable` | 可以拖动调整列宽 |
 | `loading` `empty` `striped` `dense` `toolbar` | 加载圈、没有数据时的文字、斑马纹、更矮的行、搜索框旁的内容 |
+| `frozen` | 前 n 列（以及复选框）固定不动，其余的列横向滚动；`scrollRef` 拿到横向滚动的视图（`scrollTo({ x })`） |
+| `expand(row)` `expandable(row)` `expanded` | 行下面的展开部分，用行首的箭头打开；哪些行能展开（默认全部）；一开始就展开的行的 key |
+| `childRows(row)` `open` | 行下面的子行：树形表格。第一列显示层级和展开按钮；`open` 是一开始就展开的行的 key |
 
 这个入口还导出不带界面的逻辑：`sortRows`、`filterRows`、`pageOf`、`nextSort`、`compareText`（a2 排在 a10 前面）、`cellValue`、`cellText`、`columnWidths`。
 
 <img src="/lupine.js/assets/doc/demo/long.png" width="320" alt="DataTable">
+
+宽表格、可展开的行和树形表格：
+
+```tsx
+import { Text } from 'lupine.native.core';
+import { DataTable } from 'lupine.native.components/table';
+
+interface Order {
+  id: number;
+  customer: string;
+  total: number;
+  items: string[];
+}
+interface File {
+  id: string;
+  name: string;
+  size: number;
+  items?: File[];
+}
+
+export const Orders = (p: { orders: Order[] }) => (
+  <DataTable<Order>
+    rows={p.orders}
+    expandable={(o) => o.items.length > 0}
+    expand={(o) => o.items.map((item) => <Text>{`· ${item}`}</Text>)}
+    columns={[
+      { key: 'customer', title: '客户', width: 140 },
+      { key: 'total', title: '金额', align: 'right', width: 100, format: (v) => `¥${v.toFixed(2)}` },
+      { key: 'id', title: '单号', align: 'right', width: 100 },
+    ]}
+    frozen={1}
+  />
+);
+
+export const Files = (p: { files: File[] }) => (
+  <DataTable<File>
+    rows={p.files}
+    childRows={(f) => f.items}
+    open={['src']}
+    search
+    columns={[
+      { key: 'name', title: '名称', sortable: true, flex: 2 },
+      { key: 'size', title: '大小', align: 'right', width: 80, sortable: true, format: (v) => `${v} kB` },
+    ]}
+  />
+);
+```
+
+树形表格里，排序在每一层内部进行；搜索时显示匹配的行以及它们上面的各级行。设了 `height` 时，`expand` 的内容最好不改变行高，否则所有行都会被创建。
 
 ## 分页、数字、描述列表
 
@@ -83,6 +135,30 @@ export const Report = () => {
 | `Paging` | `page`、`pages`（函数）、`onChange`；`compact` 显示为 `3 / 20`；`size`、`sizes` 和 `onSize` 增加每页行数的选择 |
 | `Statistic` | `title`、`value`、`decimals`、`prefix`、`suffix`、`trend`（百分比，上升为绿色、下降为红色）、`icon`、`color`、`animate`（数到新值用的毫秒数） |
 | `Descriptions` | `items`（`label`，`value`：文字或任意内容，`span`）、`columns`、`title`、`labelWidth`（110）、`bordered` |
+
+## 数字、大小、时间
+
+```tsx
+import { formatFileSize, formatNumber, relativeTime, Time } from 'lupine.native.components';
+
+formatNumber(1234567.891); // '1,234,567.891'
+formatNumber(1234, { compact: true }); // '1.2K'
+formatNumber(1234.5, { separator: '.', point: ',' }); // '1.234,5'
+formatFileSize(1572864); // '1.5 MB'
+formatFileSize(1500000, { si: true }); // '1.5 MB'
+relativeTime(Date.now() - 3 * 60000); // 英文界面是 '3 minutes ago'
+
+export const Seen = (p: { at: number }) => <Time date={p.at} style={{ fontSize: 13 }} />;
+```
+
+| 名称 | 说明 |
+| --- | --- |
+| `formatNumber(n, { decimals?, maxDecimals?, compact?, separator?, point? })` | 每三位分组（`separator`，默认 `','`；`''` 表示不分组），小数点 `point`（`'.'`），`decimals`（默认按数字本身，最多 3 位），`maxDecimals`（最多几位小数，去掉末尾的 0：12345.678 取 2 位是 12,345.68），`compact`（1.2K、3.4M、5B、6T） |
+| `formatFileSize(bytes, { decimals?, si? })` | 1.5 KB、1.4 MB；1 KB 是 1024 字节，加 `si` 时是 1000 |
+| `relativeTime(date, { now?, words? })` | “刚刚”（45 秒以内）、“3 分钟前”、“2 天后”，用应用的当前语言；`words` 表示用本包的文字，而不用 `Intl.RelativeTimeFormat` |
+| `Time` | 显示这段文字的 `Text`，会自己保持更新：`date`（`Date`、毫秒数或文字）、`words`、`style` |
+
+`relativeParts(ms)` 和 `relativeWords(value, unit)` 是 `relativeTime` 的组成部分。
 
 ## 树
 

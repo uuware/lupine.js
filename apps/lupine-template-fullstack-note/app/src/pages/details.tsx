@@ -22,7 +22,7 @@ const edition = Platform.select({ ios: 'iOS (UIKit)', android: 'Android', macos:
 export const About = () => (
   <Screen title={tr('nav.about', 'About')} onBack={back} testID='page-about'>
     <View style={{ alignItems: 'center', padding: 32, gap: 12 }}>
-      <Icon name={icons.logo} size={64} color={col('primary')} />
+      <Icon name={icons.lupine} size={64} color={col('primary')} />
       <T kind='title'>{tr('app.name', 'Lupine Notes')}</T>
       <T kind='secondary' style={{ textAlign: 'center' }}>{tr('app.tagline', 'One code base for iOS, Android, web and desktop')}</T>
       <T style={{ textAlign: 'center', marginTop: 12 }}>{tr('about.text', 'Built with lupine.native. Edit src/pages to change the pages and src/shell for the frame.')}</T>

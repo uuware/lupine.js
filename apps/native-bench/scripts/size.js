@@ -1,5 +1,5 @@
 // What comes out of a release build of a small app (apps/lupine-template-fullstack-note: tabs, pages, themes, languages):
-// node apps/native-bench/scripts/size.js [--app=apps/lupine-template-fullstack-note] [--llvm-mingw=<dir>] [web macos macos-prebuilt macos-quickjs windows windows-prebuilt windows-quickjs ios android android-prebuilt android-quickjs]
+// node apps/native-bench/scripts/size.js [--app=apps/lupine-template-fullstack-note] [--llvm-mingw=<dir>] [web macos macos-prebuilt macos-quickjs windows windows-prebuilt windows-quickjs ios android android-prebuilt android-quickjs macos-aot ios-aot android-aot windows-aot]
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -24,6 +24,11 @@ const kinds = {
   android: ['android', '--abis=arm64-v8a'],
   'android-prebuilt': ['android', '--abis=arm64-v8a', '--hermes=prebuilt'],
   'android-quickjs': ['android', '--abis=arm64-v8a', '--engine=quickjs'],
+  // the app as machine code (Static Hermes), experimental
+  'macos-aot': ['macos', '--aot'],
+  'ios-aot': ['ios', '--aot'],
+  'android-aot': ['android', '--abis=arm64-v8a', '--aot'],
+  'windows-aot': ['windows', ...mingw, '--aot'],
 };
 const total = (p) => {
   const s = fs.lstatSync(p);

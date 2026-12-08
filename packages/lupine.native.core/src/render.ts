@@ -80,10 +80,21 @@ const payloads: { [event: string]: (p: any) => any } = {
     return { x, y, contentWidth, contentHeight, width, height };
   },
   load: (p) => {
-    if (typeof p !== 'string' || !/^[\d.]+,[\d.]+$/.test(p)) return p;
+    if (typeof p !== 'string' || !/^[\d.]+,[\d.]+(,[\d.]+)?$/.test(p)) return p;
+    const [width, height, duration] = p.split(',').map(Number);
+    return duration === undefined ? { width, height } : { width, height, duration };
+  },
+  progress: (p) => {
+    if (typeof p !== 'string') return p;
+    const [position, duration] = p.split(',').map(Number);
+    return { position, duration };
+  },
+  contentSize: (p) => {
+    if (typeof p !== 'string') return p;
     const [width, height] = p.split(',').map(Number);
     return { width, height };
   },
+  buffering: (p) => p === true || p === 1 || p === '1' || p === 'true',
 };
 
 export { longestIncreasing };

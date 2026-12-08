@@ -1,4 +1,4 @@
-import { native, Platform } from 'lupine.native.core';
+import { escapeUsed, native, Platform } from 'lupine.native.core';
 import { onCleanup } from 'lupine.core';
 
 export interface Key {
@@ -8,14 +8,28 @@ export interface Key {
   meta: boolean;
   alt: boolean;
   shift: boolean;
+  /** pressed in a text field (only ArrowUp, ArrowDown, Enter, Tab, Escape, PageUp, PageDown come from there) */
+  field?: boolean;
 }
 
-/** Keys of a desktop keyboard, not those typed into a text field. The host's app event 'key': "key,modifiers", modifiers a part of "cmas". */
-export const onKey = (fn: (key: Key) => void) => {
+/** "key,modifiers" of the host's app event 'key'; modifiers a part of "cmasf" (f: in a text field) */
+export const parseKey = (text: string): Key => {
+  const comma = text.lastIndexOf(',');
+  const mods = text.slice(comma + 1);
+  return { key: text.slice(0, comma), ctrl: mods.includes('c'), meta: mods.includes('m'), alt: mods.includes('a'), shift: mods.includes('s'), field: mods.includes('f') };
+};
+
+/**
+ * Keys of a desktop keyboard (and a keyboard of a page). Those pressed in a text field belong to the field: only
+ * Escape of them comes, unless fields: true (then also ArrowUp, ArrowDown, Enter, Tab, PageUp, PageDown, with field
+ * true: a list under a search field, Shift+Enter in a chat). Escape is also back (onBack); a handler that has done
+ * something with Escape calls escapeUsed(), so that the back of that key is not passed on.
+ */
+export const onKey = (fn: (key: Key) => void, o: { fields?: boolean } = {}) => {
   const remove = native.on('key', (text: string) => {
-    const comma = text.lastIndexOf(',');
-    const mods = text.slice(comma + 1);
-    fn({ key: text.slice(0, comma), ctrl: mods.includes('c'), meta: mods.includes('m'), alt: mods.includes('a'), shift: mods.includes('s') });
+    const k = parseKey(text);
+    if (k.field && !o.fields && k.key !== 'Escape') return;
+    fn(k);
   });
   onCleanup(remove);
   return remove;
@@ -36,7 +50,11 @@ export const matchShortcut = (shortcut: string, k: Key, isMac = mac()): boolean 
 /** onShortcut({ 'mod+s': save, escape: close }) while the owner lives */
 export const onShortcut = (list: { [shortcut: string]: () => void }) =>
   onKey((k) => {
-    for (const s in list) if (matchShortcut(s, k)) return list[s]();
+    for (const s in list)
+      if (matchShortcut(s, k)) {
+        if (k.key === 'Escape') escapeUsed();
+        return list[s]();
+      }
   });
 
 /** how a shortcut is written in a menu: ⇧⌘S or Ctrl+Shift+S */

@@ -17,7 +17,7 @@ const Swipes = () => {
               <Swipeable
                 testID={`swipe-${item.id}`} onPress={() => setLog(`press ${item.name}`)}
                 left={[{ label: 'Pin', icon: icons.star, color: '#ff9500', testID: `pin-${item.id}`, onPress: () => setLog(`pin ${item.name}`) }]}
-                right={[{ label: 'More', icon: icons.more, color: '#8e8e93', onPress: () => setLog('more') }, { label: 'Delete', icon: icons.trash, color: '#ff3b30', testID: `delete-${item.id}`, onPress: () => setItems(items().filter((x) => x !== item)) }]}
+                right={[{ label: 'More', icon: icons.ellipsis, color: '#8e8e93', onPress: () => setLog('more') }, { label: 'Delete', icon: icons.trash, color: '#ff3b30', testID: `delete-${item.id}`, onPress: () => setItems(items().filter((x) => x !== item)) }]}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}><Avatar name={item.name} /><T style={{ flex: 1 }}>{item.name}</T></View>
               </Swipeable>

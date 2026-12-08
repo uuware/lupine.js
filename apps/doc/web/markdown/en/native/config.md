@@ -110,6 +110,7 @@ lupine-native <web|macos|ios|android|windows> [options]
 | `--llvm-mingw=<folder>` | Windows on a Mac or Linux: another llvm-mingw than the downloaded one (or the variable `LLVM_MINGW`) |
 | `--engine=quickjs` | QuickJS-ng instead of Hermes |
 | `--hermes=source\|prebuilt` | Hermes built here and linked into the program (default), or the prebuilt libraries |
+| `--aot` | experimental: the JavaScript compiled to machine code (Static Hermes) instead of bytecode, see [JavaScript as machine code](../articles/js-machine-code) |
 | `--watch` | web: bundle again when a source changes |
 | `--test` | the `test` entry and the test functions of the shell, see [Testing](testing) |
 | `--jobs=<n>` | parallel compilations, default 8 |

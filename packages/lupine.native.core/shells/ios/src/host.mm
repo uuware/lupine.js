@@ -1,4 +1,5 @@
 #import "host.h"
+#import <AVKit/AVKit.h>
 #import <MobileCoreServices/MobileCoreServices.h>
 #import <Photos/Photos.h>
 #import <PhotosUI/PhotosUI.h>
@@ -166,13 +167,26 @@
 @end
 
 // A label that is taller than its text shows it at the top.
-@interface LNLabel : UILabel
+@interface LNLabel : UILabel {
+ @public
+  lupine::GradientSpec gradient; // textGradient: the letters show it
+  BOOL hasGradient;
+}
 @end
 @implementation LNLabel
 - (void)drawTextInRect:(CGRect)rect {
   rect.size.height = MIN(rect.size.height, [self textRectForBounds:rect limitedToNumberOfLines:self.numberOfLines].size.height);
   lupine::paintBacks(self.attributedText, rect.size, (int)self.numberOfLines, rect.origin);
+  if (!hasGradient) return [super drawTextInRect:rect];
+  // the letters, then the gradient only where they are; over the box of the text view, as background-clip: text
+  CGContextRef c = UIGraphicsGetCurrentContext();
+  CGContextBeginTransparencyLayer(c, nullptr);
   [super drawTextInRect:rect];
+  CGContextSaveGState(c);
+  CGContextSetBlendMode(c, kCGBlendModeSourceIn);
+  lupine::paintGradient(c, gradient, self.superview ? [self convertRect:self.superview.bounds fromView:self.superview] : self.bounds);
+  CGContextRestoreGState(c);
+  CGContextEndTransparencyLayer(c);
 }
 @end
 
@@ -246,6 +260,8 @@
 @property(nonatomic) AVPlayer* player;
 @property(nonatomic) BOOL loop;
 @property(nonatomic) LNItemWatch* watch;
+@property(nonatomic) LNPlayerWatch* playerWatch;
+@property(nonatomic, weak) AVPlayerViewController* full; // the system's player on the whole screen
 @end
 @implementation LNVideo
 + (Class)layerClass { return AVPlayerLayer.class; }
@@ -266,6 +282,7 @@
 @property(nonatomic) UILabel* placeholder; // of a text area
 @property(nonatomic) NSInteger maxLength;
 @property(nonatomic) id observer;
+@property(nonatomic, copy) void (^onEdit)(void); // any change of the text, for its size
 @end
 @implementation LNTarget
 - (void)action:(id)sender {
@@ -303,6 +320,7 @@ static BOOL sideways(UIScrollView* s) { return s.contentSize.width > s.bounds.si
   // an input method is composing; the event comes again when it commits
   if (field.markedTextRange) return;
   if (self.maxLength > 0 && field.text.length > (NSUInteger)self.maxLength) field.text = [field.text substringToIndex:self.maxLength];
+  if (self.onEdit) self.onEdit();
   if (self.onText) self.onText(field.text ?: @"");
 }
 - (BOOL)textFieldShouldReturn:(UITextField*)field {
@@ -316,6 +334,7 @@ static BOOL sideways(UIScrollView* s) { return s.contentSize.width > s.bounds.si
 - (void)textViewDidEndEditing:(UITextView*)view { if (self.onFocus) self.onFocus(NO); }
 - (void)textViewDidChange:(UITextView*)view {
   self.placeholder.hidden = view.text.length > 0;
+  if (self.onEdit) self.onEdit();
   if (view.markedTextRange) return;
   if (self.maxLength > 0 && view.text.length > (NSUInteger)self.maxLength) view.text = [view.text substringToIndex:self.maxLength];
   if (self.onText) self.onText(view.text ?: @"");
@@ -529,7 +548,13 @@ void IosHost::destroyView(int node) {
   target.onLongPress = nil;
   if (target.observer) [NSNotificationCenter.defaultCenter removeObserver:target.observer];
   if (it->second.module && [it->second.view respondsToSelector:@selector(removed)]) [(id<LNModuleView>)it->second.view removed];
-  if ([it->second.view isKindOfClass:LNVideo.class]) [((LNVideo*)it->second.view).player pause];
+  target.onEdit = nil;
+  if ([it->second.view isKindOfClass:LNVideo.class]) {
+    LNVideo* video = (LNVideo*)it->second.view;
+    [video.playerWatch stop];
+    [video.full.presentingViewController dismissViewControllerAnimated:NO completion:nil];
+    [video.player pause];
+  }
   if ([it->second.view isKindOfClass:WKWebView.class]) [((WKWebView*)it->second.view).configuration.userContentController removeScriptMessageHandlerForName:@"lupine"];
   views_.erase(it);
 }
@@ -619,6 +644,8 @@ void IosHost::updateCorners(Entry& e) {
     if (r > 0) mask |= corners[i];
     radius = MAX(radius, r);
   }
+  // as CSS: never more than half of the box (Core Animation makes a larger one a diamond)
+  if (e.frame.width > 0 && e.frame.height > 0) radius = MIN(radius, MIN(e.frame.width, e.frame.height) / 2);
   layer.cornerRadius = radius;
   layer.maskedCorners = some ? mask : corners[0] | corners[1] | corners[2] | corners[3];
   e.gradient.cornerRadius = radius;
@@ -671,8 +698,9 @@ void IosHost::setSource(int node, const std::string& src) {
     }];
     video.watch = item ? [[LNItemWatch alloc] initWithItem:item done:^(CGSize size, NSString* error) {
       if (views_.find(node) == views_.end()) return;
-      if (error) emit(node, "error", fromNS(error));
-      else emit(node, "load", point(size.width, size.height));
+      if (error) return emit(node, "error", fromNS(error));
+      emit(node, "load", videoLoaded(size, item));
+      [video.playerWatch progressNow];
     }] : nil;
     if (!e.paused) [video.player play];
   }
@@ -687,6 +715,13 @@ void IosHost::setProp(int node, const std::string& name, const Value& value) {
   CALayer* layer = e.view.layer;
   if (e.type != "icon" && e.type != "spinner" && e.look.set(name, value)) {
     updateText(e);
+    sendContentSize(node);
+  } else if (name == "textGradient") {
+    if (LNLabel* label = [e.label isKindOfClass:LNLabel.class] ? (LNLabel*)e.label : nil) {
+      label->gradient = GradientSpec();
+      label->hasGradient = parseGradient(toString(value), label->gradient);
+      [label setNeedsDisplay];
+    }
   } else if (name == "title") {
     if (e.type == "button") {
       [UIView performWithoutAnimation:^{
@@ -699,10 +734,12 @@ void IosHost::setProp(int node, const std::string& name, const Value& value) {
     if (e.field) {
       UITextField* field = e.field;
       setInputText(field, field.text, text, ^(NSString* t) { field.text = t; });
+      sendContentSize(node);
     } else if (e.area) {
       UITextView* area = e.area;
       setInputText(area, area.text, text, ^(NSString* t) { area.text = t; });
       ((LNTarget*)e.target).placeholder.hidden = area.text.length > 0;
+      sendContentSize(node);
     } else if (e.type == "slider") {
       e.value = toNumber(value);
       if (!((UISlider*)e.view).tracking) ((UISlider*)e.view).value = e.value;
@@ -874,8 +911,9 @@ void IosHost::setProp(int node, const std::string& name, const Value& value) {
     if (e.transition > 0 && view.window)
       [UIView animateWithDuration:e.transition / 1000 delay:0 options:UIViewAnimationOptionAllowUserInteraction animations:^{ view.alpha = alpha; } completion:nil];
     else view.alpha = alpha;
-  } else if (name == "scale" || name == "rotate") {
-    (name == "scale" ? e.scale : e.rotate) = toNumber(value, name == "scale" ? 1 : 0);
+  } else if (name == "scale" || name == "rotate" || name == "scaleX" || name == "scaleY" || name == "rotateX" || name == "rotateY") {
+    const bool scale = name.compare(0, 5, "scale") == 0;
+    (name == "scale" ? e.scale : name == "scaleX" ? e.scaleX : name == "scaleY" ? e.scaleY : name == "rotate" ? e.rotate : name == "rotateX" ? e.rotateX : e.rotateY) = toNumber(value, scale ? 1 : 0);
     updateTransform(e, e.transition > 0 && e.view.window);
   } else if (name == "color") {
     if (e.type == "icon") {
@@ -948,7 +986,51 @@ void IosHost::listen(int node, const std::string& event) {
     target.onMessage = ^(NSString* text) { emit(node, "message", fromNS(text)); };
   } else if (event == "load" && e.type == "webview") {
     target.onLoad = ^(NSString* url) { emit(node, "load", fromNS(url)); };
+  } else if (event == "contentSize") {
+    e.contentSizeOn = true;
+    target.onEdit = ^{ sendContentSize(node); };
+    sendContentSize(node);
+  } else if ((event == "progress" || event == "buffering") && e.type == "video") {
+    LNVideo* video = (LNVideo*)e.view;
+    if (!video.playerWatch) video.playerWatch = [[LNPlayerWatch alloc] initWithPlayer:video.player];
+    if (event == "progress") {
+      video.playerWatch.onProgress = ^(double position, double duration) {
+        char text[64];
+        std::snprintf(text, sizeof text, "%.3f,%.3f", position, duration);
+        emit(node, "progress", std::string(text));
+      };
+    } else {
+      video.playerWatch.onBuffering = ^(BOOL waiting) { emit(node, "buffering", (bool)waiting); };
+    }
   }
+}
+
+// The size that the text of an input needs, with its own insets: for a text area the height of all its lines.
+void IosHost::sendContentSize(int node) {
+  Entry& own = views_.at(node);
+  if (!own.contentSizeOn || own.contentSizeDue) return;
+  own.contentSizeDue = true;
+  // after the change has been laid out
+  dispatch_async(dispatch_get_main_queue(), ^{
+    auto it = views_.find(node);
+    if (it == views_.end()) return;
+    Entry& e = it->second;
+    e.contentSizeDue = false;
+    CGFloat width = e.frame.width, height = 0;
+    if (e.area) {
+      height = [e.area sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height;
+    } else if (e.field) {
+      const CGSize s = [e.field sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)];
+      width = MAX(width, s.width);
+      height = s.height;
+    } else {
+      return;
+    }
+    const std::string size = point(ceil(width), ceil(height));
+    if (size == e.contentSize) return;
+    e.contentSize = size;
+    emit(node, "contentSize", size);
+  });
 }
 
 void IosHost::layoutLabel(Entry& e) {
@@ -974,6 +1056,7 @@ void IosHost::setFrame(int node, const Rect& r) {
   // not frame: the view may be transformed
   e.view.bounds = CGRectMake(e.view.bounds.origin.x, e.view.bounds.origin.y, r.width, r.height);
   e.view.center = CGPointMake(r.x + r.width / 2, r.y + r.height / 2);
+  if (e.radius > 0 || e.corners[0] >= 0 || e.corners[1] >= 0 || e.corners[2] >= 0 || e.corners[3] >= 0) updateCorners(e);
   layoutLabel(e);
   if (e.gradient) {
     [CATransaction begin];
@@ -982,16 +1065,28 @@ void IosHost::setFrame(int node, const Rect& r) {
     [CATransaction commit];
   }
   if (e.type == "icon") [e.view setNeedsLayout];
+  if ([e.label isKindOfClass:LNLabel.class] && ((LNLabel*)e.label)->hasGradient) [e.label setNeedsDisplay];
+  sendContentSize(node);
 }
 
+// As CSS: perspective(1000px) translate(x, y) rotate(r) rotateX(x) rotateY(y) scale(s) scale(sx, sy), the first applied
+// last, around the middle of the view.
 void IosHost::updateTransform(Entry& e, bool animated) {
   UIView* view = e.view;
-  CGAffineTransform t = CGAffineTransformMakeTranslation(e.translateX, e.translateY);
-  if (e.rotate != 0) t = CGAffineTransformRotate(t, e.rotate * M_PI / 180);
-  if (e.scale != 1) t = CGAffineTransformScale(t, e.scale, e.scale);
+  const double rad = M_PI / 180;
+  CATransform3D t = CATransform3DMakeScale(e.scale * e.scaleX, e.scale * e.scaleY, 1);
+  if (e.rotateY != 0) t = CATransform3DConcat(t, CATransform3DMakeRotation(e.rotateY * rad, 0, 1, 0));
+  if (e.rotateX != 0) t = CATransform3DConcat(t, CATransform3DMakeRotation(e.rotateX * rad, 1, 0, 0));
+  if (e.rotate != 0) t = CATransform3DConcat(t, CATransform3DMakeRotation(e.rotate * rad, 0, 0, 1));
+  t = CATransform3DConcat(t, CATransform3DMakeTranslation(e.translateX, e.translateY, 0));
+  if (e.rotateX != 0 || e.rotateY != 0) {
+    CATransform3D perspective = CATransform3DIdentity;
+    perspective.m34 = -1.0 / 1000;
+    t = CATransform3DConcat(t, perspective);
+  }
   if (animated)
-    [UIView animateWithDuration:e.transition / 1000 delay:0 options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction animations:^{ view.transform = t; } completion:nil];
-  else view.transform = t;
+    [UIView animateWithDuration:e.transition / 1000 delay:0 options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction animations:^{ view.transform3D = t; } completion:nil];
+  else view.transform3D = t;
 }
 
 void IosHost::setTranslate(int node, float x, float y) {
@@ -1045,8 +1140,25 @@ void IosHost::command(int node, const std::string& name, const Value& value) {
     if (!animated) [(LNTarget*)e.target rest:s];
   } else if (name == "play") [((LNVideo*)e.view).player play];
   else if (name == "pause") [((LNVideo*)e.view).player pause];
-  else if (name == "seek") [((LNVideo*)e.view).player seekToTime:CMTimeMakeWithSeconds(toNumber(value), 600)];
-  else if (name == "eval") [(WKWebView*)e.view evaluateJavaScript:toNS(value) completionHandler:nil];
+  else if (name == "seek") {
+    LNVideo* video = (LNVideo*)e.view;
+    [video.player seekToTime:CMTimeMakeWithSeconds(toNumber(value), 600) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero completionHandler:^(BOOL done) {
+      if (done) dispatch_async(dispatch_get_main_queue(), ^{ [video.playerWatch progressNow]; });
+    }];
+  } else if (name == "fullscreen") {
+    LNVideo* video = (LNVideo*)e.view;
+    UIViewController* controller = controller_;
+    if (!(isNull(value) || toBool(value))) [video.full.presentingViewController dismissViewControllerAnimated:YES completion:nil];
+    else if (!video.full.presentingViewController && controller) {
+      AVPlayerViewController* full = [AVPlayerViewController new];
+      full.player = video.player;
+      full.modalPresentationStyle = UIModalPresentationFullScreen;
+      video.full = full;
+      UIViewController* top = controller;
+      while (top.presentedViewController) top = top.presentedViewController;
+      [top presentViewController:full animated:YES completion:nil];
+    }
+  } else if (name == "eval") [(WKWebView*)e.view evaluateJavaScript:toNS(value) completionHandler:nil];
 }
 
 void IosHost::draw(int node, Bytes commands, const std::string& texts) {
@@ -1068,7 +1180,11 @@ void IosHost::requestFrame() {
   frames.link.paused = NO;
 }
 
-CGPoint IosHost::positionInWindow(int node) { return [views_.at(node).view convertPoint:CGPointZero toView:nil]; }
+// the top left corner of the view itself: bounds.origin, which is the scrolled offset of a UIScrollView (zero elsewhere)
+CGPoint IosHost::positionInWindow(int node) {
+  UIView* v = views_.at(node).view;
+  return [v convertPoint:v.bounds.origin toView:nil];
+}
 
 LNPlatformController* IosHost::controllerForModules() { return controller_; }
 
@@ -1164,6 +1280,7 @@ Value IosHost::test(int node, const std::string& action, const Value& arg) {
     else return false;
     return true;
   }
+  if (action == "longPress") return ((LNTarget*)e.target).onLongPress ? (((LNTarget*)e.target).onLongPress(), Value(true)) : Value(false);
   if (action == "touch") return [e.view isKindOfClass:LNView.class] && ((LNView*)e.view).onTouch ? (((LNView*)e.view).onTouch(toNS(arg)), Value(true)) : Value(false);
   if (action == "tap") { // what a finger in the middle of the view would press
     for (UIView* v = [e.view.window hitTest:[e.view convertPoint:CGPointMake(CGRectGetMidX(e.view.bounds), CGRectGetMidY(e.view.bounds)) toView:nil] withEvent:nil]; v; v = v.superview)
@@ -1202,7 +1319,36 @@ Value IosHost::test(int node, const std::string& action, const Value& arg) {
   if (action == "enabled") return (bool)((UIControl*)e.view).enabled;
   if (action == "loaded") return e.type == "image" && ((LNPicture*)e.view).picture.image != nil;
   if (action == "x") return (double)e.view.frame.origin.x;
-  if (action == "screenX") return (double)[e.view convertPoint:CGPointZero toView:nil].x;
+  if (action == "screenX") return (double)[e.view convertPoint:e.view.bounds.origin toView:nil].x;
+  if (action == "screenY") return (double)[e.view convertPoint:e.view.bounds.origin toView:nil].y;
+  if (action == "blur") return (bool)[e.view resignFirstResponder];
+  if (action == "pixel") { // "x,y" in the view (before its transforms): what the screen shows there
+    double x = 0, y = 0;
+    std::sscanf(toString(arg).c_str(), "%lf,%lf", &x, &y);
+    UIWindow* window = e.view.window;
+    if (!window) return std::string("0,0,0,0");
+    // one picture of the window for all the questions of this turn of the app
+    static CGImageRef shot = nullptr;
+    static CGFloat scale = 1;
+    if (!shot) {
+      UIGraphicsImageRendererFormat* format = [UIGraphicsImageRendererFormat preferredFormat];
+      format.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
+      scale = format.scale;
+      UIImage* image = [[[UIGraphicsImageRenderer alloc] initWithBounds:window.bounds format:format] imageWithActions:^(UIGraphicsImageRendererContext*) {
+        [window drawViewHierarchyInRect:window.bounds afterScreenUpdates:NO];
+      }];
+      shot = CGImageRetain(image.CGImage);
+      if (shot) dispatch_async(dispatch_get_main_queue(), ^{
+        CGImageRelease(shot);
+        shot = nullptr;
+      });
+    }
+    if (!shot) return std::string("0,0,0,0");
+    // where the view is laid out (with its translation), not where its other transforms take it
+    const CGPoint at = CGPointMake(e.frame.x + e.translateX + x, e.frame.y + e.translateY + y);
+    const CGPoint p = e.view.superview ? [e.view.superview convertPoint:at toView:nil] : CGPointMake(x, y);
+    return pixelOf(shot, p.x * scale, p.y * scale);
+  }
   if (action == "y") return (double)e.view.frame.origin.y;
   if (action == "width") return (double)e.view.frame.size.width;
   if (action == "height") return (double)e.view.frame.size.height;

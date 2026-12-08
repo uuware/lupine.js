@@ -36,12 +36,97 @@ export const ask = async () => {
 | `DatePicker` `TimePicker` `DateTimePicker` | 字段：`value`（`Date \| null`）、`onChange`、`min`、`max`、`minuteStep` |
 | `pickDate({ value?, mode?, title?, min?, max?, minuteStep? })` | 只弹出面板；返回 `Date` 或 `null` |
 | `DateWheels` | 放在页面里的滚轮：`value`、`onChange`、`mode`（`'date'`、`'time'`、`'datetime'`）、`min`、`max`、`minuteStep` |
-| `Calendar` | 一个月：`value`、`onChange`、`min`、`max`、`weekStart`（0 周日，1 周一）、`marked`（日期下面的小圆点，会跟着其中读取的 signal 更新）、`onMonthChange(year, month)`（切换到另一个月时调用，0 是一月） |
+| `Calendar` | 一个月：`value`、`onChange`、`min`、`max`、`weekStart`（0 周日，1 周一）、`marked`（日期下面的小圆点）、`marks`（圆点、角标、颜色，见下文）、`disabledDate`（不能选的日期）、`onMonthChange(year, month)`（切换到另一个月时调用，0 是一月） |
 | `formatDate(date, mode?)` | 按当前语言、以选择器的格式写出日期 |
 
 年、月、日的顺序和月份名称跟随语言（控件的文字，见[概览](overview)）。
 
 <img src="/lupine.js/assets/doc/demo/datewheels.png" width="300" alt="DateWheels"> <img src="/lupine.js/assets/doc/demo/calendar.png" width="300" alt="Calendar">
+
+在 `Calendar` 的日期上做标记：
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { Calendar, DayMark } from 'lupine.native.components';
+
+const holidays = ['2026-10-1', '2026-10-2'];
+
+export const Events = () => {
+  const [day, setDay] = createSignal<Date | null>(new Date(2026, 9, 12));
+  const marks = (d: Date): DayMark | null => {
+    if (holidays.includes(`${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`)) return { color: '#e03131', background: 'rgba(224,49,49,0.12)' };
+    if (d.getDate() === 5) return { dots: ['#1677ff', '#34c759', '#ff9500'] };
+    if (d.getDate() === 10) return { dots: 1, badge: '3' };
+    if (d.getDate() === 26) return { disabled: true };
+    return null;
+  };
+  return <Calendar value={day} onChange={setDay} weekStart={1} marks={marks} disabledDate={(d) => d.getDay() === 0} />;
+};
+```
+
+`marks(day)` 返回一个 `DayMark` 或者什么都不返回：`dots`（圆点的颜色，最多 3 个；或者给数字，表示几个主色圆点），`badge`（右上角的短文字）和 `badgeColor`（默认错误色），`color`（数字的颜色：节假日），`background`（未选中时数字后面的背景），`disabled`。和 `marked` 一样，它读取的 signal 变化时会重新计算。
+
+选择一段日期，有开始和结束：
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { DateRange, DateRangePicker, RangeCalendar } from 'lupine.native.components';
+
+const weekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
+
+export const Stay = () => {
+  const [stay, setStay] = createSignal<DateRange | null>(null);
+  const [work, setWork] = createSignal<DateRange | null>(null);
+  return (
+    <>
+      <DateRangePicker label='入住' value={stay} onChange={setStay} presets min={new Date()} />
+      <DateRangePicker label='工作日' value={work} onChange={setWork} disabledDate={weekend} weekStart={1} format={(d) => `${d.getMonth() + 1}/${d.getDate()}`} separator=' → ' />
+      <RangeCalendar value={stay} onChange={setStay} presets />
+    </>
+  );
+};
+```
+
+| 名称 | 说明 |
+| --- | --- |
+| `DateRangePicker` | 字段，点击后在面板里打开月历：`value`（`{ start, end }` 或 `null`）、`onChange`（点“完成”时调用；只点了开始日时，就是只有一天的范围）、`min`、`max`、`disabledDate`、`weekStart`、`presets`、`format`（把日期写成文字，默认用 `formatDate`）、`separator`（`' – '`） |
+| `RangeCalendar` | 放在页面里的月历：`value`、`onChange`（每点一次调用一次：先是只有开始日、`end` 为 `null`，然后两者都有）、`min`、`max`、`disabledDate`、`weekStart`、`presets` |
+| `presets` | `true`：月历上方显示“今天”“昨天”“最近 7 天”“最近 30 天”“本月”“上月”按钮；也可以是自己的 `{ label, range: () => ({ start, end }) }[]` |
+| `presetRanges`、`pickRange`、`rangeDay`、`clampRange`、`sameRange` | 月历内部用到的计算，自己做日历时可以用 |
+
+第一次点的是开始日，第二次点的是结束日（点了更早的日期时，两者互换），再点一次就重新开始。`disabledDate` 的日期不能点，但范围可以跨过它们。`DateRange` 里的两个日期都是当天零点。
+
+<img src="/lupine.js/assets/doc/demo/date-range.png" width="300" alt="DateRangePicker">
+
+## 月份、季度、年份
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { MonthGrid, MonthPicker, QuarterPicker, YearPicker } from 'lupine.native.components';
+
+export const Report = () => {
+  const [month, setMonth] = createSignal<Date | null>(new Date(2026, 2, 1));
+  const [quarter, setQuarter] = createSignal<Date | null>(null);
+  const [year, setYear] = createSignal<Date | null>(null);
+  return (
+    <>
+      <MonthPicker label='月份' value={month} onChange={setMonth} />
+      <QuarterPicker label='季度' value={quarter} onChange={setQuarter} />
+      <YearPicker label='年份' value={year} onChange={setYear} min={new Date(2000, 0, 1)} max={new Date(2030, 11, 31)} />
+      <MonthGrid value={month} onChange={setMonth} min={new Date(2026, 3, 1)} />
+    </>
+  );
+};
+```
+
+| 名称 | 说明 |
+| --- | --- |
+| `MonthPicker` `QuarterPicker` `YearPicker` | 在底部面板里打开网格的字段：`value`（`Date \| null`）、`onChange`、`min`、`max` |
+| `MonthGrid` `QuarterGrid` `YearGrid` | 放在页面里的网格：一年的 12 个月、4 个季度，或者一次 12 个年份 |
+| `PeriodGrid` | 同上，用 `kind`（`'month'`、`'quarter'`、`'year'`）指定 |
+| `formatPeriod(date, kind)`、`periodOf(date, kind)` | 显示为“2026年3月”“2026年第1季度”这样的文字；这个时段及下一个时段的第一天 |
+
+值是这个时段的第一天。在 `min` 之前结束或在 `max` 之后开始的时段不能选。
 
 ## 滚轮
 

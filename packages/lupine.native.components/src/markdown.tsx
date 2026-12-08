@@ -1,6 +1,7 @@
-import { Child, Image, MaybeSignal, openURL, ScrollView, Style, Text, TextChild, TextStyle, View, ViewStyle } from 'lupine.native.core';
+import { Child, Image, MaybeSignal, openURL, Style, Text, TextChild, TextStyle, View, ViewStyle } from 'lupine.native.core';
 import { createMemo, createSignal } from 'lupine.core';
 import { CheckMark, col, theme, val } from './index';
+import { CodeBlock } from './code-block';
 import { Block, parseHtml, parseMarkdown, Span } from './markdown-parser';
 
 export { parseHtml, parseMarkdown } from './markdown-parser';
@@ -42,15 +43,7 @@ const Blocks = (p: RichTextProps & { blocks: () => Block[] }) => {
       case 'rule':
         return <View style={{ height: 1, marginVertical: 8, backgroundColor: col('separator') }} />;
       case 'code':
-        return (
-          <View style={{ borderRadius: 8, backgroundColor: col('hover'), overflow: 'hidden' }}>
-            <ScrollView horizontal>
-              <View style={{ padding: 12 }}>
-                <Text selectable style={{ fontFamily: 'monospace', fontSize: Math.round(size * 0.85), lineHeight: Math.round(size * 1.35), color: col('text') }}>{b.text}</Text>
-              </View>
-            </ScrollView>
-          </View>
-        );
+        return <CodeBlock code={b.text} language={b.language} fontSize={Math.round(size * 0.85)} />;
       case 'quote':
         return (
           <View style={{ flexDirection: 'row', gap: 12 }}>

@@ -158,7 +158,7 @@
 </tbody></table>
 <h2 id="所有平台"><a class="header-anchor" href="#所有平台">#</a>所有平台</h2><ul>
 <li>没有 DOM、<code>Blob</code>、<code>XMLHttpRequest</code>；npm 包要不依赖它们才能用。</li>
-<li>样式只有 <a href="javascript:lpPressLoad('/zh/native/style')">文档列出的</a>：没有 <code>borderStyle: dashed</code>、3D 变换、非等比缩放。</li>
+<li>样式只有 <a href="javascript:lpPressLoad('/zh/native/style')">文档列出的</a>：没有 <code>borderStyle: dashed</code>；3D 旋转（<code>rotateX</code>、<code>rotateY</code>）的透视是固定的。</li>
 <li>阴影、渐变、圆角在每个平台上都有，细节（模糊的衰减）略有不同。</li>
 <li>字体渲染是平台自己的，文字宽度会有细微差别，不要依赖固定的换行位置。</li>
 <li>系统控件（<code>Button</code>、<code>Switch</code>、<code>Slider</code>）的外观随平台不同；要完全一致时用 <code>lupine.native.components</code>。</li>

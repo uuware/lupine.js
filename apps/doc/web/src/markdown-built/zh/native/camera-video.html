@@ -36,7 +36,7 @@ const Movie = () =&gt; {
   );
 };
 </code></pre>
-<p><code>muted</code>、<code>loop</code>、<code>headers</code>（需要登录的地址）、<code>onLoad</code>、<code>onError</code>。</p>
+<p><code>muted</code>、<code>loop</code>、<code>headers</code>（需要登录的地址）、<code>onLoad({ width, height, duration })</code>、<code>onProgress({ position, duration })</code>（秒；播放时每秒几次，跳转后也会调用）、<code>onBuffering(waiting)</code>、<code>onEnd</code>、<code>onError</code>。命令：<code>seek</code>（秒）和 <code>fullscreen</code>（<code>true</code> / <code>false</code>）。lupine.native.components 的 <code>VideoPlayer</code> 用这些做成了带控制栏的播放器（<a href="javascript:lpPressLoad('/zh/native-components/media')">媒体</a>）。</p>
 <h2 id="webview"><a class="header-anchor" href="#webview">#</a>WebView</h2><pre><code class="language-tsx">import { Handle, WebView } from &#39;lupine.native.core&#39;;
 
 const page = `&lt;button onclick=&quot;lupine.postMessage(&#39;clicked&#39;)&quot;&gt;Click&lt;/button&gt;`;

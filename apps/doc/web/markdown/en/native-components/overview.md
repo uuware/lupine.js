@@ -4,7 +4,7 @@ title: Overview
 
 # lupine.native.components
 
-Components for apps of [lupine.native](../native/overview): pages and a router, forms, pickers, sheets and messages, lists, tables, charts, media, motion and parts for games. They look the same on iOS, Android, macOS, Windows and the web, take their colors from the theme and their texts from the language, and also work inside pages of [lupine.web](#in-pages-of-lupine-web).
+Components for apps of [lupine.native](../native/overview): pages and a router, forms, pickers, sheets and messages, lists, tables, charts, media, motion, chat and parts for games. They look the same on iOS, Android, macOS, Windows and the web, take their colors from the theme and their texts from the language, and also work inside pages of [lupine.web](#in-pages-of-lupine-web).
 
 ```tsx
 import { createEffect, untrack, View } from 'lupine.native.core';
@@ -53,7 +53,7 @@ export const App = () => {
 
 | Import | Has |
 | --- | --- |
-| `lupine.native.components` | themes, languages, router, [layout](layout), [buttons and display](basics), [forms](forms), [pickers](pickers), [navigation](navigation), [overlays](overlays), [data](data), [media](media) (pictures, video, maps), [motion](motion) |
+| `lupine.native.components` | themes, languages, router, [layout](layout), [buttons and display](basics), [forms](forms), [pickers](pickers), [navigation](navigation), [overlays](overlays), [data](data), [media](media) (pictures, uploads, code, sound, video, maps), [motion](motion), [chat and AI](chat) |
 | `lupine.native.components/charts` | [charts](charts) |
 | `lupine.native.components/table` | [`DataTable`](data) |
 | `lupine.native.components/markdown` | [`Markdown`, `Html`](media) |
@@ -261,6 +261,8 @@ const mine: ExampleGroup = {
 };
 export const App = () => <ExampleBrowser groups={[...exampleGroups, mine]} title='Components' />;
 ```
+
+The group Pages has whole pages made of the components: sign in with a new account and a forgotten password, settings, and a profile. Copy their code from the browser as a start for the first pages of an app.
 
 `ExampleBrowser` props: `groups` (default `exampleGroups`), `title`, `overlays` (`false` when the page already has an `OverlayHost`). The examples have tests: `runExampleTests({ only?, groups?, looks? })` of `lupine.native.components/examples/run` opens each example and runs its test, in a native app built for tests or in a browser.
 

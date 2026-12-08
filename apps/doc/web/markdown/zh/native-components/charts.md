@@ -41,9 +41,12 @@ export const Sales = () => {
 | `RadarChart` | `data` 与折线图相同（至少 3 个分类，即各条轴）；`max`、`levels`、`axis` |
 | `ScatterChart` | `data: { name, points: { x, y, size?, label? }[], color? }[]`；`xLabel`、`yLabel`、`zero`、`ticks`、`radius`（带 `size` 时为气泡） |
 | `HeatMap` | `rows`、`columns`、`values[row][column]`；`min`、`max`、`color`、`diverging`、`cellHeight` |
+| `CompositeChart` | 数据和折线图相同，每个系列有自己的 `kind`（`'line'` 默认、`'area'`、`'column'`）：柱、线和面积画在同一组分类、同一根数值轴上；`stacked` 让柱子堆叠。也接受折线图的属性 |
+| `FunnelChart` | `data: { label, value, color? }[]`（从上到下的各个阶段）；`shape`（`'funnel'`：每段收窄到下一段，`'bars'`：每段的宽度对应它的值），`minWidth`（最窄的一段占最宽一段的比例：0.1） |
+| `RadialBarChart` | `data: { label, value, color? }[]`（每项一个圆环，从外到内）；`max`（一整圈代表的值，默认最大值），`sweep`（270°：名称写在剩下的空隙里），`inner`（中间空出的部分，半径的 0.3） |
 | `Sparkline` | `values`、`kind`（`'line'`、`'area'`、`'column'`）、`color`、`width`、`height`：没有坐标轴的小图 |
 
-除了 `Sparkline`，所有图表还接受：
+除了 `Sparkline`（以及下文的 `BarsList`），所有图表还接受：
 
 | 属性 | 说明 |
 | --- | --- |
@@ -96,8 +99,43 @@ export const More = () => (
 );
 ```
 
+## 组合图、漏斗图、环形条图、条形列表
+
+```tsx
+import { BarsList, CompositeChart, FunnelChart, RadialBarChart } from 'lupine.native.components/charts';
+import * as icons from 'lupine.core/icons';
+
+export const Shop = () => (
+  <>
+    <CompositeChart
+      title='订单和访问量'
+      data={{
+        categories: ['周一', '周二', '周三', '周四', '周五'],
+        series: [
+          { name: '订单', kind: 'column', values: [42, 51, 38, 64, 72] },
+          { name: '退货', kind: 'column', values: [6, 9, 4, 8, 11] },
+          { name: '访问量（×10）', kind: 'line', values: [55, 62, 49, 71, 80] },
+        ],
+      }}
+    />
+    <FunnelChart title='销售漏斗' data={[{ label: '访问', value: 12400 }, { label: '加入购物车', value: 2900 }, { label: '已支付', value: 1180 }]} />
+    <RadialBarChart title='目标' max={100} showValues formatValue={(v) => `${v}%`} data={[{ label: '活动', value: 82 }, { label: '锻炼', value: 64 }, { label: '睡眠', value: 91 }]} />
+    <BarsList
+      labelTitle='页面'
+      valueTitle='访问量'
+      data={[{ label: '/home', value: 4820, icon: icons.home }, { label: '/pricing', value: 1290, icon: icons.tag }, { label: '/blog', value: 760 }]}
+      onPress={(item) => console.log(item.label)}
+    />
+  </>
+);
+```
+
+`FunnelChart` 的每一段显示它的值和占第一段的比例，点击时显示它占上一段的比例。`BarsList` 不画在画布上：它是一行行标签，标签后面的条形长度对应数值，数值显示在右侧（页面、来源、国家）。它的属性：`data`（`label`、`value`、`color`、`icon`），`max`（一整条代表的值，默认最大值），`sort`（大的在前，默认 true），`formatValue`，`color`（默认图表的第一种颜色），`labelTitle` 和 `valueTitle`（两列的标题），`barHeight`（32），`onPress(item, index)`，`style`。
+
+<img src="/lupine.js/assets/doc/demo/composite-chart.png" width="300" alt="CompositeChart">
+
 ## 颜色和数字
 
-`setChartPalette({ light: [...], dark: [...] })` 替换数据系列的八种默认颜色（默认颜色经过挑选，色盲读者也能区分）。`formatNumber(v, maxDecimals?)` 写成 12,345.68，`formatCompact(v)` 写成 15k 或 2M，`formatPercent(fraction, decimals?)` 写成 12.5%。
+`setChartPalette({ light: [...], dark: [...] })` 替换数据系列的八种默认颜色（默认颜色经过挑选，色盲读者也能区分）。`formatCompact(v)` 写成 15k 或 2M，`formatPercent(fraction, decimals?)` 写成 12.5%。
 
 有几千个数值的折线图也很快：数据点会按宽度能显示的数量精简。

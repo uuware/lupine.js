@@ -48,6 +48,9 @@ class LupineHost(private val context: Activity, private val root: Box) {
     var value = 0.0
     var transition = 0L
     var translated = false
+    var scale = 1f
+    var scaleX = 1f
+    var scaleY = 1f
     // what the app has chosen itself stays when the appearance changes
     var ownColor = false
     var ownHint = false
@@ -286,7 +289,10 @@ class LupineHost(private val context: Activity, private val root: Box) {
       it.onScroll = null
       it.stops.onRest = null
     }
-    (e.view as? VideoView)?.release()
+    (e.view as? VideoView)?.let {
+      it.fullscreen(false)
+      it.release()
+    }
     (e.view as? WebView)?.destroy()
     e.view.onFocusChangeListener = null
   }
@@ -328,11 +334,33 @@ class LupineHost(private val context: Activity, private val root: Box) {
     }
   }
 
-  private fun setScale(e: Entry, scale: Float) {
-    if (e.transition > 0 && e.view.isAttachedToWindow) e.view.animate().scaleX(scale).scaleY(scale).setDuration(e.transition).start()
-    else {
-      e.view.scaleX = scale
-      e.view.scaleY = scale
+  /** scale, scaleX, scaleY (times scale), rotate, rotateX, rotateY (degrees): around the middle, as in CSS */
+  private fun setTransform(e: Entry, name: String, value: Float?) {
+    val view = e.view
+    val animated = e.transition > 0 && view.isAttachedToWindow
+    when (name) {
+      "scale", "scaleX", "scaleY" -> {
+        when (name) {
+          "scale" -> e.scale = value ?: 1f
+          "scaleX" -> e.scaleX = value ?: 1f
+          else -> e.scaleY = value ?: 1f
+        }
+        val x = e.scale * e.scaleX
+        val y = e.scale * e.scaleY
+        if (animated) view.animate().scaleX(x).scaleY(y).setDuration(e.transition).start()
+        else {
+          view.scaleX = x
+          view.scaleY = y
+        }
+      }
+      "rotate" -> if (animated) view.animate().rotation(value ?: 0f).setDuration(e.transition).start() else view.rotation = value ?: 0f
+      else -> {
+        // perspective(1000px) of CSS: the camera is 1000 dp away (Android takes it in inches times dpi, an inch being 72 px)
+        view.cameraDistance = 1000 * density * context.resources.displayMetrics.densityDpi / 72f
+        if (name == "rotateX") {
+          if (animated) view.animate().rotationX(value ?: 0f).setDuration(e.transition).start() else view.rotationX = value ?: 0f
+        } else if (animated) view.animate().rotationY(value ?: 0f).setDuration(e.transition).start() else view.rotationY = value ?: 0f
+      }
     }
   }
 
@@ -383,7 +411,11 @@ class LupineHost(private val context: Activity, private val root: Box) {
   private fun look(e: Entry): Look =
     e.look ?: Look(density).also {
       e.look = it
-      e.view.background = it
+      if (e.type == "scroll") {
+        // the border stays where the view is, over what scrolls
+        it.borderInFront = true
+        scroller(e.view).background = it
+      } else e.view.background = it
     }
 
   private fun corners(e: Entry) {
@@ -439,6 +471,7 @@ class LupineHost(private val context: Activity, private val root: Box) {
       "play" -> (view as? VideoView)?.play()
       "pause" -> (view as? VideoView)?.pause()
       "seek" -> (view as? VideoView)?.seek(number)
+      "fullscreen" -> (view as? VideoView)?.fullscreen(text == "true" || text == "1" || (text.isNullOrEmpty() && number != 0.0))
       "eval" -> (view as? WebView)?.evaluateJavascript(text ?: "", null)
     }
   }
@@ -492,7 +525,9 @@ class LupineHost(private val context: Activity, private val root: Box) {
       "horizontal" -> if (number != 0.0 && e.view is Scroller) {
         // set before the view is inserted
         (e.view as Scroller).removeView(e.container)
+        val background = e.view.background
         e.view = Pager(context).apply { clip(this); addView(e.container, ViewGroup.LayoutParams(0, 0)) }
+        e.view.background = background
       }
       "paging" -> (e.view as Pager).paging = number != 0.0
       "page" -> (e.view as Pager).show(number.toInt())
@@ -531,7 +566,7 @@ class LupineHost(private val context: Activity, private val root: Box) {
         if (e.type == "button" || view is Input) {
           view.backgroundTintList = null
           if (e.type == "button" && kind == COLOR) view.backgroundTintList = ColorStateList.valueOf(number.toInt())
-        } else if (e.type == "scroll" || e.type == "webview") scroller(view).setBackgroundColor(if (kind == COLOR) number.toInt() else 0)
+        } else if (e.type == "webview") view.setBackgroundColor(if (kind == COLOR) number.toInt() else 0)
         else if (e.type != "video") look(e).color = if (kind == COLOR) number.toInt() else 0
       "backgroundImage" -> look(e).setGradient(text ?: "")
       "boxShadow" -> look(e).setShadow(text ?: "")
@@ -542,6 +577,8 @@ class LupineHost(private val context: Activity, private val root: Box) {
           override fun getOutline(v: View, outline: android.graphics.Outline) = outline.setRoundRect(0, 0, v.width, v.height, number.toFloat() * density)
         }
         view.clipToOutline = true
+        // the border follows the corners
+        if (e.type == "scroll") look(e).setRadius(number)
       } else {
         look(e).setRadius(number)
         corners(e)
@@ -551,8 +588,7 @@ class LupineHost(private val context: Activity, private val root: Box) {
         look(e).setCorner(i, if (kind == NULL) null else number)
         corners(e)
       }
-      "scale" -> setScale(e, if (kind == NULL) 1f else number.toFloat())
-      "rotate" -> if (e.transition > 0 && view.isAttachedToWindow) view.animate().rotation(number.toFloat()).setDuration(e.transition).start() else view.rotation = number.toFloat()
+      "scale", "scaleX", "scaleY", "rotate", "rotateX", "rotateY" -> setTransform(e, name, if (kind == NULL) null else number.toFloat())
       "src" -> setSource(node, e, text ?: "")
       "headers" -> {
         e.headers = text ?: ""
@@ -671,8 +707,11 @@ class LupineHost(private val context: Activity, private val root: Box) {
       "focus", "blur" -> view.setOnFocusChangeListener { _, on -> if (views.containsKey(node)) emit(node, if (on) "focus" else "blur") }
       "load" -> {
         e.loaded = { w, h -> emit(node, "load", "$w,$h") }
-        (view as? VideoView)?.onLoad = e.loaded
+        (view as? VideoView)?.onLoad = { w, h, duration -> if (views.containsKey(node)) emit(node, "load", "$w,$h,$duration") }
       }
+      "progress" -> (view as? VideoView)?.listenProgress { position, duration -> if (views.containsKey(node)) emit(node, "progress", "$position,$duration") }
+      "buffering" -> (view as? VideoView)?.onBuffering = { if (views.containsKey(node)) emit(node, "buffering", it) }
+      "contentSize" -> (view as? Input)?.let { contentSize(node, it) }
       "error" -> {
         e.failed = { emit(node, "error", it) }
         (view as? VideoView)?.onError = e.failed
@@ -702,6 +741,33 @@ class LupineHost(private val context: Activity, private val root: Box) {
     }
   }
 
+  /** The size the text of a field needs, with the padding of the field: for a text area all of its lines. */
+  private fun contentSize(node: Int, input: Input) {
+    var last = ""
+    val send = Runnable {
+      val lines = input.layout
+      if (!views.containsKey(node) || lines == null || input.width == 0) return@Runnable
+      val size = "${input.width / density},${(lines.height + input.compoundPaddingTop + input.compoundPaddingBottom) / density}"
+      if (size != last) {
+        last = size
+        emit(node, "contentSize", size)
+      }
+    }
+    val later = {
+      input.removeCallbacks(send)
+      input.post(send)
+    }
+    input.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> later() }
+    input.addTextChangedListener(object : android.text.TextWatcher {
+      override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+      override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+      override fun afterTextChanged(s: android.text.Editable) {
+        later()
+      }
+    })
+    later()
+  }
+
   fun setTimer(timer: Int, ms: Double) {
     handler.postDelayed({ nativeTimer(handle, timer) }, ms.toLong())
   }
@@ -718,7 +784,13 @@ class LupineHost(private val context: Activity, private val root: Box) {
     val view = entry(node).view
     return when (action) {
       "screenX" -> IntArray(2).also { view.getLocationInWindow(it) }[0] / density.toDouble()
+      "screenY" -> IntArray(2).also { view.getLocationInWindow(it) }[1] / density.toDouble()
+      "pixel" -> { // "x,y" in the view (its box before transforms): "r,g,b,a" of what the screen shows there
+        val (x, y) = text!!.split(',').map { it.toFloat() * density }
+        pixel(view, x, y)
+      }
       "click" -> view.isEnabled && view.performClick()
+      "longPress" -> view.isEnabled && view.isLongClickable && view.performLongClick()
       "touch" -> {
         emit(node, "touch", text ?: "")
         true
@@ -780,6 +852,54 @@ class LupineHost(private val context: Activity, private val root: Box) {
       "height" -> view.height / density.toDouble()
       else -> null
     }
+  }
+
+  private var shot: android.graphics.Bitmap? = null
+  private var shotAt = 0L
+  private val copier by lazy { android.os.HandlerThread("pixel").apply { start() } }
+
+  /** the window as it is on the screen (a copy of what was drawn; kept for a moment: tests ask for many points) */
+  private fun windowShot(): android.graphics.Bitmap? {
+    shot?.let { if (android.os.SystemClock.uptimeMillis() - shotAt < 150) return it }
+    val decor = context.window.decorView
+    if (decor.width == 0 || decor.height == 0) return null
+    val bitmap = android.graphics.Bitmap.createBitmap(decor.width, decor.height, android.graphics.Bitmap.Config.ARGB_8888)
+    var copied = false
+    if (android.os.Build.VERSION.SDK_INT >= 26) {
+      val done = java.util.concurrent.CountDownLatch(1)
+      try {
+        android.view.PixelCopy.request(context.window, bitmap, { copied = it == android.view.PixelCopy.SUCCESS; done.countDown() }, Handler(copier.looper))
+        done.await(3, java.util.concurrent.TimeUnit.SECONDS)
+      } catch (_: Exception) {}
+    }
+    // drawn again in software: without what the GPU draws (videos)
+    if (!copied) decor.draw(android.graphics.Canvas(bitmap))
+    shot = bitmap
+    shotAt = android.os.SystemClock.uptimeMillis()
+    return bitmap
+  }
+
+  private fun pixel(view: View, x: Float, y: Float): String {
+    // the box where the layout put it: the transforms of the view itself don't move the point
+    val parent = view.parent as? View
+    val at = IntArray(2)
+    var left = 0f
+    var top = 0f
+    if (parent != null) {
+      parent.getLocationInWindow(at)
+      left = at[0] + view.left - parent.scrollX + view.translationX
+      top = at[1] + view.top - parent.scrollY + view.translationY
+    } else {
+      view.getLocationInWindow(at)
+      left = at[0].toFloat()
+      top = at[1].toFloat()
+    }
+    val bitmap = windowShot() ?: return ""
+    val px = (left + x).toInt()
+    val py = (top + y).toInt()
+    if (px !in 0 until bitmap.width || py !in 0 until bitmap.height) return ""
+    val c = bitmap.getPixel(px, py)
+    return "${android.graphics.Color.red(c)},${android.graphics.Color.green(c)},${android.graphics.Color.blue(c)},${android.graphics.Color.alpha(c)}"
   }
 
   private external fun nativeCreate(density: Float): Long

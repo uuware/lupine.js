@@ -1,6 +1,38 @@
-import { act, check, click, doubleTap, drag, exists, openGroup, shot, showDemo, sleep, text, touch, type, until } from '../tester';
+import { act, check, click, doubleTap, drag, exists, longPress, openGroup, shot, showDemo, sleep, text, touch, type, until } from '../tester';
+
+const testNew = async () => {
+  await showDemo('context');
+  await longPress('ctx-Photos', 400);
+  check('ContextMenu: opened', exists('popup-share'), true);
+  await shot('context-menu');
+  await click('popup-share', 400);
+  check('ContextMenu: chosen', text('ctx-value'), 'share Photos');
+  await showDemo('popover');
+  await click('pop-target', 400);
+  check('Popover: shown', text('pop-title'), 'Color');
+  await shot('popover');
+  await click('pop-2f9e44', 400);
+  check('Popover: closed after a choice', exists('pop'), false);
+  await showDemo('snackbar');
+  await click('snack-Photo2', 500);
+  check('Snackbar', text('snackbar-text'), 'Photo 2 deleted');
+  await shot('snackbar');
+  await click('snackbar-action', 500);
+  check('Snackbar: undone', text('snack-value'), 'Photo 1, Photo 2, Photo 3');
+  await click('snack-many', 500);
+  check('Snackbar: one after another (1)', text('snackbar-text'), 'One');
+  await sleep(1900);
+  check('Snackbar: one after another (2)', text('snackbar-text'), 'Two');
+  await click('toast-with-action', 500);
+  await click('toast-action', 400);
+  check('Toast.show: its button', text('overlay-result'), 'toast action');
+  await sleep(2500);
+};
 
 export const testOverlays = async () => {
+  await openGroup('overlays');
+  await testNew();
+  await openGroup('overlays');
   await openGroup('overlays');
   await shot('overlays');
   await click('open-dialog', 500);

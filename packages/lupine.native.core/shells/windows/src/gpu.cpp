@@ -359,6 +359,10 @@ void GpuPainter::surface(IUnknown* bitmap, float w, float h) {
 
 void GpuPainter::glyphs(const DWRITE_GLYPH_RUN& run, float x, float y, uint32_t argb) {
   transform();
+  if (textPaint) {
+    // a gradient over the text box
+    if (ComPtr<ID2D1Brush> b = brush(*textPaint)) return dc_->DrawGlyphRun(D2D1::Point2F(x, y), &run, b.Get(), DWRITE_MEASURING_MODE_NATURAL);
+  }
   dc_->DrawGlyphRun(D2D1::Point2F(x, y), &run, solid(argb), DWRITE_MEASURING_MODE_NATURAL);
 }
 
@@ -400,6 +404,13 @@ bool GpuPainter::can(const float* p, size_t n) {
         const size_t stops = static_cast<size_t>(p[7]);
         p += 8 + stops * 3;
         p += 2 + static_cast<size_t>(p[1]);
+        break;
+      }
+      case 13: {
+        if (p[0] != 0 && (p[1] != p[3] || p[2] != p[4])) return false; // two centers
+        p += 8 + static_cast<size_t>(p[7]) * 3;
+        const size_t dashes = static_cast<size_t>(p[4]);
+        p += 6 + dashes + static_cast<size_t>(p[5 + dashes]);
         break;
       }
       case 20:

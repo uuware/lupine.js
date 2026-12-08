@@ -21,6 +21,232 @@ export const Gallery = () =&gt; (
 <p><code>openImages({ images, index?, onIndex?, onLongPress? })</code> 全屏显示图片：左右滑动切换，双指或双击缩放，向下拉关闭。<code>Zoomable</code> 让任何内容可以就地缩放（双指、双击、拖动）；<code>max</code>（默认 4）、<code>onZoom(zoomed)</code>（例如放大期间让外面的翻页停下来）、<code>onLongPress</code>。</p>
 <img src="/lupine.js/assets/doc/demo/pictures.png" width="300" alt="openImages, Zoomable">
 
+<p>带各种状态的图片：</p>
+<pre><code class="language-tsx">import { ScrollView, View } from &#39;lupine.native.core&#39;;
+import { lazyPictures, Picture } from &#39;lupine.native.components&#39;;
+
+const photos = [&#39;https://example.com/1.jpg&#39;, &#39;https://example.com/2.jpg&#39;, &#39;https://example.com/3.jpg&#39;];
+
+export const Album = () =&gt; (
+  &lt;ScrollView onScroll={lazyPictures} style={{ flex: 1 }}&gt;
+    &lt;View style={{ flexDirection: &#39;row&#39;, flexWrap: &#39;wrap&#39;, gap: 8 }}&gt;
+      {photos.map((src, index) =&gt; (
+        &lt;Picture src={src} width={120} aspectRatio={4 / 3} radius={10} lazy preview={photos} index={index} /&gt;
+      ))}
+      &lt;Picture src=&#39;https://example.com/me.jpg&#39; width={72} round placeholder=&#39;icon&#39; preview /&gt;
+    &lt;/View&gt;
+  &lt;/ScrollView&gt;
+);
+</code></pre>
+<p><code>Picture</code> 是一个 <code>Image</code>：加载时显示占位，加载完淡入；加载失败时显示一张破损的图片，点它可以重新加载。</p>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>src</code></td>
+<td>地址（可以是 signal）</td>
+</tr>
+<tr>
+<td><code>width</code> <code>height</code> <code>aspectRatio</code></td>
+<td>尺寸，或宽度加 <code>aspectRatio</code>（宽 / 高）；不给宽度时占满可用的宽度</td>
+</tr>
+<tr>
+<td><code>resizeMode</code></td>
+<td><code>&#39;cover&#39;</code>（默认）、<code>&#39;contain&#39;</code>、<code>&#39;stretch&#39;</code>、<code>&#39;center&#39;</code></td>
+</tr>
+<tr>
+<td><code>radius</code> <code>round</code> <code>background</code></td>
+<td>圆角、圆形、没有图片时的背景色</td>
+</tr>
+<tr>
+<td><code>placeholder</code></td>
+<td><code>&#39;skeleton&#39;</code>（默认）、<code>&#39;icon&#39;</code>、<code>&#39;none&#39;</code>，或任意内容</td>
+</tr>
+<tr>
+<td><code>fade</code></td>
+<td>淡入的毫秒数（250）；0 表示不淡入</td>
+</tr>
+<tr>
+<td><code>lazy</code> <code>margin</code> <code>root</code></td>
+<td>离窗口不到 <code>margin</code> 像素（300）时才加载；在比窗口小的滚动视图里，<code>root</code>（那个滚动视图的 handle，或返回它的函数）让它还要等到靠近滚动视图的可见部分</td>
+</tr>
+<tr>
+<td><code>retry</code></td>
+<td>加载失败后可以点击重试（默认 true）</td>
+</tr>
+<tr>
+<td><code>preview</code> <code>index</code></td>
+<td>点击时全屏显示；给一组地址时，可以在它们之间滑动，当前这张是第 <code>index</code> 张</td>
+</tr>
+<tr>
+<td><code>onPress</code> <code>onLoad({ width, height })</code> <code>onError(message)</code></td>
+<td>点击已加载的图片（代替 <code>preview</code>）、加载完成、加载失败</td>
+</tr>
+<tr>
+<td><code>headers</code></td>
+<td>请求的 header</td>
+</tr>
+</tbody></table>
+<p>懒加载的图片每 300 毫秒检查一次是否靠近了窗口；把 <code>lazyPictures</code> 设为滚动视图的 <code>onScroll</code>，滚动时它们会立刻检查。</p>
+<h2 id="图片网格-稍后创建的部分"><a class="header-anchor" href="#图片网格-稍后创建的部分">#</a>图片网格、稍后创建的部分</h2><pre><code class="language-tsx">import { ScrollView, View } from &#39;lupine.native.core&#39;;
+import { ImageList, LazyLoad, lazyLoads, T } from &#39;lupine.native.components&#39;;
+
+const photos = [&#39;https://example.com/1.jpg&#39;, &#39;https://example.com/2.jpg&#39;, &#39;https://example.com/3.jpg&#39;];
+
+export const Trip = () =&gt; (
+  &lt;ScrollView onScroll={lazyLoads} style={{ flex: 1 }}&gt;
+    &lt;ImageList images={photos} columns={3} gap={4} radius={6} /&gt;
+    &lt;ImageList images={[{ src: photos[0], caption: &#39;河流&#39; }, { src: photos[1], caption: &#39;峡谷&#39; }]} minWidth={110} aspectRatio={4 / 3} captions=&#39;over&#39; lazy /&gt;
+    &lt;LazyLoad height={300} onShow={() =&gt; console.log(&#39;shown&#39;)} placeholder={&lt;View style={{ flex: 1, backgroundColor: &#39;#eeeeee&#39; }} /&gt;}&gt;
+      &lt;T&gt;靠近窗口时才创建&lt;/T&gt;
+    &lt;/LazyLoad&gt;
+  &lt;/ScrollView&gt;
+);
+</code></pre>
+<p><code>ImageList</code> 是由 <code>Picture</code> 组成的网格；点击后全屏显示，可以左右滑动浏览。属性：<code>images</code>（图片地址，或 <code>{ src, caption }</code>），<code>columns</code>（数字），不设时按 <code>minWidth</code>（100）放下尽可能多的列；<code>gap</code>（4）、<code>aspectRatio</code>（1：正方形）、<code>radius</code>、<code>captions</code>（<code>&#39;below&#39;</code> 默认，或 <code>&#39;over&#39;</code>：盖在图片底部）、<code>preview</code>（<code>false</code>：不全屏显示）、<code>onPress(index)</code>（代替全屏显示）、<code>lazy</code>、<code>root</code>、<code>style</code>。</p>
+<p><code>LazyLoad</code> 里的内容要等它进入窗口 <code>margin</code> px（300）范围内才创建；在那之前是一个高 <code>height</code>（120）的 <code>placeholder</code>。创建后调用一次 <code>onShow</code>。<code>root</code> 和图片的相同。和延迟加载的图片一样，它们每 300 ms 检查一次；把 <code>lazyLoads</code> 设为滚动视图的 <code>onScroll</code>，两者都会立即检查。</p>
+<h2 id="前后对比"><a class="header-anchor" href="#前后对比">#</a>前后对比</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { CompareSlider } from &#39;lupine.native.components&#39;;
+
+export const Retouch = () =&gt; {
+  const [at, setAt] = createSignal(0.5);
+  return &lt;CompareSlider before=&#39;https://example.com/old.jpg&#39; after=&#39;https://example.com/new.jpg&#39; value={at} onChange={setAt} /&gt;;
+};
+</code></pre>
+<p><code>CompareSlider</code> 把两张图叠在一起，中间有一条可以拖动的分界线：<code>before</code> 在左边（<code>vertical</code> 时在上面），<code>after</code> 在右边。它们可以是图片地址，也可以是任意内容。另有 <code>value</code>（分界线的位置，0 到 1；默认 0.5）、<code>onChange</code>、<code>labels</code>（角上的文字，默认“之前”和“之后”；<code>false</code>：不显示）、<code>aspectRatio</code>（没有高度时为 4 / 3）、<code>style</code>。</p>
+<h2 id="上传"><a class="header-anchor" href="#上传">#</a>上传</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { formUpload, Toast, Upload, UploadFile } from &#39;lupine.native.components&#39;;
+
+export const Attachments = (p: { token: string }) =&gt; {
+  const [photos, setPhotos] = createSignal&lt;readonly UploadFile[]&gt;([]);
+  const [docs, setDocs] = createSignal&lt;readonly UploadFile[]&gt;([]);
+  const upload = formUpload(&#39;https://example.com/api/upload&#39;, { headers: { Authorization: `Bearer ${p.token}` } });
+  return (
+    &lt;&gt;
+      &lt;Upload value={photos} onChange={setPhotos} upload={upload} max={9} maxSize={10_000_000} onReject={(items) =&gt; Toast.warning(`有 ${items.length} 个文件没有添加`)} /&gt;
+      &lt;Upload accept=&#39;files&#39; types=&#39;application/pdf&#39; value={docs} onChange={setDocs} upload={upload} max={4} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>Upload</code> 选择照片（显示为缩略图网格），或者用 <code>accept=&#39;files&#39;</code> 选择文件（显示为列表）。每个文件上传时显示进度，带一个 × 用来删除，失败时显示“重试”；点照片会全屏显示。</p>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>value</code> <code>onChange</code></td>
+<td>文件：一个用 <code>onChange</code> 更新的 signal，或者初始的文件</td>
+</tr>
+<tr>
+<td><code>upload(file, onProgress, signal)</code></td>
+<td>发送一个文件；<code>onProgress(0..1)</code>；返回值保存为 <code>url</code>。没有它时文件立刻算作完成</td>
+</tr>
+<tr>
+<td><code>accept</code></td>
+<td><code>&#39;images&#39;</code>（默认，系统相册）或 <code>&#39;files&#39;</code>（配合 <code>types</code>，比如 <code>&#39;application/pdf,audio/*&#39;</code>）</td>
+</tr>
+<tr>
+<td><code>multiple</code> <code>camera</code></td>
+<td>一次可以选多个（默认 true）；用相机代替相册</td>
+</tr>
+<tr>
+<td><code>max</code> <code>maxSize</code></td>
+<td>最多几个（到了这个数，添加按钮就消失）、每个最多多少字节</td>
+</tr>
+<tr>
+<td><code>onReject(items)</code></td>
+<td>没有添加的文件：<code>{ name, reason }</code>，<code>reason</code> 是 <code>&#39;max&#39;</code>、<code>&#39;size&#39;</code> 或 <code>&#39;type&#39;</code></td>
+</tr>
+<tr>
+<td><code>drop</code></td>
+<td>拖到它上面的文件会被添加（macOS 和 Windows；默认 true）</td>
+</tr>
+<tr>
+<td><code>onPreview(file, index)</code></td>
+<td>点击照片时调用，代替全屏显示</td>
+</tr>
+<tr>
+<td><code>size</code> <code>label</code> <code>icon</code> <code>disabled</code></td>
+<td>缩略图的边长（84）、按钮的文字和图标</td>
+</tr>
+<tr>
+<td><code>ref(handle)</code></td>
+<td><code>add(items)</code>（就像用户选了这些文件）、<code>pick()</code>、<code>remove(id)</code>、<code>retry(id)</code>、<code>files()</code></td>
+</tr>
+</tbody></table>
+<p><code>UploadFile</code> 是 <code>{ id, name, uri, size?, status, progress, url?, error? }</code>；<code>status</code> 是 <code>&#39;uploading&#39;</code>、<code>&#39;done&#39;</code> 或 <code>&#39;error&#39;</code>。<code>formUpload(url, { field?, data?, headers?, method?, result? })</code> 生成一个 <code>upload</code> 函数：用 <code>multipart/form-data</code> 提交文件（字段名 <code>file</code>，<code>data</code> 作为其他字段），保存返回的 JSON 里的 <code>url</code>，或者 <code>result(response)</code> 的返回值。lupine.native.core 的 fetch 不报告上传进度，所以它的进度在收到回复时从 0 直接变成 1。</p>
+<img src="/lupine.js/assets/doc/demo/upload.png" width="320" alt="Upload">
+
+<h2 id="长页面和长列表"><a class="header-anchor" href="#长页面和长列表">#</a>长页面和长列表</h2><pre><code class="language-tsx">import { ScrollView, View } from &#39;lupine.native.core&#39;;
+import { Avatar, BackTop, BackTopScrollView, createBackTop, groupByLetter, IndexedList, T } from &#39;lupine.native.components&#39;;
+
+const rows = () =&gt; Array.from({ length: 100 }, (_, i) =&gt; &lt;T style={{ padding: 12 }}&gt;{`第 ${i + 1} 行`}&lt;/T&gt;);
+const names = [&#39;Ada Lovelace&#39;, &#39;Alan Turing&#39;, &#39;Émile Borel&#39;, &#39;Grace Hopper&#39;, &#39;9 Lives Café&#39;];
+
+export const Long = () =&gt; {
+  const top = createBackTop({ visibleAfter: 200 });
+  return (
+    &lt;View style={{ flex: 1 }}&gt;
+      &lt;ScrollView ref={top.ref} onScroll={top.onScroll} style={{ flex: 1 }}&gt;{rows()}&lt;/ScrollView&gt;
+      &lt;BackTop control={top} /&gt;
+    &lt;/View&gt;
+  );
+};
+
+export const Short = () =&gt; &lt;BackTopScrollView style={{ flex: 1 }} insetBottom&gt;{rows()}&lt;/BackTopScrollView&gt;;
+
+export const Contacts = () =&gt; (
+  &lt;IndexedList sections={groupByLetter(names, (name) =&gt; name)} itemHeight={52} style={{ flex: 1 }}&gt;
+    {(name: string) =&gt; (
+      &lt;View style={{ flex: 1, flexDirection: &#39;row&#39;, alignItems: &#39;center&#39;, gap: 12, paddingLeft: 16 }}&gt;
+        &lt;Avatar name={name} color=&#39;auto&#39; size=&#39;sm&#39; /&gt;
+        &lt;T&gt;{name}&lt;/T&gt;
+      &lt;/View&gt;
+    )}
+  &lt;/IndexedList&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>createBackTop({ visibleAfter? })</code></td>
+<td>把滚动视图（它的 <code>ref</code> 和 <code>onScroll</code>；<code>VirtualList</code> 也可以）和 <code>BackTop</code> 连起来；另有 <code>visible()</code>、<code>y()</code>、<code>toTop(animated?)</code></td>
+</tr>
+<tr>
+<td><code>BackTop</code></td>
+<td>滚动视图外层 View 右下角的圆形按钮；滚过 <code>visibleAfter</code> 像素（400）后出现，点它回到顶部：<code>control</code>、<code>right</code>、<code>bottom</code>（16）、<code>size</code>（44）、<code>icon</code>、<code>color</code>、<code>background</code>、<code>onPress</code></td>
+</tr>
+<tr>
+<td><code>BackTopScrollView</code></td>
+<td>两者合在一起：<code>ScrollView</code> 的属性，加上 <code>visibleAfter</code>、<code>backTop</code>（按钮的属性，或 <code>false</code>）、<code>insetBottom</code>（按钮放在屏幕底部安全区之上）。它的 style 是外层 View 的，所以要给它一个高度（<code>flex: 1</code>）</td>
+</tr>
+<tr>
+<td><code>IndexedList</code></td>
+<td>行高固定（<code>itemHeight</code>）的 <code>SectionList</code>，右边带 <code>IndexBar</code>：<code>sections</code>、<code>titleHeight</code>（28）、<code>title(section)</code>、<code>indexBar</code>（<code>false</code>：不要字母栏）、<code>onSection(key)</code>、<code>ref</code>（<code>scrollToSection(key)</code>、<code>scrollTo</code>），以及 <code>VirtualList</code> 的属性</td>
+</tr>
+<tr>
+<td><code>IndexBar</code></td>
+<td>单独的字母栏：<code>letters</code>、<code>current</code>（高亮）、<code>onSelect(letter, index)</code>、<code>bubble</code>（默认 true）、<code>letterHeight</code>（最多 16）、<code>color</code></td>
+</tr>
+<tr>
+<td><code>groupByLetter(items, nameOf, keyOf?)</code></td>
+<td>生成分组 <code>{ key, title?, items }</code>：A 到 Z（去掉重音，É 算 E），其他的放在 <code>#</code>；<code>keyOf(name)</code> 可以自己决定分组，比如中文名字按拼音</td>
+</tr>
+</tbody></table>
+<p>点字母栏上的字母，或手指在字母上滑动，列表就跳到那一组，同时旁边的气泡显示这个字母。字母栏会高亮当前顶部的分组。</p>
 <h2 id="markdown-和-html"><a class="header-anchor" href="#markdown-和-html">#</a>Markdown 和 HTML</h2><pre><code class="language-tsx">import { Html, Markdown } from &#39;lupine.native.components/markdown&#39;;
 
 const text = `# 你好
@@ -40,7 +266,18 @@ export const Article = () =&gt; (
   &lt;/&gt;
 );
 </code></pre>
-<p><code>Markdown</code> 用平台的控件显示标题、列表、任务、粗体、斜体、链接、行内代码和代码块、图片、引用和表格。<code>Html</code> 只显示构成文字的部分，样式和脚本会被忽略。两者都接受 <code>fontSize</code>、<code>onLink</code>（默认 <code>openURL</code>）、<code>image(src)</code>（文中图片的地址）和 <code>style</code>。<code>parseMarkdown</code> 和 <code>parseHtml</code> 返回不带界面的块。</p>
+<p><code>Markdown</code> 用平台的控件显示标题、列表、任务、粗体、斜体、链接、行内代码和代码块（由 <code>CodeBlock</code> 着色）、图片、引用和表格。<code>Html</code> 只显示构成文字的部分，样式和脚本会被忽略。两者都接受 <code>fontSize</code>、<code>onLink</code>（默认 <code>openURL</code>）、<code>image(src)</code>（文中图片的地址）和 <code>style</code>。<code>parseMarkdown</code> 和 <code>parseHtml</code> 返回不带界面的块。</p>
+<h2 id="代码"><a class="header-anchor" href="#代码">#</a>代码</h2><pre><code class="language-tsx">import { CodeBlock, tokenize } from &#39;lupine.native.components&#39;;
+
+const source = `const [count, setCount] = createSignal(0);`;
+
+export const Example = () =&gt; &lt;CodeBlock language=&#39;ts&#39; code={source} lineNumbers /&gt;;
+
+const tokens = tokenize(source, &#39;ts&#39;); // [{ type: &#39;keyword&#39;, text: &#39;const&#39; }, { type: &#39;plain&#39;, text: &#39; &#39; }, ...]
+</code></pre>
+<p><code>CodeBlock</code> 用颜色显示代码，行太长时可以横向滚动。属性：<code>code</code>、<code>language</code>（<code>ts</code>、<code>tsx</code>、<code>js</code>、<code>json</code>、<code>css</code>、<code>html</code>、<code>xml</code>、<code>bash</code>、<code>sh</code>、<code>python</code>……；其他语言不着色）、<code>lineNumbers</code>、<code>copy</code>（复制按钮，默认 true）、<code>fontSize</code>、<code>colors</code>（给某些种类的词换颜色）、<code>style</code>。颜色随浅色或深色主题变化（<code>codeColors()</code>）。<code>tokenize(code, language)</code> 把代码切成词（<code>keyword</code>、<code>string</code>、<code>number</code>、<code>comment</code>、<code>function</code>、<code>type</code>、<code>tag</code>、<code>attr</code>、<code>property</code>、<code>operator</code>、<code>punct</code>、<code>variable</code>、<code>plain</code>），合起来就是原来的代码。</p>
+<img src="/lupine.js/assets/doc/demo/code-block.png" width="300" alt="CodeBlock">
+
 <h2 id="二维码和条形码"><a class="header-anchor" href="#二维码和条形码">#</a>二维码和条形码</h2><pre><code class="language-tsx">import { Barcode, encodeQR, qrPath, QRCode } from &#39;lupine.native.components/qrcode&#39;;
 
 export const Codes = () =&gt; (
@@ -57,14 +294,58 @@ const svgPath = qrPath(qr, 4); // 一条 SVG 路径，四周留 4 个模块的�
 <p>扫码见<a href="javascript:lpPressLoad('/zh/native/camera-video')">相机和视频</a>。</p>
 <img src="/lupine.js/assets/doc/demo/codes.png" width="300" alt="QRCode, Barcode">
 
-<h2 id="视频和地图"><a class="header-anchor" href="#视频和地图">#</a>视频和地图</h2><pre><code class="language-tsx">import { MapView, YouTubePlayer } from &#39;lupine.native.components&#39;;
+<h2 id="声音"><a class="header-anchor" href="#声音">#</a>声音</h2><pre><code class="language-tsx">import { AudioPlayer, createAudioPlayback, MediaControls } from &#39;lupine.native.components&#39;;
+
+export const Lesson = () =&gt; &lt;AudioPlayer src=&#39;sounds/lesson-1.mp3&#39; title=&#39;第 1 课&#39; subtitle=&#39;音阶&#39; /&gt;;
+
+export const OwnPlayer = () =&gt; {
+  const sound = createAudioPlayback({ src: &#39;sounds/lesson-1.mp3&#39;, loop: true });
+  return (
+    &lt;MediaControls
+      playing={sound.playing}
+      position={sound.position}
+      duration={sound.duration}
+      muted={sound.muted}
+      loading={sound.loading}
+      onPlay={sound.play}
+      onPause={sound.pause}
+      onSeek={sound.seek}
+      onMute={sound.setMuted}
+    /&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AudioPlayer</code></td>
+<td>带 <code>title</code>、<code>subtitle</code>（演奏者）和控制栏的声音：<code>src</code>（打包进应用的或本地的文件）或 <code>data</code>（字节），<code>loop</code>、<code>autoPlay</code>、<code>onEnd</code>、<code>color</code>、<code>style</code></td>
+</tr>
+<tr>
+<td><code>createAudioPlayback({ src?, data?, volume?, loop?, onEnd? })</code></td>
+<td>播放声音，不带界面：<code>playing()</code>、<code>position()</code> 和 <code>duration()</code>（秒）、<code>muted()</code>、<code>loading()</code>、<code>error()</code>，以及 <code>play()</code>、<code>pause()</code>、<code>seek(seconds)</code>、<code>setMuted(muted)</code>。播放位置每秒更新四次；所属组件销毁时停止</td>
+</tr>
+<tr>
+<td><code>MediaControls</code></td>
+<td>播放器的控制栏：播放和暂停、时间、拖动定位的进度条（松手时定位），有 <code>onMute</code> 时加静音按钮，有 <code>onFullscreen</code> 时加全屏按钮。属性如上，另有 <code>color</code>、<code>style</code></td>
+</tr>
+</tbody></table>
+<p><code>data</code> 可以是 WAV、MP3、FLAC，以及平台能解码的其他格式。<code>formatClock(seconds)</code> 写成 1:15 或 1:02:05。音效和麦克风见<a href="javascript:lpPressLoad('/zh/native/audio')">音频</a>。</p>
+<h2 id="视频和地图"><a class="header-anchor" href="#视频和地图">#</a>视频和地图</h2><pre><code class="language-tsx">import { MapView, VideoPlayer, YouTubePlayer } from &#39;lupine.native.components&#39;;
 
 export const Places = () =&gt; (
   &lt;&gt;
+    &lt;VideoPlayer src=&#39;https://example.com/trip.mp4&#39; aspectRatio={16 / 9} onEnd={() =&gt; console.log(&#39;the end&#39;)} /&gt;
     &lt;YouTubePlayer src=&#39;https://youtu.be/aqz-KE-bpKQ?t=30&#39; controls /&gt;
     &lt;MapView lat={39.9} lng={116.4} zoom={13} height={300} /&gt;
   &lt;/&gt;
 );
 </code></pre>
+<p><code>VideoPlayer</code> 是视频（打包的或本地的文件，或网址；需要登录的地址用 <code>headers</code>），上面盖着 <code>MediaControls</code> 的控制栏：播放和暂停、时间、拖动跳转、静音和全屏。属性：<code>src</code>、<code>aspectRatio</code>（16 / 9）、<code>resizeMode</code>（<code>&#39;contain&#39;</code> 默认，或 <code>&#39;cover&#39;</code>）、<code>autoPlay</code>、<code>loop</code>、<code>muted</code>、<code>fullscreen</code>（全屏按钮，默认 true）、<code>autoHide</code>（播放时最后一次点击 3 秒后控制栏隐藏，点画面再出来；默认 true）、<code>onEnd</code>、<code>onError</code>、<code>color</code>、<code>style</code>。加载和等待数据时显示转圈。在 Windows 上视频是盖在应用画面前面的独立窗口，所以控制栏放在画面下方，也不会隐藏。</p>
 <p><code>YouTubePlayer</code> 接受 YouTube 地址（watch、youtu.be、shorts、embed；播放列表，<code>t=</code> 指定开始时间）或视频 id，以及 <code>autoplay</code>、<code>controls</code>、<code>loop</code>、<code>muted</code>；比例为 16:9。<code>MapView</code> 显示 <code>lat</code>、<code>lng</code> 附近的 OpenStreetMap 地图并带标记（<code>marker={false}</code> 不要标记），<code>zoom</code> 为 1 到 19，<code>height</code>（300）。两者都是别的网站的页面：网页上是 iframe，应用里是 <code>WebView</code>。<code>parseYouTube</code>、<code>youTubeEmbedUrl</code> 和 <code>osmEmbedUrl</code> 用来生成地址。</p>
 <p>网页里的 PDF 和富文本编辑器见 <a href="javascript:lpPressLoad('/zh/lupine.web.components/editors')">lupine.web.components</a>。</p>

@@ -345,21 +345,21 @@ export class IEditor {
     );
     tb.appendChild(
       this._grp(
-        this._btn('rotate', 'Rotate / Flip', icons.rotate, () => this._setTool('rotate')),
-        this._btn('resize', 'Resize', icons.resize, () => this._promptResize())
+        this._btn('rotate', 'Rotate / Flip', icons.rotateCw, () => this._setTool('rotate')),
+        this._btn('resize', 'Resize', icons.expand, () => this._promptResize())
       )
     );
     tb.appendChild(
       this._grp(
         this._btn('pan', 'Pan', icons.move, () => this._setTool('pan')),
-        this._btn('select', 'Select / Copy', icons.select, () => this._setTool('select')),
+        this._btn('select', 'Select / Copy', icons.squareDashed, () => this._setTool('select')),
         this._btn('crop', 'Crop Frame', icons.crop, () => this._setTool('crop')),
-        this._btn('pencil', 'Draw', icons.edit, () => this._setTool('pencil')),
+        this._btn('pencil', 'Draw', icons.pencil, () => this._setTool('pencil')),
         this._btn('mosaic', 'Mosaic', icons.mosaic, () => this._setTool('mosaic')),
         this._btn('eraser', 'Eraser', icons.eraser, () => this._setTool('eraser')),
-        this._btn('text', 'Text', icons.text, () => this._setTool('text')),
+        this._btn('text', 'Text', icons.type, () => this._setTool('text')),
         this._btn('sticker', 'Sticker', icons.smile, () => this._setTool('sticker')),
-        this._btn('adjust', 'Adjust Color', icons.sliders, () => this._setTool('adjust')),
+        this._btn('adjust', 'Adjust Color', icons.slidersHorizontal, () => this._setTool('adjust')),
         this._btn('round', 'Round Corners', icons.roundedCorner, () => this._setTool('round')),
         this._btn('frame', 'Frame', icons.frame, () => this._setTool('frame'))
       )
@@ -747,13 +747,13 @@ export class IEditor {
         b.addEventListener('click', fn);
         el.appendChild(b);
       };
-      g(icons.restart, 'Rotate 90° CCW', () => {
+      g(icons.rotateCcw, 'Rotate 90° CCW', () => {
         this._rotate(-90);
         this.rotateValue = 0; // reset local degree value after discrete rotation
         this._updateOpts();
         this._redraw();
       });
-      g(icons.rotate, 'Rotate 90° CW', () => {
+      g(icons.rotateCw, 'Rotate 90° CW', () => {
         this._rotate(90);
         this.rotateValue = 0; // reset local degree value after discrete rotation
         this._updateOpts();
@@ -1089,7 +1089,7 @@ export class IEditor {
 
     const btnUp = document.createElement('button');
     btnUp.className = 'ie-tool-btn';
-    btnUp.innerHTML = iconHtml(icons.layerUp);
+    btnUp.innerHTML = iconHtml(icons.bringForward);
     btnUp.title = 'Bring to front';
     btnUp.addEventListener('click', () => {
       const objIndex = this.displayObjects.findIndex((o) => o.id === activeObj.id);
@@ -1103,7 +1103,7 @@ export class IEditor {
 
     const btnDown = document.createElement('button');
     btnDown.className = 'ie-tool-btn';
-    btnDown.innerHTML = iconHtml(icons.layerDown);
+    btnDown.innerHTML = iconHtml(icons.sendBackward);
     btnDown.title = 'Send to back';
     btnDown.addEventListener('click', () => {
       const objIndex = this.displayObjects.findIndex((o) => o.id === activeObj.id);

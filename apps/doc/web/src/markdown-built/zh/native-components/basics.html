@@ -56,6 +56,51 @@ export const Buttons = () =&gt; {
 <p><code>IconButton</code>：<code>name</code>、<code>onPress</code>、<code>size</code>（图标大小，默认 22）、<code>color</code>、<code>selected</code>。</p>
 <img src="/lupine.js/assets/doc/demo/buttons.png" width="320" alt="Button, IconButton">
 
+<h2 id="按钮组"><a class="header-anchor" href="#按钮组">#</a>按钮组</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { ButtonGroup, SplitButton } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const Editor = () =&gt; {
+  const [view, setView] = createSignal&lt;string | null&gt;(&#39;week&#39;);
+  return (
+    &lt;View style={{ gap: 12 }}&gt;
+      &lt;ButtonGroup value={view} onChange={setView} items={[{ key: &#39;day&#39;, title: &#39;日&#39; }, { key: &#39;week&#39;, title: &#39;周&#39; }, { key: &#39;month&#39;, title: &#39;月&#39; }]} /&gt;
+      &lt;ButtonGroup
+        kind=&#39;outline&#39;
+        size=&#39;small&#39;
+        items={[
+          { key: &#39;undo&#39;, title: &#39;撤销&#39;, icon: icons.undo, onPress: () =&gt; {} },
+          { key: &#39;redo&#39;, title: &#39;重做&#39;, icon: icons.redo, disabled: true },
+          { key: &#39;copy&#39;, icon: icons.copy, onPress: () =&gt; {} },
+        ]}
+      /&gt;
+      &lt;SplitButton
+        title=&#39;保存&#39;
+        icon={icons.save}
+        onPress={() =&gt; console.log(&#39;save&#39;)}
+        items={[{ label: &#39;另存为…&#39;, value: &#39;as&#39; }, { label: &#39;导出&#39;, value: &#39;export&#39;, disabled: true }]}
+        onSelect={(value) =&gt; console.log(value)}
+      /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ButtonGroup</code></td>
+<td>连成一行的按钮，只有最外侧是圆角：<code>items</code>（<code>key</code>、<code>title</code>、<code>icon</code>、<code>disabled</code>、<code>onPress</code>），<code>value</code> 加 <code>onChange(key)</code>（其中一个处于选中状态：外观像按钮的单选），<code>kind</code>（<code>&#39;secondary&#39;</code> 默认、<code>&#39;outline&#39;</code>、<code>&#39;primary&#39;</code>），<code>size</code>，<code>block</code>（占满整行，按钮平分宽度），<code>vertical</code>，<code>style</code></td>
+</tr>
+<tr>
+<td><code>SplitButton</code></td>
+<td>一个主操作，旁边的箭头打开更多操作的菜单：<code>title</code>、<code>icon</code>、<code>onPress</code>，<code>items</code>（和 <code>PopupMenu</code> 相同：<code>label</code>、<code>value</code>、<code>icon</code>、<code>destructive</code>、<code>disabled</code>），<code>onSelect(value)</code>，<code>kind</code>（<code>&#39;primary&#39;</code> 默认），<code>size</code>、<code>disabled</code>、<code>loading</code>、<code>menuWidth</code>、<code>style</code></td>
+</tr>
+</tbody></table>
 <h2 id="悬浮按钮"><a class="header-anchor" href="#悬浮按钮">#</a>悬浮按钮</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { Fab, FloatingIconMenu } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
@@ -88,20 +133,33 @@ export const Texts = () =&gt; (
 );
 </code></pre>
 <p><code>T</code> 是使用主题颜色的 <code>Text</code>：<code>kind</code> 可以是 <code>&#39;title&#39;</code>、<code>&#39;subtitle&#39;</code>、<code>&#39;body&#39;</code>（默认）、<code>&#39;secondary&#39;</code> 或 <code>&#39;caption&#39;</code>；另有 <code>style</code>、<code>numberOfLines</code>、<code>href</code>、<code>onPress</code>。<code>Icon</code>：<code>name</code>（<code>lupine.core/icons</code> 的图标，见<a href="javascript:lpPressLoad('/zh/essentials/icons')">图标</a>）、<code>size</code>（22）、<code>color</code>（默认文字颜色）、<code>fill</code>。</p>
-<h2 id="卡片-徽标-空页面"><a class="header-anchor" href="#卡片-徽标-空页面">#</a>卡片、徽标、空页面</h2><pre><code class="language-tsx">import { Avatar, Badge, Card, EmptyView, Skeleton, T } from &#39;lupine.native.components&#39;;
+<h2 id="卡片-徽标-空页面"><a class="header-anchor" href="#卡片-徽标-空页面">#</a>卡片、徽标、空页面</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { Avatar, AvatarGroup, Badge, Card, col, EmptyView, Icon, Skeleton, T } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
-export const People = () =&gt; (
-  &lt;&gt;
-    &lt;Card onPress={() =&gt; {}} style={{ flexDirection: &#39;row&#39;, gap: 12, alignItems: &#39;center&#39; }}&gt;
-      &lt;Avatar name=&#39;Ada Lovelace&#39; size={44} /&gt;
-      &lt;T kind=&#39;subtitle&#39; style={{ flex: 1 }}&gt;Ada&lt;/T&gt;
-      &lt;Badge count={3} /&gt;
-    &lt;/Card&gt;
-    &lt;Skeleton width=&#39;60%&#39; height={16} /&gt;
-    &lt;EmptyView icon={icons.folder} title=&#39;没有文件&#39; action=&#39;新建&#39; onAction={() =&gt; {}} /&gt;
-  &lt;/&gt;
-);
+const team = [{ name: &#39;Ada Lovelace&#39; }, { name: &#39;Alan Turing&#39; }, { name: &#39;Grace Hopper&#39; }, { name: &#39;Linus Torvalds&#39; }, { name: &#39;Barbara Liskov&#39; }];
+
+export const People = () =&gt; {
+  const [unread, setUnread] = createSignal(3);
+  return (
+    &lt;&gt;
+      &lt;Card onPress={() =&gt; setUnread(0)} style={{ flexDirection: &#39;row&#39;, gap: 12, alignItems: &#39;center&#39; }}&gt;
+        &lt;Avatar name=&#39;Ada Lovelace&#39; src=&#39;https://example.com/ada.jpg&#39; color=&#39;auto&#39; status=&#39;online&#39; /&gt;
+        &lt;T kind=&#39;subtitle&#39; style={{ flex: 1 }}&gt;Ada&lt;/T&gt;
+        &lt;Badge count={unread} /&gt;
+      &lt;/Card&gt;
+      &lt;View style={{ flexDirection: &#39;row&#39;, gap: 18 }}&gt;
+        &lt;Badge count={120}&gt;&lt;Icon name={icons.mail} size={28} /&gt;&lt;/Badge&gt;
+        &lt;Badge dot&gt;&lt;Icon name={icons.messageCircle} size={28} /&gt;&lt;/Badge&gt;
+        &lt;Badge text=&#39;新&#39; color={col(&#39;success&#39;)}&gt;&lt;Icon name={icons.gift} size={28} /&gt;&lt;/Badge&gt;
+        &lt;Avatar icon={icons.user} size=&#39;lg&#39; shape=&#39;square&#39; /&gt;
+      &lt;/View&gt;
+      &lt;AvatarGroup items={team.map((x) =&gt; ({ ...x, color: &#39;auto&#39; as const }))} max={4} onMore={() =&gt; {}} /&gt;
+      &lt;Skeleton width=&#39;60%&#39; height={16} /&gt;
+      &lt;EmptyView icon={icons.folder} title=&#39;没有文件&#39; action=&#39;新建&#39; onAction={() =&gt; {}} /&gt;
+    &lt;/&gt;
+  );
+};
 </code></pre>
 <table>
 <thead>
@@ -112,43 +170,292 @@ export const People = () =&gt; (
 </thead>
 <tbody><tr>
 <td><code>Card</code></td>
-<td><code>onPress</code>、<code>style</code>：带内边距的浮起方块</td>
-</tr>
-<tr>
-<td><code>Avatar</code></td>
-<td><code>name</code>（显示首字母）、<code>size</code>（40）</td>
+<td><code>onPress</code>、<code>style</code>：带内边距的浮起方块；有封面、标题或操作按钮时分成几部分（见<a href="#%E5%B8%A6%E9%83%A8%E4%BB%B6%E7%9A%84%E5%8D%A1%E7%89%87">带部件的卡片</a>）</td>
 </tr>
 <tr>
 <td><code>Badge</code></td>
-<td><code>count</code>（超过 99 显示 99+）、<code>style</code></td>
+<td><code>count</code>（超过 <code>max</code>（默认 99）显示 99+；为 0 时不显示，除非设了 <code>showZero</code>）、<code>text</code>（用一小段文字代替数字）、<code>dot</code>、<code>status</code>、<code>color</code>（默认是错误色）、<code>visible</code>、<code>style</code></td>
+</tr>
+<tr>
+<td><code>Avatar</code></td>
+<td><code>name</code>（显示首字母）、<code>src</code>（图片；加载中和加载失败时显示首字母）、<code>icon</code>（用图标代替首字母）、<code>size</code>（<code>&#39;sm&#39;</code> 32、<code>&#39;md&#39;</code> 40、<code>&#39;lg&#39;</code> 56、<code>&#39;xl&#39;</code> 72，或数字）、<code>shape</code>（<code>&#39;circle&#39;</code>、<code>&#39;square&#39;</code>）、<code>color</code>（<code>&#39;auto&#39;</code>：按名字从 8 种颜色中选一种）、<code>textColor</code>、<code>status</code>、<code>ring</code>、<code>onPress</code></td>
+</tr>
+<tr>
+<td><code>AvatarGroup</code></td>
+<td>叠在一起的头像，<code>items</code> 是 <code>Avatar</code> 的属性；超过 <code>max</code>（4）个时显示“+3”，点它调用 <code>onMore</code>；另有 <code>size</code>、<code>shape</code></td>
 </tr>
 <tr>
 <td><code>Skeleton</code></td>
-<td><code>width</code>、<code>height</code>、<code>radius</code>：加载数据时闪烁的占位块</td>
+<td><code>width</code>、<code>height</code>、<code>radius</code>、<code>circle</code>（圆形，默认宽 40）、<code>animation</code>（<code>&#39;pulse&#39;</code> 默认、<code>&#39;shimmer&#39;</code>、<code>&#39;none&#39;</code>）：加载数据时的占位块；现成的形状见<a href="#%E5%8A%A0%E8%BD%BD">加载</a></td>
 </tr>
 <tr>
 <td><code>EmptyView</code></td>
 <td><code>icon</code>、<code>title</code>（默认“Nothing here”，中文为“暂无内容”）、<code>action</code> 和 <code>onAction</code></td>
 </tr>
 </tbody></table>
+<p><code>Badge</code> 有子元素时，显示在子元素的右上角，<code>offset</code>（<code>[right, top]</code>）可以把它从那里挪开；没有子元素时，它就是一个独立的标记，可以放在一行或列表里。<code>status</code>（类型 <code>UserStatus</code>）可以是 <code>&#39;online&#39;</code>（绿）、<code>&#39;busy&#39;</code>（红）、<code>&#39;away&#39;</code>（橙）或 <code>&#39;offline&#39;</code>（灰）：一个带白边的圆点，可以用在 <code>Badge</code> 上，也可以显示在 <code>Avatar</code> 的右下角。<code>ring</code> 给 <code>Avatar</code> 加一圈背景色的边，头像叠在一起时更清楚。</p>
+<img src="/lupine.js/assets/doc/demo/display.png" width="320" alt="Avatar, AvatarGroup, Tag">
+
+<h2 id="带部件的卡片"><a class="header-anchor" href="#带部件的卡片">#</a>带部件的卡片</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Avatar, Button, Card, IconButton, T, Tag } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const Trips = () =&gt; {
+  const [liked, setLiked] = createSignal(false);
+  return (
+    &lt;&gt;
+      &lt;Card
+        cover=&#39;https://example.com/lisbon.jpg&#39;
+        title=&#39;春天的里斯本&#39;
+        subtitle=&#39;3 天 · 2 人&#39;
+        avatar={&lt;Avatar name=&#39;Ada Lovelace&#39; color=&#39;auto&#39; /&gt;}
+        extra={&lt;IconButton name={icons.ellipsis} size={20} /&gt;}
+        actions={[
+          &lt;Button size=&#39;small&#39; kind=&#39;ghost&#39; icon={icons.heart} selected={liked} title=&#39;喜欢&#39; onPress={() =&gt; setLiked(!liked())} /&gt;,
+          &lt;Button size=&#39;small&#39; kind=&#39;primary&#39; title=&#39;预订&#39; /&gt;,
+        ]}
+      &gt;
+        &lt;T kind=&#39;secondary&#39;&gt;爬上山坡的电车，日落时的河边。&lt;/T&gt;
+      &lt;/Card&gt;
+      &lt;Card icon={icons.bell} title=&#39;通知&#39; subtitle=&#39;没有正文，只有操作&#39; actions={&lt;Button size=&#39;small&#39; title=&#39;设置&#39; /&gt;} /&gt;
+      &lt;Card title=&#39;只有标题&#39; extra={&lt;Tag tone=&#39;success&#39; label=&#39;新&#39; /&gt;}&gt;
+        &lt;T&gt;下面还有一些文字。&lt;/T&gt;
+      &lt;/Card&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p>只有子元素时，<code>Card</code> 是一个带内边距的方块。用了下面任何一个属性，它就分成几部分，从上到下依次是：</p>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>cover</code></td>
+<td>顶部的图片：图片地址（高 <code>coverHeight</code>，默认 160），或任意内容（<code>Picture</code>、<code>Carousel</code>）</td>
+</tr>
+<tr>
+<td><code>title</code> <code>subtitle</code></td>
+<td>头部</td>
+</tr>
+<tr>
+<td><code>avatar</code> / <code>icon</code></td>
+<td>标题左边：<code>Avatar</code> 或任意内容 / 圆圈里的图标</td>
+</tr>
+<tr>
+<td><code>extra</code></td>
+<td>标题右边：按钮、标签、菜单</td>
+</tr>
+<tr>
+<td>子元素</td>
+<td>正文，在头部下面</td>
+</tr>
+<tr>
+<td><code>actions</code></td>
+<td>底部右侧，分隔线下方：按钮</td>
+</tr>
+<tr>
+<td><code>onPress</code> <code>style</code> <code>bodyStyle</code></td>
+<td>点击卡片；卡片和正文的样式</td>
+</tr>
+</tbody></table>
+<img src="/lupine.js/assets/doc/demo/card-parts.png" width="320" alt="带封面、标题、头像和操作按钮的 Card">
+
+<h2 id="标签和提示条"><a class="header-anchor" href="#标签和提示条">#</a>标签和提示条</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { Alert, Tag, Toast } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const Order = () =&gt; {
+  const [tags, setTags] = createSignal([&#39;设计&#39;, &#39;网页&#39;]);
+  return (
+    &lt;View style={{ gap: 12 }}&gt;
+      &lt;View style={{ flexDirection: &#39;row&#39;, flexWrap: &#39;wrap&#39;, gap: 8 }}&gt;
+        &lt;Tag label=&#39;已付款&#39; tone=&#39;success&#39; icon={icons.circleCheck} /&gt;
+        &lt;Tag label=&#39;待处理&#39; tone=&#39;warning&#39; /&gt;
+        &lt;Tag label=&#39;HOT&#39; tone=&#39;error&#39; kind=&#39;solid&#39; size=&#39;small&#39; round /&gt;
+        &lt;Tag label=&#39;Beta&#39; tone=&#39;#7048e8&#39; kind=&#39;outline&#39; /&gt;
+        {() =&gt; tags().map((name) =&gt; &lt;Tag label={name} tone=&#39;primary&#39; onClose={() =&gt; setTags(tags().filter((x) =&gt; x !== name))} /&gt;)}
+      &lt;/View&gt;
+      &lt;Alert kind=&#39;info&#39; text=&#39;新版本已经准备好了。&#39; action={{ label: &#39;更新&#39;, onPress: () =&gt; Toast.info(&#39;更新&#39;) }} /&gt;
+      &lt;Alert kind=&#39;warning&#39; title=&#39;没有网络&#39; text=&#39;修改会先保存在本地，稍后再发送。&#39; bar /&gt;
+      &lt;Alert kind=&#39;error&#39; title=&#39;付款失败&#39; text=&#39;银行卡被拒绝了。&#39; closable /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Tag</code></td>
+<td>显示状态、分类等信息的小标签：<code>label</code>、<code>tone</code>、<code>kind</code>（默认 <code>&#39;soft&#39;</code>，还有 <code>&#39;solid&#39;</code>、<code>&#39;outline&#39;</code>）、<code>size</code>（<code>&#39;small&#39;</code>、<code>&#39;medium&#39;</code>）、<code>icon</code>、<code>round</code>、<code>onClose</code>（显示一个 ×）、<code>onPress</code>、子元素</td>
+</tr>
+<tr>
+<td><code>Alert</code></td>
+<td>页面里的提示条：<code>kind</code>（默认 <code>&#39;info&#39;</code>，还有 <code>&#39;success&#39;</code>、<code>&#39;warning&#39;</code>、<code>&#39;error&#39;</code>，各有自己的图标）、<code>title</code>、<code>text</code>、<code>icon</code>（换一个图标，或 <code>false</code> 不要图标）、<code>action</code>、<code>closable</code> 和 <code>onClose</code>、<code>visible</code>、<code>bar</code>、<code>color</code>、显示在文字下面的子元素</td>
+</tr>
+</tbody></table>
+<p><code>Tag</code> 只用来展示；要让用户选择，请用 <code>Chips</code>（见<a href="javascript:lpPressLoad('/zh/native-components/forms')">表单</a>）。<code>Alert</code> 固定在页面里；<code>Banner</code> 从顶部出现，<code>Toast</code> 会自己消失（见<a href="javascript:lpPressLoad('/zh/native-components/overlays')">弹层</a>）。<code>action</code> 可以是 <code>{ label, onPress }</code>（右边的一个按钮），也可以是任意内容；<code>closable</code> 加一个 ×，点了以后它自己隐藏，除非给了 <code>visible</code>；<code>bar</code> 把四周的边框换成左边的一条色带。</p>
+<p><code>Tone</code> 可以是 <code>&#39;default&#39;</code>、<code>&#39;primary&#39;</code>、<code>&#39;success&#39;</code>、<code>&#39;info&#39;</code>、<code>&#39;warning&#39;</code>、<code>&#39;error&#39;</code> 或任意颜色。自己写控件时，<code>toneColors(tone)</code> 返回当前主题下它的 <code>[主色, 浅色背景]</code>。</p>
+<h2 id="倒计时和文字"><a class="header-anchor" href="#倒计时和文字">#</a>倒计时和文字</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Button, Countdown, createCountdown, Highlight, NoticeBar, TextEllipsis } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const News = (p: { article: string }) =&gt; {
+  const [query] = createSignal(&#39;signal 快&#39;);
+  const code = createCountdown({ ms: 30000, paused: true }); // 按钮 30 秒后才能再按
+  return (
+    &lt;&gt;
+      &lt;NoticeBar text=&#39;本店 12 月 30 日至 1 月 3 日休息，期间的订单将在 1 月 4 日发货。&#39; closable /&gt;
+      &lt;NoticeBar tone=&#39;primary&#39; icon={icons.bell} items={[&#39;Ada 买了 2 本书&#39;, &#39;Alan 写了一条评价&#39;]} onPress={(index) =&gt; console.log(index)} /&gt;
+      &lt;Countdown to={new Date(2027, 0, 1)} format=&#39;D [天] HH:mm:ss&#39; blocks /&gt;
+      &lt;Countdown ms={90000} format=&#39;mm:ss&#39; onEnd={() =&gt; console.log(&#39;时间到&#39;)} /&gt;
+      &lt;Button
+        title={() =&gt; (code.running() ? `${code.parts().seconds} 秒后重新发送` : &#39;发送验证码&#39;)}
+        disabled={code.running}
+        onPress={() =&gt; (code.reset(), code.start())}
+      /&gt;
+      &lt;TextEllipsis text={p.article} lines={3} /&gt;
+      &lt;Highlight text={p.article} words={() =&gt; query().split(/\s+/)} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Countdown</code></td>
+<td>到 <code>to</code>（<code>Date</code> 或毫秒时间）为止，或持续 <code>ms</code> 毫秒的剩余时间：<code>format</code>、<code>blocks</code>（每个数字放在一个方块里：<code>blockColor</code>、<code>blockStyle</code>、<code>color</code>）、<code>millisecond</code>（每一帧都更新）、<code>paused</code>、<code>onEnd</code>、<code>ref</code>（<code>start</code>、<code>pause</code>、<code>reset</code>）、<code>style</code></td>
+</tr>
+<tr>
+<td><code>createCountdown(options)</code></td>
+<td>同样的倒计时，以 signal 的形式：<code>remaining()</code>（毫秒）、<code>parts()</code>（<code>days</code>、<code>hours</code>、<code>minutes</code>、<code>seconds</code>、<code>ms</code>）、<code>running()</code>、<code>ended()</code>，以及 <code>start()</code>、<code>pause()</code>、<code>reset()</code></td>
+</tr>
+<tr>
+<td><code>TextEllipsis</code></td>
+<td>把 <code>text</code> 截到 <code>lines</code> 行（2），只有文字更长时才显示“展开”“收起”：<code>expandText</code>、<code>collapseText</code>、<code>toggleAlign</code>（默认 <code>&#39;right&#39;</code>）、<code>expanded</code> 和 <code>onToggle</code>、<code>style</code>、<code>toggleStyle</code></td>
+</tr>
+<tr>
+<td><code>Highlight</code></td>
+<td>标出 <code>text</code> 里的 <code>words</code>（一个词、一组词，或者一个 signal，比如搜索框）：<code>caseSensitive</code>、<code>color</code>、<code>backgroundColor</code>、<code>markStyle</code>、<code>numberOfLines</code>、<code>onPressMark(word)</code></td>
+</tr>
+<tr>
+<td><code>NoticeBar</code></td>
+<td>通知栏：<code>text</code>，或者轮流出现的 <code>items</code>（每条 <code>interval</code> 3000 毫秒）；<code>tone</code>（默认 <code>&#39;warning&#39;</code>）、<code>icon</code>（或 <code>false</code>）、<code>color</code>、<code>background</code>、<code>wrap</code>、<code>scrollable</code>、<code>speed</code>、<code>delay</code>、<code>loop</code>、<code>closable</code>、<code>onClose</code>、<code>visible</code>、<code>link</code>（右边一个箭头）、<code>onPress(index)</code>、<code>right</code></td>
+</tr>
+</tbody></table>
+<p><code>Countdown</code> 立刻开始，除非设了 <code>paused</code>。<code>format</code>（默认 <code>&#39;HH:mm:ss&#39;</code>）里，<code>D</code> 是天，<code>H</code> 是小时，<code>m</code> 是分，<code>s</code> 是秒，<code>S</code> 是十分之一秒（<code>SS</code> 百分之一秒，<code>SSS</code> 毫秒）；两个字母表示补足两位，<code>[文字]</code> 原样显示。格式里没有的单位会并入下一个更小的单位：两小时按 <code>&#39;mm:ss&#39;</code> 显示是 <code>120:00</code>。<code>format</code> 也可以是一个函数，接收各个部分，返回要显示的文字。<code>formatCountdown(&#39;HH:mm:ss&#39;, 3723000)</code> 得到 <code>&#39;01:02:03&#39;</code>。</p>
+<p><code>NoticeBar</code> 里的长文字比通知栏宽时会滚动（<code>scrollable</code>：默认 <code>&#39;auto&#39;</code>，<code>true</code> 总是滚动，<code>false</code> 截断并显示 …），速度是每秒 <code>speed</code> 像素（50），先等 <code>delay</code> 毫秒（1000），一遍又一遍，除非设了 <code>loop={false}</code>。<code>wrap</code> 让它换行显示全部文字。</p>
 <h2 id="进度和评分"><a class="header-anchor" href="#进度和评分">#</a>进度和评分</h2><pre><code class="language-tsx">import { createSignal, Spinner } from &#39;lupine.native.core&#39;;
 import { Progress, ProgressRing, Stars, T } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
 
-export const Loading = () =&gt; {
+export const Status = () =&gt; {
   const [value] = createSignal(0.4); // 0 到 1
   return (
     &lt;&gt;
-      &lt;Progress value={value} height={6} /&gt;
-      &lt;ProgressRing value={value} size={64}&gt;
-        &lt;T kind=&#39;caption&#39;&gt;{() =&gt; `${Math.round(value() * 100)}%`}&lt;/T&gt;
+      &lt;Progress value={value} /&gt;
+      &lt;Progress value={value} striped animated /&gt;
+      &lt;Progress value={value} showValue=&#39;inside&#39; /&gt;
+      &lt;Progress value={value} steps={5} showValue format={(v) =&gt; `${Math.round(v * 5)} / 5`} /&gt;
+      &lt;ProgressRing value={value} showValue /&gt;
+      &lt;ProgressRing value={value} size={80}&gt;
+        &lt;T kind=&#39;caption&#39;&gt;上传中&lt;/T&gt;
       &lt;/ProgressRing&gt;
       &lt;Stars value={3.5} /&gt;
+      &lt;Stars value={4} icon={icons.heart} color=&#39;#ff2d55&#39; /&gt;
       &lt;Spinner /&gt;
     &lt;/&gt;
   );
 };
 </code></pre>
-<p><code>Progress</code>：<code>value</code>（0 到 1）、<code>color</code>、<code>height</code>（6）。<code>ProgressRing</code>：<code>value</code>、<code>size</code>（64）、<code>width</code>（6）、<code>color</code>、<code>trackColor</code>，子元素显示在中间。<code>Stars</code> 能显示部分星（<code>value</code>、<code>max</code> 5、<code>size</code>、<code>color</code>）；加上 <code>onChange</code> 就成了输入控件，见<a href="javascript:lpPressLoad('/zh/native-components/forms')">表单</a>。<code>Spinner</code> 是 lupine.native.core 的基础组件。</p>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Progress</code></td>
+<td>进度条：<code>value</code>（0 到 1），<code>color</code>，<code>trackColor</code>，<code>height</code>（6；条纹时 10，数值在条内时 18），<code>striped</code>（斜条纹；<code>animated</code>：条纹会动），<code>showValue</code>（百分比显示在进度条后面，或 <code>&#39;inside&#39;</code>：显示在已填充的部分上），<code>format(value)</code>（这段文字），<code>steps</code>（分成几段，到当前值为止的段被填满），<code>style</code></td>
+</tr>
+<tr>
+<td><code>ProgressRing</code></td>
+<td>圆环：<code>value</code>、<code>size</code>（64）、<code>width</code>（6）、<code>color</code>、<code>trackColor</code>、<code>showValue</code>（百分比显示在中间）、<code>format</code>，或者用子元素显示在中间</td>
+</tr>
+<tr>
+<td><code>Stars</code></td>
+<td>能显示部分星：<code>value</code>、<code>max</code>（5）、<code>size</code>（22）、<code>color</code>、<code>emptyColor</code>、<code>icon</code>（别的形状，比如 <code>icons.heart</code>）；加上 <code>onChange</code> 就成了输入控件（<code>allowHalf</code>、<code>readonly</code>），见<a href="javascript:lpPressLoad('/zh/native-components/forms')">表单</a></td>
+</tr>
+</tbody></table>
+<p><code>Spinner</code> 是 lupine.native.core 的基础组件；更多样式的加载图标见下文。</p>
+<h2 id="加载"><a class="header-anchor" href="#加载">#</a>加载</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Card, col, LoadingOverlay, LoadingSpinner, SkeletonPreset, T } from &#39;lupine.native.components&#39;;
+
+export const Orders = () =&gt; {
+  const [busy, setBusy] = createSignal(true);
+  return (
+    &lt;&gt;
+      &lt;LoadingSpinner kind=&#39;dots&#39; size=&#39;large&#39; color={col(&#39;success&#39;)} /&gt;
+      &lt;LoadingOverlay loading={busy} text=&#39;加载中…&#39;&gt;
+        &lt;Card&gt;&lt;T&gt;12 个新订单&lt;/T&gt;&lt;/Card&gt;
+      &lt;/LoadingOverlay&gt;
+      &lt;SkeletonPreset kind=&#39;avatar&#39; lines={2} animation=&#39;shimmer&#39; loading={busy}&gt;
+        &lt;T&gt;Ada Lovelace 写出了第一个程序。&lt;/T&gt;
+      &lt;/SkeletonPreset&gt;
+      &lt;SkeletonPreset kind=&#39;list&#39; rows={3} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>LoadingSpinner</code></td>
+<td><code>kind</code>（<code>&#39;ring&#39;</code> 默认、<code>&#39;dots&#39;</code>、<code>&#39;bars&#39;</code>、<code>&#39;pulse&#39;</code>，或 <code>&#39;native&#39;</code>：平台自带的 <code>Spinner</code>），<code>size</code>（<code>&#39;small&#39;</code>、<code>&#39;medium&#39;</code>、<code>&#39;large&#39;</code> 或数字），<code>color</code>（默认主色），<code>speed</code>（转一圈的毫秒数），<code>style</code></td>
+</tr>
+<tr>
+<td><code>LoadingOverlay</code></td>
+<td><code>loading</code> 期间用加载图标和 <code>text</code> 盖住子元素，这时里面的东西都不能点击。还有 <code>kind</code>、<code>size</code>、<code>style</code></td>
+</tr>
+<tr>
+<td><code>SkeletonPreset</code></td>
+<td>按即将出现的内容形状排好的骨架屏：<code>kind</code>（<code>&#39;avatar&#39;</code>、<code>&#39;list&#39;</code>、<code>&#39;card&#39;</code>、<code>&#39;paragraph&#39;</code> 默认），<code>rows</code>（列表的行数），<code>lines</code>，<code>animation</code>；有 <code>loading</code> 时，它变成 false 后显示子元素</td>
+</tr>
+</tbody></table>
+<p>页面加载时窗口顶部的细进度条是 <code>LoadingBar</code>（<a href="javascript:lpPressLoad('/zh/native-components/overlays')">弹层</a>）；<code>Shimmer</code> 能把 <code>animation=&#39;shimmer&#39;</code> 那道光加在任何内容上（<a href="javascript:lpPressLoad('/zh/native-components/motion')">动效</a>）。</p>
+<h2 id="结果页"><a class="header-anchor" href="#结果页">#</a>结果页</h2><pre><code class="language-tsx">import { Button, Result } from &#39;lupine.native.components&#39;;
+
+export const Paid = () =&gt; (
+  &lt;Result
+    status=&#39;success&#39;
+    title=&#39;支付成功&#39;
+    text=&#39;收据已发送到你的邮箱。&#39;
+    actions={[&lt;Button kind=&#39;primary&#39; title=&#39;返回首页&#39; /&gt;, &lt;Button title=&#39;查看详情&#39; /&gt;]}
+  /&gt;
+);
+
+export const NotFound = () =&gt; &lt;Result status=&#39;404&#39; text=&#39;页面不存在，或者已经移走了。&#39; /&gt;;
+</code></pre>
+<p><code>Result</code> 用整个页面展示一件事的结果：一个大图标、<code>title</code>、<code>text</code>、<code>actions</code>（按钮）和 <code>extra</code>（按钮下面的详情）。<code>status</code> 可以是 <code>&#39;success&#39;</code>、<code>&#39;error&#39;</code>、<code>&#39;info&#39;</code>（默认）、<code>&#39;warning&#39;</code>，或 <code>&#39;403&#39;</code>、<code>&#39;404&#39;</code>、<code>&#39;500&#39;</code>：后三个会显示数字和各自的标题（用当前语言）。<code>icon</code> 可以换掉图标。</p>
 <h2 id="复制"><a class="header-anchor" href="#复制">#</a>复制</h2><pre><code class="language-tsx">import { CopyButton } from &#39;lupine.native.components&#39;;
 
 export const Code = () =&gt; &lt;CopyButton text=&#39;ABC-123&#39; label=&#39;复制&#39; /&gt;;

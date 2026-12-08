@@ -128,8 +128,17 @@ export const onBack = (fn: () => boolean | void) => {
   onCleanup(remove);
   return remove;
 };
+// Escape on a desktop or in a page is a key and then back: what has used the key says so, and that back is not
+// passed to the next handler (a palette closed by its Escape must not also take the page back)
+let escapeAt = -1;
+/** A handler of the Escape key has done something with it: the back that comes with that key is skipped. */
+export const escapeUsed = () => {
+  escapeAt = Date.now();
+};
 /** kind 'key': a key on a desktop, which never exits the app */
 export const handleBack = (kind?: string) => {
+  if (kind === 'key' && escapeAt >= 0 && Date.now() - escapeAt < 500) return void (escapeAt = -1);
+  escapeAt = -1;
   for (let i = backHandlers.length - 1; i >= 0; i--) if (backHandlers[i]() !== false) return;
   if (kind !== 'key') current.exit();
 };

@@ -52,21 +52,8 @@ exports.build = async (target) => {
   }
 };
 
-const build = async (target) => {
-  const { platform, arch, simulator, mingw, toolchain, sdk } = target;
-  // that of Android has Ninja with it: Windows has no make
-  const android = platform === 'android' && doctor.androidTools(sdk);
-  const cmake = android ? android.cmake : 'cmake';
-  const { commit, version } = await deps.hermes();
-  const hermesc = await deps.hermesc();
-  const name = ['hermes', platform, simulator && 'simulator', platform === 'windows' && !mingw && 'msvc', arch].filter(Boolean).join('-');
-  // what is ours in it counts, too
-  const wanted = [commit, ...fs.readdirSync(unicode).filter((f) => /^\w+\.(cpp|h)$/.test(f)).sort().map((f) => fs.readFileSync(path.join(unicode, f), 'utf8'))].join('\n');
-  // projects with other versions may share the folder
-  const result = path.join(root, `${name}-${crypto.createHash('sha256').update(wanted).digest('hex').slice(0, 8)}`);
-  const stamp = path.join(result, '.commit');
-  if (fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === wanted) return result;
-
+/** The source of Hermes (checked out once, shared by all builds) and a function that runs a step with its output in <name>.log. */
+const prepare = (name, { commit, version }) => {
   const work = path.join(root, 'hermes-source');
   const source = path.join(work, 'src');
   fs.mkdirSync(source, { recursive: true });
@@ -83,7 +70,6 @@ const build = async (target) => {
       fs.closeSync(out);
     }
   };
-  console.log(`[lupine-native] building Hermes ${version} for ${name.slice(7)}, once, about 10 minutes (${path.relative(process.cwd(), log)})`);
   // the hash of the commit is that of its content
   if (!fs.existsSync(path.join(source, '.git'))) run('git', ['init', '-q'], source);
   let now = '';
@@ -101,6 +87,29 @@ const build = async (target) => {
   const lists = path.join(source, 'CMakeLists.txt');
   fs.writeFileSync(lists, fs.readFileSync(lists, 'utf8').replace(/find_package\(Python COMPONENTS Interpreter\)\s+if ?\(NOT Python_Interpreter_FOUND\)[\s\S]*?endif\(\)/, `set(Python_EXECUTABLE "${process.execPath.replace(/\\/g, '/')}")`));
   fs.writeFileSync(path.join(source, 'lib/InternalJavaScript/xxd.py'), "console.log([...require('fs').readFileSync(process.argv[2])].map((b, i) => `0x${b.toString(16)}${i % 12 === 11 ? ',\\n' : ', '}`).join(''));\n");
+  return { work, source, log, run };
+};
+
+const build = async (target) => {
+  const { platform, arch, simulator, mingw, toolchain, sdk } = target;
+  // that of Android has Ninja with it: Windows has no make
+  const android = platform === 'android' && doctor.androidTools(sdk);
+  const cmake = android ? android.cmake : 'cmake';
+  const { commit, version } = await deps.hermes();
+  const hermesc = await deps.hermesc();
+  const name = ['hermes', platform, simulator && 'simulator', platform === 'windows' && !mingw && 'msvc', arch].filter(Boolean).join('-');
+  // what is ours in it counts, too
+  const wanted = [commit, ...fs.readdirSync(unicode).filter((f) => /^\w+\.(cpp|h)$/.test(f)).sort().map((f) => fs.readFileSync(path.join(unicode, f), 'utf8'))].join('\n');
+  // projects with other versions may share the folder
+  const result = path.join(root, `${name}-${crypto.createHash('sha256').update(wanted).digest('hex').slice(0, 8)}`);
+  const stamp = path.join(result, '.commit');
+  const done = fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === wanted;
+  // --aot: also the headers that the C of shermes needs (made for builds of before by configuring only)
+  if (done && (!target.aot || fs.existsSync(path.join(result, 'aot')))) return result;
+
+  const { work, source, log, run } = prepare(name, { commit, version });
+  const configureOnly = done;
+  console.log(configureOnly ? `[lupine-native] Hermes ${version} for ${name.slice(7)}: what --aot needs` : `[lupine-native] building Hermes ${version} for ${name.slice(7)}, once, about 10 minutes (${path.relative(process.cwd(), log)})`);
   // the compiler for the scripts that are part of Hermes
   const host = path.join(work, 'host.cmake');
   fs.writeFileSync(host, ['hermesc', 'shermes'].map((t) => `add_executable(imported-${t} IMPORTED)\nset_target_properties(imported-${t} PROPERTIES IMPORTED_LOCATION "${hermesc.replace(/\\/g, '/')}")\n`).join(''));
@@ -138,6 +147,11 @@ const build = async (target) => {
   const build = path.join(work, name);
   fs.rmSync(build, { recursive: true, force: true });
   run(cmake, ['-S', source, '-B', build, ...(android ? ['-G', 'Ninja', `-DCMAKE_MAKE_PROGRAM=${android.ninja.replace(/\\/g, '/')}`] : []), ...(platform === 'windows' && !mingw ? ['-A', arch === 'arm64' ? 'ARM64' : 'x64'] : []), ...Object.entries(options).map(([k, v]) => `-D${k}=${v}`)]);
+  if (configureOnly) {
+    aotHeaders(source, build, result);
+    fs.rmSync(build, { recursive: true, force: true });
+    return result;
+  }
   run(cmake, ['--build', build, '--config', 'MinSizeRel', '--target', 'hermesvmlean_a', '--parallel', String(Math.max(2, Math.floor(os.cpus().length / 2)))]);
 
   fs.rmSync(result, { recursive: true, force: true });
@@ -163,7 +177,38 @@ unsigned CompareAndSwap(volatile unsigned* p, unsigned value, unsigned old) { re
     );
     run(path.join(mingw, 'bin/x86_64-w64-mingw32-clang++'), ['-O2', '-c', file, '-o', path.join(result, 'lib/atomic.obj')]);
   }
+  aotHeaders(source, build, result);
   fs.rmSync(build, { recursive: true, force: true });
   fs.writeFileSync(stamp, wanted);
   return result;
+};
+
+/** --aot: the headers of the VM for the C that shermes makes, with the configuration of this build (compressed pointers on phones) */
+const aotHeaders = (source, build, result) => {
+  fs.rmSync(path.join(result, 'aot'), { recursive: true, force: true });
+  fs.cpSync(path.join(source, 'include'), path.join(result, 'aot/include'), { recursive: true });
+  fs.copyFileSync(path.join(build, 'lib/config/libhermesvm-config.h'), path.join(result, 'aot/include/libhermesvm-config.h'));
+};
+
+/** --aot: shermes for this computer (Static Hermes: JS -> C), from the same source as the VM; built once, a few minutes */
+exports.shermes = async () => {
+  const free = await lock(path.join(root, 'hermes-source.lock'));
+  try {
+    const { commit, version } = await deps.hermes();
+    const result = path.join(root, `shermes-${commit.slice(0, 8)}`);
+    const tool = path.join(result, process.platform === 'win32' ? 'shermes.exe' : 'shermes');
+    if (fs.existsSync(tool)) return tool;
+    const { work, source, log, run } = prepare('shermes', { commit, version });
+    console.log(`[lupine-native] building shermes (Hermes ${version}), once, a few minutes (${path.relative(process.cwd(), log)})`);
+    const build = path.join(work, 'host-shermes');
+    run('cmake', ['-S', source, '-B', build, '-DCMAKE_BUILD_TYPE=Release', '-DHERMES_ENABLE_TEST_SUITE=OFF', '-DHERMES_ENABLE_DEBUGGER=OFF']);
+    run('cmake', ['--build', build, '--config', 'Release', '--target', 'shermes', '--parallel', String(Math.max(2, Math.floor(os.cpus().length / 2)))]);
+    const built = fs.readdirSync(build, { recursive: true }).map((f) => path.join(build, f)).find((f) => /[\\/]bin[\\/](Release[\\/])?shermes(\.exe)?$/.test(f));
+    fs.mkdirSync(result, { recursive: true });
+    fs.copyFileSync(built, tool);
+    fs.chmodSync(tool, 0o755);
+    return tool;
+  } finally {
+    free();
+  }
 };

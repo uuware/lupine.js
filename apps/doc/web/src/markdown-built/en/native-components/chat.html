@@ -1,0 +1,193 @@
+<h1 id="chat-and-ai"><a class="header-anchor" href="#chat-and-ai">#</a>Chat and AI</h1><p>Parts for conversations: between people (bubbles, groups, days, the state of what was sent) and with an assistant (an answer that streams in, its thoughts, the tools it calls). They don&#39;t send anything themselves: the app keeps the messages in a signal and changes them as answers come.</p>
+<h2 id="messages"><a class="header-anchor" href="#messages">#</a>Messages</h2><pre><code class="language-tsx">import { createSignal, Show, View } from &#39;lupine.native.core&#39;;
+import { ChatList, ChatMessage, col, MessageStatus, PromptInput, TypingDots } from &#39;lupine.native.components&#39;;
+import { sendMessage } from &#39;./api&#39;; // (text, files) =&gt; Promise&lt;void&gt;, a call of your own
+
+export const Conversation = (p: { typing: () =&gt; boolean }) =&gt; {
+  const [messages, setMessages] = createSignal&lt;ChatMessage[]&gt;([
+    { id: 1, name: &#39;Ada&#39;, text: &#39;Are you coming tomorrow?&#39;, time: Date.now() - 3600000 },
+    { id: 2, mine: true, text: &#39;Yes, at seven.&#39;, time: Date.now() - 3500000, status: &#39;read&#39; },
+  ]);
+  const send = (text: string, files: string[]) =&gt; {
+    const [status, setStatus] = createSignal&lt;MessageStatus&gt;(&#39;sending&#39;);
+    setMessages([...messages(), { id: Date.now(), mine: true, text, time: Date.now(), status }]);
+    sendMessage(text, files).then(() =&gt; setStatus(&#39;sent&#39;), () =&gt; setStatus(&#39;failed&#39;));
+  };
+  return (
+    &lt;View style={{ flex: 1, backgroundColor: col(&#39;bg&#39;) }}&gt;
+      &lt;ChatList messages={messages} onRetry={(m) =&gt; console.log(&#39;again&#39;, m.id)} footer={&lt;Show when={p.typing}&gt;&lt;TypingDots /&gt;&lt;/Show&gt;} /&gt;
+      &lt;PromptInput attach=&#39;images&#39; onSend={send} style={{ margin: 8 }} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<p>A <code>ChatMessage</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>unique in the list</td>
+</tr>
+<tr>
+<td><code>mine</code></td>
+<td>on the right, in the primary color</td>
+</tr>
+<tr>
+<td><code>name</code> <code>avatar</code></td>
+<td>the sender; a picture (a path or an address), without it the initials of the name</td>
+</tr>
+<tr>
+<td><code>text</code></td>
+<td>the text; a signal when it grows</td>
+</tr>
+<tr>
+<td><code>markdown</code></td>
+<td>the text is Markdown</td>
+</tr>
+<tr>
+<td><code>content()</code></td>
+<td>anything, under the text or instead of it</td>
+</tr>
+<tr>
+<td><code>time</code></td>
+<td>ms, as <code>Date.now()</code></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td><code>&#39;sending&#39;</code>, <code>&#39;sent&#39;</code>, <code>&#39;read&#39;</code> or <code>&#39;failed&#39;</code> (a signal when it changes)</td>
+</tr>
+<tr>
+<td><code>plain</code></td>
+<td>no bubble, the whole width: an answer of an assistant</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ChatList</code></td>
+<td>messages that stay at the bottom as they come (when you have scrolled up, a button goes down), with the days between them: <code>messages</code>, <code>renderMessage(m, info)</code> (another look; <code>info()</code> is its place in its group), <code>onRetry(m)</code>, <code>groupMinutes</code> (5), <code>showNames</code>, <code>showAvatars</code>, <code>header</code>, <code>footer</code> (someone writing, suggestions), <code>empty</code>, <code>style</code>. It needs a height (<code>flex: 1</code>)</td>
+</tr>
+<tr>
+<td><code>ChatBubble</code></td>
+<td>one message: the fields above, and <code>first</code> / <code>last</code> (in a group: the name over the first, the avatar and the time at the last), <code>showName</code>, <code>showAvatar</code>, <code>onRetry</code> (a failed one is sent again), <code>onLongPress</code></td>
+</tr>
+<tr>
+<td><code>PromptInput</code></td>
+<td>a field that grows with its text, attachments as chips, send and stop: <code>onSend(text, files)</code> (return <code>false</code> to keep the text in the field), <code>value</code> with <code>onChangeText</code>, <code>busy</code> with <code>onStop</code> (a stop button instead of send), <code>placeholder</code>, <code>attach</code> (<code>&#39;images&#39;</code> or <code>&#39;files&#39;</code>: a button to attach them), <code>maxLines</code> (6, then it scrolls), <code>enterSends</code> (default on desktops and in pages: Enter sends, Shift+Enter or Alt+Enter is a new line; phones send with the button), <code>disabled</code>, <code>style</code></td>
+</tr>
+<tr>
+<td><code>TypingDots</code></td>
+<td>three dots while someone writes</td>
+</tr>
+</tbody></table>
+<p>Messages of one sender within <code>groupMinutes</code> are a group: the name is shown once and the avatar and the time at the last one.</p>
+<img src="/lupine.js/assets/doc/demo/chat.png" width="320" alt="ChatList, PromptInput">
+
+<h2 id="an-assistant"><a class="header-anchor" href="#an-assistant">#</a>An assistant</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { ChatList, ChatMessage, PromptInput, StreamingMarkdown, Suggestions, Thinking, ToolCall, ToolStatus } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+import { askModel } from &#39;./api&#39;; // a call of your own that reports the parts of an answer as they come
+
+export const Assistant = () =&gt; {
+  const [messages, setMessages] = createSignal&lt;ChatMessage[]&gt;([]);
+  const [busy, setBusy] = createSignal(false);
+  const ask = (question: string) =&gt; {
+    const [thinking, setThinking] = createSignal(true);
+    const [thoughts, setThoughts] = createSignal(&#39;&#39;);
+    const [tool, setTool] = createSignal&lt;ToolStatus&gt;(&#39;running&#39;);
+    const [result, setResult] = createSignal&lt;unknown&gt;(undefined);
+    const [text, setText] = createSignal(&#39;&#39;);
+    const [streaming, setStreaming] = createSignal(true);
+    setBusy(true);
+    setMessages([
+      ...messages(),
+      { id: `q${Date.now()}`, mine: true, text: question, time: Date.now() },
+      {
+        id: `a${Date.now()}`,
+        plain: true,
+        time: Date.now(),
+        content: () =&gt; (
+          &lt;&gt;
+            &lt;Thinking running={thinking} text={thoughts} /&gt;
+            &lt;ToolCall name=&#39;get_weather&#39; args={{ city: &#39;Auckland&#39; }} status={tool} result={result} /&gt;
+            &lt;StreamingMarkdown text={text} cursor={streaming} fontSize={15} /&gt;
+          &lt;/&gt;
+        ),
+      },
+    ]);
+    askModel(question, {
+      onThought: (part: string) =&gt; setThoughts(thoughts() + part),
+      onTool: (answer: unknown) =&gt; (setThinking(false), setResult(answer), setTool(&#39;done&#39;)),
+      onText: (part: string) =&gt; (setThinking(false), setText(text() + part)),
+      onEnd: () =&gt; (setStreaming(false), setBusy(false)),
+    });
+  };
+  const prompts = [&#39;What is the weather tomorrow?&#39;, &#39;Show me a counter in code&#39;];
+  return (
+    &lt;&gt;
+      &lt;ChatList messages={messages} showAvatars={false} empty={&lt;Suggestions items={prompts} onPick={ask} icon={icons.sparkles} /&gt;} /&gt;
+      &lt;PromptInput busy={busy} onStop={() =&gt; setBusy(false)} onSend={(question) =&gt; ask(question)} attach=&#39;files&#39; placeholder=&#39;Ask anything&#39; /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>StreamingMarkdown</code></td>
+<td>Markdown whose text grows, such as an answer that streams in: only its last block is drawn again. <code>text</code> (a signal), <code>cursor</code> (a mark at the end while it comes), and <code>fontSize</code>, <code>onLink</code>, <code>image</code>, <code>style</code> as in <code>Markdown</code></td>
+</tr>
+<tr>
+<td><code>Thinking</code></td>
+<td>what an assistant thinks before it answers: a spinner while <code>running</code>, then how long it took (<code>seconds</code>, default measured). A press unfolds the <code>text</code> (Markdown); <code>open</code> unfolds it at the start</td>
+</tr>
+<tr>
+<td><code>ToolCall</code></td>
+<td>a tool that an assistant calls: <code>name</code>, <code>status</code> (<code>&#39;running&#39;</code>, <code>&#39;done&#39;</code>, <code>&#39;failed&#39;</code>), <code>icon</code>; a press unfolds <code>args</code> and <code>result</code> (objects as indented JSON, texts as they are); <code>open</code></td>
+</tr>
+<tr>
+<td><code>Suggestions</code></td>
+<td>prompts to tap instead of typing them: <code>items</code>, <code>onPick(text)</code>, <code>icon</code>, <code>style</code></td>
+</tr>
+</tbody></table>
+<p>Code blocks in the answers are in colors (<a href="javascript:lpPressLoad('/en/native-components/media#code')"><code>CodeBlock</code></a>). A message with <code>markdown: true</code> shows its text the same way.</p>
+<h2 id="helpers"><a class="header-anchor" href="#helpers">#</a>Helpers</h2><table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>chatGroups(messages, gap?)</code></td>
+<td>for each message: <code>first</code> and <code>last</code> of its group, and <code>day</code> when a new day begins with it</td>
+</tr>
+<tr>
+<td><code>streamChunks(text)</code></td>
+<td>Markdown split into the blocks that don&#39;t change any more as text is added at the end</td>
+</tr>
+<tr>
+<td><code>clockTime(time)</code>, <code>dayLabel(time)</code></td>
+<td>09:05; Today, Yesterday, or the date</td>
+</tr>
+<tr>
+<td><code>formatJson(value)</code></td>
+<td>an object as indented JSON, a text as it is</td>
+</tr>
+</tbody></table>
+<p>The <a href="javascript:lpPressLoad('/en/native-components/overview#the-examples')">examples</a> have both a conversation and an assistant whose answers come word by word from a timer, without a network.</p>

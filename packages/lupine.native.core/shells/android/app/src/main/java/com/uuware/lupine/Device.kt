@@ -48,7 +48,9 @@ class DeviceModule(host: ModuleHost) : Module(host) {
     val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
     return listOf(
       Build.VERSION.RELEASE, Build.MODEL, Build.MANUFACTURER, version, context.packageName, if (config.smallestScreenWidthDp >= 600) 1 else 0,
-      context.resources.displayMetrics.density, TimeZone.getDefault().id, if (DateFormat.is24HourFormat(context)) 1 else 0, config.fontScale
+      context.resources.displayMetrics.density, TimeZone.getDefault().id, if (DateFormat.is24HourFormat(context)) 1 else 0, config.fontScale,
+      // animations off in the developer options or in accessibility ("remove animations")
+      if (android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) 1 else 0
     ).joinToString("\n")
   }
 

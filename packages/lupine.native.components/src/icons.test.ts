@@ -7,13 +7,13 @@ import * as icons from 'lupine.core/icons';
 import { addIcons, iconPath } from './icons';
 
 describe('icons', () => {
-  it('lupine.core/icons is made from lupine.core/icons/*.svg (npm run icons there)', () => {
+  it('lupine.core/icons is made from lupine.core/icons/<category>/*.svg (npm run icons there)', () => {
     const dir = join(process.cwd(), '../lupine.core/icons');
-    const files = readdirSync(dir).filter((f) => f.endsWith('.svg'));
+    const files = readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith('.svg'));
     const set = icons as { [key: string]: { [name: string]: string } };
     assert.strictEqual(Object.keys(set).length, files.length);
     for (const file of files) {
-      const name = file.slice(0, -4);
+      const name = file.split('/').pop()!.slice(0, -4);
       const svg = readFileSync(join(dir, file), 'utf8');
       const key = name.replace(/-(\w)/g, (_, c) => c.toUpperCase());
       assert.deepStrictEqual(set[key], { [name]: svgToPath(svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'))) }, file);

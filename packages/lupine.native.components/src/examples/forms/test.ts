@@ -70,6 +70,35 @@ export const testForms = async () => {
   check('form: the error goes away', exists('form-name-error'), false);
   await click('form-reset');
   check('form: reset', act('form-name', 'text'), '');
+  await showDemo('signup');
+  await type('su-user', 'admin');
+  await type('su-mail', 'taken@example.com');
+  await type('su-password', 'secret123');
+  await type('su-again', 'secret124');
+  check('createForm: dirty', text('su-dirty'), 'changed');
+  await click('su-send', 100);
+  await until(() => text('su-user-error') === 'Taken');
+  check('createForm: an async rule', text('su-user-error'), 'Taken');
+  check('createForm: sameAs', text('su-again-error'), 'Not the same');
+  // a typed text goes after what is there (only macOS selects it all on focus): from an empty form again
+  await click('su-reset', 100);
+  check('createForm: reset', act('su-user', 'text') + act('su-again', 'text') + text('su-dirty'), 'unchanged');
+  check('createForm: no errors after a reset', exists('su-user-error') || exists('su-again-error'), false);
+  const fill = async (mail: string) => {
+    await type('su-user', 'ada');
+    await type('su-mail', mail);
+    await type('su-password', 'secret123');
+    await type('su-again', 'secret123');
+  };
+  await fill('taken@example.com');
+  await click('su-send', 100);
+  await until(() => text('su-mail-error') === 'Already registered');
+  check('createForm: an error of the server', text('su-mail-error'), 'Already registered');
+  await click('su-reset', 100);
+  await fill('ada@example.com');
+  await click('su-send', 100);
+  await until(() => text('su-done') === 'welcome ada');
+  check('createForm: submitted', text('su-done'), 'welcome ada');
 
   await showDemo('range');
   const w = Number(act('range', 'width'));

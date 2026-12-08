@@ -55,8 +55,9 @@ const Row = () => (
 | `boxShadow` | `0 2px 6px rgba(0,0,0,0.3)` |
 | `opacity` `overflow: 'hidden'` `zIndex` | |
 | `translateX translateY scale rotate` | the layout doesn't change; translations may be `'100%'`, rotation is in degrees |
+| `scaleX scaleY rotateX rotateY` | along one axis (`scaleX: -1` mirrors), and turned in 3D with a little perspective (a card that flips) |
 
-A border on one side only (`borderBottomWidth`, `borderBottomColor`) is drawn as a line inside the view, so it doesn't change the layout. What isn't supported (`borderStyle`, `filter`, 3D transforms) is an error of TypeScript.
+A border on one side only (`borderBottomWidth`, `borderBottomColor`) is drawn as a line inside the view, so it doesn't change the layout. What isn't supported (`borderStyle`, `filter`, `perspective`) is an error of TypeScript.
 
 ## Wide and narrow
 

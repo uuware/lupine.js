@@ -46,7 +46,9 @@ View* WinHost::hit(View& v, float x, float y) {
   const float sx = v.type == "scroll" ? v.scrollX.now : 0, sy = v.type == "scroll" ? v.scrollY.now : 0;
   for (size_t i = v.children.size(); i-- > 0;) {
     float cx, cy;
-    v.children[i]->matrix().inverse().map(x + sx, y + sy, cx, cy);
+    const Matrix m = v.children[i]->matrix();
+    if (std::fabs(m.a * m.d - m.b * m.c) < 1e-6f) continue; // edge on
+    m.inverse().map(x + sx, y + sy, cx, cy);
     if (View* found = hit(*v.children[i], cx, cy)) return found;
   }
   return v.boxNone ? nullptr : &v;
@@ -422,8 +424,12 @@ void WinHost::setFocus(int node, bool visible) {
 void WinHost::keyPressed(const MSG& msg) {
   const auto down = [](int key) { return GetKeyState(key) < 0; };
   const bool control = down(VK_CONTROL), meta = down(VK_LWIN) || down(VK_RWIN), alt = down(VK_MENU), shift = down(VK_SHIFT);
-  // what is typed into a field or a page belongs to it; AltGr is control and alt
-  if (msg.wParam == VK_PROCESSKEY || (GetFocus() != root_ && GetFocus() != window_ && ((!control && !meta) || alt))) return;
+  // what is typed into a field or a page belongs to it (AltGr is control and alt); keys that move or leave (arrows up
+  // and down, Enter, Tab, Escape, pages) are told also, marked f: a list under a search field, Shift+Enter in a chat
+  if (msg.wParam == VK_PROCESSKEY) return;
+  const bool field = GetFocus() != root_ && GetFocus() != window_ && ((!control && !meta) || alt);
+  static const WPARAM told[] = {VK_UP, VK_DOWN, VK_RETURN, VK_TAB, VK_ESCAPE, VK_PRIOR, VK_NEXT};
+  if (field && std::find(std::begin(told), std::end(told), msg.wParam) == std::end(told)) return;
   static const std::pair<WPARAM, const char*> names[] = {{VK_UP, "ArrowUp"}, {VK_DOWN, "ArrowDown"}, {VK_LEFT, "ArrowLeft"}, {VK_RIGHT, "ArrowRight"}, {VK_HOME, "Home"}, {VK_END, "End"}, {VK_PRIOR, "PageUp"}, {VK_NEXT, "PageDown"}, {VK_DELETE, "Delete"}, {VK_INSERT, "Insert"}, {VK_RETURN, "Enter"}, {VK_TAB, "Tab"}, {VK_ESCAPE, "Escape"}, {VK_BACK, "Backspace"}};
   std::string name;
   for (const auto& n : names)
@@ -437,7 +443,7 @@ void WinHost::keyPressed(const MSG& msg) {
     const int n = ToUnicode(static_cast<UINT>(msg.wParam), (msg.lParam >> 16) & 0xff, state, text, 8, 4); // 4: dead keys stay
     if (n > 0 && text[0] >= 32) name = toUtf8(std::wstring(text, n));
   }
-  if (!name.empty()) emit(0, "key", name + "," + (control ? "c" : "") + (meta ? "m" : "") + (alt ? "a" : "") + (shift ? "s" : ""));
+  if (!name.empty()) emit(0, "key", name + "," + (control ? "c" : "") + (meta ? "m" : "") + (alt ? "a" : "") + (shift ? "s" : "") + (field ? "f" : ""));
 }
 
 void WinHost::key(WPARAM key) {
@@ -520,6 +526,7 @@ void WinHost::writeInput(View& v, const std::wstring& text) {
   }
   v.hasPending = false;
   v.value = text;
+  contentSizeLater(v);
   if (!v.edit) return;
   const std::wstring current = editText(v);
   if (current == text) return;
@@ -543,6 +550,38 @@ void WinHost::onEditChange(View& v) {
   }
   v.value = text;
   if (v.on("changeText")) emit(v.id, "changeText", toUtf8(text));
+  contentSizeLater(v);
+}
+
+// The size its text needs with the frame and padding around it: for a text area the height that shows all its lines.
+void WinHost::contentSizeLater(View& v) {
+  if (!v.isInput() || !v.on("contentSize")) return;
+  post([this, id = v.id] {
+    View* me = find(id);
+    if (!me || me->frame.width <= 0) return;
+    View& v = *me;
+    const Rect box = inputBox(v);
+    TextSpec spec = v.spec;
+    spec.text = v.edit && !v.composing ? editText(v) : v.value;
+    if (spec.text.empty()) spec.text = L"X";
+    if (spec.text.back() == L'\n') spec.text += L"X";
+    spec.wrap = v.type == "textarea";
+    spec.spans.clear();
+    spec.lines = 0;
+    auto layout = makeLayout(spec, spec.wrap ? std::max(1.f, box.width) : 1e5f);
+    if (!layout) return;
+    const TextSize s = sizeOf(layout.Get());
+    const float up = 1 / scale_;
+    const float across = v.padding.left + v.padding.right + (v.bare ? 0 : 16), down = v.padding.top + v.padding.bottom + (v.bare ? (spec.wrap ? 0 : 2) : 12);
+    const float width = std::max(v.frame.width, std::ceil((s.width + across) * scale_) * up);
+    const float height = std::ceil((s.height + down) * scale_) * up;
+    if (std::fabs(width - v.contentWidth) < 0.01f && std::fabs(height - v.contentHeight) < 0.01f) return;
+    v.contentWidth = width;
+    v.contentHeight = height;
+    char text[64];
+    std::snprintf(text, sizeof text, "%g,%g", width, height);
+    emit(id, "contentSize", std::string(text));
+  });
 }
 
 LRESULT CALLBACK WinHost::editProc(HWND hwnd, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR data) {
@@ -662,6 +701,18 @@ LRESULT WinHost::onMessage(UINT message, WPARAM w, LPARAM l) {
     case WM_LBUTTONUP:
       pointerUp(kMouse, false);
       return 0;
+    case WM_RBUTTONUP: {
+      // a right click is a long press (a context menu): the nearest view that has one
+      const POINT p = pointerAt(false);
+      for (View* v = hitAt(p.x / scale_, p.y / scale_); v; v = v->parent) {
+        if (v->on("longPress") && !v->disabled) {
+          emit(v->id, "longPress", {});
+          break;
+        }
+        if (v->catchTouches) break;
+      }
+      return 0;
+    }
     case WM_CAPTURECHANGED:
       pointerUp(kMouse, true);
       return 0;

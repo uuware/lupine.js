@@ -54,7 +54,7 @@ export const Premium = () => (
       <T style={{ textAlign: 'center', lineHeight: 24, marginVertical: 16 }}>
         {tr('premium.text', 'This is a demo application of Lupine.js. If you need special functions or premium features, open an issue on GitHub.')}
       </T>
-      <Button title={tr('premium.request', 'Request custom features')} kind='outline' icon={icons.external} onPress={() => openURL('https://github.com/uuware/lupine.js/issues/new')} testID='premium-request' />
+      <Button title={tr('premium.request', 'Request custom features')} kind='outline' icon={icons.externalLink} onPress={() => openURL('https://github.com/uuware/lupine.js/issues/new')} testID='premium-request' />
     </View>
   </Screen>
 );

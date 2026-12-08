@@ -28,11 +28,13 @@ export interface DeviceInfo {
   uses24HourClock: boolean;
   /** the text size that the user has chosen, 1 is normal */
   fontScale: number;
+  /** the user wants less motion (reduce motion, animations off): what moves for its looks should stay still */
+  reduceMotion: boolean;
 }
 
 export const deviceInfo = /* @__PURE__ */ withWeb(web.addDeviceInfo, (): DeviceInfo => {
-  const [osVersion, model, manufacturer, appVersion, appId, tablet, scale, timezone, clock24, fontScale] = String(services().callSync('device.info')).split('\n');
-  return { platform: Platform.OS, osVersion, model, manufacturer, appVersion, appId, isTablet: tablet === '1', scale: Number(scale), timezone, uses24HourClock: clock24 === '1', fontScale: Number(fontScale) };
+  const [osVersion, model, manufacturer, appVersion, appId, tablet, scale, timezone, clock24, fontScale, still] = String(services().callSync('device.info')).split('\n');
+  return { platform: Platform.OS, osVersion, model, manufacturer, appVersion, appId, isTablet: tablet === '1', scale: Number(scale), timezone, uses24HourClock: clock24 === '1', fontScale: Number(fontScale), reduceMotion: still === '1' };
 });
 
 /** ms: how long, or on, off, on ... as navigator.vibrate. 0 stops. Nothing happens on desktops. */

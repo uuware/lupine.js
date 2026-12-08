@@ -1,0 +1,23 @@
+{
+  "mail": "email envelope letter message inbox",
+  "mail-open": "email read opened envelope letter",
+  "mail-plus": "email new compose add envelope",
+  "message-circle": "chat comment speech bubble talk",
+  "message-circle-more": "chat typing comment bubble dots",
+  "message-square": "chat comment speech bubble talk",
+  "message-square-text": "chat comment text note bubble",
+  "messages-square": "chat conversation comments discussion",
+  "phone": "call telephone handset contact",
+  "phone-call": "calling ringing telephone call",
+  "phone-off": "hang up end call telephone",
+  "at-sign": "email address mention at",
+  "megaphone": "announce announcement broadcast loudspeaker bullhorn marketing",
+  "rss": "feed subscribe news blog",
+  "wifi": "wireless network internet connection signal",
+  "wifi-off": "offline no network disconnected wireless",
+  "bluetooth": "wireless pairing connection",
+  "signal": "cellular reception strength bars network",
+  "voicemail": "message answering machine tape",
+  "contact": "address book contacts card person",
+  "hash": "hashtag number pound channel"
+}

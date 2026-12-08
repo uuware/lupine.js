@@ -1,6 +1,9 @@
 #include "embedded.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <commctrl.h>
 #include <mfapi.h>
 #include <mfplay.h>
 #include <shlwapi.h>
@@ -57,13 +60,23 @@ HWND makeWindow(HWND parent) {
 // Media Foundation's simple player (mfplay.dll isn't there on the N editions of Windows)
 class Video : public Embedded, public IMFPMediaPlayerCallback {
  public:
-  Video(HWND parent, Emit emit) : window_(makeWindow(parent)), emit_(std::move(emit)) {}
+  Video(HWND parent, Emit emit) : window_(makeWindow(parent)), parent_(parent), emit_(std::move(emit)) {
+    SetWindowLongPtrW(window_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+    SetWindowSubclass(window_, keys, 1, 0);
+  }
   ~Video() override {
+    KillTimer(window_, kTimer);
+    RemoveWindowSubclass(window_, keys, 1);
     if (player_) player_->Shutdown();
     DestroyWindow(window_);
   }
 
   void place(const RECT& r, bool visible) override {
+    visible_ = visible;
+    if (full_) {
+      place_ = r;
+      return;
+    }
     if (!EqualRect(&r, &place_)) {
       place_ = r;
       SetWindowPos(window_, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -93,6 +106,7 @@ class Video : public Embedded, public IMFPMediaPlayerCallback {
     if (name == "play") player_->Play();
     else if (name == "pause") player_->Pause();
     else if (name == "seek") seek(toNumber(value));
+    else if (name == "fullscreen") fullscreen(isNull(value) || toBool(value));
   }
 
   void STDMETHODCALLTYPE OnMediaPlayerEvent(MFP_EVENT_HEADER* e) override {
@@ -104,8 +118,20 @@ class Video : public Embedded, public IMFPMediaPlayerCallback {
       fit();
       player_->SetMute(muted_);
       if (!paused_) player_->Play();
-      emit_("load", std::to_string(size.cx) + "," + std::to_string(size.cy));
+      emit_("load", std::to_string(size.cx) + "," + std::to_string(size.cy) + "," + number(duration()));
+      progress();
+      SetTimer(window_, kTimer, 250, tick);
+    } else if (e->eEventType == MFP_EVENT_TYPE_POSITION_SET) {
+      progress();
+    } else if (e->eEventType == MFP_EVENT_TYPE_PLAY || e->eEventType == MFP_EVENT_TYPE_PAUSE || e->eEventType == MFP_EVENT_TYPE_STOP) {
+      still_ = 0;
+      buffering(false);
+    } else if (e->eEventType == MFP_EVENT_TYPE_MF) {
+      const MediaEventType type = reinterpret_cast<MFP_MF_EVENT*>(e)->MFEventType;
+      if (type == MEBufferingStarted || type == MEBufferingStopped) buffering(type == MEBufferingStarted);
     } else if (e->eEventType == MFP_EVENT_TYPE_PLAYBACK_ENDED) {
+      // at its end (Media Foundation goes back to 0), as on the other platforms
+      emit_("progress", number(duration()) + "," + number(duration()));
       if (loop_) {
         seek(0);
         player_->Play();
@@ -123,29 +149,130 @@ class Video : public Embedded, public IMFPMediaPlayerCallback {
   ULONG STDMETHODCALLTYPE Release() override { return 1; }
 
  private:
+  static constexpr UINT_PTR kTimer = 1;
+  static std::string number(double v) {
+    char text[32];
+    std::snprintf(text, sizeof text, "%.3f", v);
+    return text;
+  }
+  // seconds, 0: not known
+  double duration() {
+    if (duration_ > 0 || !player_) return duration_;
+    // the item knows it from the start, the player once it plays
+    const auto read = [](auto* from) {
+      PROPVARIANT v;
+      PropVariantInit(&v);
+      const double seconds = from && SUCCEEDED(from->GetDuration(GUID_NULL, &v)) && (v.vt == VT_UI8 || v.vt == VT_I8) ? v.uhVal.QuadPart / 1e7 : 0;
+      PropVariantClear(&v);
+      return seconds;
+    };
+    ComPtr<IMFPMediaItem> item;
+    if (SUCCEEDED(player_->GetMediaItem(&item))) duration_ = read(item.Get());
+    if (duration_ <= 0) duration_ = read(player_.Get());
+    return duration_;
+  }
+  double position() {
+    PROPVARIANT v;
+    PropVariantInit(&v);
+    const double seconds = player_ && SUCCEEDED(player_->GetPosition(GUID_NULL, &v)) && (v.vt == VT_I8 || v.vt == VT_UI8) ? v.hVal.QuadPart / 1e7 : 0;
+    PropVariantClear(&v);
+    return seconds;
+  }
+  void progress() {
+    if (player_) emit_("progress", number(position()) + "," + number(duration()));
+  }
+  void buffering(bool on) {
+    if (on == buffering_) return;
+    buffering_ = on;
+    emit_("buffering", on);
+  }
+  // a few times a second while it plays; it stalls if the position stands still
+  static void CALLBACK tick(HWND window, UINT, UINT_PTR, DWORD) {
+    auto* me = reinterpret_cast<Video*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+    MFP_MEDIAPLAYER_STATE state = MFP_MEDIAPLAYER_STATE_EMPTY;
+    if (!me || !me->player_ || FAILED(me->player_->GetState(&state)) || state != MFP_MEDIAPLAYER_STATE_PLAYING) return;
+    const double at = me->position();
+    me->still_ = std::fabs(at - me->last_) < 1e-4 ? me->still_ + 1 : 0;
+    me->last_ = at;
+    if (me->still_ >= 3) me->buffering(true);
+    else if (me->still_ == 0) me->buffering(false);
+    me->progress();
+  }
+  // full screen: the window of the video becomes one of its own over the whole screen; Esc ends it
+  void fullscreen(bool on) {
+    if (on == full_) return;
+    full_ = on;
+    if (on) {
+      MONITORINFO screen = {sizeof screen};
+      GetMonitorInfoW(MonitorFromWindow(parent_, MONITOR_DEFAULTTONEAREST), &screen);
+      SetParent(window_, nullptr);
+      SetWindowLongPtrW(window_, GWL_STYLE, WS_POPUP | WS_CLIPCHILDREN | SS_CENTER | SS_NOPREFIX);
+      SetWindowLongPtrW(window_, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(GetAncestor(parent_, GA_ROOT)));
+      const RECT& r = screen.rcMonitor;
+      SetWindowPos(window_, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+      SetFocus(window_);
+    } else {
+      SetWindowLongPtrW(window_, GWL_STYLE, WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | SS_CENTER | SS_NOPREFIX);
+      SetParent(window_, parent_);
+      SetWindowPos(window_, nullptr, place_.left, place_.top, place_.right - place_.left, place_.bottom - place_.top, SWP_NOZORDER | SWP_FRAMECHANGED | (visible_ ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+      SetFocus(parent_);
+    }
+    RECT inside;
+    GetClientRect(window_, &inside);
+    const RECT before = place_;
+    place_ = inside; // (fit with the size it has now)
+    fit();
+    place_ = before;
+    if (player_) player_->UpdateVideo();
+  }
+  static LRESULT CALLBACK keys(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+    if (message == WM_KEYDOWN && w == VK_ESCAPE)
+      if (auto* me = reinterpret_cast<Video*>(GetWindowLongPtrW(window, GWLP_USERDATA)); me && me->full_) return me->fullscreen(false), 0;
+    if (message == WM_GETDLGCODE) return DLGC_WANTALLKEYS;
+    return DefSubclassProc(window, message, w, l);
+  }
+
   void open(const std::string& src) {
+    KillTimer(window_, kTimer);
+    duration_ = 0;
+    still_ = 0;
+    last_ = -1;
+    buffering(false);
     if (player_) player_->Shutdown();
     player_ = nullptr;
     if (src.empty()) return;
     using Create = HRESULT(STDAPICALLTYPE*)(LPCWSTR, BOOL, MFP_CREATION_OPTIONS, IMFPMediaPlayerCallback*, HWND, IMFPMediaPlayer**);
     HMODULE library = LoadLibraryW(L"mfplay.dll");
     auto create = library ? reinterpret_cast<Create>(reinterpret_cast<void*>(GetProcAddress(library, "MFPCreateMediaPlayer"))) : nullptr;
-    if (!create || FAILED(create(isAsset(src) ? nullptr : toUrl(src).c_str(), FALSE, MFP_OPTION_NONE, this, window_, &player_)) || (isAsset(src) && !openAsset(src.substr(7)))) emit_("error", std::string("cannot play ") + src);
+    // a file of its own is read as bytes too (a file:/// link of a path isn't opened everywhere, Wine for one)
+    const bool file = !isAsset(src) && src.find("://") == std::string::npos && src.compare(0, 5, "data:") != 0;
+    const bool bytes = isAsset(src) || file;
+    if (!create || FAILED(create(bytes ? nullptr : toUrl(src).c_str(), FALSE, MFP_OPTION_NONE, this, window_, &player_)) || (isAsset(src) && !openAsset(src.substr(7))) || (file && !openFile(src)))
+      emit_("error", std::string("cannot play ") + src);
   }
   bool openAsset(const std::string& name) {
     ComPtr<IStream> data = assetStream(name);
     ComPtr<IMFByteStream> bytes;
+    return data && SUCCEEDED(MFCreateMFByteStreamOnStream(data.Get(), &bytes)) && openBytes(bytes.Get(), name);
+  }
+  // (shared: the app may write the file again while it is open here)
+  bool openFile(const std::string& path) {
+    ComPtr<IStream> data;
+    ComPtr<IMFByteStream> bytes;
+    return SUCCEEDED(SHCreateStreamOnFileEx(toWide(path).c_str(), STGM_READ | STGM_SHARE_DENY_NONE, FILE_ATTRIBUTE_NORMAL, FALSE, nullptr, &data)) && SUCCEEDED(MFCreateMFByteStreamOnStream(data.Get(), &bytes)) && openBytes(bytes.Get(), path);
+  }
+  bool openBytes(IMFByteStream* bytes, const std::string& name) {
     ComPtr<IMFAttributes> about;
     ComPtr<IMFPMediaItem> item;
-    if (!data || FAILED(MFCreateMFByteStreamOnStream(data.Get(), &bytes)) || FAILED(bytes.As(&about))) return false;
-    about->SetString(MF_BYTESTREAM_CONTENT_TYPE, contentType(name).c_str());
-    return SUCCEEDED(player_->CreateMediaItemFromObject(bytes.Get(), TRUE, 0, &item)) && SUCCEEDED(player_->SetMediaItem(item.Get()));
+    if (SUCCEEDED(bytes->QueryInterface(IID_PPV_ARGS(&about)))) about->SetString(MF_BYTESTREAM_CONTENT_TYPE, contentType(name).c_str());
+    return SUCCEEDED(player_->CreateMediaItemFromObject(bytes, TRUE, 0, &item)) && SUCCEEDED(player_->SetMediaItem(item.Get()));
   }
   void seek(double seconds) {
     PROPVARIANT v = {};
     v.vt = VT_I8;
     v.hVal.QuadPart = static_cast<LONGLONG>(seconds * 1e7);
-    player_->SetPosition(GUID_NULL, &v); // in 100 ns
+    // in 100 ns; where it is now is told at once (not every player tells it again when it stands at its end)
+    if (SUCCEEDED(player_->SetPosition(GUID_NULL, &v))) emit_("progress", number(seconds) + "," + number(duration()));
   }
   // cover: only the part that has the shape of the window
   void fit() {
@@ -156,12 +283,14 @@ class Video : public Embedded, public IMFPMediaPlayerCallback {
     player_->SetVideoSourceRect(&part);
   }
 
-  HWND window_;
+  HWND window_, parent_;
   Emit emit_;
   ComPtr<IMFPMediaPlayer> player_;
   RECT place_ = {};
   SIZE size_ = {};
-  bool paused_ = false, muted_ = false, loop_ = false, cover_ = false;
+  bool paused_ = false, muted_ = false, loop_ = false, cover_ = false, full_ = false, visible_ = false, buffering_ = false;
+  int still_ = 0; // ticks without moving on
+  double last_ = -1, duration_ = 0;
 };
 
 template <typename I, typename... A>

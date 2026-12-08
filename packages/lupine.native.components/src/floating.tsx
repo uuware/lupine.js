@@ -183,7 +183,7 @@ const WindowView = (p: { item: Item }) => {
       >
         <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, fontWeight: '600', color: col('text') }}>{o.title || ''}</Text>
       </View>
-      <View style={{ position: 'absolute', top: 4, right: 6 }}><IconButton name={icons.close} size={18} color={col('textSecondary')} onPress={close} testID={o.testID && `${o.testID}-close`} /></View>
+      <View style={{ position: 'absolute', top: 4, right: 6 }}><IconButton name={icons.x} size={18} color={col('textSecondary')} onPress={close} testID={o.testID && `${o.testID}-close`} /></View>
       <Line />
       <View style={{ flex: 1, overflow: 'hidden', borderBottomLeftRadius: 11, borderBottomRightRadius: 11 }}>{o.content(close)}</View>
       {o.footer && [<Line />, <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, padding: 10, paddingRight: 24 }}>{o.footer}</View>]}

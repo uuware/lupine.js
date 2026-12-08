@@ -1,9 +1,10 @@
 import {
   Child,
   Handle,
-  Icon as PathIcon,
+  Image,
   insets,
   MaybeSignal,
+  measureText,
   ScrollView,
   ScrollViewProps,
   Style,
@@ -17,9 +18,11 @@ import {
   ViewStyle,
   windowInfo,
 } from 'lupine.native.core';
-import { Accessor, createEffect, createSignal, MediaQueryMaxWidth, onCleanup } from 'lupine.core';
+import { Accessor, createEffect, createSignal, MediaQueryMaxWidth, onCleanup, untrack } from 'lupine.core';
 import { t } from './i18n';
-import { iconPath, IconName } from './icons';
+import { Icon, IconName } from './icons';
+
+export { Icon };
 import { col, theme, ThemeColors } from './theme';
 import { openLink, webHref } from './router';
 import * as icons from 'lupine.core/icons';
@@ -35,9 +38,6 @@ type Box = Style<ViewStyle>;
 /** wider than MediaQueryMaxWidth.MobileMax (767px), the breakpoint of the web pages too */
 export const isWide = () => windowInfo().width > Number.parseInt(MediaQueryMaxWidth.MobileMax);
 
-export const Icon = (p: { name: MaybeSignal<IconName>; size?: number; color?: Color; fill?: MaybeSignal<boolean>; style?: Box }) => (
-  <PathIcon path={() => iconPath(val(p.name))} fill={p.fill} style={{ width: p.size ?? 22, height: p.size ?? 22, color: p.color ?? col('text'), ...p.style }} />
-);
 
 const kinds: { [kind: string]: Style<TextStyle> } = {
   title: { fontSize: 20, fontWeight: '700', color: col('text') },
@@ -107,28 +107,225 @@ export const IconButton = (p: { name: MaybeSignal<IconName>; onPress?: () => voi
   );
 };
 
-export const Card = (p: { onPress?: () => void; style?: Box; testID?: string; children?: Child }) => (
-  <View
-    testID={p.testID}
-    onPress={p.onPress}
-    style={{ backgroundColor: col('bgElevated'), borderRadius: 12, padding: 14, borderWidth: 1, borderColor: () => theme().c[theme().mode === 'dark' ? 'bgElevated' : 'separator'], ...p.style }}
-  >
-    {p.children}
-  </View>
-);
-
-export const Badge = (p: { count: MaybeSignal<number>; style?: Box }) => (
-  <View style={{ minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: col('error'), ...p.style }}>
-    <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '700' }}>{() => (val(p.count) > 99 ? '99+' : String(val(p.count)))}</Text>
-  </View>
-);
-
-export const Avatar = (p: { name: Str; size?: number }) => {
-  const size = p.size ?? 40;
-  const initials = () => (val(p.name) || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+export interface CardProps {
+  /** a picture at the top: its url (coverHeight high, default 160), or anything (a Picture, a Carousel) */
+  cover?: string | Child;
+  coverHeight?: number;
+  title?: Str;
+  subtitle?: Str;
+  /** left of the title: an Avatar or anything; or an icon in a circle */
+  avatar?: Child;
+  icon?: IconName;
+  /** right of the title: a button, a tag, a menu */
+  extra?: Child;
+  /** at the bottom, on the right, under a line: buttons */
+  actions?: Child;
+  onPress?: () => void;
+  /** of the card; bodyStyle: of what is in it (with a cover, a title or actions) */
+  style?: Box;
+  bodyStyle?: Box;
+  testID?: string;
+  children?: Child;
+}
+/**
+ * A box of its own. With only children it is one box with padding; with a cover, a title or actions it has parts:
+ * <Card cover={url} title='Lisbon' subtitle='3 days' avatar={<Avatar name='Ada' />} extra={<IconButton … />} actions={<Button … />}>text</Card>
+ */
+export const Card = (p: CardProps) => {
+  const frame: Box = { backgroundColor: col('bgElevated'), borderRadius: 12, borderWidth: 1, borderColor: () => theme().c[theme().mode === 'dark' ? 'bgElevated' : 'separator'] };
+  const parts = p.cover !== undefined || p.title !== undefined || p.subtitle !== undefined || p.avatar !== undefined || p.icon !== undefined || p.extra !== undefined || p.actions !== undefined;
+  if (!parts) return <View testID={p.testID} onPress={p.onPress} style={{ ...frame, padding: 14, ...p.style }}>{p.children}</View>;
+  const id = (part: string) => p.testID && `${p.testID}-${part}`;
+  const header = p.title !== undefined || p.subtitle !== undefined || p.avatar !== undefined || p.icon !== undefined || p.extra !== undefined;
+  const body = p.children !== undefined && p.children !== null;
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: col('primaryBg') }}>
-      <Text style={{ color: col('primary'), fontSize: size * 0.4, fontWeight: '600' }}>{initials}</Text>
+    <View testID={p.testID} onPress={p.onPress} style={{ ...frame, overflow: 'hidden', ...p.style }}>
+      {p.cover !== undefined &&
+        (typeof p.cover === 'string'
+          ? <Image testID={id('cover')} src={p.cover} resizeMode='cover' style={{ width: '100%', height: p.coverHeight ?? 160, backgroundColor: col('separator') }} />
+          : <View testID={id('cover')}>{p.cover}</View>)}
+      {header && (
+        <View testID={id('header')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingTop: 12, paddingBottom: body ? 8 : 12 }}>
+          {p.avatar}
+          {p.icon && (
+            <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: col('primaryBg') }}>
+              <Icon name={p.icon} size={20} color={col('primary')} />
+            </View>
+          )}
+          <View style={{ flex: 1, gap: 2 }}>
+            {p.title !== undefined && <Text testID={id('title')} numberOfLines={2} style={{ fontSize: 16, fontWeight: '600', color: col('text') }}>{p.title}</Text>}
+            {p.subtitle !== undefined && <Text testID={id('subtitle')} numberOfLines={2} style={{ fontSize: 13, color: col('textSecondary') }}>{p.subtitle}</Text>}
+          </View>
+          {p.extra}
+        </View>
+      )}
+      {body && <View testID={id('body')} style={{ padding: 14, paddingTop: header ? 0 : 14, ...p.bodyStyle }}>{p.children}</View>}
+      {p.actions !== undefined && [
+        !body && !header ? null : <Line />,
+        <View testID={id('actions')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, paddingHorizontal: 12, paddingVertical: 8 }}>{p.actions}</View>,
+      ]}
+    </View>
+  );
+};
+
+/** a state shown as a dot: online (green), busy (red), away (orange), offline (grey) */
+export type UserStatus = 'online' | 'busy' | 'away' | 'offline';
+const statusColor = (s: UserStatus) => theme().c[s === 'online' ? 'success' : s === 'busy' ? 'error' : s === 'away' ? 'warning' : 'textTertiary'];
+
+export interface BadgeProps {
+  /** a number: over max (99) it is "99+"; 0 shows nothing unless showZero */
+  count?: MaybeSignal<number>;
+  max?: number;
+  showZero?: boolean;
+  /** a short text instead of a number ("new") */
+  text?: Str;
+  /** only a dot */
+  dot?: MaybeSignal<boolean>;
+  /** a dot in the color of a state, with a ring */
+  status?: MaybeSignal<UserStatus>;
+  /** the background (default the error color) */
+  color?: Color;
+  /** moves it from the top right corner of what it is on: [right, top] */
+  offset?: [number, number];
+  /** false hides it (a signal) */
+  visible?: MaybeSignal<boolean>;
+  style?: Box;
+  testID?: string;
+  /** what it sits on: the badge goes on its top right corner */
+  children?: Child;
+}
+/**
+ * A number, a short text, a dot or a state, by itself or on the top right corner of what is in it:
+ * <Badge count={3}><Icon name={icons.bell} /></Badge>   <Badge dot />   <Badge status='online'><Avatar name='Ada' /></Badge>
+ */
+export const Badge = (p: BadgeProps) => {
+  const label = () => {
+    if (p.text !== undefined) return val(p.text);
+    const n = val(p.count ?? 0);
+    const max = p.max ?? 99;
+    return n > max ? `${max}+` : String(n);
+  };
+  const shown = () => {
+    if (p.visible !== undefined && !val(p.visible)) return false;
+    if (p.status !== undefined || p.text !== undefined || (p.dot !== undefined && val(p.dot))) return true;
+    // dot={false}: the count, as without it
+    return val(p.count ?? 0) !== 0 || !!p.showZero;
+  };
+  const round = () => p.status !== undefined || (p.dot !== undefined && val(p.dot));
+  const on = !!p.children;
+  const [right, top] = p.offset ?? [0, 0];
+  const mark = () =>
+    shown() ? (
+      <View
+        testID={p.testID && `${p.testID}-badge`}
+        style={{
+          ...(round()
+            ? { width: p.status !== undefined ? 12 : 8, height: p.status !== undefined ? 12 : 8, borderRadius: 6, borderWidth: p.status !== undefined ? 2 : 0, borderColor: col('bg') }
+            : // as wide as its text: an absolute box on a small view may otherwise be narrower than it (and cut it)
+              { minWidth: () => Math.max(18, Math.ceil(measureText(label(), '700 11px sans-serif').width) + 12), height: 18, borderRadius: 9, paddingHorizontal: 5 }),
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: () => (p.status !== undefined ? statusColor(val(p.status)) : val(p.color ?? theme().c.error)),
+          ...(on ? { position: 'absolute', top: round() ? top : top - 6, right: round() ? right : right - 6 } : null),
+          ...(on ? null : p.style),
+        }}
+      >
+        {() => (round() ? null : <Text testID={p.testID && `${p.testID}-text`} style={{ flexShrink: 0, color: '#ffffff', fontSize: 11, fontWeight: '700' }}>{label}</Text>)}
+      </View>
+    ) : null;
+  if (!on) return <>{mark}</>;
+  return (
+    <View testID={p.testID} style={{ alignSelf: 'flex-start', ...p.style }}>
+      {p.children}
+      {mark}
+    </View>
+  );
+};
+
+export interface AvatarProps {
+  /** the initials are made from it, and the color with color='auto' */
+  name?: Str;
+  /** a picture (the initials while it loads, and if it fails) */
+  src?: MaybeSignal<string | undefined>;
+  /** an icon instead of the initials */
+  icon?: IconName;
+  /** sm 32, md 40 (default), lg 56, xl 72, or a number */
+  size?: number | 'sm' | 'md' | 'lg' | 'xl';
+  shape?: 'circle' | 'square';
+  /** the background: a color, or 'auto' (one of 8 colors chosen by the name) */
+  color?: Color | 'auto';
+  textColor?: Color;
+  /** a dot of a state at the bottom right */
+  status?: MaybeSignal<UserStatus>;
+  /** a ring of the background color (in a group) */
+  ring?: boolean;
+  onPress?: () => void;
+  style?: Box;
+  testID?: string;
+}
+const avatarSizes = { sm: 32, md: 40, lg: 56, xl: 72 };
+const avatarColors = ['#e8590c', '#2f9e44', '#1971c2', '#9c36b5', '#c2255c', '#0c8599', '#f08c00', '#5f3dc4'];
+export const avatarSize = (size: AvatarProps['size']) => (typeof size === 'number' ? size : avatarSizes[size ?? 'md']);
+const nameColor = (name: string) => {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return avatarColors[h % avatarColors.length];
+};
+
+/** A person: a picture, the initials of the name, or an icon; round or square; with a dot of a state. */
+export const Avatar = (p: AvatarProps) => {
+  const size = avatarSize(p.size);
+  const radius = p.shape === 'square' ? size * 0.22 : size / 2;
+  const [failed, setFailed] = createSignal(false);
+  const initials = () => (val(p.name ?? '') || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  const auto = p.color === 'auto';
+  const bg = () => (auto ? nameColor(val(p.name ?? '')) : p.color ? val(p.color as Color) : theme().c.primaryBg);
+  const fg = () => (p.textColor ? val(p.textColor) : auto ? '#ffffff' : theme().c.primary);
+  const picture = () => {
+    const src = val(p.src);
+    return src && !failed() ? src : '';
+  };
+  const ring = p.ring ? 2 : 0;
+  return (
+    <View testID={p.testID} onPress={p.onPress} style={{ width: size + ring * 2, height: size + ring * 2, ...p.style }}>
+      <View style={{ width: size + ring * 2, height: size + ring * 2, borderRadius: radius + ring, borderWidth: ring, borderColor: col('bg'), overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: bg }}>
+        {p.icon ? <Icon name={p.icon} size={size * 0.55} color={fg} /> : <Text style={{ color: fg, fontSize: size * 0.4, fontWeight: '600' }}>{initials}</Text>}
+        {() => (picture() ? <Image src={picture} resizeMode='cover' onError={() => setFailed(true)} style={{ position: 'absolute', left: 0, top: 0, width: size, height: size }} /> : null)}
+      </View>
+      {p.status !== undefined && (
+        <View
+          testID={p.testID && `${p.testID}-status`}
+          style={{ position: 'absolute', right: ring + (p.shape === 'square' ? -2 : size * 0.02), bottom: ring + (p.shape === 'square' ? -2 : size * 0.02), width: Math.max(10, Math.round(size * 0.26)), height: Math.max(10, Math.round(size * 0.26)), borderRadius: Math.max(10, Math.round(size * 0.26)) / 2, borderWidth: 2, borderColor: col('bg'), backgroundColor: () => statusColor(val(p.status!)) }}
+        />
+      )}
+    </View>
+  );
+};
+
+/** Avatars over each other; after max of them, "+3". */
+export const AvatarGroup = (p: { items: MaybeSignal<readonly AvatarProps[]>; max?: number; size?: AvatarProps['size']; shape?: AvatarProps['shape']; onMore?: () => void; style?: Box; testID?: string }) => {
+  const size = avatarSize(p.size);
+  const overlap = Math.round(size * 0.3);
+  return (
+    <View testID={p.testID} style={{ flexDirection: 'row', alignItems: 'center', ...p.style }}>
+      {() => {
+        const all = val(p.items);
+        const max = p.max ?? 4;
+        const shown = all.length > max ? all.slice(0, max - 1) : all;
+        const more = all.length - shown.length;
+        return (
+          <>
+            {shown.map((a, i) => <Avatar {...a} size={size} shape={p.shape} ring style={{ marginLeft: i ? -overlap : 0 }} />)}
+            {more > 0 && (
+              <View testID={p.testID && `${p.testID}-more`} onPress={p.onMore} style={{ marginLeft: shown.length ? -overlap : 0 }}>
+                <View style={{ width: size + 4, height: size + 4, borderRadius: p.shape === 'square' ? size * 0.22 + 2 : (size + 4) / 2, borderWidth: 2, borderColor: col('bg'), alignItems: 'center', justifyContent: 'center', backgroundColor: col('separator') }}>
+                  <Text testID={p.testID && `${p.testID}-more-text`} style={{ color: col('textSecondary'), fontSize: size * 0.34, fontWeight: '600' }}>{`+${more}`}</Text>
+                </View>
+              </View>
+            )}
+          </>
+        );
+      }}
     </View>
   );
 };
@@ -141,13 +338,31 @@ export const EmptyView = (p: { icon?: IconName; title?: Str; action?: Str; onAct
   </View>
 );
 
-export const Line = (p: { style?: Box }) => <View style={{ height: 1, backgroundColor: col('separator'), ...p.style }} />;
+/** how many dashes of dash px with gap px between them fit in length px */
+export const dashCount = (length: number, dash: number, gap: number) => Math.max(0, Math.floor((length + gap) / (dash + gap)));
+
+/** A thin line across; vertical: as high as the row it is in; dashed: of short dashes. */
+export const Line = (p: { vertical?: boolean; dashed?: boolean; color?: Color; thickness?: number; style?: Box; testID?: string }) => {
+  const size = p.thickness ?? 1;
+  const color = p.color ?? col('separator');
+  const v = !!p.vertical;
+  const box: Box = v ? { width: size, alignSelf: 'stretch' } : { height: size };
+  if (!p.dashed) return <View testID={p.testID} style={{ ...box, backgroundColor: color, ...p.style }} />;
+  const [length, setLength] = createSignal(0);
+  const dash = 4 + size;
+  const gap = 3 + size;
+  return (
+    <View testID={p.testID} onLayout={(l) => setLength(v ? l.height : l.width)} style={{ ...box, flexDirection: v ? 'column' : 'row', justifyContent: 'space-between', overflow: 'hidden', ...p.style }}>
+      {() => Array.from({ length: dashCount(length(), dash, gap) }, () => <View style={{ [v ? 'height' : 'width']: dash, [v ? 'width' : 'height']: size, backgroundColor: color }} />)}
+    </View>
+  );
+};
 
 export const Header = (p: { title?: Str; onBack?: () => void; left?: Child; right?: Child }) => (
   <View style={{ backgroundColor: col('header'), paddingTop: () => insets().top }}>
     <View style={{ height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>
       <View style={{ width: 80, flexDirection: 'row', alignItems: 'center' }}>
-        {p.onBack && <IconButton name={icons.back} size={24} color={col('headerText')} onPress={p.onBack} testID='header-back' />}
+        {p.onBack && <IconButton name={icons.chevronLeft} size={24} color={col('headerText')} onPress={p.onBack} testID='header-back' />}
         {p.left}
       </View>
       <Text numberOfLines={1} style={{ flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600', color: col('headerText') }}>{p.title || ''}</Text>
@@ -272,20 +487,76 @@ export const KeyboardScrollView = (p: ScrollViewProps) => {
   );
 };
 
+/** How many lines a text takes in a box width px wide, its words wrapped as a text area does: the height of one that grows. */
+export const textRows = (text: string, width: number, measure: (s: string) => number) => {
+  if (width <= 0) return Math.max(1, text.split('\n').length);
+  let rows = 0;
+  for (const line of text.split('\n')) {
+    rows++;
+    let x = 0;
+    for (const word of line.match(/\s+|[^\s]+/g) || []) {
+      const w = measure(word);
+      if (/^\s/.test(word) || x + w <= width) x += w;
+      // on a new line; longer than a line: in pieces
+      else if (w <= width) (rows++, (x = w));
+      else
+        for (const ch of word) {
+          const c = measure(ch);
+          if (x + c > width && x > 0) (rows++, (x = c));
+          else x += c;
+        }
+    }
+  }
+  return rows;
+};
+
+/** a text before or after the input ('https://', 'kg'), or anything (a little menu) */
+const affix = (a: string | Child, testID?: string) =>
+  typeof a === 'string' ? <Text testID={testID} numberOfLines={1} style={{ fontSize: 15, color: col('textSecondary') }}>{a}</Text> : a;
+
+/**
+ * An input with a label, an error or a hint, an icon, a text or anything before (prefix) and after it (suffix, right).
+ * multiline: a text area that grows with its text from minRows (default 2) to maxRows (default 8) lines (the height
+ * comes from onContentSize of the platform; until then it is estimated with textRows).
+ */
 export const TextField = (
-  p: TextInputProps & { label?: Str; error?: ErrorText; hint?: Str; icon?: IconName; clearable?: boolean; right?: Child; containerStyle?: StyleProp<ViewStyle> }
+  p: TextInputProps & {
+    label?: Str; error?: ErrorText; hint?: Str; icon?: IconName; clearable?: boolean; right?: Child; prefix?: string | Child; suffix?: string | Child; minRows?: number; maxRows?: number;
+    containerStyle?: StyleProp<ViewStyle>;
+  }
 ) => {
-  const { label, error, hint, icon, clearable, right, containerStyle, style, ...input } = p;
+  const { label, error, hint, icon, clearable, right, prefix, suffix, minRows, maxRows, containerStyle, style, ...input } = p;
   const [focused, setFocused] = createSignal(false);
+  const own = (style && typeof style === 'object' && !Array.isArray(style) ? style : {}) as Style<TextStyle>;
+  const fontSize = typeof own.fontSize === 'number' ? own.fontSize : 16;
+  // a text area: as high as its lines (the text is followed also without value, by onChangeText)
+  const [text, setText] = createSignal(untrack(() => val(p.value) ?? ''));
+  const [width, setWidth] = createSignal(0);
+  if (p.multiline && p.value !== undefined) createEffect(() => setText(val(p.value) ?? ''));
+  const line = Math.round(fontSize * 1.3);
+  const font = `${fontSize}px sans-serif`;
+  const measure = (s: string) => measureText(s, font).width;
+  const min = Math.max(1, minRows ?? 2);
+  const max = Math.max(min, maxRows ?? 8);
+  const rows = () => Math.min(max, Math.max(min, textRows(text(), width() - 8, measure)));
+  // the height its text needs, from the platform (onContentSize); the estimate of the lines until it has said it
+  const [content, setContent] = createSignal(0);
+  const height = () => (content() > 0 ? Math.min(max * line + 4, Math.max(min * line + 4, Math.ceil(content()))) : rows() * line + 4);
   return (
     <Field label={label} error={error} hint={hint} style={containerStyle} testID={p.testID}>
-      <InputBox focused={focused} error={error}>
+      <InputBox focused={focused} error={error} style={p.multiline ? { alignItems: 'flex-start', paddingVertical: 8 } : undefined}>
         {icon && <Icon name={icon} size={18} color={col('textTertiary')} />}
+        {prefix !== undefined && affix(prefix, p.testID && `${p.testID}-prefix`)}
         <TextInput
-          placeholderColor={col('textTertiary')} {...input} bare style={{ flex: 1, fontSize: 16, color: col('inputText'), backgroundColor: col('inputBg'), ...(style as Style<TextStyle>) }}
+          placeholderColor={col('textTertiary')} {...input} bare
+          onChangeText={(v) => (p.multiline && p.value === undefined && setText(v), p.onChangeText?.(v))}
+          onLayout={p.multiline ? (l) => (setWidth(l.width), p.onLayout?.(l)) : p.onLayout}
+          onContentSize={p.multiline ? (c) => (setContent(c.height), p.onContentSize?.(c)) : p.onContentSize}
+          style={{ flex: 1, fontSize, color: col('inputText'), backgroundColor: col('inputBg'), ...(p.multiline ? { height } : null), ...(style as Style<TextStyle>) }}
           onFocus={() => (setFocused(true), p.onFocus?.())} onBlur={() => (setFocused(false), p.onBlur?.())}
         />
-        {clearable && (() => (val(p.value) ? <View testID={p.testID && `${p.testID}-clear`} onPress={() => p.onChangeText?.('')} style={{ padding: 4 }}><Icon name={icons.close} size={16} color={col('textTertiary')} /></View> : null))}
+        {clearable && (() => (val(p.value) ? <View testID={p.testID && `${p.testID}-clear`} onPress={() => p.onChangeText?.('')} style={{ padding: 4 }}><Icon name={icons.x} size={16} color={col('textTertiary')} /></View> : null))}
+        {suffix !== undefined && affix(suffix, p.testID && `${p.testID}-suffix`)}
         {right}
       </InputBox>
     </Field>

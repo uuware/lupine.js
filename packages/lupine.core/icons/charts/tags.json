@@ -1,0 +1,15 @@
+{
+  "chart-bar": "graph horizontal bars statistics",
+  "chart-column": "graph vertical bars statistics histogram",
+  "chart-line": "graph trend statistics plot",
+  "chart-pie": "graph slice share percentage statistics",
+  "chart-area": "graph filled statistics",
+  "chart-scatter": "graph dots points plot statistics",
+  "trending-up": "growth increase rise stock profit",
+  "trending-down": "decline decrease fall stock loss",
+  "activity": "pulse heartbeat health monitor ecg",
+  "gauge": "speedometer meter dashboard performance speed",
+  "target": "goal aim bullseye focus",
+  "presentation": "board slides projector easel meeting",
+  "chart-no-axes-column": "bars graph statistics signal"
+}

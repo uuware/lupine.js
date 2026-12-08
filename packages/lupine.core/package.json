@@ -58,6 +58,13 @@
       "umd": "./src/icon-set.ts",
       "import": "./src/icon-set.ts",
       "require": "./src/icon-set.ts"
+    },
+    "./icon-catalog": {
+      "types": "./src/icon-catalog.ts",
+      "browser": "./src/icon-catalog.ts",
+      "umd": "./src/icon-catalog.ts",
+      "import": "./src/icon-catalog.ts",
+      "require": "./src/icon-catalog.ts"
     }
   },
   "scripts": {

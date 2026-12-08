@@ -393,7 +393,7 @@ export class PEditor {
 
     tb.appendChild(
       this._grp(
-        this._btn('resize', 'Resize Canvas', icons.resize, () => this._showResizeModal()),
+        this._btn('resize', 'Resize Canvas', icons.expand, () => this._showResizeModal()),
         this._btn('upload', 'Upload PDF', icons.upload, () => this._handleUpload()),
         this._btn('download', 'Download PDF', icons.download, () => this._handleDownload())
       )
@@ -409,8 +409,8 @@ export class PEditor {
 
     tb.appendChild(
       this._grp(
-        this._btn('pencil', 'Draw', icons.edit, () => {}),
-        this._btn('text', 'Text / Bubble', icons.text, () => {}),
+        this._btn('pencil', 'Draw', icons.pencil, () => {}),
+        this._btn('text', 'Text / Bubble', icons.type, () => {}),
         this._btn('sticker', 'Sticker', icons.smile, () => {})
       )
     );

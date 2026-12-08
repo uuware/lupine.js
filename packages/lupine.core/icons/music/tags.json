@@ -1,0 +1,15 @@
+{
+  "music": "notes song melody audio",
+  "music-note": "note eighth quaver song",
+  "piano": "keyboard keys instrument",
+  "guitar": "acoustic instrument strings",
+  "drum": "percussion drumsticks instrument beat",
+  "mic-vocal": "microphone singer karaoke vocals sing",
+  "metronome": "tempo beat rhythm timing bpm",
+  "tuning-fork": "tune pitch tuner frequency",
+  "headphones": "headset listen audio earphones",
+  "speaker": "loudspeaker woofer tweeter audio sound box",
+  "list-music": "playlist queue songs tracks",
+  "trumpet": "brass horn instrument",
+  "sheet-music": "score notation staff note"
+}

@@ -18,7 +18,7 @@ export const createAppMenu = () => {
   const menu = (
     <SideMenu visible={open} onClose={() => setOpen(false)} testID='side-menu'>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 18 }}>
-        <Icon name={icons.logo} size={28} color={col('primary')} />
+        <Icon name={icons.lupine} size={28} color={col('primary')} />
         <View style={{ flex: 1 }}>
           <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: col('text') }}>{tr('app.name', 'Lupine Notes')}</Text>
           <Text numberOfLines={2} style={{ fontSize: 12, color: col('textSecondary') }}>{tr('app.tagline', 'One code base for iOS, Android, web and desktop')}</Text>

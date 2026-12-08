@@ -97,6 +97,8 @@ class Painter {
     int blend = 0; // see blends in src/canvas.ts
   };
   State state;
+  // glyphs in this instead of their color (textGradient); the paint's geometry is in the user space
+  const Paint* textPaint = nullptr;
 
   virtual void save() { stack_.push_back(state); }
   virtual void restore();

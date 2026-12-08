@@ -1,4 +1,4 @@
-import { Child, For, gesture, insets, onBack, Platform, ScrollView, Show, Text, TextInput, View, windowInfo } from 'lupine.native.core';
+import { Child, For, gesture, insets, onBack, Platform, ScrollView, Show, Spinner, Text, TextInput, View, windowInfo } from 'lupine.native.core';
 import { createEffect, createSignal, onCleanup, untrack } from 'lupine.core';
 import { t } from './i18n';
 import { col, theme } from './theme';
@@ -87,8 +87,14 @@ const Sheet = (p: { from: 'bottom' | 'left' | 'right'; width?: () => number; onC
 
 // ---- toast
 
+export type ToastKind = 'info' | 'success' | 'warning' | 'error';
+export interface ToastAction {
+  label: string;
+  onPress: () => void;
+}
 let hideToast: (() => void) | null = null;
-const toast = (kind: 'info' | 'success' | 'warning' | 'error', text: string, ms?: number) => {
+const toastIcon = (kind: ToastKind) => (kind === 'info' ? icons.info : kind === 'success' ? icons.circleCheck : kind === 'warning' ? icons.triangleAlert : icons.circleX);
+const toast = (kind: ToastKind, text: string, ms?: number, action?: ToastAction) => {
   hideToast?.(); // one at a time
   const remove = openOverlay(() => {
     const { shown, hide } = usePresence();
@@ -96,7 +102,7 @@ const toast = (kind: 'info' | 'success' | 'warning' | 'error', text: string, ms?
       if (hideToast === close) hideToast = null;
       hide(remove);
     });
-    const timer = setTimeout(close, ms ?? Math.min(6000, 1800 + text.length * 60));
+    const timer = setTimeout(close, ms ?? Math.min(6000, 1800 + text.length * 60) + (action ? 2000 : 0));
     onCleanup(() => clearTimeout(timer));
     const side = () => Math.max(24, (windowInfo().width - 400) / 2);
     return (
@@ -107,17 +113,103 @@ const toast = (kind: 'info' | 'success' | 'warning' | 'error', text: string, ms?
           paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: col('border'), backgroundColor: col('bgElevated'), opacity: () => (shown() ? 1 : 0),
         }}
       >
-        <Icon name={kind === 'info' ? icons.info : kind === 'success' ? icons.success : kind === 'warning' ? icons.warning : icons.error} size={18} color={col(kind)} />
+        <Icon name={toastIcon(kind)} size={18} color={col(kind)} />
         <Text testID='toast-text' numberOfLines={3} style={{ flexShrink: 1, fontSize: 15, color: col('text') }}>{text}</Text>
+        {action && (
+          <View testID='toast-action' onPress={() => (action.onPress(), close())} style={{ marginLeft: 4, paddingHorizontal: 6, paddingVertical: 2 }}>
+            <Text style={{ fontSize: 15, fontWeight: '600', color: col('primary') }}>{action.label}</Text>
+          </View>
+        )}
       </View>
     );
   });
 };
+/** A short note at the top that goes away by itself; a new one takes the place of the one shown. */
 export const Toast = {
   info: (text: string, ms?: number) => toast('info', text, ms),
   success: (text: string, ms?: number) => toast('success', text, ms),
   warning: (text: string, ms?: number) => toast('warning', text, ms),
   error: (text: string, ms?: number) => toast('error', text, ms),
+  /** with a button: Toast.show({ kind: 'success', text: 'Sent', action: { label: 'View', onPress } }) */
+  show: (o: { text: string; kind?: ToastKind; ms?: number; action?: ToastAction }) => toast(o.kind ?? 'info', o.text, o.ms, o.action),
+};
+
+// ---- snackbar
+
+export interface SnackbarOptions {
+  /** a button: "Undo", "Retry" */
+  action?: ToastAction;
+  /** how long it stays, default 4 s (6 s with an action) */
+  ms?: number;
+  kind?: ToastKind;
+  /** how it went away: the button, the time, closed (x or close()) */
+  onClose?: (why: 'action' | 'timeout' | 'closed') => void;
+  /** an x to close it */
+  closable?: boolean;
+}
+const snacks: (() => void)[] = [];
+let snackShown = false;
+const nextSnack = () => {
+  const show = snacks.shift();
+  snackShown = !!show;
+  show?.();
+};
+/**
+ * A note at the bottom, with a button: Snackbar.show('Deleted', { action: { label: 'Undo', onPress: undo } }).
+ * Several wait for each other (one after another). Returns { close }.
+ */
+export const Snackbar = {
+  show: (text: string, o: SnackbarOptions = {}) => {
+    let closeIt: ((why: 'action' | 'timeout' | 'closed') => void) | null = null;
+    let cancelled = false;
+    const open = () => {
+      if (cancelled) return nextSnack();
+      const remove = openOverlay(() => {
+        const { shown, hide } = usePresence();
+        let done = false;
+        const close = (closeIt = (why) => {
+          if (done) return;
+          done = true;
+          o.onClose?.(why);
+          hide(() => (remove(), nextSnack()));
+        });
+        const timer = setTimeout(() => close('timeout'), o.ms ?? (o.action ? 6000 : 4000));
+        onCleanup(() => clearTimeout(timer));
+        const side = () => Math.max(12, (windowInfo().width - 560) / 2);
+        return (
+          <View
+            transition={duration} testID='snackbar'
+            style={{
+              position: 'absolute', bottom: () => insets().bottom + 16, left: side, right: side, flexDirection: 'row', alignItems: 'center', gap: 10,
+              paddingLeft: 16, paddingRight: 8, minHeight: 48, borderRadius: 10, backgroundColor: () => theme().c.text,
+              boxShadow: '0 4px 14px rgba(0,0,0,0.25)', opacity: () => (shown() ? 1 : 0), translateY: () => (shown() ? 0 : 20),
+            }}
+          >
+            {o.kind && <Icon name={toastIcon(o.kind)} size={18} color={col(o.kind)} />}
+            <Text testID='snackbar-text' numberOfLines={2} style={{ flex: 1, paddingVertical: 12, fontSize: 15, color: () => theme().c.bg }}>{text}</Text>
+            {o.action && (
+              <View testID='snackbar-action' onPress={() => (o.action!.onPress(), close('action'))} style={{ paddingHorizontal: 10, paddingVertical: 8 }}>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: () => theme().c.primaryBg }}>{o.action.label}</Text>
+              </View>
+            )}
+            {o.closable && (
+              <View testID='snackbar-close' onPress={() => close('closed')} style={{ padding: 8 }}>
+                <Icon name={icons.x} size={18} color={() => theme().c.bg} />
+              </View>
+            )}
+          </View>
+        );
+      });
+    };
+    snacks.push(open);
+    if (!snackShown) nextSnack();
+    return {
+      close: () => {
+        if (closeIt) closeIt('closed');
+        else cancelled = true;
+      },
+    };
+  },
 };
 
 // ---- progress
@@ -222,21 +314,34 @@ export const ActionSheet = { select };
 
 // ---- confirm and alert, in the same style
 
-const ask = (p: { title?: string; message: string; buttons: { title: string; value: boolean; destructive?: boolean; testID: string }[]; cancel?: string }) =>
+const ask = (p: { title?: string; message: string; buttons: { title: string; value: boolean; destructive?: boolean; testID: string }[]; cancel?: string; onOk?: () => unknown }) =>
   new Promise<boolean>((done) => {
     openOverlay((remove) => {
       const { shown, hide } = usePresence();
-      const close = (value: boolean) => {
+      const [busy, setBusy] = createSignal(false);
+      let closed = false;
+      const close = async (value: boolean) => {
+        if (busy() || closed) return;
+        if (value && p.onOk) {
+          // it stays until the work is done; a failure keeps it open
+          setBusy(true);
+          try {
+            await p.onOk();
+          } catch {
+            return void setBusy(false);
+          }
+        }
+        closed = true;
         hide(remove);
         done(value);
       };
       const row = (title: string, color: 'primary' | 'error', bold: boolean, value: boolean, testID: string) => (
-        <View testID={testID} onPress={() => close(value)} style={{ height: 52, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ fontSize: 18, fontWeight: bold ? '600' : 'normal', color: col(color) }}>{title}</Text>
+        <View testID={testID} onPress={() => void close(value)} style={{ height: 52, alignItems: 'center', justifyContent: 'center', opacity: () => (busy() && !value ? 0.4 : 1) }}>
+          {() => (busy() && value ? <Spinner size='small' testID={`${testID}-busy`} style={{ color: col(color) }} /> : <Text style={{ fontSize: 18, fontWeight: bold ? '600' : 'normal', color: col(color) }}>{title}</Text>)}
         </View>
       );
       return (
-        <Sheet from='bottom' shown={shown} onClose={() => close(false)} testID='dialog'>
+        <Sheet from='bottom' shown={shown} onClose={() => void close(false)} testID='dialog'>
           <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center', padding: 10, gap: 10, paddingBottom: () => insets().bottom + 10 }}>
             <View style={{ borderRadius: 12, overflow: 'hidden', backgroundColor: col('bgElevated') }}>
               {p.title && <Text style={{ paddingTop: 14, paddingHorizontal: 16, marginBottom: -8, fontSize: 15, fontWeight: '600', textAlign: 'center', color: col('text') }}>{p.title}</Text>}
@@ -296,8 +401,9 @@ const prompt = (p: { title?: string; message?: string; value?: string; placehold
 export const MessageBox = {
   /** `const name = await MessageBox.prompt({ title: 'Name', value: old })`: null when cancelled */
   prompt,
-  confirm: (p: { title?: string; message: string; okText?: string; cancelText?: string; destructive?: boolean }) =>
-    ask({ title: p.title, message: p.message, buttons: [{ title: p.okText || t('ln.ok', 'OK'), value: true, destructive: p.destructive, testID: 'dialog-ok' }], cancel: p.cancelText || t('ln.cancel', 'Cancel') }),
+  /** onOk: done before it closes (a promise: a spinner on the button meanwhile; a failure keeps it open) */
+  confirm: (p: { title?: string; message: string; okText?: string; cancelText?: string; destructive?: boolean; onOk?: () => unknown }) =>
+    ask({ title: p.title, message: p.message, buttons: [{ title: p.okText || t('ln.ok', 'OK'), value: true, destructive: p.destructive, testID: 'dialog-ok' }], cancel: p.cancelText || t('ln.cancel', 'Cancel'), onOk: p.onOk }),
   alert: async (p: { message: string; okText?: string }): Promise<void> => {
     await ask({ message: p.message, buttons: [{ title: p.okText || t('ln.ok', 'OK'), value: true, testID: 'dialog-ok' }] });
   },

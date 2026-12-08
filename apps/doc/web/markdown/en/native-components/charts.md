@@ -41,9 +41,12 @@ export const Sales = () => {
 | `RadarChart` | `data` as a line chart (at least 3 categories: the axes); `max`, `levels`, `axis` |
 | `ScatterChart` | `data: { name, points: { x, y, size?, label? }[], color? }[]`; `xLabel`, `yLabel`, `zero`, `ticks`, `radius` (bubbles with `size`) |
 | `HeatMap` | `rows`, `columns`, `values[row][column]`; `min`, `max`, `color`, `diverging`, `cellHeight` |
+| `CompositeChart` | data as a line chart, and each series has a `kind` (`'line'` default, `'area'`, `'column'`): columns, lines and areas over the same categories on one value axis; `stacked` stacks the columns. Also the props of the line chart |
+| `FunnelChart` | `data: { label, value, color? }[]` (the stages, from the top); `shape` (`'funnel'`: each narrows to the next one, `'bars'`: each as wide as its value), `minWidth` (the narrowest, a share of the widest: 0.1) |
+| `RadialBarChart` | `data: { label, value, color? }[]` (one ring each, from the outside in); `max` (a whole ring, default the largest value), `sweep` (270°: the names are in the space left), `inner` (the empty middle, 0.3 of the radius) |
 | `Sparkline` | `values`, `kind` (`'line'`, `'area'`, `'column'`), `color`, `width`, `height`: a small chart without axes |
 
-Every chart except `Sparkline` also takes:
+Every chart except `Sparkline` (and `BarsList`, below) also takes:
 
 | Prop | Meaning |
 | --- | --- |
@@ -96,8 +99,43 @@ export const More = () => (
 );
 ```
 
+## Mixed charts, funnels, rings, bar lists
+
+```tsx
+import { BarsList, CompositeChart, FunnelChart, RadialBarChart } from 'lupine.native.components/charts';
+import * as icons from 'lupine.core/icons';
+
+export const Shop = () => (
+  <>
+    <CompositeChart
+      title='Orders and visits'
+      data={{
+        categories: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+        series: [
+          { name: 'Orders', kind: 'column', values: [42, 51, 38, 64, 72] },
+          { name: 'Returns', kind: 'column', values: [6, 9, 4, 8, 11] },
+          { name: 'Visits (×10)', kind: 'line', values: [55, 62, 49, 71, 80] },
+        ],
+      }}
+    />
+    <FunnelChart title='Sales funnel' data={[{ label: 'Visits', value: 12400 }, { label: 'Cart', value: 2900 }, { label: 'Paid', value: 1180 }]} />
+    <RadialBarChart title='Goals' max={100} showValues formatValue={(v) => `${v}%`} data={[{ label: 'Move', value: 82 }, { label: 'Exercise', value: 64 }, { label: 'Sleep', value: 91 }]} />
+    <BarsList
+      labelTitle='Page'
+      valueTitle='Visits'
+      data={[{ label: '/home', value: 4820, icon: icons.home }, { label: '/pricing', value: 1290, icon: icons.tag }, { label: '/blog', value: 760 }]}
+      onPress={(item) => console.log(item.label)}
+    />
+  </>
+);
+```
+
+A touch on a stage of a `FunnelChart` shows its share of the stage before; each stage shows its value and its share of the first. `BarsList` is not drawn on a canvas: it is rows of labels in bars as long as their values, with the values at the right (pages, sources, countries). Its props: `data` (`label`, `value`, `color`, `icon`), `max` (a whole bar, default the largest), `sort` (the largest first, default true), `formatValue`, `color` (default the first color of the charts), `labelTitle` and `valueTitle` (over the columns), `barHeight` (32), `onPress(item, index)`, `style`.
+
+<img src="/lupine.js/assets/doc/demo/composite-chart.png" width="300" alt="CompositeChart">
+
 ## Colors and numbers
 
-`setChartPalette({ light: [...], dark: [...] })` replaces the eight default colors of the series (chosen to stay apart for color-blind readers). `formatNumber(v, maxDecimals?)` writes 12,345.68, `formatCompact(v)` 15k or 2M, `formatPercent(fraction, decimals?)` 12.5%.
+`setChartPalette({ light: [...], dark: [...] })` replaces the eight default colors of the series (chosen to stay apart for color-blind readers). `formatCompact(v)` writes 15k or 2M, `formatPercent(fraction, decimals?)` 12.5%.
 
 A line chart of thousands of values stays fast: the points are thinned to what the width can show.

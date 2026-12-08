@@ -50,7 +50,7 @@ describe('SSR', () => {
     );
     assert.equal(
       (await renderToString(App)).html,
-      '<div class="ln-root"><img class="ln ln-image" src="/a.png" style="object-fit:contain;transform:translate(var(--ln-x,0px),var(--ln-y,0px)) rotate(var(--ln-r,0deg)) scale(var(--ln-s,1));--ln-r:90deg;" />' +
+      '<div class="ln-root"><img class="ln ln-image" src="/a.png" style="object-fit:contain;transform:perspective(1000px) translate(var(--ln-x,0px),var(--ln-y,0px)) rotate(var(--ln-r,0deg)) rotateX(var(--ln-rx,0deg)) rotateY(var(--ln-ry,0deg)) scale(var(--ln-s,1)) scale(var(--ln-sx,1),var(--ln-sy,1));--ln-r:90deg;" />' +
         '<div class="ln ln-text"><span>a</span><span style="color:red;font-weight:700;">&lt;b&gt;</span></div>' +
         '<textarea class="ln ln-textarea" readonly>x</textarea><div class="ln ln-spinner ln-spinner-large"></div></div>'
     );

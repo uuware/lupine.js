@@ -36,7 +36,7 @@ export const App = () =&gt; {
 <h2 id="特点"><a class="header-anchor" href="#特点">#</a>特点</h2><ul>
 <li><strong>没有虚拟 DOM</strong>：组件函数只运行一次，把 signal 和控件的属性连接起来。更新就是把新值写到那一个控件上。</li>
 <li><strong>没有专用编译器</strong>：普通的 TSX，用 esbuild 打包。signal 以函数的形式传入：写 <code>{count}</code> 或 <code>{() =&gt; count() * 2}</code>，不写 <code>{count()}</code>。</li>
-<li><strong>引擎是程序的一部分</strong>：Hermes 从源码编译并链接进程序，应用本身是字节码。发布版大小为 4 到 6 MB。在 iOS、macOS 和 Windows 上也可以换成 QuickJS（<code>--engine=quickjs</code>）。</li>
+<li><strong>引擎是程序的一部分</strong>：Hermes 从源码编译并链接进程序，应用本身是字节码。发布版大小为 4 到 6 MB。各平台都可以换成 QuickJS-ng（<code>--engine=quickjs</code>）。</li>
 <li><strong>同步</strong>：JavaScript 在 UI 线程运行；一次事件、它引起的改动和一次布局是同一步完成的，输入框和手势不会“慢一拍”。</li>
 <li><strong>处处一致</strong>：组件、样式、手势、画布和音频在五个平台上的行为相同；不同之处见 <a href="javascript:lpPressLoad('/zh/native/platforms')">各平台</a>。</li>
 </ul>

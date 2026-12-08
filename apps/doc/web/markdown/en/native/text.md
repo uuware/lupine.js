@@ -12,7 +12,7 @@ title: Text and inputs
 | `selectable` | can be selected and copied |
 | `onPress` | also for a part inside |
 
-Styles: `color fontSize fontWeight fontStyle fontFamily lineHeight letterSpacing textDecorationLine textAlign`. A nested `Text` may change color, size, weight, style, family, decoration and background.
+Styles: `color fontSize fontWeight fontStyle fontFamily lineHeight letterSpacing textDecorationLine textAlign`, and `textGradient: 'linear-gradient(90deg, #1677ff, #ff2d55)'` (the letters painted with a gradient; it may wrap and be selected). A nested `Text` may change color, size, weight, style, family, decoration and background.
 
 ```tsx
 import { createSignal, Text } from 'lupine.native.core';
@@ -49,6 +49,7 @@ const Login = () => {
 - Controlled: `value` is a signal and `onChangeText` writes it back. The text may be changed while it is typed (upper case, say); the caret stays, and input methods aren't disturbed.
 - `keyboardType`: `default`, `number` (digits), `decimal` (also a sign and a point), `email`; `returnKey`: `done search send next go`.
 - `autoFocus`, `editable`, `onFocus`, `onBlur`, `placeholderColor`.
+- `onContentSize({ width, height })`: the size of the text of a `multiline` field, when it changes, for a field that grows with its text.
 - `bare`: without frame and background, for a look of your own.
 - A tap beside a field closes the keyboard. What the keyboard covers is part of `insets().bottom`; `KeyboardScrollView` (`lupine.native.components`) scrolls the focused field out from under it.
 

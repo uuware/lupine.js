@@ -1,5 +1,6 @@
 package com.uuware.lupine
 
+import android.app.Dialog
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -7,11 +8,16 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import kotlin.math.abs
@@ -73,6 +79,16 @@ class Icon(context: Context) : View(context) {
   }
 }
 
+/** The border of a scroll view: over what scrolls inside, where the view is. */
+fun drawFrontBorder(view: View, canvas: Canvas) {
+  val look = view.background as? Look ?: return
+  if (!look.borderInFront) return
+  canvas.save()
+  canvas.translate(view.scrollX.toFloat(), view.scrollY.toFloat())
+  look.drawBorder(canvas)
+  canvas.restore()
+}
+
 /** Horizontal scrolling; with paging it stops at multiples of its width. */
 class Pager(context: Context) : HorizontalScrollView(context) {
   var paging = false
@@ -108,6 +124,11 @@ class Pager(context: Context) : HorizontalScrollView(context) {
 
   override fun computeScroll() {
     if (!stops.move()) super.computeScroll()
+  }
+
+  override fun draw(canvas: Canvas) {
+    super.draw(canvas)
+    drawFrontBorder(this, canvas)
   }
 
   override fun onInterceptTouchEvent(event: MotionEvent) = !locked && (stops.catches(event) || super.onInterceptTouchEvent(event))
@@ -149,6 +170,10 @@ class Scroller(context: Context) : ScrollView(context) {
   override fun fling(velocityY: Int) = if (stops.step > 0) stops.fling(velocityY) else super.fling(velocityY)
   override fun computeScroll() {
     if (!stops.move()) super.computeScroll()
+  }
+  override fun draw(canvas: Canvas) {
+    super.draw(canvas)
+    drawFrontBorder(this, canvas)
   }
   override fun onInterceptTouchEvent(event: MotionEvent) = !locked && (stops.catches(event) || super.onInterceptTouchEvent(event))
   override fun onTouchEvent(event: MotionEvent) = !locked && super.onTouchEvent(event).also { stops.released(event) }
@@ -242,13 +267,18 @@ class CanvasView(context: Context, private val images: Images, private val densi
 }
 
 class VideoView(context: Context) : TextureView(context), TextureView.SurfaceTextureListener {
-  var onLoad: ((Int, Int) -> Unit)? = null
+  /** width, height, duration (seconds, 0: unknown) */
+  var onLoad: ((Int, Int, Double) -> Unit)? = null
   var onEnd: (() -> Unit)? = null
   var onError: ((String) -> Unit)? = null
+  /** position, duration (seconds) */
+  var onProgress: ((Double, Double) -> Unit)? = null
+  var onBuffering: ((Boolean) -> Unit)? = null
   var paused = false
     set(value) {
       field = value
       if (ready) if (value) player?.pause() else player?.start()
+      ticking()
     }
   var muted = false
     set(value) {
@@ -269,6 +299,21 @@ class VideoView(context: Context) : TextureView(context), TextureView.SurfaceTex
   private var ready = false
   private var src = ""
   private var headers = ""
+  /** of this view; the player draws into the one of the full screen while there is one */
+  private var surface: Surface? = null
+  private var full: Dialog? = null
+  private var fullSurface: Surface? = null
+  private var fullView: TextureView? = null
+  private val main = Handler(Looper.getMainLooper())
+  // where it is, about 4 times a second while it plays
+  private val tick = object : Runnable {
+    override fun run() {
+      main.removeCallbacks(this)
+      if (!ready || paused) return
+      if (player?.isPlaying == true) progress()
+      main.postDelayed(this, 250)
+    }
+  }
 
   init {
     surfaceTextureListener = this
@@ -293,22 +338,50 @@ class VideoView(context: Context) : TextureView(context), TextureView.SurfaceTex
         onError?.invoke(e.message ?: e.toString())
         return
       }
-      setSurface(Surface(surfaceTexture))
+      surface = Surface(surfaceTexture)
+      setSurface(fullSurface ?: surface)
       isLooping = loop
       setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f)
       setOnPreparedListener {
         ready = true
         fit()
-        onLoad?.invoke(videoWidth, videoHeight)
+        fullView?.let { fit(it) }
+        onLoad?.invoke(videoWidth, videoHeight, duration())
+        progress()
         if (!paused) start()
+        ticking()
       }
-      setOnCompletionListener { onEnd?.invoke() }
+      setOnCompletionListener {
+        progress()
+        onEnd?.invoke()
+      }
+      setOnSeekCompleteListener { progress() }
+      setOnInfoListener { _, what, _ ->
+        if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) onBuffering?.invoke(true)
+        if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END) onBuffering?.invoke(false)
+        false
+      }
       setOnErrorListener { _, what, _ ->
         onError?.invoke("error $what")
         true
       }
       prepareAsync()
     }
+  }
+
+  private fun duration() = player?.takeIf { ready }?.duration?.takeIf { it > 0 }?.div(1000.0) ?: 0.0
+  private fun progress() {
+    val p = player?.takeIf { ready } ?: return
+    onProgress?.invoke(p.currentPosition / 1000.0, duration())
+  }
+  private fun ticking() {
+    main.removeCallbacks(tick)
+    if (ready && !paused && onProgress != null) main.postDelayed(tick, 250)
+  }
+  fun listenProgress(send: (Double, Double) -> Unit) {
+    onProgress = send
+    progress()
+    ticking()
   }
 
   fun play() {
@@ -320,17 +393,71 @@ class VideoView(context: Context) : TextureView(context), TextureView.SurfaceTex
   fun seek(seconds: Double) = player?.takeIf { ready }?.seekTo((seconds * 1000).toInt())
   fun release() {
     ready = false
+    main.removeCallbacks(tick)
     player?.release()
     player = null
+    surface?.release()
+    surface = null
   }
 
-  private fun fit() {
+  /** The whole screen: a dialog of its own, the player draws there meanwhile. */
+  fun fullscreen(on: Boolean) {
+    if (on == (full != null)) return
+    if (!on) {
+      leave()
+      full?.dismiss()
+      return
+    }
+    val big = TextureView(context)
+    big.surfaceTextureListener = object : SurfaceTextureListener {
+      override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) {
+        fullSurface = Surface(s)
+        player?.setSurface(fullSurface)
+        fit(big)
+      }
+      override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) = fit(big)
+      override fun onSurfaceTextureUpdated(s: SurfaceTexture) {}
+      override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean {
+        leave()
+        return true
+      }
+    }
+    fullView = big
+    full = Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen).apply {
+      setContentView(big)
+      setOnDismissListener {
+        leave()
+        full = null
+        fullView = null
+      }
+      show()
+      window?.let {
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT >= 30) it.insetsController?.let { c ->
+          c.hide(WindowInsets.Type.systemBars())
+          c.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else it.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+      }
+    }
+  }
+
+  /** back to this view */
+  private fun leave() {
+    val s = fullSurface ?: return
+    fullSurface = null
+    player?.setSurface(surface)
+    s.release()
+  }
+
+  private fun fit() = fit(this)
+  private fun fit(view: TextureView) {
     val p = player ?: return
-    if (!ready || p.videoWidth == 0 || width == 0) return
-    val kx = width / p.videoWidth.toFloat()
-    val ky = height / p.videoHeight.toFloat()
-    val k = if (cover) max(kx, ky) else min(kx, ky)
-    setTransform(Matrix().apply { setScale(k / kx, k / ky, width / 2f, height / 2f) })
+    if (!ready || p.videoWidth == 0 || view.width == 0) return
+    val kx = view.width / p.videoWidth.toFloat()
+    val ky = view.height / p.videoHeight.toFloat()
+    // the full screen shows all of it
+    val k = if (cover && view === this) max(kx, ky) else min(kx, ky)
+    view.setTransform(Matrix().apply { setScale(k / kx, k / ky, view.width / 2f, view.height / 2f) })
   }
 
   override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) = start()

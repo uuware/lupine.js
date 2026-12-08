@@ -9,6 +9,7 @@ import { checkDesktop } from './desktop.check';
 import { checkDevice } from './device.check';
 import { checkFeatures } from './features.check';
 import { checkTouch } from './touch.check';
+import { checkCore2 } from './core2.check';
 import { graphics } from './graphics';
 import { graphicsChecks, pixelChecks } from './graphics-checks';
 import { App, loaded, messages, pixels, scrolled, scroller, setGroup, touches, video, web } from './gallery';
@@ -68,7 +69,7 @@ const wav = (rate = 22050) => {
   return v.buffer;
 };
 
-const components = async () => {
+const texts = async () => {
   await until(() => act('t-plain', 'width') > 0, 10000);
   await sleep(300);
   check('text: spans are measured', act('t-spans', 'height') > 20);
@@ -79,7 +80,9 @@ const components = async () => {
   await shot('1-text');
   act('b-move', 'click');
   await shot('2-animated');
+};
 
+const controls = async () => {
   setGroup(1);
   await until(() => act('c-area', 'width') > 0);
   await sleep(300);
@@ -104,8 +107,13 @@ const components = async () => {
   check('image: size', await until(() => loaded().startsWith('2x2')));
   check('image: shown', act('i-contain', 'loaded'), true);
   check('image: error', await until(() => loaded().includes('error'), 15000));
+  // the keyboard must not cover the picture
+  act('c-area', 'blur');
+  await sleep(400);
   await shot('3-controls');
+};
 
+const canvas = async () => {
   setGroup(2);
   await until(() => act('canvas', 'width') > 0);
   check('canvas has its size', act('canvas', 'height'), 120);
@@ -122,7 +130,9 @@ const components = async () => {
   act('press', 'click');
   check('press', touches(), 'press');
   await shot('4-canvas');
+};
 
+const media = async () => {
   setGroup(3);
   await until(() => act('row-0', 'width') > 0);
   check('list: only visible rows exist', act('row-500', 'text'), '<missing>');
@@ -142,6 +152,13 @@ const components = async () => {
   await until(() => video(), 8000);
   check('video', video(), '160x120');
   await shot('5-media');
+};
+
+const components = async () => {
+  await texts();
+  await controls();
+  await canvas();
+  await media();
 
   setGroup(5);
   await until(graphics);
@@ -270,7 +287,24 @@ const services = async () => {
     }, 'true true true true false');
 };
 
+// --define=PART=new: only the checks of what came with the core of 2026-12 (core2.tsx); PART=text,controls: only these groups
+declare const PART: string;
+const part = typeof PART === 'undefined' ? '' : PART;
+
 (async () => {
+  // PART=text,controls: those groups only
+  const groupChecks: Record<string, () => Promise<void>> = { text: texts, controls, canvas, media, services };
+  if (part && part.split(',').every((p) => groupChecks[p])) {
+    for (const p of part.split(',')) await groupChecks[p]();
+    console.log(`TEST RESULT ${failed ? 'FAILED' : 'PASSED'} ${passed} ok, ${failed} failed`);
+    return;
+  }
+  if (part === 'new') {
+    act('group-new', 'click');
+    await checkCore2({ check, until, shot });
+    console.log(`TEST RESULT ${failed ? 'FAILED' : 'PASSED'} ${passed} ok, ${failed} failed`);
+    return;
+  }
   await components();
   await services();
   act('group-device', 'click');
@@ -281,5 +315,7 @@ const services = async () => {
   act('group-touch', 'click');
   await checkTouch({ check, until, shot });
   await checkDesktop(attempt);
+  act('group-new', 'click');
+  await checkCore2({ check, until, shot });
   console.log(`TEST RESULT ${failed ? 'FAILED' : 'PASSED'} ${passed} ok, ${failed} failed`);
 })().catch((e) => console.log(`TEST RESULT FAILED ${e && e.stack}`));

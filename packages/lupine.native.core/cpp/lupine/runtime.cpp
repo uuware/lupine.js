@@ -632,7 +632,7 @@ void Runtime::applyLayout(Node* node) {
 // ---------------------------------------------------------------------------------------------------------------
 
 bool isCommonProp(const std::string& name) {
-  static const std::unordered_set<std::string> names = {"testID", "hidden", "transition", "pointerEvents", "grabTouches", "feedback", "catchTouches", "backgroundColor", "backgroundImage", "boxShadow", "opacity", "scale", "rotate",
+  static const std::unordered_set<std::string> names = {"testID", "hidden", "transition", "pointerEvents", "grabTouches", "feedback", "catchTouches", "backgroundColor", "backgroundImage", "boxShadow", "opacity", "scale", "scaleX", "scaleY", "rotate", "rotateX", "rotateY",
       "overflow", "borderColor", "borderWidth", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"};
   return names.count(name) > 0;
 }

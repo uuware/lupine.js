@@ -141,6 +141,12 @@ class Drawing(private val data: FloatArray, text: String) {
           i += 8 + data[i + 7].toInt() * 3
           i += 2 + data[i + 1].toInt()
         }
+        13 -> {
+          // the gradient as in 12, then the line as in 11
+          i += 8 + data[i + 7].toInt() * 3
+          i += 5 + data[i + 4].toInt()
+          i += 1 + data[i].toInt()
+        }
         20, 21 -> i += 12
         30 -> i += 11
         41 -> i += 5
@@ -254,19 +260,33 @@ class Drawing(private val data: FloatArray, text: String) {
           readPath(n, false)
           canvas.drawPath(path, paint)
         }
-        12 -> {
-          reset(Paint.Style.FILL)
+        12, 13 -> {
+          // a gradient over a path (12), or along its line (13)
+          reset(if (code == 12) Paint.Style.FILL else Paint.Style.STROKE)
           val at = i
           val stops = p[i + 7].toInt()
           i += 8
           var offsets = FloatArray(stops) { p[i + it * 3] }
           var colors = IntArray(stops) { color(p[i + it * 3 + 1], p[i + it * 3 + 2]) }
           i += stops * 3
-          val evenOdd = p[i] != 0f
-          val n = p[i + 1].toInt()
-          i += 2
+          var evenOdd = false
+          if (code == 12) {
+            evenOdd = p[i] != 0f
+            i += 1
+          } else {
+            paint.strokeWidth = p[i]
+            paint.strokeCap = arrayOf(Paint.Cap.BUTT, Paint.Cap.ROUND, Paint.Cap.SQUARE)[p[i + 1].toInt().coerceIn(0, 2)]
+            paint.strokeJoin = arrayOf(Paint.Join.MITER, Paint.Join.ROUND, Paint.Join.BEVEL)[p[i + 2].toInt().coerceIn(0, 2)]
+            paint.strokeMiter = p[i + 3]
+            val dashes = p[i + 4].toInt()
+            i += 5
+            if (dashes > 0) paint.pathEffect = DashPathEffect(FloatArray(if (dashes % 2 == 0) dashes else dashes * 2) { p[i + it % dashes] }, 0f)
+            i += dashes
+          }
+          val n = p[i].toInt()
+          i += 1
           readPath(n, evenOdd)
-          if (stops > 0) {
+          if (stops > 0 && (code == 12 || paint.strokeWidth > 0f)) {
             if (stops == 1) {
               offsets = floatArrayOf(0f, 1f)
               colors = intArrayOf(colors[0], colors[0])

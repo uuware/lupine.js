@@ -10,7 +10,7 @@ export const Home = () => {
   // 2, 3 or 4 in a row, by css on the web: the page of the server is right at once
   const width = media<`${number}%`>({ base: '48%', mobileAbove: '31%', tabletAbove: '23%' });
   const shortcuts = [
-    { id: 'notes', icon: icons.edit, label: tr('notes.title', 'My notes'), onPress: () => router.push('/notes') },
+    { id: 'notes', icon: icons.pencil, label: tr('notes.title', 'My notes'), onPress: () => router.push('/notes') },
     { id: 'settings', icon: icons.settings, label: tr('nav.settings', 'Settings'), onPress: () => router.push('/settings') },
     { id: 'layers', icon: icons.layers, label: tr('home.openPanel', 'Open slide window'), onPress: () => setPanel(true) },
     { id: 'info', icon: icons.info, label: tr('nav.about', 'About'), onPress: () => router.push('/about') },

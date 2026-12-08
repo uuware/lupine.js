@@ -1,5 +1,5 @@
-import { Canvas, Child, clipboard, createTween, gesture, MaybeSignal, Style, Text, View, ViewStyle } from 'lupine.native.core';
-import { createMemo, createSignal, onCleanup } from 'lupine.core';
+import { animate, Canvas, Child, clipboard, createTween, Easing, gesture, MaybeSignal, Style, Text, View, ViewStyle } from 'lupine.native.core';
+import { createMemo, createSignal, onCleanup, untrack } from 'lupine.core';
 import { t } from './i18n';
 import { col, theme } from './theme';
 import { Color, Icon, Str, val } from './ui';
@@ -13,6 +13,10 @@ export interface Option<T> {
   value: T;
   icon?: IconName;
   disabled?: boolean;
+  /** a second line (cards, lists) */
+  description?: Str;
+  /** options with the same group are under a header with this text (Select) */
+  group?: Str;
 }
 /** ['a', 'b'] or [{ label, value }] */
 export type Options<T> = readonly (T | Option<T>)[];
@@ -130,13 +134,93 @@ export const Radio = (p: { on: MaybeSignal<boolean>; onPress: () => void; label?
     ),
   });
 
-export const RadioGroup = <T extends string | number>(p: { options: Options<T>; value: MaybeSignal<T | null>; onChange: (value: T) => void; horizontal?: boolean; testID?: string }) => (
-  <View testID={p.testID} style={p.horizontal ? { flexDirection: 'row', flexWrap: 'wrap', gap: 18 } : {}}>
-    {toOptions(p.options).map((o) => (
-      <Radio label={o.label} disabled={o.disabled} on={() => val(p.value) === o.value} onPress={() => p.onChange(o.value)} testID={p.testID && `${p.testID}-${o.value}`} />
-    ))}
+/** cards: each option is a ChoiceCard (with its description and icon) */
+export const RadioGroup = <T extends string | number>(p: { options: Options<T>; value: MaybeSignal<T | null>; onChange: (value: T) => void; horizontal?: boolean; cards?: boolean; testID?: string }) => (
+  <View testID={p.testID} style={groupStyle(p)}>
+    {toOptions(p.options).map((o) =>
+      p.cards ? (
+        <RadioCard {...cardOf(o, p.horizontal)} on={() => val(p.value) === o.value} onPress={() => p.onChange(o.value)} testID={p.testID && `${p.testID}-${o.value}`} />
+      ) : (
+        <Radio label={o.label} disabled={o.disabled} on={() => val(p.value) === o.value} onPress={() => p.onChange(o.value)} testID={p.testID && `${p.testID}-${o.value}`} />
+      )
+    )}
   </View>
 );
+
+const groupStyle = (p: { horizontal?: boolean; cards?: boolean }): Box =>
+  p.horizontal ? { flexDirection: 'row', flexWrap: 'wrap', gap: p.cards ? 10 : 18 } : p.cards ? { gap: 10 } : {};
+const cardOf = <T,>(o: Option<T>, horizontal?: boolean) => ({ title: o.label, description: o.description, icon: o.icon, disabled: o.disabled, style: horizontal ? { flexGrow: 1, flexBasis: 140 } : undefined });
+
+/** A list of check boxes. min, max: how many may be checked (the others can't be pressed then). cards: ChoiceCards. */
+export const CheckboxGroup = <T extends string | number>(p: {
+  options: Options<T>; value: MaybeSignal<readonly T[]>; onChange: (value: T[]) => void; horizontal?: boolean; cards?: boolean; min?: number; max?: number; testID?: string;
+}) => {
+  const options = toOptions(p.options);
+  const on = (v: T) => val(p.value).includes(v);
+  // in the order of the options
+  const toggle = (v: T) => p.onChange(options.map((o) => o.value).filter((x) => (x === v ? !on(v) : on(x))));
+  const off = (o: Option<T>) => () => !!o.disabled || (on(o.value) ? val(p.value).length <= (p.min ?? 0) : val(p.value).length >= (p.max ?? Infinity));
+  return (
+    <View testID={p.testID} style={groupStyle(p)}>
+      {options.map((o) =>
+        p.cards ? (
+          <CheckboxCard {...cardOf(o, p.horizontal)} disabled={off(o)} value={() => on(o.value)} onChange={() => toggle(o.value)} testID={p.testID && `${p.testID}-${o.value}`} />
+        ) : (
+          <Checkbox label={o.label} disabled={off(o)} value={() => on(o.value)} onChange={() => toggle(o.value)} testID={p.testID && `${p.testID}-${o.value}`} />
+        )
+      )}
+    </View>
+  );
+};
+
+export interface ChoiceCardProps {
+  title: Str;
+  description?: Str;
+  icon?: IconName;
+  disabled?: MaybeSignal<boolean>;
+  style?: Box;
+  testID?: string;
+  children?: Child;
+}
+/** A bordered card that is chosen (its border and background in the primary color), with a mark in the corner. */
+export const ChoiceCard = (p: ChoiceCardProps & { on: MaybeSignal<boolean>; onPress: () => void; mark?: 'check' | 'radio' | 'none' }) => {
+  const on = () => val(p.on);
+  const mark = p.mark ?? 'check';
+  return (
+    <View
+      testID={p.testID} onPress={() => !val(p.disabled) && p.onPress()}
+      style={{
+        flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 14, borderRadius: 12, borderWidth: 1.5,
+        borderColor: () => theme().c[on() ? 'primary' : 'border'], backgroundColor: () => theme().c[on() ? 'primaryBg' : 'bgElevated'], opacity: () => (val(p.disabled) ? 0.45 : 1), ...p.style,
+      }}
+    >
+      {p.icon && (
+        <View style={{ width: 36, height: 36, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: () => theme().c[on() ? 'primary' : 'separator'] }}>
+          <Icon name={p.icon} size={20} color={() => theme().c[on() ? 'onPrimary' : 'textSecondary']} />
+        </View>
+      )}
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text style={{ fontSize: 16, fontWeight: '600', color: col('text') }}>{p.title}</Text>
+        {p.description && <Text style={{ fontSize: 13, color: col('textSecondary') }}>{p.description}</Text>}
+        {p.children}
+      </View>
+      {mark !== 'none' && (
+        <View
+          style={{
+            width: 20, height: 20, borderRadius: mark === 'radio' ? 10 : 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center',
+            borderColor: () => theme().c[on() ? 'primary' : 'inputBorder'], backgroundColor: () => theme().c[on() ? 'primary' : 'inputBg'],
+          }}
+        >
+          <View transition={120} style={{ opacity: () => (on() ? 1 : 0), scale: () => (on() ? 1 : 0.4) }}>
+            {mark === 'radio' ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: col('onPrimary') }} /> : <Icon name={icons.check} size={14} color={col('onPrimary')} />}
+          </View>
+        </View>
+      )}
+    </View>
+  );
+};
+export const CheckboxCard = (p: ChoiceCardProps & { value: MaybeSignal<boolean>; onChange: (value: boolean) => void }) => <ChoiceCard {...p} on={p.value} onPress={() => p.onChange(!val(p.value))} />;
+export const RadioCard = (p: ChoiceCardProps & { on: MaybeSignal<boolean>; onPress: () => void }) => <ChoiceCard {...p} mark='radio' />;
 
 // ---- sliders
 
@@ -156,18 +240,112 @@ export const trackThumb = (p: { at: () => number; width: () => number; color?: C
   </View>
 );
 
+/** Values under a track: [0, 50, 100] (their text is format's), or { value, label } (without a label only a tick). */
+export type SliderMarks = readonly (number | { value: number; label?: Str })[];
+export interface SliderLook {
+  marks?: SliderMarks;
+  /** a small tick at every step (up to 100 of them) */
+  ticks?: boolean;
+  /** the value above the thumb: while it is moved (true), or always */
+  bubble?: boolean | 'always';
+  format?: (value: number) => string;
+}
+
+/** The track of MarkSlider and RangeSlider. from, to: its filled part (0..1); onMove: start is the first of a touch. */
+const SliderTrack = (p: SliderLook & {
+  min: number; max: number; step: number; values: () => readonly number[]; from: () => number; to: () => number; color?: Color; disabled?: MaybeSignal<boolean>;
+  onMove: (at: number, start: boolean) => void; onEnd?: () => void; testID?: string;
+}) => {
+  const [width, setWidth] = createSignal(0);
+  const [moving, setMoving] = createSignal(false);
+  const at = (v: number) => (v - p.min) / (p.max - p.min || 1);
+  const text = (v: number) => (p.format || String)(v);
+  const marks = (p.marks || []).map((m) => (typeof m === 'number' ? { value: m, label: text(m) as Str } : m));
+  const ticks = p.ticks && p.step > 0 && (p.max - p.min) / p.step <= 100 ? Array.from({ length: Math.round((p.max - p.min) / p.step) + 1 }, (_, i) => +(p.min + i * p.step).toFixed(6)) : [];
+  const dots = [...new Set([...ticks, ...marks.map((m) => m.value)])];
+  const filled = (v: number) => at(v) >= p.from() - 1e-9 && at(v) <= p.to() + 1e-9;
+  const thumbX = (v: number) => thumb / 2 + at(v) * Math.max(0, width() - thumb);
+  let start = false;
+  const touch = trackGesture({
+    width,
+    onStart: () => (start = true),
+    onMove: (to) => {
+      setMoving(true);
+      p.onMove(to, start);
+      start = false;
+    },
+    onEnd: () => {
+      setMoving(false);
+      p.onEnd?.();
+    },
+  });
+  const count = untrack(p.values).length;
+  return (
+    <View style={{ paddingTop: p.bubble ? 30 : 0, opacity: () => (val(p.disabled) ? 0.5 : 1) }}>
+      {p.bubble &&
+        Array.from({ length: count }, (_, i) => (
+          <View
+            pointerEvents='none' testID={p.testID && `${p.testID}-bubble-${i}`}
+            style={{ position: 'absolute', top: 0, left: 0, width: 64, height: 26, alignItems: 'center', opacity: () => (p.bubble === 'always' || moving() ? 1 : 0), translateX: () => thumbX(p.values()[i]) - 32 }}
+          >
+            <View style={{ height: 24, minWidth: 28, paddingHorizontal: 7, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: col('text') }}>
+              <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: col('bg') }}>{() => text(p.values()[i])}</Text>
+            </View>
+          </View>
+        ))}
+      <View testID={p.testID} grabTouches='x' onLayout={(l) => setWidth(l.width)} style={{ height: 40, justifyContent: 'center' }} onTouch={(e) => !val(p.disabled) && touch(e)}>
+        <View pointerEvents='none' style={{ height: 4, marginHorizontal: thumb / 2, borderRadius: 2, backgroundColor: col('border') }}>
+          <View style={{ position: 'absolute', top: 0, bottom: 0, borderRadius: 2, backgroundColor: p.color ?? col('primary'), left: () => `${p.from() * 100}%`, width: () => `${(p.to() - p.from()) * 100}%` }} />
+          {dots.map((v) => (
+            <View style={{ position: 'absolute', top: -1, left: `${at(v) * 100}%`, width: 6, height: 6, marginLeft: -3, borderRadius: 3, backgroundColor: () => (filled(v) ? val(p.color ?? theme().c.primary) : theme().c.textTertiary) }} />
+          ))}
+        </View>
+        {Array.from({ length: count }, (_, i) => trackThumb({ at: () => at(p.values()[i]), width }))}
+      </View>
+      {marks.some((m) => m.label) && (
+        <View pointerEvents='none' style={{ height: 18, marginHorizontal: thumb / 2 }}>
+          {marks.map(
+            (m) =>
+              m.label && (
+                <View style={{ position: 'absolute', top: 0, left: `${at(m.value) * 100}%`, width: 64, marginLeft: -32, alignItems: 'center' }}>
+                  <Text numberOfLines={1} testID={p.testID && `${p.testID}-mark-${m.value}`} style={{ fontSize: 12, color: col('textSecondary') }}>{m.label}</Text>
+                </View>
+              )
+          )}
+        </View>
+      )}
+    </View>
+  );
+};
+
+/** One thumb on a track drawn here (not the platform's Slider), with marks, ticks and a bubble with the value. */
+export const MarkSlider = (p: SliderLook & {
+  value: MaybeSignal<number>; onChange: (value: number) => void; min?: number; max?: number; step?: number; color?: Color; disabled?: MaybeSignal<boolean>; onEnd?: () => void; testID?: string;
+}) => {
+  const { min = 0, max = 100, step = 0 } = p;
+  return (
+    <SliderTrack
+      {...p} min={min} max={max} step={step} values={() => [val(p.value)]} from={() => 0} to={() => (val(p.value) - min) / (max - min || 1)}
+      onMove={(to) => {
+        const v = snapTo(min + to * (max - min), min, max, step);
+        if (v !== val(p.value)) p.onChange(v);
+      }}
+    />
+  );
+};
+
 export type Range = readonly [number, number];
-/** Two thumbs. */
-export const RangeSlider = (p: {
+/** Two thumbs. With format (and no bubble) both values are above the track. */
+export const RangeSlider = (p: SliderLook & {
   value: MaybeSignal<Range>; onChange: (value: [number, number]) => void; min?: number; max?: number; step?: number;
   /** what stays between the thumbs */
-  minDistance?: number; format?: (value: number) => string; onEnd?: () => void; testID?: string;
+  minDistance?: number; color?: Color; disabled?: MaybeSignal<boolean>; onEnd?: () => void; testID?: string;
 }) => {
   const { min = 0, max = 100, step = 0, minDistance = 0 } = p;
-  const [width, setWidth] = createSignal(0);
-  const at = (i: 0 | 1) => () => (val(p.value)[i] - min) / (max - min);
+  const at = (i: 0 | 1) => () => (val(p.value)[i] - min) / (max - min || 1);
   let active: 0 | 1 | null = null;
-  const move = (to: number) => {
+  const move = (to: number, start: boolean) => {
+    if (start) active = null;
     const [a, b] = val(p.value);
     const v = snapTo(min + to * (max - min), min, max, step);
     if (active === null) {
@@ -180,39 +358,86 @@ export const RangeSlider = (p: {
   const text = (i: 0 | 1) => () => (p.format || String)(val(p.value)[i]);
   return (
     <View style={{ gap: 2 }}>
-      {p.format && (
+      {p.format && !p.bubble && (
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           {([0, 1] as const).map((i) => <Text style={{ fontSize: 13, color: col('textSecondary') }}>{text(i)}</Text>)}
         </View>
       )}
-      <View
-        testID={p.testID} grabTouches='x' onLayout={(l) => setWidth(l.width)} style={{ height: 40, justifyContent: 'center' }}
-        onTouch={trackGesture({ width, onStart: () => (active = null), onMove: move, onEnd: p.onEnd })}
-      >
-        <View pointerEvents='none' style={{ height: 4, marginHorizontal: thumb / 2, borderRadius: 2, backgroundColor: col('border') }}>
-          <View style={{ position: 'absolute', top: 0, bottom: 0, borderRadius: 2, backgroundColor: col('primary'), left: () => `${at(0)() * 100}%`, width: () => `${(at(1)() - at(0)()) * 100}%` }} />
-        </View>
-        {trackThumb({ at: at(0), width })}
-        {trackThumb({ at: at(1), width })}
-      </View>
+      <SliderTrack {...p} min={min} max={max} step={step} values={() => val(p.value)} from={at(0)} to={at(1)} onMove={move} />
     </View>
   );
 };
 
 // ---- display
 
-/** value: 0..1 */
-export const Progress = (p: { value: MaybeSignal<number>; color?: Color; height?: number; style?: Box; testID?: string }) => {
-  const height = p.height ?? 6;
+const percent = (v: number) => `${Math.round(clamp(v, 0, 1) * 100)}%`;
+
+/** Something that moves for ever while the component is shown: 0..1 in ms. */
+const looping = (ms: number) => {
+  const [t, setT] = createSignal(0);
+  animate({ from: 0, to: 1, duration: ms, easing: Easing.linear, loop: true, onUpdate: setT });
+  return t;
+};
+
+/** Slanted stripes over a bar; animated: they move. */
+const Stripes = (p: { animated?: boolean }) => {
+  const shift = p.animated ? looping(900) : () => 0;
   return (
-    <View testID={p.testID} style={{ height, borderRadius: height / 2, overflow: 'hidden', backgroundColor: col('separator'), ...p.style }}>
-      <View transition={250} style={{ width: '100%', height, borderRadius: height / 2, backgroundColor: p.color ?? col('primary'), translateX: () => `${(clamp(val(p.value), 0, 1) - 1) * 100}%` }} />
-    </View>
+    <Canvas
+      style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+      draw={(ctx, { width, height }) => {
+        const w = Math.max(8, height);
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        for (let x = -2 * w + shift() * 2 * w; x < width + w; x += 2 * w) {
+          ctx.beginPath();
+          ctx.moveTo(x, height);
+          ctx.lineTo(x + w, 0);
+          ctx.lineTo(x + 2 * w, 0);
+          ctx.lineTo(x + w, height);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }}
+    />
   );
 };
 
-/** value: 0..1; the children are in the middle */
-export const ProgressRing = (p: { value: MaybeSignal<number>; size?: number; width?: number; color?: Color; trackColor?: Color; style?: Box; testID?: string; children?: Child }) => {
+/**
+ * A bar; value: 0..1. striped (animated: the stripes move), showValue: the percent after the bar, or 'inside' (on the
+ * filled part, a higher bar), format: its text. steps: so many segments, those up to the value filled.
+ */
+export const Progress = (p: {
+  value: MaybeSignal<number>; color?: Color; trackColor?: Color; height?: number; striped?: boolean; animated?: boolean; showValue?: boolean | 'inside'; format?: (value: number) => string; steps?: number; style?: Box; testID?: string;
+}) => {
+  const inside = p.showValue === 'inside';
+  const height = p.height ?? (inside ? 18 : p.striped ? 10 : 6);
+  const v = () => clamp(val(p.value), 0, 1);
+  const label = () => (p.format || percent)(v());
+  const value = p.showValue && <Text testID={p.testID && `${p.testID}-text`} numberOfLines={1} style={inside ? { fontSize: 11, fontWeight: '600', color: col('onPrimary') } : { minWidth: 40, textAlign: 'right', fontSize: 13, color: col('textSecondary') }}>{label}</Text>;
+  const bar = p.steps ? (
+    <View testID={p.testID} style={{ flexDirection: 'row', gap: 4, height, ...(p.showValue ? { flex: 1 } : p.style) }}>
+      {Array.from({ length: p.steps }, (_, i) => (
+        <View transition={200} style={{ flex: 1, borderRadius: height / 2, backgroundColor: () => (i < Math.round(v() * p.steps!) ? val(p.color ?? theme().c.primary) : val(p.trackColor ?? theme().c.separator)) }} />
+      ))}
+    </View>
+  ) : (
+    <View testID={p.testID} style={{ height, borderRadius: height / 2, overflow: 'hidden', backgroundColor: p.trackColor ?? col('separator'), ...(p.showValue && !inside ? { flex: 1 } : p.style) }}>
+      <View
+        transition={250}
+        style={{ width: '100%', height, borderRadius: height / 2, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 7, backgroundColor: p.color ?? col('primary'), translateX: () => `${(v() - 1) * 100}%` }}
+      >
+        {p.striped && <Stripes animated={p.animated} />}
+        {inside && value}
+      </View>
+    </View>
+  );
+  return p.showValue && !inside ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, ...p.style }}>{bar}{value}</View> : bar;
+};
+
+/** value: 0..1; the children are in the middle, or with showValue the percent (format: its text) */
+export const ProgressRing = (p: {
+  value: MaybeSignal<number>; size?: number; width?: number; color?: Color; trackColor?: Color; showValue?: boolean; format?: (value: number) => string; style?: Box; testID?: string; children?: Child;
+}) => {
   const { size = 64, width = 6 } = p;
   const shown = createTween(() => clamp(val(p.value), 0, 1), { duration: 350 });
   return (
@@ -232,39 +457,106 @@ export const ProgressRing = (p: { value: MaybeSignal<number>; size?: number; wid
           if (shown() > 0) arc(val(p.color) ?? theme().c.primary, shown());
         }}
       />
-      {p.children}
+      {p.children ??
+        (p.showValue && (
+          <Text testID={p.testID && `${p.testID}-text`} numberOfLines={1} style={{ fontSize: Math.max(10, Math.round(size * 0.22)), fontWeight: '600', color: col('text') }}>
+            {() => (p.format || percent)(clamp(val(p.value), 0, 1))}
+          </Text>
+        ))}
     </View>
   );
 };
 
-/** A rating; parts of a star are shown. With onChange it can be pressed: value a signal (you keep it), or a number to start from. */
-export const Stars = (p: { value: MaybeSignal<number>; max?: number; size?: number; color?: string; onChange?: (value: number) => void; testID?: string }) => {
-  const { max = 5, size = 22, color = '#f5a623' } = p;
+/**
+ * A rating; parts of a star are shown. With onChange it can be pressed: value a signal (you keep it), or a number to
+ * start from. allowHalf: the left half of a star is half of it. icon: another shape (icons.heart); readonly: not pressed.
+ */
+export const Stars = (p: {
+  value: MaybeSignal<number>; max?: number; size?: number; color?: string; emptyColor?: Color; icon?: IconName; allowHalf?: boolean; readonly?: boolean; onChange?: (value: number) => void; testID?: string;
+}) => {
+  const { max = 5, size = 22, color = '#f5a623', icon = icons.star } = p;
   // a number (not a signal) with onChange: the stars keep what was pressed themselves
   const fixed = typeof p.value !== 'function';
   const [own, setOwn] = createSignal(fixed ? Number(p.value) || 0 : 0);
   const value = () => (fixed ? own() : val(p.value));
-  const press = p.onChange && ((v: number) => (fixed && setOwn(v), p.onChange!(v)));
+  const press = !p.readonly && p.onChange ? (v: number) => (fixed && setOwn(v), p.onChange!(v)) : undefined;
   return (
     <View testID={p.testID} style={{ flexDirection: 'row', gap: 3 }}>
       {Array.from({ length: max }, (_, i) => (
-        <View testID={p.testID && `${p.testID}-${i + 1}`} onPress={press && (() => press(i + 1))} style={{ width: size, height: size }}>
-          <Icon name={icons.star} size={size} fill color={col('border')} />
-          <View style={{ position: 'absolute', top: 0, left: 0, height: size, overflow: 'hidden', width: () => clamp(value() - i, 0, 1) * size }}>
-            <Icon name={icons.star} size={size} fill color={color} />
+        <View testID={p.testID && `${p.testID}-${i + 1}`} feedback={!p.allowHalf} onPress={press && (() => press(i + 1))} style={{ width: size, height: size }}>
+          <Icon name={icon} size={size} fill color={p.emptyColor ?? col('border')} />
+          <View pointerEvents='none' style={{ position: 'absolute', top: 0, left: 0, height: size, overflow: 'hidden', width: () => clamp(value() - i, 0, 1) * size }}>
+            <Icon name={icon} size={size} fill color={color} />
           </View>
+          {press && p.allowHalf && <View testID={p.testID && `${p.testID}-${i + 0.5}`} feedback={false} onPress={() => press(i + 0.5)} style={{ position: 'absolute', top: 0, left: 0, width: size / 2, height: size }} />}
         </View>
       ))}
     </View>
   );
 };
 
-/** What is shown where something is being loaded. */
-export const Skeleton = (p: { width?: number | `${number}%`; height?: number; radius?: number; style?: Box }) => {
+/**
+ * What is shown where something is being loaded. animation: pulse (the default), shimmer (a light that passes), or
+ * none; circle: a round one of width (or height) 40.
+ */
+export const Skeleton = (p: { width?: number | `${number}%`; height?: number; radius?: number; circle?: boolean; animation?: 'pulse' | 'shimmer' | 'none'; style?: Box }) => {
+  const animation = p.animation ?? 'pulse';
+  const side = p.circle ? (typeof p.width === 'number' ? p.width : p.height ?? 40) : 0;
+  const size: Box = p.circle ? { width: side, height: side, borderRadius: side / 2 } : { width: p.width ?? '100%', height: p.height ?? 14, borderRadius: p.radius ?? 6 };
+  if (animation === 'shimmer') {
+    const at = looping(1300);
+    return (
+      <View style={{ ...size, overflow: 'hidden', backgroundColor: col('border'), opacity: 0.7, ...p.style }}>
+        <View
+          pointerEvents='none'
+          style={{
+            position: 'absolute', top: 0, bottom: 0, left: 0, width: '60%', translateX: () => `${-100 + at() * 270}%`,
+            backgroundImage: () => (theme().mode === 'dark' ? 'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.14) 50%, rgba(255,255,255,0) 100%)' : 'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.75) 50%, rgba(255,255,255,0) 100%)'),
+          }}
+        />
+      </View>
+    );
+  }
   const [on, setOn] = createSignal(false);
-  const timer = setInterval(() => setOn(!on()), 750);
-  onCleanup(() => clearInterval(timer));
-  return <View transition={700} style={{ width: p.width ?? '100%', height: p.height ?? 14, borderRadius: p.radius ?? 6, backgroundColor: col('border'), opacity: () => (on() ? 0.9 : 0.35), ...p.style }} />;
+  if (animation === 'pulse') {
+    const timer = setInterval(() => setOn(!on()), 750);
+    onCleanup(() => clearInterval(timer));
+  }
+  return <View transition={700} style={{ ...size, backgroundColor: col('border'), opacity: () => (animation === 'none' ? 0.6 : on() ? 0.9 : 0.35), ...p.style }} />;
+};
+
+/**
+ * Skeletons in the shape of what comes: avatar (a circle and two lines), list (rows of them), card (a picture, a title
+ * and lines), paragraph (lines). While loading is true (or without it); then the children.
+ */
+export const SkeletonPreset = (p: { kind?: 'avatar' | 'list' | 'card' | 'paragraph'; rows?: number; lines?: number; animation?: 'pulse' | 'shimmer' | 'none'; loading?: MaybeSignal<boolean>; style?: Box; testID?: string; children?: Child }) => {
+  const a = p.animation;
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => <Skeleton animation={a} width={i === n - 1 && n > 1 ? '60%' : '100%'} />);
+  const avatar = () => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <Skeleton animation={a} circle width={44} />
+      <View style={{ flex: 1, gap: 9 }}>
+        <Skeleton animation={a} width='40%' />
+        <Skeleton animation={a} width='75%' height={12} />
+      </View>
+    </View>
+  );
+  const kind = p.kind ?? 'paragraph';
+  const body = () => (
+    <View testID={p.testID} style={{ gap: 12, ...p.style }}>
+      {kind === 'avatar' && [avatar(), p.lines ? lines(p.lines) : null]}
+      {kind === 'list' && Array.from({ length: p.rows ?? 3 }, avatar)}
+      {kind === 'card' && (
+        <View style={{ gap: 12, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: col('separator') }}>
+          <Skeleton animation={a} height={120} radius={8} />
+          <Skeleton animation={a} width='50%' height={18} />
+          {lines(p.lines ?? 2)}
+        </View>
+      )}
+      {kind === 'paragraph' && lines(p.lines ?? 3)}
+    </View>
+  );
+  return p.loading === undefined ? body() : <>{() => (val(p.loading) ? body() : p.children)}</>;
 };
 
 /** Copies a text and says so for a moment. Without a label it is only an icon. */

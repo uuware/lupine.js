@@ -34,6 +34,7 @@ import { Device } from './device';
 import { Features } from './features';
 import { Graphics } from './graphics';
 import { Touch } from './touch';
+import { Core2 } from './core2';
 
 // Every component and every style, on one page per group.
 
@@ -275,6 +276,7 @@ const groups: [string, (() => Child)[]][] = [
   ['gl', [Graphics]],
   ['more', Features],
   ['touch', [Touch]],
+  ['new', [Core2]],
 ];
 export const [group, setGroup] = createSignal(0);
 

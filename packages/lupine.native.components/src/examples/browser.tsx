@@ -15,7 +15,7 @@ import * as icons from 'lupine.core/icons';
 const Settings = () => (
   <>
     <IconButton name={icons.palette} color={col('headerText')} onPress={() => void pickTheme()} testID='pick-theme' />
-    {languages.length > 1 && <IconButton name={icons.language} color={col('headerText')} onPress={() => void pickLanguage()} testID='pick-language' />}
+    {languages.length > 1 && <IconButton name={icons.languages} color={col('headerText')} onPress={() => void pickLanguage()} testID='pick-language' />}
   </>
 );
 

@@ -2,7 +2,7 @@ import { MaybeSignal } from 'lupine.native.core';
 import { createMemo } from 'lupine.core';
 import { blendColor, contrastText, val, withAlpha } from '../index';
 import { chartColor, ChartFrame, ChartProps, fit, Frame, gridLine, text, textWidth, tooltip, useHidden, useSelection } from './frame';
-import { clamp, extent, formatCompact, formatNumber, isNum, labelEvery, niceTicks, Point, scale, Value } from './geometry';
+import { clamp, extent, formatCompact, chartNumber, isNum, labelEvery, niceTicks, Point, scale, Value } from './geometry';
 
 export interface ScatterPoint {
   x: number;
@@ -25,7 +25,7 @@ export const ScatterChart = (p: ScatterChartProps) => {
   const data = () => val(p.data);
   const { hidden, toggle } = useHidden();
   const selection = useSelection(p);
-  const format = p.formatValue ?? ((v: number) => formatNumber(v));
+  const format = p.formatValue ?? ((v: number) => chartNumber(v));
   const color = (i: number) => chartColor(i, data()[i].color, p.colors);
   const model = createMemo(() => {
     const visible = data().map((_, i) => i).filter((i) => !hidden().has(i));
@@ -128,7 +128,7 @@ export interface HeatMapProps extends ChartProps {
 export const HeatMap = (p: HeatMapProps) => {
   const values = () => val(p.values);
   const selection = useSelection(p);
-  const format = p.formatValue ?? ((v: number) => formatNumber(v));
+  const format = p.formatValue ?? ((v: number) => chartNumber(v));
   const draw = (f: Frame) => {
     const { ctx, width, height, fontSize, c } = f;
     const [low, high] = extent(values().flat(), p);

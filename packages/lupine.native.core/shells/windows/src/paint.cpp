@@ -40,6 +40,18 @@ Rect mapped(const Matrix& m, const Rect& r) {
   return out;
 }
 
+// as in CSS: the corners of the box get the first and the last color
+Paint linear(float angle, float x0, float y0, float w, float h, const std::vector<Paint::Stop>& stops) {
+  Paint paint;
+  paint.kind = Paint::Linear;
+  const float a = angle * kPi / 180;
+  const float length = (std::fabs(w * std::sin(a)) + std::fabs(h * std::cos(a))) / 2, x = std::sin(a) * length, y = -std::cos(a) * length;
+  const float g[4] = {x0 + w / 2 - x, y0 + h / 2 - y, x0 + w / 2 + x, y0 + h / 2 + y};
+  std::copy(g, g + 4, paint.geometry);
+  paint.stops = stops;
+  return paint;
+}
+
 } // namespace
 
 Path View::shape(float inset) const {
@@ -60,9 +72,11 @@ IDWriteTextLayout* View::layoutFor(float width) {
 
 Matrix View::matrix() const {
   Matrix m = Matrix::translate(frame.x + tx.now, frame.y + ty.now);
-  if (scale.now == 1 && rotate == 0) return m;
-  const float x = frame.width / 2, y = frame.height / 2, a = rotate * kPi / 180, k = scale.now;
-  return m * Matrix::translate(x, y) * Matrix{std::cos(a) * k, std::sin(a) * k, -std::sin(a) * k, std::cos(a) * k, 0, 0} * Matrix::translate(-x, -y);
+  if (scale.now == 1 && scaleX.now == 1 && scaleY.now == 1 && rotate == 0 && rotateX == 0 && rotateY == 0) return m;
+  // as in CSS: rotate, rotateX, rotateY, scale; turned around X or Y it is only flatter (cos < 0: from behind, mirrored)
+  const float x = frame.width / 2, y = frame.height / 2, a = rotate * kPi / 180;
+  const float kx = scale.now * scaleX.now * std::cos(rotateY * kPi / 180), ky = scale.now * scaleY.now * std::cos(rotateX * kPi / 180);
+  return m * Matrix::translate(x, y) * Matrix{std::cos(a), std::sin(a), -std::sin(a), std::cos(a), 0, 0} * Matrix{kx, 0, 0, ky, 0, 0} * Matrix::translate(-x, -y);
 }
 
 Matrix WinHost::toWindow(View& v) {
@@ -118,6 +132,8 @@ void WinHost::tick() {
     changed |= v.tx.step(now);
     changed |= v.ty.step(now);
     changed |= v.scale.step(now);
+    changed |= v.scaleX.step(now);
+    changed |= v.scaleY.step(now);
     bool scrolled = v.scrollX.step(now);
     scrolled |= v.scrollY.step(now);
     if (scrolled) rolled.push_back(v.id);
@@ -189,7 +205,9 @@ void WinHost::placeWindows() {
     const Matrix m = toWindow(v);
     if (shown) {
       View* top = hitAt((visible.left + visible.right) / 2.f / scale_, (visible.top + visible.bottom) / 2.f / scale_);
-      for (View* p = top; p && p != &v; p = p->parent)
+      // a view that draws nothing (a layer that only takes presses, over a video) doesn't hide it
+      const bool clear = top && top->type == "view" && top->children.empty() && (!top->hasBackground || (top->background >> 24) == 0) && top->gradient.empty() && top->borderWidth == 0 && !top->hasShadow;
+      for (View* p = top; p && p != &v && !clear; p = p->parent)
         if (!p->parent) top = nullptr;
       if (!top) shown = false;
       if (!top && v.edit) {
@@ -278,8 +296,10 @@ void WinHost::paintScene(Painter& p) {
 void WinHost::paintView(Painter& p, View& v) {
   if (v.hidden || v.opacity.now < 0.004f) return;
   const float w = v.frame.width, h = v.frame.height;
+  const Matrix placed = v.matrix();
+  if (std::fabs(placed.a * placed.d - placed.b * placed.c) < 1e-6f) return; // edge on
   p.save();
-  p.concat(v.matrix());
+  p.concat(placed);
   const bool clips = v.clip || v.type == "scroll";
   const float margin = v.hasShadow ? v.shadowBlur * 1.5f + std::max(std::fabs(v.shadowX), std::fabs(v.shadowY)) + 1 : 2;
   if ((clips || v.children.empty()) && !p.visible(-margin, -margin, w + margin * 2, h + margin * 2)) return p.restore();
@@ -311,17 +331,7 @@ void WinHost::paintView(Painter& p, View& v) {
     else if (v.radius > 0) p.fillRound(0, 0, w, h, v.radius, Paint(v.background));
     else p.fillRect(0, 0, w, h, Paint(v.background));
   }
-  if (!v.gradient.empty()) {
-    Paint paint;
-    paint.kind = Paint::Linear;
-    const float a = v.gradientAngle * kPi / 180;
-    // as in CSS: the corners get the first and the last color
-    const float length = (std::fabs(w * std::sin(a)) + std::fabs(h * std::cos(a))) / 2, x = std::sin(a) * length, y = -std::cos(a) * length;
-    const float g[4] = {w / 2 - x, h / 2 - y, w / 2 + x, h / 2 + y};
-    std::copy(g, g + 4, paint.geometry);
-    paint.stops = v.gradient;
-    p.fill(v.shape(), paint);
-  }
+  if (!v.gradient.empty()) p.fill(v.shape(), linear(v.gradientAngle, 0, 0, w, h, v.gradient));
   if (clips) p.clip(v.shape());
   paintContent(p, v);
   if (v.type == "scroll") {
@@ -356,7 +366,11 @@ void WinHost::paintContent(Painter& p, View& v) {
   if (v.type == "text") {
     if (IDWriteTextLayout* layout = v.layoutFor(w - v.padding.left - v.padding.right)) {
       if (selected_ == v.id) paintSelection(p, v, layout);
+      // textGradient: over the box of the text
+      const Paint gradient = v.textGradient.empty() ? Paint() : linear(v.textAngle, v.padding.left, v.padding.top, w - v.padding.left - v.padding.right, h - v.padding.top - v.padding.bottom, v.textGradient);
+      if (!v.textGradient.empty()) p.textPaint = &gradient;
       drawLayout(p, layout, v.padding.left, v.padding.top, textColor(v));
+      p.textPaint = nullptr;
     }
   } else if (v.isInput()) {
     paintInput(p, v);

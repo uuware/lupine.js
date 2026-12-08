@@ -45,8 +45,10 @@ const rectOf = (h: Handle): Rect => {
 
 /** A box next to a part of the window. It is laid out first, then it has a size and can be placed. */
 const Floating = (p: {
-  anchor: () => Rect; placement: Placement; align?: 'start' | 'center' | 'end'; gap?: number; arrow?: boolean; shown: () => boolean; color: () => string; style?: Style<ViewStyle>; testID?: string; children?: Child;
+  anchor: () => Rect; placement: Placement; align?: 'start' | 'center' | 'end'; gap?: number; arrow?: boolean; shown: () => boolean; color: () => string; style?: Style<ViewStyle>; onHover?: (inside: boolean) => void; testID?: string; children?: Child;
 }) => {
+  // room around the box for the arrow: what sticks out of a view is cut off on some platforms (Android)
+  const pad = p.arrow ? 9 : 0;
   const [size, setSize] = createSignal<Size | null>(null);
   const at = createMemo(() => (size() ? placeNear(p.anchor(), size()!, windowInfo(), p.placement, p) : null));
   const on = () => !!at() && p.shown();
@@ -55,16 +57,17 @@ const Floating = (p: {
     if (!a || !p.arrow) return null;
     const along = { top: 'left', bottom: 'left', left: 'top', right: 'top' }[a.side];
     const edge = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }[a.side];
-    return <View style={{ position: 'absolute', [along]: a.arrow - 6, [edge]: -5, width: 12, height: 12, rotate: 45, borderRadius: 2, backgroundColor: p.color }} />;
+    return <View style={{ position: 'absolute', [along]: pad + a.arrow - 6, [edge]: pad - 6, width: 12, height: 12, rotate: 45, borderRadius: 2, backgroundColor: p.color }} />;
   };
   return (
     <View
-      onLayout={(l) => setSize({ width: l.width, height: l.height })} testID={p.testID} catchTouches
-      style={{ position: 'absolute', left: 0, top: 0, maxWidth: () => windowInfo().width - 16, translateX: () => at()?.x ?? 0, translateY: () => at()?.y ?? 0, opacity: () => (on() ? 1 : 0) }}
+      onLayout={(l) => setSize({ width: l.width - pad * 2, height: l.height - pad * 2 })} testID={p.testID} catchTouches onHover={p.onHover}
+      style={{ position: 'absolute', left: 0, top: 0, maxWidth: () => windowInfo().width - 16 + pad * 2, translateX: () => (at()?.x ?? 0) - pad, translateY: () => (at()?.y ?? 0) - pad, opacity: () => (on() ? 1 : 0) }}
     >
-      <View transition={140} style={{ opacity: () => (on() ? 1 : 0), scale: () => (on() ? 1 : 0.94) }}>
-        {arrow}
+      <View transition={140} style={{ padding: pad, opacity: () => (on() ? 1 : 0), scale: () => (on() ? 1 : 0.94) }}>
         <View style={{ backgroundColor: p.color, borderRadius: 12, ...p.style }}>{p.children}</View>
+        {/* over the box: under it, the shadow of the box would hide it */}
+        {arrow}
       </View>
     </View>
   );
@@ -138,6 +141,99 @@ export const PopupMenu = (p: { items: MaybeSignal<readonly PopupItem[]>; onSelec
     if (value !== null) p.onSelect(value);
   };
   return <View ref={(h) => (own = h)} testID={p.testID} onPress={open} style={{ alignSelf: 'flex-start', ...p.style }}>{p.children}</View>;
+};
+
+/**
+ * A menu for a long press (a right click on desktops and the web) on its children: a list row, a picture.
+ * <ContextMenu items={[{ label: 'Copy', value: 'copy', icon: icons.copy }]} onSelect={(v) => ...}><Row … /></ContextMenu>
+ */
+export const ContextMenu = (p: { items: MaybeSignal<readonly PopupItem[]>; onSelect: (value: string) => void; onOpen?: () => void; width?: number; disabled?: MaybeSignal<boolean>; style?: Style<ViewStyle>; testID?: string; children?: Child }) => {
+  let own: Handle;
+  const open = async () => {
+    if (val(p.disabled ?? false)) return;
+    p.onOpen?.();
+    const value = await showPopup(rectOf(own), val(p.items), { placement: 'bottom', align: 'start', width: p.width });
+    if (value !== null) p.onSelect(value);
+  };
+  return <View ref={(h) => (own = h)} testID={p.testID} onLongPress={open} style={p.style}>{p.children}</View>;
+};
+
+// ---- popover
+
+export interface PopoverOptions {
+  placement?: Placement;
+  align?: 'start' | 'center' | 'end';
+  /** an arrow to what it belongs to (default true) */
+  arrow?: boolean;
+  title?: Str;
+  width?: number;
+  onClose?: () => void;
+  /** false: no mask that closes it when pressed (shown while the mouse stays) */
+  mask?: boolean;
+  testID?: string;
+}
+/** Anything in a bubble next to a part of the window; returns what closes it (once: onClose too). */
+export const showPopover = (anchor: Rect, content: (close: () => void) => Child, o: PopoverOptions & { /** the mouse comes into the bubble or leaves it */ onHover?: (inside: boolean) => void } = {}) => {
+  const testID = o.testID ?? 'popover';
+  let closed = false;
+  const closeIt = () => {
+    if (closed) return;
+    closed = true;
+    close();
+    o.onClose?.();
+  };
+  const close = openSoft((shown) => {
+    onBack(closeIt);
+    return (
+      <>
+        {o.mask !== false && <View testID={`${testID}-mask`} feedback={false} onPress={closeIt} style={cover} />}
+        <Floating
+          anchor={() => anchor} placement={o.placement ?? 'bottom'} align={o.align ?? 'center'} gap={o.arrow === false ? 6 : 10} arrow={o.arrow !== false} shown={shown}
+          color={() => theme().c[theme().mode === 'dark' ? 'buttonBg' : 'bgElevated']} testID={testID} onHover={o.onHover}
+          style={{ width: o.width, maxWidth: 340, padding: 14, gap: 8, boxShadow: shadow }}
+        >
+          {o.title !== undefined && <Text testID={`${testID}-title`} style={{ fontSize: 16, fontWeight: '600', color: col('text') }}>{o.title}</Text>}
+          {content(closeIt)}
+        </Floating>
+      </>
+    );
+  });
+  return closeIt;
+};
+
+/**
+ * A bubble with anything in it (Tooltip has only a text), next to its children when they are pressed (or held,
+ * or the mouse stays there): <Popover title='Share' content={(close) => <Buttons … />}><Button title='Share' /></Popover>
+ * open/onOpenChange: shown by a signal.
+ */
+export const Popover = (p: PopoverOptions & { content: (close: () => void) => Child; trigger?: 'press' | 'longPress' | 'hover'; open?: () => boolean; onOpenChange?: (open: boolean) => void; style?: Style<ViewStyle>; children?: Child }) => {
+  let own: Handle;
+  let closeIt: (() => void) | null = null;
+  let wait: any;
+  // hover: the mouse may go from the target into the bubble (and back) without closing it
+  const onHover = (inside: boolean) => {
+    clearTimeout(wait);
+    wait = setTimeout(inside ? show : hide, inside ? 300 : 200);
+  };
+  const show = () => {
+    if (closeIt) return;
+    p.onOpenChange?.(true);
+    closeIt = showPopover(rectOf(own), p.content, {
+      ...p,
+      mask: p.trigger !== 'hover',
+      onHover: p.trigger === 'hover' ? onHover : undefined,
+      onClose: () => {
+        closeIt = null;
+        p.onOpenChange?.(false);
+        p.onClose?.();
+      },
+    });
+  };
+  const hide = () => closeIt?.();
+  if (p.open) createEffect(() => (p.open!() ? setTimeout(show, 0) : untrack(() => hide())));
+  onCleanup(() => (clearTimeout(wait), hide()));
+  const touch = p.open ? {} : p.trigger === 'hover' ? { onHover } : p.trigger === 'longPress' ? { onLongPress: show } : { onPress: show };
+  return <View ref={(h) => (own = h)} testID={p.testID && `${p.testID}-target`} {...touch} style={{ alignSelf: 'flex-start', ...p.style }}>{p.children}</View>;
 };
 
 // ---- tooltip

@@ -63,7 +63,7 @@ export const App = () => {
           items={items} active={router.tab} onPress={router.navigate} width={240}
           header={
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 18 }}>
-              <Icon name={icons.logo} size={26} color={col('primary')} />
+              <Icon name={icons.lupine} size={26} color={col('primary')} />
               <Text style={{ fontSize: 17, fontWeight: '700', color: col('text') }}>{tr('app.name', 'Lupine Notes')}</Text>
             </View>
           }

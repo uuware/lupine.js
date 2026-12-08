@@ -58,8 +58,10 @@ std::string info(float scale) {
   DWORD clock24 = 0, textScale = 100, size = sizeof textScale;
   GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_ITIME | LOCALE_RETURN_NUMBER, reinterpret_cast<LPWSTR>(&clock24), sizeof clock24 / sizeof(wchar_t));
   RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Accessibility", L"TextScaleFactor", RRF_RT_REG_DWORD, nullptr, &textScale, &size);
+  BOOL animations = TRUE; // Settings, Accessibility, Visual effects, Animation effects
+  SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0);
   return std::to_string(version.dwMajorVersion) + "." + std::to_string(version.dwMinorVersion) + "." + std::to_string(version.dwBuildNumber) + "\n" + (model.empty() ? "PC" : toUtf8(model)) + "\n" + toUtf8(maker) + "\n" LUPINE_APP_VERSION "\n" LUPINE_APP_ID "\n0\n" +
-         std::to_string(scale) + "\n" + timezone() + "\n" + (clock24 ? "1" : "0") + "\n" + std::to_string(textScale / 100.0);
+         std::to_string(scale) + "\n" + timezone() + "\n" + (clock24 ? "1" : "0") + "\n" + std::to_string(textScale / 100.0) + (animations ? "\n0" : "\n1");
 }
 
 // of the connected adapter that Windows prefers

@@ -59,8 +59,8 @@ struct View {
 
   Rect frame; // in the parent
   Insets padding;
-  Animated opacity = 1, tx, ty, scale = 1;
-  float rotate = 0;
+  Animated opacity = 1, tx, ty, scale = 1, scaleX = 1, scaleY = 1;
+  float rotate = 0, rotateX = 0, rotateY = 0; // degrees; X and Y: drawn flatter, without perspective
   double transition = 0;
   char grab = 0; // a touch that moves: 1 anyhow, 'x' or 'y' that way
   bool translated = false, hidden = false, through = false, boxNone = false, catchTouches = false, feedback = true, pressed = false, disabled = false;
@@ -79,6 +79,8 @@ struct View {
 
   // text, title of a button, value of an input
   TextSpec spec;
+  float textAngle = 0; // textGradient
+  std::vector<Paint::Stop> textGradient;
   ComPtr<IDWriteTextLayout> layout;
   float layoutWidth = -1;
   IDWriteTextLayout* layoutFor(float width);
@@ -107,6 +109,7 @@ struct View {
   // image, canvas
   std::string src, headers, mode = "cover";
   std::wstring temporary; // file of a video that was loaded with headers
+  float contentWidth = -1, contentHeight = -1; // onContentSize: what was sent last
   BitmapRef picture;
   // a canvas on the graphics card: what it draws, and its picture
   Bytes commands;

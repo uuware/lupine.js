@@ -202,7 +202,7 @@ const items: MenuItem[] = [
       { key: 'quit', label: 'Quit' },
     ],
   },
-  { key: 'help', label: 'Help', icon: icons.help },
+  { key: 'help', label: 'Help', icon: icons.circleHelp },
 ];
 
 export const Desktop = () => {
@@ -227,13 +227,14 @@ export const Desktop = () => {
 
 ### Keyboard shortcuts
 
-`onShortcut({ 'mod+s': save, escape: close })` runs while the component lives; `mod` is ⌘ on Apple systems and Ctrl elsewhere. `onKey(fn)` gets every key of a hardware keyboard (`key`, `ctrl`, `meta`, `alt`, `shift`), not the text typed into a field. `shortcutText('mod+shift+s')` is how a menu shows it (⇧⌘S or Ctrl+Shift+S), `matchShortcut(shortcut, key)` tests one.
+`onShortcut({ 'mod+s': save, escape: close })` runs while the component lives; `mod` is ⌘ on Apple systems and Ctrl elsewhere. `onKey(fn)` gets every key of a hardware keyboard (`key`, `ctrl`, `meta`, `alt`, `shift`, `field`), not the text typed into a field: of the keys pressed in a field only Escape comes, and with `onKey(fn, { fields: true })` also ArrowUp, ArrowDown, Enter, Tab, PageUp and PageDown, with `field` true. On desktops and in pages Escape is also back (`onBack` closes a dialog or a sheet); a handler that has done something with Escape calls `escapeUsed()` (from lupine.native.core), so that the same key doesn't also go back. `onShortcut` and `Hotkeys` do that for you. `shortcutText('mod+shift+s')` is how a menu shows it (⇧⌘S or Ctrl+Shift+S), `matchShortcut(shortcut, key)` tests one. Shortcuts with titles for a help sheet, and layers for dialogs: [`Hotkeys`](#hotkeys-and-a-command-palette).
 
 ## Steps
 
 ```tsx
 import { createSignal } from 'lupine.native.core';
 import { Steps, T, TextField, Wizard } from 'lupine.native.components';
+import * as icons from 'lupine.core/icons';
 
 export const Order = () => {
   const [step, setStep] = createSignal(1); // from 0
@@ -241,9 +242,18 @@ export const Order = () => {
   return (
     <>
       <Steps titles={['Address', 'Payment', 'Done']} step={step} onPress={setStep} />
+      <Steps
+        vertical
+        items={[
+          { title: 'Order placed', description: 'Monday 10:24', status: 'done' },
+          { title: 'Payment refused', description: 'The card was declined.', status: 'error' },
+          { title: 'Shipped', description: 'Within 2 days', status: 'wait', icon: icons.send },
+        ]}
+      />
       <Wizard
+        vertical
         steps={[
-          { title: 'Name', content: () => <TextField label='Name' value={name} onChangeText={setName} />, valid: () => !!name() },
+          { title: 'Name', description: 'As on your card', content: () => <TextField label='Name' value={name} onChangeText={setName} />, valid: () => !!name() },
           { title: 'Check', content: () => <T>{name}</T> },
         ]}
         onDone={() => console.log('done')}
@@ -253,7 +263,83 @@ export const Order = () => {
 };
 ```
 
-`Steps` shows where you are (`titles`, `step` from 0, `error`); done steps can be pressed (`onPress`). `Wizard` adds the content of the current step and Back / Next buttons; Next waits for `valid`, the last one is `doneText` (default "Finish") and calls `onDone`.
+`Steps` shows where you are: `titles`, or `items` (`title`, `description`, `status`, `icon` instead of the number, and `content` under the description when vertical); `step` from 0, `error` (the current step failed), `vertical`. Without its own `status` (`'done'`, `'current'`, `'error'`, `'wait'`) a step is done before `step`, current at it and waiting after it. Done steps can be pressed (`onPress`).
+
+`Wizard` adds the content of the current step and Back / Next buttons; Next waits for `valid`, the last one is `doneText` (default "Finish") and calls `onDone`. Steps may have a `description`. With `vertical` the content and the buttons are under the title of the current step.
+
+## Toolbars and filters
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { DropdownMenu, Toolbar } from 'lupine.native.components';
+import * as icons from 'lupine.core/icons';
+
+export const Editor = () => {
+  const [bold, setBold] = createSignal(false);
+  const [kind, setKind] = createSignal('all');
+  const [sort, setSort] = createSignal('new');
+  return (
+    <>
+      <Toolbar
+        items={[
+          { key: 'bold', icon: icons.bold, label: 'Bold', selected: bold, onPress: () => setBold(!bold()) },
+          { key: 'link', icon: icons.link, label: 'Link', onPress: () => {} },
+          { key: 'image', icon: icons.image, label: 'Picture', onPress: () => {} },
+          { key: 'code', icon: icons.code, label: 'Code', disabled: true },
+          { key: 'clear', icon: icons.removeFormatting, label: 'Clear formatting', destructive: true, onPress: () => {} },
+        ]}
+      />
+      <DropdownMenu
+        items={[
+          { key: 'kind', options: [{ label: 'All', value: 'all' }, { label: 'Books', value: 'books', icon: icons.book }], value: kind, onChange: setKind },
+          { key: 'sort', options: [{ label: 'Newest', value: 'new' }, { label: 'Price', value: 'price' }], value: sort, onChange: setSort },
+        ]}
+      />
+    </>
+  );
+};
+```
+
+| Name | Props |
+| --- | --- |
+| `Toolbar` | a row of icon buttons; what doesn't fit goes into a menu behind "…" at the end: `items` (`key`, `icon`, `label` (in that menu, and for screen readers), `onPress`, `disabled`, `selected`, `destructive`), `iconSize` (20), `gap` (4), `align` (`'start'`, `'center'`, `'end'`), `menuWidth`, `style` |
+| `DropdownMenu` | filters in a bar at the top of a list: a press drops the options of one below the bar, over the list. `items` (`key`, `options`, `value`, `onChange`, `title` (shown when no option has the value), `disabled`), `activeColor`, `maxHeight` (of the panel, default 60% of the window), `style` |
+
+## Hotkeys and a command palette
+
+```tsx
+import { Button, Command, CommandPalette, Hotkeys, KeyCaps, openCommandPalette, setThemePref, themePref } from 'lupine.native.components';
+import * as icons from 'lupine.core/icons';
+
+const commands: Command[] = [
+  { id: 'new', group: 'File', title: 'New file', icon: icons.filePlus, shortcut: 'mod+n', run: () => console.log('new') },
+  { id: 'save', group: 'File', title: 'Save', icon: icons.save, shortcut: 'mod+s', run: () => console.log('save') },
+  { id: 'theme', group: 'View', title: 'Toggle dark theme', icon: icons.moon, keywords: 'dark light mode', run: () => setThemePref(themePref() === 'dark' ? 'light' : 'dark') },
+  { id: 'keys', group: 'Help', title: 'Keyboard shortcuts', icon: icons.keyboard, run: Hotkeys.showHelp },
+];
+
+export const Desktop = () => {
+  Hotkeys.add({
+    'mod+s': { run: () => console.log('save'), title: 'Save' },
+    'shift+?': { run: Hotkeys.showHelp, title: 'Keyboard shortcuts' },
+  });
+  return (
+    <>
+      <CommandPalette commands={commands} />
+      <Button title='Commands' icon={icons.command} onPress={async () => console.log(await openCommandPalette(commands))} />
+      <KeyCaps keys='mod+k' />
+    </>
+  );
+};
+```
+
+`Hotkeys.add(map, { modal? })` adds keyboard shortcuts of desktops and the web while the component lives, and returns the function that removes them. A value is a function, or `{ run, title?, group?, when?, fields? }`: `title` puts it into the list of `Hotkeys.showHelp()` (a sheet), `when` turns it on and off, `fields` lets it work in a text field too, for ArrowUp, ArrowDown, Enter, Tab, PageUp and PageDown (keys typed into a field are otherwise the field's, except with Ctrl or ⌘; Escape always comes). A `run` that returns `false` passes the key on. `mod` is ⌘ on a Mac and Ctrl elsewhere; `'shift+?'` also matches a `?` typed without shift. With `modal`, the hotkeys added before get no keys while these exist (a dialog). `Hotkeys.list()` and `Hotkeys.text(keys)` (⇧⌘S or Ctrl+Shift+S) are for lists of your own; `KeyCaps` shows a shortcut as keys.
+
+`openCommandPalette(commands, { placeholder? })` opens a field with the commands that fit what is typed (every word has to be found in the `title`, `keywords` or `group`), the best first, kept together by group; Enter runs one. It answers with the `id` of the command that was run, or `null`. A `Command` has `id`, `title`, `icon`, `shortcut` (shown on the right; it isn't registered, see `Hotkeys`), `group`, `keywords`, `disabled`, `run`. `CommandPalette` renders nothing and opens it with `hotkey` (default `'mod+k'`); `onRun(id)` gets what was run.
+
+The arrow keys (and Ctrl+N, Ctrl+P) move through the list while the search field has the focus; Escape closes it.
+
+<img src="/lupine.js/assets/doc/demo/command-palette.png" width="320" alt="openCommandPalette">
 
 ## Lower level
 

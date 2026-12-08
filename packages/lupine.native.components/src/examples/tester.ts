@@ -71,6 +71,12 @@ export const drag = async (id: string, from: [number, number], to: [number, numb
   touch(id, 'end', ...to);
   await sleep(60);
 };
+/** a long press (a right click on desktops) */
+export const longPress = async (id: string, ms = 300) => {
+  const ok = act(id, 'longPress');
+  await sleep(ms);
+  return ok;
+};
 export const type = async (id: string, value: string) => {
   if (!act(id, 'focused')) act(id, 'focus');
   await sleep(250);
@@ -104,5 +110,5 @@ export const result = () => {
 };
 
 /** what a test of an example gets */
-export const tester = { act, check, click, type, blur, text, exists, until, sleep, touch, doubleTap, drag, shot, open: openGroup, show: showDemo, back };
+export const tester = { act, check, click, longPress, type, blur, text, exists, until, sleep, touch, doubleTap, drag, shot, open: openGroup, show: showDemo, back };
 export type Tester = typeof tester;

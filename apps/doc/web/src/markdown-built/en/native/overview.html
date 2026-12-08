@@ -36,7 +36,7 @@ export const App = () =&gt; {
 <h2 id="what-is-special"><a class="header-anchor" href="#what-is-special">#</a>What is special</h2><ul>
 <li><strong>No virtual DOM</strong>: a component function runs once and connects signals with properties of controls. An update writes the new value to that one control.</li>
 <li><strong>No compiler of its own</strong>: plain TSX, bundled by esbuild. A signal is passed as a function: <code>{count}</code> or <code>{() =&gt; count() * 2}</code>, not <code>{count()}</code>.</li>
-<li><strong>The engine is part of the program</strong>: Hermes is built from source and linked in, and the app is bytecode. A release build is 4 to 6 MB. QuickJS can take its place on iOS, macOS and Windows (<code>--engine=quickjs</code>).</li>
+<li><strong>The engine is part of the program</strong>: Hermes is built from source and linked in, and the app is bytecode. A release build is 4 to 6 MB. QuickJS-ng can take its place on every platform (<code>--engine=quickjs</code>).</li>
 <li><strong>Synchronous</strong>: JavaScript runs on the UI thread; an event, what it changes and one layout are one step, so fields and gestures are never a step behind.</li>
 <li><strong>The same everywhere</strong>: components, styles, gestures, canvas and audio behave alike on five platforms; what differs is in <a href="javascript:lpPressLoad('/en/native/platforms')">Platforms</a>.</li>
 </ul>

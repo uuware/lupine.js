@@ -32,7 +32,7 @@ export const Page = () =&gt; &lt;Button title=&#39;询问&#39; onPress={run} /&g
 <td>关闭时</td>
 </tr>
 <tr>
-<td><code>MessageBox.confirm({ title?, message, okText?, cancelText?, destructive? })</code></td>
+<td><code>MessageBox.confirm({ title?, message, okText?, cancelText?, destructive?, onOk? })</code></td>
 <td>点“确定”时为 <code>true</code></td>
 </tr>
 <tr>
@@ -48,16 +48,20 @@ export const Page = () =&gt; &lt;Button title=&#39;询问&#39; onPress={run} /&g
 <td>值，或 <code>null</code></td>
 </tr>
 </tbody></table>
-<p><code>selected</code> 的选项打勾，<code>destructive</code> 的选项显示为红色（序号或值）。没有给出的文字（确定、取消）使用当前语言。</p>
+<p><code>selected</code> 的选项打勾，<code>destructive</code> 的选项显示为红色（序号或值）。没有给出的文字（确定、取消）使用当前语言。<code>confirm</code> 的 <code>onOk</code> 在面板关闭之前执行：它的 promise 运行期间“确定”按钮变成加载图标，失败时面板保持打开：</p>
+<pre><code class="language-tsx">const removed = await MessageBox.confirm({ message: &#39;删除这个文件？&#39;, destructive: true, onOk: () =&gt; api.remove(id) });
+</code></pre>
 <p><img src="/lupine.js/assets/doc/demo/sheet-actionsheet.png" width="220" alt="ActionSheet.select"> <img src="/lupine.js/assets/doc/demo/sheet-confirm.png" width="220" alt="MessageBox.confirm"></p>
-<h2 id="消息"><a class="header-anchor" href="#消息">#</a>消息</h2><pre><code class="language-tsx">import { Banner, Loading, showProgress, Toast } from &#39;lupine.native.components&#39;;
+<h2 id="消息"><a class="header-anchor" href="#消息">#</a>消息</h2><pre><code class="language-tsx">import { Banner, Loading, LoadingBar, showProgress, Toast } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
 export const save = async (upload: (onProgress: (part: number) =&gt; void) =&gt; Promise&lt;void&gt;) =&gt; {
   Toast.success(&#39;已保存&#39;);
-  Banner.show({ title: &#39;新消息&#39;, text: &#39;你好&#39;, icon: icons.chat, onPress: () =&gt; {} });
+  Toast.show({ kind: &#39;success&#39;, text: &#39;已发送&#39;, action: { label: &#39;查看&#39;, onPress: () =&gt; {} } });
+  Banner.show({ title: &#39;新消息&#39;, text: &#39;你好&#39;, icon: icons.messageCircle, onPress: () =&gt; {} });
 
   await Loading.during(new Promise((done) =&gt; setTimeout(done, 1000)), &#39;请稍候…&#39;);
+  await LoadingBar.during(fetch(&#39;https://example.com/notes&#39;));
 
   const box = showProgress(&#39;photo.jpg&#39;);
   await upload((part) =&gt; box.set(part)); // 0..1
@@ -76,6 +80,10 @@ export const save = async (upload: (onProgress: (part: number) =&gt; void) =&gt;
 <td>顶部的简短消息；同时只显示一个，显示时长随文字长度变化</td>
 </tr>
 <tr>
+<td><code>Toast.show({ text, kind?, ms?, action? })</code></td>
+<td>带一个按钮的 Toast：<code>action</code> 是 <code>{ label, onPress }</code>；显示时间多 2 秒</td>
+</tr>
+<tr>
 <td><code>Banner.show({ title?, text, icon?, ms?, onPress? })</code></td>
 <td>顶部的通知，自己消失或向上推走；返回隐藏它的函数</td>
 </tr>
@@ -91,7 +99,58 @@ export const save = async (upload: (onProgress: (part: number) =&gt; void) =&gt;
 <td><code>showProgress(title?)</code></td>
 <td>底部带百分比的进度框，页面仍可使用：<code>set(fraction, title?)</code>、<code>close()</code></td>
 </tr>
+<tr>
+<td><code>LoadingBar.start()</code> / <code>done()</code> / <code>fail()</code></td>
+<td>加载时窗口顶部的一条细进度条；它自己慢慢前进，<code>done</code> 走满，<code>fail</code> 以红色走满。另有 <code>set(fraction)</code>、<code>value()</code>、<code>during(promise)</code>（开始，然后完成或失败；返回结果）</td>
+</tr>
 </tbody></table>
+<pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Button, Snackbar, Toast } from &#39;lupine.native.components&#39;;
+
+export const Photos = () =&gt; {
+  const [items, setItems] = createSignal([&#39;照片 1&#39;, &#39;照片 2&#39;, &#39;照片 3&#39;]);
+  const remove = (name: string) =&gt; {
+    const before = items();
+    setItems(before.filter((x) =&gt; x !== name));
+    Snackbar.show(`已删除${name}`, { action: { label: &#39;撤销&#39;, onPress: () =&gt; setItems(before) } });
+  };
+  const failed = () =&gt;
+    Snackbar.show(&#39;上传失败&#39;, { kind: &#39;error&#39;, closable: true, action: { label: &#39;重试&#39;, onPress: () =&gt; Toast.info(&#39;再试一次&#39;) }, onClose: (why) =&gt; console.log(why) });
+  return (
+    &lt;&gt;
+      {() =&gt; items().map((name) =&gt; &lt;Button title={name} onPress={() =&gt; remove(name)} /&gt;)}
+      &lt;Button title=&#39;上传&#39; onPress={failed} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>Snackbar.show(text, options?)</code> 是底部带按钮（比如“撤销”“重试”）的提示。同时来了好几条时，它们排队，一条接一条显示。选项：<code>action</code>（<code>{ label, onPress }</code>）、<code>ms</code>（显示多久：4 秒，有按钮时 6 秒）、<code>kind</code>（显示 <code>&#39;info&#39;</code>、<code>&#39;success&#39;</code>、<code>&#39;warning&#39;</code> 或 <code>&#39;error&#39;</code> 的图标）、<code>closable</code>（一个 ×）、<code>onClose(why)</code>（<code>&#39;action&#39;</code>、<code>&#39;timeout&#39;</code> 或 <code>&#39;closed&#39;</code>）。它返回 <code>{ close }</code>。</p>
+<img src="/lupine.js/assets/doc/demo/snackbar.png" width="220" alt="Snackbar">
+
+<h2 id="就地确认-分享"><a class="header-anchor" href="#就地确认-分享">#</a>就地确认、分享</h2><pre><code class="language-tsx">import { Button, Popconfirm, ShareSheet } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+const targets = [
+  { key: &#39;message&#39;, label: &#39;短信&#39;, icon: icons.messageCircle, color: &#39;#34c759&#39; },
+  { key: &#39;mail&#39;, label: &#39;邮件&#39;, icon: icons.mail, color: &#39;#1677ff&#39; },
+  { key: &#39;print&#39;, label: &#39;打印&#39;, icon: icons.printer, color: &#39;#8e8e93&#39; },
+];
+
+export const Note = (p: { remove: () =&gt; Promise&lt;void&gt; }) =&gt; (
+  &lt;&gt;
+    &lt;Popconfirm title=&#39;删除这条笔记？&#39; message=&#39;删除后无法恢复。&#39; okText=&#39;删除&#39; destructive onConfirm={p.remove}&gt;
+      &lt;Button title=&#39;删除&#39; kind=&#39;destructive&#39; icon={icons.trash} /&gt;
+    &lt;/Popconfirm&gt;
+    &lt;Button
+      title=&#39;分享&#39;
+      icon={icons.share}
+      onPress={async () =&gt; console.log(await ShareSheet.open({ title: &#39;分享这条笔记&#39;, targets, content: { url: &#39;https://example.com/notes/42&#39; } }))}
+    /&gt;
+  &lt;/&gt;
+);
+</code></pre>
+<p><code>Popconfirm</code> 在执行某个操作前先问一句，用一个紧挨着子元素的小气泡；窄窗口（手机）上改用 <code>MessageBox.confirm</code> 的底部面板（<code>sheet</code>：<code>&#39;auto&#39;</code> 默认、<code>true</code>、<code>false</code>）。属性：<code>title</code>、<code>message</code>、<code>okText</code>、<code>cancelText</code>、<code>destructive</code>（“确定”显示为红色）、<code>icon</code>（默认警告图标；<code>null</code>：不要）、<code>onConfirm</code>（返回 promise 时按钮变成加载图标直到完成，失败时保持打开）、<code>onCancel</code>、<code>placement</code>、<code>disabled</code>、<code>width</code>。</p>
+<p><code>ShareSheet.open(options)</code> 在底部面板里列出分享目标，返回所选目标的 <code>key</code>，或 <code>null</code>。选项：<code>title</code>、<code>text</code>（标题下的一行字）、<code>targets</code>（<code>key</code>、<code>label</code>、<code>icon</code>、圆形图标的背景色 <code>color</code>；给一个二维数组就是多行，每行可横向滚动）、<code>content</code>（<code>{ text?, url?, title?, file? }</code>）、<code>copy</code> 和 <code>system</code>（有 <code>content</code> 时默认为 true：“复制链接”，以及打开系统分享对话框的“更多”；这两项由面板自己完成）、<code>cancelText</code>。</p>
 <h2 id="面板"><a class="header-anchor" href="#面板">#</a>面板</h2><p>面板由 signal 控制打开和关闭：</p>
 <pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
 import { BottomSheet, Button, Dialog, SideMenu, SlidePanel, T } from &#39;lupine.native.components&#39;;
@@ -158,16 +217,22 @@ export const MapPage = () =&gt; {
 <p><code>DragSheet</code> 是放在页面前面（页面的最后一个子元素）的面板，停在 <code>heights</code> 中的某个高度（页面高度的比例）；<code>at</code> 是序号，<code>mask</code> 让页面变暗，<code>head</code> 替换拖动把手，内容可以滚动。</p>
 <p><img src="/lupine.js/assets/doc/demo/sheet-dragsheet.png" width="220" alt="DragSheet"> <img src="/lupine.js/assets/doc/demo/sheet-dialog.png" width="220" alt="Dialog"></p>
 <h2 id="菜单-提示-引导"><a class="header-anchor" href="#菜单-提示-引导">#</a>菜单、提示、引导</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
-import { Button, Icon, PopupMenu, startTour, T, Tooltip, TourTarget } from &#39;lupine.native.components&#39;;
+import { Button, ContextMenu, Icon, Popover, PopupMenu, startTour, T, Tooltip, TourTarget } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
 export const Toolbar = () =&gt; (
   &lt;View style={{ flexDirection: &#39;row&#39;, gap: 12, alignItems: &#39;center&#39; }}&gt;
-    &lt;PopupMenu items={[{ label: &#39;编辑&#39;, value: &#39;edit&#39;, icon: icons.edit }, { label: &#39;删除&#39;, value: &#39;delete&#39;, destructive: true }]} onSelect={(value) =&gt; console.log(value)}&gt;
-      &lt;Icon name={icons.more} /&gt;
+    &lt;PopupMenu items={[{ label: &#39;编辑&#39;, value: &#39;edit&#39;, icon: icons.pencil }, { label: &#39;删除&#39;, value: &#39;delete&#39;, destructive: true }]} onSelect={(value) =&gt; console.log(value)}&gt;
+      &lt;Icon name={icons.ellipsis} /&gt;
     &lt;/PopupMenu&gt;
+    &lt;ContextMenu items={[{ label: &#39;复制&#39;, value: &#39;copy&#39;, icon: icons.copy }, { label: &#39;删除&#39;, value: &#39;delete&#39;, icon: icons.trash, destructive: true }]} onSelect={(value) =&gt; console.log(value)}&gt;
+      &lt;T&gt;长按或右键点我&lt;/T&gt;
+    &lt;/ContextMenu&gt;
+    &lt;Popover title=&#39;分享&#39; content={(close) =&gt; &lt;Button title=&#39;复制链接&#39; icon={icons.copy} onPress={close} /&gt;}&gt;
+      &lt;Icon name={icons.share} /&gt;
+    &lt;/Popover&gt;
     &lt;Tooltip text=&#39;长按时显示&#39; placement=&#39;bottom&#39;&gt;
-      &lt;Icon name={icons.help} /&gt;
+      &lt;Icon name={icons.circleHelp} /&gt;
     &lt;/Tooltip&gt;
     &lt;TourTarget id=&#39;save&#39;&gt;
       &lt;Button title=&#39;保存&#39; /&gt;
@@ -190,6 +255,18 @@ export const Toolbar = () =&gt; (
 <tr>
 <td><code>showPopup(rect, items, options?)</code></td>
 <td>在窗口的某个矩形旁弹出同样的菜单；返回值或 <code>null</code></td>
+</tr>
+<tr>
+<td><code>ContextMenu</code></td>
+<td>长按子元素（桌面和网页上是右键）时弹出同样的菜单，适合列表的一行：<code>items</code>、<code>onSelect</code>、<code>onOpen</code>、<code>width</code>、<code>disabled</code></td>
+</tr>
+<tr>
+<td><code>Popover</code></td>
+<td>点击子元素时在旁边弹出一个气泡，里面可以放任意内容：<code>content(close)</code>、<code>title</code>、<code>trigger</code>（默认 <code>&#39;press&#39;</code>，还有 <code>&#39;longPress&#39;</code>、<code>&#39;hover&#39;</code>）、<code>placement</code>、<code>align</code>、<code>width</code>、<code>arrow</code>（默认 true）、<code>onClose</code>；用 <code>open</code> 和 <code>onOpenChange</code> 可以由 signal 控制显示</td>
+</tr>
+<tr>
+<td><code>showPopover(rect, content, options?)</code></td>
+<td>在窗口的某个矩形旁弹出气泡；返回关闭它的函数。选项（<code>PopoverOptions</code>）和 <code>Popover</code> 一样，另有 <code>mask: false</code>（页面上不加点击即关闭的遮罩）</td>
 </tr>
 <tr>
 <td><code>Tooltip</code></td>

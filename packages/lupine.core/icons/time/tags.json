@@ -1,0 +1,13 @@
+{
+  "clock": "time hour watch",
+  "alarm-clock": "alarm wake up reminder time",
+  "timer": "stopwatch countdown duration",
+  "history": "recent past time back undo",
+  "calendar": "date schedule month event",
+  "calendar-days": "date month days schedule",
+  "calendar-check": "date done event confirmed booked",
+  "calendar-plus": "add event date new appointment",
+  "calendar-x": "remove event cancel date",
+  "calendar-clock": "schedule appointment date time",
+  "calendar-range": "date range period span booking"
+}

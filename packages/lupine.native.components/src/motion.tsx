@@ -4,6 +4,7 @@ import {
   Child,
   Context2D,
   createMotion,
+  deviceInfo,
   createTween,
   Easing,
   keyframes,
@@ -22,6 +23,21 @@ import { col, theme } from './theme';
 import { Color, Str, val } from './ui';
 
 type Box = Style<ViewStyle>;
+
+let still: boolean | undefined;
+/**
+ * The user asks for less motion (the system's setting "reduce motion", animations off; read once): effects that move
+ * only for their looks stay still or only fade.
+ */
+export const reduceMotion = (): boolean =>
+  (still ??= (() => {
+    try {
+      return deviceInfo().reduceMotion;
+    } catch {
+      return false;
+    }
+  })());
+
 /** How something looks that is not (or no longer) there. */
 export interface Away {
   opacity?: number;
@@ -55,7 +71,7 @@ export const Presence = (p: { when: Accessor<any>; from?: Away; to?: Away; durat
 
 /** Children that appear softly; from where: 'bottom' and so on, by `distance`. */
 export const FadeIn = (p: { from?: 'top' | 'bottom' | 'left' | 'right'; distance?: number; duration?: number; delay?: number; style?: Box; children?: Child }) => {
-  const d = p.distance ?? 24;
+  const d = reduceMotion() ? 0 : p.distance ?? 24;
   const away = { top: { translateY: -d }, bottom: { translateY: d }, left: { translateX: -d }, right: { translateX: d } };
   return <Presence when={() => true} from={{ opacity: 0, ...(p.from && away[p.from]) }} duration={p.duration ?? 400} delay={p.delay} style={p.style}>{p.children}</Presence>;
 };
@@ -63,7 +79,7 @@ export const FadeIn = (p: { from?: 'top' | 'bottom' | 'left' | 'right'; distance
 /** Runs an animation while something is on. */
 const whileOn = (on: MaybeSignal<boolean> | undefined, start: () => void, rest: () => void) =>
   createEffect(() => {
-    if (on === undefined || val(on)) {
+    if ((on === undefined || val(on)) && !reduceMotion()) {
       untrack(start);
       onCleanup(rest);
     }
@@ -89,6 +105,7 @@ export const Shake = (p: { trigger: Accessor<unknown>; distance?: number; durati
     const now = p.trigger();
     if (now === last) return;
     last = now;
+    if (reduceMotion()) return;
     const d = p.distance ?? 10;
     untrack(() => keyframes([0, -d, d, -d * 0.7, d * 0.7, -d * 0.3, 0], { duration: p.duration ?? 420, easing: Easing.easeInOut, onUpdate: x.set }));
   });
@@ -99,7 +116,7 @@ export const Shake = (p: { trigger: Accessor<unknown>; distance?: number; durati
 export const CountUp = (p: { value: Accessor<number>; from?: number; duration?: number; format?: (value: number) => string; style?: Style<TextStyle>; testID?: string }) => {
   const [target, setTarget] = createSignal(p.from ?? untrack(p.value));
   createEffect(() => void setTarget(p.value()));
-  const shown = createTween(target, { duration: p.duration ?? 900, easing: Easing.easeOut });
+  const shown = createTween(target, { duration: reduceMotion() ? 0 : p.duration ?? 900, easing: Easing.easeOut });
   return <Text testID={p.testID} style={{ color: col('text'), ...p.style }}>{() => (p.format ? p.format(shown()) : String(Math.round(shown())))}</Text>;
 };
 
@@ -110,7 +127,7 @@ export const TextWave = (p: { text: string; duration?: number; height?: number; 
   const letters = [...p.text];
   const [time, setTime] = createSignal(0);
   const round = p.duration ?? 1400;
-  onFrame((now) => setTime(now));
+  if (!reduceMotion()) onFrame((now) => setTime(now));
   const size = (p.style?.fontSize as number) ?? 20;
   const jump = (i: number) => {
     const t = (((time() - i * 70) % round) + round) % round;
@@ -132,7 +149,7 @@ export const TextGlow = (p: { text: Str; size?: number; weight?: number; color?:
   const height = Math.ceil(size * 2.2);
   const [second, setSecond] = createSignal(false);
   const duration = p.duration ?? 1500;
-  const timer = setInterval(() => setSecond(!second()), duration);
+  const timer = reduceMotion() ? undefined : setInterval(() => setSecond(!second()), duration);
   onCleanup(() => clearInterval(timer));
   const layer = (i: number) => (
     <Canvas
@@ -188,7 +205,7 @@ export interface ParticlesHandle {
   burst(options?: Burst): void;
 }
 
-const confetti: Required<Burst> = {
+const confettiLook: Required<Burst> = {
   x: 0.5, y: 0.4, count: 80, colors: ['#ff2d55', '#ff9500', '#ffcc00', '#34c759', '#1e88e5', '#8e24aa'], shapes: ['square', 'ribbon', 'circle'], size: [6, 11], speed: [250, 750], angle: -90, spread: 70, gravity: 900, drag: 0.35, spin: 2, life: [1500, 2600],
 };
 export const starPath = (ctx: Context2D, r: number) => {
@@ -207,8 +224,9 @@ const between = ([a, b]: [number, number]) => a + Math.random() * (b - a);
 /**
  * Confetti and the like over a page (its last child): <Particles ref={(h) => (p = h)} />, p.burst({ count: 120 }).
  * trigger: a burst each time it changes; rate: so many each second all the time (snow: angle 90, speed [20, 60], gravity 0).
+ * Nothing moves when the user asks for less motion (reduceMotion).
  */
-export const Particles = (p: Burst & { ref?: (handle: ParticlesHandle) => void; trigger?: Accessor<unknown>; rate?: number; style?: Box }) => {
+export const Particles = (p: Burst & { ref?: (handle: ParticlesHandle) => void; trigger?: Accessor<unknown>; rate?: MaybeSignal<number>; style?: Box }) => {
   interface Particle {
     x: number; y: number; vx: number; vy: number; r: number; spin: number; flip: number; size: number; color: string; shape: Shape; age: number; life: number; o: Required<Burst>;
   }
@@ -218,7 +236,8 @@ export const Particles = (p: Burst & { ref?: (handle: ParticlesHandle) => void; 
   let stop: (() => void) | null = null;
   let last = 0;
   let owed = 0;
-  const common = () => ({ ...confetti, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) }) as Required<Burst>;
+  const common = () => ({ ...confettiLook, ...Object.fromEntries(Object.entries(p).filter(([k, v]) => v !== undefined && k !== 'rate')) }) as Required<Burst>;
+  const rate = () => (reduceMotion() ? 0 : val(p.rate ?? 0));
   const add = (o: Required<Burst>, n: number) => {
     for (let i = 0; i < n; i++) {
       const a = ((o.angle + (Math.random() - 0.5) * 2 * o.spread) * Math.PI) / 180;
@@ -232,9 +251,10 @@ export const Particles = (p: Burst & { ref?: (handle: ParticlesHandle) => void; 
   const step = (now: number) => {
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
     last = now;
-    if (p.rate) {
+    const r = untrack(rate);
+    if (r) {
       const o = common();
-      for (owed += p.rate * dt; owed >= 1; owed--) add({ ...o, x: p.x ?? Math.random(), y: p.y ?? -0.02 }, 1);
+      for (owed += r * dt; owed >= 1; owed--) add({ ...o, x: p.x ?? Math.random(), y: p.y ?? -0.02 }, 1);
     }
     for (const q of list) {
       const keep = q.o.drag ** dt;
@@ -249,7 +269,7 @@ export const Particles = (p: Burst & { ref?: (handle: ParticlesHandle) => void; 
     const { height } = untrack(size);
     list = list.filter((q) => q.age < q.life && q.y < height + 40);
     setTick(tick() + 1);
-    if (!list.length && !p.rate) {
+    if (!list.length && !r) {
       stop?.();
       stop = null;
     }
@@ -260,13 +280,19 @@ export const Particles = (p: Burst & { ref?: (handle: ParticlesHandle) => void; 
     stop = onFrame(step);
   };
   onCleanup(() => stop?.());
+  // bursts before the view has its size (made and burst at once)
+  const waiting: (Burst | undefined)[] = [];
   const burst = (o?: Burst) => {
+    if (reduceMotion()) return;
+    if (!untrack(size).width) return void waiting.push(o);
     const all = { ...common(), ...o } as Required<Burst>;
     add(all, all.count);
     run();
   };
   p.ref?.({ burst });
-  if (p.rate) run();
+  createEffect(() => {
+    if (rate()) untrack(run);
+  });
   if (p.trigger) {
     let seen = untrack(p.trigger);
     createEffect(() => {
@@ -278,7 +304,11 @@ export const Particles = (p: Burst & { ref?: (handle: ParticlesHandle) => void; 
   return (
     <View pointerEvents='none' style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...p.style }}>
       <Canvas
-        style={{ flex: 1 }} onLayout={(l) => setSize({ width: l.width, height: l.height })}
+        style={{ flex: 1 }}
+        onLayout={(l) => {
+          setSize({ width: l.width, height: l.height });
+          if (l.width && waiting.length) waiting.splice(0).forEach((o) => burst(o));
+        }}
         draw={(ctx) => {
           tick();
           for (const q of list) {

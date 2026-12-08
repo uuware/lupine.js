@@ -5,7 +5,7 @@ target_sources(app PRIVATE ${APPLE_DIR}/device.mm ${APPLE_DIR}/notifications.mm 
 target_link_libraries(app PRIVATE "-framework LocalAuthentication" "-framework Network" "-framework Security" "-framework StoreKit" "-framework UserNotifications")
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
   target_sources(app PRIVATE ${APPLE_DIR}/web_storage.mm)
-  target_link_libraries(app PRIVATE "-framework AudioToolbox" "-framework CoreHaptics" "-framework CoreMotion")
+  target_link_libraries(app PRIVATE "-framework AudioToolbox" "-framework CoreHaptics" "-framework CoreMotion" "-framework AVKit")
 endif()
 if("location" IN_LIST LUPINE_PERMISSIONS)
   target_sources(app PRIVATE ${APPLE_DIR}/geolocation.mm)

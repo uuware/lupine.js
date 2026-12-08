@@ -148,9 +148,9 @@ export const PressApp = (p: { data: PressData; testID?: string }) => {
             <Text onPress={() => onLink(n.link)} style={{ paddingHorizontal: 10, fontSize: 15, color: col('headerText') }}>{n.text}</Text>
           ))
         }
-        {langs.length > 1 && <IconButton name={icons.language} color={col('headerText')} onPress={chooseLang} testID='press-lang' />}
+        {langs.length > 1 && <IconButton name={icons.languages} color={col('headerText')} onPress={chooseLang} testID='press-lang' />}
         <IconButton name={() => (theme().mode === 'dark' ? icons.sun : icons.moon)} color={col('headerText')} onPress={() => setThemePref(theme().mode === 'dark' ? 'light' : 'dark')} testID='press-theme' />
-        {() => site()['github-link'] && <IconButton name={icons.external} color={col('headerText')} onPress={() => openURL(site()['github-link']).catch(() => {})} testID='press-github' />}
+        {() => site()['github-link'] && <IconButton name={icons.externalLink} color={col('headerText')} onPress={() => openURL(site()['github-link']).catch(() => {})} testID='press-github' />}
       </View>
     </View>
   );

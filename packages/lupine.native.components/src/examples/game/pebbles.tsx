@@ -198,8 +198,8 @@ export const Pebbles = () => {
         testID='pebbles-tool'
         items={[
           { key: 'undo', icon: icons.undo, label: 'Undo', onPress: undo, disabled: () => !state.canUndo() },
-          { key: 'new', icon: icons.restart, label: 'New game', onPress: start },
-          { key: 'sound', icon: icons.volume, label: 'Sound', onPress: () => game.setSound(!game.sound()), on: game.sound },
+          { key: 'new', icon: icons.rotateCcw, label: 'New game', onPress: start },
+          { key: 'sound', icon: icons.volume2, label: 'Sound', onPress: () => game.setSound(!game.sound()), on: game.sound },
         ]}
       />
       <T kind='caption' testID='pebbles-moves' style={{ textAlign: 'center', color: col('textTertiary') }}>{() => `${state.moves()} moves, ${state().pebbles.length} pebbles`}</T>
