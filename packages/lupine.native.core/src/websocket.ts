@@ -6,7 +6,9 @@ import { services } from './app-services';
 type Handler = ((e: any) => void) | null;
 
 const sockets = new Map<number, Socket>();
-let nextId = 1;
+// a reloaded app (lupine-native dev): the connections of the one before may still be there
+let nextId = ((globalThis as any).__lupine?.idBase || 0) + 1;
+let listening = false;
 
 const onEvent = (p: string | ArrayBuffer) => {
   if (typeof p !== 'string') return sockets.get(new DataView(p).getUint32(0, true))?.emit('message', { data: p.slice(4) });
@@ -55,7 +57,8 @@ class Socket {
 
   constructor(readonly url: string, protocols: string | string[] = []) {
     if (!/^wss?:\/\//i.test(url)) throw new SyntaxError(`not a WebSocket address: ${url}`);
-    if (this.id === 1) services().on('ws', onEvent);
+    if (!listening) services().on('ws', onEvent);
+    listening = true;
     sockets.set(this.id, this);
     this.call('open', url.replace(/#.*$/, ''), ([] as string[]).concat(protocols).join(', ')).catch((e) => {
       onEvent(`${this.id},error,${e.message}`);

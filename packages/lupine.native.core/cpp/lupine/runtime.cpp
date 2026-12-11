@@ -153,9 +153,7 @@ Runtime::Runtime(Host& host, float pointScale)
     : host_(host),
       config_(YGConfigNew()),
       modules_(host, [this](const std::string& event, Value payload) { dispatchEvent(0, event, payload); }),
-      engine_(JsEngine::create([this](const std::string& message) {
-        host_.log(3, message);
-      })) {
+      engine_(makeEngine()) {
   // whole device pixels
   YGConfigSetPointScaleFactor(config_, pointScale);
   createNode(kRoot, "view");
@@ -168,6 +166,15 @@ Runtime::Runtime(Host& host, float pointScale)
   lupineRegisterPlugins(modules_);
   lupineRegisterModules(modules_);
   installApi();
+}
+
+std::unique_ptr<JsEngine> Runtime::makeEngine() {
+  return JsEngine::create([this](const std::string& message) {
+    host_.log(3, message);
+#if LUPINE_DEV
+    showError(message); // on the screen, not only in the log
+#endif
+  });
 }
 
 Runtime::~Runtime() {
@@ -351,7 +358,7 @@ void Runtime::installApi() {
        }},
       {"setTimer",
        [this](const std::vector<Value>& a) -> Value {
-         host_.setTimer(toInt(a.at(0)), toNumber(a.at(1)));
+         host_.setTimer(base_ + toInt(a.at(0)), toNumber(a.at(1)));
          return {};
        }},
       {"measure",
@@ -400,7 +407,7 @@ void Runtime::installApi() {
        }},
       {"call",
        [this](const std::vector<Value>& a) -> Value {
-         const int id = toInt(a.at(0));
+         const int id = base_ + toInt(a.at(0));
          const std::string name = toString(a.at(1));
          Args args(a.begin() + 2, a.end());
          if (auto* async = modules_.findAsync(name)) {
@@ -440,6 +447,20 @@ void Runtime::installApi() {
          return {};
        }},
   };
+#if LUPINE_DEV
+  // (code: bytecode or source, url): see reload
+  functions.push_back({"reload", [this](const std::vector<Value>& a) -> Value {
+    const auto& bytes = toBytes(a.at(0));
+    reload(bytes.empty() ? toString(a.at(0)) : std::string(bytes.begin(), bytes.end()), toString(arg(a, 1)));
+    return {};
+  }});
+  // (text): an error of the build; empty: away with it
+  functions.push_back({"showError", [this](const std::vector<Value>& a) -> Value {
+    if (toString(arg(a, 0)).empty()) hideError();
+    else showError(toString(a.at(0)));
+    return {};
+  }});
+#endif
 #if LUPINE_TESTING
   functions.push_back({"test", [this](const std::vector<Value>& a) -> Value {
     const std::string& name = toString(a.at(0));
@@ -457,7 +478,9 @@ void Runtime::installApi() {
        {"language", host_.language()},
        {"documents", host_.directory("documents")},
        {"cache", host_.directory("cache")},
-       {"root", static_cast<double>(kRoot)}});
+       {"root", static_cast<double>(kRoot)},
+       // where numbers of the app may start (lupine-native dev: a reloaded app has new ones)
+       {"idBase", static_cast<double>(base_)}});
   // nodes and buffers of the audio engine, and pictures of the host, are freed when JS has dropped them
   auto* release = modules_.find("audio.release");
   engine_->setHandles("__lupine", "handle", [release, host = &host_](int id) {
@@ -475,14 +498,23 @@ bool Runtime::run(std::string code, const std::string& url) {
 
 void Runtime::dispatchEvent(int id, const std::string& name, const Value& payload) {
   if (id != 0 && !find(id)) return; // 0: the app itself
+#if LUPINE_DEV
+  if (errorPage_ && id > errorPage_ - 3 && id <= errorPage_) {
+    if (name == "press") hideError();
+    return;
+  }
+#endif
   jsDepth_++;
   engine_->call("__lupineEvent", {static_cast<double>(id), name, payload});
   afterJs();
 }
 
 void Runtime::fireTimer(int timer) {
+#if LUPINE_DEV
+  if (timer < base_) return; // of the app before a reload
+#endif
   jsDepth_++;
-  engine_->call("__lupineTimer", {static_cast<double>(timer)});
+  engine_->call("__lupineTimer", {static_cast<double>(timer - base_)});
   afterJs();
 }
 
@@ -493,8 +525,11 @@ void Runtime::frame(double ms) {
 }
 
 void Runtime::answer(int call, bool ok, const Value& value) {
+#if LUPINE_DEV
+  if (call < base_) return; // asked for before a reload
+#endif
   jsDepth_++;
-  engine_->call("__lupineAnswer", {static_cast<double>(call), ok, value});
+  engine_->call("__lupineAnswer", {static_cast<double>(call - base_), ok, value});
   afterJs();
 }
 
@@ -682,3 +717,89 @@ bool parseColor(const std::string& text, uint32_t& argb) {
 }
 
 } // namespace lupine
+
+#if LUPINE_DEV
+namespace lupine {
+
+void Runtime::reload(std::string code, const std::string& url) {
+  if (jsDepth_) {
+    host_.post([this, code = std::move(code), url]() mutable { reload(std::move(code), url); });
+    return;
+  }
+  const auto started = std::chrono::steady_clock::now();
+  hideError();
+  Node* root = find(kRoot);
+  while (!root->children.empty()) detach(root->children.back());
+  root->sorted = false;
+  // also what JS had made and kept aside
+  std::vector<int> loose;
+  for (auto& entry : nodes_)
+    if (entry.first != kRoot && !entry.second->parent) loose.push_back(entry.first);
+  for (int id : loose)
+    if (Node* n = find(id)) destroy(n);
+  for (auto& fn : modules_.atReload) fn();
+  engine_.reset(); // what JS held is released
+  translateDirty_.clear();
+  layoutEvents_.clear();
+  commands_.clear();
+#if LUPINE_TESTING
+  testIds_.clear();
+#endif
+  // node numbers go on counting: an event that is on its way for an old view finds none
+  constexpr int kSpan = 10000000;
+  base_ = base_ + kSpan < 2000000000 ? base_ + kSpan : kSpan;
+  engine_ = makeEngine();
+  installApi();
+  dirty_ = true;
+  const auto cleared = std::chrono::steady_clock::now();
+  run(std::move(code), url);
+  const auto ms = [](auto from, auto to) { return std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(to - from).count()); };
+  host_.log(1, "lupine-native dev: the app is loaded again (the old one gone in " + ms(started, cleared) + " ms, the new one started in " +
+                   ms(cleared, std::chrono::steady_clock::now()) + " ms)");
+}
+
+// Three nodes: a page (scroll), what can be tapped, the text. Not known to JS; above everything (zIndex).
+void Runtime::showError(const std::string& text) {
+  if (errorPage_ && find(errorPage_ - 2)) {
+    if (Node* t = find(errorPage_)) setProp(t, "text", "Error (tap to close)\n\n" + text);
+    if (!jsDepth_) layout();
+    return;
+  }
+  Node* root = find(kRoot);
+  if (!root) return;
+  const int page = nextId_++, inner = nextId_++, label = nextId_++;
+  errorPage_ = label;
+  Node* p = createNode(page, "scroll");
+  host_.createView(page, "scroll");
+  Node* in = createNode(inner, "view");
+  host_.createView(inner, "view");
+  Node* t = createNode(label, "text");
+  host_.createView(label, "text");
+  for (auto& [name, value] : std::vector<std::pair<std::string, Value>>{{"position", std::string("absolute")}, {"top", 0.0}, {"left", 0.0}, {"right", 0.0}, {"bottom", 0.0}, {"zIndex", 1000000.0}, {"backgroundColor", std::string("#9E1B1B")}})
+    setStyle(p, name, value);
+  setStyle(in, "paddingTop", static_cast<double>(window_.insets.top + 16));
+  setStyle(in, "paddingBottom", static_cast<double>(window_.insets.bottom + 16));
+  setStyle(in, "paddingHorizontal", 16.0);
+  setStyle(in, "minHeight", static_cast<double>(window_.height)); // a tap anywhere
+  setProp(in, "feedback", false);
+  host_.listen(inner, "press");
+  setStyle(t, "color", std::string("#FFFFFF"));
+  setStyle(t, "fontSize", 13.0);
+  setProp(t, "text", "Error (tap to close)\n\n" + text);
+  insert(in, t, nullptr);
+  insert(p, in, nullptr);
+  insert(root, p, nullptr);
+  if (!jsDepth_) layout();
+}
+
+void Runtime::hideError() {
+  Node* page = find(errorPage_ - 2);
+  errorPage_ = 0;
+  if (!page) return;
+  detach(page);
+  destroy(page);
+  if (!jsDepth_) layout();
+}
+
+} // namespace lupine
+#endif

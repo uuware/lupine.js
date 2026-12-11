@@ -13,6 +13,7 @@
   "main": "src/index.ts",
   "sideEffects": [
     "./src/native.ts",
+    "./src/dev.ts",
     "./src/polyfills.ts",
     "./src/websocket.ts",
     "./shells/weapp/src/runtime.ts",
@@ -30,6 +31,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./native": "./src/native.ts",
+    "./dev": "./src/dev.ts",
     "./host": "./src/host.ts",
     "./services": "./src/app-services.ts",
     "./web": "./shells/web/src/index.ts",

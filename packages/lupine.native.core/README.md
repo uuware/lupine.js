@@ -22,6 +22,7 @@ runApp(App);
 ```bash
 npx lupine-native doctor                       # what is missing on this computer
 npx lupine-native ios --app=. --run            # also: android, macos, windows, web
+npx lupine-native dev ios --app=.              # hot reload: new code from the dev server whenever a source changes
 npx lupine-native test macos --app=.           # the app's own tests on a platform
 npx lupine-native ios --app=. --open          # the project in Xcode (android: Android Studio)
 npx lupine-native ios --app=. --ipa --release --device --team=<id> && npx lupine-native ios --app=. --upload   # TestFlight

@@ -6,6 +6,7 @@ sidebar:
       - /zh/native/overview
       - /zh/native/started
       - /zh/native/config
+      - /zh/native/dev
   - text: 界面
     items:
       - /zh/native/components

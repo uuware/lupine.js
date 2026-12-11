@@ -1,3 +1,4 @@
+import zlib from 'zlib';
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'fs';
@@ -422,6 +423,59 @@ describe('Core API & Utility Security Hardening', () => {
     store.set('prototype', 'pwn');
     assert.equal(({} as any).polluted, undefined);
     assert.equal(store.size(), 1);
+  });
+
+  it('lupine-native dev builds: sent in parts with the dev token from localhost, given out only in debug mode', async () => {
+    const makeRes = () => {
+      const r: any = {
+        statusCode: 200,
+        body: Buffer.alloc(0),
+        setHeader: () => {},
+        headers: {},
+        writeHead: (c: number, h?: any) => {
+          r.statusCode = c;
+          r.headers = h || {};
+        },
+        end: (d?: any) => {
+          if (d) r.body = Buffer.concat([r.body, Buffer.from(d)]);
+        },
+      };
+      return r;
+    };
+    const token = 'secret-dev-token';
+    const send = async (query: string, body: Buffer, from = '127.0.0.1', t = token) => {
+      const res = makeRes();
+      await processDevRequests(
+        { method: 'POST', headers: { 'x-dev-token': t }, socket: { remoteAddress: from }, locals: { urlWithoutQuery: '/debug/native', query: new URLSearchParams(query), body } } as any,
+        res,
+        '/debug',
+        true,
+        token
+      );
+      return res;
+    };
+    const get = async (debug: boolean, headers = {}) => {
+      const res = makeRes();
+      await processDevRequests({ method: 'GET', headers, socket: { remoteAddress: '192.168.1.50' }, locals: { urlWithoutQuery: '/debug/native', query: new URLSearchParams('key=test-os') } } as any, res, '/debug', debug, token);
+      return res;
+    };
+
+    assert.equal((await send('key=test-os&version=v1&part=0&parts=2', Buffer.from('ab'), '127.0.0.1', 'wrong')).statusCode, 403);
+    assert.equal((await send('key=test-os&version=v1&part=0&parts=2', Buffer.from('ab'), '192.168.1.50')).statusCode, 403);
+    assert.equal((await send('key=test-os&version=v1&part=0&parts=2', Buffer.from('ab'))).statusCode, 200);
+    assert.equal((await get(true)).statusCode, 404); // not complete yet
+    assert.equal((await send('key=test-os&version=v1&part=1&parts=2', Buffer.from('cd'))).statusCode, 200);
+    const got = await get(true);
+    assert.equal(got.statusCode, 200);
+    assert.equal(got.body.toString(), 'abcd');
+    assert.equal(got.headers['Content-Encoding'], undefined);
+    // smaller on the way, for clients that unpack it
+    const packed = await get(true, { 'accept-encoding': 'gzip, deflate' });
+    assert.equal(packed.headers['Content-Encoding'], 'gzip');
+    assert.equal(zlib.gunzipSync(packed.body).toString(), 'abcd');
+    assert.equal((await get(false)).statusCode, 403);
+    assert.equal((await send('key=test-os&version=v2&part=1&parts=2', Buffer.from('x'))).statusCode, 400); // part 0 missing
+    assert.equal((await send('key=test-os&version=v3&file=../x&part=0&parts=1', Buffer.from('x'))).statusCode, 400);
   });
 
   it('processDevRequests rejects empty/empty-sha256 DEV_TOKEN and blocks /debug/restart unless opted in', async () => {

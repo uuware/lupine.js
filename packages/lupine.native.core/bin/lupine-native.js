@@ -14,6 +14,8 @@
 // lupine-native weapp [--open|--preview|--run]: a WeChat mini program (see weapp.js); douyin: the same for Douyin;
 // minigame [--open]: a WeChat mini game (minigame.js)
 // lupine-native test <macos|ios|android|windows|weapp> [--app=...]: see test.js
+// lupine-native dev <macos|ios|android|windows> [--app=...] [--device] [--team=] [--serial=] [--id=] [--host=] [--port=]:
+//   hot reload, the app loads new code from its dev server (lupine-build --dev=1) when a source changes; see dev.js
 // lupine-native vm --vm="Windows 11" "tasklist": a command in a virtual machine
 // lupine-native doctor [platform]: what is missing on this computer
 // lupine-native docker <android|windows|web> ...: the same in a container, without the tools here
@@ -35,6 +37,9 @@ const plugins = require('./plugins');
 const args = process.argv.slice(2);
 const testing = args[0] === 'test';
 if (testing) args.splice(0, 1, '--test');
+// lupine-native dev <platform>: see dev.js
+const devMode = args[0] === 'dev';
+if (devMode) args.splice(0, 1, '--dev');
 const platform = args.find((a) => !a.startsWith('--'));
 const flag = (name) => args.includes(`--${name}`);
 const option = (name, fallback) => (args.find((a) => a.startsWith(`--${name}=`)) || `--${name}=${fallback}`).slice(name.length + 3);
@@ -64,8 +69,11 @@ if (variant && !config.variants?.[variant]) throw new Error(`lupineNative.varian
 Object.assign(config, config.variants?.[variant]);
 // --id: another app next to the released one
 if (testing && config.id !== 'com.example.lupine' && option('id', '') === config.id) throw new Error(`--id=${config.id}: a test deletes what its app has stored, it needs another id than the released app`);
-// tests clear what their app has stored: never that of the released one
-config.id = option('id', testing ? `${config.id}.test` : config.id);
+// tests clear what their app has stored: never that of the released one; dev builds stand next to it (--id: the same
+// one, where something works only with it)
+const releasedId = config.id;
+config.id = option('id', testing ? `${config.id}.test` : devMode ? `${config.id}.dev` : config.id);
+if (devMode && config.id !== releasedId) config.title = `${config.title || config.name} Dev`;
 const release = flag('release');
 const test = flag('test');
 // --engine, lupineNative.engine: hermes or quickjs
@@ -93,7 +101,7 @@ const siteDir = (() => {
 })();
 const site = siteDir ? JSON.parse(fs.readFileSync(path.join(siteDir, 'lupine.json'), 'utf8')) : {};
 const nativeOut = site.nativeOut || path.join('dist', 'native');
-let outDir = path.resolve(option('out', path.join(nativeOut, app.name || '', `${platform || ''}${variant ? `-${variant}` : ''}`)));
+let outDir = path.resolve(option('out', path.join(nativeOut, app.name || '', `${platform || ''}${variant ? `-${variant}` : ''}${devMode ? '-dev' : ''}`)));
 const shellDir = path.join(core, 'shells', platform || '');
 
 const adbPath = () => path.join(doctor.androidSdk(), 'platform-tools/adb');
@@ -180,7 +188,11 @@ const buildMarkdown = async () => {
 };
 
 // --define=NAME=value: a constant of the bundle (a string), such as the part that a test runs
+// lupine-native dev: where the app finds the dev server, which build it takes, its version (see dev.js)
+let devServer = '';
+let devVersion = '';
 const bundleDefines = (weapp) => ({
+  ...(devMode && { LUPINE_DEV_SERVER: JSON.stringify(devServer), LUPINE_DEV_KEY: JSON.stringify(platform), LUPINE_DEV_VERSION: JSON.stringify(require('./dev').PLACEHOLDER) }),
   ...webBuild.defines({ nodeEnv: env.NODE_ENV || (release ? 'production' : 'development'), variant, version: app.version, build: config.build, webEnv: webBuild.webEnvOf(env, site.name || app.name) }),
   ...(testing && flag('slow-shots') && { __SLOW_SHOTS__: 'true' }),
   // a mini program wraps each file in a function whose parameters hide these names: the polyfills are on globalThis
@@ -196,6 +208,9 @@ const bundleSubpackages = async () => {
   }
 };
 
+/** the options of the last bundle and what it made (lupine-native dev watches with them) */
+let lastBundle = null;
+let lastBundleFile = '';
 const makeBundle = async () => {
   if (envFile) console.log(`[lupine-native] env: ${path.relative(process.cwd(), envFile)}`);
   await buildMarkdown();
@@ -207,9 +222,15 @@ const makeBundle = async () => {
   const starter = path.join(outDir, '.start.js');
   if (web) fs.mkdirSync(outDir, { recursive: true });
   if (web) fs.writeFileSync(starter, `import * as app from ${JSON.stringify(entry)};\nif (typeof app.start === 'function') app.start(document.body);\n`);
-  const file = await bundle({
+  // lupine-native dev: what loads new code comes before the app (it still works when the app fails)
+  const devStarter = path.join(outDir, '.dev-start.js');
+  if (devMode) {
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.writeFileSync(devStarter, `import ${JSON.stringify(path.join(core, 'src/dev.ts'))};\nimport ${JSON.stringify(entry)};\n`);
+  }
+  const file = await bundle((lastBundle = {
     // a mini program: the runtime of shells/weapp, then the app; app.js is the App of the mini program
-    entry: web ? starter : platform === 'minigame' ? require('./minigame').starter(outDir, entry, core) : weapp ? require('./weapp').starter(outDir, entry, core) : entry,
+    entry: web ? starter : platform === 'minigame' ? require('./minigame').starter(outDir, entry, core) : weapp ? require('./weapp').starter(outDir, entry, core) : devMode ? devStarter : entry,
     out: path.join(outDir, weapp ? 'lupine.js' : 'app.js'),
     platform,
     release,
@@ -221,7 +242,9 @@ const makeBundle = async () => {
     minify: release || platform === 'harmony' || weapp,
     define: bundleDefines(weapp),
     watch: flag('watch'),
-  });
+    ...(devMode && { prepare: (js) => (devVersion = require('./dev').stamp(js)) }),
+  }));
+  lastBundleFile = file;
   console.log(`[lupine-native] ${path.relative(process.cwd(), file)} ${(fs.statSync(file).size / 1024).toFixed(1)} KB`);
   if (aot) {
     // the C of the app, which CMake compiles into the program; the shells still read app.hbc, which says only that
@@ -251,6 +274,7 @@ const cmake = (build, defines, generator = [], buildArgs = ['--parallel', option
     LUPINE_PLUGIN_CPP: plugins.cpp(plugins.load(appDir, config, platform), outDir),
     LUPINE_PERMISSIONS: (config.permissions || []).join(';'),
     LUPINE_TESTING: test ? 'ON' : 'OFF',
+    LUPINE_DEV: devMode ? 'ON' : 'OFF',
     CMAKE_BUILD_TYPE: 'Release',
     ...defines,
   };
@@ -766,6 +790,7 @@ const platforms = {
       lupineModules: config.modules ? path.join(appDir, config.modules) : '',
       lupinePluginCpp: plugins.cpp(plugins.load(appDir, config, 'android'), outDir),
       lupineTesting: test ? 'ON' : 'OFF',
+      lupineDev: devMode ? 'ON' : 'OFF',
       lupineAbis: abis,
     };
     if (flag('open')) {
@@ -819,6 +844,89 @@ const runTest = async () => {
   process.exit(outcome.failed ? 1 : 0);
 };
 
+// lupine-native dev <platform>: the app with what loads new code, installed and started; then each change of a source
+// is bundled and goes to the dev server of the app, which tells the app (see dev.js)
+const runDev = async () => {
+  const devTools = require('./dev');
+  if (!['macos', 'ios', 'android', 'windows'].includes(platform)) throw new Error('dev: macos, ios, android or windows');
+  if (release || aot) throw new Error('dev: not with --release or --aot');
+  const port = Number(option('port', env.HTTP_PORT || ''));
+  if (!port) throw new Error(`dev: the port of the dev server of the app: HTTP_PORT in ${envFile ? path.relative(process.cwd(), envFile) : 'its env file'}, or --port=`);
+  if (!env.DEV_TOKEN) throw new Error('dev: the dev server takes builds only with DEV_TOKEN in the env file (as lupine-build needs it)');
+  const server = devTools.connect({ port, token: require('crypto').createHash('sha256').update(env.DEV_TOKEN).digest('hex'), key: platform });
+  const device = platform === 'ios' && flag('device');
+  if (device && !option('team', '') && !process.env.LUPINE_TEAM) throw new Error('dev ios --device: --team=<Apple team> (or LUPINE_TEAM), a device takes only signed apps');
+  const adb = platform === 'android' ? adbPath() : '';
+  if (platform === 'android' || device) {
+    target = await installer.chooseDevice(platform, adb, option('serial', ''));
+    console.log(`[lupine-native] device: ${target.name}`);
+  }
+  // Android through adb reverse (also when the Wi-Fi keeps devices apart); an iPhone: in the local network or through its
+  // USB cable (the app tries every address of this computer); the rest here
+  let host = option('host', '');
+  if (!host && platform === 'android') {
+    devTools.reverse(adb, target.id, port);
+    host = '127.0.0.1';
+  }
+  const hosts = host ? host.split(',') : device ? devTools.addresses() : ['127.0.0.1'];
+  devServer = hosts.map((h) => `http://${h.trim()}:${port}`).join(',');
+  console.log(`[lupine-native] dev: ${config.id} loads new code from ${devServer.split(',').join(' or ')}`);
+
+  const result = await platforms[platform]();
+  console.log(`[lupine-native] built: ${installer.describe(result, false)}`);
+  const assetsDir = path.join(outDir, 'assets');
+  const installed = JSON.stringify(devTools.assetList(assetsDir));
+  let version = devVersion;
+  server.build(lastBundleFile, version);
+  if (platform === 'macos') devTools.background(path.join(result, 'Contents/MacOS', config.name), []);
+  else if (platform === 'windows') {
+    const wine = require('./wine');
+    if (process.platform === 'win32') devTools.background(result, []);
+    else devTools.background(wine.program(), [result], { env: wine.environment() });
+  } else if (platform === 'ios' && !device) {
+    const simulator = option('simulator', 'booted');
+    if (simulator === 'booted') doctor.bootSimulator();
+    sh('xcrun', ['simctl', 'install', simulator, result]);
+    devTools.background('xcrun', ['simctl', 'launch', '--console-pty', '--terminate-running-process', simulator, config.id]);
+  } else {
+    installer.install(platform, { adb, device: target, result, id: config.id, run: false, sh });
+    if (platform === 'ios') devTools.background('xcrun', ['devicectl', 'device', 'process', 'launch', '--console', '--terminate-existing', '--device', target.id, config.id]);
+    else {
+      sh(adb, ['-s', target.id, 'shell', 'am', 'start', '-S', '-n', `${config.id}/com.uuware.lupine.MainActivity`]);
+      let pid = '';
+      for (let i = 0; i < 30 && !pid; i++) {
+        pid = require('child_process').spawnSync(adb, ['-s', target.id, 'shell', 'pidof', config.id], { encoding: 'utf8' }).stdout.trim().split(/\s+/)[0];
+        if (!pid) execFileSync('sleep', ['0.1']);
+      }
+      devTools.background(adb, ['-s', target.id, 'logcat', ...(pid ? [`--pid=${pid}`] : ['-T', '1']), '-s', 'lupine']);
+    }
+  }
+
+  let failed = false;
+  await bundle({
+    ...lastBundle,
+    watch: true,
+    onRebuild: (file, errors, times) => {
+      if (errors) {
+        console.error(`[lupine-native] dev: the build failed\n${errors}`);
+        server.error(errors);
+        failed = true;
+        return;
+      }
+      if (failed) server.error('');
+      failed = false;
+      // the same code (the first build of the watch, a change that isn't in the app): nothing to load
+      if (devVersion === version) return;
+      version = devVersion;
+      if (JSON.stringify(devTools.assetList(assetsDir)) !== installed) console.warn('[lupine-native] dev: files that the app imports (assets) have changed: they come with a new installation (lupine-native dev again)');
+      // the JavaScript itself (QuickJS in debug builds): no compiler ran
+      const compiler = path.basename(lastBundle.compiler || 'compiler').replace(/\.exe$/, '');
+      server.build(file, version, times && `esbuild ${times.bundle} ms${file.endsWith('.js') ? '' : `, ${compiler} ${times.compile} ms`}`);
+    },
+  });
+  console.log('[lupine-native] dev: waiting for changes (Ctrl+C ends it)');
+};
+
 (async () => {
   // lupine-native vm --vm="Windows 11" "tasklist"
   if (platform === 'vm') return require('./test').vmCommand(option('vm', ''), path.resolve('dist/native/vm'), args.filter((a) => !a.startsWith('--'))[1]);
@@ -854,6 +962,7 @@ const runTest = async () => {
         'usage: lupine-native <web|macos|ios|android|windows|harmony|weapp|douyin|minigame> [--app=dir] [--run] [--release] [--test]',
         '       lupine-native <android|ios> --install [--serial=<id or name>] [--rebuild|--no-build] [--run]: onto a connected phone',
         '       lupine-native test <macos|ios|android|windows|weapp|douyin|minigame> [--app=dir]: the tests of the app (weapp, minigame --device: in the WeChat of the phone)',
+        '       lupine-native dev <macos|ios|android|windows> [--app=dir] [--device --team=]: hot reload, new code from the dev server of the app (lupine-build --dev=1)',
         '       lupine-native weapp [--open|--preview|--run] [--appid=]: a WeChat mini program, in the WeChat DevTools; douyin [--open]: Douyin',
         '         --remote-assets=<address> [--upload-assets --token-file=<file>]: what does not fit in its 2 MB on a server',
         '       lupine-native minigame [--open] [--appid=]: a WeChat mini game (everything drawn on its canvas)',
@@ -880,6 +989,7 @@ const runTest = async () => {
   // --upload: nothing is built
   if (flag('upload')) return uploadIpa();
   if (testing) return runTest();
+  if (devMode) return runDev();
   // --bump: the next version, right before the build (and the code gets it)
   if (flag('bump')) {
     const r = require('./bump').bump(path.join(appDir, 'package.json'));

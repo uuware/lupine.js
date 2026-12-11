@@ -1,0 +1,73 @@
+<h1 id="热重载"><a class="header-anchor" href="#热重载">#</a>热重载</h1><p><code>lupine-native dev</code> 先把应用构建一次，安装并启动。之后每当源文件改变，它就重新打包，手机、模拟器或桌面上的应用会自己加载新代码。整个应用用新代码重新启动：JS 引擎和所有视图都重新创建，应用在内存里的东西会丢失（已保存的数据还在）。</p>
+<pre><code class="language-bash">npm run dev                                                   # 网站的开发服务器（lupine-build --dev=1）
+npx lupine-native dev macos --app=my-app                      # 也可以：windows（Mac 上用 wine）、ios（模拟器）
+npx lupine-native dev ios --device --team=&lt;team&gt; --app=my-app # USB 连接或同一 Wi-Fi 下的 iPhone
+npx lupine-native dev android --app=my-app                    # USB 连接的手机或模拟器
+</code></pre>
+<h2 id="原理"><a class="header-anchor" href="#原理">#</a>原理</h2><ul>
+<li><strong>网站的开发服务器。</strong> <code>lupine-native dev</code> 把每个新构建发给 <code>lupine-build --dev=1</code> 运行的服务器（env 文件里的 <code>HTTP_PORT</code>，<code>/debug/native</code>），带着 <code>DEV_TOKEN</code>，并且只从本机发送。服务器通过它的 <code>/debug</code> WebSocket 通知应用，并把构建交给它们。env 文件里没有 <code>DEV_TOKEN</code> 时什么都不会发送。服务器或 API 的改动只会刷新网页，不会让原生应用重载：只有它们自己的包变了，它们才会拿到新构建。</li>
+<li><strong>应用怎样找到服务器。</strong> Android：通过 <code>adb reverse</code>，手机把这个端口当作自己的 <code>127.0.0.1</code>。iOS 模拟器、macOS、wine 下的 Windows：<code>127.0.0.1</code>。iPhone：这台电脑的所有地址，包括局域网里的和 USB 线上的（<code>169.254.x.x</code>），应用用第一个能连上的（iOS 会询问一次是否允许使用本地网络）。其他地址：<code>--host=</code>（多个用逗号分开）。其他端口：<code>--port=</code>。</li>
+<li><strong>单独的构建。</strong> 它的 id 是 <code>&lt;id&gt;.dev</code>，名字是 <code>&lt;name&gt; Dev</code>，所以能和正式版并存。有些功能只能用正式 id（用平台账号登录、内购、推送通知）：<code>--id=&lt;正式 id&gt;</code> 会在那台设备上替换掉正式版。</li>
+<li><strong>只在开发构建里。</strong> 加载新代码的部分只在 <code>lupine-native dev</code> 时编译进去（C++ 里的 <code>LUPINE_DEV</code>，包里应用前面多一个模块）。其他构建里完全没有这些代码。</li>
+</ul>
+<h2 id="速度"><a class="header-anchor" href="#速度">#</a>速度</h2><p>从保存文件到应用运行新代码的时间，用演示应用（3.5 MB JavaScript）在一台 Intel Mac 上测得：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Hermes（默认）</th>
+<th><code>--engine=quickjs</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>macOS</td>
+<td>1.8 - 2.2 秒</td>
+<td>0.5 - 0.7 秒</td>
+</tr>
+<tr>
+<td>iPhone XR（USB）</td>
+<td>2.0 - 2.1 秒</td>
+<td>0.6 - 0.7 秒</td>
+</tr>
+<tr>
+<td>Android 手机（USB）</td>
+<td>2.1 - 2.3 秒</td>
+<td>0.8 - 1.0 秒</td>
+</tr>
+</tbody></table>
+<p>用 Hermes 时，大部分时间花在电脑上的 Hermes 编译器（3.5 MB 约 1.5 秒，换编译选项也没用）：应用里的引擎只能运行字节码。esbuild 约 0.2 秒，传到应用 0.05 - 0.2 秒（gzip），应用重新启动 0.05 - 0.3 秒。文件一改马上就会发现（由系统通知）。</p>
+<p><code>--engine=quickjs</code> 最快：应用直接拿到 JavaScript，由 QuickJS 读取（手机上 0.2 - 0.3 秒）。但正式版运行的是 Hermes：发布前要用 Hermes 试一遍。两种引擎各有自己的原生构建，切换时会重新构建。</p>
+<h2 id="错误"><a class="header-anchor" href="#错误">#</a>错误</h2><p>构建失败（esbuild、Hermes 编译器）时，错误会显示在应用屏幕上，盖在原来的内容上面，直到下一次构建成功。应用抛出的错误（包括启动时）也一样显示；点一下就关闭。行号对应构建目录（<code>dist/native/&lt;app&gt;/&lt;platform&gt;-dev</code>）里的 <code>app.js</code>，路径在错误信息里。</p>
+<h2 id="需要重新安装的情况"><a class="header-anchor" href="#需要重新安装的情况">#</a>需要重新安装的情况</h2><p>运行期间原生部分不会改变：改了 <code>package.json</code> 里的 <code>lupineNative</code>、插件、C++，或者应用当作资源导入的文件（图片、声音），需要重新运行 <code>lupine-native dev</code>。资源变了时它会提示。</p>
+<h2 id="选项"><a class="header-anchor" href="#选项">#</a>选项</h2><table>
+<thead>
+<tr>
+<th>选项</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--device</code></td>
+<td>iOS：真机而不是模拟器（需要 <code>--team=&lt;id&gt;</code>）；用 <code>--serial=&lt;udid 或名字&gt;</code> 选择</td>
+</tr>
+<tr>
+<td><code>--serial=</code></td>
+<td>Android：哪台手机或模拟器</td>
+</tr>
+<tr>
+<td><code>--id=</code></td>
+<td>其他应用 id；用正式 id 时会替换正式版</td>
+</tr>
+<tr>
+<td><code>--engine=quickjs</code></td>
+<td>最快的重载（见「速度」）</td>
+</tr>
+<tr>
+<td><code>--host=</code>、<code>--port=</code></td>
+<td>应用在哪里找开发服务器</td>
+</tr>
+<tr>
+<td><code>--env=</code></td>
+<td>其他 env 文件（默认是应用目录或上级目录里的 <code>.env.development</code>）</td>
+</tr>
+</tbody></table>

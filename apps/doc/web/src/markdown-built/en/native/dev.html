@@ -1,0 +1,73 @@
+<h1 id="hot-reload"><a class="header-anchor" href="#hot-reload">#</a>Hot reload</h1><p><code>lupine-native dev</code> builds the app once, installs it and starts it. Then it bundles the app again whenever a source file changes, and the app on the phone, simulator or desktop loads the new code by itself. The whole app starts again with the new code: the JS engine and every view are made new, what the app had in memory is lost (what it has stored stays).</p>
+<pre><code class="language-bash">npm run dev                                                   # the dev server of the site (lupine-build --dev=1)
+npx lupine-native dev macos --app=my-app                      # also: windows (wine on a Mac), ios (simulator)
+npx lupine-native dev ios --device --team=&lt;team&gt; --app=my-app # an iPhone on USB or the same Wi-Fi
+npx lupine-native dev android --app=my-app                    # a phone on USB or an emulator
+</code></pre>
+<h2 id="how-it-works"><a class="header-anchor" href="#how-it-works">#</a>How it works</h2><ul>
+<li><strong>The dev server of the site.</strong> <code>lupine-native dev</code> sends each new build to the server that <code>lupine-build --dev=1</code> runs (<code>HTTP_PORT</code> of the env file, <code>/debug/native</code>), with <code>DEV_TOKEN</code> and only from this computer. The server tells the apps over its <code>/debug</code> WebSocket and gives them the build. Without <code>DEV_TOKEN</code> in the env file nothing is sent. Changes of the server or the API reload web pages, never native apps: they get a new build only when their own bundle has changed.</li>
+<li><strong>Where the app finds it.</strong> Android: through <code>adb reverse</code>, so the phone reaches the port as its own <code>127.0.0.1</code>. iOS simulator, macOS, Windows under wine: <code>127.0.0.1</code>. An iPhone: every address of this computer, in the local network and through the USB cable (<code>169.254.x.x</code>); the app keeps the first that answers (iOS asks once for permission to use the local network). Other addresses: <code>--host=</code> (more than one with commas). Another port: <code>--port=</code>.</li>
+<li><strong>A build of its own.</strong> It has the id <code>&lt;id&gt;.dev</code> and the name <code>&lt;name&gt; Dev</code>, so it stands next to the released app. Some functions work only with the real id (sign-in with a platform account, purchases, push notifications): <code>--id=&lt;the real id&gt;</code> replaces the released app on that device.</li>
+<li><strong>Only in dev builds.</strong> What loads new code is compiled in only with <code>lupine-native dev</code> (<code>LUPINE_DEV</code> in C++, an extra module before the app in the bundle). Other builds don&#39;t have any of it.</li>
+</ul>
+<h2 id="speed"><a class="header-anchor" href="#speed">#</a>Speed</h2><p>From saving a file to the app that runs the new code, measured with the demo app (3.5 MB of JavaScript) on an Intel Mac:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Hermes (default)</th>
+<th><code>--engine=quickjs</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>macOS</td>
+<td>1.8 - 2.2 s</td>
+<td>0.5 - 0.7 s</td>
+</tr>
+<tr>
+<td>iPhone XR (USB)</td>
+<td>2.0 - 2.1 s</td>
+<td>0.6 - 0.7 s</td>
+</tr>
+<tr>
+<td>Android phone (USB)</td>
+<td>2.1 - 2.3 s</td>
+<td>0.8 - 1.0 s</td>
+</tr>
+</tbody></table>
+<p>With Hermes, most of it is the Hermes compiler on the computer (about 1.5 s for 3.5 MB; its options don&#39;t change that): the engine in the app runs bytecode only. esbuild takes about 0.2 s, the way to the app 0.05 - 0.2 s (gzip), starting the app again 0.05 - 0.3 s. Changes are seen at once (the system tells about them).</p>
+<p><code>--engine=quickjs</code> is the fastest: the app gets the JavaScript itself and QuickJS reads it (0.2 - 0.3 s on a phone). The released app runs Hermes, though: try it with Hermes before a release. Each engine is a native build of its own, changing it builds again.</p>
+<h2 id="errors"><a class="header-anchor" href="#errors">#</a>Errors</h2><p>A build that fails (esbuild, the Hermes compiler) is shown on the screen of the app, over what it shows, until the next build works. An error that the app throws (also while it starts) is shown the same way; a tap closes it. Line numbers refer to <code>app.js</code> in the build folder (<code>dist/native/&lt;app&gt;/&lt;platform&gt;-dev</code>), the path is in the message.</p>
+<h2 id="what-needs-a-new-installation"><a class="header-anchor" href="#what-needs-a-new-installation">#</a>What needs a new installation</h2><p>The native part doesn&#39;t change while it runs: a change of <code>lupineNative</code> in <code>package.json</code>, of a plugin, of C++ or of a file that the app imports as an asset (a picture, a sound) needs <code>lupine-native dev</code> again. It says so when the assets have changed.</p>
+<h2 id="options"><a class="header-anchor" href="#options">#</a>Options</h2><table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--device</code></td>
+<td>iOS: a device instead of the simulator (with <code>--team=&lt;id&gt;</code>); <code>--serial=&lt;udid or name&gt;</code> chooses one</td>
+</tr>
+<tr>
+<td><code>--serial=</code></td>
+<td>Android: which phone or emulator</td>
+</tr>
+<tr>
+<td><code>--id=</code></td>
+<td>another app id; the released one: replaces the released app</td>
+</tr>
+<tr>
+<td><code>--engine=quickjs</code></td>
+<td>the fastest reloads (see Speed)</td>
+</tr>
+<tr>
+<td><code>--host=</code>, <code>--port=</code></td>
+<td>where the app finds the dev server</td>
+</tr>
+<tr>
+<td><code>--env=</code></td>
+<td>another env file (default <code>.env.development</code> in the folder of the app or above it)</td>
+</tr>
+</tbody></table>

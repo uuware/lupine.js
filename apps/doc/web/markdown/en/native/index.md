@@ -6,6 +6,7 @@ sidebar:
       - /en/native/overview
       - /en/native/started
       - /en/native/config
+      - /en/native/dev
   - text: User interface
     items:
       - /en/native/components

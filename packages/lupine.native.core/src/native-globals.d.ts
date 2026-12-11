@@ -42,6 +42,12 @@ interface LupineNative {
   handle(id: number, bytes?: number): object;
   /** Only in builds with LUPINE_TESTING. testID '' is the root. See cpp/lupine/host.h */
   test?(testID: string, action: string, arg?: unknown): any;
+  /** where numbers that the app gives to native things may start (a reloaded app has new ones) */
+  idBase?: number;
+  /** Only in builds of lupine-native dev (LUPINE_DEV): the app again with this code, after the current call */
+  reload?(code: ArrayBuffer | string, url: string): void;
+  /** Only with LUPINE_DEV: a page with the error over the app; '' takes it away */
+  showError?(text: string): void;
 }
 
 declare var __lupine: LupineNative;

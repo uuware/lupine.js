@@ -30,6 +30,14 @@ class Runtime {
   void frame(double ms);
   // the result of Host::call; ok = false: value is the error message. UI thread.
   void answer(int call, bool ok, const Value& value);
+#if LUPINE_DEV
+  // lupine-native dev: the app again with new code (hot reload). Its views, its JS engine and what it plays go; the
+  // window, the host and the modules stay. During JS it waits until JS is done.
+  void reload(std::string code, const std::string& url);
+  // a page with the error over the app, until it is tapped or the app is loaded again
+  void showError(const std::string& text);
+  void hideError();
+#endif
 
  private:
   struct Node {
@@ -64,6 +72,7 @@ class Runtime {
   void applyLayout(Node* node);
   void applyTranslate(Node* node);
   void markMeasureDirty(Node* node);
+  std::unique_ptr<JsEngine> makeEngine();
 
   Host& host_;
   YGConfig* config_;
@@ -82,6 +91,11 @@ class Runtime {
   int jsDepth_ = 0, layoutDepth_ = 0;
 #if LUPINE_TESTING
   std::unordered_map<std::string, std::vector<int>> testIds_;
+#endif
+  // timers and calls get numbers from here on; lupine-native dev: what an engine before a reload asked for has smaller ones
+  int base_ = 0;
+#if LUPINE_DEV
+  int errorPage_ = 0; // the text of the error page (the page is 2 before it)
 #endif
   Modules modules_;
   std::unique_ptr<JsEngine> engine_;

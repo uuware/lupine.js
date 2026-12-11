@@ -365,6 +365,11 @@ void registerProcess(Modules& m) {
   m.atEnd.push_back([all] {
     for (auto& p : *all) p.second->kill();
   });
+#if LUPINE_DEV
+  m.atReload.push_back([all] {
+    for (auto& p : *all) p.second->kill();
+  });
+#endif
 }
 
 } // namespace lupine

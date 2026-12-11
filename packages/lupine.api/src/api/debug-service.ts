@@ -8,6 +8,7 @@ import { DEV_ADMIN_SESSION_NAME, verifyDevAdminToken } from '../lib/utils/dev-se
 import { Logger } from '../lib/logger';
 import { getAppCache, AppCacheGlobal, AppCacheKeys } from '../models/app-cache-props';
 import { isDevShellEnabled } from '../admin-api/admin-api-helper';
+import { nativeDevMessage } from '../lib/utils/native-dev-bundles';
 
 const logger = new Logger('shell');
 
@@ -99,6 +100,9 @@ export class DebugService {
             flag: DebugService.clientRefreshFlag,
           })
         );
+      } else if (json.message === 'native-version') {
+        // lupine-native dev: which build of the native app is the newest one
+        this.miniWebSocket.sendMessage(socket, nativeDevMessage(String(json.key || '')));
       } else if (json.message === 'shell') {
         if (!auth.isDevAdmin || !isDevShellEnabled()) {
           this.miniWebSocket.sendMessage(
@@ -162,3 +166,4 @@ export class DebugService {
 import { DevServiceProxy } from './dev-service-proxy';
 DevServiceProxy.handleUpgrade = DebugService.handleUpgrade.bind(DebugService);
 DevServiceProxy.broadcastRefresh = DebugService.broadcastRefresh.bind(DebugService);
+DevServiceProxy.broadcast = (msg: string) => DebugService.miniWebSocket.broadcast(msg);

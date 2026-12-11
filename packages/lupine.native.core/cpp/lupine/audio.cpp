@@ -575,6 +575,22 @@ class Audio {
     microphone_.reset();
   }
 
+#if LUPINE_DEV
+  // lupine-native dev loads the app again: nothing of the old one sounds any more (the nodes go when they are swept)
+  void reset() {
+    stopRecording();
+    post([this] {
+      for (auto& entry : nodes_) {
+        Node* n = entry.second.get();
+        if (n == destination_) continue;
+        n->orphan = true;
+        if (n->isSource()) n->finished = true;
+        disconnect(*n, nullptr, -1);
+      }
+    });
+  }
+#endif
+
   void running(bool on) {
     if (!destination_ || on == running_) return;
     if (asleep_) catchUp();
@@ -1226,6 +1242,9 @@ void registerAudio(Modules& m) {
     }).detach();
   });
 
+#if LUPINE_DEV
+  m.atReload.push_back([audio] { audio->reset(); });
+#endif
   m.add("audio.open", [audio](const Args& a) -> Value { return audio->open(toBool(arg(a, 0))); });
   m.add("audio.time", [context](const Args& a) -> Value { return context(arg(a, 0))->time(); });
   m.add("audio.latency", [audio](const Args&) -> Value { return audio->latency(); });

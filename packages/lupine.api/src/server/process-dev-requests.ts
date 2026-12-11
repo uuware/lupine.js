@@ -1,4 +1,5 @@
 import cluster from 'cluster';
+import zlib from 'zlib';
 import { CryptoUtils, Logger } from '../lib';
 import { ServerResponse } from 'http';
 import { appHelper } from './app-helper';
@@ -6,7 +7,8 @@ import { DevServiceProxyServer } from './dev-service-proxy-server';
 import { AppCacheGlobal, AppCacheKeys, getAppCache, ServerRequest } from '../models';
 import { cleanupAndExit } from './cleanup-exit';
 
-import { handler200, handler403 } from '../shared';
+import { handler200, handler400, handler403, handler404 } from '../shared';
+import { nativeDevMessage, nativeDevStore } from '../lib/utils/native-dev-bundles';
 const logger = new Logger('process-dev-requests');
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
@@ -137,6 +139,51 @@ export async function processShell(req: ServerRequest) {
   return shell;
 }
 
+// lupine-native dev: a phone or desktop of the developer loads the newest build of its app. Debug mode only, from
+// anywhere (the phone is in the local network): the code of the app, which the dev server of the site serves anyway.
+const serveNativeBundle = (req: ServerRequest, res: ServerResponse) => {
+  const bundle = nativeDevStore().bundles.get(req.locals.query.get('key') || '');
+  if (!bundle) {
+    handler404(res, 'No such build.');
+    return;
+  }
+  const accept = req.headers['accept-encoding'];
+  const gzip = bundle.gzip && /\bgzip\b/.test(Array.isArray(accept) ? accept.join(',') : accept || '');
+  const data = gzip ? bundle.gzip! : bundle.data;
+  res.writeHead(200, {
+    'Content-Type': 'application/octet-stream',
+    'Content-Length': data.length,
+    'Cache-Control': 'no-store',
+    Vary: 'Accept-Encoding',
+    ...(gzip && { 'Content-Encoding': 'gzip' }),
+  });
+  res.end(data);
+};
+
+// lupine-native dev sends a build in parts (a request has at most MAX_REQUEST_SIZE): ?key=&version=&file=&part=&parts=
+const receiveNativeBundle = (req: ServerRequest): string => {
+  const query = req.locals.query;
+  const key = query.get('key') || '';
+  const version = query.get('version') || '';
+  const file = query.get('file') || 'app.hbc';
+  const part = Number(query.get('part') || 0);
+  const parts = Number(query.get('parts') || 1);
+  if (!key || !version || !/^[\w.-]+$/.test(file) || !(parts >= 1 && parts <= 100) || !(part >= 0 && part < parts)) return 'Wrong parameters.';
+  const store = nativeDevStore();
+  let pending = store.parts.get(key);
+  if (part === 0 || !pending || pending.version !== version) store.parts.set(key, (pending = { version, file, list: [] }));
+  if (pending.list.length !== part) return 'A part is missing.';
+  pending.list.push(req.locals.body || Buffer.alloc(0));
+  if (pending.list.length < parts) return '';
+  store.parts.delete(key);
+  const data = Buffer.concat(pending.list);
+  // the fastest level: about 30 ms for 3.5 MB of JavaScript (a quarter of it), 60 ms for 4.6 MB of bytecode (less than half)
+  store.bundles.set(key, { version, file, data, gzip: zlib.gzipSync(data, { level: 1 }) });
+  logger.info(`native build ${key} ${version}`);
+  DevServiceProxyServer.broadcast && DevServiceProxyServer.broadcast(nativeDevMessage(key));
+  return '';
+};
+
 // this is called from a request in debug mode
 export async function processDevRequests(
   req: ServerRequest,
@@ -145,6 +192,12 @@ export async function processDevRequests(
   debug: boolean,
   devToken?: string
 ) {
+  if (req.locals.urlWithoutQuery === '/debug/native' && req.method === 'GET') {
+    if (!debug) handler403(res, `Unauthorized request.`);
+    else serveNativeBundle(req, res);
+    return;
+  }
+
   const headerTokenRaw = req.headers?.['x-dev-token'];
   const headerToken = Array.isArray(headerTokenRaw) ? headerTokenRaw[0] : headerTokenRaw || '';
   const token = headerToken || req.locals.query.get('t') || '';
@@ -171,6 +224,21 @@ export async function processDevRequests(
   if (urlWithQuery === '/debug/restart') {
     await processRestartApp();
     handler200(res, `Restarting app...`);
+    return;
+  }
+
+  // lupine-native dev: a new build of a native app, or what went wrong (text; '': it builds again)
+  if (urlWithQuery === '/debug/native') {
+    const error = receiveNativeBundle(req);
+    if (error) handler400(res, error);
+    else handler200(res, 'ok');
+    return;
+  }
+  if (urlWithQuery === '/debug/native-error') {
+    const key = req.locals.query.get('key') || '';
+    const text = req.locals.body ? req.locals.body.toString('utf8') : '';
+    DevServiceProxyServer.broadcast && DevServiceProxyServer.broadcast(JSON.stringify({ message: 'native-error', key, text }));
+    handler200(res, 'ok');
     return;
   }
 

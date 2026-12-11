@@ -105,6 +105,8 @@ class Modules {
   std::vector<std::function<void()>> afterJs;
   // UI thread: the app ends
   std::vector<std::function<void()>> atEnd;
+  // UI thread: lupine-native dev loads the app again (hot reload): what it plays or runs stops
+  std::vector<std::function<void()>> atReload;
 
  private:
   std::map<std::string, Function> functions_;
