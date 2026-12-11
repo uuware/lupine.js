@@ -22,7 +22,7 @@ The template `responsive-starter` on the five platforms: the same code, the cont
   </tr>
 </table>
 
-The web version is in [The web and SSR](web-target).
+The web version is in [The web and SSR](web-target), WeChat and Douyin in [Mini programs and mini games](mini-programs).
 
 | | iOS | Android | macOS | Windows | Web |
 | --- | --- | --- | --- | --- | --- |

@@ -3,7 +3,12 @@ import { services } from './app-services';
 
 const g = globalThis as any;
 const define = (name: string, value: any) => {
-  if (!g[name]) g[name] = value;
+  if (g[name]) return;
+  // Douyin: some names (fetch) have only a getter, which gives nothing
+  try {
+    g[name] = value;
+  } catch {}
+  if (g[name] !== value) Object.defineProperty(g, name, { value, writable: true, configurable: true });
 };
 
 define('self', g);
@@ -293,6 +298,8 @@ class Reply {
   text = async () => new Decoder().decode(this.data);
   json = async () => JSON.parse(await this.text());
 }
+// what fetch gives (the glue of wasm-bindgen asks: instanceof Response)
+define('Response', Reply);
 
 define('fetch', async (input: any, init: any = {}) => {
   const url = String(input && input.url ? input.url : input);

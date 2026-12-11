@@ -1,8 +1,10 @@
 /// <reference path="./globals.d.ts" />
 // What the native shell provides. Must match cpp/lupine/runtime.cpp.
 interface LupineNative {
-  platform: 'android' | 'ios' | 'macos' | 'windows';
+  platform: 'android' | 'ios' | 'macos' | 'windows' | 'harmony' | 'weapp' | 'douyin' | 'minigame';
   language: string;
+  /** a runtime in JavaScript (mini programs): it has its own console and timers */
+  js?: boolean;
   root: number;
   createNode(type: string): number;
   setProp(node: number, name: string, value: unknown): void;
@@ -20,12 +22,18 @@ interface LupineNative {
   documents: string;
   cache: string;
   draw(node: number, commands: ArrayBuffer, texts: string): void;
+  /** a runtime in JavaScript (mini programs): paint a canvas with the 2D context of its platform instead of draw */
+  paint?(node: number, width: number, height: number, paint: (ctx: any) => void): void;
+  /** a mini program: whether the app has an onBack (its page takes the back button only then: it can't exit by itself) */
+  backWanted?(on: boolean): void;
   command(node: number, name: string, value?: unknown): void;
   /** x,y,width,height,pageX,pageY */
   measure(node: number): string;
   requestFrame(): void;
   /** texts look up their fonts again and are laid out */
   fontsChanged(): void;
+  // a mini game: a font file for the canvas (wx.loadFont)
+  loadFont?(family: string, src: string): Promise<void>;
   /** ms, monotonic */
   now(): number;
   call(id: number, name: string, ...args: unknown[]): void;

@@ -5,6 +5,7 @@ import { App, context, current, failure, page, picked, setPage, setPaused, setPi
 import { rawChecks } from './checks';
 
 const native = globalThis.__lupine;
+const mini = Platform.OS === 'weapp' || Platform.OS === 'douyin' || Platform.OS === 'minigame';
 const act = (id: string, action: string, arg?: unknown) => native.test!(id, action, arg);
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const until = async (fn: () => unknown, ms = 20000) => {
@@ -46,7 +47,8 @@ const speed = (gl: any) => {
   const m = new Float32Array(16);
   const empty = () => {};
   measure('empty JS function', () => empty());
-  measure('host function with a vector of values (callSync)', () => native.callSync('image.free', 0));
+  // a mini program has no host functions (its __lupine is JS)
+  if (!mini) measure('host function with a vector of values (callSync)', () => native.callSync('image.free', 0));
   measure('depthFunc (1 number)', () => gl.depthFunc(513));
   measure('uniform4f (5 numbers)', () => gl.uniform4f(null, 1, 2, 3, 4));
   measure('uniformMatrix4fv (typed array)', () => gl.uniformMatrix4fv(null, false, m));
@@ -63,11 +65,14 @@ const speed = (gl: any) => {
   check('context', failure(), '');
   if (failure()) throw new Error(failure());
   console.log(`TEST ${gl.getParameter(gl.RENDERER)} / ${gl.getParameter(gl.VENDOR)}: ${gl.getSupportedExtensions().join(' ')}`);
-  rawChecks(gl, check);
+  // the WebGL of Skyline (a WeChat mini program on a phone): no multisampling, no getUniform, no errors of shaders and of
+  // too few bytes, no getIndexedParameter; what is shown stays in the canvas
+  const skyline = Platform.OS === 'weapp' ? ['attributes', 'samples', 'antialias', 'uniform value', 'shader error', 'its message', 'too few bytes', 'indexed parameter', 'empty after it was shown'] : [];
+  rawChecks(gl, check, skyline);
   await shot('1-raw');
   const left = new Uint8Array(4);
   gl.readPixels(5, 5, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, left);
-  check('empty after it was shown', left.join(), '0,0,0,255');
+  if (!skyline.includes('empty after it was shown')) check('empty after it was shown', left.join(), '0,0,0,255');
   check('no error', gl.getError(), 0);
   speed(gl);
   check('size of the view', `${Math.round(gl.canvas.clientWidth)},${Math.round(gl.canvas.clientHeight)}`, '200,150');

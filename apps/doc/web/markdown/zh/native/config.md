@@ -100,7 +100,7 @@ lupine-native <web|macos|ios|android|windows> [选项]
 | `--define=NAME=value` | bundle 里的一个常量（字符串），例如 `native-demo` 测试用的 `SUITE` |
 | `--id=<id>` | 换一个应用 id，可以和正式版装在一起 |
 | `--bump` | 构建前先升级版本号，和 `lupine-native bump` 一样 |
-| `--install` | Android、iOS：安装到连接的设备；`--rebuild`、`--no-build`、`--in=<文件夹、.apk 或 .app>`（不构建） |
+| `--install` | Android、iOS：安装到连接的设备；`--rebuild`、`--no-build`（没有构建时才构建）、`--in=<文件夹、.apk 或 .app>`（不构建） |
 | `--serial=<id>` | 设备：它的 id（adb、udid）或名字的一部分 |
 | `--device` `--team=<id>` `--provision` | iOS：为真机构建、负责签名的团队、让 Xcode 登记应用 id 和设备 |
 | `--simulator=<名字或 udid>` | iOS：默认是已启动的那个 |

@@ -1,0 +1,126 @@
+<h1 id="mini-programs-and-mini-games"><a class="header-anchor" href="#mini-programs-and-mini-games">#</a>Mini programs and mini games</h1><p>The same app also runs inside WeChat and Douyin:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>weapp</code></th>
+<th><code>douyin</code></th>
+<th><code>minigame</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>What</td>
+<td>WeChat mini program</td>
+<td>Douyin mini program</td>
+<td>WeChat mini game</td>
+</tr>
+<tr>
+<td>UI</td>
+<td>the components of the mini program (Skyline), laid out by WeChat</td>
+<td>the same project, with Douyin&#39;s file types</td>
+<td>everything painted on one canvas by lupine (as on Windows)</td>
+</tr>
+<tr>
+<td>DevTools</td>
+<td>WeChat DevTools</td>
+<td>Douyin DevTools</td>
+<td>WeChat DevTools</td>
+</tr>
+<tr>
+<td>Main package</td>
+<td>2 MB</td>
+<td>2 MB</td>
+<td>4 MB (more: a subpackage)</td>
+</tr>
+</tbody></table>
+<p>A mini program shows the nodes of the app with templates of the mini program, so text, inputs and scrolling are WeChat&#39;s own. A mini game has no components: it draws the app as a game does, which suits apps that are mostly canvas and GL.</p>
+<h2 id="build"><a class="header-anchor" href="#build">#</a>Build</h2><pre><code class="language-bash">npx lupine-native weapp --app=apps/my-app --appid=wx0000000000000000 --open
+npx lupine-native douyin --app=apps/my-app --appid=tt0000000000000000 --open
+npx lupine-native minigame --app=apps/my-app --appid=wx0000000000000000 --open
+</code></pre>
+<p>The project is in <code>&lt;nativeOut&gt;/&lt;name of package.json&gt;/weapp</code> (<code>douyin</code>, <code>minigame</code>). <code>--open</code> opens it in the DevTools; for WeChat the DevTools need the service port (Settings → Security → Service port).</p>
+<ul>
+<li><code>--preview</code> (WeChat): a QR code for WeChat on a phone. <code>--run</code>: straight into the WeChat of the phone that is logged in to the DevTools.</li>
+<li><code>--renderer=webview</code>: the old renderer instead of Skyline, to see how the app looks where WeChat falls back to it.</li>
+<li><code>--vconsole</code>: the console on the phone.</li>
+<li><code>--release</code>: minified, without test code.</li>
+</ul>
+<p>The AppID can also be in <code>package.json</code>, but it is better passed on the command line, so it stays out of the repository:</p>
+<pre><code class="language-json">&quot;lupineNative&quot;: {
+  &quot;weapp&quot;: { &quot;orientation&quot;: &quot;portrait&quot;, &quot;locationReason&quot;: &quot;Shows the weather where you are&quot; },
+  &quot;douyin&quot;: {},
+  &quot;minigame&quot;: {}
+}
+</code></pre>
+<ul>
+<li><code>orientation</code>: <code>portrait</code>, <code>landscape</code> or <code>auto</code> (default: the <code>orientation</code> of the app).</li>
+<li><code>locationReason</code>: the sentence WeChat shows before it gives the location (at most 30 characters).</li>
+</ul>
+<h2 id="assets-that-don-t-fit"><a class="header-anchor" href="#assets-that-don-t-fit">#</a>Assets that don&#39;t fit</h2><p>A main package has at most 2 MB. With <code>--remote-assets=&lt;address&gt;</code> (or <code>remoteAssets</code> in <code>lupineNative.weapp</code> / <code>.douyin</code>) the biggest files of <code>assets/</code> go to a server until the package fits; they are in <code>&lt;project&gt;-remote</code>. The app reads them as before: the first time they are downloaded into the files of the mini program and kept there; files that are no longer in the app are removed.</p>
+<pre><code class="language-bash">npx lupine-native weapp --app=apps/my-app --remote-assets=https://example.com/api/mini/v1/assets/my-app --upload-assets --token-file=../secrets/assets-token
+</code></pre>
+<p><code>--upload-assets</code> sends the files that the server doesn&#39;t have yet. The key is the first line of <code>--token-file</code>, or <code>LUPINE_ASSETS_TOKEN</code>; never put it on the command line. The server has four addresses, all under the address of the assets:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GET &lt;address&gt;/&lt;file&gt;</code></td>
+<td>the file, for everyone (cache it long, allow Range)</td>
+</tr>
+<tr>
+<td><code>POST &lt;address&gt;/list</code></td>
+<td><code>{ accessToken }</code> → <code>{ status: &#39;ok&#39;, files: [{ name, size, sha256 }] }</code></td>
+</tr>
+<tr>
+<td><code>POST &lt;address&gt;/upload</code></td>
+<td>JSON <code>{ accessToken, name, index, total, size, sha256 }</code>, an empty line, then up to 500 KB of the file; the last part completes it</td>
+</tr>
+<tr>
+<td><code>POST &lt;address&gt;/remove</code></td>
+<td><code>{ accessToken, names }</code></td>
+</tr>
+</tbody></table>
+<p>For a release, add the server to the download domains of the mini program in its admin page.</p>
+<p>A mini game puts <code>assets/</code> in a subpackage when the game is larger than 4 MB.</p>
+<h2 id="code-that-doesn-t-fit"><a class="header-anchor" href="#code-that-doesn-t-fit">#</a>Code that doesn&#39;t fit</h2><p>A large library that is needed only on some pages can be a subpackage of a WeChat mini program: it is loaded the first time it is needed and doesn&#39;t count for the 2 MB of the main package.</p>
+<pre><code class="language-json">&quot;lupineNative&quot;: {
+  &quot;weapp&quot;: { &quot;subpackages&quot;: { &quot;three&quot;: &quot;src/three/package.weapp.ts&quot; } }
+}
+</code></pre>
+<pre><code class="language-ts">// src/three/package.weapp.ts: what the subpackage exports
+export * from &#39;three&#39;;
+</code></pre>
+<pre><code class="language-ts">// src/three/load.weapp.ts (a mini program); load.ts imports three directly on the other platforms
+import { loadSubpackage } from &#39;lupine.native.core&#39;;
+
+export const loadThree = () =&gt; loadSubpackage&lt;typeof import(&#39;three&#39;)&gt;(&#39;three&#39;);
+</code></pre>
+<p>The entry is bundled on its own into <code>&lt;name&gt;/index.js</code>. It must not import the app&#39;s modules: they would be a second copy, with their own state. <code>loadSubpackage</code> fails on other platforms and in Douyin. <code>apps/native-demo</code> loads three.js like this; on a phone a scene of 300 meshes draws at 60 frames per second.</p>
+<h2 id="webassembly"><a class="header-anchor" href="#webassembly">#</a>WebAssembly</h2><p>WeChat loads WebAssembly only from a <code>.wasm</code> file in the package, not from bytes. lupine-native gives the app a <code>WebAssembly</code> that does this: <code>fetch(&#39;asset:/…&#39;)</code> reads a file of the app, and <code>WebAssembly.instantiateStreaming</code> and <code>WebAssembly.instantiate</code> take that reply (or the <code>asset:/</code> address) and load the file. The glue that wasm-bindgen writes works as it is:</p>
+<pre><code class="language-ts">// a .weapp.ts variant: the same wasm as on the web
+import init, { Detector } from &#39;./wasm/detector.js&#39;;
+import file from &#39;./wasm/detector_bg.wasm&#39;; // asset:/assets/detector_bg-….wasm
+
+const ready = init({ module_or_path: file });
+</code></pre>
+<p>The file must be in the package, not on the asset server. There are no workers: the code runs on the logic thread of the app.</p>
+<h2 id="tests"><a class="header-anchor" href="#tests">#</a>Tests</h2><pre><code class="language-bash">npx lupine-native test weapp --app=apps/my-app
+npx lupine-native test weapp --app=apps/my-app --device --appid=wx0000000000000000
+npx lupine-native test douyin --app=apps/my-app
+npx lupine-native test minigame --app=apps/my-app --appid=wx0000000000000000
+</code></pre>
+<p>The tests of the app (<code>__lupine.test</code>, see <a href="javascript:lpPressLoad('/en/native/testing')">Testing</a>) run in the simulator of the DevTools (WeChat: <code>npm i -D miniprogram-automator</code>). <code>--device</code> runs them in WeChat on the phone of the account that is logged in to the DevTools: the test version sends its console to this computer on port 9431. With a phone on USB and <code>adb</code> this goes through <code>adb reverse</code>, otherwise the phone needs to reach the computer in the local network. <code>SHOT</code> lines are screenshots (<code>adb</code> on Android). <code>--define=PART=gl,features</code> runs only some groups of the demo.</p>
+<p>The simulators lack some things that phones have (video, Skyline canvases, motion), so test on a phone before a release.</p>
+<h2 id="what-is-different"><a class="header-anchor" href="#what-is-different">#</a>What is different</h2><ul>
+<li><strong>No <code>measure()</code> right away.</strong> Layout is in another thread: <code>measure()</code> and <code>onLayout</code> come a little later than on other platforms.</li>
+<li><strong>One page.</strong> The app has its own router on one page of the mini program; while the app has an <code>onBack</code>, the back button and gesture go to it (WeChat); without one, WeChat closes the app, as Android does.</li>
+<li><strong>Sharing</strong> can&#39;t open a share sheet: <code>share()</code> fills in what the share menu (··· at the top right) sends and tells the user to tap it. A shared link opens the app with <code>onURL</code>. Mini games share at once.</li>
+<li><strong>Not available</strong> (the call fails with &quot;not available in a mini program&quot;): <code>speak</code>, volume, store ratings, notifications, WebP encoding, <code>OfflineAudioContext</code>, web views on personal accounts.</li>
+<li><strong>Text</strong>: WeChat on Android has no full ICU: <code>normalize()</code> and <code>localeCompare()</code> don&#39;t follow the locale. Skyline canvases on phones don&#39;t use fonts loaded with <code>loadFont</code> (text of components does).</li>
+<li><strong>WebGL</strong> (WebGL 2 on phones) has no multisampling and no <code>getUniform</code>, and doesn&#39;t report errors of shaders; the simulator of the DevTools has none. The answers of <code>getParameter</code> and <code>getVertexAttrib</code> that Skyline gets wrong are corrected, and what it sometimes forgets when another GL view comes or changes its size is bound again.</li>
+<li><strong>Douyin</strong> has no Web Audio and drops some file types from the package (<code>.json</code>, <code>.txt</code>, <code>.bin</code>, …); lupine-native renames them, the app reads them under their own names.</li>
+</ul>

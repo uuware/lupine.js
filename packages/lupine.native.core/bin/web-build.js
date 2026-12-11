@@ -10,10 +10,13 @@ const loaders = Object.fromEntries([
   ...['.svg', '.txt', '.vjs', '.html', '.md'].map((e) => [e, 'text']),
 ]);
 
-const natives = ['android', 'ios', 'macos', 'windows', 'harmony'];
+const natives = ['android', 'ios', 'macos', 'windows', 'harmony', 'weapp', 'douyin', 'minigame'];
+/** what a platform takes after its own files: Douyin and mini games those of WeChat (mini programs) */
+const alike = { douyin: ['weapp'], minigame: ['weapp'] };
 
 /** .web.ts(x) or .native.ts(x) or .ios.ts(x) ... before .ts(x) */
-const resolveExtensions = (platform) => ['.tsx', '.ts', '.js', '.json'].flatMap((e) => [`.${platform}${e}`, ...(natives.includes(platform) ? [`.native${e}`] : []), e]);
+const resolveExtensions = (platform) =>
+  ['.tsx', '.ts', '.js', '.json'].flatMap((e) => [`.${platform}${e}`, ...(alike[platform] || []).map((p) => `.${p}${e}`), ...(natives.includes(platform) ? [`.native${e}`] : []), e]);
 
 /**
  * The keys of an env file (those of lupine-build: KEY=value, # comments, KEY+=more, KEY*=END ... END, #!import file).

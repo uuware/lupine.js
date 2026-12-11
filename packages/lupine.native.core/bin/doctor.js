@@ -150,11 +150,22 @@ const needs = {
   android: () => android(),
   windows: () => [...(process.platform === 'win32' ? [visualStudio()] : process.platform === 'linux' ? [unzip()] : []), cmake()],
   harmony: () => harmony(),
+  weapp: () => {
+    const cli = require('./weapp').cliPath();
+    let automator = '';
+    try {
+      automator = path.dirname(require.resolve('miniprogram-automator/package.json', { paths: [process.cwd(), __dirname] }));
+    } catch {}
+    return [
+      { name: 'WeChat DevTools', found: cli, help: 'https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html (then Settings → Security → Service port: on)' },
+      { name: 'miniprogram-automator (tests only)', found: automator || 'not needed for builds', help: 'npm i -D miniprogram-automator' },
+    ];
+  },
 };
 
 /** Throws what is missing for a build. */
 exports.check = (platform, { source, run } = {}) => {
-  const list = [node(), ...(needs[platform] ? needs[platform]() : []), ...(source && platform !== 'web' ? [git()] : [])];
+  const list = [node(), ...(needs[platform] ? needs[platform]() : []), ...(source && !['web', 'weapp'].includes(platform) ? [git()] : [])];
   if (run && platform === 'windows' && process.platform !== 'win32') list.push({ name: 'Wine', found: wine(), help: install('brew install --cask wine-stable', '', 'sudo apt install wine') });
   const missing = list.filter((l) => !l.found);
   if (missing.length) throw new Error(`[lupine-native] ${platform}: not found on this computer (see \`lupine-native doctor\`)\n${missing.map((m) => `  ${m.name}\n    ${m.help.replace(/\n/g, '\n    ')}`).join('\n')}`);
@@ -170,7 +181,7 @@ exports.show = async (platform) => {
       continue;
     }
     if (!needs[name]) throw new Error(`doctor: ${Object.keys(needs).join(', ')}`);
-    const list = [node(), ...needs[name](), ...(name === 'web' ? [] : [git()])];
+    const list = [node(), ...needs[name](), ...(['web', 'weapp'].includes(name) ? [] : [git()])];
     const fits = list.every((l) => l.found);
     console.log(`\n${fits ? 'ok  ' : '--  '}${name}`);
     for (const l of list) {

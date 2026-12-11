@@ -22,7 +22,7 @@ title: 各平台
   </tr>
 </table>
 
-网页版见 [网页与 SSR](web-target)。
+网页版见 [网页与 SSR](web-target)，微信和抖音见 [小程序和小游戏](mini-programs)。
 
 | | iOS | Android | macOS | Windows | 网页 |
 | --- | --- | --- | --- | --- | --- |

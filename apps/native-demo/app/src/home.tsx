@@ -1,4 +1,4 @@
-import { Child, createSignal, insets, ScrollView, Text, View } from 'lupine.native.core';
+import { Child, createSignal, insets, onBack, ScrollView, Text, View } from 'lupine.native.core';
 import { App as Basics } from './basics/app';
 import { App as Board } from './board/app';
 import { App as Components } from './components/app';
@@ -45,6 +45,8 @@ export const App = () => (
   <View style={{ flex: 1 }}>
     {() => {
       const p = parts.find((x) => x.id === part());
+      // the back button (Android, a mini program): back to the menu; a part's own handlers come later, so they are asked first
+      if (p) onBack(() => void setPart(''));
       return p ? (
         <View style={{ flex: 1 }}>
           {p.page()}

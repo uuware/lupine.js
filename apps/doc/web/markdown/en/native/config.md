@@ -100,7 +100,7 @@ lupine-native <web|macos|ios|android|windows> [options]
 | `--define=NAME=value` | a constant of the bundle (a string), such as `SUITE` of the tests of `native-demo` |
 | `--id=<id>` | another app id, to install it next to the released app |
 | `--bump` | the next version right before the build, as `lupine-native bump` |
-| `--install` | Android, iOS: onto a connected device; `--rebuild`, `--no-build`, `--in=<folder, .apk or .app>` (nothing is built) |
+| `--install` | Android, iOS: onto a connected device; `--rebuild`, `--no-build` (built only when there is none), `--in=<folder, .apk or .app>` (nothing is built) |
 | `--serial=<id>` | the device: its id (adb, udid) or a part of its name |
 | `--device` `--team=<id>` `--provision` | iOS: a build for devices, the team that signs, let Xcode register the app id and the device |
 | `--simulator=<name or udid>` | iOS: default the one that is booted |

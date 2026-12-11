@@ -47,7 +47,7 @@ The notes of a native app go to `WEB.API_BASE_URL` of the env file (`.env.develo
 
 ## Large libraries: two ways to load three.js
 
-This only shows how a large third-party package can be handled; use one of the two. three.js (about 700 KB) is only needed by the 3D part, so in the browser it isn't in the bundle of the page: `app/src/three/load.web.ts` loads it when the part is opened, and the part shows which way and how long it took (on iOS, Android, macOS and Windows `load.ts` has it in the bundle of the app, as a native app can't load code from the network).
+This only shows how a large third-party package can be handled; use one of the two. three.js (about 700 KB) is only needed by the 3D part, so in the browser it isn't in the bundle of the page: `app/src/three/load.web.ts` loads it when the part is opened, and the part shows which way and how long it took (on iOS, Android, macOS, Windows and in a mini game `bundled.ts` has it in the bundle of the app, as a native app can't load code from the network; a WeChat mini program loads it from its subpackage `three` with `loadSubpackage`, `load.weapp.ts` and `lupineNative.weapp.subpackages`).
 
 | Way | `lupine.json` | Loaded with |
 | --- | --- | --- |

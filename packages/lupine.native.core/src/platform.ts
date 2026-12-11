@@ -1,4 +1,4 @@
-export type PlatformOS = 'android' | 'ios' | 'macos' | 'windows' | 'harmony' | 'web';
+export type PlatformOS = 'android' | 'ios' | 'macos' | 'windows' | 'harmony' | 'weapp' | 'douyin' | 'minigame' | 'web';
 
 /** Set by the native shell; without it, it's the web (or SSR). */
 const native = (globalThis as any).__lupine;

@@ -33,6 +33,7 @@ sidebar:
   - text: 发布
     items:
       - /zh/native/web-target
+      - /zh/native/mini-programs
       - /zh/native/release
       - /zh/native/testing
       - /zh/native/performance

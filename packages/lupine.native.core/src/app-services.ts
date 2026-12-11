@@ -17,6 +17,8 @@ export interface Services {
   setItem(key: string, value: string | null): void;
   setAppearance(mode: 'light' | 'dark'): void;
   exit(): void;
+  /** whether the app has an onBack (a mini program takes the back button only then) */
+  backWanted?(on: boolean): void;
   /** folders for files, '' where there are none */
   documents: string;
   cache: string;
@@ -121,9 +123,11 @@ const backHandlers: (() => boolean | void)[] = [];
 /** The back button of Android. The newest handler is asked first; return false to pass it on. Nobody: the app exits. */
 export const onBack = (fn: () => boolean | void) => {
   backHandlers.push(fn);
+  current.backWanted?.(true);
   const remove = () => {
     const i = backHandlers.indexOf(fn);
     if (i >= 0) backHandlers.splice(i, 1);
+    current.backWanted?.(backHandlers.length > 0);
   };
   onCleanup(remove);
   return remove;

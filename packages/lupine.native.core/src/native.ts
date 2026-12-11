@@ -14,7 +14,9 @@ import { createRenderer } from './render';
 
 const native = globalThis.__lupine;
 
-// Bare Hermes has no console and no timers.
+// Bare Hermes has no console and no timers. A runtime in JavaScript (mini programs: native.js) has its own, which
+// can't be replaced there.
+const own = !!native.js;
 const format = (v: any): string => {
   if (typeof v === 'string') return v;
   if (v instanceof Error) return v.stack || String(v);
@@ -25,7 +27,7 @@ const format = (v: any): string => {
   }
 };
 const logger = (level: number) => (...args: any[]) => native.log(level, args.map(format).join(' '));
-globalThis.console = { debug: logger(0), log: logger(1), info: logger(1), warn: logger(2), error: logger(3) };
+if (!own) globalThis.console = { debug: logger(0), log: logger(1), info: logger(1), warn: logger(2), error: logger(3) };
 
 const timers = new Map<number, { fn: () => void; every: number }>();
 let nextTimer = 1;
@@ -37,10 +39,20 @@ const addTimer = (fn: (...args: any[]) => void, ms: number | undefined, repeat: 
   return id;
 };
 const clearTimer = (id?: number) => void (id !== undefined && timers.delete(id));
-globalThis.setTimeout = (fn, ms, ...args) => addTimer(fn, ms, false, args);
-globalThis.setInterval = (fn, ms, ...args) => addTimer(fn, ms, true, args);
-globalThis.clearTimeout = globalThis.clearInterval = clearTimer;
-if (!globalThis.queueMicrotask) globalThis.queueMicrotask = (fn) => void Promise.resolve().then(fn);
+/** a global; Douyin has some names with only a getter, which gives nothing */
+const put = (name: string, value: any) => {
+  const g = globalThis as any;
+  try {
+    g[name] = value;
+  } catch {}
+  if (g[name] !== value) Object.defineProperty(g, name, { value, writable: true, configurable: true });
+};
+if (!own) {
+  globalThis.setTimeout = (fn, ms, ...args) => addTimer(fn, ms, false, args);
+  globalThis.setInterval = (fn, ms, ...args) => addTimer(fn, ms, true, args);
+  globalThis.clearTimeout = globalThis.clearInterval = clearTimer;
+}
+if (!globalThis.queueMicrotask) put('queueMicrotask', (fn: () => void) => void Promise.resolve().then(fn));
 
 globalThis.__lupineTimer = (id) => {
   const timer = timers.get(id);
@@ -61,16 +73,18 @@ const handlers = new Map<number, { [name: string]: EventHandler }>();
 
 // ---- frames
 
-globalThis.performance = globalThis.performance || { now: () => native.now() };
+if (!globalThis.performance) put('performance', { now: () => native.now() });
 let frames = new Map<number, (now: number) => void>();
 let running = frames;
 let nextFrame = 1;
-globalThis.requestAnimationFrame = (fn) => {
-  if (!frames.size) native.requestFrame();
-  frames.set(nextFrame, fn);
-  return nextFrame++;
-};
-globalThis.cancelAnimationFrame = (id) => void (frames.delete(id) || running.delete(id));
+if (!own || !globalThis.requestAnimationFrame) {
+  put('requestAnimationFrame', (fn: (now: number) => void) => {
+    if (!frames.size) native.requestFrame();
+    frames.set(nextFrame, fn);
+    return nextFrame++;
+  });
+  put('cancelAnimationFrame', (id: number) => void (frames.delete(id) || running.delete(id)));
+}
 globalThis.__lupineFrame = () => {
   const list = (running = frames);
   frames = new Map();
@@ -171,6 +185,7 @@ installServices({
   createOfflineAudioContext: createNativeOfflineContext,
   setAppearance: (mode) => native.setProp(native.root, 'appearance', mode),
   exit: () => native.setProp(native.root, 'exit', true),
+  backWanted: (on) => native.backWanted?.(on),
 });
 
 globalThis.__lupineEvent = (node, name, payload) => {
@@ -196,6 +211,8 @@ const host: Host<number> = {
   insert: (parent, child, before) => native.insert(parent, child, before === null ? 0 : before),
   remove: (_parent, child) => native.remove(child),
   draw: (node, width, height, paint) => {
+    // a runtime in JavaScript (mini programs) paints with the canvas of its platform
+    if (native.paint) return native.paint(node, width, height, paint);
     const ctx = new RecordedContext(width, height);
     paint(ctx);
     const { data, texts } = ctx.finish();

@@ -16,6 +16,7 @@ import { graphicsChecks, pixelChecks } from './graphics-checks';
 import { App, loaded, messages, pixels, scrolled, scroller, setGroup, touches, video, web } from './gallery';
 
 const native = globalThis.__lupine;
+const mini = Platform.OS === 'weapp' || Platform.OS === 'douyin' || Platform.OS === 'minigame';
 const act = (id: string, action: string, arg?: unknown) => native.test!(id, action, arg);
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const until = async (fn: () => unknown, ms = 5000) => {
@@ -147,11 +148,14 @@ const media = async () => {
   act('next', 'click');
   await sleep(600);
   check('pager', act('page', 'text'), 'page 1');
-  const embedded = await until(() => messages().includes('hello'), 40000);
-  check('web view: message', embedded || `messages "${messages()}"`);
-  web.command('eval', 'window.lupine.postMessage(String(6 * 7))');
-  await until(() => messages().includes('42'));
-  check('web view: eval', messages().includes('42'));
+  // a mini program: a web view is a page of its own, and a personal account has none
+  if (!mini) {
+    const embedded = await until(() => messages().includes('hello'), 40000);
+    check('web view: message', embedded || `messages "${messages()}"`);
+    web.command('eval', 'window.lupine.postMessage(String(6 * 7))');
+    await until(() => messages().includes('42'));
+    check('web view: eval', messages().includes('42'));
+  }
   await until(() => video(), 8000);
   check('video', video(), '160x120');
   await shot('5-media');
@@ -270,7 +274,28 @@ const services = async () => {
     source.start();
     return until(() => ended, 2000);
   });
-  if (Platform.OS !== 'web')
+  // values under 0 (WeChat refuses them in setValueAtTime and the ramps: shells/weapp/src/parts.ts makes curves)
+  await attempt('audio: params under 0', async () => {
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    filter.type = 'peaking';
+    o.detune.setValueAtTime(-5, t);
+    filter.gain.setTargetAtTime(-3, t, 0.02);
+    gain.gain.setValueAtTime(0.01, t);
+    gain.gain.linearRampToValueAtTime(-0.01, t + 0.1);
+    o.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    o.start();
+    await sleep(400);
+    o.stop();
+    const near = (v: number, want: number, by: number) => Math.abs(v - want) < by;
+    return `${near(o.detune.value, -5, 0.01)} ${near(filter.gain.value, -3, 0.1)} ${near(gain.gain.value, -0.01, 0.001)}`;
+  }, 'true true true');
+  // the web and mini programs: the audio of the browser, which does not tell
+  if (Platform.OS !== 'web' && !mini)
     await attempt('audio: the device sleeps without sound and wakes with it', async () => {
       const t = ctx.currentTime;
       const since = performance.now();

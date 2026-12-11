@@ -15,7 +15,8 @@ export const checkDevice = async ({ check, attempt, until, shot }: Tools) => {
   const phone = os === 'ios' || os === 'android';
   const i = deviceInfo();
   console.log(`TEST ${JSON.stringify(i)}`);
-  check('device: info', !!i.osVersion && !!i.model && (os === 'web' || (i.appId.startsWith('com.uuware.lupine') && i.appVersion.length > 2)) && i.scale > 0 && !!i.timezone && i.fontScale > 0);
+  // a mini program: its AppID; a version only after an upload
+  check('device: info', !!i.osVersion && !!i.model && (os === 'web' || os === 'weapp' || os === 'douyin' || os === 'minigame' ? os === 'web' || /^(wx|tt)/.test(i.appId) : i.appId.startsWith('com.uuware.lupine') && i.appVersion.length > 2) && i.scale > 0 && !!i.timezone && i.fontScale > 0);
   console.log(`TEST network ${networkState().kind}`);
   check('device: network', networkState().online);
   await attempt('secure storage', async () => {

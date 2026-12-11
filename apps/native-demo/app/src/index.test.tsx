@@ -9,5 +9,7 @@ const suites: Record<string, () => Promise<unknown>> = {
   notes: () => import('./notes/index.test'),
   board: () => import('./board/index.test'),
   plugins: () => import('./plugins/index.test'),
+  feel: () => import('./feel/index.test'),
+  perf: () => import('./perf/index.test'),
 };
 (suites[suite] || (() => Promise.reject(new Error(`SUITE: ${Object.keys(suites).join(', ')}`))))().catch((e) => console.log(`TEST RESULT FAILED ${e}`));

@@ -20,12 +20,12 @@ const nativeGuard = {
 };
 
 /**
- * @param {{ entry: string, out: string, platform: string, release?: boolean, minify?: boolean, compiler?: string, bytecode?: boolean, engine?: string, watch?: boolean, define: Record<string, string> }} options
+ * @param {{ entry: string, out: string, platform: string, release?: boolean, minify?: boolean, compiler?: string, bytecode?: boolean, engine?: string, watch?: boolean, define: Record<string, string>, format?: string }} options
  * compiler: hermesc or qjsbc; bytecode: use it. minify: default release. watch: web only.
- * define: defines() of web-build.js and more
+ * define: defines() of web-build.js and more; format: iife, or cjs (a subpackage of a mini program: module.exports)
  * @returns {Promise<string>} the file to ship
  */
-exports.bundle = async ({ entry, out, platform, release, minify = release, compiler, bytecode, engine = 'hermes', watch, define }) => {
+exports.bundle = async ({ entry, out, platform, release, minify = release, compiler, bytecode, engine = 'hermes', watch, define, format = 'iife' }) => {
   const native = natives.includes(platform);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.rmSync(path.join(path.dirname(out), 'assets'), { recursive: true, force: true });
@@ -37,10 +37,11 @@ exports.bundle = async ({ entry, out, platform, release, minify = release, compi
     assetNames: 'assets/[name]-[hash]',
     publicPath: native ? 'asset:/' : '',
     bundle: true,
-    format: 'iife',
+    format,
     platform: native ? 'neutral' : 'browser',
     mainFields: ['module', 'main'],
-    target: 'es2020',
+    // a mini program: the DevTools pack it for phones with a parser that has no ?. and ??
+    target: platform === 'weapp' || platform === 'douyin' || platform === 'minigame' ? 'es2019' : 'es2020',
     jsx: 'automatic',
     jsxImportSource: 'lupine.native.core',
     minify: !!minify,

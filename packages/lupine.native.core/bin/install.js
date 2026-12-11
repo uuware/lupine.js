@@ -1,6 +1,6 @@
 // lupine-native <android|ios> --install: puts a build on a connected phone.
 //   --serial=<id or part of the name>  which device; otherwise the only one, or a question when there are several
-//   --rebuild / --no-build             build again / take the build that is there, without asking
+//   --rebuild / --no-build             build again / take the build that is there (built when there is none), without asking
 //   --in=<folder or file>              another output folder (that of --out), or an .apk / .app; nothing is built
 //   --run                              also start it and show what it writes
 // lupine-native devices: the connected phones and tablets
@@ -120,17 +120,38 @@ const newest = (dir) => {
   return time;
 };
 
-/** true: build again. Asks when a build is there and neither --rebuild nor --no-build says it. */
+/** how long ago: 3 min ago, 2 h ago, 4 days ago */
+const ago = (time) => {
+  const age = Math.round((Date.now() - time) / 60000);
+  return age < 1 ? 'just now' : age < 60 ? `${age} min ago` : age < 2880 ? `${Math.round(age / 60)} h ago` : `${Math.round(age / 1440)} days ago`;
+};
+/** the bytes of a file, or of all in a folder (an .app) */
+const sizeOf = (file) => {
+  const stat = fs.statSync(file);
+  if (!stat.isDirectory()) return stat.size;
+  let size = 0;
+  for (const name of fs.readdirSync(file, { recursive: true })) {
+    const s = fs.statSync(path.join(file, name));
+    if (s.isFile()) size += s.size;
+  }
+  return size;
+};
+/** a build, where it is: its whole path, its size, and (with age) when it was made */
+exports.describe = (file, age = true) => {
+  if (typeof file !== 'string' || !fs.existsSync(file)) return String(file);
+  const mb = `${(sizeOf(file) / 1048576).toFixed(1)} MB`;
+  return `${path.resolve(file)} (${mb}${age ? `, built ${ago(fs.statSync(file).mtimeMs)}` : ''})`;
+};
+
+/** true: build again. Asks when a build is there and neither --rebuild nor --no-build says it; with none, it builds. */
 exports.shouldBuild = async (result, appDir, { rebuild, noBuild }) => {
   const there = fs.existsSync(result);
-  if (noBuild && !there) throw new Error(`--no-build: there is no build yet (${result})`);
+  if (noBuild && !there) console.log(`[lupine-native] --no-build: there is no build yet, it is built first`);
   if (!there || rebuild) return true;
   if (noBuild) return false;
   const built = fs.statSync(result).mtimeMs;
   const changed = newest(path.join(appDir, 'src')) > built;
-  const age = Math.round((Date.now() - built) / 60000);
-  const when = age < 60 ? `${age} min ago` : age < 2880 ? `${Math.round(age / 60)} h ago` : `${Math.round(age / 1440)} days ago`;
-  console.log(`[lupine-native] there is a build from ${when}: ${path.relative(process.cwd(), result)}${changed ? '\n[lupine-native] the source of the app has changed since then' : ''}`);
+  console.log(`[lupine-native] there is a build from ${ago(built)}: ${path.relative(process.cwd(), result)}${changed ? '\n[lupine-native] the source of the app has changed since then' : ''}`);
   if (!interactive()) return changed;
   console.log('  1) use it\n  2) build again');
   for (;;) {
@@ -142,6 +163,8 @@ exports.shouldBuild = async (result, appDir, { rebuild, noBuild }) => {
 
 /** Installs, and with run also starts it and shows what it writes. */
 exports.install = (platform, { adb, device, result, id, run: start, sh }) => {
+  // which file goes onto the phone (with --run its log follows, this stays above it)
+  console.log(`[lupine-native] installing: ${exports.describe(result)}`);
   if (platform === 'android') {
     const on = ['-s', device.id];
     try {

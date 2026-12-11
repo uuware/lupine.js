@@ -20,7 +20,10 @@ const es3 = '#version 300 es\nprecision highp float;\nprecision highp sampler2DA
 // a quad that covers everything, uv from the bottom left
 const quad = '#version 300 es\nout vec2 uv;\nvoid main() { uv = vec2(gl_VertexID & 1, gl_VertexID >> 1); gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0); }';
 
-export const rawChecks = (gl: GLContext, check: Check) => {
+/** skipped: the names of checks that the platform can't pass, shown as skipped */
+export const rawChecks = (gl: GLContext, check: Check, skipped: string[] = []) => {
+  const counted = check;
+  check = (name, actual, expected) => (skipped.includes(name) ? console.log(`TEST skip ${name}`) : counted(name, actual, expected));
   const pixel = (x: number, y: number) => {
     const p = new Uint8Array(4);
     gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
@@ -135,7 +138,7 @@ export const rawChecks = (gl: GLContext, check: Check) => {
     check('active uniform', `${u.name} ${u.size} ${u.type === gl.FLOAT_MAT4}`, 'm 1 true');
     check('no such uniform', gl.getUniformLocation(p, 'none'), null);
     gl.uniform1f(null, 1);
-    check('uniform value', [...gl.getUniform(p, m)].join(), '1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1');
+    check('uniform value', gl.getUniform ? [...gl.getUniform(p, m)].join() : 'no getUniform', '1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1');
     check('current program', gl.getParameter(gl.CURRENT_PROGRAM) === p);
     check('buffer of an attribute', gl.getVertexAttrib(at, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING) === buffer);
     check('attribute is enabled', gl.getVertexAttrib(at, gl.VERTEX_ATTRIB_ARRAY_ENABLED), true);

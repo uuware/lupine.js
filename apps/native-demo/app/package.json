@@ -12,6 +12,11 @@
       "web": "src/index.web.tsx"
     },
     "title": "Lupine Demo",
+    "weapp": {
+      "subpackages": {
+        "three": "src/three/package.weapp.ts"
+      }
+    },
     "scheme": "lupinedemo",
     "icon": "assets/icon.png",
     "splash": {

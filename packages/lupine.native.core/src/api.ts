@@ -57,6 +57,14 @@ export const openURL = /* @__PURE__ */ withWeb(web.addLinks, (url: string): Prom
 export const canOpenURL = /* @__PURE__ */ withWeb(web.addLinks, (url: string): Promise<boolean> => call('link.canOpen', url));
 /** Links that open the app. */
 export const onURL = (fn: (url: string) => void) => services().on('url', fn);
+/**
+ * A WeChat mini program: the code of a subpackage (`lupineNative.weapp.subpackages`: name -> its entry file), loaded
+ * when it is first needed, so it is not in the 2 MB of the main package. Other platforms have no subpackages.
+ */
+export const loadSubpackage = <T = any>(name: string): Promise<T> => {
+  const load = (globalThis as any).__lupineModules?.[name];
+  return load ? load() : Promise.reject(new Error(`${name}: not a subpackage of this mini program (lupineNative.weapp.subpackages)`));
+};
 /** The share dialog of the system. */
 export const share = /* @__PURE__ */ withWeb(web.addShare, (p: { text?: string; url?: string; file?: string; title?: string }): Promise<void> => call('share', p.text || '', p.url || '', p.file || '', p.title || ''));
 export const haptics = /* @__PURE__ */ withWeb(web.addHaptics, (kind: 'light' | 'medium' | 'heavy' | 'success' | 'warning' | 'error' | 'selection' = 'light') => void call('haptics', kind).catch(() => {}));

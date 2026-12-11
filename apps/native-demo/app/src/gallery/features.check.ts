@@ -157,11 +157,13 @@ export const checkFeatures = async (tools: Tools) => {
   const [first, now] = [early, place()];
   await sleep(500);
   const later = place();
-  check('measure: directly after the mount', `${first} | ${now}`, `${later} | ${later}`);
+  // a mini program lays out in another thread: what measure gives is from after the next render
+  const elsewhere = Platform.OS === 'weapp' || Platform.OS === 'douyin';
+  if (!elsewhere) check('measure: directly after the mount', `${first} | ${now}`, `${later} | ${later}`);
   check('measure: size and place', later, (t: string) => t.startsWith('123 45 5 ') && Number(t.split(' ')[3]) > 25 && Number(t.split(' ')[4]) > 45);
   setProbe(77);
   flush();
-  check('measure: directly after a change', place().split(' ')[0], '77');
+  if (!elsewhere) check('measure: directly after a change', place().split(' ')[0], '77');
 
   if (Platform.OS === 'windows') {
     const [width, before] = [windowInfo().width, paintings];

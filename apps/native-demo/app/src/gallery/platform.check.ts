@@ -37,7 +37,9 @@ const pixel = (image: { width: number; data: Uint8Array }, x: number, y: number)
 const near = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) < 40);
 
 export const checkPlatform = async ({ check, attempt, until }: Tools) => {
-  if (Platform.OS !== 'harmony') return;
+  // mini programs: pictures with a canvas
+  const mini = Platform.OS === 'weapp' || Platform.OS === 'douyin' || Platform.OS === 'minigame';
+  if (Platform.OS !== 'harmony' && !mini) return;
 
   // pictures: from pixels and back
   const pixels = new Uint8Array(40 * 20 * 4);
@@ -57,6 +59,7 @@ export const checkPlatform = async ({ check, attempt, until }: Tools) => {
     return `${shown.width}x${shown.height} ${near(pixel(shown, 2, 1), [255, 0, 0])} ${near(pixel(shown, 2, 6), [0, 0, 255])}`;
   }, '4x8 true true');
   await attempt('picture: not a picture', () => decodeImage(new Uint8Array([1, 2, 3])).then(() => 'decoded', (e: Error) => e.message), (m: string) => m.includes('not a picture'));
+  if (mini) return;
 
   // links: web pages always; other schemes only when module.json5 lists them
   check('canOpenURL: a web page', await canOpenURL('https://example.com'), true);

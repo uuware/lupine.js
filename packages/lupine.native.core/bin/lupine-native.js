@@ -11,7 +11,9 @@
 // lupine-native bump --app=...: the next version for the stores (1.1.0 -> 1.1.1, build + 1), see bump.js; --bump before a build
 // lupine-native icons --app=... [--out=...]: the icons and site.webmanifest of the site (lupine-build) into web/assets
 // --app: the folder of the app, or the name of one in apps/ (apps/<name>/lupine.json: "nativeApp", default "app")
-// lupine-native test <macos|ios|android|windows> [--app=...]: see test.js
+// lupine-native weapp [--open|--preview|--run]: a WeChat mini program (see weapp.js); douyin: the same for Douyin;
+// minigame [--open]: a WeChat mini game (minigame.js)
+// lupine-native test <macos|ios|android|windows|weapp> [--app=...]: see test.js
 // lupine-native vm --vm="Windows 11" "tasklist": a command in a virtual machine
 // lupine-native doctor [platform]: what is missing on this computer
 // lupine-native docker <android|windows|web> ...: the same in a container, without the tools here
@@ -95,6 +97,16 @@ let outDir = path.resolve(option('out', path.join(nativeOut, app.name || '', `${
 const shellDir = path.join(core, 'shells', platform || '');
 
 const adbPath = () => path.join(doctor.androidSdk(), 'platform-tools/adb');
+/**
+ * where a mini program or game on the phone (--device) sends its tests: an Android phone on USB through adb reverse
+ * (Wi-Fi networks may keep their devices apart), else this computer's address in the local network
+ */
+const deviceReport = () => {
+  const { PORT, lanReport } = require('./minigame');
+  const adb = adbPath();
+  if (fs.existsSync(adb) && require('child_process').spawnSync(adb, ['reverse', `tcp:${PORT}`, `tcp:${PORT}`]).status === 0) return `http://127.0.0.1:${PORT}`;
+  return lanReport();
+};
 // --install, --install=<folder or file>, --in=<folder or file>
 const installFrom = option('in', '') || option('install', '');
 const installing = flag('install') || !!installFrom;
@@ -167,32 +179,47 @@ const buildMarkdown = async () => {
   await dev.markdownProcessOnEnd(path.join(siteDir, md.indir), path.join(siteDir, md.outdir));
 };
 
+// --define=NAME=value: a constant of the bundle (a string), such as the part that a test runs
+const bundleDefines = (weapp) => ({
+  ...webBuild.defines({ nodeEnv: env.NODE_ENV || (release ? 'production' : 'development'), variant, version: app.version, build: config.build, webEnv: webBuild.webEnvOf(env, site.name || app.name) }),
+  ...(testing && flag('slow-shots') && { __SLOW_SHOTS__: 'true' }),
+  // a mini program wraps each file in a function whose parameters hide these names: the polyfills are on globalThis
+  ...(weapp && Object.fromEntries(require('./weapp').hidden.map((name) => [name, `globalThis.${name}`]))),
+  ...Object.fromEntries(args.filter((a) => a.startsWith('--define=')).map((a) => a.slice(9).split('=')).map(([k, ...v]) => [k, JSON.stringify(v.join('='))])),
+});
+
+/** a WeChat mini program: lupineNative.weapp.subpackages, each bundled into <name>/index.js (module.exports; loadSubpackage) */
+const bundleSubpackages = async () => {
+  for (const [name, entry] of require('./weapp').subpackagesOf(config)) {
+    const file = await bundle({ entry: path.join(appDir, entry), out: path.join(outDir, name, 'index.js'), platform, release, minify: true, format: 'cjs', define: bundleDefines(true) });
+    console.log(`[lupine-native] ${path.relative(process.cwd(), file)} ${(fs.statSync(file).size / 1024).toFixed(1)} KB (subpackage)`);
+  }
+};
+
 const makeBundle = async () => {
   if (envFile) console.log(`[lupine-native] env: ${path.relative(process.cwd(), envFile)}`);
   await buildMarkdown();
   const web = platform === 'web';
+  // mini programs: WeChat, Douyin
+  const weapp = platform === 'weapp' || platform === 'douyin' || platform === 'minigame';
   const entry = path.join(appDir, test && !web ? config.entry.test : web ? config.entry.web : config.entry.native);
   // the web entry exports start(container) for the page of a site (lupine-build); here the app is the whole page
   const starter = path.join(outDir, '.start.js');
   if (web) fs.mkdirSync(outDir, { recursive: true });
   if (web) fs.writeFileSync(starter, `import * as app from ${JSON.stringify(entry)};\nif (typeof app.start === 'function') app.start(document.body);\n`);
   const file = await bundle({
-    entry: web ? starter : entry,
-    out: path.join(outDir, 'app.js'),
+    // a mini program: the runtime of shells/weapp, then the app; app.js is the App of the mini program
+    entry: web ? starter : platform === 'minigame' ? require('./minigame').starter(outDir, entry, core) : weapp ? require('./weapp').starter(outDir, entry, core) : entry,
+    out: path.join(outDir, weapp ? 'lupine.js' : 'app.js'),
     platform,
     release,
-    compiler: platform === 'web' ? '' : await compilerOf(),
+    compiler: web || weapp ? '' : await compilerOf(),
     engine,
     // debug builds, too, where the engine has no compiler; and hermes.dll has no switch for ES6 block scoping
-    bytecode: release || hermesMode === 'source' || platform === 'windows',
-    // HarmonyOS: small packages, the cloud phones take them slowly
-    minify: release || platform === 'harmony',
-    // --define=NAME=value: a constant of the bundle (a string), such as the part that a test runs
-    define: {
-      ...webBuild.defines({ nodeEnv: env.NODE_ENV || (release ? 'production' : 'development'), variant, version: app.version, build: config.build, webEnv: webBuild.webEnvOf(env, site.name || app.name) }),
-      ...(testing && flag('slow-shots') && { __SLOW_SHOTS__: 'true' }),
-      ...Object.fromEntries(args.filter((a) => a.startsWith('--define=')).map((a) => a.slice(9).split('=')).map(([k, ...v]) => [k, JSON.stringify(v.join('='))])),
-    },
+    bytecode: !weapp && (release || hermesMode === 'source' || platform === 'windows'),
+    // HarmonyOS: small packages, the cloud phones take them slowly; a mini program: its main package has 2 MB
+    minify: release || platform === 'harmony' || weapp,
+    define: bundleDefines(weapp),
     watch: flag('watch'),
   });
   console.log(`[lupine-native] ${path.relative(process.cwd(), file)} ${(fs.statSync(file).size / 1024).toFixed(1)} KB`);
@@ -399,7 +426,66 @@ const makePack = (files) => {
 };
 const filesIn = (dir, to) => (fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : []).flatMap((e) => (e.isDirectory() ? filesIn(path.join(dir, e.name), `${to}${e.name}/`) : [[to + e.name, path.join(dir, e.name)]]));
 
+/**
+ * A mini program: the assets that don't fit in its package on a server (--remote-assets=<address>, or remoteAssets of
+ * lupineNative.weapp / .douyin); --upload-assets sends them (key: --token-file=<file>, its first line, or
+ * LUPINE_ASSETS_TOKEN; never on the command line)
+ */
+const remoteAssets = async (weapp, own = {}) => {
+  const base = option('remote-assets', own.remoteAssets || '');
+  weapp.remoteAssets(outDir, base);
+  if (!flag('upload-assets')) return;
+  if (!base) throw new Error('--upload-assets: where to? --remote-assets=<address> or remoteAssets of lupineNative.weapp');
+  const file = option('token-file', '');
+  const token = file ? fs.readFileSync(file, 'utf8').split(/\r?\n/)[0].trim() : (process.env.LUPINE_ASSETS_TOKEN || '').trim();
+  await weapp.uploadAssets(outDir, base, token);
+};
+
 const platforms = {
+  // a WeChat mini program: the project for the DevTools (weapp.js); --open, --preview (a QR code), --run (into the
+  // WeChat of the phone that is logged in to the DevTools)
+  async weapp() {
+    const weapp = require('./weapp');
+    fs.mkdirSync(outDir, { recursive: true });
+    // a test on the phone (--device): its console comes over the local network (the runner of minigame.js)
+    const report = option('report', '') || (test && flag('device') ? deviceReport() : '');
+    weapp.project({ dir: outDir, config, release, appid: option('appid', ''), test, renderer: option('renderer', ''), vconsole: flag('vconsole'), report });
+    await makeBundle();
+    await bundleSubpackages();
+    weapp.assets(outDir);
+    await remoteAssets(weapp, config.weapp);
+    weapp.checkSize(outDir);
+    const cli = weapp.cliPath(option('devtools', ''));
+    if (flag('open')) weapp.open(cli, outDir);
+    if (flag('preview')) weapp.preview(cli, outDir, option('qr', ''));
+    if (flag('run')) weapp.autoPreview(cli, outDir);
+    return outDir;
+  },
+  // a Douyin mini program: the same, with its file types; --open: in the Douyin DevTools (their CLI, douyin.js)
+  async douyin() {
+    const weapp = require('./weapp');
+    fs.mkdirSync(outDir, { recursive: true });
+    weapp.project({ dir: outDir, config, release, appid: option('appid', config.douyin?.appid || ''), test, vconsole: flag('vconsole'), flavor: 'douyin' });
+    weapp.douyinBundle(await makeBundle());
+    weapp.assets(outDir, false, 'douyin');
+    await remoteAssets(weapp, config.douyin);
+    weapp.checkSize(outDir);
+    if (flag('open')) await require('./douyin').open(require('./douyin').cliPath(option('douyinide', '')), outDir);
+    return outDir;
+  },
+  // a WeChat mini game: one canvas, everything drawn by the runtime of shells/minigame (minigame.js); --open: in the
+  // DevTools (the AppID of a game: --appid=)
+  async minigame() {
+    const minigame = require('./minigame');
+    const weapp = require('./weapp');
+    fs.mkdirSync(outDir, { recursive: true });
+    minigame.project({ dir: outDir, core, config, release, appid: option('appid', config.minigame?.appid || ''), test, report: option('report', '') || (test && flag('device') ? deviceReport() : '') });
+    await makeBundle();
+    weapp.assets(outDir, true);
+    minigame.checkSize(outDir);
+    if (flag('open')) weapp.open(weapp.cliPath(option('devtools', '')), outDir);
+    return outDir;
+  },
   async web() {
     // a static page with the app (bench, size, a site without a server); the site of lupine.api has its own page.
     // --watch: bundles again when a source changes
@@ -725,9 +811,11 @@ const runTest = async () => {
     result = tests.swap(platform, made.result, await makeBundle(), outDir, config, sdk);
     if (platform !== 'macos') id = made.id;
   } else result = await platforms[platform]();
-  const outcome = await tests.run({ platform, device: flag('device'), serial: option('serial', ''), result, id, sdk, out: path.join(outDir, 'test-run'), seconds: Number(option('seconds', '300')), vm: option('vm', ''), size, variables: Object.fromEntries(args.filter((x) => x.startsWith('--env=')).map((x) => x.slice(6).split('='))) });
+  // weapp: outside the project, the DevTools would compile it again for each picture
+  const testOut = platform === 'weapp' || platform === 'douyin' || platform === 'minigame' ? `${outDir}-test-run` : path.join(outDir, 'test-run');
+  const outcome = platform === 'minigame' || (platform === 'weapp' && flag('device')) ? await require('./minigame').runTest({ cli: require('./weapp').cliPath(option('devtools', '')), dir: result, out: testOut, seconds: Number(option('seconds', '300')), device: flag('device'), adb: platform === 'weapp' && fs.existsSync(adbPath()) ? adbPath() : '' }) : platform === 'weapp' ? await require('./weapp').runTest({ cli: require('./weapp').cliPath(option('devtools', '')), dir: result, out: testOut, seconds: Number(option('seconds', '300')) }) : platform === 'douyin' ? await require('./douyin').runTest({ cli: require('./douyin').cliPath(option('douyinide', '')), dir: result, out: testOut, seconds: Number(option('seconds', '300')) }) : await tests.run({ platform, device: flag('device'), serial: option('serial', ''), result, id, sdk, out: testOut, seconds: Number(option('seconds', '300')), vm: option('vm', ''), size, variables: Object.fromEntries(args.filter((x) => x.startsWith('--env=')).map((x) => x.slice(6).split('='))) });
   tests.show(outcome);
-  console.log(`[lupine-native] ${path.relative(process.cwd(), path.join(outDir, 'test-run'))}`);
+  console.log(`[lupine-native] ${path.relative(process.cwd(), testOut)}`);
   process.exit(outcome.failed ? 1 : 0);
 };
 
@@ -763,9 +851,12 @@ const runTest = async () => {
   if (!platforms[platform]) {
     console.error(
       [
-        'usage: lupine-native <web|macos|ios|android|windows|harmony> [--app=dir] [--run] [--release] [--test]',
+        'usage: lupine-native <web|macos|ios|android|windows|harmony|weapp|douyin|minigame> [--app=dir] [--run] [--release] [--test]',
         '       lupine-native <android|ios> --install [--serial=<id or name>] [--rebuild|--no-build] [--run]: onto a connected phone',
-        '       lupine-native test <macos|ios|android|windows> [--app=dir]: the tests of the app',
+        '       lupine-native test <macos|ios|android|windows|weapp|douyin|minigame> [--app=dir]: the tests of the app (weapp, minigame --device: in the WeChat of the phone)',
+        '       lupine-native weapp [--open|--preview|--run] [--appid=]: a WeChat mini program, in the WeChat DevTools; douyin [--open]: Douyin',
+        '         --remote-assets=<address> [--upload-assets --token-file=<file>]: what does not fit in its 2 MB on a server',
+        '       lupine-native minigame [--open] [--appid=]: a WeChat mini game (everything drawn on its canvas)',
         '       lupine-native bump [--app=dir]: the next version (Android and iOS: the same version and build)',
         '       lupine-native icons [--app=dir] [--out=folder]: the icons of the site (web/assets) from lupineNative.icon',
         '       lupine-native <ios|android> --open: the project in Xcode / Android Studio',
@@ -784,7 +875,7 @@ const runTest = async () => {
     if (platform === 'android') androidPackage(file);
     return;
   }
-  if ((flag('open') && !['ios', 'android'].includes(platform)) || ((flag('ipa') || flag('upload')) && platform !== 'ios')) throw new Error('--open: ios or android; --ipa, --upload: ios');
+  if ((flag('open') && !['ios', 'android', 'weapp', 'douyin', 'minigame'].includes(platform)) || ((flag('ipa') || flag('upload')) && platform !== 'ios')) throw new Error('--open: ios or android; --ipa, --upload: ios');
   doctor.check(platform, { source: hermesMode === 'source', run: (flag('run') || installing || testing) && !option('vm', '') });
   // --upload: nothing is built
   if (flag('upload')) return uploadIpa();
@@ -815,7 +906,8 @@ const runTest = async () => {
     if (!(await installer.shouldBuild(built, appDir, { rebuild: flag('rebuild') || flag('bump'), noBuild: flag('no-build') }))) return deliver(built);
   }
   const result = await platforms[platform]();
-  console.log(`[lupine-native] done: ${path.relative(process.cwd(), result)}`);
+  // where the build is (the whole path: it is looked for)
+  console.log(`[lupine-native] built: ${installer.describe(result, false)}`);
 })().catch((e) => {
   console.error(e.message || e);
   process.exit(1);

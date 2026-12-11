@@ -1,0 +1,126 @@
+<h1 id="小程序和小游戏"><a class="header-anchor" href="#小程序和小游戏">#</a>小程序和小游戏</h1><p>同一个应用也能在微信和抖音里运行：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>weapp</code></th>
+<th><code>douyin</code></th>
+<th><code>minigame</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>是什么</td>
+<td>微信小程序</td>
+<td>抖音小程序</td>
+<td>微信小游戏</td>
+</tr>
+<tr>
+<td>界面</td>
+<td>小程序的组件（Skyline），由微信排版</td>
+<td>同一个项目，换成抖音的文件类型</td>
+<td>lupine 自己画在一块画布上（和 Windows 一样）</td>
+</tr>
+<tr>
+<td>开发者工具</td>
+<td>微信开发者工具</td>
+<td>抖音开发者工具</td>
+<td>微信开发者工具</td>
+</tr>
+<tr>
+<td>主包</td>
+<td>2 MB</td>
+<td>2 MB</td>
+<td>4 MB（再多放进分包）</td>
+</tr>
+</tbody></table>
+<p>小程序用小程序的模板显示应用的节点，所以文字、输入框、滚动都是微信自己的。小游戏没有组件，像游戏一样把应用画出来，适合主要是画布和 GL 的应用。</p>
+<h2 id="构建"><a class="header-anchor" href="#构建">#</a>构建</h2><pre><code class="language-bash">npx lupine-native weapp --app=apps/my-app --appid=wx0000000000000000 --open
+npx lupine-native douyin --app=apps/my-app --appid=tt0000000000000000 --open
+npx lupine-native minigame --app=apps/my-app --appid=wx0000000000000000 --open
+</code></pre>
+<p>项目在 <code>&lt;nativeOut&gt;/&lt;package.json 的 name&gt;/weapp</code>（<code>douyin</code>、<code>minigame</code>）。<code>--open</code> 在开发者工具里打开；微信开发者工具要打开服务端口（设置 → 安全设置 → 服务端口）。</p>
+<ul>
+<li><code>--preview</code>（微信）：给手机微信扫的二维码。<code>--run</code>：直接推到登录开发者工具的那个微信的手机上。</li>
+<li><code>--renderer=webview</code>：用旧的渲染器代替 Skyline，看看微信退回时应用是什么样子。</li>
+<li><code>--vconsole</code>：手机上的控制台。</li>
+<li><code>--release</code>：压缩，不带测试代码。</li>
+</ul>
+<p>AppID 也可以写在 <code>package.json</code> 里，不过最好在命令行传，不放进代码仓库：</p>
+<pre><code class="language-json">&quot;lupineNative&quot;: {
+  &quot;weapp&quot;: { &quot;orientation&quot;: &quot;portrait&quot;, &quot;locationReason&quot;: &quot;显示你所在地的天气&quot; },
+  &quot;douyin&quot;: {},
+  &quot;minigame&quot;: {}
+}
+</code></pre>
+<ul>
+<li><code>orientation</code>：<code>portrait</code>、<code>landscape</code> 或 <code>auto</code>（默认用应用的 <code>orientation</code>）。</li>
+<li><code>locationReason</code>：微信给出位置之前显示的说明（最多 30 个字）。</li>
+</ul>
+<h2 id="放不下的资源"><a class="header-anchor" href="#放不下的资源">#</a>放不下的资源</h2><p>主包最多 2 MB。用 <code>--remote-assets=&lt;地址&gt;</code>（或 <code>lupineNative.weapp</code> / <code>.douyin</code> 的 <code>remoteAssets</code>），<code>assets/</code> 里最大的文件放到服务器上，直到包放得下；这些文件在 <code>&lt;项目&gt;-remote</code>。应用照常读它们：第一次下载到小程序的文件里存着；应用里已经没有的文件会删掉。</p>
+<pre><code class="language-bash">npx lupine-native weapp --app=apps/my-app --remote-assets=https://example.com/api/mini/v1/assets/my-app --upload-assets --token-file=../secrets/assets-token
+</code></pre>
+<p><code>--upload-assets</code> 把服务器上还没有的文件传上去。key 是 <code>--token-file</code> 的第一行，或者 <code>LUPINE_ASSETS_TOKEN</code>；不要写在命令行里。服务器有四个地址，都在资源地址下面：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GET &lt;地址&gt;/&lt;文件&gt;</code></td>
+<td>文件本身，谁都能取（缓存久一点，支持 Range）</td>
+</tr>
+<tr>
+<td><code>POST &lt;地址&gt;/list</code></td>
+<td><code>{ accessToken }</code> → <code>{ status: &#39;ok&#39;, files: [{ name, size, sha256 }] }</code></td>
+</tr>
+<tr>
+<td><code>POST &lt;地址&gt;/upload</code></td>
+<td>JSON <code>{ accessToken, name, index, total, size, sha256 }</code>、一个空行，然后是文件的一段（最多 500 KB）；最后一段传完文件就完整了</td>
+</tr>
+<tr>
+<td><code>POST &lt;地址&gt;/remove</code></td>
+<td><code>{ accessToken, names }</code></td>
+</tr>
+</tbody></table>
+<p>发布时在小程序后台把这个服务器加进 downloadFile 合法域名。</p>
+<p>小游戏超过 4 MB 时，<code>assets/</code> 放进分包。</p>
+<h2 id="放不下的代码"><a class="header-anchor" href="#放不下的代码">#</a>放不下的代码</h2><p>只在部分页面用到的大库，可以做成微信小程序的分包：第一次用到时才加载，不算在主包的 2 MB 里。</p>
+<pre><code class="language-json">&quot;lupineNative&quot;: {
+  &quot;weapp&quot;: { &quot;subpackages&quot;: { &quot;three&quot;: &quot;src/three/package.weapp.ts&quot; } }
+}
+</code></pre>
+<pre><code class="language-ts">// src/three/package.weapp.ts：分包导出的内容
+export * from &#39;three&#39;;
+</code></pre>
+<pre><code class="language-ts">// src/three/load.weapp.ts（小程序）；其他平台的 load.ts 直接 import three
+import { loadSubpackage } from &#39;lupine.native.core&#39;;
+
+export const loadThree = () =&gt; loadSubpackage&lt;typeof import(&#39;three&#39;)&gt;(&#39;three&#39;);
+</code></pre>
+<p>入口单独打包成 <code>&lt;名字&gt;/index.js</code>。它不能 import 应用自己的模块：那样会多出一份，状态也是各自的。<code>loadSubpackage</code> 在其他平台和抖音里会失败。<code>apps/native-demo</code> 就是这样加载 three.js 的；在手机上 300 个网格的场景每秒 60 帧。</p>
+<h2 id="webassembly"><a class="header-anchor" href="#webassembly">#</a>WebAssembly</h2><p>微信只能从包里的 <code>.wasm</code> 文件加载 WebAssembly，不能从字节加载。lupine-native 给应用一个这样做的 <code>WebAssembly</code>：<code>fetch(&#39;asset:/…&#39;)</code> 读取应用的文件，<code>WebAssembly.instantiateStreaming</code> 和 <code>WebAssembly.instantiate</code> 接受这个结果（或者 <code>asset:/</code> 地址）并加载该文件。wasm-bindgen 生成的胶水代码可以直接用：</p>
+<pre><code class="language-ts">// 一个 .weapp.ts 变体：和 web 上同一个 wasm
+import init, { Detector } from &#39;./wasm/detector.js&#39;;
+import file from &#39;./wasm/detector_bg.wasm&#39;; // asset:/assets/detector_bg-….wasm
+
+const ready = init({ module_or_path: file });
+</code></pre>
+<p>文件必须在包里，不能在资源服务器上。没有 worker：代码在应用的逻辑线程上运行。</p>
+<h2 id="测试"><a class="header-anchor" href="#测试">#</a>测试</h2><pre><code class="language-bash">npx lupine-native test weapp --app=apps/my-app
+npx lupine-native test weapp --app=apps/my-app --device --appid=wx0000000000000000
+npx lupine-native test douyin --app=apps/my-app
+npx lupine-native test minigame --app=apps/my-app --appid=wx0000000000000000
+</code></pre>
+<p>应用的测试（<code>__lupine.test</code>，见<a href="javascript:lpPressLoad('/zh/native/testing')">测试</a>）在开发者工具的模拟器里跑（微信：<code>npm i -D miniprogram-automator</code>）。<code>--device</code> 在登录开发者工具的那个账号的手机微信里跑：测试版把控制台发到这台电脑的 9431 端口。手机用 USB 连着、有 <code>adb</code> 时走 <code>adb reverse</code>，否则手机要能在局域网里连到电脑。<code>SHOT</code> 行是截图（安卓用 <code>adb</code>）。<code>--define=PART=gl,features</code> 只跑 demo 的几组。</p>
+<p>模拟器缺一些手机上有的东西（视频、Skyline 画布、motion），发布前在手机上测一遍。</p>
+<h2 id="不一样的地方"><a class="header-anchor" href="#不一样的地方">#</a>不一样的地方</h2><ul>
+<li><strong><code>measure()</code> 不能马上量。</strong> 排版在另一个线程：<code>measure()</code> 和 <code>onLayout</code> 比其他平台晚一点。</li>
+<li><strong>一个页面。</strong> 应用在小程序的一个页面里用自己的路由；应用有 <code>onBack</code> 时，返回键和返回手势交给它（微信）；没有时微信关掉小程序，和安卓一样。</li>
+<li><strong>分享</strong>不能弹分享面板：<code>share()</code> 填好右上角菜单（···）要发的内容，提示用户去点。分享出去的链接打开应用时走 <code>onURL</code>。小游戏可以直接分享。</li>
+<li><strong>做不到</strong>（调用报 &quot;not available in a mini program&quot;）：<code>speak</code>、音量、应用商店评分、通知、WebP 编码、<code>OfflineAudioContext</code>、个人主体的 web view。</li>
+<li><strong>文字</strong>：安卓微信没有完整的 ICU，<code>normalize()</code> 和 <code>localeCompare()</code> 不按语言。手机上 Skyline 的画布不用 <code>loadFont</code> 加载的字体（组件里的文字用）。</li>
+<li><strong>WebGL</strong>（手机上是 WebGL 2）没有多重采样和 <code>getUniform</code>，也不报着色器的错误；开发者工具的模拟器里没有 WebGL。Skyline 答错的 <code>getParameter</code>、<code>getVertexAttrib</code> 已经改正；另一个 GL 视图出现或改变大小时它有时会忘掉的绑定，会重新设好。</li>
+<li><strong>抖音</strong>没有 Web Audio，包里会丢掉一些文件类型（<code>.json</code>、<code>.txt</code>、<code>.bin</code> 等）；lupine-native 会改名，应用还是用原来的名字读。</li>
+</ul>

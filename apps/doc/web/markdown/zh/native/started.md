@@ -165,7 +165,7 @@ npx lupine-native ios --app=my-app --install --run --team=ABCDE12345
 npx lupine-native ios --app=my-app --device --team=ABCDE12345 --provision   # 第一次：让 Xcode 登记应用 id 和设备
 ```
 
-- `--install` 在构建之前选择设备：只有一台就用它，或用 `--serial=<id 或名字的一部分>` 指定，否则会询问。已有构建时会问是否直接使用（源码更新过会提示）；`--rebuild` 和 `--no-build` 可以事先回答。
+- `--install` 在构建之前选择设备：只有一台就用它，或用 `--serial=<id 或名字的一部分>` 指定，否则会询问。已有构建时会问是否直接使用（源码更新过会提示）；`--rebuild` 和 `--no-build` 可以事先回答（`--no-build` 只在还没有构建时才构建）。
 - iOS 用这台 Mac 上已有的证书和描述文件签名（`--team`）；不带 `--team` 时，真机构建不签名。
 - Android：`--abis=arm64-v8a` 只为手机构建（默认 `arm64-v8a,x86_64`，后者用于模拟器）。如果安装时报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，说明手机上的应用用了另一个密钥签名：先卸载它。
 

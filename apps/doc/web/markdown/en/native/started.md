@@ -165,7 +165,7 @@ npx lupine-native ios --app=my-app --install --run --team=ABCDE12345
 npx lupine-native ios --app=my-app --device --team=ABCDE12345 --provision   # the first time: Xcode registers the app id and the device
 ```
 
-- `--install` chooses the device before the build: the only one, `--serial=<id or part of the name>`, or it asks. If a build is there, it asks whether to take it (and says when the source is newer); `--rebuild` and `--no-build` answer beforehand.
+- `--install` chooses the device before the build: the only one, `--serial=<id or part of the name>`, or it asks. If a build is there, it asks whether to take it (and says when the source is newer); `--rebuild` and `--no-build` answer beforehand (`--no-build` builds only when there is no build yet).
 - iOS signs with the certificates and profiles that are on this Mac (`--team`); without `--team` a device build is unsigned.
 - Android: `--abis=arm64-v8a` builds only for phones (default `arm64-v8a,x86_64`, the second one for emulators). If installing fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, the app on the phone is signed with another key: uninstall it first.
 

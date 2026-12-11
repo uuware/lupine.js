@@ -54,41 +54,44 @@ const programs = async (attempt: Attempt) => {
 
 /** macOS, Windows; sound and pixels everywhere */
 export const checkDesktop = async (attempt: Attempt) => {
-  await attempt('offline audio', async () => {
-    const c = createOfflineAudioContext(2, 48000, 48000);
-    const [osc, gain] = [c.createOscillator(), c.createGain()];
-    osc.connect(gain);
-    gain.connect(c.destination);
-    gain.gain.setValueAtTime(0, 0);
-    gain.gain.linearRampToValueAtTime(1, 0.5);
-    osc.start(0.25);
-    osc.stop(0.75);
-    const b = await c.startRendering();
-    const d: Float32Array = b.getChannelData(1);
-    const peak = (a: number, e: number) => d.subarray(a * 48000, e * 48000).reduce((m, x) => Math.max(m, Math.abs(x)), 0);
-    return [b.length, b.duration, peak(0, 0.24), peak(0.4, 0.45), peak(0.6, 0.7), peak(0.76, 1)].map((x) => Math.round(x * 10) / 10).join();
-  }, '48000,1,0,0.9,1,0');
-  await attempt('offline audio: to the last sample, a modulator that has ended', async () => {
-    const c = createOfflineAudioContext(1, 4800, 48000);
-    const [osc, lfo, depth] = [c.createOscillator(), c.createOscillator(), c.createGain()];
-    osc.type = 'square';
-    depth.gain.value = 5000;
-    lfo.connect(depth);
-    depth.connect(osc.frequency);
-    osc.connect(c.destination);
-    osc.start(0);
-    lfo.start(0);
-    lfo.stop(0.01);
-    osc.stop(3333 / 48000);
-    const d: Float32Array = (await c.startRendering()).getChannelData(0);
-    // 440 Hz again: a half wave is 54 or 55 samples
-    let [last, at, half] = [0, 0, 0];
-    for (let i = 1; i < 3333; i++) {
-      if (d[i]) last = i;
-      if (i > 1500 && d[i] * d[i - 1] < 0) [half, at] = [at ? Math.max(half, i - at) : 0, i];
-    }
-    return `${last},${half},${d.subarray(3334).every((x) => x === 0)}`;
-  }, (t: string) => /^333[12],5[456],true$/.test(t));
+  // a mini program has no OfflineAudioContext
+  if (Platform.OS !== 'weapp' && Platform.OS !== 'douyin' && Platform.OS !== 'minigame') {
+    await attempt('offline audio', async () => {
+      const c = createOfflineAudioContext(2, 48000, 48000);
+      const [osc, gain] = [c.createOscillator(), c.createGain()];
+      osc.connect(gain);
+      gain.connect(c.destination);
+      gain.gain.setValueAtTime(0, 0);
+      gain.gain.linearRampToValueAtTime(1, 0.5);
+      osc.start(0.25);
+      osc.stop(0.75);
+      const b = await c.startRendering();
+      const d: Float32Array = b.getChannelData(1);
+      const peak = (a: number, e: number) => d.subarray(a * 48000, e * 48000).reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+      return [b.length, b.duration, peak(0, 0.24), peak(0.4, 0.45), peak(0.6, 0.7), peak(0.76, 1)].map((x) => Math.round(x * 10) / 10).join();
+    }, '48000,1,0,0.9,1,0');
+    await attempt('offline audio: to the last sample, a modulator that has ended', async () => {
+      const c = createOfflineAudioContext(1, 4800, 48000);
+      const [osc, lfo, depth] = [c.createOscillator(), c.createOscillator(), c.createGain()];
+      osc.type = 'square';
+      depth.gain.value = 5000;
+      lfo.connect(depth);
+      depth.connect(osc.frequency);
+      osc.connect(c.destination);
+      osc.start(0);
+      lfo.start(0);
+      lfo.stop(0.01);
+      osc.stop(3333 / 48000);
+      const d: Float32Array = (await c.startRendering()).getChannelData(0);
+      // 440 Hz again: a half wave is 54 or 55 samples
+      let [last, at, half] = [0, 0, 0];
+      for (let i = 1; i < 3333; i++) {
+        if (d[i]) last = i;
+        if (i > 1500 && d[i] * d[i - 1] < 0) [half, at] = [at ? Math.max(half, i - at) : 0, i];
+      }
+      return `${last},${half},${d.subarray(3334).every((x) => x === 0)}`;
+    }, (t: string) => /^333[12],5[456],true$/.test(t));
+  }
   await attempt('paintPixels', async () => {
     const p = await paintPixels(4, 2, (ctx) => {
       ctx.fillStyle = '#ff8000';

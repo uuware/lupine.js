@@ -470,8 +470,10 @@ export const GL = /* @__PURE__ */ withWeb(web.addGl, ({ onContext, onError, anti
     const first = !fitted;
     // the app may have set another one
     if (first || fitted === `${canvas.width},${canvas.height}`) {
-      canvas.width = Math.round(size.width * scale);
-      canvas.height = Math.round(size.height * scale);
+      const [width, height] = [Math.round(size.width * scale), Math.round(size.height * scale)];
+      // the same size again: nothing (a canvas of the web clears itself)
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
       fitted = `${canvas.width},${canvas.height}`;
     }
     if (!first) return;
@@ -487,7 +489,16 @@ export const GL = /* @__PURE__ */ withWeb(web.addGl, ({ onContext, onError, anti
   };
   // a real <canvas> knows it
   let own = false;
-  const setClientSize = () => own && Object.assign(gl!.canvas, { clientWidth: size.width, clientHeight: size.height });
+  const setClientSize = () => {
+    if (!own) return;
+    const canvas = gl!.canvas as any;
+    for (const [name, value] of [['clientWidth', size.width], ['clientHeight', size.height]] as const) {
+      try {
+        canvas[name] = value;
+      } catch {}
+      if (canvas[name] !== value) Object.defineProperty(canvas, name, { value, writable: true, configurable: true });
+    }
+  };
   const opened = (p: string | { gl: GLContext; scale: number }) => {
     if (typeof p === 'string') {
       const [id, ratio] = p.split(',').map(Number);
@@ -498,6 +509,9 @@ export const GL = /* @__PURE__ */ withWeb(web.addGl, ({ onContext, onError, anti
     } else {
       scale = p.scale;
       gl = p.gl;
+      // a mini program's canvas on a phone doesn't know its size (the DevTools' does)
+      own = !(Number((gl.canvas as any).clientWidth) > 0);
+      setClientSize();
     }
     fit();
   };

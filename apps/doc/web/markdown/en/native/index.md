@@ -33,6 +33,7 @@ sidebar:
   - text: Shipping
     items:
       - /en/native/web-target
+      - /en/native/mini-programs
       - /en/native/release
       - /en/native/testing
       - /en/native/performance

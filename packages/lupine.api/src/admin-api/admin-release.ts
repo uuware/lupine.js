@@ -15,8 +15,6 @@ import {
   AppCacheKeys,
   getAppCache,
   DEV_ADMIN_CRYPTO_KEY_NAME,
-  DEV_ADMIN_USER_KEY_NAME,
-  DEV_ADMIN_PASS_KEY_NAME,
   CryptoUtils,
   isSafeFilename,
   resolveSafePath,
@@ -25,7 +23,7 @@ import {
 import path from 'path';
 import zlib from 'zlib';
 import { needDevAdminSession } from './admin-auth';
-import { adminTokenHelper } from './admin-token-helper';
+import { checkAccessToken } from './admin-access-token';
 import { adminAudit } from './admin-audit';
 import { isDevFilesEnabled, isDevShellEnabled, logFolder, loginGuard, machineRootDir } from './admin-api-helper';
 
@@ -603,33 +601,12 @@ export class AdminRelease implements IApiBase {
     }
 
     if (chkCredential) {
-      if (await loginGuard.isLocked(req)) {
+      const access = await checkAccessToken(req, data.accessToken);
+      if (access === 'locked') {
         loginGuard.sendLocked(req, res);
         return false;
       }
-
-      if (await adminTokenHelper.validateToken(data.accessToken)) {
-        loginGuard.clear(req);
-        return data;
-      }
-      const envPass = process.env[DEV_ADMIN_PASS_KEY_NAME] || '';
-      const envUser = process.env[DEV_ADMIN_USER_KEY_NAME] || '';
-      const expectedPrefix = envUser + ':';
-      if (
-        envPass &&
-        envUser &&
-        typeof data.accessToken === 'string' &&
-        data.accessToken.startsWith(expectedPrefix)
-      ) {
-        // Basic Auth: username:password (layered scrypt)
-        const token = data.accessToken.substring(expectedPrefix.length);
-        if (token.length <= 256 && (await CryptoUtils.verifyPasswordLayeredAsync(token, envPass)).valid) {
-          loginGuard.clear(req);
-          return data;
-        }
-      }
-
-      await loginGuard.fail(req);
+      if (access === 'ok') return data;
       const response = {
         status: 'error',
         message: 'Wrong data [wrong token].', //langHelper.getLang('shared:wrong_data'),
