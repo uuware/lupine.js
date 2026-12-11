@@ -122,7 +122,50 @@ const permissions = {
   motion: [],
   photos: [],
 };
+/**
+ * HarmonyOS: the ArkTS of each plugin into entry/src/main/ets/plugins/<name> of the project, and plugins/index.ets that
+ * makes them (shells/harmony/entry/src/main/ets/plugins/Plugin.ets: LupinePlugin). Its "harmony":
+ *   { sources, modules: [class names, each in sources/<class>.ets], dependencies: { ohpm name: version },
+ *     querySchemes: [schemes of other apps that it opens], permissions: [ohos.permission.X without the prefix] }
+ * -> { dependencies, querySchemes, permissions }
+ */
+exports.harmony = (list, project) => {
+  const dir = path.join(project, 'entry/src/main/ets/plugins');
+  // what an earlier build had: only Plugin.ets and index.ets of the shell stay
+  for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) if (fs.statSync(path.join(dir, name)).isDirectory()) fs.rmSync(path.join(dir, name), { recursive: true });
+  const out = { dependencies: {}, querySchemes: [], permissions: [] };
+  const made = [];
+  for (const { name, dir: from, values, spec } of list) {
+    const folder = name.replace(/[^\w-]/g, '_');
+    if (spec.sources) copy(path.join(from, spec.sources), path.join(dir, folder), values);
+    for (const m of spec.modules || []) made.push({ folder, name: m });
+    Object.assign(out.dependencies, spec.dependencies || {});
+    out.querySchemes.push(...(spec.querySchemes || []));
+    out.permissions.push(...(spec.permissions || []));
+  }
+  if (made.length)
+    fs.writeFileSync(path.join(dir, 'index.ets'),
+      `import { common } from '@kit.AbilityKit';\nimport { LupinePlugin } from './Plugin';\n${made.map((m) => `import { ${m.name} } from './${m.folder}/${m.name}';\n`).join('')}\n` +
+      `// the plugins of the app (written by lupine-native, bin/plugins.js)\nexport function createPlugins(context: common.UIAbilityContext): LupinePlugin[] {\n  return [${made.map((m) => `new ${m.name}(context)`).join(', ')}];\n}\n`);
+  return out;
+};
+
 exports.androidPermissions = (config) => (config.permissions || []).flatMap((p) => permissions[p] || [p]);
+
+// lupineNative.permissions on HarmonyOS: [name, reason] (a reason for those that the user grants); any other name is
+// that of a HarmonyOS permission (ohos.permission.X), granted by the system
+const harmonyPermissions = {
+  microphone: [['MICROPHONE', 'listens to what you play.']],
+  camera: [['CAMERA', 'takes photos that you add.']],
+  location: [['APPROXIMATELY_LOCATION', 'uses your location.'], ['LOCATION', 'uses your location.']],
+  biometrics: [['ACCESS_BIOMETRIC']],
+  motion: [['ACCELEROMETER'], ['GYROSCOPE']],
+  // reminders of the system (reminderAgentManager), they come also when the app does not run
+  notifications: [['PUBLISH_AGENT_REMINDER']],
+  photos: [],
+};
+exports.harmonyPermissions = (config) =>
+  (config.permissions || []).flatMap((p) => harmonyPermissions[p] || [[p.replace(/^ohos\.permission\./, '')]]).map(([name, reason]) => ({ name: `ohos.permission.${name}`, reason: reason && `${config.title || config.name} ${reason}` }));
 
 // and the usage texts on iOS and macOS; others with lupineNative.ios.plist
 const usageTexts = ({ name, permissions = [] }) => ({

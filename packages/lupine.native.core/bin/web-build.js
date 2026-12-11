@@ -10,7 +10,7 @@ const loaders = Object.fromEntries([
   ...['.svg', '.txt', '.vjs', '.html', '.md'].map((e) => [e, 'text']),
 ]);
 
-const natives = ['android', 'ios', 'macos', 'windows'];
+const natives = ['android', 'ios', 'macos', 'windows', 'harmony'];
 
 /** .web.ts(x) or .native.ts(x) or .ios.ts(x) ... before .ts(x) */
 const resolveExtensions = (platform) => ['.tsx', '.ts', '.js', '.json'].flatMap((e) => [`.${platform}${e}`, ...(natives.includes(platform) ? [`.native${e}`] : []), e]);

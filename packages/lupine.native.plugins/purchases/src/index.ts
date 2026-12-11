@@ -1,6 +1,7 @@
 import { native, Platform } from 'lupine.native.core';
 
-// RevenueCat (https://www.revenuecat.com): one API for the App Store and Google Play.
+// RevenueCat (https://www.revenuecat.com): one API for the App Store and Google Play. HarmonyOS has no RevenueCat: there
+// the same calls go to IAP Kit of AppGallery; entitlements are the ids of the products owned, offerings are not available.
 
 export interface Product {
   id: string;
@@ -35,7 +36,7 @@ const json = async <T>(name: string, ...args: any[]): Promise<T> => JSON.parse(a
 
 export const Purchases = {
   /** is the SDK part of this platform? */
-  available: () => Platform.OS === 'ios' || Platform.OS === 'android',
+  available: () => Platform.OS === 'ios' || Platform.OS === 'android' || Platform.OS === 'harmony',
   configure: (p: { apiKey: string; user?: string; debug?: boolean }): Promise<void> => call('configure', p.apiKey, p.user || '', !!p.debug),
   logIn: (user: string) => json<CustomerInfo>('logIn', user),
   logOut: () => json<CustomerInfo>('logOut'),

@@ -67,7 +67,9 @@ config.id = option('id', testing ? `${config.id}.test` : config.id);
 const release = flag('release');
 const test = flag('test');
 // --engine, lupineNative.engine: hermes or quickjs
-const engine = option('engine', config.engine || 'hermes');
+// HarmonyOS: QuickJS (Hermes isn't built for it yet)
+const engine = option('engine', config.engine || (platform === 'harmony' ? 'quickjs' : 'hermes'));
+if (platform === 'harmony' && engine !== 'quickjs') throw new Error('harmony: --engine=quickjs only, for now');
 // --hermes, lupineNative.hermes: source (Hermes is built once and becomes part of the program) or prebuilt (the libraries of Meta and Microsoft)
 const hermesMode = engine === 'hermes' && platform !== 'web' ? option('hermes', config.hermes || 'source') : '';
 if (hermesMode && !['source', 'prebuilt'].includes(hermesMode)) throw new Error('--hermes: source or prebuilt');
@@ -183,6 +185,8 @@ const makeBundle = async () => {
     engine,
     // debug builds, too, where the engine has no compiler; and hermes.dll has no switch for ES6 block scoping
     bytecode: release || hermesMode === 'source' || platform === 'windows',
+    // HarmonyOS: small packages, the cloud phones take them slowly
+    minify: release || platform === 'harmony',
     // --define=NAME=value: a constant of the bundle (a string), such as the part that a test runs
     define: {
       ...webBuild.defines({ nodeEnv: env.NODE_ENV || (release ? 'production' : 'development'), variant, version: app.version, build: config.build, webEnv: webBuild.webEnvOf(env, site.name || app.name) }),
@@ -503,6 +507,136 @@ const platforms = {
     return result;
   },
 
+  // HarmonyOS: an hvigor project (shells/harmony) in <out>/project, built into an .hap. Signing: the sign-config.json5 that
+  // DevEco Studio writes (Project Structure, Signing Configs) for the bundle name, from lupineNative.harmony.signing,
+  // --signing=<file> or dist/cert/harmony-sign-config.json5; its passwords are encrypted for this computer.
+  async harmony() {
+    const deveco = doctor.deveco();
+    const file = await makeBundle();
+    const project = path.join(outDir, 'project');
+    fs.mkdirSync(project, { recursive: true });
+    // the template again; what hvigor keeps (build, oh_modules, .hvigor) stays
+    fs.cpSync(shellDir, project, { recursive: true });
+    const write = (name, text) => {
+      fs.mkdirSync(path.dirname(path.join(project, name)), { recursive: true });
+      // files (Buffer) as they are, objects as JSON
+      fs.writeFileSync(path.join(project, name), typeof text === 'string' || Buffer.isBuffer(text) ? text : JSON.stringify(text, null, 2) + '\n');
+    };
+    // the plugins: their ArkTS, ohpm packages, schemes of other apps, permissions
+    const plugin = plugins.harmony(plugins.load(appDir, config, 'harmony'), project);
+    write('entry/oh-package.json5', { name: 'entry', version: '1.0.0', description: '', main: '', author: '', license: '', dependencies: { 'libentry.so': 'file:./src/main/cpp/types/libentry', ...plugin.dependencies } });
+    // the app and its files: raw files
+    const raw = path.join(project, 'entry/src/main/resources/rawfile');
+    fs.rmSync(raw, { recursive: true, force: true });
+    fs.mkdirSync(raw, { recursive: true });
+    // packed: the files of a package aren't (they are mapped)
+    fs.writeFileSync(path.join(raw, `${path.basename(file)}.gz`), require('zlib').gzipSync(fs.readFileSync(file), { level: 9 }));
+    if (fs.existsSync(path.join(outDir, 'assets'))) fs.cpSync(path.join(outDir, 'assets'), path.join(raw, 'assets'), { recursive: true });
+    const label = config.title || config.name;
+    write('AppScope/app.json5', { app: { bundleName: config.id, vendor: config.vendor || 'lupine', versionCode: Number(config.build || 1), versionName: app.version || '1.0.0', icon: '$media:layered_image', label: '$string:app_name' } });
+    write('AppScope/resources/base/element/string.json', { string: [{ name: 'app_name', value: label }] });
+    const images = icons.harmony(appDir, config);
+    for (const dir of ['AppScope/resources/base/media', 'entry/src/main/resources/base/media']) {
+      for (const [name, data] of Object.entries(images.files)) write(`${dir}/${name}`, data);
+      write(`${dir}/layered_image.json`, { 'layered-image': { background: '$media:background', foreground: '$media:foreground' } });
+    }
+    // what the app may use; the user is asked for some (requestPermission), with a reason
+    const permissions = plugins.harmonyPermissions(config);
+    const reasons = permissions.filter((p) => p.reason).map((p) => ({ name: `reason_${p.name.split('.').pop().toLowerCase()}`, value: p.reason }));
+    write('entry/src/main/resources/base/element/string.json', { string: [{ name: 'module_desc', value: label }, { name: 'app_label', value: label }, ...reasons] });
+    write('entry/src/main/resources/base/element/color.json', { color: [{ name: 'start_window_background', value: images.background }] });
+    const schemes = [...new Set([...(config.harmony?.querySchemes || []), ...plugin.querySchemes])].slice(0, 50);
+    write('entry/src/main/module.json5', {
+      module: {
+        name: 'entry',
+        type: 'entry',
+        description: '$string:module_desc',
+        mainElement: 'EntryAbility',
+        deviceTypes: config.harmony?.deviceTypes || ['phone', 'tablet', '2in1'],
+        deliveryWithInstall: true,
+        installationFree: false,
+        compressNativeLibs: true,
+        pages: '$profile:main_pages',
+        // the schemes of other apps that canOpenURL() may ask for (WeChat: weixin), at most 50
+        ...(schemes.length && { querySchemes: schemes }),
+        requestPermissions: [
+          { name: 'ohos.permission.INTERNET' },
+          // networkState()
+          { name: 'ohos.permission.GET_NETWORK_INFO' },
+          // vibrate(), haptics(), print()
+          { name: 'ohos.permission.VIBRATE' },
+          { name: 'ohos.permission.PRINT' },
+          ...[...new Set(plugin.permissions)].filter((p) => !permissions.some((q) => q.name === `ohos.permission.${p}`)).map((p) => ({ name: `ohos.permission.${p}` })),
+          ...permissions.map((p) => (p.reason ? { name: p.name, reason: `$string:reason_${p.name.split('.').pop().toLowerCase()}`, usedScene: { abilities: ['EntryAbility'], when: 'inuse' } } : { name: p.name })),
+        ],
+        abilities: [
+          {
+            name: 'EntryAbility',
+            srcEntry: './ets/entryability/EntryAbility.ets',
+            description: '$string:module_desc',
+            icon: '$media:layered_image',
+            label: '$string:app_label',
+            startWindowIcon: '$media:startIcon',
+            startWindowBackground: '$color:start_window_background',
+            exported: true,
+            skills: [{ entities: ['entity.system.home'], actions: ['ohos.want.action.home'] }],
+          },
+        ],
+      },
+    });
+    // signing: without it an unsigned .hap (only for an emulator)
+    const signing = [option('signing', ''), config.harmony?.signing && path.resolve(appDir, config.harmony.signing), path.resolve('dist/cert/harmony-sign-config.json5')].find((f) => f && fs.existsSync(f));
+    fs.rmSync(path.join(project, '.sign'), { recursive: true, force: true });
+    if (signing) {
+      fs.mkdirSync(path.join(project, '.sign'), { recursive: true });
+      fs.copyFileSync(signing, path.join(project, '.sign/sign-config.json5'));
+    }
+    // compile with the newest SDK, run on API 15 (HarmonyOS 5.0.3) and newer
+    const target = (deveco.sdkVersion.split('.').slice(0, 3).join('.')) || '26.0.1';
+    write('build-profile.json5', {
+      app: {
+        products: [{ name: 'default', ...(signing && { signingConfig: 'default' }), targetSdkVersion: target, compatibleSdkVersion: config.harmony?.compatibleSdkVersion || '5.0.3(15)', runtimeOS: 'HarmonyOS', buildOption: { strictMode: { caseSensitiveCheck: true, useNormalizedOHMUrl: true } } }],
+        buildModeSet: [{ name: 'debug' }, { name: 'release' }],
+      },
+      modules: [{ name: 'entry', srcPath: './entry', targets: [{ name: 'default', applyToProducts: ['default'] }] }],
+    });
+    const defines = await engineDefines();
+    const cmakeArgs = {
+      LUPINE_CORE: core,
+      LUPINE_ENGINE: defines.LUPINE_ENGINE,
+      QUICKJS: defines.QUICKJS,
+      LUPINE_TESTING: test ? 'ON' : 'OFF',
+      LUPINE_APP_MODULES: config.modules ? path.join(appDir, config.modules) : '',
+      LUPINE_PLUGIN_CPP: plugins.cpp(plugins.load(appDir, config, 'harmony'), outDir),
+    };
+    // --abis: arm64-v8a for phones (the cloud phones of AppGallery Connect), x86_64 for the emulator on a PC
+    const abis = option('abis', config.harmony?.abis || 'arm64-v8a').split(',');
+    write('entry/build-profile.json5', {
+      apiType: 'stageMode',
+      buildOption: {
+        externalNativeOptions: { path: './src/main/cpp/CMakeLists.txt', arguments: Object.entries(cmakeArgs).map(([k, v]) => `-D${k}=${v}`).join(' '), cppFlags: '', abiFilters: abis },
+        // a package of a plugin may bring its own libc++_shared.so (ohpm @ohos/onnxruntime), and libraries of other ABIs
+        nativeLib: { filter: { pickFirsts: ['**/libc++_shared.so'], excludes: ['armeabi-v7a', 'arm64-v8a', 'x86_64'].filter((abi) => !abis.includes(abi)).map((abi) => `**/${abi}/*.so`) } },
+      },
+      buildOptionSet: [{ name: 'release', nativeLib: { debugSymbol: { strip: true, exclude: [] } } }],
+      targets: [{ name: 'default' }],
+    });
+    const env = { ...process.env, DEVECO_SDK_HOME: deveco.sdk, PATH: [path.dirname(deveco.node), path.dirname(deveco.ohpm), path.dirname(deveco.hvigorw), process.env.PATH].join(path.delimiter) };
+    // ohpm install again when the packages of the plugins change
+    const stamp = path.join(project, 'oh_modules/.lupine-dependencies');
+    const wanted = JSON.stringify(plugin.dependencies);
+    if (!fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8') !== wanted) {
+      sh(deveco.ohpm, ['install'], { cwd: project, env });
+      fs.mkdirSync(path.dirname(stamp), { recursive: true });
+      fs.writeFileSync(stamp, wanted);
+    }
+    sh(deveco.hvigorw, ['assembleHap', '--mode', 'module', '-p', 'product=default', '-p', `buildMode=${release || test ? 'release' : 'debug'}`, '--no-daemon'], { cwd: project, env });
+    const outputs = path.join(project, 'entry/build/default/outputs/default');
+    const result = path.join(outputs, signing ? 'entry-default-signed.hap' : 'entry-default-unsigned.hap');
+    if (!fs.existsSync(result)) throw new Error(`no ${path.relative(process.cwd(), result)}`);
+    return result;
+  },
+
   async android() {
     // --open: the project there is opened (Android Studio bundles the JS again when it builds); --rebuild: made again
     const studio = path.join(outDir, 'studio');
@@ -629,7 +763,7 @@ const runTest = async () => {
   if (!platforms[platform]) {
     console.error(
       [
-        'usage: lupine-native <web|macos|ios|android|windows> [--app=dir] [--run] [--release] [--test]',
+        'usage: lupine-native <web|macos|ios|android|windows|harmony> [--app=dir] [--run] [--release] [--test]',
         '       lupine-native <android|ios> --install [--serial=<id or name>] [--rebuild|--no-build] [--run]: onto a connected phone',
         '       lupine-native test <macos|ios|android|windows> [--app=dir]: the tests of the app',
         '       lupine-native bump [--app=dir]: the next version (Android and iOS: the same version and build)',

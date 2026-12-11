@@ -9,7 +9,7 @@ export interface AlipayResult {
 
 export const Alipay = {
   /** is the SDK part of this platform? */
-  available: () => Platform.OS === 'ios' || Platform.OS === 'android',
+  available: () => Platform.OS === 'ios' || Platform.OS === 'android' || Platform.OS === 'harmony',
   /** the order that the server has signed; scheme: of the app, for the way back on iOS */
   pay: async (order: string, scheme: string): Promise<AlipayResult> => JSON.parse(await native.call('alipay.pay', order, scheme)),
 };

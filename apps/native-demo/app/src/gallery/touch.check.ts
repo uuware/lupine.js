@@ -4,6 +4,9 @@ import { at, handles, log, setFront, setLog, snapped } from './touch';
 
 const act = (id: string, action: string, arg?: unknown) => globalThis.__lupine.test!(id, action, arg);
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+const waitFor = async (fn: () => unknown, ms: number) => {
+  for (const end = Date.now() + ms; Date.now() < end && !fn(); ) await sleep(100);
+};
 
 /** what a finger in the middle of a view reaches */
 const tap = async (id: string) => {
@@ -14,7 +17,9 @@ const tap = async (id: string) => {
     act(id, 'finger', `down,${x},${y}`);
     act(id, 'finger', `up,${x},${y}`);
   }
-  await sleep(150);
+  // harmony: the script of the cloud phone gives the finger (uitest) when it reads the log, a moment later
+  if (Platform.OS === 'harmony') await waitFor(() => log(), 30000);
+  else await sleep(150);
   return log();
 };
 

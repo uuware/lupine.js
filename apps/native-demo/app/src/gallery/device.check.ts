@@ -28,11 +28,23 @@ export const checkDevice = async ({ check, attempt, until, shot }: Tools) => {
     return `${none} ${some} ${await secureStorage.get('check')}`;
   }, 'null zweimal 你 🙂 null');
   await attempt('biometrics: answers', async () => /^(none|face|fingerprint|other)$/.test(String(await or(biometrics.available()))));
-  await attempt('volume', () => or(volume()), (v: any) => (phone ? v >= 0 && v <= 1 : String(v).includes('not available')));
+  await attempt('volume', () => or(volume()), (v: any) => (phone || os === 'harmony' ? v >= 0 && v <= 1 : String(v).includes('not available')));
 
   if (os === 'macos') console.log('TEST notifications: not without asking the user');
-  else if ((await or(notifications.schedule({ id: 'a', title: 'A', after: 3600000 }))) === 'error: notifications: denied') console.log('TEST notifications: denied');
   else {
+    // harmony, cloud phones: the script there answers the question of the system (TEST ASK, the log comes late)
+    if (os === 'harmony') {
+      console.log('TEST ASK notifications');
+      console.log(`TEST notifications: permission ${await or(requestPermission('notifications'), 45000)}`);
+    }
+    const first = await or(notifications.schedule({ id: 'a', title: 'A', after: 3600000 }));
+    if (first === 'error: notifications: denied') console.log('TEST notifications: denied');
+    else if (/not available/.test(String(first))) console.log(`TEST notifications: ${first}`);
+    // harmony, cloud phones: the system refuses even the first reminder ("exceeds the limit" with none of the app)
+    else if (/\(1700002\)/.test(String(first))) console.log(`TEST notifications: not checked, the system refuses reminders here: ${first}`);
+    else await pending();
+  }
+  async function pending() {
     await attempt('notifications: pending', async () => {
       await notifications.cancelAll();
       await notifications.schedule({ id: 'a', title: 'A 你', body: 'one', after: 3600000, data: { n: 1 } });
@@ -66,7 +78,8 @@ export const checkDevice = async ({ check, attempt, until, shot }: Tools) => {
 
   if (os === 'macos') console.log('TEST location: not without asking the user');
   else {
-    const allowed = await or(requestPermission('location'), 4000);
+    if (os === 'harmony') console.log('TEST ASK location');
+    const allowed = await or(requestPermission('location'), os === 'harmony' ? 45000 : 4000);
     const p = allowed === 'granted' ? await or(geolocation.get(), 15000) : allowed;
     console.log(`TEST location ${JSON.stringify(p)}`);
     if (allowed === 'no answer') console.log('TEST location: not checked, nobody has answered the question');

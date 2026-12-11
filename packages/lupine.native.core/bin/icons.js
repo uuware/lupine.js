@@ -118,6 +118,24 @@ exports.android = (appDir, config, outDir) => {
   return { dir, icon: a.icon ? '@mipmap/ic_launcher' : '' };
 };
 
+/** HarmonyOS: a layered icon (foreground and background, 1024 pixels; the system cuts a rounded square out of them) and
+ * the icon of the start window. -> { files: { name: png }, background: '#rrggbb' } for resources/base/media */
+exports.harmony = (appDir, config) => {
+  const a = load(appDir, config);
+  const color = a ? a.splash?.color || a.background : [22, 119, 255];
+  const plain = (size, c) => {
+    const data = Buffer.alloc(size * size * 4, 255);
+    for (let i = 0; i < data.length; i += 4) data.set(c, i);
+    return { width: size, height: size, data };
+  };
+  const files = {};
+  files['background.png'] = png.encode(plain(1024, a ? a.background : color), true);
+  // the visible part is about two thirds of it
+  files['foreground.png'] = png.encode(a?.icon ? png.place(a.icon, 1024, 1024, a.full ? 1024 : 640) : { width: 1024, height: 1024, data: Buffer.alloc(1024 * 1024 * 4) });
+  files['startIcon.png'] = png.encode(a?.splash?.image ? png.place(a.splash.image, 288, 288, 288) : a?.icon ? square(a.icon, 288) : plain(288, color));
+  return { files, background: toHex(a?.splash ? a.splash.color : [255, 255, 255]) };
+};
+
 /** An .icns file. */
 exports.macos = (appDir, config, outDir) => {
   const a = load(appDir, config);

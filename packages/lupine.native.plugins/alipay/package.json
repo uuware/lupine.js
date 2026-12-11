@@ -1,6 +1,6 @@
 {
   "private": true,
-  "description": "Alipay app payment for lupine native apps (Android, iOS). Options: scheme (iOS: how Alipay comes back).",
+  "description": "Alipay app payment for lupine native apps (Android, iOS, HarmonyOS). Options: scheme (iOS: how Alipay comes back).",
   "lupineNative": {
     "android": {
       "sources": "android/java",
@@ -45,6 +45,19 @@
         "alipay",
         "alipays",
         "alipayshare"
+      ]
+    },
+    "harmony": {
+      "sources": "harmony",
+      "modules": [
+        "AlipayPlugin"
+      ],
+      "dependencies": {
+        "@cashier_alipay/cashiersdk": "15.8.44"
+      },
+      "querySchemes": [
+        "alipays",
+        "alipay"
       ]
     }
   }

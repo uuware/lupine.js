@@ -1,6 +1,6 @@
 {
   "private": true,
-  "description": "In-app purchases and subscriptions through RevenueCat for lupine native apps (Android, iOS).",
+  "description": "In-app purchases and subscriptions through RevenueCat for lupine native apps (Android, iOS); on HarmonyOS the same calls with IAP Kit of AppGallery (no offerings).",
   "lupineNative": {
     "android": {
       "sources": "android/java",
@@ -30,6 +30,12 @@
       ],
       "frameworks": [
         "StoreKit"
+      ]
+    },
+    "harmony": {
+      "sources": "harmony",
+      "modules": [
+        "PurchasesPlugin"
       ]
     }
   }

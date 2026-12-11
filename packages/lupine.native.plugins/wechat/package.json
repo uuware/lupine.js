@@ -1,6 +1,6 @@
 {
   "private": true,
-  "description": "WeChat OpenSDK for lupine native apps (Android, iOS): login, payment, sharing, customer service. Options: appId; linkDomain (iOS universal link, needs the Associated Domains capability).",
+  "description": "WeChat OpenSDK for lupine native apps (Android, iOS, HarmonyOS): login, payment, sharing, customer service. Options: appId; linkDomain (iOS universal link, needs the Associated Domains capability).",
   "lupineNative": {
     "android": {
       "sources": "android/java",
@@ -45,6 +45,19 @@
           "applinks:{{linkDomain}}"
         ]
       }
+    },
+    "harmony": {
+      "sources": "harmony",
+      "modules": [
+        "WechatPlugin"
+      ],
+      "dependencies": {
+        "@tencent/wechat_open_sdk": "1.0.23"
+      },
+      "querySchemes": [
+        "weixin",
+        "wxopensdk"
+      ]
     }
   }
 }

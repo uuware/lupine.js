@@ -1,6 +1,6 @@
 {
   "private": true,
-  "description": "Runs ONNX models on the device with ONNX Runtime, for lupine native apps (Android, iOS, macOS, Windows, Web).",
+  "description": "Runs ONNX models on the device with ONNX Runtime, for lupine native apps (Android, iOS, macOS, Windows, HarmonyOS, Web).",
   "lupineNative": {
     "cpp": {
       "sources": "cpp",
@@ -86,6 +86,11 @@
           }
         }
       ]
+    },
+    "harmony": {
+      "dependencies": {
+        "@ohos/onnxruntime": "1.0.0"
+      }
     }
   }
 }

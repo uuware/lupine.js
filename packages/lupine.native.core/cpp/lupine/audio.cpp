@@ -13,6 +13,10 @@
 #include "miniaudio.h"
 #include "modules.h"
 
+#if defined(__OHOS__)
+ma_result lupineOhosAudio(ma_context*, const ma_context_config*, ma_backend_callbacks*);
+#endif
+
 namespace lupine {
 namespace {
 
@@ -532,7 +536,14 @@ class Audio {
       return;
     }
 #endif
+#if defined(__OHOS__)
+    // audio_ohos.cpp
+    config.custom.onContextInit = lupineOhosAudio;
+    const ma_backend backends[] = {ma_backend_custom};
+    if (!hasContext_) hasContext_ = ma_context_init(backends, 1, &config, &context_) == MA_SUCCESS;
+#else
     if (!hasContext_) hasContext_ = ma_context_init(nullptr, 0, &config, &context_) == MA_SUCCESS;
+#endif
     if (!hasContext_) throw std::runtime_error("no audio");
   }
 

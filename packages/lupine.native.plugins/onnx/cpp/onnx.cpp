@@ -1,4 +1,5 @@
-// ONNX Runtime through its C API: linked on iOS, a dynamic library on macOS, Windows (NuGet) and Android (Maven). The texts are those of src/index.ts. Everything runs on the thread of the area "onnx".
+// ONNX Runtime through its C API: linked on iOS, a dynamic library on macOS, Windows (NuGet), Android (Maven) and HarmonyOS
+// (ohpm @ohos/onnxruntime: liblibrary.so, ONNX Runtime 1.23.2 built for OpenHarmony). The texts are those of src/index.ts. Everything runs on the thread of the area "onnx".
 #include <lupine/modules.h>
 
 #include <algorithm>
@@ -24,7 +25,7 @@ using namespace lupine;
 namespace {
 
 const OrtApi* api = nullptr;
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
 void* library = nullptr;
 #endif
 
@@ -42,6 +43,9 @@ void load() {
   if (HMODULE dll = LoadLibraryW(L"onnxruntime.dll")) base = reinterpret_cast<const OrtApiBase*(ORT_API_CALL*)()>(reinterpret_cast<void*>(GetProcAddress(dll, "OrtGetApiBase")))();
 #elif defined(__ANDROID__)
   library = dlopen("libonnxruntime.so", RTLD_NOW);
+  if (library) base = reinterpret_cast<const OrtApiBase* (*)()>(dlsym(library, "OrtGetApiBase"))();
+#elif defined(__OHOS__)
+  library = dlopen("liblibrary.so", RTLD_NOW);
   if (library) base = reinterpret_cast<const OrtApiBase* (*)()>(dlsym(library, "OrtGetApiBase"))();
 #elif TARGET_OS_OSX
   char program[4096];

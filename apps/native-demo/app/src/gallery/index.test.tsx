@@ -7,6 +7,7 @@ import { runApp } from 'lupine.native.core/native';
 import tone from '../../assets/tone.m4a';
 import { checkDesktop } from './desktop.check';
 import { checkDevice } from './device.check';
+import { checkPlatform } from './platform.check';
 import { checkFeatures } from './features.check';
 import { checkTouch } from './touch.check';
 import { checkCore2 } from './core2.check';
@@ -39,7 +40,8 @@ const attempt = async (name: string, fn: () => Promise<unknown>, expected: unkno
 };
 const shot = async (name: string) => {
   await sleep(700);
-  if (Platform.OS === 'macos' || Platform.OS === 'windows') act('', 'screenshot', `shot-${name}.png`);
+  // harmony: the app sends the picture in its log (the video of a cloud phone comes late)
+  if (Platform.OS === 'macos' || Platform.OS === 'windows' || Platform.OS === 'harmony') act('', 'screenshot', `shot-${name}.png`);
   else {
     console.log(`SHOT ${name}`);
     await sleep(2500);
@@ -70,6 +72,7 @@ const wav = (rate = 22050) => {
 };
 
 const texts = async () => {
+  setGroup(0);
   await until(() => act('t-plain', 'width') > 0, 10000);
   await sleep(300);
   check('text: spans are measured', act('t-spans', 'height') > 20);
@@ -159,7 +162,10 @@ const components = async () => {
   await controls();
   await canvas();
   await media();
+  await glChecks();
+};
 
+const glChecks = async () => {
   setGroup(5);
   await until(graphics);
   await sleep(300);
@@ -189,7 +195,9 @@ const services = async () => {
   check('storage: removed', storage.get('check'), null);
   check('language', language().length >= 2);
   check('app state', appState(), 'active');
-  await attempt('clipboard', async () => (await clipboard.set('copied 你好'), clipboard.get()), 'copied 你好');
+  // HarmonyOS: reading needs ohos.permission.READ_PASTEBOARD (restricted: AppGallery Connect grants it) or the paste button
+  const pasted = (v: unknown) => v === 'copied 你好' || (Platform.OS === 'harmony' && /READ_PASTEBOARD/.test(String(v)));
+  await attempt('clipboard', async () => (await clipboard.set('copied 你好'), clipboard.get()), pasted);
   await attempt('fetch', async () => {
     const r = await fetch('https://example.com/');
     return `${r.status} ${/text\/html/.test(r.headers.get('content-type') || '')} ${(await r.text()).includes('Example Domain')}`;
@@ -287,35 +295,65 @@ const services = async () => {
     }, 'true true true true false');
 };
 
-// --define=PART=new: only the checks of what came with the core of 2026-12 (core2.tsx); PART=text,controls: only these groups
+// --define=PART=text,controls: only these groups (text controls canvas media gl services device features touch new; new: core2.tsx)
 declare const PART: string;
 const part = typeof PART === 'undefined' ? '' : PART;
 
 (async () => {
+  // harmony, cloud phones: the input method asks for consent the first time that a field has the focus, a screen in
+  // front of the app (the script there says yes). Before the checks, so that it doesn't cover them.
+  if (Platform.OS === 'harmony') {
+    setGroup(1);
+    await until(() => act('c-area', 'width') > 0);
+    act('c-area', 'focus');
+    await sleep(1500);
+    await until(() => act('', 'windowActive') === true, 90000);
+    // the keyboard (again: after the consent screen the field may have lost the focus): in the insets, and the page is
+    // not pushed up by the system
+    act('c-area', 'blur');
+    await sleep(500);
+    // the tabs, above the scroll view (in it the field may be scrolled up, above the keyboard)
+    const y = act('group-text', 'screenY');
+    act('c-area', 'focus');
+    const covered = await until(() => windowInfo().insets.bottom > 150, 4000);
+    console.log(`TEST keyboard: insets ${JSON.stringify(windowInfo().insets)}, tabs at ${act('group-text', 'screenY')} (were ${y})`);
+    if (covered) check('keyboard: the page stays', Math.abs(act('group-text', 'screenY') - y) < 2, true);
+    act('c-area', 'blur');
+    await sleep(500);
+    check('keyboard: gone from the insets', await until(() => windowInfo().insets.bottom < 150, 4000), true);
+    setGroup(0);
+  }
   // PART=text,controls: those groups only
-  const groupChecks: Record<string, () => Promise<void>> = { text: texts, controls, canvas, media, services };
+  const device = async () => {
+    act('group-device', 'click');
+    await until(() => act('d-info', 'width') > 0);
+    await checkDevice({ check, attempt, until, shot });
+    await checkPlatform({ check, attempt, until });
+  };
+  const features = async () => {
+    setGroup(6);
+    await checkFeatures({ check, attempt, until, shot });
+  };
+  const touch = async () => {
+    act('group-touch', 'click');
+    await checkTouch({ check, until, shot });
+  };
+  const core2 = async () => {
+    act('group-new', 'click');
+    await checkCore2({ check, until, shot });
+  };
+  const groupChecks: Record<string, () => Promise<void>> = { text: texts, controls, canvas, media, services, device, features, touch, gl: glChecks, new: core2 };
   if (part && part.split(',').every((p) => groupChecks[p])) {
     for (const p of part.split(',')) await groupChecks[p]();
     console.log(`TEST RESULT ${failed ? 'FAILED' : 'PASSED'} ${passed} ok, ${failed} failed`);
     return;
   }
-  if (part === 'new') {
-    act('group-new', 'click');
-    await checkCore2({ check, until, shot });
-    console.log(`TEST RESULT ${failed ? 'FAILED' : 'PASSED'} ${passed} ok, ${failed} failed`);
-    return;
-  }
   await components();
   await services();
-  act('group-device', 'click');
-  await until(() => act('d-info', 'width') > 0);
-  await checkDevice({ check, attempt, until, shot });
-  setGroup(6);
-  await checkFeatures({ check, attempt, until, shot });
-  act('group-touch', 'click');
-  await checkTouch({ check, until, shot });
+  await device();
+  await features();
+  await touch();
   await checkDesktop(attempt);
-  act('group-new', 'click');
-  await checkCore2({ check, until, shot });
+  await core2();
   console.log(`TEST RESULT ${failed ? 'FAILED' : 'PASSED'} ${passed} ok, ${failed} failed`);
 })().catch((e) => console.log(`TEST RESULT FAILED ${e && e.stack}`));

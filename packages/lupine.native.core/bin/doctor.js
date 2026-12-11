@@ -74,6 +74,47 @@ const android = () => {
   ];
 };
 
+/** DevEco Studio (HarmonyOS): its SDK and the tools it brings (node, ohpm, hvigor, hdc); null: not there */
+exports.deveco = () => {
+  const home = [
+    process.env.DEVECO_HOME,
+    process.env.DEVECO_SDK_HOME && path.dirname(process.env.DEVECO_SDK_HOME),
+    '/Applications/DevEco-Studio.app/Contents',
+    'C:/Program Files/Huawei/DevEco Studio',
+    path.join(os.homedir(), 'deveco-studio'),
+  ].find((d) => exists(d) && exists(path.join(d, 'sdk')));
+  if (!home) return null;
+  const sdk = process.env.DEVECO_SDK_HOME || path.join(home, 'sdk');
+  const exe = process.platform === 'win32' ? '.exe' : '';
+  const bin = (dir, name) => path.join(home, 'tools', dir, 'bin', `${name}${process.platform === 'win32' ? '.bat' : ''}`);
+  const openharmony = path.join(sdk, 'default/openharmony');
+  const sdkVersion = (() => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(sdk, 'default/sdk-pkg.json'), 'utf8')).data.version;
+    } catch {
+      return '';
+    }
+  })();
+  return {
+    home,
+    sdk,
+    sdkVersion,
+    node: path.join(home, 'tools/node', process.platform === 'win32' ? 'node.exe' : 'bin/node'),
+    ohpm: bin('ohpm', 'ohpm'),
+    hvigorw: bin('hvigor', 'hvigorw'),
+    hdc: path.join(openharmony, 'toolchains', `hdc${exe}`),
+    toolchain: path.join(openharmony, 'native/build/cmake/ohos.toolchain.cmake'),
+  };
+};
+
+const harmony = () => {
+  const d = exports.deveco();
+  return [
+    { name: 'DevEco Studio', found: d && `${d.home}${d.sdkVersion ? ` (SDK ${d.sdkVersion})` : ''}`, help: 'https://developer.huawei.com/consumer/cn/deveco-studio/ (or set DEVECO_HOME to its folder with sdk/ and tools/)' },
+    { name: 'hvigor, ohpm and the native SDK of DevEco', found: d && [d.hvigorw, d.ohpm, d.toolchain].every(exists) && d.hvigorw, help: 'install the HarmonyOS SDK in DevEco Studio (Settings, SDK)' },
+  ];
+};
+
 const visualStudio = () => {
   const files = process.env['ProgramFiles(x86)'] || 'C:/Program Files (x86)';
   const vswhere = path.join(files, 'Microsoft Visual Studio/Installer/vswhere.exe');
@@ -108,6 +149,7 @@ const needs = {
   ios: () => [mac(), xcode(), cmake()],
   android: () => android(),
   windows: () => [...(process.platform === 'win32' ? [visualStudio()] : process.platform === 'linux' ? [unzip()] : []), cmake()],
+  harmony: () => harmony(),
 };
 
 /** Throws what is missing for a build. */

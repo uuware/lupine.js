@@ -1,6 +1,6 @@
 {
   "private": true,
-  "description": "Pages of PDF files as pictures, for lupine native apps (Android, iOS, macOS).",
+  "description": "Pages of PDF files as pictures, for lupine native apps (Android, iOS, macOS, HarmonyOS).",
   "lupineNative": {
     "android": {
       "sources": "android/java",
@@ -18,6 +18,12 @@
       "sources": "apple",
       "frameworks": [
         "Quartz"
+      ]
+    },
+    "harmony": {
+      "sources": "harmony",
+      "modules": [
+        "PdfPlugin"
       ]
     }
   }

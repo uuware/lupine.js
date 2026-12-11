@@ -47,7 +47,7 @@ let registered: Promise<boolean> | null = null;
 
 export const Wechat = {
   /** is the SDK part of this platform? */
-  available: () => Platform.OS === 'ios' || Platform.OS === 'android',
+  available: () => Platform.OS === 'ios' || Platform.OS === 'android' || Platform.OS === 'harmony',
   /** Before everything else; only the first call counts. */
   register: (appId: string, universalLink = ''): Promise<boolean> =>
     (registered =

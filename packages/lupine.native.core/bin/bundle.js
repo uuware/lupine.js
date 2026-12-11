@@ -20,12 +20,12 @@ const nativeGuard = {
 };
 
 /**
- * @param {{ entry: string, out: string, platform: string, release?: boolean, compiler?: string, bytecode?: boolean, engine?: string, watch?: boolean, define: Record<string, string> }} options
- * compiler: hermesc or qjsbc; bytecode: use it. watch: web only.
+ * @param {{ entry: string, out: string, platform: string, release?: boolean, minify?: boolean, compiler?: string, bytecode?: boolean, engine?: string, watch?: boolean, define: Record<string, string> }} options
+ * compiler: hermesc or qjsbc; bytecode: use it. minify: default release. watch: web only.
  * define: defines() of web-build.js and more
  * @returns {Promise<string>} the file to ship
  */
-exports.bundle = async ({ entry, out, platform, release, compiler, bytecode, engine = 'hermes', watch, define }) => {
+exports.bundle = async ({ entry, out, platform, release, minify = release, compiler, bytecode, engine = 'hermes', watch, define }) => {
   const native = natives.includes(platform);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.rmSync(path.join(path.dirname(out), 'assets'), { recursive: true, force: true });
@@ -43,7 +43,7 @@ exports.bundle = async ({ entry, out, platform, release, compiler, bytecode, eng
     target: 'es2020',
     jsx: 'automatic',
     jsxImportSource: 'lupine.native.core',
-    minify: !!release,
+    minify: !!minify,
     sourcemap: !release && !native ? 'inline' : false,
     resolveExtensions: resolveExtensions(platform),
     define,
@@ -58,10 +58,10 @@ exports.bundle = async ({ entry, out, platform, release, compiler, bytecode, eng
   await esbuild.build(options);
 
   if (native && engine === 'quickjs') {
-    if (!release || !compiler) return out;
-    const bytecode = out.replace(/\.js$/, '.qbc');
-    execFileSync(compiler, [out, bytecode]);
-    return bytecode;
+    if (!(release || bytecode) || !compiler) return out;
+    const qbc = out.replace(/\.js$/, '.qbc');
+    execFileSync(compiler, [out, qbc]);
+    return qbc;
   }
   if (native && compiler && bytecode) {
     const hbc = out.replace(/\.js$/, '.hbc');
