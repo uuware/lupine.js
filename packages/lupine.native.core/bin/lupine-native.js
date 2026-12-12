@@ -249,7 +249,8 @@ const makeBundle = async () => {
   if (aot) {
     // the C of the app, which CMake compiles into the program; the shells still read app.hbc, which says only that
     const c = path.join(outDir, 'app.c');
-    execFileSync(await hermes.shermes(), ['-emit-c', '-O', '-g0', '-Xes6-block-scoping', '-w', '-exported-unit=lupine_app', '-o', c, path.join(outDir, 'app.js')]);
+    // in outDir with the name only: no folders of this computer in app.c (as with hermesc in bundle.js)
+    execFileSync(await hermes.shermes(), ['-emit-c', '-O', '-g0', '-Xes6-block-scoping', '-w', '-exported-unit=lupine_app', '-o', 'app.c', 'app.js'], { cwd: outDir });
     fs.writeFileSync(file, 'aot');
     console.log(`[lupine-native] ${path.relative(process.cwd(), c)} ${(fs.statSync(c).size / 1048576).toFixed(1)} MB of C`);
   }

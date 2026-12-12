@@ -68,7 +68,12 @@ exports.bundle = async ({ entry, out, platform, release, minify = release, compi
     }
     if (native && compiler && bytecode) {
       const hbc = out.replace(/\.js$/, '.hbc');
-      execFileSync(compiler, ['-emit-binary', ...(release ? ['-O'] : ['-Og', '-g']), '-Xes6-block-scoping', '-w', '-out', hbc, out], { stdio: ['ignore', 'pipe', 'pipe'] });
+      // run in the folder of the bundle with its name only: hermesc keeps the file name it is given in the bytecode,
+      // and it shows in every stack trace (an absolute path would show the folders, and the user name, of this computer)
+      execFileSync(compiler, ['-emit-binary', ...(release ? ['-O'] : ['-Og', '-g']), '-Xes6-block-scoping', '-w', '-out', path.basename(hbc), path.basename(out)], {
+        cwd: path.dirname(out),
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
       return hbc;
     }
     return out;
