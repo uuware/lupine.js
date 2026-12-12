@@ -18,8 +18,8 @@ export const Login = () => {
     { username: '', password: '', password2: '' },
     {
       username: [required, (v) => registering() && !NAME_RE.test(v.trim()) && t('auth.usernameRule', '3 to 50 characters: letters, digits, _ . @ -')],
-      password: [required, (v) => registering() && (rules.min(6)(v) || rules.max(256)(v))],
-      password2: (v) => registering() && (required(v) || (v !== password() && t('auth.passwordsDiffer', 'The two passwords differ'))),
+      password: [required, (v, all) => registering() && (rules.min(6)(v, all) || rules.max(256)(v, all))],
+      password2: (v, all) => registering() && (required(v, all) || (v !== password() && t('auth.passwordsDiffer', 'The two passwords differ'))),
     }
   );
   password = () => form.value('password');

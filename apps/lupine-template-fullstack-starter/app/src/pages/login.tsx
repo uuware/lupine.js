@@ -15,8 +15,8 @@ export const Login = (p: { email?: string; mode?: string }) => {
     { u: p.email || '', p: '', c: '' },
     {
       u: required,
-      p: (v) => mode() === 'password' && required(v),
-      c: (v) => mode() === 'code' && (required(v) || (!/^\d{6,}$/.test(v.trim()) && t('auth.codeInvalid', 'The code of the e-mail: digits only'))),
+      p: (v, all) => mode() === 'password' && required(v, all),
+      c: (v, all) => mode() === 'code' && (required(v, all) || (!/^\d{6,}$/.test(v.trim()) && t('auth.codeInvalid', 'The code of the e-mail: digits only'))),
     }
   );
   const submit = async () => {
