@@ -21,7 +21,7 @@ button.ln:disabled{opacity:.5;cursor:default}
 input.ln-bare.ln-bare{padding:0;border:0;outline:0;border-radius:0}
 input.ln-input{padding:6px 8px;border:1px solid #8888;border-radius:6px;background:transparent;color:inherit}
 .ln-lines{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
-.ln-icon{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;display:block}
+.ln.ln-icon{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;display:block}
 .ln::placeholder{color:var(--ln-placeholder,#9a9aa0)}
 .ln-slider{width:100%}
 textarea.ln-textarea{padding:6px 8px;border:1px solid #8888;border-radius:6px;background:transparent;color:inherit;resize:none}
