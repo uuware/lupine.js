@@ -131,3 +131,37 @@ router.followUrl({ paths: true, base: &#39;/my-project&#39; });
 runApp(App, document.querySelector&lt;HTMLElement&gt;(&#39;.lupine-root&#39;) || document.body);
 </code></pre>
 <p>GitHub Pages 用 <code>404.html</code> 回答它没有的地址；模板里的 404.html 把它转给页面：<code>/my-project/?redirect=/my-project/me</code>，<code>followUrl</code> 打开那一页。<code>npx create-lupine</code> 的模板都有这样的页面（<code>web/src/github-pj-name</code>，<code>npm run build</code>，<code>npm run cp-docs</code>）。</p>
+<h2 id="只能在网页上用的组件-编辑器"><a class="header-anchor" href="#只能在网页上用的组件-编辑器">#</a>只能在网页上用的组件（编辑器）</h2><p>只给网页用的应用，可以用直接操作 DOM 的组件，比如 lupine.web.components 的编辑器（<code>IEditor</code>、<code>PEditor</code>、<code>HEditor</code>）。它们外面的页面（标题栏、菜单、设置）和其他平台一样，用 lupine.native.components 来做。<a href="https://github.com/uuware/lupine-image-editor">lupine-image-editor</a> 和 <a href="https://github.com/uuware/lupine-pdf-editor">lupine-pdf-editor</a> 就是这样做的。</p>
+<pre><code class="language-tsx">/** @jsxImportSource lupine.web */
+// app/src/pages/editor.tsx：唯一有 html 元素的文件，所以用 lupine.web 的 JSX
+import { createEffect, onMount } from &#39;lupine.core&#39;;
+import { webThemeVars } from &#39;lupine.web&#39;;
+import { theme } from &#39;lupine.native.components&#39;;
+import { IEditor } from &#39;lupine.web.components&#39;;
+
+export const EditorView = () =&gt; {
+  let box: HTMLElement | undefined;
+  let container!: HTMLElement;
+  // 应用主题的颜色，变成编辑器读取的 CSS 变量
+  const colors = () =&gt; {
+    const vars = webThemeVars(theme());
+    if (box) for (const [name, value] of Object.entries(vars)) box.style.setProperty(name, String(value));
+  };
+  createEffect(colors);
+  onMount(() =&gt; {
+    colors();
+    IEditor.getEditor(container);
+  });
+  return (
+    &lt;div style={{ width: &#39;100%&#39;, height: &#39;100%&#39;, position: &#39;relative&#39;, isolation: &#39;isolate&#39; }} ref={(el: HTMLElement) =&gt; (box = el)}&gt;
+      &lt;div style={{ width: &#39;100%&#39;, height: &#39;100%&#39; }} ref={(el: HTMLElement) =&gt; (container = el)}&gt;&lt;/div&gt;
+    &lt;/div&gt;
+  );
+};
+</code></pre>
+<ul>
+<li><strong>一个文件用另一种 JSX。</strong> 应用用的是 lupine.native.core 的 JSX（<code>app/tsconfig.json</code> 的 <code>jsxImportSource</code>）。文件开头写 <code>/** @jsxImportSource lupine.web */</code>，这一个文件就用 lupine.web 的 JSX，可以写 html 元素和 <code>css</code>。其他文件不用改，编辑器在里面就是普通组件：<code>&lt;View style={{ flex: 1 }}&gt;&lt;EditorView /&gt;&lt;/View&gt;</code>。<code>app/tsconfig.json</code> 的 <code>lib</code> 要加上 <code>&quot;dom&quot;</code>。</li>
+<li><strong><code>isolation: &#39;isolate&#39;</code>。</strong> 这类组件常常用 <code>position: absolute</code> 加 <code>z-index</code> 在自己上面放东西（比如 <code>IEditor</code> 的缩放条）。外面没有自己的层叠上下文的话，这些东西会盖在抽屉菜单和滑入的页面上面（<code>SideMenu</code>、<code>Pages</code>）。</li>
+<li><strong>主题的颜色。</strong> lupine.web 的组件读 CSS 变量（<code>--primary-bg-color</code>、<code>--primary-color</code>……）。lupine.native.components 的应用没有这些变量，颜色在 <code>theme()</code> 里。lupine.web 的 <code>webThemeVars(theme)</code> 用主题生成这些变量；主题变了（菜单里切换浅色/深色、<code>setThemePref</code>），effect 会重新设置。</li>
+<li>这样的应用只能在网页上用：iOS、Android、macOS、Windows 没有 DOM。</li>
+</ul>

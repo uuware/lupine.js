@@ -152,3 +152,41 @@ runApp(App, document.querySelector<HTMLElement>('.lupine-root') || document.body
 ```
 
 GitHub Pages answers an address that it doesn't have with `404.html`; the one of the templates sends it to the page as `/my-project/?redirect=/my-project/me`, and `followUrl` opens that page. The templates of `npx create-lupine` have such a page (`web/src/github-pj-name`, `npm run build`, `npm run cp-docs`).
+
+## Components only for the web (editors)
+
+An app that is only for the web can use components that work with the DOM, such as the editors of lupine.web.components (`IEditor`, `PEditor`, `HEditor`). The page around them (header, menu, settings) is made with lupine.native.components as on the other platforms. [lupine-image-editor](https://github.com/uuware/lupine-image-editor) and [lupine-pdf-editor](https://github.com/uuware/lupine-pdf-editor) are made this way.
+
+```tsx web
+/** @jsxImportSource lupine.web */
+// app/src/pages/editor.tsx: the one file with html elements, so it has the JSX of lupine.web
+import { createEffect, onMount } from 'lupine.core';
+import { webThemeVars } from 'lupine.web';
+import { theme } from 'lupine.native.components';
+import { IEditor } from 'lupine.web.components';
+
+export const EditorView = () => {
+  let box: HTMLElement | undefined;
+  let container!: HTMLElement;
+  // the colors of the theme of the app as the CSS variables that the editor reads
+  const colors = () => {
+    const vars = webThemeVars(theme());
+    if (box) for (const [name, value] of Object.entries(vars)) box.style.setProperty(name, String(value));
+  };
+  createEffect(colors);
+  onMount(() => {
+    colors();
+    IEditor.getEditor(container);
+  });
+  return (
+    <div style={{ width: '100%', height: '100%', position: 'relative', isolation: 'isolate' }} ref={(el: HTMLElement) => (box = el)}>
+      <div style={{ width: '100%', height: '100%' }} ref={(el: HTMLElement) => (container = el)}></div>
+    </div>
+  );
+};
+```
+
+- **The JSX of one file.** The app has the JSX of lupine.native.core (`jsxImportSource` in `app/tsconfig.json`). `/** @jsxImportSource lupine.web */` at the top gives one file the JSX of lupine.web, with html elements and `css`. The other files stay as they are, and the editor is an ordinary component in them: `<View style={{ flex: 1 }}><EditorView /></View>`. The `lib` of `app/tsconfig.json` needs `"dom"`.
+- **`isolation: 'isolate'`.** Such components often put things over themselves with `position: absolute` and a `z-index` (the zoom bar of `IEditor`). Without a stacking context of their own, these would be over the drawer and the pages that slide in (`SideMenu`, `Pages`).
+- **The colors of the theme.** Components of lupine.web read CSS variables (`--primary-bg-color`, `--primary-color` ...). An app of lupine.native.components has none: its colors are in `theme()`. `webThemeVars(theme)` of lupine.web makes the variables from a theme, and the effect sets them again when the theme changes (light and dark in the menu, `setThemePref`).
+- Such an app is only for the web: iOS, Android, macOS and Windows have no DOM.

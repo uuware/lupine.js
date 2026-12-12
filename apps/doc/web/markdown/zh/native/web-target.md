@@ -152,3 +152,41 @@ runApp(App, document.querySelector<HTMLElement>('.lupine-root') || document.body
 ```
 
 GitHub Pages 用 `404.html` 回答它没有的地址；模板里的 404.html 把它转给页面：`/my-project/?redirect=/my-project/me`，`followUrl` 打开那一页。`npx create-lupine` 的模板都有这样的页面（`web/src/github-pj-name`，`npm run build`，`npm run cp-docs`）。
+
+## 只能在网页上用的组件（编辑器）
+
+只给网页用的应用，可以用直接操作 DOM 的组件，比如 lupine.web.components 的编辑器（`IEditor`、`PEditor`、`HEditor`）。它们外面的页面（标题栏、菜单、设置）和其他平台一样，用 lupine.native.components 来做。[lupine-image-editor](https://github.com/uuware/lupine-image-editor) 和 [lupine-pdf-editor](https://github.com/uuware/lupine-pdf-editor) 就是这样做的。
+
+```tsx web
+/** @jsxImportSource lupine.web */
+// app/src/pages/editor.tsx：唯一有 html 元素的文件，所以用 lupine.web 的 JSX
+import { createEffect, onMount } from 'lupine.core';
+import { webThemeVars } from 'lupine.web';
+import { theme } from 'lupine.native.components';
+import { IEditor } from 'lupine.web.components';
+
+export const EditorView = () => {
+  let box: HTMLElement | undefined;
+  let container!: HTMLElement;
+  // 应用主题的颜色，变成编辑器读取的 CSS 变量
+  const colors = () => {
+    const vars = webThemeVars(theme());
+    if (box) for (const [name, value] of Object.entries(vars)) box.style.setProperty(name, String(value));
+  };
+  createEffect(colors);
+  onMount(() => {
+    colors();
+    IEditor.getEditor(container);
+  });
+  return (
+    <div style={{ width: '100%', height: '100%', position: 'relative', isolation: 'isolate' }} ref={(el: HTMLElement) => (box = el)}>
+      <div style={{ width: '100%', height: '100%' }} ref={(el: HTMLElement) => (container = el)}></div>
+    </div>
+  );
+};
+```
+
+- **一个文件用另一种 JSX。** 应用用的是 lupine.native.core 的 JSX（`app/tsconfig.json` 的 `jsxImportSource`）。文件开头写 `/** @jsxImportSource lupine.web */`，这一个文件就用 lupine.web 的 JSX，可以写 html 元素和 `css`。其他文件不用改，编辑器在里面就是普通组件：`<View style={{ flex: 1 }}><EditorView /></View>`。`app/tsconfig.json` 的 `lib` 要加上 `"dom"`。
+- **`isolation: 'isolate'`。** 这类组件常常用 `position: absolute` 加 `z-index` 在自己上面放东西（比如 `IEditor` 的缩放条）。外面没有自己的层叠上下文的话，这些东西会盖在抽屉菜单和滑入的页面上面（`SideMenu`、`Pages`）。
+- **主题的颜色。** lupine.web 的组件读 CSS 变量（`--primary-bg-color`、`--primary-color`……）。lupine.native.components 的应用没有这些变量，颜色在 `theme()` 里。lupine.web 的 `webThemeVars(theme)` 用主题生成这些变量；主题变了（菜单里切换浅色/深色、`setThemePref`），effect 会重新设置。
+- 这样的应用只能在网页上用：iOS、Android、macOS、Windows 没有 DOM。
