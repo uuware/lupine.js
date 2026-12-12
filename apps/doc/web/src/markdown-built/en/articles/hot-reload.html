@@ -1,0 +1,151 @@
+<h1 id="hot-reload-on-a-real-phone-i-measured-every-step-and-the-network-was-not-the-problem"><a class="header-anchor" href="#hot-reload-on-a-real-phone-i-measured-every-step-and-the-network-was-not-the-problem">#</a>Hot reload on a real phone: I measured every step, and the network was not the problem</h1><p><img src="/lupine.js/assets/doc/hot-reload/hot-reload.gif" alt="Saving a file, and the app on a real phone runs the new code"></p>
+<p>That is a real Android phone on a USB cable. Each time the file is saved, the app on the phone throws its old code away and runs the new one, <strong>in under a second</strong>. A syntax error shows up on the phone itself, and disappears when it is fixed.</p>
+<p><a href="https://github.com/uuware/lupine.js">Lupine.js</a> native apps are TypeScript with signals and TSX that drive <strong>real native views</strong> (UIKit, Android Views, AppKit, Win32) through a small C++ runtime with an embedded JavaScript engine (Hermes or QuickJS). One codebase, iOS, Android, macOS and Windows (<a href="https://uuware.github.io/lupine.js/en/articles/lupine-native-5-platforms">the five platforms in depth</a>). Until this week, every change meant a native build and a new installation: half a minute at best. Now there is one command:</p>
+<pre><code class="language-bash">npx lupine-native dev ios --device --team=&lt;team&gt; --app=my-app   # or: android, macos, windows
+</code></pre>
+<p>This article is about how it works, the parts that were harder than expected, and what happened when I measured each step: the slow part was not where I thought.</p>
+<h2 id="a-whole-reload-not-hmr"><a class="header-anchor" href="#a-whole-reload-not-hmr">#</a>A whole reload, not HMR</h2><p>There are two kinds of &quot;hot reload&quot;. <strong>Hot module replacement</strong> swaps one module and keeps the state of the app. A <strong>whole reload</strong> starts the app again with the new code. We chose the second one, at least for now:</p>
+<ul>
+<li>It is <strong>always right</strong>. There are no old closures holding old functions, no signals pointing at components that no longer exist, no &quot;it works after a restart&quot; bugs that hot module replacement brings.</li>
+<li>It is <strong>simple enough to trust</strong>: the JavaScript engine and every view are made new; what the app stored (files, preferences) stays, what it had in memory is gone.</li>
+<li>It is <strong>fast enough</strong>: when a reload takes well under a second, keeping the state matters much less.</li>
+</ul>
+<h2 id="how-one-reload-travels"><a class="header-anchor" href="#how-one-reload-travels">#</a>How one reload travels</h2><p><img src="/lupine.js/assets/doc/hot-reload/flow.png" alt="How one reload travels"></p>
+<p>We did not add a new server, port or relay. A Lupine.js project already runs a dev server for its website (<code>lupine-build --dev=1</code>), with a WebSocket that reloads web pages. <code>lupine-native dev</code> uses it:</p>
+<ol>
+<li>The system tells the CLI that a file changed. esbuild bundles the app again, and Hermes compiles it to bytecode.</li>
+<li>The CLI sends the build to the dev server: <code>POST /debug/native</code>, only from localhost and only with the <code>DEV_TOKEN</code> of the project.</li>
+<li>The server tells every connected app over its <code>/debug</code> WebSocket: <code>{ message: &quot;native&quot;, version }</code>. The version is a hash of the bundle, so the same code is never sent twice.</li>
+<li>The app downloads the build (<code>GET /debug/native</code>, gzip) and hands it to the C++ runtime, which reloads.</li>
+</ol>
+<p>A nice side effect: <strong>changes of the server or the API reload web pages only</strong>. A native app reacts to one message type, and only when its own bundle has changed.</p>
+<p>None of this is in release builds. The loader is compiled in only with <code>lupine-native dev</code> (<code>LUPINE_DEV</code> in C++, one extra module before the app in the bundle), and the dev build gets its own id (<code>com.example.app.dev</code>), so it sits next to the released app on the phone.</p>
+<h2 id="throwing-away-a-running-app-without-killing-the-process"><a class="header-anchor" href="#throwing-away-a-running-app-without-killing-the-process">#</a>Throwing away a running app, without killing the process</h2><p>Restarting the process would be easy, but slow, and on a phone the dev tools would lose the connection. So the C++ runtime throws the JavaScript world away and keeps everything else. This was the part with the most surprises:</p>
+<ul>
+<li><strong>Views.</strong> All views go, also the ones JavaScript created and kept aside without ever showing them.</li>
+<li><strong>Audio, recordings, child processes.</strong> Each native module gets an <code>atReload</code> hook: audio sources are stopped and disconnected, recording ends, child processes are killed. On the Huawei I could watch the AAudio player go from <code>started</code> to <code>stopped</code>.</li>
+<li><strong>The engine.</strong> Destroying it runs the finalizers, so every native handle that JavaScript held is released.</li>
+<li><strong>Things that are already on their way.</strong> This one is subtle. A timer of the old code can fire <em>after</em> the reload: it is already queued in the platform&#39;s run loop. The same goes for the answer to an async call (a file read, a network request) that the old code started.</li>
+</ul>
+<p>The fix for the last one is a small trick. Every id that the runtime hands to the platform (timers, async calls) gets an offset that changes with each reload:</p>
+<pre><code class="language-cpp">// every reload moves the ids of timers and calls to a new range
+constexpr int kSpan = 10000000;
+base_ = base_ + kSpan &lt; 2000000000 ? base_ + kSpan : kSpan;
+
+host_.setTimer(base_ + id, ms);   // what the platform sees
+
+void Runtime::fireTimer(int timer) {
+  if (timer &lt; base_) return;      // of the app before the reload
+  engine_-&gt;call(&quot;__lupineTimer&quot;, {double(timer - base_)});
+}
+</code></pre>
+<p>The new JavaScript still counts its timers from 1, the platform never sees the same id twice, and whatever the old app left behind is dropped. The runtime object itself is never destroyed, so every <code>this</code> captured by a pending platform callback stays valid.</p>
+<h2 id="when-it-breaks-the-phone-tells-you"><a class="header-anchor" href="#when-it-breaks-the-phone-tells-you">#</a>When it breaks, the phone tells you</h2><p>A failed build (esbuild or the Hermes compiler) and an error thrown by the app (also while it starts) are shown <strong>on the screen of the app</strong>, over what it shows. The page is drawn by the C++ runtime, not by JavaScript, so it also works when the JavaScript is the thing that is broken. A tap closes it, and the next good build makes it disappear.</p>
+<img src="/lupine.js/assets/doc/hot-reload/error-macos.png" width="480" alt="An error of the app on macOS, with the stack">
+
+<p>The line numbers refer to <code>app.js</code> in the build folder, not to your <code>.tsx</code> file yet; source maps are on the list.</p>
+<h2 id="the-iphone-that-would-not-connect"><a class="header-anchor" href="#the-iphone-that-would-not-connect">#</a>The iPhone that would not connect</h2><p>Android was easy: <code>adb reverse</code> makes the computer&#39;s port the phone&#39;s own <code>127.0.0.1</code>. For an iPhone I used the computer&#39;s address in the local network. iOS asks once for permission to use the local network. I tapped <strong>Allow</strong>, and... nothing. The app&#39;s WebSocket hung for about a minute, then failed.</p>
+<ul>
+<li>The firewall of the Mac was off.</li>
+<li><code>curl</code> to the same address worked from the Mac.</li>
+<li>The server log showed no request from the phone at all.</li>
+</ul>
+<p>A request that hangs for a minute instead of being refused means the packets go nowhere. The iPhone was simply <strong>not on the Mac&#39;s Wi-Fi</strong>. But it was on a cable, and the cable is a network: for its developer tools, the Mac and a USB-connected iPhone get link-local addresses on a small Ethernet-over-USB interface (here <code>169.254.171.123</code> and <code>169.254.96.62</code>).</p>
+<p>So now the CLI gives a dev build for an iPhone every address of the computer (Wi-Fi first, the cable after it), and the app <strong>tries them all at once and keeps the first one that answers</strong>:</p>
+<pre><code class="language-ts">const tries = servers.map((url) =&gt; new WebSocket(`${url.replace(/^http/, &#39;ws&#39;)}/debug/client`));
+tries.forEach((ws, i) =&gt; {
+  ws.onopen = () =&gt; {
+    if (!trying) return;
+    stop(ws); // close the others
+    server = servers[i];
+    ws.send(JSON.stringify({ message: &#39;native-version&#39;, key }));
+  };
+});
+// an address that does not answer at all can take a minute to fail
+const timer = setTimeout(() =&gt; trying &amp;&amp; (stop(), retry()), 8000);
+</code></pre>
+<pre><code class="language-text">[lupine-native] dev: com.example.app.dev loads new code from http://192.168.1.80:11080 or http://169.254.171.123:11080
+[lupine] lupine-native dev: connected to http://169.254.171.123:11080
+</code></pre>
+<p>On the cable or on the same Wi-Fi, it now works without a flag.</p>
+<h2 id="where-do-two-seconds-go"><a class="header-anchor" href="#where-do-two-seconds-go">#</a>Where do two seconds go?</h2><p>With everything working, a reload on the iPhone took about 2 seconds. Fine, but I wanted to know where the time went, so every step now logs its own time:</p>
+<pre><code class="language-text">[lupine-native] dev: version 59bc4df46605 (4638 KB; esbuild 203 ms, hermesc 1594 ms; sent in 81 ms) is on the server
+[lupine] lupine-native dev: version 59bc4df46605, 4638 KB in 86 ms
+[lupine] lupine-native dev: the app is loaded again (the old one gone in 5 ms, the new one started in 42 ms)
+</code></pre>
+<p>I measured the demo app (3.5 MB of JavaScript, three.js included) on an Intel Mac, a Mac app, an iPhone XR and a Huawei Android phone, both on USB:</p>
+<p><img src="/lupine.js/assets/doc/hot-reload/chart.png" alt="One reload, step by step"></p>
+<p>What I learned:</p>
+<p><strong>The network is not the problem.</strong> Sending 4.6 MB of bytecode up to the dev server and down to the phone takes 0.01 - 0.2 s. The dev server now gzips each build once (30 ms for 3.5 MB of JavaScript, which becomes a quarter of it), and the platforms&#39; HTTP clients (NSURLSession, HttpURLConnection, WinHTTP) unpack it without being asked. That saves 50 - 70 ms on USB, more on Wi-Fi. Nice, but small.</p>
+<p><strong>esbuild&#39;s watch mode was hiding up to 0.7 s.</strong> It polls the file system instead of asking the system, and a file that had not changed recently was seen 0.4 - 0.7 s after it was saved. Now the CLI watches the folders of the sources with <code>fs.watch</code> (FSEvents, inotify) and calls <code>rebuild()</code> itself: <strong>45 - 100 ms</strong> every time. When the bundle has not changed (you saved a file the app does not use), the compiler does not run at all.</p>
+<p><strong>The compiler is three quarters of it.</strong> <code>hermesc</code> needs 1.5 - 1.6 s for 3.5 MB on this Mac, and no option changes that:</p>
+<table>
+<thead>
+<tr>
+<th>hermesc options</th>
+<th>time</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>-Og -g</code> (what dev used)</td>
+<td>1.49 s</td>
+</tr>
+<tr>
+<td><code>-O0 -g</code></td>
+<td>1.45 s</td>
+</tr>
+<tr>
+<td><code>-O0 -g0</code></td>
+<td>1.42 s</td>
+</tr>
+<tr>
+<td><code>-Og -g -lazy</code></td>
+<td>1.49 s</td>
+</tr>
+</tbody></table>
+<p>It is parsing and generating code for the whole bundle, on one thread. And it cannot move to the phone: the Hermes in the app is the <em>lean</em> VM, which runs bytecode and has no compiler.</p>
+<p><strong>QuickJS reads JavaScript itself.</strong> lupine.native can also embed QuickJS instead of Hermes. With <code>--engine=quickjs</code>, the dev build sends the JavaScript as it is, and QuickJS parses it on the device: 0.2 s on the Mac and the iPhone, 0.3 s on the Huawei. That is the fastest way:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Hermes (default)</th>
+<th><code>--engine=quickjs</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>macOS</td>
+<td>1.9 - 2.2 s</td>
+<td>0.6 - 0.7 s</td>
+</tr>
+<tr>
+<td>iPhone XR (USB)</td>
+<td>2.0 - 2.1 s</td>
+<td>0.6 - 0.7 s</td>
+</tr>
+<tr>
+<td>Android phone (USB)</td>
+<td>2.1 - 2.3 s</td>
+<td>0.8 - 1.0 s</td>
+</tr>
+</tbody></table>
+<p>(Compiling to QuickJS bytecode on the Mac first is not worth it: <code>qjsbc</code> takes 0.25 s, more than the phone saves.)</p>
+<p>The catch: a released app runs Hermes. QuickJS during the day is fine for layouts, styles and logic, but try the app with Hermes before a release.</p>
+<h2 id="a-small-node-js-surprise"><a class="header-anchor" href="#a-small-node-js-surprise">#</a>A small Node.js surprise</h2><p>One more bug that the measurements found. When the dev server restarts, it loses the build that it kept in memory, so the CLI watches the server and sends the newest build again. That only worked sometimes. The reason, in Node 22:</p>
+<pre><code class="language-js">const ws = new WebSocket(&#39;ws://127.0.0.1:11999&#39;); // nothing listens there
+ws.onerror = () =&gt; console.log(&#39;error&#39;); // printed
+ws.onclose = () =&gt; console.log(&#39;close&#39;); // never printed
+</code></pre>
+<p>A refused connection gives <code>error</code>, but no <code>close</code>, so a watcher that reconnects in <code>onclose</code> stops for good the first time the server is not there yet. Now both events lead to one reconnect.</p>
+<h2 id="try-it"><a class="header-anchor" href="#try-it">#</a>Try it</h2><pre><code class="language-bash">npm run dev                                            # the dev server of your project
+npx lupine-native dev macos --app=my-app               # a Mac app; also windows (wine on a Mac), ios (simulator)
+npx lupine-native dev android --app=my-app             # a phone on USB or an emulator
+npx lupine-native dev ios --device --team=&lt;team&gt; --app=my-app --engine=quickjs   # the fastest
+</code></pre>
+<p>New pictures or sounds, a new plugin or a change of C++ still need <code>lupine-native dev</code> again (it tells you when the assets have changed). Everything is in the <a href="https://uuware.github.io/lupine.js/en/native/dev">hot reload docs</a>.</p>
+<p>What is next: source maps for the error page, hot module replacement that keeps the state, and maybe a dev build of Hermes that compiles on the device (as React Native does), so that Hermes gets the speed of QuickJS too.</p>
+<ul>
+<li><strong>GitHub</strong>: <a href="https://github.com/uuware/lupine.js">https://github.com/uuware/lupine.js</a></li>
+<li><strong>Docs</strong>: <a href="https://uuware.github.io/lupine.js/">https://uuware.github.io/lupine.js/</a></li>
+</ul>
+<p>If you have built hot reload for something native, I would like to hear what was hard for you.</p>

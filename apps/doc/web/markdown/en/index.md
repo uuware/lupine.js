@@ -49,6 +49,7 @@ sidebar:
       - /en/articles/cross-platform-app
       - /en/articles/lupine-native-5-platforms
       - /en/articles/js-machine-code
+      - /en/articles/hot-reload
       - /en/articles/ssr-comparison
       - /en/articles/css-in-js-lupine.js
       - /en/articles/lupine-image-editor

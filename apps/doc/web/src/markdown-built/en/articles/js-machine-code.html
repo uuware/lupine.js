@@ -1,13 +1,95 @@
-<h1 id="javascript-as-machine-code-experimental"><a class="header-anchor" href="#javascript-as-machine-code-experimental">#</a>JavaScript as machine code (experimental)</h1><p>A lupine.native app is JavaScript that drives native views. By default <code>lupine-native</code> compiles that JavaScript to <strong>Hermes bytecode</strong> at build time, and the Hermes engine linked into the program runs it. With <strong><code>--aot</code></strong> it goes one step further: the JavaScript is compiled to <strong>machine code of the platform</strong> and linked into the program, like the C++ around it.</p>
+<h1 id="protecting-the-javascript-in-your-mobile-or-desktop-app-obfuscation-bytecode-or-machine-code"><a class="header-anchor" href="#protecting-the-javascript-in-your-mobile-or-desktop-app-obfuscation-bytecode-or-machine-code">#</a>Protecting the JavaScript in your mobile or desktop app: obfuscation, bytecode, or machine code?</h1><p>If you built a mobile or desktop app with JavaScript or TypeScript (React Native, Electron, Capacitor, or anything else that embeds a JavaScript engine), your code ships inside the app. An APK or an IPA is a zip file, an Electron app keeps its code in <code>app.asar</code>, and a few minutes with the right tool turn any of them back into something you can read.</p>
+<p>For most code that is fine. But some code is the product: a license check, how the app signs its requests to your server, the rules of a game, a paid feature, an algorithm you spent months on. For that code the question is: <strong>how hard is it to read back what I ship?</strong></p>
+<p>This article compares the usual ways to protect JavaScript in an app, with the same function in each form, and then shows how <a href="https://github.com/uuware/lupine.js">Lupine.js</a> compiles all of an app&#39;s JavaScript to machine code, with one flag.</p>
+<h2 id="the-same-function-four-ways-to-ship-it"><a class="header-anchor" href="#the-same-function-four-ways-to-ship-it">#</a>The same function, four ways to ship it</h2><p>Here is a small function, the kind of logic you may not want to give away:</p>
+<pre><code class="language-js">function checkLicense(key) {
+  let sum = 0;
+  for (let i = 0; i &lt; key.length; i++) sum = (sum * 31 + key.charCodeAt(i)) % 1000003;
+  return sum === 424242;
+}
+</code></pre>
+<p>And here is what someone who unpacks the app finds, depending on how it was built:</p>
+<p><img src="/lupine.js/assets/doc/aot/ways.png" alt="The same function minified, obfuscated, as bytecode and as machine code"></p>
+<ol>
+<li><strong>Minified</strong>, as most bundlers ship it: the local names are gone, nothing else. A code formatter makes it readable again.</li>
+<li><strong>Obfuscated</strong> (here with javascript-obfuscator): names are replaced, strings move into an encoded table, numbers become expressions, the control flow is flattened. It looks hopeless, but it is still JavaScript: it runs in any engine, and a debugger can step through it. Deobfuscators undo much of it automatically. And it costs: the 198 bytes became 4454, and the code runs slower.</li>
+<li><strong>Bytecode</strong> (Hermes <code>.hbc</code> in React Native, V8 bytecode with bytenode in Electron): there is no source text, but the function name, the property names, every constant and the shape of the loop are there, one instruction per operation. Disassemblers and decompilers exist for both, such as hermes-dec for Hermes and View8 for V8.</li>
+<li><strong>Machine code</strong>: register moves, type checks and calls into the engine. <code>1000003</code> is left only as the bits of a double (<code>0x412E8486…</code>), split across two instructions. There is no JavaScript to recover; it has to be taken apart like any native program.</li>
+</ol>
+<h2 id="all-the-options-side-by-side"><a class="header-anchor" href="#all-the-options-side-by-side">#</a>All the options, side by side</h2><table>
+<thead>
+<tr>
+<th>Way</th>
+<th>What is in the app</th>
+<th>To read it back</th>
+<th>What it costs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Minified bundle</td>
+<td>JavaScript without local names</td>
+<td>a formatter</td>
+<td>nothing</td>
+</tr>
+<tr>
+<td>Obfuscation</td>
+<td>JavaScript with encoded names, strings and control flow</td>
+<td>deobfuscators, a debugger, some hours</td>
+<td>bigger, slower code</td>
+</tr>
+<tr>
+<td>Encrypted bundle</td>
+<td>encrypted JavaScript, and the key to decrypt it</td>
+<td>the app decrypts it to run it: dump it from memory</td>
+<td>start-up time</td>
+</tr>
+<tr>
+<td>Bytecode</td>
+<td>the instructions of the engine: names, constants, structure</td>
+<td>disassemblers and decompilers</td>
+<td>nothing (often a faster start)</td>
+</tr>
+<tr>
+<td>Native module</td>
+<td>machine code, for the parts rewritten in C, C++ or Rust</td>
+<td>reverse engineering of a native program</td>
+<td>two languages, a bridge, only the rewritten parts</td>
+</tr>
+<tr>
+<td>Server</td>
+<td>nothing</td>
+<td>not possible</td>
+<td>network, latency, servers</td>
+</tr>
+<tr>
+<td><strong>JavaScript compiled to machine code</strong></td>
+<td>machine code, for all of your JavaScript</td>
+<td>reverse engineering of a native program</td>
+<td>a bigger app, longer builds</td>
+</tr>
+</tbody></table>
+<p>The first four keep your code as JavaScript, or one step away from it. The last three are in a different league.</p>
+<p><strong>The server</strong> is the only place where a secret is really safe, and if you can keep the logic there, do. But not everything can live on a server: offline apps, games, anything that must answer at once.</p>
+<p><strong>A native module</strong> gives you machine code, but you rewrite the code in another language, keep the two in sync, and protect only what you rewrote.</p>
+<p><strong>Compiling the JavaScript itself to machine code</strong> gives the same level of protection to all of your code, and you keep writing TypeScript.</p>
+<p>One honest note before we go on: nothing that runs on someone else&#39;s device is secret forever. Machine code raises the cost from minutes to days of work by a skilled person, and that is the most a client can do. API keys and passwords don&#39;t belong in any app, compiled or not.</p>
+<h2 id="lupine-js-does-it-with-one-flag"><a class="header-anchor" href="#lupine-js-does-it-with-one-flag">#</a>Lupine.js does it with one flag</h2><p>A Lupine.js native app is TypeScript that drives real native views (UIKit, Android Views, AppKit, Win32) through a small C++ runtime with an embedded JavaScript engine. By default, <code>lupine-native</code> compiles the JavaScript to Hermes bytecode at build time. Add <code>--aot</code>, and the JavaScript becomes <strong>machine code of the platform</strong>, linked into the program like the C++ around it:</p>
 <pre><code class="language-bash">npx lupine-native android --app=my-app --release --aot
 </code></pre>
-<p>This article explains why we added it, why it is built on Hermes, how to use it, and what we measured on four platforms and real phones. In short: it does not make an app of views and signals faster, and it makes it larger, but it is the strongest protection of the JavaScript code that we can offer, and the app becomes one binary. So it is an option, not the default.</p>
-<h2 id="why-machine-code"><a class="header-anchor" href="#why-machine-code">#</a>Why machine code</h2><ul>
-<li><strong>Protecting the code.</strong> Bytecode is a compact form of the JavaScript; there are tools that disassemble and decompile Hermes bytecode back into readable code. Machine code has to be taken apart like any native program: the names of local variables and the structure of the source are gone (names of functions and properties, and strings, stay, as in every program). When the JavaScript holds logic you do not want to give away, this is the highest level of protection, and obfuscating the JavaScript is no longer needed.</li>
-<li><strong>One binary.</strong> There is no <code>app.hbc</code> next to the program any more; the app is the executable (or the library of the Android app) alone.</li>
-<li><strong>Speed?</strong> That was the hope; the numbers below show where it helps and where it does not.</li>
-</ul>
-<h2 id="why-hermes"><a class="header-anchor" href="#why-hermes">#</a>Why Hermes</h2><p>We looked at the tools that compile JavaScript to machine code today:</p>
+<p>It works for iOS, Android, macOS and Windows. Your source doesn&#39;t change, and nothing else in the build changes.</p>
+<p>Here is the function from above in a real build, as bytecode and as machine code:</p>
+<p><img src="/lupine.js/assets/doc/aot/decompile.png" alt="Hermes bytecode and machine code of the same function"></p>
+<p>What is gone: the source, the names of local variables, the constants as numbers, the structure of the loop. What stays, as in every program: the names of functions and properties, and strings, because the engine needs them at run time.</p>
+<p>A second effect: there is no <code>app.hbc</code> next to the program any more. The app is <strong>one binary</strong>.</p>
+<h2 id="how-it-works"><a class="header-anchor" href="#how-it-works">#</a>How it works</h2><p><img src="/lupine.js/assets/doc/aot/pipeline.png" alt="Bytecode and machine code builds"></p>
+<ol>
+<li>esbuild bundles the app into <code>app.js</code>, as always.</li>
+<li><code>shermes -emit-c</code> compiles <code>app.js</code> to C (<code>app.c</code>), as one unit named <code>lupine_app</code>.</li>
+<li>CMake compiles <code>app.c</code> with the compiler of the platform (Xcode&#39;s clang, the Android NDK, MinGW on Windows) and links it into the lupine.native core.</li>
+<li>When the app starts, the core calls <code>evaluateSHUnit()</code> with that unit instead of loading <code>app.hbc</code>.</li>
+</ol>
+<p>The Hermes VM is still in the program: it manages memory, runs the built-in objects and regular expressions, and connects to the native side through JSI. Only the code of your app is no longer interpreted.</p>
+<h3 id="why-static-hermes"><a class="header-anchor" href="#why-static-hermes">#</a>Why Static Hermes</h3><p>We looked at the tools that compile JavaScript to machine code today:</p>
 <table>
 <thead>
 <tr>
@@ -18,7 +100,7 @@
 </thead>
 <tbody><tr>
 <td><strong>Static Hermes</strong> (<code>shermes</code>, Meta)</td>
-<td>JavaScript → C → the C compiler of the platform → machine code; the runtime is the Hermes VM (garbage collector, built-in objects, JSI)</td>
+<td>JavaScript → C → the C compiler of the platform; the runtime is the Hermes VM (garbage collector, built-in objects, JSI)</td>
 <td><strong>Yes</strong>: the same <code>HermesRuntime</code>; <code>evaluateSHUnit()</code> takes the place of running bytecode</td>
 </tr>
 <tr>
@@ -37,14 +119,23 @@
 <td>—</td>
 </tr>
 </tbody></table>
-<p>Only Static Hermes keeps everything else as it is. The Hermes source that lupine-native already builds (<code>--hermes=source</code>, the default) contains <code>shermes</code>, and the VM library we link already has the functions that compiled code calls. So nothing changes in the native side of lupine.native: views, signals, events, timers, fetch and the rest work exactly as with bytecode.</p>
-<h2 id="how-it-works"><a class="header-anchor" href="#how-it-works">#</a>How it works</h2><ol>
-<li>esbuild bundles the app into <code>app.js</code>, as always.</li>
-<li><code>shermes -emit-c</code> compiles <code>app.js</code> to C (<code>app.c</code>), as one unit named <code>lupine_app</code>.</li>
-<li>CMake compiles <code>app.c</code> with the compiler of the platform (Xcode&#39;s clang, the Android NDK, MinGW on Windows) and links it into the lupine.native core.</li>
-<li>When the app starts, the core calls <code>evaluateSHUnit()</code> with that unit instead of loading <code>app.hbc</code>.</li>
-</ol>
-<p>The Hermes VM is still in the program: it manages memory, runs the built-in objects and regular expressions, and connects to the native side through JSI. Only the code of your app is no longer interpreted.</p>
+<p>Only Static Hermes keeps everything else as it is. The Hermes source that lupine-native already builds (<code>--hermes=source</code>, the default) contains <code>shermes</code>, and the VM library we link already has the functions that compiled code calls. So nothing changes on the native side: views, signals, events, timers, fetch and the rest work exactly as with bytecode. All tests of the <code>fullstack-note</code> template (about 160 checks of the real views) pass with machine code on macOS, the iOS simulator, Windows and an Android phone.</p>
+<h2 id="the-price"><a class="header-anchor" href="#the-price">#</a>The price</h2><p><strong>Size</strong>: machine code is about six times the bytecode. The same small app (the <code>fullstack-note</code> template, 133 KB of JavaScript) grows by 1.2 MB on every platform; a large app with 630 KB of JavaScript goes from 1.3 MB of bytecode to 8.2 MB.</p>
+<p><img src="/lupine.js/assets/doc/aot/size.png" alt="Release size with bytecode and with machine code"></p>
+<p><strong>Speed</strong>: about the same for the app as a whole. Measured with the <a href="https://github.com/uuware/lupine.js/tree/main/apps/native-bench">native-bench</a> app on a MacBook Pro of 2020 (Intel i7), Windows 11 in a virtual machine on it, a Huawei nova 7 (2020, Kirin 985) and an iPhone XR (2018, A12):</p>
+<p><img src="/lupine.js/assets/doc/aot/speed.png" alt="Machine code against bytecode, time in percent"></p>
+<ul>
+<li>Loops and plain object code get faster: up to 2.4 times on the Huawei (-58 %).</li>
+<li>Regular expressions get slower (+28 to +44 %): with bytecode, hermesc compiles them at build time; with machine code they are compiled when the app runs.</li>
+<li>The two cancel out in the whole JavaScript benchmark (-4 to +3 %), and the native views, where a lupine.native app spends its time, change by a few percent.</li>
+</ul>
+<p>Why not the big gains Meta reports for Static Hermes? They come from <strong>typed</strong> code: with Flow or TypeScript types, <code>shermes -typed</code> can compile numbers and objects directly. An esbuild bundle has no types left, so untyped code still goes through the VM for most operations (the <code>bl __sh_ljs_call</code> in the pictures above).</p>
+<p>And the rest:</p>
+<ul>
+<li><strong>Build time</strong>: compiling the C takes from about 20 seconds for a small app to a minute or more for a large one, for each processor architecture.</li>
+<li><strong>Stack traces</strong> keep the names of the functions, but show <code>(native)</code> instead of file, line and column. Debug with bytecode builds.</li>
+<li><strong>Experimental</strong>: Static Hermes is still marked experimental by Meta, and <code>--aot</code> in lupine-native too.</li>
+</ul>
 <h2 id="how-to-use-it"><a class="header-anchor" href="#how-to-use-it">#</a>How to use it</h2><p>Add <code>--aot</code> to a build of macOS, iOS, Android or Windows, best together with <code>--release</code>:</p>
 <pre><code class="language-bash">npx lupine-native macos   --app=my-app --release --aot
 npx lupine-native ios     --app=my-app --release --aot
@@ -53,108 +144,12 @@ npx lupine-native windows --app=my-app --release --aot
 </code></pre>
 <ul>
 <li>It needs Hermes built from source, the default. It does not go with <code>--engine=quickjs</code> or <code>--hermes=prebuilt</code>.</li>
-<li>The first build with <code>--aot</code> builds the <code>shermes</code> compiler for your computer once (a few minutes), and keeps the headers of the VM for each platform.</li>
-<li>Every build compiles the C of the app: from about 20 seconds for a small app to a minute or more for a large one, for each processor architecture.</li>
+<li>The first build with <code>--aot</code> builds the <code>shermes</code> compiler for your computer once (a few minutes).</li>
 <li>The web build is not affected; browsers have their own JIT compilers.</li>
 </ul>
-<h2 id="results"><a class="header-anchor" href="#results">#</a>Results</h2><p>The same small app (the <code>fullstack-note</code> template, 133 KB of JavaScript) in release builds, and the <a href="https://github.com/uuware/lupine.js/tree/main/apps/native-bench">native-bench</a> app on devices: a MacBook Pro of 2020 (Intel i7), Windows 11 in a virtual machine on it, a Huawei nova 7 (2020, Kirin 985) and an iPhone XR (2018, A12).</p>
-<h3 id="size"><a class="header-anchor" href="#size">#</a>Size</h3><p><picture><source media="(prefers-color-scheme: dark)" srcset="/lupine.js/bench/aot-size-dark.svg"><img alt="A small app, release build (MB)" src="/lupine.js/bench/aot-size-light.svg" width="820"></picture></p>
-<table>
-<thead>
-<tr>
-<th></th>
-<th align="right">Bytecode</th>
-<th align="right">Machine code</th>
-<th align="right">More</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>iOS (simulator)</td>
-<td align="right">3.90 MB</td>
-<td align="right">5.18 MB</td>
-<td align="right">+1.28 MB</td>
-</tr>
-<tr>
-<td>Android arm64 (apk)</td>
-<td align="right">5.42 MB</td>
-<td align="right">6.60 MB</td>
-<td align="right">+1.18 MB</td>
-</tr>
-<tr>
-<td>macOS</td>
-<td align="right">4.95 MB</td>
-<td align="right">6.20 MB</td>
-<td align="right">+1.25 MB</td>
-</tr>
-<tr>
-<td>Windows x64</td>
-<td align="right">4.84 MB</td>
-<td align="right">6.03 MB</td>
-<td align="right">+1.19 MB</td>
-</tr>
-</tbody></table>
-<p>Machine code is about six times the bytecode. For a large app with 630 KB of JavaScript, the bytecode is 1.3 MB and the machine code 8.2 MB.</p>
-<h3 id="speed"><a class="header-anchor" href="#speed">#</a>Speed</h3><p><picture><source media="(prefers-color-scheme: dark)" srcset="/lupine.js/bench/aot-speed-dark.svg"><img alt="Huawei nova 7, ms (less is better)" src="/lupine.js/bench/aot-speed-light.svg" width="820"></picture></p>
-<p>Time with machine code against bytecode (less is better):</p>
-<table>
-<thead>
-<tr>
-<th></th>
-<th align="right">macOS</th>
-<th align="right">Windows (VM)</th>
-<th align="right">Huawei nova 7</th>
-<th align="right">iPhone XR</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>js: loops</td>
-<td align="right">-34 %</td>
-<td align="right">-33 %</td>
-<td align="right">-58 %</td>
-<td align="right">-39 %</td>
-</tr>
-<tr>
-<td>js: strings (regular expressions)</td>
-<td align="right">+44 %</td>
-<td align="right">+34 %</td>
-<td align="right">+28 %</td>
-<td align="right">+32 %</td>
-</tr>
-<tr>
-<td>js: all of the benchmark</td>
-<td align="right">+3 %</td>
-<td align="right">-2 %</td>
-<td align="right">-1 %</td>
-<td align="right">-4 %</td>
-</tr>
-<tr>
-<td>ui: create 1000 rows</td>
-<td align="right">-3 %</td>
-<td align="right">-11 %</td>
-<td align="right">-6 %</td>
-<td align="right">-4 %</td>
-</tr>
-<tr>
-<td>ui: remove 1000 rows</td>
-<td align="right">0 %</td>
-<td align="right">-2 %</td>
-<td align="right">+7 %</td>
-<td align="right">+5 %</td>
-</tr>
-</tbody></table>
+<h2 id="so-should-you"><a class="header-anchor" href="#so-should-you">#</a>So, should you?</h2><p>Bytecode stays the default: it is small and fast to build. When the JavaScript holds logic that is worth protecting, <code>--aot</code> is the strongest protection a client can have, for all of your code, without leaving TypeScript. Keep real secrets on the server, and let the machine code guard the rest.</p>
 <ul>
-<li><strong>Loops and plain object code</strong> become faster, up to 2.4 times on the phone.</li>
-<li><strong>Regular expressions</strong> become slower: with bytecode they are compiled at build time, with machine code at run time.</li>
-<li><strong>All of the JavaScript benchmark together</strong> stays about the same.</li>
-<li><strong>The framework itself</strong> (creating, changing and removing 1000 rows of native views) changes by a few percent, at most about 10: the time goes into the native views and the layout, not into JavaScript.</li>
-<li><strong>Drawing</strong> (six animated scenes) runs at the same frames per second.</li>
+<li><strong>GitHub</strong>: <a href="https://github.com/uuware/lupine.js">https://github.com/uuware/lupine.js</a></li>
+<li><strong>Docs</strong>: <a href="https://uuware.github.io/lupine.js/">https://uuware.github.io/lupine.js/</a></li>
 </ul>
-<p>The large gains Meta reports for Static Hermes come from <strong>typed</strong> code: with Flow or TypeScript types, <code>shermes -typed</code> can compile numbers and objects directly. An esbuild bundle has no types left, so lupine-native compiles untyped JavaScript.</p>
-<h3 id="tests"><a class="header-anchor" href="#tests">#</a>Tests</h3><p>All tests of the <code>fullstack-note</code> template (about 160 checks of the real views) pass with machine code on macOS, on the iOS simulator, on Windows and on the Huawei phone.</p>
-<h2 id="limits"><a class="header-anchor" href="#limits">#</a>Limits</h2><ul>
-<li><strong>Size</strong>: see above; a large app grows by several MB.</li>
-<li><strong>Build time</strong>: compiling the C takes time for every architecture.</li>
-<li><strong>Error messages</strong>: stack traces keep the names of the functions, but show <code>(native)</code> instead of file, line and column. Debug with bytecode builds.</li>
-<li><strong>Experimental</strong>: Static Hermes is still marked experimental by Meta, and <code>--aot</code> in lupine-native too.</li>
-</ul>
-<h2 id="conclusion"><a class="header-anchor" href="#conclusion">#</a>Conclusion</h2><p>Bytecode stays the default: it is small, fast to build, and the speed of a lupine.native app is in its native views. Choose <code>--aot</code> when the JavaScript must be protected as well as possible, and you want the app as one binary.</p>
+<p>How do you protect the JavaScript in your app today: obfuscation, bytecode, the server? I would like to hear what has worked for you, and what hasn&#39;t.</p>
