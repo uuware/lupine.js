@@ -41,7 +41,7 @@ const Rating = () => <Icon name={icons.star} size={20} color={col('warning')} fi
 | Prop | 作用 |
 | --- | --- |
 | `strokeWidth` | `thin` 1.5、`regular` 2（默认）、`bold` 2.5，或数字 |
-| `fill` | 填充形状（实心的心、星） |
+| `fill` | 填充形状（实心的心、星）；外轮廓里面的部分（circle-plus 的十字、message-circle-more 的三个点）被镂空，透出图标下面的底色。没有外轮廓的图标（arrow-up-down）在一个圆里镂空 |
 | `duotone` | 双色：线条下面用同色浅浅地填充 |
 | `gradient`、`gradientAngle` | 线条的渐变色（`['#ff5f6d', '#ffc371']`）和角度（默认 135） |
 | `rotate`、`flipH`、`flipV` | 旋转角度、水平/垂直镜像 |

@@ -19,6 +19,7 @@ export * from './theme';
 export * from './languages';
 export * from './i18n';
 export * from './icon-def';
+export * from './icon-holes';
 export * from './locales';
 export * from './page-meta';
 export * from './transfer';

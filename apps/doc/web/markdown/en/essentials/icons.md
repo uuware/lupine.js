@@ -41,7 +41,7 @@ Both take the same looks and motions:
 | Prop | What it does |
 | --- | --- |
 | `strokeWidth` | `thin` 1.5, `regular` 2 (default), `bold` 2.5, or a number |
-| `fill` | fills the shape (a solid heart or star) |
+| `fill` | fills the shape (a solid heart or star); what is inside its outline (the cross of circle-plus, the dots of message-circle-more) is cut out, so it shows what is under the icon. An icon without an outline (arrow-up-down) is cut out of a circle |
 | `duotone` | the shape filled lightly under its line, in the same color |
 | `gradient`, `gradientAngle` | colors along the line (`['#ff5f6d', '#ffc371']`), at an angle (default 135) |
 | `rotate`, `flipH`, `flipV` | turned by degrees, mirrored |

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { orientHoles } from './icon-holes';
+import { iconNegative, orientHoles } from './icon-holes';
 
 const circle = 'M3 12C3 7.029 7.029 3 12 3C16.971 3 21 7.029 21 12C21 16.971 16.971 21 12 21C7.029 21 3 16.971 3 12Z';
 const square = 'M10 9L14 9C14.552 9 15 9.448 15 10L15 14C15 14.552 14.552 15 14 15L10 15C9.448 15 9 14.552 9 14L9 10C9 9.448 9.448 9 10 9Z';
@@ -73,4 +73,25 @@ test('orientHoles: a ring inside a hole is filled again', () => {
   const small = 'M11 12C11 11.448 11.448 11 12 11C12.552 11 13 11.448 13 12C13 12.552 12.552 13 12 13C11.448 13 11 12.552 11 12Z';
   const [a, b, c] = areas(orientHoles(circle + square + small));
   assert.ok(a * b < 0 && a * c > 0);
+});
+
+test('iconNegative: the outline is the body, the lines inside are cut', () => {
+  const n = iconNegative(circle + 'M12 8L12 16M8 12L16 12');
+  assert.equal(n.body, circle);
+  assert.equal(n.edge, circle);
+  assert.equal(n.cut, 'M12 8L12 16M8 12L16 12');
+});
+
+test('iconNegative: a line going out of the outline is drawn, a shape inside is cut', () => {
+  const lens = 'M4 10.5C4 6.91 6.91 4 10.5 4C14.09 4 17 6.91 17 10.5C17 14.09 14.09 17 10.5 17C6.91 17 4 14.09 4 10.5Z';
+  const n = iconNegative(lens + 'M15.25 15.25L20 20');
+  assert.deepEqual(n, { body: lens, edge: lens + 'M15.25 15.25L20 20', cut: '' });
+  assert.equal(iconNegative(circle + square).cut, square);
+});
+
+test('iconNegative: no outline, in a circle', () => {
+  const n = iconNegative('M12 5L12 19M5 12L19 12');
+  assert.match(n.body, /^M12 1C/);
+  assert.equal(n.edge, '');
+  assert.equal(n.cut, 'M12 5L12 19M5 12L19 12');
 });

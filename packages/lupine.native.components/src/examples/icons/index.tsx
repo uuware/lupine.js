@@ -21,14 +21,11 @@ const Sample = (p: { look: Look; icon: IconDef; label?: string; testID?: string;
   </View>
 );
 
-const sizes = (['xs', 'sm', 'md', 'lg', 'xl'] as const).map((size) => ({ size, look: iconLook({ size }) }));
-const size48 = iconLook({ size: 48 });
+const sizes = (['xs', 'sm', 'md', 'lg', 'xl'] as const).map((size) => ({ size, look: iconLook({ size }, true) }));
+const size48 = iconLook({ size: 48 }, true);
 const weights = (['thin', 'regular', 'bold'] as const).map((w) => ({ w, look: iconLook({ size: 'xl', strokeWidth: w }) }));
 const filled = iconLook({ size: 'xl', fill: true, color: '#ff2d55' });
 const duotone = iconLook({ size: 'xl', duotone: true, color: '#ff2d55' });
-// filled: a closed shape inside another one is a hole
-const filledLook = iconLook({ size: 'xl', fill: true });
-const holes = [icons.circleStop, icons.camera, icons.disc, icons.settings, icons.toggleRight, icons.image, icons.eye, icons.target];
 const Sizes = () => (
   <>
     <View style={row}>
@@ -39,9 +36,6 @@ const Sizes = () => (
       {weights.map(({ w, look }) => <Sample look={look} icon={icons.heart} label={w} />)}
       <Sample look={filled} icon={icons.heart} label='fill' />
       <Sample look={duotone} icon={icons.heart} label='duotone' testID='icon-duotone' />
-    </View>
-    <View style={row}>
-      {holes.map((icon, i) => <Sample look={filledLook} icon={icon} label={i ? undefined : 'fill: holes'} testID={i ? undefined : 'icon-holes'} />)}
     </View>
   </>
 );
@@ -135,7 +129,7 @@ const Motion = () => {
 
 export const iconExamples: Example[] = [
   iconBrowserExample,
-  { id: 'icon-sizes', title: 'Icon: size, strokeWidth, fill (a shape inside another one is a hole), duotone', render: Sizes },
+  { id: 'icon-sizes', title: 'Icon: size, strokeWidth, fill, duotone', render: Sizes },
   { id: 'icon-looks', title: 'Icon: rotate, flipH, flipV, gradient, glow, shadow', render: Looks },
   { id: 'icon-frames', title: 'Icon: frame, badge; IconStack', render: Frames },
   { id: 'icon-motion', title: 'Icon: animation (spin, pulse, beat, fade, bounce, shake, wiggle, ring, flip, rays)', render: Motion },

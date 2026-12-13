@@ -11,7 +11,7 @@
 // other. Nothing moves when the system asks for less motion.
 
 import { animate, Canvas, Child, createPath, deviceInfo, Easing, Icon as PathIcon, keyframes, MaybeSignal, Style, Text, View, ViewStyle } from 'lupine.native.core';
-import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'lupine.core';
+import { createEffect, createMemo, createSignal, iconNegative, onCleanup, untrack } from 'lupine.core';
 import type { IconDef } from 'lupine.core';
 import { col } from './theme';
 
@@ -67,7 +67,8 @@ export interface IconProps {
   size?: IconSize;
   /** of the text by default; of the primary color in a frame */
   color?: Color;
-  /** filled with its color */
+  /** filled with its color as a negative: what is inside its outline (a cross, dots, an arrow) shows what is under it;
+   * an icon with no outline (arrows) in a circle */
   fill?: MaybeSignal<boolean>;
   strokeWidth?: IconStroke;
   /** a second, light tone of the same color (or of this one) inside */
@@ -131,12 +132,14 @@ const durations: { [a in IconAnimation]: number } = { spin: 1200, pulse: 1000, b
  */
 export const Icon = (p: IconProps) => {
   const s = iconSize(p.size);
+  // filled: drawn on a canvas, the lines inside its outline taken away
+  const filled = p.fill !== undefined && p.fill !== false;
   const simple =
-    p.animation === undefined && !p.frame && p.badge === undefined && !p.gradient && !p.glow && !p.shadow && !p.duotone && !p.flipH && !p.flipV && p.strokeWidth === undefined && p.rotate === undefined;
+    !filled && p.animation === undefined && !p.frame && p.badge === undefined && !p.gradient && !p.glow && !p.shadow && !p.duotone && !p.flipH && !p.flipV && p.strokeWidth === undefined && p.rotate === undefined;
   if (simple)
     return (
       <PathIcon
-        testID={p.testID} path={() => iconPath(val(p.name))} fill={p.fill}
+        testID={p.testID} path={() => iconPath(val(p.name))}
         style={{ width: s, height: s, color: p.color ?? col('text'), ...p.style }}
       />
     );
@@ -222,7 +225,8 @@ export const Icon = (p: IconProps) => {
   });
 
   const rotate = () => (p.rotate === undefined ? 0 : val(p.rotate)) + turn();
-  const painted = !!(p.gradient || p.glow || p.shadow);
+  const painted = !!(p.gradient || p.glow || p.shadow || filled);
+  const negative = createMemo(() => (filled ? iconNegative(path()) : null));
   // a glow or a shadow goes beyond the icon
   const bleed = p.glow || p.shadow ? Math.ceil(s * 0.5) : 0;
   const glyph = (
@@ -257,20 +261,26 @@ export const Icon = (p: IconProps) => {
               ctx.shadowBlur = s * 0.18;
               ctx.shadowOffsetY = s * 0.08;
             }
-            const shape = createPath(d);
-            if (p.fill !== undefined && val(p.fill)) {
-              ctx.fillStyle = paint;
-              ctx.fill(shape);
-            }
             ctx.strokeStyle = paint;
             ctx.lineWidth = stroke ?? 2;
             ctx.lineCap = 'round';
             ctx.lineJoin = 'round';
-            ctx.stroke(shape);
+            const n = negative();
+            if (!n || !val(p.fill)) return ctx.stroke(createPath(d));
+            ctx.fillStyle = paint;
+            ctx.fill(createPath(n.body));
+            if (n.edge) ctx.stroke(createPath(n.edge));
+            if (!n.cut) return;
+            // the lines inside: taken away, without a shadow
+            ctx.shadowColor = 'rgba(0,0,0,0)';
+            ctx.shadowBlur = 0;
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.stroke(createPath(n.cut));
+            ctx.globalCompositeOperation = 'source-over';
           }}
         />
       ) : (
-        <PathIcon path={path} fill={p.fill} strokeWidth={stroke} style={{ position: 'absolute', left: 0, top: 0, width: s, height: s, color }} />
+        <PathIcon path={path} strokeWidth={stroke} style={{ position: 'absolute', left: 0, top: 0, width: s, height: s, color }} />
       )}
     </View>
   );

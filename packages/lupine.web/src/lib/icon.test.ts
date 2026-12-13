@@ -14,11 +14,20 @@ const render = async (vnode: any) => {
 
 describe('Icon and the themes in lupine.web', () => {
   it('Icon: an svg with the path of the icon', async () => {
-    const html = await render(Icon({ name: { mine: 'M4 4L20 20' }, size: 20, class: 'big', fill: true }));
+    const html = await render(Icon({ name: { mine: 'M4 4L20 20' }, size: 20, class: 'big' }));
     assert.match(html, /<svg[^>]*class="ln-icon big"/);
     assert.match(html, /width="20px"/);
-    assert.match(html, /fill="currentColor"/);
+    assert.match(html, /fill="none"/);
     assert.match(html, /<path d="M4 4L20 20"/);
+  });
+  it('fill: a negative, the outline filled and the lines inside it taken away by a mask', async () => {
+    const ring = 'M3 12C3 7.029 7.029 3 12 3C16.971 3 21 7.029 21 12C21 16.971 16.971 21 12 21C7.029 21 3 16.971 3 12Z';
+    const html = await render(Icon({ name: { plus: ring + 'M12 8L12 16M8 12L16 12' }, fill: true }));
+    const id = html.match(/<mask id="(lim[^"]+)"/)![1];
+    assert.match(html, /<mask[^>]*>.*<path d="M12 8L12 16M8 12L16 12" stroke="black"/);
+    assert.match(html, new RegExp(`<g mask="url\\(#${id}\\)"><path d="${ring}" fill="currentColor" stroke="none"`));
+    // no outline: in a circle
+    assert.match(await render(Icon({ name: { line: 'M4 4L20 20' }, fill: true })), /<path d="M12 1C[^"]*" fill="currentColor"/);
   });
   it('the looks: size by name, line, two tones, mirrored, turned, a gradient, a glow', async () => {
     const icon = { mine: 'M4 4L20 20' };

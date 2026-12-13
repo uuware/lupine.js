@@ -3,7 +3,7 @@ import * as icons from 'lupine.core/icons';
 import { iconCatalog } from 'lupine.core/icon-catalog';
 import { Button, Chips, col, Icon, SearchInput, T, Toast } from '../../index';
 import type { IconDef } from '../../index';
-import { pickedIcon, pickedLook, setPickedIcon, setPickedLook } from './looks';
+import { attrs, pickedIcon, pickedLook, pickedSize, setPickedIcon, setPickedLook } from './looks';
 
 // All the icons of lupine.core/icons by category (an app imports only those that it uses; this page has all of them)
 const all = icons as unknown as { [camel: string]: IconDef };
@@ -21,7 +21,7 @@ export const IconPanel = () => {
   const code = () => {
     const name = `icons.${camel(pickedIcon())}`;
     const look = pickedLook();
-    return look ? look.code(name) : `<Icon name={${name}} />`;
+    return look ? look.code(name) : `<Icon name={${name}} ${attrs({ size: pickedSize() })} />`;
   };
   const def = () => all[camel(pickedIcon())];
   return (
@@ -29,7 +29,7 @@ export const IconPanel = () => {
       <View testID='icons-preview' style={{ minWidth: 56, minHeight: 56, alignItems: 'center', justifyContent: 'center' }}>
         {() => {
           const look = pickedLook();
-          return look ? look.show(def()) : <Icon name={def()} size={48} color={col('text')} />;
+          return look ? look.show(def(), { testID: 'icons-preview-icon' }, true) : <Icon testID='icons-preview-icon' name={def()} size={pickedSize()} />;
         }}
       </View>
       <View style={{ flex: 1, gap: 6 }}>

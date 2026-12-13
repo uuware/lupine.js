@@ -1,7 +1,7 @@
 // The direction of the shapes in the path of an icon, so that filled (fill, nonzero) a shape inside another one is a
 // hole: the stop in circle-stop, the lens of camera. Only the direction changes, not a point: drawn with lines the
 // icon is the same. Lines (no area) and shapes that are not inside another one are left as they are. scripts/icons.mjs
-// does it for the icons of lupine.core/icons.
+// does it for the icons of lupine.core/icons. iconNegative: the parts of an icon filled as a negative (the fill of Icon).
 
 type Seg = { c: 'L' | 'C'; n: string[] };
 type Sub = { start: string[]; segs: Seg[]; closed: boolean; pts: number[][]; area: number; box: number[] };
@@ -117,4 +117,22 @@ export const orientHoles = (d: string): string => {
     return reverse(s);
   });
   return changed ? out.map(write).join('') : d;
+};
+
+/** a circle (r 11) for an icon with no outline of its own */
+const ring = 'M12 1C18.075 1 23 5.925 23 12C23 18.075 18.075 23 12 23C5.925 23 1 18.075 1 12C1 5.925 5.925 1 12 1Z';
+
+/**
+ * An icon filled as a negative: body filled and edge drawn (with the line of the icon) in its color, then cut drawn
+ * with the same line taken away, so what is inside the outline (a cross, dots, an arrow, the lens of camera) shows
+ * what is under the icon, as thick as the lines are. An icon with no closed outline (arrows) is cut out of a circle.
+ */
+export const iconNegative = (d: string): { body: string; edge: string; cut: string } => {
+  const subs = parse(d);
+  if (!subs) return { body: ring, edge: '', cut: d };
+  const shapes = subs.filter((s) => closed(s) && Math.abs(s.area) >= 1);
+  const outer = subs.filter((s) => !shapes.some((a) => a !== s && holds(a, s)));
+  const body = outer.filter((s) => shapes.includes(s));
+  if (!body.length) return { body: ring, edge: '', cut: d };
+  return { body: body.map(write).join(''), edge: outer.map(write).join(''), cut: subs.filter((s) => !outer.includes(s)).map(write).join('') };
 };

@@ -31,15 +31,21 @@ export const testIcons = async () => {
   await shot('icons-frames', 300);
   // a look pressed: the panel at the top shows the picked icon so, and its code is the one to copy
   await click('look-icon-circle', 100);
-  check('look: the code of the picked icon in it', text('icons-code'), "<Icon name={icons.x} size='md' frame='circle' />");
+  check('look: the code of the picked icon in it', text('icons-code'), "<Icon name={icons.x} size='xl' frame='circle' />");
   await click('look-icon-stack', 100);
   check('look: a stack takes the picked icon', text('icons-code'), "<IconStack size='xl' layers={[{ name: icons.circle, fill: true, color: col('success') }, { name: icons.x, size: 20, color: '#ffffff', strokeWidth: 'bold' }]} />");
   await click('look-icon-many', 100);
-  check('look: a badge', text('icons-code'), "<Icon name={icons.x} size='lg' badge={128} />");
+  check('look: a badge', text('icons-code'), "<Icon name={icons.x} size='xl' badge={128} />");
+  await click('look-icon-gradient', 100);
+  check('look: in the panel xl at first', width('icons-preview-icon'), 36);
+  await click('look-icon-xs', 100);
+  check('look: a size picked', text('icons-code'), "<Icon name={icons.x} size='xs' />");
+  await click('look-icon-gradient', 100);
+  check('look: the size picked is kept for another look', width('icons-preview-icon'), 14);
   check('the panel stays at the top', Math.abs(Math.round(Number(act('icons-picked', 'screenY'))) - top) <= 1, true);
   await shot('icons-look', 300);
   await click('icons-plain', 100);
-  check('plain again', text('icons-code'), '<Icon name={icons.x} />');
+  check('plain again, the size picked kept', text('icons-code'), "<Icon name={icons.x} size='xs' />");
   await showDemo('icon-motion');
   await sleep(500);
   await shot('icons-motion', 0);

@@ -1,4 +1,4 @@
-import { iconData, IconDef, uniqueIdGenerator } from 'lupine.core';
+import { iconData, IconDef, iconNegative, uniqueIdGenerator } from 'lupine.core';
 import { bindGlobalStyle } from '../core/bind-styles';
 
 const Svg = 'svg' as any;
@@ -8,6 +8,8 @@ const Defs = 'defs' as any;
 const Gradient = 'linearGradient' as any;
 const Stop = 'stop' as any;
 const Line = 'line' as any;
+const Mask = 'mask' as any;
+const Rect = 'rect' as any;
 const Span = 'span' as any;
 
 /** the sizes by name, px: xs 14, sm 18, md 22, lg 28, xl 36 (as in native apps); 1em without a size */
@@ -51,6 +53,7 @@ export interface IconProps {
 
 const durations: { [a in IconAnimation]: number } = { spin: 1200, pulse: 1000, beat: 1200, beatFade: 1000, fade: 1200, bounce: 1000, shake: 1000, wiggle: 1200, ring: 1400, flip: 1600, rays: 1800 };
 const gradientId = /* @__PURE__ */ uniqueIdGenerator('lig');
+const maskId = /* @__PURE__ */ uniqueIdGenerator('lim');
 
 // the motions, as those of the native Icon; none when the system asks for less motion
 const motionStyles = {
@@ -169,6 +172,9 @@ export const Icon = (props: IconProps) => {
       </Defs>
     );
   }
+  // filled as a negative: the outline filled, the lines inside it taken away (see iconNegative of lupine.core)
+  const negative = fill ? iconNegative(d) : null;
+  const cut = negative?.cut ? maskId() : undefined;
   const filter = glow
     ? `drop-shadow(0 0 0.18em ${typeof glow === 'string' ? glow : gradient?.[0] ?? 'currentColor'})`
     : shadow
@@ -183,7 +189,7 @@ export const Icon = (props: IconProps) => {
       width={frame ? '100%' : s}
       height={frame ? '100%' : s}
       viewBox='0 0 24 24'
-      fill={fill ? paint : 'none'}
+      fill='none'
       stroke={paint}
       stroke-width={String(width)}
       stroke-linecap='round'
@@ -196,9 +202,24 @@ export const Icon = (props: IconProps) => {
       {...(frame ? null : rest)}
     >
       {defs}
+      {cut ? (
+        <Defs>
+          <Mask id={cut} maskUnits='userSpaceOnUse' x='-2' y='-2' width='28' height='28'>
+            <Rect x='-2' y='-2' width='28' height='28' fill='white' stroke='none' />
+            <Path d={negative!.cut} stroke='black' stroke-width={String(width)} />
+          </Mask>
+        </Defs>
+      ) : null}
       <G transform={mirror}>
         {duotone ? <Path d={d} fill={typeof duotone === 'string' ? duotone : 'currentColor'} fill-opacity='0.25' stroke='none' /> : null}
-        <Path d={d} />
+        {negative ? (
+          <G mask={cut ? `url(#${cut})` : undefined}>
+            <Path d={negative.body} fill={paint} stroke='none' />
+            {negative.edge ? <Path d={negative.edge} /> : null}
+          </G>
+        ) : (
+          <Path d={d} />
+        )}
       </G>
     </Svg>
   );
