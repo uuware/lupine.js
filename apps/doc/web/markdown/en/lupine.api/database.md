@@ -48,7 +48,7 @@ The database of an app is set in `.env`. Every key can be given for one app: `DB
 | `SQLSERVER_ENCRYPT`, `SQLSERVER_TRUST_SERVER_CERTIFICATE`, `SQLSERVER_INSTANCE_NAME` ... | | options of mssql |
 | `ORACLE_CONNECT_STRING`, `ORACLE_SCHEMA` ... | | options of oracledb |
 
-The drivers are optional packages of lupine.api: `better-sqlite3` (SQLite), `mysql2` (MySQL, MariaDB), `mssql` (SQL Server), `oracledb` (Oracle). A release folder lists only the driver of its `DB_TYPE` ([Deploy](deploy)).
+The drivers are not installed with lupine.api: the project installs the one of its database, `better-sqlite3` (SQLite), `mysql2` (MySQL, MariaDB), `mssql` (SQL Server) or `oracledb` (Oracle), such as `npm install mysql2`. A project of create-lupine has `better-sqlite3`. A release folder lists only the driver of its `DB_TYPE` ([Deploy](deploy)).
 
 ## The helpers
 

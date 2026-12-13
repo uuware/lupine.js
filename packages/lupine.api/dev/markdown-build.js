@@ -12,8 +12,13 @@ const writeIfChanged = (file, content) => {
 let markdownLibs = null;
 const getMarkdownLibs = () => {
   if (markdownLibs) return markdownLibs;
-  const { marked } = require('marked');
-  const matter = require('gray-matter');
+  let marked, matter;
+  try {
+    ({ marked } = require('marked'));
+    matter = require('gray-matter');
+  } catch (e) {
+    throw new Error(`the markdown of a site needs marked and gray-matter: npm install -D marked gray-matter (${e.message})`);
+  }
 
   marked.use({
     renderer: {

@@ -178,7 +178,6 @@ bindRouter(pageRouter);
 | `setPressSubDir(dir)` | 站点所在目录，例如 `/my-docs`（以 `/` 开头，结尾不带 `/`） |
 | `pressThemes` | 给 `bindTheme` 用的浅色和深色主题 |
 | `pressLoad(url)` | 在代码里打开站内页面 |
-| `parseMarkdown(text)` | 一段 Markdown 的 `{ data, content, html }`（gray-matter 和 marked） |
 | `PressLayout`、`PressFrame`、`PageHeader`、`PressSidemenu`、`PageHeading`、`LayoutHome`、`LangSwitcher` | `PressPage` 的组成部分，用于自己的布局 |
 
 | `lupine.press/native` | |

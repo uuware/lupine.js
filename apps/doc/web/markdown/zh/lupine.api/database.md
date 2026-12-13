@@ -48,7 +48,7 @@ SQL 和表名里的 `$__` 会被换成表前缀（`DB_TABLE_PREFIX`，默认 `tb
 | `SQLSERVER_ENCRYPT`、`SQLSERVER_TRUST_SERVER_CERTIFICATE`、`SQLSERVER_INSTANCE_NAME` …… | | mssql 的选项 |
 | `ORACLE_CONNECT_STRING`、`ORACLE_SCHEMA` …… | | oracledb 的选项 |
 
-驱动是 lupine.api 的可选依赖：`better-sqlite3`（SQLite）、`mysql2`（MySQL、MariaDB）、`mssql`（SQL Server）、`oracledb`（Oracle）。发布目录的 package.json 只列出 `DB_TYPE` 对应的驱动（[部署](deploy)）。
+安装 lupine.api 时不会带上驱动，项目按自己的数据库安装对应的一个：`better-sqlite3`（SQLite）、`mysql2`（MySQL、MariaDB）、`mssql`（SQL Server）或 `oracledb`（Oracle），例如 `npm install mysql2`。create-lupine 生成的项目已经带有 `better-sqlite3`。发布目录的 package.json 只列出 `DB_TYPE` 对应的驱动（[部署](deploy)）。
 
 ## 辅助方法
 

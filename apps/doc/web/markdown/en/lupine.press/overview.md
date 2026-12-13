@@ -178,7 +178,6 @@ With `PressPage` it is the same idea: this site has a second entry, `web/src/lup
 | `setPressSubDir(dir)` | the folder of the site, such as `/my-docs` (starts with `/`, no `/` at the end) |
 | `pressThemes` | the light and dark themes for `bindTheme` |
 | `pressLoad(url)` | opens a page of the site from code |
-| `parseMarkdown(text)` | `{ data, content, html }` of a Markdown text (gray-matter and marked) |
 | `PressLayout`, `PressFrame`, `PageHeader`, `PressSidemenu`, `PageHeading`, `LayoutHome`, `LangSwitcher` | the parts of `PressPage`, for a layout of your own |
 
 | `lupine.press/native` | |

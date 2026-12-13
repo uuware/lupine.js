@@ -89,7 +89,7 @@ notes.post(&#39;/add&#39;, async (req, res) =&gt; {
 <td>options of oracledb</td>
 </tr>
 </tbody></table>
-<p>The drivers are optional packages of lupine.api: <code>better-sqlite3</code> (SQLite), <code>mysql2</code> (MySQL, MariaDB), <code>mssql</code> (SQL Server), <code>oracledb</code> (Oracle). A release folder lists only the driver of its <code>DB_TYPE</code> (<a href="javascript:lpPressLoad('/en/lupine.api/deploy')">Deploy</a>).</p>
+<p>The drivers are not installed with lupine.api: the project installs the one of its database, <code>better-sqlite3</code> (SQLite), <code>mysql2</code> (MySQL, MariaDB), <code>mssql</code> (SQL Server) or <code>oracledb</code> (Oracle), such as <code>npm install mysql2</code>. A project of create-lupine has <code>better-sqlite3</code>. A release folder lists only the driver of its <code>DB_TYPE</code> (<a href="javascript:lpPressLoad('/en/lupine.api/deploy')">Deploy</a>).</p>
 <h2 id="the-helpers"><a class="header-anchor" href="#the-helpers">#</a>The helpers</h2><table>
 <thead>
 <tr>

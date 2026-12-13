@@ -92,6 +92,7 @@ for (const [name, r] of Object.entries(repos)) {
       'lupine.native.core': version('lupine.native.core'),
       'lupine.native.components': version('lupine.native.components'),
       ...(r.press && { 'lupine.press': version('lupine.press') }),
+      'better-sqlite3': '^11.9.1',
     },
     devDependencies: {
       typescript: '^5.7.2',

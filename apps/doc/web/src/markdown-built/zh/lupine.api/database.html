@@ -89,7 +89,7 @@ notes.post(&#39;/add&#39;, async (req, res) =&gt; {
 <td>oracledb 的选项</td>
 </tr>
 </tbody></table>
-<p>驱动是 lupine.api 的可选依赖：<code>better-sqlite3</code>（SQLite）、<code>mysql2</code>（MySQL、MariaDB）、<code>mssql</code>（SQL Server）、<code>oracledb</code>（Oracle）。发布目录的 package.json 只列出 <code>DB_TYPE</code> 对应的驱动（<a href="javascript:lpPressLoad('/zh/lupine.api/deploy')">部署</a>）。</p>
+<p>安装 lupine.api 时不会带上驱动，项目按自己的数据库安装对应的一个：<code>better-sqlite3</code>（SQLite）、<code>mysql2</code>（MySQL、MariaDB）、<code>mssql</code>（SQL Server）或 <code>oracledb</code>（Oracle），例如 <code>npm install mysql2</code>。create-lupine 生成的项目已经带有 <code>better-sqlite3</code>。发布目录的 package.json 只列出 <code>DB_TYPE</code> 对应的驱动（<a href="javascript:lpPressLoad('/zh/lupine.api/deploy')">部署</a>）。</p>
 <h2 id="辅助方法"><a class="header-anchor" href="#辅助方法">#</a>辅助方法</h2><table>
 <thead>
 <tr>

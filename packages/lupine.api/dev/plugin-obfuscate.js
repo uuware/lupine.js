@@ -209,7 +209,12 @@ const composeSourceMaps = (obfuscatedMapText, inputMapText, outputFileName, load
 const obfuscatePlugin = (isObfuscate, skipPaths = []) => {
   if (!isObfuscate) return { name: 'obfuscatePlugin', setup() {} };
 
-  const javascriptObfuscator = require('javascript-obfuscator');
+  let javascriptObfuscator;
+  try {
+    javascriptObfuscator = require('javascript-obfuscator');
+  } catch (e) {
+    throw new Error(`--obfuscate=1 needs javascript-obfuscator: npm install -D javascript-obfuscator (${e.message})`);
+  }
   const includeSourceMap = process.argv.includes('--jsmap=1');
   const obfuscationSeed = process.env.OBFUSCATION_SEED || 'lupine-build-stable';
 

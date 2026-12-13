@@ -293,6 +293,8 @@ async function addApp(name, template, versions) {
     scripts[`${name}:cp-docs`] = `node dev/cp-folder.js dist/server_root/${name}_web/github-pj-name docs`;
   }
   for (const [k, v] of Object.entries(scripts)) if (!pkg.scripts[k]) pkg.scripts[k] = v;
+  // the driver of SQLite (lupine.api doesn't bring it), unless the project has another database
+  if (!['better-sqlite3', 'mysql2', 'mssql', 'oracledb'].some((d) => pkg.dependencies[d])) pkg.dependencies['better-sqlite3'] = '^11.9.1';
   if (templateObj.needsPress) {
     pkg.dependencies['lupine.press'] = pkg.dependencies['lupine.press'] || versions['lupine.press'];
     pkg.devDependencies = pkg.devDependencies || {};
@@ -318,13 +320,13 @@ async function addApp(name, template, versions) {
 async function init() {
   console.log('Fetching latest versions...');
   const versions = {
-    'lupine.api': getLatestVersion('lupine.api', '^1.3.3'),
-    'lupine.web': getLatestVersion('lupine.web', '^1.3.3'),
-    'lupine.core': getLatestVersion('lupine.core', '^1.1.3'),
+    'lupine.api': getLatestVersion('lupine.api', '^1.3.4'),
+    'lupine.web': getLatestVersion('lupine.web', '^1.3.4'),
+    'lupine.core': getLatestVersion('lupine.core', '^1.1.4'),
     'lupine.web.components': getLatestVersion('lupine.web.components', '^1.3.3'),
-    'lupine.native.core': getLatestVersion('lupine.native.core', '^1.1.5'),
-    'lupine.native.components': getLatestVersion('lupine.native.components', '^1.1.4'),
-    'lupine.press': getLatestVersion('lupine.press', '^1.3.3'),
+    'lupine.native.core': getLatestVersion('lupine.native.core', '^1.1.7'),
+    'lupine.native.components': getLatestVersion('lupine.native.components', '^1.1.5'),
+    'lupine.press': getLatestVersion('lupine.press', '^1.3.4'),
   };
 
   if (argv['update-version']) {
@@ -451,6 +453,8 @@ async function init() {
       'lupine.web.components': versions['lupine.web.components'],
       'lupine.native.core': versions['lupine.native.core'],
       'lupine.native.components': versions['lupine.native.components'],
+      // the database of the templates (DB_TYPE=sqlite); another one: npm install mysql2, mssql or oracledb
+      'better-sqlite3': '^11.9.1',
     },
     devDependencies: {
       typescript: '^5.7.2',
