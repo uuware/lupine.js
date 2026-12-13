@@ -3,7 +3,7 @@ import { Button, col, Header, Icon, Screen, T, t, tr } from 'lupine.native.compo
 import * as icons from 'lupine.core/icons';
 import { MenuButton } from '../shell/menu';
 
-const edition = Platform.select({ ios: 'iOS', android: 'Android', macos: 'macOS', windows: 'Windows', web: 'Web' });
+const edition = Platform.select({ ios: 'iOS', android: 'Android', macos: 'macOS', windows: 'Windows', harmony: 'HarmonyOS', weapp: 'WeChat', douyin: 'Douyin', web: 'Web' });
 
 /** The raised tab in the middle. */
 export const About = () => (

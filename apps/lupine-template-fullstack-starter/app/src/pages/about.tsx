@@ -3,7 +3,7 @@ import { Button, col, EmptyView, Icon, router, Screen, T, tr } from 'lupine.nati
 import * as icons from 'lupine.core/icons';
 import { back } from '../shell/parts';
 
-const edition = Platform.select({ ios: 'iOS', android: 'Android', macos: 'macOS', windows: 'Windows', web: 'Web' });
+const edition = Platform.select({ ios: 'iOS', android: 'Android', macos: 'macOS', windows: 'Windows', harmony: 'HarmonyOS', weapp: 'WeChat', douyin: 'Douyin', web: 'Web' });
 
 export const About = () => (
   <Screen title={tr('nav.about', 'About')} onBack={back} testID='page-about'>

@@ -31,9 +31,16 @@ const level = (k) => {
   // (a key is a property of the item: k, its place)
   // (a text without spans: no wx:for of nothing, which WeChat warns about each time)
   const spans = `<block wx:if="{{n.sp}}"><text wx:for="{{n.sp}}" wx:key="k" style="{{item.s}}" catchtap="{{item.id >= 0 && n.spp ? 'span' : ''}}" data-i="{{n.i}}" data-s="{{item.id}}">{{item.x}}</text></block>`;
+  // a text that its column doesn't stretch: in a view that has its box (see wrapText in runtime.ts)
+  const letters = `user-select="{{n.sel}}">{{n.x}}${spans}</text>`;
+  const wrapped =
+    `<view wx:if="{{n.t === 'text' && n.w}}" ${common.replace('ln-{{n.t}}', 'ln-tw')} ${press} ${touch}>` +
+    `<text wx:if="{{n.nl}}" class="ln-text ln-clamp" style="{{n.ts}};-webkit-line-clamp:{{n.nl}}" max-lines="{{n.nl}}" overflow="ellipsis" ${letters}` +
+    `<text wx:else class="ln-text" style="{{n.ts}}" ${letters}</view>`;
   return [
     `<template name="L${k}">`,
-    `<text wx:if="{{n.t === 'text' && n.nl}}" ${common.replace('style="{{n.s}}"', `style="{{n.s}};-webkit-line-clamp:{{n.nl}}"`).replace('ln-{{n.t}}', 'ln-{{n.t}} ln-clamp')} ${press} ${touch} user-select="{{n.sel}}" max-lines="{{n.nl}}" overflow="ellipsis">{{n.x}}${spans}</text>`,
+    wrapped,
+    `<text wx:elif="{{n.t === 'text' && n.nl}}" ${common.replace('style="{{n.s}}"', `style="{{n.s}};-webkit-line-clamp:{{n.nl}}"`).replace('ln-{{n.t}}', 'ln-{{n.t}} ln-clamp')} ${press} ${touch} user-select="{{n.sel}}" max-lines="{{n.nl}}" overflow="ellipsis">{{n.x}}${spans}</text>`,
     `<text wx:elif="{{n.t === 'text'}}" ${common} ${press} ${touch} user-select="{{n.sel}}">{{n.x}}${spans}</text>`,
     `<view wx:elif="{{n.t === 'button'}}" ${common} ${press} hover-class="{{n.dis ? 'none' : 'ln-press'}}"><text class="ln-button-text">{{n.x}}</text></view>`,
     `<input wx:elif="{{n.t === 'input'}}" ${common} ${field} password="{{n.pw}}" type="{{n.kt || 'text'}}"/>`,

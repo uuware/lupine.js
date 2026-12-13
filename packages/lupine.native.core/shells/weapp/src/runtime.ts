@@ -190,9 +190,40 @@ const change = (n: Node, key: string, value?: any) => {
 
 // ---- styles
 
+// A child that its column doesn't stretch (alignItems or alignSelf center, flex-start, flex-end) is, in Yoga, as wide as
+// its content but at most the column. Skyline doesn't stop at the column: a long text ran out of it in one line.
+// - A view without a width of its own gets max-width: 100%.
+// - A <text> is laid out once, as wide as its words in one line, unless its box gets a width (max-width on it cuts the
+//   box, not the line). So such a text is shown in a view (wrapped: n.props.w) with the box styles and max-width: 100%,
+//   and the <text> in it fills it, with the styles of the letters (n.props.ts).
+const letterCss = /^(color$|font|text-|line-height$|letter-spacing$|white-space$|word-|direction$|-webkit-text)/;
+const unstretched = (n: Node) => {
+  const p = nodes.get(n.parent);
+  if (!p || /^row/.test(p.css.get('flex-direction') || (p.props.hz ? 'row' : 'column'))) return false;
+  const self = n.css.get('align-self');
+  return (self && self !== 'auto' ? self : p.css.get('align-items') || 'stretch') !== 'stretch';
+};
+/** after a change of the node's place or of the alignment of its parent (see unstretched) */
+const refit = (n: Node) => {
+  const fit = unstretched(n);
+  if (!!(n as any).fit === fit) return;
+  (n as any).fit = fit;
+  if (n.type === 'text') change(n, 'w', fit);
+  change(n, 's', styleText(n));
+};
+
 const styleText = (n: Node) => {
   let s = '';
-  n.css.forEach((v, k) => (s += `${k}:${v};`));
+  if (n.type === 'text' && n.props.w) {
+    // a wrapped text: the box here, the letters in ts
+    let ts = '';
+    n.css.forEach((v, k) => (letterCss.test(k) ? (ts += `${k}:${v};`) : (s += `${k}:${v};`)));
+    if (!n.css.has('max-width')) s += 'max-width:100%;';
+    change(n, 'ts', ts);
+  } else {
+    n.css.forEach((v, k) => (s += `${k}:${v};`));
+    if ((n as any).fit && !n.css.has('width') && !n.css.has('max-width')) s += 'max-width:100%;';
+  }
   if (n.type === 'scroll') s += fitStyle(n);
   if (n.tf.size) {
     // the order of the native shells: move, then turn, then scale (CSS applies the last first)
@@ -231,6 +262,8 @@ const setStyle = (n: Node, name: string, value: any) => {
   } else {
     for (const [k, v] of toCss(name, value)) v === null ? n.css.delete(k) : n.css.set(k, v);
   }
+  if (name === 'alignSelf') refit(n);
+  else if (name === 'alignItems' || name === 'flexDirection') for (const k of n.kids) refit(nodes.get(k)!);
   change(n, 's', styleText(n));
   // the box is measured right after the render: once more when the transition has ended
   const transition = n.css.get('transition');
@@ -359,7 +392,8 @@ const setProp = (n: Node, name: string, value: any) => {
       n.props.icw = value;
       return change(n, 'ic', iconUri(n));
     case 'horizontal':
-      return change(n, 'hz', !!value);
+      change(n, 'hz', !!value);
+      return n.kids.forEach((k) => refit(nodes.get(k)!));
     case 'showsIndicator':
       return change(n, 'nb', value === false);
     case 'scrollEnabled':
@@ -1307,6 +1341,7 @@ g.__lupine = {
     else kids.splice(at, 0, childId);
     p.kids = kids;
     c.parent = parentId;
+    refit(c);
     if (c.type === 'canvas' || p.props.pg) watched.add(c.type === 'canvas' ? childId : parentId);
     change(p, 'c');
   },
@@ -1359,8 +1394,10 @@ g.__lupine = {
     nodes.forEach((n) => {
       const spans = n.props.sp && n.props.sp.some((sp: any) => /font-family/.test(sp.s));
       if (!n.css.has('font-family') && !spans) return;
-      const s = String(n.props.s || '');
-      change(n, 's', s.endsWith(' ') ? s.trimEnd() : `${s} `);
+      // (a wrapped text has its font in ts)
+      const key = n.props.w ? 'ts' : 's';
+      const s = String(n.props[key] || '');
+      change(n, key, s.endsWith(' ') ? s.trimEnd() : `${s} `);
       if (spans) change(n, 'sp', n.props.sp.map((sp: any) => ({ ...sp })));
     });
     // canvases are painted again, widths measured again (src/fonts.ts)

@@ -17,7 +17,7 @@ export const Item = ({ id }: { id: string }) => {
   );
 };
 
-const edition = Platform.select({ ios: 'iOS (UIKit)', android: 'Android', macos: 'macOS (AppKit)', windows: 'Windows (Win32)', web: 'Web' });
+const edition = Platform.select({ ios: 'iOS (UIKit)', android: 'Android', macos: 'macOS (AppKit)', windows: 'Windows (Win32)', harmony: 'HarmonyOS (ArkUI)', weapp: 'WeChat (Skyline)', douyin: 'Douyin', web: 'Web' });
 
 export const About = () => (
   <Screen title={tr('nav.about', 'About')} onBack={back} testID='page-about'>

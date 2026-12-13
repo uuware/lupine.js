@@ -66,6 +66,9 @@ const Texts = () => (
     <Text style={{ fontFamily: 'serif', fontSize: 15 }}>serif Times</Text>
     <Text style={{ textAlign: 'center' }}>center</Text>
     <Text style={{ textAlign: 'right' }}>right</Text>
+    <View testID='t-column' style={{ alignItems: 'center' }}>
+      <Text testID='t-centered' style={{ fontSize: 14, textAlign: 'center' }}>a long text in a column that centers it wraps at the width of the column, as in one that stretches it</Text>
+    </View>
   </Section>
 );
 

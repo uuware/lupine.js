@@ -79,6 +79,8 @@ const texts = async () => {
   check('text: spans are measured', act('t-spans', 'height') > 20);
   check('text: line height', Math.abs(act('t-height', 'height') - 56) <= 2);
   check('text: one line', act('t-lines', 'height') < 26);
+  // Skyline lays a text out in one line when its column doesn't stretch it (wrapped in a view, runtime.ts)
+  check('text: wraps in a centered column', act('t-centered', 'width') <= act('t-column', 'width') + 1 && act('t-centered', 'height') > 26);
   check('window', windowInfo().width > 200 && windowInfo().height > 300);
   check('measureText', Math.abs(measureText('mmmm', '20px sans-serif').width - 2 * measureText('mm', '20px sans-serif').width) < 1);
   await shot('1-text');
