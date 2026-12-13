@@ -11,6 +11,9 @@ import { fileURLToPath } from 'node:url';
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const code = buildSync({ entryPoints: [join(root, '../lupine.native.core/src/svg.ts')], bundle: true, format: 'esm', write: false }).outputFiles[0].text;
 export const { svgToPath } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+// a shape inside another goes the other way round: filled, it is a hole (src/icon-holes.ts)
+const holes = buildSync({ entryPoints: [join(root, 'src/icon-holes.ts')], bundle: true, format: 'esm', write: false }).outputFiles[0].text;
+const { orientHoles } = await import(`data:text/javascript;base64,${Buffer.from(holes).toString('base64')}`);
 
 export const HEAD = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
 const RESERVED = new Set('break case catch class const continue debugger default delete do else enum export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield await arguments eval'.split(' '));
@@ -52,7 +55,7 @@ export const checkIcon = (file) => {
   if (/<!--/.test(inner)) warnings.push('a comment');
   let path = '';
   try {
-    path = svgToPath(inner);
+    path = orientHoles(svgToPath(inner));
   } catch (e) {
     errors.push(`svgToPath: ${e.message}`);
   }

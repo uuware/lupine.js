@@ -2009,13 +2009,7 @@ h6,
   justify-content: center;
   cursor: pointer;
 }
-.setting-section-row-btn i.ifc-icon {
-  margin: 0 8px;
-  color: var(--ss-row-btn-color);
-  font-size: 26px;
-}
-.setting-section-row-btn.warning,
-.setting-section-row-btn.warning i.ifc-icon {
+.setting-section-row-btn.warning {
   color: var(--ss-row-btn-warn-color);
 }
 /* tips inside button */

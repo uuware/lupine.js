@@ -18,7 +18,11 @@ const control: CssProps = {
   minWidth: '0',
   boxSizing: 'border-box',
 };
-const focus: CssProps = { outline: 'none', border: '1px solid var(--adm-accent)', boxShadow: '0 0 0 2px var(--adm-selected)' };
+const focus: CssProps = {
+  outline: 'none',
+  border: '1px solid var(--adm-accent)',
+  boxShadow: '0 0 0 2px var(--adm-selected)',
+};
 const button: CssProps = {
   ...control,
   display: 'inline-flex',
@@ -63,6 +67,18 @@ const css: CssProps = {
   accentColor: 'var(--adm-accent)',
   boxSizing: 'border-box',
   '.adm-icon': { display: 'inline-flex', flexShrink: '0', verticalAlign: '-3px' },
+  // an icon that is pressed (edit, delete, move ...)
+  '.adm-icon-btn': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '3px',
+    borderRadius: '6px',
+    cursor: 'pointer',
+    verticalAlign: 'middle',
+  },
+  '.adm-icon-btn:hover': { backgroundColor: 'var(--adm-hover)' },
+  '.adm-icon-btn.color-red': { color: 'var(--error-color)' },
   '.adm-muted': { color: 'var(--adm-muted)' },
   '.adm-small': { fontSize: '12px' },
   '.adm-mono': { fontFamily: 'var(--adm-mono)' },
@@ -89,7 +105,12 @@ const css: CssProps = {
   },
   '.adm-card-title': { fontSize: '16px', fontWeight: '600', margin: '0' },
   '.adm-hint': { color: 'var(--adm-muted)', margin: '0 0 10px' },
-  '.adm-stats': { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px', marginBottom: '16px' },
+  '.adm-stats': {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+    gap: '12px',
+    marginBottom: '16px',
+  },
   '.adm-stats .adm-card': { margin: '0', padding: '14px' },
   '.adm-stat-value': { fontSize: '22px', fontWeight: '700', lineHeight: '1.3', overflowWrap: 'anywhere' },
 
@@ -97,13 +118,25 @@ const css: CssProps = {
   '.adm-btn:hover': hover,
   '.adm-btn:focus-visible': focus,
   '.adm-btn:disabled': { opacity: '0.5', cursor: 'default' },
-  '.adm-btn.primary': { backgroundColor: 'var(--adm-accent)', background: 'var(--adm-accent)', borderColor: 'var(--adm-accent)', color: '#fff' },
-  '.adm-btn.danger': { color: 'var(--error-color)', borderColor: 'color-mix(in srgb, var(--error-color) 45%, transparent)' },
+  '.adm-btn.primary': {
+    backgroundColor: 'var(--adm-accent)',
+    background: 'var(--adm-accent)',
+    borderColor: 'var(--adm-accent)',
+    color: '#fff',
+  },
+  '.adm-btn.danger': {
+    color: 'var(--error-color)',
+    borderColor: 'color-mix(in srgb, var(--error-color) 45%, transparent)',
+  },
   '.adm-btn.primary:hover': { filter: 'brightness(1.08)' },
   '.adm-btn.ghost': { backgroundColor: 'transparent', background: 'transparent', borderColor: 'transparent' },
   '.adm-btn.ghost:hover': hover,
   '.adm-btn.icon': { width: '30px', height: '30px', padding: '0' },
-  '.adm-btn.on': { backgroundColor: 'var(--adm-selected)', background: 'var(--adm-selected)', color: 'var(--adm-link)' },
+  '.adm-btn.on': {
+    backgroundColor: 'var(--adm-selected)',
+    background: 'var(--adm-selected)',
+    color: 'var(--adm-link)',
+  },
   '.adm-input': control,
   '.adm-input:focus': focus,
   'textarea.adm-input': { height: 'auto', padding: '8px 10px', width: '100%', resize: 'vertical' },
@@ -135,9 +168,18 @@ const css: CssProps = {
     fontSize: '12px',
     lineHeight: '20px',
     backgroundColor: 'var(--adm-hover)',
-    '&.ok': { color: 'var(--success-color)', backgroundColor: 'color-mix(in srgb, var(--success-color) 15%, transparent)' },
-    '&.warn': { color: 'var(--warning-color)', backgroundColor: 'color-mix(in srgb, var(--warning-color) 15%, transparent)' },
-    '&.err': { color: 'var(--error-color)', backgroundColor: 'color-mix(in srgb, var(--error-color) 15%, transparent)' },
+    '&.ok': {
+      color: 'var(--success-color)',
+      backgroundColor: 'color-mix(in srgb, var(--success-color) 15%, transparent)',
+    },
+    '&.warn': {
+      color: 'var(--warning-color)',
+      backgroundColor: 'color-mix(in srgb, var(--warning-color) 15%, transparent)',
+    },
+    '&.err': {
+      color: 'var(--error-color)',
+      backgroundColor: 'color-mix(in srgb, var(--error-color) 15%, transparent)',
+    },
   },
   '.adm-dot': {
     display: 'inline-block',
@@ -172,7 +214,10 @@ const css: CssProps = {
     margin: '8px 0',
     overflowWrap: 'anywhere',
   },
-  '.adm-notice.err': { borderColor: 'var(--error-color)', backgroundColor: 'color-mix(in srgb, var(--error-color) 12%, transparent)' },
+  '.adm-notice.err': {
+    borderColor: 'var(--error-color)',
+    backgroundColor: 'color-mix(in srgb, var(--error-color) 12%, transparent)',
+  },
   '.adm-meter': {
     display: 'inline-block',
     width: '120px',

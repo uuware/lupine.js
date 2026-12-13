@@ -5,6 +5,8 @@ import { describe, it } from 'node:test';
 import { svgToPath } from 'lupine.native.core';
 import * as icons from 'lupine.core/icons';
 import { addIcons, iconPath } from './icons';
+// what npm run icons does after svgToPath: a shape inside another one goes the other way (a hole when filled)
+import { orientHoles } from '../../lupine.core/src/icon-holes';
 
 describe('icons', () => {
   it('lupine.core/icons is made from lupine.core/icons/<category>/*.svg (npm run icons there)', () => {
@@ -16,7 +18,7 @@ describe('icons', () => {
       const name = file.split('/').pop()!.slice(0, -4);
       const svg = readFileSync(join(dir, file), 'utf8');
       const key = name.replace(/-(\w)/g, (_, c) => c.toUpperCase());
-      assert.deepStrictEqual(set[key], { [name]: svgToPath(svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'))) }, file);
+      assert.deepStrictEqual(set[key], { [name]: orientHoles(svgToPath(svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>')))) }, file);
     }
   });
 

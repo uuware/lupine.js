@@ -4,7 +4,7 @@ import { createField } from 'lupine.web';
 import { ActionSheet, Toast } from 'lupine.native.components';
 import { adminFrameHelper } from './admin-frame-helper';
 import { AdminProcessEditPage } from './admin-process-edit';
-import { ActionMenu, Pager, SearchBox, SelectBox, openDialog } from './ui/admin-ui';
+import { Icon, ActionMenu, Pager, SearchBox, SelectBox, openDialog } from './ui/admin-ui';
 import { bindAdminUiCss } from './ui/admin-ui-css';
 
 const tableName = '$__s_process';
@@ -81,8 +81,12 @@ const ContentOneRow = (props: {
         {!isSelectMode && (
           <td class='a-process-lst-row-ctl'>
             <div class='ctl-box'>
-              <i class='ifc-icon ma-pencil-outline mr-m' onClick={onEditLocal} title='Edit'></i>
-              <i class='ifc-icon ma-close color-red' onClick={onRemoveLocal} title='Delete'></i>
+              <span class='adm-icon-btn mr-m' onClick={onEditLocal} title='Edit'>
+                <Icon name='edit' size={16} />
+              </span>
+              <span class='adm-icon-btn color-red' onClick={onRemoveLocal} title='Delete'>
+                <Icon name='close' size={16} />
+              </span>
             </div>
           </td>
         )}
@@ -164,7 +168,9 @@ export const AdminProcessListPage = (props: AdminProcessListPageProps) => {
         {props.selectedIds?.filter(Boolean).map((id) => (
           <span class='a-process-sel-tag'>
             {id + ': ' + (itemNameMap[id] || id)}
-            <i class='ifc-icon ma-close' onClick={() => onUnSelectedId(id)}></i>
+            <span class='adm-icon-btn' onClick={() => onUnSelectedId(id)}>
+              <Icon name='close' size={16} />
+            </span>
           </span>
         ))}
         <button class='button-base button-s ml-m' onClick={onSelectedMultiIds}>
@@ -279,7 +285,8 @@ export const AdminProcessListPage = (props: AdminProcessListPageProps) => {
       position: 'relative',
       fontSize: '12px',
     },
-    '.a-process-sel-tag i': {
+    '.a-process-sel-tag .adm-icon-btn': {
+      padding: '0',
       position: 'absolute',
       right: '-5px',
       top: '-4px',

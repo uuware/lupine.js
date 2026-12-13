@@ -13,5 +13,4 @@ export const themes: ThemesProps = {
     ...baseThemes.dark,
     ...themesBase,
   },
-  lightGreen: baseThemes.light,
 };

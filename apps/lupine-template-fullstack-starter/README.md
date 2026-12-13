@@ -68,4 +68,4 @@ In the browser the app always calls the site it comes from, and `WEB.API_BASE_UR
 - `/demo`: the demos of lupine.web.components are still at `/admin/demo`.
 - The demo pages of nested frames (`/frame1`, `/frame2`, `/page1`, `/page2`, `/user1`).
 - The lupine.web user pages (`/user/...`, `/login-code`, `/reset-pw`) and the copies in Chinese (`login-zh.tsx` and the others). The app has these pages now, with the Chinese texts in `app/src/shell/texts.ts`.
-- The icon font in the site's own pages: they use `lupine.core/icons` (`<Icon name={icons.x} />`). The font (`web/icons-font.config.js`, `web/assets/icons-font`) stays for the pages of lupine.api in `/admin`.
+- The icon font (`web/icons-font.config.js`): all icons are SVG paths now, `lupine.core/icons` (`<Icon name={icons.x} />`) and a small set in the admin pages of lupine.api.

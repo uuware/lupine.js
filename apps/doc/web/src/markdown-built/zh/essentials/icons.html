@@ -219,10 +219,9 @@ import * as icons from &#39;lupine.core/icons&#39;;
 addIcons({ check: &#39;M4 12L10 18L20 6&#39; }); // 应用里所有的对勾，包括复选框和菜单里的
 </code></pre>
 <p>只写名字（<code>&lt;Icon name=&#39;home&#39; /&gt;</code>）时，用的是 <code>addIcons</code> 里的图标；名字不存在时什么都不显示，并警告一次。</p>
-<h2 id="网页上的-svg-文件和图标字体"><a class="header-anchor" href="#网页上的-svg-文件和图标字体">#</a>网页上的 SVG 文件和图标字体</h2><p>SVG 文件以文本形式导入；<code>sanitizeSvgContent</code> 会去掉其中的脚本和事件处理：</p>
+<h2 id="网页上的-svg-文件"><a class="header-anchor" href="#网页上的-svg-文件">#</a>网页上的 SVG 文件</h2><p>SVG 文件以文本形式导入；<code>sanitizeSvgContent</code> 会去掉其中的脚本和事件处理：</p>
 <pre><code class="language-tsx">import { sanitizeSvgContent } from &#39;lupine.web&#39;;
 import logo from &#39;./logo.svg&#39;;
 
 const Logo = () =&gt; &lt;span class=&#39;logo&#39; dangerouslySetInnerHTML={sanitizeSvgContent(logo)}&gt;&lt;/span&gt;;
 </code></pre>
-<p>图标字体也可以用，按类名使用：<code>&lt;i class=&#39;ifc-icon ma-close&#39;&gt;&lt;/i&gt;</code>。<a href="https://github.com/uuware/icons-font-customization">Icons Font Customization</a> 可以用你挑选的图标生成字体（woff2、woff、ttf 和 CSS）。<code>lupine.api</code> 的管理页面就用这样的字体。</p>

@@ -1,11 +1,9 @@
 import { ThemesProps } from '../../models/theme-props';
 import { darkThemes } from './dark-themes';
 import { lightThemes } from './light-themes';
-import { deriveWebTheme } from './web-theme';
 
 export const baseThemes: ThemesProps = {
   light: lightThemes,
   dark: darkThemes,
-  // another theme is a background and its text
-  lightGreen: deriveWebTheme('lightGreen', { bg: '#e6f7ea', text: '#26332a' }),
+  // another theme of your own is a background and its text: deriveWebTheme('sepia', { bg: '#f4ecd8', text: '#5b4636' })
 };

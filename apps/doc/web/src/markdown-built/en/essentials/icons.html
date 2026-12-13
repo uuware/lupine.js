@@ -219,10 +219,9 @@ import * as icons from &#39;lupine.core/icons&#39;;
 addIcons({ check: &#39;M4 12L10 18L20 6&#39; }); // every check mark of the app, also in checkboxes and menus
 </code></pre>
 <p>A name alone (<code>&lt;Icon name=&#39;home&#39; /&gt;</code>) is one that <code>addIcons</code> has; an unknown name shows nothing and warns once.</p>
-<h2 id="svg-files-and-icon-fonts-on-the-web"><a class="header-anchor" href="#svg-files-and-icon-fonts-on-the-web">#</a>SVG files and icon fonts on the web</h2><p>An SVG file is imported as text; <code>sanitizeSvgContent</code> removes scripts and event handlers from it:</p>
+<h2 id="svg-files-on-the-web"><a class="header-anchor" href="#svg-files-on-the-web">#</a>SVG files on the web</h2><p>An SVG file is imported as text; <code>sanitizeSvgContent</code> removes scripts and event handlers from it:</p>
 <pre><code class="language-tsx">import { sanitizeSvgContent } from &#39;lupine.web&#39;;
 import logo from &#39;./logo.svg&#39;;
 
 const Logo = () =&gt; &lt;span class=&#39;logo&#39; dangerouslySetInnerHTML={sanitizeSvgContent(logo)}&gt;&lt;/span&gt;;
 </code></pre>
-<p>An icon font works as well, by class names: <code>&lt;i class=&#39;ifc-icon ma-close&#39;&gt;&lt;/i&gt;</code>. <a href="https://github.com/uuware/icons-font-customization">Icons Font Customization</a> makes one from the icons you pick (woff2, woff, ttf, and the CSS). The admin pages of <code>lupine.api</code> use such a font.</p>

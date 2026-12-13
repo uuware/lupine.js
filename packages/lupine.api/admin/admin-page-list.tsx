@@ -4,7 +4,7 @@ import { ActionSheet, Toast } from 'lupine.native.components';
 import { adminFrameHelper } from './admin-frame-helper';
 import { AdminPageEditPage } from './admin-page-edit';
 import { baseUrl } from './service/fetch-data';
-import { Pager, SearchBox, SelectBox, openDialog } from './ui/admin-ui';
+import { Icon, Pager, SearchBox, SelectBox, openDialog } from './ui/admin-ui';
 import { bindAdminUiCss } from './ui/admin-ui-css';
 
 const tableName = '$__s_page';
@@ -86,8 +86,12 @@ const ContentOneRow = (props: {
         {!isSelectMode && (
           <td class='a-page-lst-row-ctl'>
             <div class='ctl-box'>
-              <i class='ifc-icon ma-pencil-outline mr-m' onClick={onEditLocal} title='编辑'></i>
-              <i class='ifc-icon ma-close color-red' onClick={onRemoveLocal} title='删除'></i>
+              <span class='adm-icon-btn mr-m' onClick={onEditLocal} title='编辑'>
+                <Icon name='edit' size={16} />
+              </span>
+              <span class='adm-icon-btn color-red' onClick={onRemoveLocal} title='删除'>
+                <Icon name='close' size={16} />
+              </span>
             </div>
           </td>
         )}
@@ -170,7 +174,9 @@ export const AdminPageListPage = (props: AdminPageListPageProps) => {
         {props.selectedIds?.filter(Boolean).map((id) => (
           <span class='a-page-sel-tag'>
             {id + ': ' + (itemNameMap[id] || id)}
-            <i class='ifc-icon ma-close' onClick={() => onUnSelectedId(id)}></i>
+            <span class='adm-icon-btn' onClick={() => onUnSelectedId(id)}>
+              <Icon name='close' size={16} />
+            </span>
           </span>
         ))}
         <button class='button-base button-s ml-m' onClick={onSelectedMultiIds}>
@@ -284,7 +290,8 @@ export const AdminPageListPage = (props: AdminPageListPageProps) => {
       position: 'relative',
       fontSize: '12px',
     },
-    '.a-page-sel-tag i': {
+    '.a-page-sel-tag .adm-icon-btn': {
+      padding: '0',
       position: 'absolute',
       right: '-5px',
       top: '-4px',

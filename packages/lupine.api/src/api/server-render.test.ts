@@ -16,7 +16,6 @@ const sampleIndexHtmlContent = `<!DOCTYPE html>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!--META-ENV-START-->
     <!--META-ENV-END-->
-    <link rel="stylesheet" type="text/css" href="/assets/icons-font/style.css?t={hash}" />
     <link rel="stylesheet" type="text/css" href="{SUBDIR}/index.css?t={hash}" />
     <script defer src="{SUBDIR}/index.js?t={hash}"></script>
   </head>

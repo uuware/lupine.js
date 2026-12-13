@@ -4,7 +4,7 @@ import { createDragUtil } from 'lupine.web.components';
 import { createField } from 'lupine.web';
 import { ActionSheet, Toast } from 'lupine.native.components';
 import { getAccessLabel, getAccessLevelOptions } from './admin-props';
-import { buttonDialog } from './ui/admin-ui';
+import { Icon, buttonDialog } from './ui/admin-ui';
 import { bindAdminUiCss } from './ui/admin-ui-css';
 
 // Menu item data structure: [level, nav, access, link, text]
@@ -76,7 +76,9 @@ const MenuItemCard = (props: {
             props.onDragStart(e);
           }}
         >
-          <i class='ifc-icon ma-drag-horizontal-variant'></i>
+          <span class='adm-icon-btn'>
+            <Icon name='grip' size={16} />
+          </span>
         </div>
         <div class='menu-item-title-bar' onClick={props.onToggle}>
           <span class='menu-item-title'>{() => text() || '(untitled)'}</span>
@@ -88,14 +90,26 @@ const MenuItemCard = (props: {
           </div>
         </div>
         <div class='menu-item-header-actions'>
-          <i class='ifc-icon ma-arrow-up' onClick={props.onMoveUp} title='Move Up'></i>
-          <i class='ifc-icon ma-arrow-down' onClick={props.onMoveDown} title='Move Down'></i>
-          <i class='ifc-icon ma-arrow-left' onClick={props.onOutdent} title='Outdent'></i>
-          <i class='ifc-icon ma-arrow-right' onClick={props.onIndent} title='Indent'></i>
-          <i class='ifc-icon ma-close color-red' onClick={props.onDelete} title='Delete'></i>
+          <span class='adm-icon-btn' onClick={props.onMoveUp} title='Move Up'>
+            <Icon name='arrow-up' size={16} />
+          </span>
+          <span class='adm-icon-btn' onClick={props.onMoveDown} title='Move Down'>
+            <Icon name='arrow-down' size={16} />
+          </span>
+          <span class='adm-icon-btn' onClick={props.onOutdent} title='Outdent'>
+            <Icon name='arrow-left' size={16} />
+          </span>
+          <span class='adm-icon-btn' onClick={props.onIndent} title='Indent'>
+            <Icon name='arrow-right' size={16} />
+          </span>
+          <span class='adm-icon-btn color-red' onClick={props.onDelete} title='Delete'>
+            <Icon name='close' size={16} />
+          </span>
         </div>
         <div class='menu-item-toggle' onClick={props.onToggle}>
-          <i class={`ifc-icon ${item.expanded ? 'ma-chevron-up' : 'ma-chevron-down'}`}></i>
+          <span class='adm-icon-btn'>
+            <Icon name={item.expanded ? 'chevron-up' : 'chevron-down'} size={16} />
+          </span>
         </div>
       </div>
 
@@ -786,7 +800,7 @@ export const AdminMenuEditPage = ({ menuId }: { menuId: string }) => {
       gap: '4px',
       alignItems: 'center',
       flexShrink: '0',
-      i: {
+      '.adm-icon-btn': {
         cursor: 'pointer',
         fontSize: '16px',
         padding: '2px',
@@ -794,7 +808,7 @@ export const AdminMenuEditPage = ({ menuId }: { menuId: string }) => {
         opacity: '0.6',
         transition: 'opacity 0.15s ease',
       },
-      'i:hover': {
+      '.adm-icon-btn:hover': {
         opacity: '1',
       },
     },

@@ -125,7 +125,7 @@ addIcons({ check: 'M4 12L10 18L20 6' }); // every check mark of the app, also in
 
 A name alone (`<Icon name='home' />`) is one that `addIcons` has; an unknown name shows nothing and warns once.
 
-## SVG files and icon fonts on the web
+## SVG files on the web
 
 An SVG file is imported as text; `sanitizeSvgContent` removes scripts and event handlers from it:
 
@@ -135,5 +135,3 @@ import logo from './logo.svg';
 
 const Logo = () => <span class='logo' dangerouslySetInnerHTML={sanitizeSvgContent(logo)}></span>;
 ```
-
-An icon font works as well, by class names: `<i class='ifc-icon ma-close'></i>`. [Icons Font Customization](https://github.com/uuware/icons-font-customization) makes one from the icons you pick (woff2, woff, ttf, and the CSS). The admin pages of `lupine.api` use such a font.

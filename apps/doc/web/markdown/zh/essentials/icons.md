@@ -125,7 +125,7 @@ addIcons({ check: 'M4 12L10 18L20 6' }); // 应用里所有的对勾，包括复
 
 只写名字（`<Icon name='home' />`）时，用的是 `addIcons` 里的图标；名字不存在时什么都不显示，并警告一次。
 
-## 网页上的 SVG 文件和图标字体
+## 网页上的 SVG 文件
 
 SVG 文件以文本形式导入；`sanitizeSvgContent` 会去掉其中的脚本和事件处理：
 
@@ -135,5 +135,3 @@ import logo from './logo.svg';
 
 const Logo = () => <span class='logo' dangerouslySetInnerHTML={sanitizeSvgContent(logo)}></span>;
 ```
-
-图标字体也可以用，按类名使用：`<i class='ifc-icon ma-close'></i>`。[Icons Font Customization](https://github.com/uuware/icons-font-customization) 可以用你挑选的图标生成字体（woff2、woff、ttf 和 CSS）。`lupine.api` 的管理页面就用这样的字体。
