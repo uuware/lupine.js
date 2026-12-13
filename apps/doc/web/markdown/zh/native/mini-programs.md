@@ -119,6 +119,7 @@ npx lupine-native test minigame --app=apps/my-app --appid=wx0000000000000000
 
 - **`measure()` 不能马上量。** 排版在另一个线程：`measure()` 和 `onLayout` 比其他平台晚一点。
 - **一个页面。** 应用在小程序的一个页面里用自己的路由；应用有 `onBack` 时，返回键和返回手势交给它（微信）；没有时微信关掉小程序，和安卓一样。
+- **链接**：`openURL` 不能打开别的应用和网站，只复制链接。`tel:` 打电话（微信自己的对话框），`geo:<纬度>,<经度>?q=…(<名称>)` 打开小程序的地图（国内要 GCJ-02 坐标）。
 - **分享**不能弹分享面板：`share()` 填好右上角菜单（···）要发的内容，提示用户去点。分享出去的链接打开应用时走 `onURL`。小游戏可以直接分享。
 - **做不到**（调用报 "not available in a mini program"）：`speak`、音量、应用商店评分、通知、WebP 编码、`OfflineAudioContext`、个人主体的 web view。
 - **文字**：安卓微信没有完整的 ICU，`normalize()` 和 `localeCompare()` 不按语言。手机上 Skyline 的画布不用 `loadFont` 加载的字体（组件里的文字用）。

@@ -256,14 +256,19 @@ const project = ({ dir, config, release, appid, test, renderer, vconsole, flavor
   // vconsole: the console of the mini program on the phone (a button at the bottom right)
   const debug = vconsole ? `${flavor === 'douyin' ? 'tt' : 'wx'}.setEnableDebug({ enableDebug: true });\n` : '';
   const pre = flavor === 'douyin' ? realGlobal : '';
-  // Douyin: the test runner can't reach the app (douyinide runs its JS elsewhere): a test starts at once, from empty storage
-  const douyinTest = flavor === 'douyin' && test ? `tt.clearStorageSync();\nrequire('./lupine.js');\nApp({});\n` : '';
+  // Douyin: the test runner can't reach the app (douyinide runs its JS elsewhere): a test starts at once, from empty
+  // storage the first time this build starts; a reload of the same build (TEST RESTART: simulator-refresh) keeps it
+  const buildId = Date.now().toString(36);
+  const douyinTest =
+    flavor === 'douyin' && test
+      ? `if (tt.getStorageSync('__lupine_test_build') !== '${buildId}') { tt.clearStorageSync(); tt.setStorageSync('__lupine_test_build', '${buildId}'); }\nrequire('./lupine.js');\nApp({});\n`
+      : '';
   // the paths of require.async must be written out
   const modules = subs.length ? `globalThis.__lupineModules = { ${subs.map(([name]) => `${JSON.stringify(name)}: () => require.async('./${name}/index.js')`).join(', ')} };\n` : '';
   write(path.join(dir, 'app.js'), modules + (test && report ? reportingApp(report) : douyinTest ? pre + debug + douyinTest : pre + debug + (test ? `globalThis.__lupineLoad = () => require('./lupine.js');\nApp({});\n` : `require('./lupine.js');\nApp({});\n`)));
   write(path.join(dir, `app.${kind.css}`), douyin ? '#__eventProxy__{display:contents}\n' : '');
   write(path.join(dir, 'pages/index/index.js'), pre + pageJs);
-  write(path.join(dir, 'pages/index/index.json'), JSON.stringify({ usingComponents: { 'ln-tree': '../../components/ln-tree/index' }, disableScroll: true }, null, 2) + '\n');
+  write(path.join(dir, 'pages/index/index.json'), JSON.stringify({ usingComponents: { 'ln-tree': '../../components/ln-tree/index' }, disableScroll: true, navigationStyle: 'custom' }, null, 2) + '\n');
   const guard = flavor === 'weapp' ? `<page-container show="{{guard}}" overlay="{{false}}" duration="{{0}}" custom-style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" bind:beforeleave="back"></page-container>\n` : '';
   write(path.join(dir, `pages/index/index.${kind.xml}`), xml(`<view class="page"><ln-tree wx:if="{{root}}" i="{{root}}"/></view>\n${guard}`));
   write(path.join(dir, `pages/index/index.${kind.css}`), '.page{width:100%;height:100vh;display:flex;flex-direction:column;overflow:hidden}\n' + host);

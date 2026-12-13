@@ -18,7 +18,10 @@ export const nativeHost = <N>(host: Host<N>): Host<N> => {
 
   /** A canvas is painted again when its size or a signal it reads changes. */
   const bindDraw = (node: N, paint: (ctx: any, size: { width: number; height: number }) => void, props: any) => {
-    const [size, setSize] = createSignal({ width: 0, height: 0 });
+    // a width and a height in its style: painted at once, before the layout tells the size (a mini program measures late)
+    const st = props.style;
+    const fixed = st && typeof st === 'object' && !Array.isArray(st) && typeof st.width === 'number' && typeof st.height === 'number';
+    const [size, setSize] = createSignal(fixed ? { width: st.width as number, height: st.height as number } : { width: 0, height: 0 });
     host.setEvent(node, 'layout', (p) => {
       const l = payloads.layout(p);
       if (l.width !== size().width || l.height !== size().height) setSize({ width: l.width, height: l.height });

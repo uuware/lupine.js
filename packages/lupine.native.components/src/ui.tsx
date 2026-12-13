@@ -359,15 +359,17 @@ export const Line = (p: { vertical?: boolean; dashed?: boolean; color?: Color; t
   );
 };
 
+// a mini program: the header is the row of the capsule (windowInfo().bar), its right side left of the capsule
+const bar = () => windowInfo().bar;
 export const Header = (p: { title?: Str; onBack?: () => void; left?: Child; right?: Child }) => (
-  <View style={{ backgroundColor: col('header'), paddingTop: () => insets().top }}>
-    <View style={{ height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>
-      <View style={{ width: 80, flexDirection: 'row', alignItems: 'center' }}>
+  <View style={{ backgroundColor: col('header'), paddingTop: () => bar()?.top ?? insets().top }}>
+    <View style={{ height: () => bar()?.height ?? 48, flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: () => (bar() ? bar()!.right + 4 : 8) }}>
+      <View style={{ width: () => (bar() ? 'auto' : 80), minWidth: () => (bar() ? 44 : 0), flexDirection: 'row', alignItems: 'center' }}>
         {p.onBack && <IconButton name={icons.chevronLeft} size={24} color={col('headerText')} onPress={p.onBack} testID='header-back' />}
         {p.left}
       </View>
       <Text numberOfLines={1} style={{ flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600', color: col('headerText') }}>{p.title || ''}</Text>
-      <View style={{ width: 80, flexDirection: 'row', justifyContent: 'flex-end' }}>{p.right}</View>
+      <View style={{ width: () => (bar() ? 'auto' : 80), minWidth: () => (bar() ? 44 : 0), flexDirection: 'row', justifyContent: 'flex-end' }}>{p.right}</View>
     </View>
     <Line />
   </View>

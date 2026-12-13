@@ -1,0 +1,23 @@
+{
+  "name": "lupine-template-mini-shop-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A shop as a mini program and an app: menu with options and a cart, orders with a pickup number, bookings, a member card with points and coupons. Works without a server; with the api/ part the shop sees the orders and bookings in its admin.",
+  "lupineNative": {
+    "name": "LupineShop",
+    "id": "com.uuware.lupine.shop",
+    "entry": {
+      "native": "src/index.native.tsx",
+      "test": "src/index.test.tsx",
+      "web": "src/index.web.tsx"
+    },
+    "weapp": {
+      "orientation": "portrait"
+    },
+    "douyin": {}
+  },
+  "dependencies": {
+    "lupine.native.components": "^1.1.5",
+    "lupine.native.core": "^1.1.7"
+  }
+}

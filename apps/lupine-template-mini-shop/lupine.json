@@ -1,0 +1,46 @@
+{
+  "name": "lupine-template-mini-shop",
+  "nativeOut": "dist/native",
+  "nativeApp": "app",
+  "webEntryPoints": [
+    {
+      "index": "web/src/index.tsx",
+      "html": "web/src/index.html",
+      "outdir": "/"
+    },
+    {
+      "index": "web/src/admin/index.tsx",
+      "html": "web/src/admin/index.html",
+      "outdir": "/admin",
+      "env": "web"
+    },
+    {
+      "index": "web/src/lupine-template-mini-shop/index.tsx",
+      "html": "web/src/lupine-template-mini-shop/index.html",
+      "outdir": "/lupine-template-mini-shop"
+    }
+  ],
+  "apiEntryPoint": "api/src/index.ts",
+  "copyFiles": [
+    {
+      "env": "all",
+      "from": "web/assets",
+      "to": "web/assets"
+    },
+    {
+      "env": "all",
+      "from": "api/resources",
+      "to": "data/resources"
+    },
+    {
+      "env": "all",
+      "from": "web/src/lupine-template-mini-shop/assets",
+      "to": "web/lupine-template-mini-shop/assets"
+    },
+    {
+      "env": "all",
+      "from": "web/src/lupine-template-mini-shop/404.html",
+      "to": "web/lupine-template-mini-shop/404.html"
+    }
+  ]
+}

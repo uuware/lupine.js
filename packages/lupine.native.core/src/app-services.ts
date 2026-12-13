@@ -8,6 +8,12 @@ export interface WindowInfo {
   insets: { top: number; right: number; bottom: number; left: number };
   /** the system is in dark mode */
   dark: boolean;
+  /**
+   * A mini program (and mini game): the row of its capsule (··· ⊙) at the top. top: below the status bar; height: of
+   * the row; right: what the capsule covers from the right edge. A header can put its title in that row
+   * (insets.top is below it).
+   */
+  bar?: { top: number; height: number; right: number };
 }
 
 /** What a platform offers besides views. Installed by lupine.native.core/native and the web shell. */

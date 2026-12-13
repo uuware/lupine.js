@@ -605,7 +605,9 @@ const growOf = (n: Node) => {
 const fitAxis = (n: Node): '' | 'height' | 'width' => {
   if (n.type !== 'scroll') return '';
   const axis = n.props.hz ? 'width' : 'height';
-  if (n.css.has(axis) || n.css.has('flex-basis') || growOf(n) > 0) return '';
+  // flex-basis: auto sets no size (NavBar on phones: the row of tabs in a ScrollView with flexBasis 'auto')
+  const basis = n.css.get('flex-basis');
+  if (n.css.has(axis) || (basis && basis !== 'auto') || growOf(n) > 0) return '';
   if (n.css.get('position') === 'absolute' && (axis === 'height' ? n.css.has('top') && n.css.has('bottom') : n.css.has('left') && n.css.has('right'))) return '';
   // across its parent's direction, the parent stretches it
   const p = nodes.get(n.parent);
@@ -1052,15 +1054,24 @@ const command = (n: Node, name: string, value: any) => {
 // ---- window
 
 let navHeight = 0;
+// the row of the capsule: below the status bar, as high as the capsule and the space above it twice
+let bar = '0,0,0';
 const windowText = () => {
   const w = wx.getWindowInfo();
   if (!navHeight) {
     // the custom navigation bar: the status bar and the capsule of the mini program
+    const status = w.statusBarHeight || 0;
     try {
       const m = wx.getMenuButtonBoundingClientRect();
-      navHeight = m && m.bottom ? m.bottom + (m.top - (w.statusBarHeight || 0)) : w.statusBarHeight || 0;
+      navHeight = m && m.bottom ? m.bottom + (m.top - status) : status;
+      if (m && m.bottom) bar = [status, navHeight - status, Math.max(0, w.windowWidth - m.left)].join(',');
     } catch {
-      navHeight = w.statusBarHeight || 0;
+      navHeight = status;
+    }
+    // the page under the bar of the mini program (its own title bar, no custom navigation): nothing over the top
+    if (w.screenHeight && w.windowHeight && w.screenHeight - w.windowHeight >= navHeight - 2) {
+      navHeight = -1;
+      bar = '0,0,0';
     }
   }
   const safe = w.safeArea || { bottom: w.windowHeight, left: 0, right: w.windowWidth };
@@ -1069,7 +1080,7 @@ const windowText = () => {
     dark = wx.getAppBaseInfo().theme === 'dark';
   } catch {}
   const bottom = Math.max(0, w.screenHeight - safe.bottom);
-  return [w.windowWidth, w.windowHeight, navHeight, Math.max(0, w.windowWidth - safe.right), bottom, safe.left || 0, dark ? 1 : 0].join(',');
+  return [w.windowWidth, w.windowHeight, Math.max(0, navHeight), Math.max(0, w.windowWidth - safe.right), bottom, safe.left || 0, dark ? 1 : 0, bar].join(',');
 };
 
 // ---- tests (builds with --test): the actions of cpp/lupine/host.h, as the shells do them

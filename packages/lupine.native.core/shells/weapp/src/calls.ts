@@ -157,12 +157,22 @@ export const call = async (name: string, args: any[]): Promise<any> => {
       return p(wx.setClipboardData, { data: String(args[0] ?? '') });
     case 'clipboard.get':
       return (await p(wx.getClipboardData)).data;
-    case 'link.open':
+    case 'link.open': {
+      const url = String(args[0]);
+      // tel: a call (the mini program's own dialog); geo:lat,lng?q=…(name): its map
+      const tel = /^tel:([+\d\s().-]+)$/i.exec(url);
+      if (tel) return p(wx.makePhoneCall, { phoneNumber: tel[1].replace(/[^\d+]/g, '') }).catch(() => {});
+      const geo = /^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:\?q=[^(]*(?:\((.*)\))?)?$/i.exec(url);
+      if (geo) {
+        const name = geo[3] ? decodeURIComponent(geo[3]) : '';
+        return p(wx.openLocation, { latitude: Number(geo[1]), longitude: Number(geo[2]), scale: 16, ...(name ? { name } : {}) }).catch(() => {});
+      }
       // a mini program opens no other apps or sites: the link is copied
-      await p(wx.setClipboardData, { data: String(args[0]) });
+      await p(wx.setClipboardData, { data: url });
       return;
+    }
     case 'link.canOpen':
-      return false;
+      return /^(tel|geo):/i.test(String(args[0]));
     case 'statusBar':
       return p(wx.setNavigationBarColor, { frontColor: args[0] === 'light' ? '#ffffff' : '#000000', backgroundColor: '#00000000' }).catch(() => {});
     case 'orientation':

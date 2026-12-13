@@ -124,8 +124,8 @@ const on = (event: string, fn: (payload?: any) => void) => {
 };
 
 const updateWindow = (text: string) => {
-  const [width, height, top, right, bottom, left, dark] = text.split(',').map(Number);
-  setWindowInfo({ width, height, insets: { top, right, bottom, left }, dark: !!dark });
+  const [width, height, top, right, bottom, left, dark, barTop, barHeight, barRight] = text.split(',').map(Number);
+  setWindowInfo({ width, height, insets: { top, right, bottom, left }, dark: !!dark, ...(barHeight > 0 ? { bar: { top: barTop, height: barHeight, right: barRight } } : {}) });
 };
 handlers.set(0, { resize: updateWindow, back: handleBack, looks: lookAgain });
 updateWindow(native.windowInfo());

@@ -56,20 +56,29 @@ const runTest = async ({ cli, dir, out, seconds = 300 }) => {
   fs.mkdirSync(out, { recursive: true });
   const project = path.resolve(dir);
   await open(cli, project);
+  // the storage of the simulator stays between runs: empty, so that the tests start from the beginning
+  await run(cli, ['debug-clear-cache', '--project-path', project, '--type', 'data']).catch(() => {});
   await run(cli, ['simulator-compile', '--project-path', project]);
-  // (a test build starts at once, with empty storage: miniapp-execute-js doesn't run in the app's context)
+  // (miniapp-execute-js doesn't run in the app's context)
   const lines = [];
-  const seen = new Set();
+  // the console of the DevTools: the messages so far, each time; those before `read` are done
+  let read = 0;
   const until = Date.now() + seconds * 1000;
-  const over = () => lines.some((l) => /TEST (RESULT|RESTART)/.test(l));
+  // TEST RESTART: the app is loaded once more (simulator-refresh), with what it has stored
+  let restarts = 0;
+  const asked = () => lines.filter((l) => /TEST RESTART/.test(l)).length;
+  const over = () => lines.some((l) => /TEST RESULT/.test(l)) || (asked() > restarts && restarts >= 3);
   while (!over() && Date.now() < until) {
+    if (asked() > restarts) {
+      restarts++;
+      await run(cli, ['simulator-refresh', '--project-path', project]);
+    }
     await sleep(2000);
     const answer = await run(cli, ['miniapp-get-console-messages', '--project-path', project]).catch(() => null);
     const list = (answer && (answer.result || answer.messages || answer.data || answer.logs)) || [];
-    for (const [i, m] of list.entries()) {
-      const key = `${i}:${textOf(m)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+    // a new load can empty the console
+    if (list.length < read) read = 0;
+    for (const m of list.slice(read)) {
       for (const l of textOf(m).split('\n')) {
         if (!/TEST |SHOT |rror/i.test(l)) continue;
         lines.push(l);
@@ -77,6 +86,7 @@ const runTest = async ({ cli, dir, out, seconds = 300 }) => {
         if (/^SHOT /.test(l)) await run(cli, ['miniapp-image-screenshot', '--project-path', project, '--file-name', path.join(out, `shot-${l.slice(5).trim()}.png`)]).catch((e) => lines.push(`warn: screenshot: ${e.message}`));
       }
     }
+    read = list.length;
   }
   if (!over()) lines.push(`TEST RESULT FAILED no result after ${seconds} s`);
   fs.writeFileSync(path.join(out, 'log.txt'), lines.join('\n') + '\n');

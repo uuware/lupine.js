@@ -132,9 +132,15 @@ export const boot = (start: () => void) => {
   const windowText = () => {
     const w = info();
     let top = w.statusBarHeight || (w.safeArea && w.safeArea.top) || 0;
+    // the row of the capsule (WindowInfo.bar)
+    let bar = '0,0,0';
     try {
       const m = wx.getMenuButtonBoundingClientRect();
-      if (m && m.bottom) top = m.bottom + (m.top - (w.statusBarHeight || 0));
+      if (m && m.bottom) {
+        const status = w.statusBarHeight || 0;
+        top = m.bottom + (m.top - status);
+        bar = [status, top - status, Math.max(0, w.windowWidth - m.left)].join(',');
+      }
     } catch {}
     const safe = w.safeArea || { bottom: w.windowHeight, left: 0, right: w.windowWidth };
     let dark = false;
@@ -142,7 +148,7 @@ export const boot = (start: () => void) => {
       dark = (wx.getAppBaseInfo ? wx.getAppBaseInfo() : wx.getSystemInfoSync()).theme === 'dark';
     } catch {}
     const bottom = Math.max(0, (w.screenHeight || w.windowHeight) - safe.bottom);
-    return [w.windowWidth, w.windowHeight, top, Math.max(0, w.windowWidth - safe.right), bottom, safe.left || 0, dark ? 1 : 0].join(',');
+    return [w.windowWidth, w.windowHeight, top, Math.max(0, w.windowWidth - safe.right), bottom, safe.left || 0, dark ? 1 : 0, bar].join(',');
   };
 
   const language = (() => {

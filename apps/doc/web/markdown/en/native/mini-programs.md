@@ -119,6 +119,7 @@ The simulators lack some things that phones have (video, Skyline canvases, motio
 
 - **No `measure()` right away.** Layout is in another thread: `measure()` and `onLayout` come a little later than on other platforms.
 - **One page.** The app has its own router on one page of the mini program; while the app has an `onBack`, the back button and gesture go to it (WeChat); without one, WeChat closes the app, as Android does.
+- **Links**: `openURL` can't open other apps or sites; it copies the link. `tel:` calls (WeChat's own dialog) and `geo:<lat>,<lng>?q=…(<name>)` opens the map of the mini program (WeChat wants GCJ-02 coordinates in China).
 - **Sharing** can't open a share sheet: `share()` fills in what the share menu (··· at the top right) sends and tells the user to tap it. A shared link opens the app with `onURL`. Mini games share at once.
 - **Not available** (the call fails with "not available in a mini program"): `speak`, volume, store ratings, notifications, WebP encoding, `OfflineAudioContext`, web views on personal accounts.
 - **Text**: WeChat on Android has no full ICU: `normalize()` and `localeCompare()` don't follow the locale. Skyline canvases on phones don't use fonts loaded with `loadFont` (text of components does).
