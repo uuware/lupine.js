@@ -1,0 +1,74 @@
+<h1 id="100-million-phones-that-can-t-install-an-apk-lupine-js-now-runs-on-harmonyos-next"><a class="header-anchor" href="#100-million-phones-that-can-t-install-an-apk-lupine-js-now-runs-on-harmonyos-next">#</a>100 Million Phones That Can&#39;t Install an APK: Lupine.js Now Runs on HarmonyOS NEXT</h1><p><img src="/lupine.js/assets/doc/harmony/platforms.png" alt="One code base, now also on HarmonyOS NEXT"></p>
+<p>Picture this: a friend in China has just bought a new Huawei phone and wants to try your app. It isn&#39;t in their app store. They download the APK from your website. It won&#39;t install.</p>
+<p>This isn&#39;t a corner case. Starting with HarmonyOS 5, the Huawei phones sold in China (often called &quot;HarmonyOS NEXT&quot;) no longer carry an Android compatibility layer, so <strong>Android APKs simply don&#39;t run</strong>. There are already more than <strong>100 million</strong> of these devices.</p>
+<p><a href="https://github.com/uuware/lupine.js">Lupine.js</a> is an open-source framework that builds iOS, Android, macOS, Windows and web apps from one TypeScript code base. <strong>HarmonyOS NEXT has now joined the list</strong>, and not as a web page wrapped in an app: it uses HarmonyOS&#39;s own native UI.</p>
+<h2 id="a-few-numbers-first"><a class="header-anchor" href="#a-few-numbers-first">#</a>A few numbers first</h2><p><img src="/lupine.js/assets/doc/harmony/numbers.png" alt="HarmonyOS in numbers"></p>
+<ul>
+<li><strong>103 million</strong> phones, tablets and PCs running HarmonyOS 5, 6 or 7, as of December 2, 2026 (Huawei&#39;s figure, not counting watches, appliances and other IoT devices).</li>
+<li><strong>769 days</strong> from the HarmonyOS NEXT public beta in October 2024 to the 100-million mark.</li>
+<li><strong>22%</strong> of the smartphones sold in China in Q3 2026 ran HarmonyOS: second after Android and ahead of iOS (Counterpoint Research). It had already overtaken iOS in Q1.</li>
+<li><strong>460,000+ apps and services, 12 million+ registered developers</strong> (Huawei, November 2026).</li>
+</ul>
+<p>Put simply: more than one in five new phones in China runs HarmonyOS. If your users are in China, HarmonyOS is no longer a platform for &quot;later&quot;.</p>
+<h2 id="why-apks-stopped-working"><a class="header-anchor" href="#why-apks-stopped-working">#</a>Why APKs stopped working</h2><p><img src="/lupine.js/assets/doc/harmony/apk.png" alt="When Android APKs stopped installing"></p>
+<p>Earlier versions of HarmonyOS (2, 3 and 4) contained an Android compatibility layer, so Android apps installed as usual. In August 2023 Huawei announced HarmonyOS NEXT: no Android inside, only native HarmonyOS apps. The public beta started in October 2024, and the release became HarmonyOS 5.</p>
+<p>On HarmonyOS NEXT an app package is a <code>.hap</code>, not an <code>.apk</code>. The official way to write one is the ArkTS language with the ArkUI framework.</p>
+<p>For developers this means <strong>one more platform to build for</strong>. A big company can hire another team. A small team or a solo developer already maintains iOS, Android and the web, and now has a fourth.</p>
+<p>(Huawei phones sold outside China still run the Android-based EMUI and install APKs. Everything here is about HarmonyOS NEXT in China.)</p>
+<h2 id="lupine-js-one-more-platform-not-one-more-code-base"><a class="header-anchor" href="#lupine-js-one-more-platform-not-one-more-code-base">#</a>Lupine.js: one more platform, not one more code base</h2><p>The idea behind Lupine.js is simple: write the UI and the logic once, in TypeScript, and on every platform drive <strong>that platform&#39;s own native controls</strong>.</p>
+<ul>
+<li>UIKit on iOS, Android views on Android, AppKit on macOS, Direct2D drawing on Windows, and the DOM on the web (with server-side rendering).</li>
+<li>Now also <strong>ArkUI on HarmonyOS</strong>.</li>
+<li>It can also produce WeChat and Douyin mini programs and WeChat mini games.</li>
+</ul>
+<p>An existing Lupine.js app needs no code changes: one more command gives you the HarmonyOS version.</p>
+<h2 id="how-it-works-not-a-web-page-in-a-box"><a class="header-anchor" href="#how-it-works-not-a-web-page-in-a-box">#</a>How it works: not a web page in a box</h2><p><img src="/lupine.js/assets/doc/harmony/how.png" alt="How it works"></p>
+<p>Many cross-platform tools put a browser (a WebView) inside the app and run a web page in it. That&#39;s easy, but slower, heavier, and it never quite feels native.</p>
+<p>Lupine.js does something else:</p>
+<ol>
+<li>Your code is bundled into one JavaScript file.</li>
+<li>The app contains a small C++ runtime with a JavaScript engine (QuickJS on HarmonyOS) and a layout engine (Yoga). This part is shared by all platforms.</li>
+<li>On HarmonyOS, the runtime uses ArkUI&#39;s C API to <strong>create native HarmonyOS UI nodes directly</strong>: text, inputs, lists, images, gestures. Every element on the screen is a real ArkUI node, just like in an app written in ArkTS.</li>
+<li>Only a few things must be done in ArkTS (system permission dialogs, the photo and file pickers, sharing, the web view, SDKs such as WeChat and Alipay). We&#39;ve written that part already, so app developers never touch it.</li>
+</ol>
+<p>For what it&#39;s worth, big projects such as Taro, React Native for HarmonyOS and ByteDance&#39;s Lynx take the same road on HarmonyOS, creating ArkUI nodes through the C API, because it&#39;s the fastest.</p>
+<h2 id="things-that-went-wrong-on-the-way"><a class="header-anchor" href="#things-that-went-wrong-on-the-way">#</a>Things that went wrong on the way</h2><p>A few stories from the port, in case they help anyone else bringing an app to HarmonyOS.</p>
+<p><strong>1. No HarmonyOS phone, and no emulator.</strong>
+Our development machine is an Intel Mac, and DevEco Studio&#39;s emulator says plainly that it doesn&#39;t support it. The way out was Huawei&#39;s cloud debugging: real phones in a data center, operated from the browser, where you can upload a package, read logs and take screenshots. You get 360 free minutes a day, about 20 minutes per session. Our automated tests ran on a Mate 90 Pro and an Enjoy 100 Pro in the cloud.</p>
+<p><strong>2. Every test passed, but a real finger did nothing.</strong>
+We registered a click event on a control and also added our own tap gesture to it. HarmonyOS let the click win, so the tap gesture never fired. Our tests had sent events directly, bypassing real touches, so they never noticed. Once the test script sent real taps and swipes on the cloud phone, the bug showed up at once. Lesson: <strong>test gestures with real touches</strong>.</p>
+<p><strong>3. A keyboard&#39;s terms-of-use page froze the app.</strong>
+A cloud phone starts fresh every session. The first time the keyboard opened, the system&#39;s Celia keyboard showed its user agreement first, covering the whole app. At that moment we were taking a screenshot of the UI with an API that waits synchronously for the next frame. With the window covered, the next frame never came, the main thread waited forever, and the system killed the app as frozen. We switched to a window screenshot that doesn&#39;t wait while the window isn&#39;t in front.</p>
+<p><strong>4. Where did the logs go?</strong>
+On the cloud phones, ordinary (INFO) log lines from a release-signed app are filtered out. Test output has to be logged at WARN to be seen.</p>
+<p><strong>5. Photos came out sideways.</strong>
+HarmonyOS&#39;s image decoder has an option to rotate a photo by its orientation tag. In our tests the tag was read, but the picture wasn&#39;t rotated. We now rotate the pixels ourselves after decoding.</p>
+<p><strong>6. Signing is stricter than you&#39;d think.</strong>
+The cloud phones only install release-signed packages; debug signing is tied to a device&#39;s UDID, and each cloud session gets a different device. So even the tests use release signing, just with a separate test bundle name.</p>
+<h2 id="what-works-today"><a class="header-anchor" href="#what-works-today">#</a>What works today</h2><ul>
+<li><strong>UI</strong>: all of Lupine.js&#39;s basic controls, styles, animations, gestures, custom fonts, Canvas and OpenGL. The component library lupine.native.components is built on these controls; its full test suite on HarmonyOS is still in progress.</li>
+<li><strong>System features</strong>: taking and picking photos, picking files, location, notifications, vibration, biometrics, sharing, printing, web views, video, sound playback and recording, secure storage and more.</li>
+<li><strong>Plugins</strong>: WeChat (sign-in, sharing, payment), Alipay, Huawei in-app purchases, PDF, ONNX (on-device AI models). AdMob ads and Google and Apple sign-in aren&#39;t available on HarmonyOS.</li>
+<li><strong>Versions</strong>: HarmonyOS 5.0.3 (API 15) and later, built with the newest SDK; features that need a newer version are checked at run time.</li>
+<li><strong>Tests</strong>: all 153 automated tests pass on real phones in the cloud. The package also declares tablets and HarmonyOS PCs (2in1), but so far it&#39;s been tested mainly on phones. Real WeChat and Alipay sign-in and payment, and in-app purchases, need a Huawei account and a physical phone; on the cloud phones we tested only the integration.</li>
+</ul>
+<h2 id="how-to-use-it"><a class="header-anchor" href="#how-to-use-it">#</a>How to use it</h2><p>Add HarmonyOS settings to your app&#39;s <code>package.json</code> (DevEco Studio generates the signing file):</p>
+<pre><code class="language-json">&quot;lupineNative&quot;: {
+  &quot;name&quot;: &quot;MyApp&quot;,
+  &quot;title&quot;: &quot;My App&quot;,
+  &quot;id&quot;: &quot;com.example.myapp&quot;,
+  &quot;harmony&quot;: { &quot;signing&quot;: &quot;harmony-sign-config.json5&quot; }
+}
+</code></pre>
+<p>Then one command:</p>
+<pre><code class="language-bash">npx lupine-native harmony --app=my-app --release
+</code></pre>
+<p>Upload the resulting <code>.hap</code> to Huawei&#39;s AppGallery Connect to publish it. With the same code, <code>ios</code>, <code>android</code>, <code>macos</code>, <code>windows</code> or <code>web</code> give you the other platforms.</p>
+<h2 id="finally"><a class="header-anchor" href="#finally">#</a>Finally</h2><p>Many people still don&#39;t know that HarmonyOS NEXT is on more than 100 million devices, and that none of them can install an APK. If you&#39;re building an app for users in China and don&#39;t want to write it once per platform, give Lupine.js a try.</p>
+<ul>
+<li>Source: <a href="https://github.com/uuware/lupine.js">github.com/uuware/lupine.js</a></li>
+<li>Docs: <a href="https://uuware.github.io/lupine.js/en/native/overview">uuware.github.io/lupine.js</a></li>
+<li>Live component demos: <a href="https://uuware.github.io/lupine.js/demo">demo page</a></li>
+</ul>
+<p>Start a new project with <code>npx create-lupine@latest</code>. Questions and feature requests are welcome as GitHub issues.</p>
+<p>Sources: device, app and developer counts are Huawei&#39;s published figures; market shares are from Counterpoint Research&#39;s 2026 quarterly reports.</p>

@@ -49,6 +49,8 @@ sidebar:
       - /en/articles/cross-platform-app
       - /en/articles/lupine-native-5-platforms
       - /en/articles/components-tour
+      - /en/articles/harmonyos-next
+      - /en/articles/mini-programs
       - /en/articles/js-machine-code
       - /en/articles/hot-reload
       - /en/articles/ssr-comparison
