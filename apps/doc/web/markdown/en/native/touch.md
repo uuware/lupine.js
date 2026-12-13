@@ -39,13 +39,14 @@ const Draggable = () => {
 | `onPan(p)` | it moves; also `dx dy` (since the start) and `vx vy` (pixels per second) |
 | `onEnd(p, cancelled)` | it is lifted |
 | `onTap` `onDoubleTap` `onLongPress` | |
-| `onPinch({ scale, x, y, dx, dy })` `onPinchEnd` | two fingers |
+| `onPinchStart({ x, y })` `onPinch({ scale, x, y, dx, dy })` `onPinchEnd` | two fingers, or zooming on a trackpad (pinching on a Mac, ctrl + the wheel on the web and Windows); `scale` is since the start |
 | `slop` | movement before it is a pan, default 4 |
 | `axis` | `'x'`: what starts up or down isn't a pan |
 
 - `grabTouches`: scroll views around it don't take over; `'x'` or `'y'`: unless it moves the other way.
 - `onTouch` may also get the events of each finger: `(e) => e.type, e.point, e.touches`.
 - Mouse and fingers are the same; for a hovering mouse on desktops there is `onHover`.
+- A trackpad zoom comes to `onTouch` as `e.type` `'zoom'` (with `e.scale`, the factor since the last one) and `'zoomend'`; `gesture` turns it into the same pinch as two fingers.
 - Zoomable pictures are there already: `Zoomable` and `openImages`, see [Media](../native-components/media).
 
 ```tsx

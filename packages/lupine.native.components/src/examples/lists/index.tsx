@@ -95,6 +95,8 @@ let infinite: VirtualListHandle;
 export const infiniteScroll = (y: number) => infinite.scrollTo({ y, animated: false });
 export const [loads, setLoads] = createSignal('');
 const Infinite = () => {
+  // the pages loaded since it was shown (the page of the group may be opened again by a test)
+  setLoads('');
   const load = async (page: number) => {
     setLoads(`${loads()}${page} `);
     await new Promise((done) => setTimeout(done, 500));

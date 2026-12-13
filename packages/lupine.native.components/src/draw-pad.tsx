@@ -175,105 +175,220 @@ export const zoomCrop = (s: CropState, factor: number, px: number, py: number): 
 /** what is in the frame, in pixels of the picture */
 export const cropRect = (s: CropState, fw: number, fh: number): CropRect => ({ x: Math.round(-s.x / s.scale) + 0, y: Math.round(-s.y / s.scale) + 0, width: Math.round(fw / s.scale), height: Math.round(fh / s.scale) });
 
+/** the frame of a Cropper, in points of the view */
+export interface CropFrame {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export type CropCorner = 'tl' | 'tr' | 'bl' | 'br';
+/**
+ * A frame drawn by a corner (the opposite one stays where it is): at least min on each side, inside bounds; with
+ * aspect (width / height) it keeps it, the side that moved more leads.
+ */
+export const resizeFrame = (f: CropFrame, corner: CropCorner, dx: number, dy: number, bounds: CropFrame, aspect?: number, min = 48): CropFrame => {
+  const left = corner[1] === 'l';
+  const top = corner[0] === 't';
+  const ax = left ? f.x + f.w : f.x;
+  const ay = top ? f.y + f.h : f.y;
+  const maxW = Math.max(1, left ? ax - bounds.x : bounds.x + bounds.w - ax);
+  const maxH = Math.max(1, top ? ay - bounds.y : bounds.y + bounds.h - ay);
+  let w = f.w + (left ? -dx : dx);
+  let h = f.h + (top ? -dy : dy);
+  if (aspect) {
+    if (Math.abs(w - f.w) / f.w >= Math.abs(h - f.h) / f.h) h = w / aspect;
+    else w = h * aspect;
+    const most = Math.min(maxW, maxH * aspect);
+    w = clamp(w, Math.min(Math.max(min, min * aspect), most), most);
+    h = w / aspect;
+  } else {
+    w = clamp(w, Math.min(min, maxW), maxW);
+    h = clamp(h, Math.min(min, maxH), maxH);
+  }
+  return { x: left ? ax - w : ax, y: top ? ay - h : ay, w, h };
+};
+/** A frame moved, as far as it stays inside bounds. */
+export const moveFrame = (f: CropFrame, dx: number, dy: number, bounds: CropFrame): CropFrame => ({
+  ...f,
+  x: clamp(f.x + dx, bounds.x, Math.max(bounds.x, bounds.x + bounds.w - f.w)),
+  y: clamp(f.y + dy, bounds.y, Math.max(bounds.y, bounds.y + bounds.h - f.h)),
+});
+
 export interface CropperHandle {
   /** what is in the frame, in pixels of the picture (null: not loaded yet) */
   rect(): CropRect | null;
+  /** where the frame is, in points of the view */
+  frame(): CropFrame | null;
   /** that part as a PNG data: URL; width: of the PNG (default that of the part); a circle: transparent corners */
   toPng(o?: { width?: number }): Promise<string>;
+  /** the frame and the picture as at the start */
   reset(): void;
 }
 
 /**
- * A picture moved and zoomed (two fingers, a double tap, the slider) under a fixed frame: a rectangle of aspect
- * (width / height, default 1) or a circle (an avatar). onChange: the part in the frame, in pixels of the picture.
+ * A picture and a frame over it: a rectangle (aspect: width / height, default 1) or a circle (an avatar). The frame is
+ * dragged where a finger is on it, drawn bigger or smaller by its corners (keepAspect, default true: with its aspect;
+ * a circle always), the picture is moved outside it (inside too, when the frame can't move) and zoomed with two
+ * fingers, a pinch of a trackpad, a wheel with ctrl, a double tap or the slider. onChange: the part in the frame, in
+ * pixels of the picture. testIDs: <testID>-area (the touches), -frame (where the frame is), -zoom, -zoom-in, -zoom-out.
  */
 export const Cropper = (p: {
-  src: MaybeSignal<string>; shape?: 'rect' | 'circle'; aspect?: number; height?: number; maxZoom?: number; zoomBar?: boolean;
+  src: MaybeSignal<string>; shape?: 'rect' | 'circle'; aspect?: number; keepAspect?: MaybeSignal<boolean>; height?: number; maxZoom?: number; zoomBar?: boolean;
   onChange?: (rect: CropRect) => void; ref?: (h: CropperHandle) => void; style?: Box; testID?: string;
 }) => {
   const height = p.height ?? 320;
   const maxZoom = p.maxZoom ?? 4;
-  const aspect = p.shape === 'circle' ? 1 : p.aspect ?? 1;
+  const circle = p.shape === 'circle';
+  const aspect = circle ? 1 : p.aspect ?? 1;
+  // the aspect a corner keeps (none: free)
+  const kept = () => (circle || val(p.keepAspect ?? true) ? aspect : undefined);
   const [image, setImage] = createSignal<CanvasImage | null>(null);
   const [view, setView] = createSignal({ width: 0, height });
-  const [state, setState] = createSignal<CropState | null>(null);
-  const frame = () => {
-    const { width: w, height: h } = view();
+  const [frame, setFrame] = createSignal<CropFrame | null>(null);
+  // the picture: scale, and its top left in the view
+  const [picture, setPicture] = createSignal<CropState | null>(null);
+  // the scale that covers the first frame: zoom 1
+  let base = 1;
+  const first = (): CropFrame => {
+    const { width: w, height: h } = untrack(view);
     const fw = Math.max(1, Math.min(w - 32, (h - 32) * aspect));
     const fh = fw / aspect;
     return { x: (w - fw) / 2, y: (h - fh) / 2, w: fw, h: fh };
   };
+  // the picture as the frame sees it (the helpers above), and back
+  const inFrame = (s: CropState, f: CropFrame): CropState => ({ scale: s.scale, x: s.x - f.x, y: s.y - f.y });
+  const inView = (s: CropState, f: CropFrame): CropState => ({ scale: s.scale, x: s.x + f.x, y: s.y + f.y });
   let gone = false;
   onCleanup(() => (gone = true));
   createEffect(() => {
     const src = val(p.src);
     setImage(null);
-    setState(null);
+    setPicture(null);
     if (src) loadImage(src).then((img) => !gone && untrack(() => val(p.src)) === src && setImage(img), () => {});
   });
+  const report = () => {
+    const s = untrack(picture);
+    const f = untrack(frame);
+    if (s && f) p.onChange?.(cropRect(inFrame(s, f), f.w, f.h));
+  };
+  const reset = () => {
+    const img = untrack(image);
+    if (!img || untrack(view).width <= 0) return;
+    const f = first();
+    const s = fitCrop(img.width, img.height, f.w, f.h);
+    base = s.scale;
+    setFrame(f);
+    setPicture(inView(s, f));
+    report();
+  };
   // a new picture, or another size: it fits again
   createEffect(() => {
-    const img = image();
-    const f = frame();
-    if (img && view().width > 0) setState(fitCrop(img.width, img.height, f.w, f.h));
+    image();
+    view();
+    untrack(reset);
   });
+  // a picture as the frame sees it: it covers the frame, it is magnified at most maxZoom times
   const set = (s: CropState) => {
     const img = untrack(image);
-    if (!img) return;
     const f = untrack(frame);
-    const next = clampCrop(s, img.width, img.height, f.w, f.h, maxZoom);
-    setState(next);
-    p.onChange?.(cropRect(next, f.w, f.h));
+    if (!img || !f) return;
+    const least = Math.max(f.w / img.width, f.h / img.height);
+    setPicture(inView(clampCrop(s, img.width, img.height, f.w, f.h, Math.max(1, (base * maxZoom) / least)), f));
+    report();
   };
-  const least = () => {
-    const img = image();
-    const f = frame();
-    return img ? Math.max(f.w / img.width, f.h / img.height) : 1;
-  };
-  const zoom = () => (state() ? state()!.scale / least() : 1);
+  const zoom = () => (picture() ? picture()!.scale / base : 1);
   const zoomTo = (z: number, px?: number, py?: number) => {
-    const s = untrack(state);
-    if (!s) return;
+    const s = untrack(picture);
     const f = untrack(frame);
-    set(zoomCrop(s, (z * untrack(least)) / s.scale, px ?? f.w / 2, py ?? f.h / 2));
+    if (!s || !f) return;
+    set(zoomCrop(inFrame(s, f), (z * base) / s.scale, px ?? f.w / 2, py ?? f.h / 2));
   };
-  let from: CropState | null = null;
+  // where the frame may be: in the view, on the picture
+  const bounds = (): CropFrame => {
+    const s = untrack(picture)!;
+    const img = untrack(image)!;
+    const { width: w, height: h } = untrack(view);
+    const x = Math.max(4, s.x);
+    const y = Math.max(4, s.y);
+    return { x, y, w: Math.min(w - 4, s.x + img.width * s.scale) - x, h: Math.min(h - 4, s.y + img.height * s.scale) - y };
+  };
+  const near = 24;
+  const cornerAt = (x: number, y: number, f: CropFrame): CropCorner | null => {
+    for (const c of ['tl', 'tr', 'bl', 'br'] as CropCorner[]) {
+      const cx = c[1] === 'l' ? f.x : f.x + f.w;
+      const cy = c[0] === 't' ? f.y : f.y + f.h;
+      if (Math.abs(x - cx) <= near && Math.abs(y - cy) <= near) return c;
+    }
+    return null;
+  };
+  // what a finger does: draws a corner, moves the frame, or moves the picture
+  let mode: { kind: 'corner'; corner: CropCorner; from: CropFrame; bounds: CropFrame } | { kind: 'frame'; from: CropFrame; bounds: CropFrame } | { kind: 'picture'; from: CropState } | null = null;
   let pinchFrom: CropState | null = null;
   const touch = gesture({
-    onStart: () => (from = untrack(state)),
-    onPan: (g) => from && set({ ...from, x: from.x + g.dx, y: from.y + g.dy }),
-    onPinch: (g) => {
-      pinchFrom ??= untrack(state);
-      if (!pinchFrom) return;
+    slop: 2,
+    onStart: (pt) => {
       const f = untrack(frame);
+      const s = untrack(picture);
+      mode = null;
+      if (!f || !s) return;
+      const corner = cornerAt(pt.x, pt.y, f);
+      if (corner) return void (mode = { kind: 'corner', corner, from: f, bounds: bounds() });
+      const inside = pt.x >= f.x && pt.x <= f.x + f.w && pt.y >= f.y && pt.y <= f.y + f.h;
+      const b = bounds();
+      // a frame that has no room to move: the picture moves under it, as without a frame
+      if (inside && (f.w < b.w - 1 || f.h < b.h - 1)) return void (mode = { kind: 'frame', from: f, bounds: b });
+      mode = { kind: 'picture', from: inFrame(s, f) };
+    },
+    onPan: (g) => {
+      if (!mode) return;
+      if (mode.kind === 'picture') return set({ ...mode.from, x: mode.from.x + g.dx, y: mode.from.y + g.dy });
+      // the picture stays where it is on the screen (it is kept in points of the view)
+      setFrame(mode.kind === 'corner' ? resizeFrame(mode.from, mode.corner, g.dx, g.dy, mode.bounds, kept()) : moveFrame(mode.from, g.dx, g.dy, mode.bounds));
+      report();
+    },
+    onEnd: () => (mode = null),
+    onPinchStart: () => {
+      const s = untrack(picture);
+      const f = untrack(frame);
+      pinchFrom = s && f ? inFrame(s, f) : null;
+      mode = null;
+    },
+    onPinch: (g) => {
+      const f = untrack(frame);
+      if (!pinchFrom || !f) return;
       const z = zoomCrop(pinchFrom, g.scale, g.x - f.x, g.y - f.y);
       set({ ...z, x: z.x + g.dx, y: z.y + g.dy });
     },
     onPinchEnd: () => {
       pinchFrom = null;
-      from = untrack(state);
+      // a finger that stays moves the picture from here
+      const s = untrack(picture);
+      const f = untrack(frame);
+      if (s && f) mode = { kind: 'picture', from: inFrame(s, f) };
     },
     onDoubleTap: (g) => {
       const f = untrack(frame);
-      zoomTo(untrack(zoom) > 1.5 ? 1 : 2, g.x - f.x, g.y - f.y);
+      if (f) zoomTo(untrack(zoom) > 1.5 ? 1 : 2, g.x - f.x, g.y - f.y);
     },
   });
   p.ref?.({
     rect: () => {
-      const s = untrack(state);
+      const s = untrack(picture);
       const f = untrack(frame);
-      return s ? cropRect(s, f.w, f.h) : null;
+      return s && f ? cropRect(inFrame(s, f), f.w, f.h) : null;
     },
+    frame: () => untrack(frame),
     toPng: async (o = {}) => {
-      const s = untrack(state);
-      const img = untrack(image);
-      if (!s || !img) return '';
+      const s = untrack(picture);
       const f = untrack(frame);
-      const r = cropRect(s, f.w, f.h);
+      const img = untrack(image);
+      if (!s || !f || !img) return '';
+      const r = cropRect(inFrame(s, f), f.w, f.h);
       const w = Math.max(1, Math.round(o.width ?? r.width));
-      const h = Math.max(1, Math.round(w / aspect));
+      const h = Math.max(1, Math.round((w * r.height) / Math.max(1, r.width)));
       const bytes = await paintPng(w, h, 1, (ctx) => {
-        if (p.shape === 'circle') {
+        if (circle) {
           ctx.beginPath();
           ctx.arc(w / 2, h / 2, w / 2, 0, Math.PI * 2);
           ctx.clip();
@@ -282,7 +397,7 @@ export const Cropper = (p: {
       });
       return pngDataUrl(bytes);
     },
-    reset: () => zoomTo(1),
+    reset,
   });
   return (
     <View testID={p.testID} style={{ gap: 6, ...p.style }}>
@@ -291,14 +406,15 @@ export const Cropper = (p: {
           testID={p.testID && `${p.testID}-area`} grabTouches onTouch={touch} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}
           draw={(ctx, size) => {
             const img = image();
-            const s = state();
+            const s = picture();
             const f = frame();
-            if (img && s) ctx.drawImage(img, f.x + s.x, f.y + s.y, img.width * s.scale, img.height * s.scale);
+            if (img && s) ctx.drawImage(img, s.x, s.y, img.width * s.scale, img.height * s.scale);
+            if (!f) return;
             // dark outside the frame
             ctx.fillStyle = 'rgba(0,0,0,0.55)';
             ctx.beginPath();
             ctx.rect(0, 0, size.width, size.height);
-            if (p.shape === 'circle') {
+            if (circle) {
               ctx.moveTo(f.x + f.w, f.y + f.h / 2);
               ctx.arc(f.x + f.w / 2, f.y + f.h / 2, f.w / 2, 0, Math.PI * 2);
             } else ctx.rect(f.x, f.y, f.w, f.h);
@@ -306,10 +422,10 @@ export const Cropper = (p: {
             ctx.strokeStyle = 'rgba(255,255,255,0.9)';
             ctx.lineWidth = 1.5;
             ctx.beginPath();
-            if (p.shape === 'circle') ctx.arc(f.x + f.w / 2, f.y + f.h / 2, f.w / 2, 0, Math.PI * 2);
+            if (circle) ctx.arc(f.x + f.w / 2, f.y + f.h / 2, f.w / 2, 0, Math.PI * 2);
             else ctx.rect(f.x, f.y, f.w, f.h);
             ctx.stroke();
-            if (p.shape !== 'circle') {
+            if (!circle) {
               // thirds
               ctx.strokeStyle = 'rgba(255,255,255,0.35)';
               ctx.lineWidth = 1;
@@ -322,8 +438,23 @@ export const Cropper = (p: {
               }
               ctx.stroke();
             }
+            // the corners that draw it
+            const arm = Math.min(18, f.w / 3, f.h / 3);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            for (const [cx, cy, sx, sy] of [[f.x, f.y, 1, 1], [f.x + f.w, f.y, -1, 1], [f.x, f.y + f.h, 1, -1], [f.x + f.w, f.y + f.h, -1, -1]]) {
+              ctx.moveTo(cx + sx * arm, cy);
+              ctx.lineTo(cx, cy);
+              ctx.lineTo(cx, cy + sy * arm);
+            }
+            ctx.stroke();
           }}
         />
+        {() => {
+          const f = frame();
+          return f ? <View testID={p.testID && `${p.testID}-frame`} pointerEvents='none' style={{ position: 'absolute', left: f.x, top: f.y, width: f.w, height: f.h }} /> : null;
+        }}
       </View>
       {p.zoomBar !== false && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>

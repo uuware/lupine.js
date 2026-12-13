@@ -145,6 +145,39 @@ export const Attachments = (p: { token: string }) => {
 
 <img src="/lupine.js/assets/doc/demo/upload.png" width="320" alt="Upload">
 
+## 文件和附件
+
+```tsx
+import { View } from 'lupine.native.core';
+import { Attachment, AttachmentList, FileTypeIcon, fileTypeOf } from 'lupine.native.components';
+
+export const Files = () => (
+  <View style={{ gap: 12 }}>
+    <View style={{ flexDirection: 'row', gap: 10 }}>
+      <FileTypeIcon name='report.pdf' />
+      <FileTypeIcon name='budget.xlsx' variant='solid' />
+      <FileTypeIcon name='video/mp4' size='large' />
+      <FileTypeIcon name='photos/' variant='outline' />
+    </View>
+    <Attachment name='contract.pdf' size={248000} status='uploading' progress={0.4} onRemove={() => {}} />
+    <Attachment name='notes.docx' status='error' error='没有网络' onRetry={() => {}} />
+    <AttachmentList variant='chip' items={[{ name: 'a.png', uri: 'https://example.com/a.png' }, { name: 'b.zip', size: 12000 }]} onRemove={(item) => console.log(item.name)} />
+  </View>
+);
+
+fileTypeOf('song.mp3'); // { ext: 'mp3', kind: 'audio', color: '#…', icon: … }
+```
+
+| 名称 | 属性 |
+| --- | --- |
+| `FileTypeIcon` | 一张纸的图标，上面写着扩展名，颜色表示文件的种类：`name`（文件名、地址、MIME 类型、扩展名，或以 `/` 结尾的文件夹）、`variant`（`'soft'` 默认、`'solid'`、`'outline'`、`'mono'`）、`size`（`'small'` 24、`'medium'` 36、`'large'` 48、`'xlarge'` 64，或数字）、`label`（上面的扩展名；`false`：显示这种文件的图标）、`color` |
+| `Attachment` | 消息或表单里的一个文件：`name`、`size`（字节）、`uri`（图片会显示缩略图）、`status`（`'idle'`、`'uploading'`、`'done'`、`'error'`）、`progress`、`error`、`variant`（`'row'` 默认、`'chip'`、`'tile'`）、`onPress`、`onRemove`（一个 ×）、`onRetry`（失败时） |
+| `AttachmentList` | 排成一列（`row`）或排成可以横向滚动的一行（`chip`、`tile`）的附件：`items`（`Attachment` 的属性）、`variant`、`onPress`、`onRemove`、`onRetry`（都收到那一项）、`wrap`（小标签排成多行） |
+
+`fileTypeOf(nameOrMime)` 返回 `{ ext, kind, color, icon }`；`kind` 是 `'pdf'`、`'document'`、`'spreadsheet'`、`'presentation'`、`'image'`、`'design'`、`'video'`、`'audio'`、`'archive'`、`'code'`、`'data'`、`'text'`、`'font'`、`'ebook'`、`'executable'`、`'model'`、`'folder'` 或 `'other'`。
+
+<img src="/lupine.js/assets/doc/demo/filetype.png" width="300" alt="FileTypeIcon"> <img src="/lupine.js/assets/doc/demo/attachment.png" width="300" alt="Attachment">
+
 ## 长页面和长列表
 
 ```tsx
@@ -229,6 +262,17 @@ const tokens = tokenize(source, 'ts'); // [{ type: 'keyword', text: 'const' }, {
 `CodeBlock` 用颜色显示代码，行太长时可以横向滚动。属性：`code`、`language`（`ts`、`tsx`、`js`、`json`、`css`、`html`、`xml`、`bash`、`sh`、`python`……；其他语言不着色）、`lineNumbers`、`copy`（复制按钮，默认 true）、`fontSize`、`colors`（给某些种类的词换颜色）、`style`。颜色随浅色或深色主题变化（`codeColors()`）。`tokenize(code, language)` 把代码切成词（`keyword`、`string`、`number`、`comment`、`function`、`type`、`tag`、`attr`、`property`、`operator`、`punct`、`variable`、`plain`），合起来就是原来的代码。
 
 <img src="/lupine.js/assets/doc/demo/code-block.png" width="300" alt="CodeBlock">
+
+显示差异或需要注意的部分：`diff` 给以 `+` 和 `-` 开头的行上色，`highlightLines={[2, 3]}` 标出某些行（从 1 开始），`title` 在代码上方加一个显示文件名和图标的标题栏。
+
+```tsx
+<CodeBlock title='src/pickers.tsx' language='ts' diff lineNumbers code={'-const first = 0;\n+const first = p.firstDay ?? 1;'} />
+<CodeBlock language='tsx' highlightLines={[2]} code={source} />
+```
+
+`codeMarks(code, diff, highlight)` 以 `[index, 'add' | 'del' | 'mark']` 的形式返回被标记的行。
+
+<img src="/lupine.js/assets/doc/demo/codediff.png" width="300" alt="CodeBlock diff">
 
 ## 二维码和条形码
 

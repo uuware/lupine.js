@@ -118,6 +118,28 @@ export const Assistant = () => {
 
 回答里的代码块带颜色（[`CodeBlock`](media#代码)）。`markdown: true` 的消息也这样显示文字。
 
+## 智能体的步骤
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { Trace, TraceStep } from 'lupine.native.components';
+
+export const Run = () => {
+  const [steps, setSteps] = createSignal<TraceStep[]>([
+    { id: 'think', title: '理解请求', kind: 'thought', status: 'done', duration: 820, detail: '一周从星期一开始。' },
+    { id: 'search', title: '搜索代码', kind: 'search', status: 'done', duration: 1430, output: { files: ['pickers.tsx'] }, steps: [{ id: 'grep', title: 'grep firstDay', kind: 'tool', status: 'done' }] },
+    { id: 'test', title: '运行测试', kind: 'code', status: 'running' },
+  ]);
+  return <Trace title='运行' steps={steps} />;
+};
+```
+
+`Trace` 一步一步地显示智能体做了什么：每一步有它的状态（`'pending'`、`'running'`（会转动）、`'done'`、`'failed'`、`'skipped'`）、表示它的 `kind` 的图标（`thought`、`tool`、`search`、`read`、`write`、`code`、`message`、`other`）或 `icon`、用了多久（`duration`，毫秒），展开后是 `detail`（Markdown）、`output`（对象显示为缩进的 JSON）和它自己的 `steps`。头部汇总所有步骤（7 步 · 4.5 秒，以及失败了几个），点它可以折叠整个过程；点一个步骤会展开它（步骤变化时它保持展开）。属性：`steps`、`title`、`open`。`traceSummary(steps)` 和 `formatDuration(ms)` 是它的组成部分。
+
+列表向上翻过以后，`ChatList` 回到底部的按钮会显示之后来了几条新消息。`ref={(h) => ...}` 提供 `scrollToEnd(animated?)` 和 `scrollTo(y, animated?)`。
+
+<img src="/lupine.js/assets/doc/demo/trace.png" width="300" alt="Trace">
+
 ## 辅助函数
 
 | 名称 | 说明 |

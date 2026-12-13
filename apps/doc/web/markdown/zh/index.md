@@ -48,6 +48,7 @@ sidebar:
       - /zh/articles/introduce-lupine.js
       - /zh/articles/cross-platform-app
       - /zh/articles/lupine-native-5-platforms
+      - /zh/articles/components-tour
       - /zh/articles/js-machine-code
       - /zh/articles/hot-reload
       - /zh/articles/ssr-comparison

@@ -110,7 +110,7 @@ const toast = (kind: ToastKind, text: string, ms?: number, action?: ToastAction)
         transition={duration} testID='toast'
         style={{
           position: 'absolute', top: () => insets().top + 56, left: side, right: side, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-          paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: col('border'), backgroundColor: col('bgElevated'), opacity: () => (shown() ? 1 : 0),
+          paddingHorizontal: 16, paddingVertical: 11, borderRadius: 16, borderWidth: 1, borderColor: col('border'), backgroundColor: col('bgElevated'), boxShadow: '0 8px 24px rgba(0,0,0,0.18)', opacity: () => (shown() ? 1 : 0),
         }}
       >
         <Icon name={toastIcon(kind)} size={18} color={col(kind)} />
@@ -274,7 +274,7 @@ const openSelect = (p: SelectProps & { selected?: string; destructive?: string; 
       return (
         <Sheet from='bottom' shown={shown} onClose={() => close(null)} testID='sheet'>
           <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center', padding: 10, gap: 10, paddingBottom: () => insets().bottom + 10 }}>
-            <View style={{ borderRadius: 12, overflow: 'hidden', backgroundColor: col('bgElevated') }}>
+            <View style={{ borderRadius: 16, overflow: 'hidden', backgroundColor: col('bgElevated'), borderWidth: 0.5, borderColor: col('separator'), boxShadow: '0 8px 24px rgba(0,0,0,0.18)' }}>
               {p.title && <Text style={{ padding: 12, fontSize: 13, textAlign: 'center', color: col('textSecondary') }}>{p.title}</Text>}
               {p.options.map((o, i) => {
                 const color = col(o.value === p.destructive ? 'error' : 'primary');
@@ -288,7 +288,7 @@ const openSelect = (p: SelectProps & { selected?: string; destructive?: string; 
                 ];
               })}
             </View>
-            <View testID='sheet-cancel' onPress={() => close(null)} style={{ height: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: col('bgElevated') }}>
+            <View testID='sheet-cancel' onPress={() => close(null)} style={{ height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: col('bgElevated'), borderWidth: 0.5, borderColor: col('separator'), boxShadow: '0 8px 24px rgba(0,0,0,0.18)' }}>
               <Text style={{ fontSize: 18, fontWeight: '600', color: col('primary') }}>{p.cancelText || t('ln.cancel', 'Cancel')}</Text>
             </View>
           </View>
@@ -343,12 +343,12 @@ const ask = (p: { title?: string; message: string; buttons: { title: string; val
       return (
         <Sheet from='bottom' shown={shown} onClose={() => void close(false)} testID='dialog'>
           <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center', padding: 10, gap: 10, paddingBottom: () => insets().bottom + 10 }}>
-            <View style={{ borderRadius: 12, overflow: 'hidden', backgroundColor: col('bgElevated') }}>
+            <View style={{ borderRadius: 16, overflow: 'hidden', backgroundColor: col('bgElevated'), borderWidth: 0.5, borderColor: col('separator'), boxShadow: '0 8px 24px rgba(0,0,0,0.18)' }}>
               {p.title && <Text style={{ paddingTop: 14, paddingHorizontal: 16, marginBottom: -8, fontSize: 15, fontWeight: '600', textAlign: 'center', color: col('text') }}>{p.title}</Text>}
               <Text testID='dialog-text' style={{ padding: 16, fontSize: 14, textAlign: 'center', color: col('textSecondary') }}>{p.message}</Text>
               {p.buttons.map((b) => [<Line />, row(b.title, b.destructive ? 'error' : 'primary', false, b.value, b.testID)])}
             </View>
-            {p.cancel && <View style={{ borderRadius: 12, overflow: 'hidden', backgroundColor: col('bgElevated') }}>{row(p.cancel, 'primary', true, false, 'dialog-cancel')}</View>}
+            {p.cancel && <View style={{ borderRadius: 16, overflow: 'hidden', backgroundColor: col('bgElevated'), borderWidth: 0.5, borderColor: col('separator'), boxShadow: '0 8px 24px rgba(0,0,0,0.18)' }}>{row(p.cancel, 'primary', true, false, 'dialog-cancel')}</View>}
           </View>
         </Sheet>
       );
@@ -375,7 +375,7 @@ const prompt = (p: { title?: string; message?: string; value?: string; placehold
       return (
         <Sheet from='bottom' shown={shown} onClose={() => close(null)} testID='prompt'>
           <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center', padding: 10, paddingBottom: () => insets().bottom + 10 }}>
-            <View style={{ borderRadius: 12, overflow: 'hidden', backgroundColor: col('bgElevated') }}>
+            <View style={{ borderRadius: 16, overflow: 'hidden', backgroundColor: col('bgElevated'), borderWidth: 0.5, borderColor: col('separator'), boxShadow: '0 8px 24px rgba(0,0,0,0.18)' }}>
               <View style={{ padding: 16, gap: 10 }}>
                 {p.title && <Text style={{ fontSize: 15, fontWeight: '600', textAlign: 'center', color: col('text') }}>{p.title}</Text>}
                 {p.message && <Text style={{ fontSize: 14, textAlign: 'center', color: col('textSecondary') }}>{p.message}</Text>}
@@ -443,8 +443,8 @@ export const BottomSheet = (p: { visible: () => boolean; onClose: () => void; co
         <View
           transition={() => (drag() ? 0 : duration)} catchTouches testID={p.testID}
           style={{
-            position: 'absolute', left: side, right: side, bottom: 0, maxHeight: p.maxHeight, overflow: 'hidden', borderTopLeftRadius: 14, borderTopRightRadius: 14,
-            backgroundColor: p.color ?? col('bgSecondary'), translateY: () => (shown() ? drag() : '100%'),
+            position: 'absolute', left: side, right: side, bottom: 0, maxHeight: p.maxHeight, overflow: 'hidden', borderTopLeftRadius: 20, borderTopRightRadius: 20,
+            backgroundColor: p.color ?? col('bgSecondary'), boxShadow: '0 -6px 28px rgba(0,0,0,0.2)', translateY: () => (shown() ? drag() : '100%'),
           }}
         >
           <View
@@ -454,7 +454,7 @@ export const BottomSheet = (p: { visible: () => boolean; onClose: () => void; co
               onEnd: (g) => (g.dy > 90 || g.vy > 800 ? p.onClose() : setDrag(0)),
             })}
           >
-            <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, marginTop: 6, backgroundColor: col('textTertiary') }} />
+            <View style={{ alignSelf: 'center', width: 38, height: 4, borderRadius: 2, marginTop: 8, opacity: 0.45, backgroundColor: col('textTertiary') }} />
             {p.head}
           </View>
           {p.children}

@@ -79,6 +79,35 @@ export const Editor = () => {
 | `ButtonGroup` | 连成一行的按钮，只有最外侧是圆角：`items`（`key`、`title`、`icon`、`disabled`、`onPress`），`value` 加 `onChange(key)`（其中一个处于选中状态：外观像按钮的单选），`kind`（`'secondary'` 默认、`'outline'`、`'primary'`），`size`，`block`（占满整行，按钮平分宽度），`vertical`，`style` |
 | `SplitButton` | 一个主操作，旁边的箭头打开更多操作的菜单：`title`、`icon`、`onPress`，`items`（和 `PopupMenu` 相同：`label`、`value`、`icon`、`destructive`、`disabled`），`onSelect(value)`，`kind`（`'primary'` 默认），`size`、`disabled`、`loading`、`menuWidth`、`style` |
 
+## 开关按钮
+
+```tsx
+import { createSignal, View } from 'lupine.native.core';
+import { Toggle, ToggleGroup } from 'lupine.native.components';
+import * as icons from 'lupine.core/icons';
+
+export const Toolbar = () => {
+  const [marks, setMarks] = createSignal<string[]>(['bold']);
+  const [align, setAlign] = createSignal<string | null>('left');
+  return (
+    <View style={{ gap: 12 }}>
+      <Toggle icon={icons.star} title='收藏' kind='outline' onChange={(on) => console.log(on)} />
+      <ToggleGroup multiple value={marks} onChange={setMarks} items={[{ key: 'bold', icon: icons.bold }, { key: 'italic', icon: icons.italic }, { key: 'underline', icon: icons.underline }]} />
+      <ToggleGroup required attached kind='outline' value={align} onChange={setAlign} items={[{ key: 'left', icon: icons.alignLeft }, { key: 'center', icon: icons.alignCenter }, { key: 'right', icon: icons.alignRight }]} />
+    </View>
+  );
+};
+```
+
+| 名称 | 属性 |
+| --- | --- |
+| `Toggle` | 按下后保持按下状态、再按一次才弹起的按钮：`pressed` 加 `onChange(pressed)`，或 `defaultPressed`；`icon`、`title`、`kind`（`'ghost'` 默认：按下之前没有边框，还有 `'outline'`）、`size`、`disabled`、`style` |
+| `ToggleGroup` | 一组开关按钮，单选（`value` 是一个 key 或 `null`），或加上 `multiple` 后多选（`value` 是 key 的列表）：`items`（`key`、`title`、`icon`、`disabled`），`value` 加 `onChange`，或 `defaultValue`；`required`（总有一个保持按下），`attached`（像 `ButtonGroup` 一样连在一起），`gap`，`kind`，`size`。每个按钮的 testID 是 `<testID>-<key>` |
+
+带 `value` 的 `ButtonGroup` 外观是一排按钮，总有一个被选中；`ToggleGroup` 用在工具栏上：一个个可以打开或关闭的格式。
+
+<img src="/lupine.js/assets/doc/demo/toggle.png" width="300" alt="Toggle, ToggleGroup">
+
 ## 悬浮按钮
 
 ```tsx
@@ -247,6 +276,35 @@ export const Order = () => {
 `Tag` 只用来展示；要让用户选择，请用 `Chips`（见[表单](forms)）。`Alert` 固定在页面里；`Banner` 从顶部出现，`Toast` 会自己消失（见[弹层](overlays)）。`action` 可以是 `{ label, onPress }`（右边的一个按钮），也可以是任意内容；`closable` 加一个 ×，点了以后它自己隐藏，除非给了 `visible`；`bar` 把四周的边框换成左边的一条色带。
 
 `Tone` 可以是 `'default'`、`'primary'`、`'success'`、`'info'`、`'warning'`、`'error'` 或任意颜色。自己写控件时，`toneColors(tone)` 返回当前主题下它的 `[主色, 浅色背景]`。
+
+## 图标块和状态标记
+
+```tsx
+import { View } from 'lupine.native.core';
+import { IconTile, Marker } from 'lupine.native.components';
+import * as icons from 'lupine.core/icons';
+
+export const Run = () => (
+  <View style={{ gap: 12 }}>
+    <View style={{ flexDirection: 'row', gap: 10 }}>
+      <IconTile icon={icons.shield} tone='success' />
+      <IconTile icon={icons.zap} tone='warning' variant='solid' shape='circle' />
+      <IconTile icon={icons.sparkles} tone='#7048e8' variant='gradient' size='large' />
+    </View>
+    <Marker kind='divider' text='今天' />
+    <Marker status='success' text='测试通过' meta='2.4 s' />
+    <Marker status='running' text='构建中' />
+    <Marker status='error' text='上传失败' meta='12:03' onPress={() => console.log('details')} />
+  </View>
+);
+```
+
+| 名称 | 属性 |
+| --- | --- |
+| `IconTile` | 彩色方块上的图标，放在一行的开头，用来表示一项功能或一个数据：`icon`、`tone`（默认 `'primary'`）、`variant`（`'soft'` 默认、`'solid'`、`'outline'`、`'gradient'`）、`size`（`'small'` 32、`'medium'` 44、`'large'` 56、`'xlarge'` 72，或数字）、`shape`（`'rounded'` 默认、`'circle'`、`'square'`）、`onPress` |
+| `Marker` | 日志或运行过程里表示状态的一行（图标、文字、右边的 `meta`）：`text`、`status`（`'neutral'` 默认、`'info'`、`'success'`、`'warning'`、`'error'`、`'running'`（会转动）、`'pending'`）、`icon`（换一个图标）、`meta`、`onPress`；`kind='divider'` 时文字夹在两条线中间 |
+
+<img src="/lupine.js/assets/doc/demo/icontile.png" width="300" alt="IconTile"> <img src="/lupine.js/assets/doc/demo/marker.png" width="300" alt="Marker">
 
 ## 倒计时和文字
 

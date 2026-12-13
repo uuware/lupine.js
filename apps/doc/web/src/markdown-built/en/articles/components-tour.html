@@ -1,0 +1,105 @@
+<h1 id="a-tour-of-lupine-native-components-200-components-for-five-platforms-in-pictures"><a class="header-anchor" href="#a-tour-of-lupine-native-components-200-components-for-five-platforms-in-pictures">#</a>A tour of lupine.native.components: 200+ components for five platforms, in pictures</h1><p><img src="/lupine.js/assets/doc/components-tour/platforms.png" alt="The same components, native controls"></p>
+<p><a href="https://github.com/uuware/lupine.js">Lupine.js</a> native apps are TypeScript with signals and TSX that drive <strong>the real controls of each platform</strong>: UIKit on iOS, Android views, AppKit on macOS, Direct2D on Windows and the DOM on the web. No web view and no virtual DOM (<a href="https://uuware.github.io/lupine.js/en/articles/lupine-native-5-platforms">the five platforms in depth</a>).</p>
+<p>An app needs more than buttons, though. <code>lupine.native.components</code> is the library that comes with it: <strong>more than 200 components</strong>, from a text field to a Gantt chart. This article shows the ones you are most likely to need, in groups, with a picture of each group and a few lines of the code that makes it.</p>
+<p>All of them:</p>
+<ul>
+<li><strong>look and work the same on iOS, Android, macOS, Windows and the web</strong>, and also inside pages of lupine.web;</li>
+<li>take their <strong>colors from the theme</strong> (light, dark, or one of your own) and their <strong>texts from the language</strong> (English, Chinese and Japanese are built in);</li>
+<li>are plain functions with signals: <code>value={name}</code> with <code>onChange={setName}</code>, nothing to subscribe to;</li>
+<li>have a <strong>live example with its code and its tests</strong>: 188 examples, and the same tests run on every platform.</li>
+</ul>
+<p>You can try every one of them in the browser: <strong><a href="https://uuware.github.io/lupine.js/demo">the demo page</a></strong> (the <code>&lt;/&gt;</code> button of each example shows its code).</p>
+<h2 id="forms-and-inputs"><a class="header-anchor" href="#forms-and-inputs">#</a>Forms and inputs</h2><p><img src="/lupine.js/assets/doc/components-tour/forms.png" alt="Forms and inputs"></p>
+<p><code>createForm</code> keeps the values, checks them with rules, and connects them to the fields with one spread:</p>
+<pre><code class="language-tsx">import { Button, createForm, PasswordField, rules, Select, TextField, Toast } from &#39;lupine.native.components&#39;;
+
+export const SignUp = () =&gt; {
+  const form = createForm(
+    { email: &#39;&#39;, password: &#39;&#39;, country: &#39;&#39; },
+    { email: [rules.required(), rules.email()], password: [rules.required(), rules.min(8)], country: rules.required() }
+  );
+  return (
+    &lt;&gt;
+      &lt;TextField floating label=&#39;Email&#39; keyboardType=&#39;email&#39; {...form.text(&#39;email&#39;)} /&gt;
+      &lt;PasswordField label=&#39;Password&#39; hint=&#39;8 characters or more&#39; {...form.text(&#39;password&#39;)} /&gt;
+      &lt;Select label=&#39;Country&#39; search options={[&#39;China&#39;, &#39;Germany&#39;, &#39;Japan&#39;]} {...form.field(&#39;country&#39;)} /&gt;
+      &lt;Button title=&#39;Sign up&#39; kind=&#39;primary&#39; block onPress={() =&gt; form.validate() &amp;&amp; Toast.success(&#39;Welcome&#39;)} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p>An error shows once its field has been changed or after <code>validate()</code>; rules may also be async (is this user name free?), and the form scrolls to the first field with an error. In the picture:</p>
+<ul>
+<li><strong>TextField</strong> with a label, a hint, an icon, a prefix or suffix, a clear button, and with <code>floating</code> a label that moves onto the border.</li>
+<li><strong>OTP</strong> for one-time codes and PINs, <strong>PhoneInput</strong> with the country&#39;s flag and format, <strong>MaskInput</strong>.</li>
+<li><strong>Select</strong> with groups, a search and tags, <strong>TreeSelect</strong>, <strong>Autocomplete</strong> (from a list, or a search that takes a while).</li>
+<li><strong>MarkSlider</strong>, <strong>RangeSlider</strong>, <strong>Knob</strong>, <strong>Stars</strong> (half stars, hearts, slide with a finger).</li>
+<li><strong>Cropper</strong> for avatars and pictures: move the frame, resize it by its corners, zoom with two fingers or a trackpad.</li>
+</ul>
+<p>Not in the picture: Checkbox, Radio, Toggle, Stepper, Chips, TagInput, ColorField, Signature, EmojiPicker, Questionnaire, and more.</p>
+<h2 id="pickers-and-calendars"><a class="header-anchor" href="#pickers-and-calendars">#</a>Pickers and calendars</h2><p><img src="/lupine.js/assets/doc/components-tour/pickers.png" alt="Pickers and calendars"></p>
+<p><strong>Calendar</strong> with marks, badges and days that can&#39;t be chosen, <strong>DateRangePicker</strong> and <strong>RangeCalendar</strong> with presets (&quot;Last 7 days&quot;), <strong>MonthPicker</strong>, <strong>QuarterPicker</strong> and <strong>YearPicker</strong>, <strong>ColorPicker</strong>, <strong>DateWheels</strong> and <strong>Wheel</strong> (the iOS style), <strong>Cascader</strong> for provinces and cities. The names of months and days, and the first day of the week, follow the language.</p>
+<h2 id="sheets-dialogs-and-more"><a class="header-anchor" href="#sheets-dialogs-and-more">#</a>Sheets, dialogs and more</h2><p><img src="/lupine.js/assets/doc/components-tour/overlays.png" alt="Sheets, dialogs and more"></p>
+<p>On a phone a question is best asked at the bottom, where the thumb is. Every overlay is a function that you can <code>await</code>:</p>
+<pre><code class="language-tsx">import { ActionSheet, MessageBox, Toast } from &#39;lupine.native.components&#39;;
+
+const remove = async () =&gt; {
+  if (await MessageBox.confirm({ message: &#39;Delete it?&#39;, okText: &#39;Delete&#39;, destructive: true })) Toast.success(&#39;Deleted&#39;);
+};
+const pick = async () =&gt; {
+  const index = await ActionSheet.select({ title: &#39;Photo&#39;, options: [&#39;Take a photo&#39;, &#39;Choose one&#39;, &#39;Delete&#39;], destructive: 2 }); // -1: cancelled
+};
+</code></pre>
+<p>Also: <strong>Dialog</strong>, <strong>openSheet</strong> and <strong>DragSheet</strong> (a sheet that stops at several heights), <strong>CommandPalette</strong> with hotkeys (Ctrl+K), <strong>ShareSheet</strong>, <strong>startTour</strong> (a guided tour of the screen), <strong>Popover</strong>, <strong>Tooltip</strong>, <strong>PopupMenu</strong> and <strong>ContextMenu</strong>, <strong>Toast</strong> and <strong>Snackbar</strong>. They all go into one <code>OverlayHost</code> at the root of the app, so the back button of Android and the Escape key close the top one.</p>
+<h2 id="data"><a class="header-anchor" href="#data">#</a>Data</h2><p><img src="/lupine.js/assets/doc/components-tour/data.png" alt="Data"></p>
+<ul>
+<li><strong>DataTable</strong> (<code>lupine.native.components/table</code>): sorting, a search, pages, selection, frozen columns, expandable rows and trees.</li>
+<li><strong>Kanban</strong>: hold a card, drag it to another place or column; limits per column, auto scroll at the edges.</li>
+<li><strong>Gantt</strong>: tasks with progress and dependencies; drag a bar to other days, draw its end.</li>
+<li><strong>EventCalendar</strong>: month, week, day and list; press an empty hour for a new event, hold one to move it.</li>
+<li><strong>Filters</strong> (&quot;Status is any of To do, In progress&quot;), <strong>Statistic</strong>, <strong>Descriptions</strong>.</li>
+</ul>
+<pre><code class="language-tsx">&lt;Kanban
+  columns={board} strict renderCard={(card) =&gt; &lt;Text&gt;{card.title}&lt;/Text&gt;}
+  onChange={(columns) =&gt; setBoard(columns)}
+  canMove={(m) =&gt; m.from.column !== &#39;done&#39;}
+/&gt;
+</code></pre>
+<h2 id="charts"><a class="header-anchor" href="#charts">#</a>Charts</h2><p><img src="/lupine.js/assets/doc/components-tour/charts.png" alt="Charts"></p>
+<p><code>lupine.native.components/charts</code> draws on a canvas, so the charts are the same everywhere, and only the apps that import them carry them. Line, area, column, bar, composite (columns and lines), pie, donut, gauge (also as an input: drag the needle), radar, scatter, heat map, funnel, sparklines and lists of bars. A press shows the values of that point.</p>
+<pre><code class="language-tsx">import { LineChart } from &#39;lupine.native.components/charts&#39;;
+
+const data = {
+  categories: [&#39;Q1&#39;, &#39;Q2&#39;, &#39;Q3&#39;, &#39;Q4&#39;],
+  series: [
+    { name: &#39;This year&#39;, values: [12000, 19000, null, 24000] }, // null: a gap
+    { name: &#39;Last year&#39;, values: [10000, 14000, 13000, 18000] },
+  ],
+};
+&lt;LineChart title=&#39;Sales&#39; data={data} height={220} curved /&gt;;
+</code></pre>
+<h2 id="chat-and-ai"><a class="header-anchor" href="#chat-and-ai">#</a>Chat and AI</h2><p><img src="/lupine.js/assets/doc/components-tour/chat.png" alt="Chat and AI"></p>
+<p>The parts of a chat app, and of an assistant: <strong>ChatList</strong> and <strong>ChatBubble</strong> (times, read marks, &quot;not sent, tap to retry&quot;), <strong>PromptInput</strong> with attachments and a stop button, <strong>TypingDots</strong>, <strong>Suggestions</strong>, and for the answers of a model <strong>StreamingMarkdown</strong> (only the last block is drawn again while the text grows), <strong>Thinking</strong>, <strong>ToolCall</strong> and <strong>Trace</strong> (the steps of an agent). <strong>CodeBlock</strong> shows code with highlighted lines and diffs, <strong>Attachment</strong> files with their progress.</p>
+<pre><code class="language-tsx">&lt;ChatList messages={messages} showAvatars={false} empty={&lt;Suggestions items={prompts} onPick={ask} /&gt;} /&gt;
+&lt;PromptInput busy={busy} onStop={stop} onSend={(question) =&gt; ask(question)} attach=&#39;files&#39; placeholder=&#39;Ask anything&#39; /&gt;
+</code></pre>
+<h2 id="display-media-and-navigation"><a class="header-anchor" href="#display-media-and-navigation">#</a>Display, media and navigation</h2><p><img src="/lupine.js/assets/doc/components-tour/more.png" alt="Display, media and navigation"></p>
+<p><strong>Markdown</strong> (and HTML), <strong>QRCode</strong> and <strong>Barcode</strong>, <strong>FileTypeIcon</strong>, <strong>Picture</strong> (placeholder, fade, retry, lazy, full-screen preview with zoom), <strong>Upload</strong>, <strong>Carousel</strong>, <strong>Timeline</strong>, <strong>Steps</strong> and <strong>Wizard</strong>, <strong>Tabs</strong>, <strong>NavTree</strong>, <strong>Avatar</strong> and <strong>AvatarGroup</strong>, <strong>Alert</strong>, <strong>SortGrid</strong> (hold an icon and drag it, the others make room). And for the whole app: <strong>Pages</strong> with a router, tabs and pages pushed over them, swipe back, a <strong>NavBar</strong> that is a tab bar on phones and a side column on wide windows.</p>
+<h2 id="themes-light-dark-and-your-own"><a class="header-anchor" href="#themes-light-dark-and-your-own">#</a>Themes: light, dark and your own</h2><p><img src="/lupine.js/assets/doc/components-tour/themes.png" alt="Themes"></p>
+<p>Colors are never written into a component; they come from the theme, and a change of theme repaints everything at once. <code>light</code>, <code>dark</code>, <code>ocean</code> and <code>sand</code> are built in, <code>deriveTheme</code> makes a whole theme from a background and a main color, and <code>&#39;system&#39;</code> follows the system:</p>
+<pre><code class="language-tsx">import { addThemes, deriveTheme, setThemePref } from &#39;lupine.native.components&#39;;
+
+addThemes({ forest: deriveTheme(&#39;forest&#39;, { bg: &#39;#10231a&#39;, primary: &#39;#3ccf65&#39; }) });
+setThemePref(&#39;forest&#39;); // or &#39;light&#39;, &#39;dark&#39;, &#39;system&#39;
+</code></pre>
+<h2 id="how-to-start"><a class="header-anchor" href="#how-to-start">#</a>How to start</h2><pre><code class="language-bash">npx create-lupine@latest   # choose a template, for example fullstack-note
+</code></pre>
+<p>The templates already use the components. In an app of your own:</p>
+<pre><code class="language-tsx">import { Button, OverlayHost, Pages, Screen, Toast } from &#39;lupine.native.components&#39;;
+</code></pre>
+<ul>
+<li>The documentation of every component: <a href="https://uuware.github.io/lupine.js/en/native-components/overview">Native components</a></li>
+<li>All examples, live: <a href="https://uuware.github.io/lupine.js/demo">the demo page</a></li>
+<li>The code: <a href="https://github.com/uuware/lupine.js">github.com/uuware/lupine.js</a></li>
+</ul>
+<p>If a component that you need is missing, open an issue: most of the ones above were added because an app needed them.</p>

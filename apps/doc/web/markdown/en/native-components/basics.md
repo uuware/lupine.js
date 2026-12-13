@@ -79,6 +79,35 @@ export const Editor = () => {
 | `ButtonGroup` | buttons joined into one row, only the outer corners are round: `items` (`key`, `title`, `icon`, `disabled`, `onPress`), `value` with `onChange(key)` (one of them is selected: a choice that looks like buttons), `kind` (`'secondary'` default, `'outline'`, `'primary'`), `size`, `block` (the whole width, shared), `vertical`, `style` |
 | `SplitButton` | a main action and an arrow beside it that opens a menu of more: `title`, `icon`, `onPress`, `items` (as in `PopupMenu`: `label`, `value`, `icon`, `destructive`, `disabled`), `onSelect(value)`, `kind` (`'primary'` default), `size`, `disabled`, `loading`, `menuWidth`, `style` |
 
+## Toggles
+
+```tsx
+import { createSignal, View } from 'lupine.native.core';
+import { Toggle, ToggleGroup } from 'lupine.native.components';
+import * as icons from 'lupine.core/icons';
+
+export const Toolbar = () => {
+  const [marks, setMarks] = createSignal<string[]>(['bold']);
+  const [align, setAlign] = createSignal<string | null>('left');
+  return (
+    <View style={{ gap: 12 }}>
+      <Toggle icon={icons.star} title='Starred' kind='outline' onChange={(on) => console.log(on)} />
+      <ToggleGroup multiple value={marks} onChange={setMarks} items={[{ key: 'bold', icon: icons.bold }, { key: 'italic', icon: icons.italic }, { key: 'underline', icon: icons.underline }]} />
+      <ToggleGroup required attached kind='outline' value={align} onChange={setAlign} items={[{ key: 'left', icon: icons.alignLeft }, { key: 'center', icon: icons.alignCenter }, { key: 'right', icon: icons.alignRight }]} />
+    </View>
+  );
+};
+```
+
+| Name | Props |
+| --- | --- |
+| `Toggle` | a button that stays pressed until it is pressed again: `pressed` with `onChange(pressed)`, or `defaultPressed`; `icon`, `title`, `kind` (`'ghost'` default: no line until pressed, `'outline'`), `size`, `disabled`, `style` |
+| `ToggleGroup` | toggles of one choice (`value` is a key or `null`) or, with `multiple`, of many (`value` is a list of keys): `items` (`key`, `title`, `icon`, `disabled`), `value` with `onChange`, or `defaultValue`; `required` (one stays pressed), `attached` (joined like a `ButtonGroup`), `gap`, `kind`, `size`. The testID of a toggle is `<testID>-<key>` |
+
+A `ButtonGroup` with `value` looks like buttons and always has one chosen; a `ToggleGroup` is for a toolbar: marks that are on or off.
+
+<img src="/lupine.js/assets/doc/demo/toggle.png" width="300" alt="Toggle, ToggleGroup">
+
 ## Floating buttons
 
 ```tsx
@@ -247,6 +276,35 @@ export const Order = () => {
 To choose, use `Chips` ([Forms](forms)), not tags. An `Alert` stays in the page; a `Banner` comes from the top and a `Toast` goes away by itself ([Overlays](overlays)). Its `action` is `{ label, onPress }` (a button at the right) or anything; `closable` adds an x, and it hides itself unless `visible` is given; `bar` draws a line of the color at the left instead of a border.
 
 A `Tone` is `'default'`, `'primary'`, `'success'`, `'info'`, `'warning'`, `'error'` or any color. `toneColors(tone)` returns its `[strong color, light background]` in the current theme, for controls of your own.
+
+## Icon tiles and markers
+
+```tsx
+import { View } from 'lupine.native.core';
+import { IconTile, Marker } from 'lupine.native.components';
+import * as icons from 'lupine.core/icons';
+
+export const Run = () => (
+  <View style={{ gap: 12 }}>
+    <View style={{ flexDirection: 'row', gap: 10 }}>
+      <IconTile icon={icons.shield} tone='success' />
+      <IconTile icon={icons.zap} tone='warning' variant='solid' shape='circle' />
+      <IconTile icon={icons.sparkles} tone='#7048e8' variant='gradient' size='large' />
+    </View>
+    <Marker kind='divider' text='Today' />
+    <Marker status='success' text='Tests passed' meta='2.4 s' />
+    <Marker status='running' text='Building' />
+    <Marker status='error' text='Upload failed' meta='12:03' onPress={() => console.log('details')} />
+  </View>
+);
+```
+
+| Name | Props |
+| --- | --- |
+| `IconTile` | an icon on a tile of color, at the start of a row, for a feature or a figure: `icon`, `tone` (default `'primary'`), `variant` (`'soft'` default, `'solid'`, `'outline'`, `'gradient'`), `size` (`'small'` 32, `'medium'` 44, `'large'` 56, `'xlarge'` 72 or a number), `shape` (`'rounded'` default, `'circle'`, `'square'`), `onPress` |
+| `Marker` | a line of state in a log or a run (an icon, the text, `meta` on the right): `text`, `status` (`'neutral'` default, `'info'`, `'success'`, `'warning'`, `'error'`, `'running'` (it turns), `'pending'`), `icon` (another one), `meta`, `onPress`; with `kind='divider'` the text sits between two lines |
+
+<img src="/lupine.js/assets/doc/demo/icontile.png" width="300" alt="IconTile"> <img src="/lupine.js/assets/doc/demo/marker.png" width="300" alt="Marker">
 
 ## Countdowns and texts
 

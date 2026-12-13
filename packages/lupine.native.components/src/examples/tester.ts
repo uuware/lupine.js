@@ -71,6 +71,22 @@ export const drag = async (id: string, from: [number, number], to: [number, numb
   touch(id, 'end', ...to);
   await sleep(60);
 };
+/** two fingers on a view, in its coordinates: from [a, b] to [a, b] (a pinch, a spread) */
+export const pinch = async (id: string, from: [[number, number], [number, number]], to: [[number, number], [number, number]], steps = 5) => {
+  const two = (type: string, [[x1, y1], [x2, y2]]: [[number, number], [number, number]]) =>
+    Platform.OS === 'web' ? act(id, 'touch', `${type},${Math.round(performance.now())},0|2,${x1},${y1},${x2},${y2}`) : act(id, 'touch', `${type},${Math.round(performance.now())},0|1,${x1},${y1},${x1},${y1};2,${x2},${y2},${x2},${y2}`);
+  two('start', from);
+  for (let i = 1; i <= steps; i++) {
+    await sleep(20);
+    const at = (k: 0 | 1, j: 0 | 1) => from[k][j] + ((to[k][j] - from[k][j]) * i) / steps;
+    two('move', [[at(0, 0), at(0, 1)], [at(1, 0), at(1, 1)]]);
+  }
+  two('end', to);
+  await sleep(60);
+};
+/** a pinch of a trackpad (a wheel with ctrl) at x, y of a view: scale since the last one */
+export const trackpadZoom = (id: string, scale: number, x: number, y: number) =>
+  Platform.OS === 'web' ? act(id, 'zoom', `${scale},${x},${y}`) : act(id, 'touch', `zoom,${Math.round(performance.now())},0,${scale}|0,${x},${y},${x},${y}`);
 /** a long press (a right click on desktops) */
 export const longPress = async (id: string, ms = 300) => {
   const ok = act(id, 'longPress');
@@ -110,5 +126,5 @@ export const result = () => {
 };
 
 /** what a test of an example gets */
-export const tester = { act, check, click, longPress, type, blur, text, exists, until, sleep, touch, doubleTap, drag, shot, open: openGroup, show: showDemo, back };
+export const tester = { act, check, click, longPress, type, blur, text, exists, until, sleep, touch, doubleTap, drag, pinch, trackpadZoom, shot, open: openGroup, show: showDemo, back };
 export type Tester = typeof tester;

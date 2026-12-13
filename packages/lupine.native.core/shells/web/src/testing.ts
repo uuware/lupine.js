@@ -103,6 +103,13 @@ export const webTest = (id: string, action: string, arg?: unknown): any => {
       setValue(input, input.value.slice(0, start) + text + input.value.slice(end), start + text.length);
       return true;
     }
+    case 'zoom': {
+      // "scale,x,y": a pinch of a trackpad (a wheel with ctrl) at x, y of the view
+      const [scale, x = '0', y = '0'] = String(arg).split(',');
+      const b = r();
+      el.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -Math.log(Number(scale)) * 100, clientX: b.left + Number(x), clientY: b.top + Number(y) }));
+      return true;
+    }
     case 'touch':
       return touch(el, String(arg));
     case 'screenshot':

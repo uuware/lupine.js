@@ -234,11 +234,18 @@ export interface ChatListProps<M extends ChatMessage> {
   header?: Child;
   footer?: Child;
   empty?: Child;
+  /** to scroll it from outside */
+  ref?: (handle: ChatListHandle) => void;
   style?: Style<ViewStyle>;
   testID?: string;
 }
+export interface ChatListHandle {
+  /** down to the newest message (and it stays there as they come) */
+  scrollToEnd: (animated?: boolean) => void;
+  scrollTo: (y: number, animated?: boolean) => void;
+}
 
-/** Messages that stay at the bottom as they come (unless scrolled up: then a button goes down), with the days between them. It needs a height (flex: 1). */
+/** Messages that stay at the bottom as they come (unless scrolled up: then a button goes down, with how many came since), with the days between them. It needs a height (flex: 1). */
 export const ChatList = <M extends ChatMessage>(p: ChatListProps<M>) => {
   const id = p.testID || 'chat';
   const list = () => val(p.messages);
@@ -253,12 +260,22 @@ export const ChatList = <M extends ChatMessage>(p: ChatListProps<M>) => {
   const [bottom, setBottom] = createSignal(true);
   let lastY = 0;
   const toEnd = (animated = false) => scroll?.scrollTo({ y: Math.max(0, untrack(content) - untrack(view)), animated });
+  p.ref?.({
+    scrollToEnd: (animated = false) => (setBottom(true), toEnd(animated)),
+    scrollTo: (y, animated = false) => scroll?.scrollTo({ y, animated }),
+  });
   // the content grows (a message, a text that streams): down with it, unless the user has scrolled up
   createEffect(() => {
     content();
     view();
     if (untrack(bottom)) toEnd();
   });
+  // how many messages there were when the user scrolled up: those after them are new
+  const [seen, setSeen] = createSignal(0);
+  createEffect(() => {
+    if (!bottom()) setSeen(untrack(list).length);
+  });
+  const fresh = () => Math.max(0, list().length - seen());
   const one = (m: M) => {
     const info = () => groups().get(m.id) ?? { first: true, last: true, day: null };
     return (
@@ -302,9 +319,14 @@ export const ChatList = <M extends ChatMessage>(p: ChatListProps<M>) => {
       <Show when={() => !bottom() && content() > view()}>
         <View
           testID={`${id}-down`} onPress={() => (setBottom(true), toEnd(true))}
-          style={{ position: 'absolute', right: 14, bottom: 12, width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: col('bgElevated'), borderWidth: 1, borderColor: col('separator'), boxShadow: '0 2px 6px rgba(0,0,0,0.18)' }}
+          style={{
+            position: 'absolute', right: 14, bottom: 12, minWidth: 36, height: 36, borderRadius: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
+            paddingHorizontal: () => (fresh() ? 12 : 0), backgroundColor: () => theme().c[fresh() ? 'primary' : 'bgElevated'], borderWidth: 1, borderColor: () => theme().c[fresh() ? 'primary' : 'separator'],
+            boxShadow: '0 2px 6px rgba(0,0,0,0.18)',
+          }}
         >
-          <Icon name={icons.chevronDown} size={20} color={col('text')} />
+          <Icon name={icons.chevronDown} size={20} color={() => theme().c[fresh() ? 'onPrimary' : 'text']} />
+          {() => (fresh() ? <Text testID={`${id}-new`} style={{ fontSize: 13, fontWeight: '600', color: col('onPrimary') }}>{t('ln.newMessages', '{n} new', { n: fresh() })}</Text> : null)}
         </View>
       </Show>
     </View>
@@ -413,6 +435,129 @@ export const ToolCall = (p: {
         <View style={{ gap: 10, paddingHorizontal: 12, paddingBottom: 12 }}>
           {p.args !== undefined && code(tr('ln.arguments', 'Arguments'), () => formatJson(p.args), p.testID && `${p.testID}-args`)}
           {() => (result() === undefined ? null : code(tr('ln.result', 'Result'), () => formatJson(result()), p.testID && `${p.testID}-result`))}
+        </View>
+      </Collapse>
+    </View>
+  );
+};
+
+// ---- the run of an agent
+
+export type TraceStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped';
+export type TraceKind = 'thought' | 'tool' | 'search' | 'read' | 'write' | 'code' | 'message' | 'other';
+export interface TraceStep {
+  id: string;
+  title: string;
+  status: TraceStatus;
+  /** its icon: thought, tool, search, read, write, code, message */
+  kind?: TraceKind;
+  icon?: IconName;
+  /** a line under the title */
+  detail?: string;
+  /** what it gave (a text, or an object shown as JSON): unfolds */
+  output?: unknown;
+  /** milliseconds */
+  duration?: number;
+  /** steps inside it (a tool that ran others) */
+  steps?: readonly TraceStep[];
+}
+const traceKindIcons: Record<TraceKind, IconName> = {
+  thought: icons.sparkles, tool: icons.wrench, search: icons.search, read: icons.fileText, write: icons.pencil, code: icons.code, message: icons.messageCircle, other: icons.circleDot,
+};
+/** 120 ms, 1.2 s, 1 m 5 s */
+export const formatDuration = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60000)} m ${Math.round((ms % 60000) / 1000)} s`);
+/** all steps (with those inside), how long they took together (of the top ones), how many failed, whether one runs */
+export const traceSummary = (steps: readonly TraceStep[]) => {
+  let count = 0;
+  let failed = 0;
+  let running = false;
+  const walk = (list: readonly TraceStep[]) => {
+    for (const s of list) {
+      count++;
+      if (s.status === 'failed') failed++;
+      if (s.status === 'running') running = true;
+      if (s.steps) walk(s.steps);
+    }
+  };
+  walk(steps);
+  return { count, failed, running, duration: steps.reduce((sum, s) => sum + (s.duration ?? 0), 0) };
+};
+
+/**
+ * What an agent did, step by step, on a line: each with its state (a spinner while it runs), how long it took, and
+ * what it gave (unfolds); steps inside steps. <Trace title='Run' steps={steps} /> — steps may be a signal that grows.
+ * testIDs: <testID>-header, -summary, and for each step <testID>-<id> (-toggle, -duration, -output).
+ */
+export const Trace = (p: { steps: MaybeSignal<readonly TraceStep[]>; title?: Str; /** the steps shown at the start (default true) */ open?: boolean; style?: Style<ViewStyle>; testID?: string }) => {
+  const id = p.testID ?? 'trace';
+  const [shown, setShown] = createSignal(p.open !== false);
+  // which steps are unfolded, by id (kept when the steps change)
+  const opened = new Map<string, [() => boolean, (v: boolean) => void]>();
+  const openOf = (stepId: string) => {
+    if (!opened.has(stepId)) opened.set(stepId, createSignal(false));
+    return opened.get(stepId)!;
+  };
+  const summary = createMemo(() => traceSummary(val(p.steps)));
+  const statusIcon = (s: TraceStep) => {
+    const c = theme().c;
+    if (s.status === 'running') return <Spinner size='small' />;
+    const [name, color] =
+      s.status === 'done' ? [icons.circleCheck, c.success] : s.status === 'failed' ? [icons.circleX, c.error] : s.status === 'skipped' ? [icons.circleMinus, c.textTertiary] : [icons.circleDashed, c.textTertiary];
+    return <Icon name={name} size={18} color={color} />;
+  };
+  const row = (s: TraceStep, last: boolean, depth: number): Child => {
+    const [open, setOpen] = openOf(s.id);
+    const more = s.output !== undefined || !!s.steps?.length;
+    const tid = `${id}-${s.id}`;
+    return (
+      <View testID={tid} style={{ flexDirection: 'row', gap: 10 }}>
+        <View style={{ width: 20, alignItems: 'center' }}>
+          <View style={{ height: 22, justifyContent: 'center' }}>{statusIcon(s)}</View>
+          {!last && <View style={{ flex: 1, width: 2, borderRadius: 1, backgroundColor: col('separator'), marginVertical: 2 }} />}
+        </View>
+        <View style={{ flex: 1, paddingBottom: last ? 0 : 10 }}>
+          <View testID={`${tid}-toggle`} onPress={more ? () => setOpen(!open()) : undefined} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 22 }}>
+            <Icon name={s.icon ?? traceKindIcons[s.kind ?? 'other']} size={14} color={col('textSecondary')} />
+            <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, fontWeight: '500', color: () => theme().c[s.status === 'pending' || s.status === 'skipped' ? 'textTertiary' : 'text'] }}>{s.title}</Text>
+            {s.duration !== undefined && <Text testID={`${tid}-duration`} style={{ fontSize: 12, color: col('textTertiary') }}>{formatDuration(s.duration)}</Text>}
+            {more && <Icon name={() => (open() ? icons.chevronUp : icons.chevronDown)} size={14} color={col('textTertiary')} />}
+          </View>
+          {s.detail && <Text numberOfLines={2} style={{ fontSize: 13, color: () => theme().c[s.status === 'failed' ? 'error' : 'textSecondary'], marginTop: 1 }}>{s.detail}</Text>}
+          {more && (
+            <Collapse open={open}>
+              <View style={{ gap: 8, paddingTop: 6 }}>
+                {s.output !== undefined && (
+                  <View style={{ borderRadius: 8, padding: 10, backgroundColor: col('hover') }}>
+                    <Text selectable testID={`${tid}-output`} style={{ fontFamily: 'monospace', fontSize: 12, lineHeight: 17, color: col('text') }}>{formatJson(s.output)}</Text>
+                  </View>
+                )}
+                {s.steps?.length ? <View>{s.steps.map((c, i) => row(c, i === s.steps!.length - 1, depth + 1))}</View> : null}
+              </View>
+            </Collapse>
+          )}
+        </View>
+      </View>
+    );
+  };
+  return (
+    <View testID={id} style={{ alignSelf: 'stretch', borderRadius: 10, borderWidth: 1, borderColor: col('separator'), backgroundColor: col('bgElevated'), overflow: 'hidden', ...p.style }}>
+      <View testID={`${id}-header`} onPress={() => setShown(!shown())} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 12 }}>
+        {() => (summary().running ? <Spinner size='small' /> : <Icon name={summary().failed ? icons.circleAlert : icons.listChecks} size={17} color={() => theme().c[summary().failed ? 'error' : 'textSecondary']} />)}
+        <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: '600', color: col('text') }}>{p.title ?? tr('ln.trace', 'Steps')}</Text>
+        <Text testID={`${id}-summary`} numberOfLines={1} style={{ flex: 1, fontSize: 13, color: col('textTertiary') }}>
+          {() => {
+            const s = summary();
+            return [t('ln.steps', '{n} steps', { n: s.count }), s.failed ? t('ln.failed', '{n} failed', { n: s.failed }) : '', s.duration ? formatDuration(s.duration) : ''].filter(Boolean).join(' · ');
+          }}
+        </Text>
+        <Icon name={() => (shown() ? icons.chevronUp : icons.chevronDown)} size={15} color={col('textTertiary')} />
+      </View>
+      <Collapse open={shown}>
+        <View style={{ paddingHorizontal: 12, paddingBottom: 12, paddingTop: 2 }}>
+          {() => {
+            const list = val(p.steps);
+            return list.map((s, i) => row(s, i === list.length - 1, 0));
+          }}
         </View>
       </Collapse>
     </View>

@@ -173,6 +173,7 @@ const SignatureDemo = () => {
 const CropperDemo = () => {
   const pictures = usePictures();
   const [shape, setShape] = createSignal<'circle' | 'rect'>('circle');
+  const [keep, setKeep] = createSignal(true);
   const [rect, setRect] = createSignal<CropRect | null>(null);
   const [out, setOut] = createSignal('');
   let cropper: CropperHandle;
@@ -182,8 +183,10 @@ const CropperDemo = () => {
       <SegmentedControl testID='crop-shape' options={[{ label: 'Avatar', value: 'circle' }, { label: '16:9', value: 'rect' }]} value={shape} onChange={(s) => (setShape(s), setRect(null), setOut(''))} />
       {() => {
         const circle = shape() === 'circle';
-        return <Cropper testID='crop' src={() => pictures()[1] ?? ''} shape={circle ? 'circle' : 'rect'} aspect={circle ? 1 : 16 / 9} height={260} ref={(h) => (cropper = h)} onChange={setRect} />;
+        return <Cropper testID='crop' src={() => pictures()[1] ?? ''} shape={circle ? 'circle' : 'rect'} aspect={circle ? 1 : 16 / 9} keepAspect={keep} height={260} ref={(h) => (cropper = h)} onChange={setRect} />;
       }}
+      {() => (shape() === 'rect' ? <Checkbox testID='crop-keep' label='Keep the aspect (16:9)' value={keep} onChange={setKeep} /> : null)}
+      <T kind='caption' style={{ color: col('textTertiary') }}>Drag the frame or its corners; outside it the picture moves. Two fingers, a pinch of a trackpad or ctrl + the wheel zoom.</T>
       <View style={row}>
         <Button testID='crop-go' size='small' title='Crop' onPress={() => (setRect(cropper.rect()), void cropper.toPng({ width: 160 }).then(setOut))} />
         <Button testID='crop-reset' size='small' title='Reset' onPress={() => cropper.reset()} />

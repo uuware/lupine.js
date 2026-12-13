@@ -58,6 +58,35 @@ const listenTouch = (el: HTMLElement, call: (e: any) => void) => {
     if (!active.size) listen('addEventListener');
     send('start', e);
   });
+  // a pinch of a trackpad (a wheel with ctrl in Chrome, Edge and Firefox; gesture events in Safari) or a wheel with
+  // ctrl: zoom events, for the pinches of gestures.ts (instead of zooming the page)
+  const zoom = (type: 'zoom' | 'zoomend', x: number, y: number, scale: number, time: number) => {
+    const r = el.getBoundingClientRect();
+    call({ type, point: { id: 0, x: x - r.left, y: y - r.top, pageX: x, pageY: y }, touches: [], time, scale });
+  };
+  el.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    const lines = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+    zoom('zoom', e.clientX, e.clientY, Math.exp((-e.deltaY * lines) / 100), e.timeStamp);
+  }, { passive: false });
+  let safari = 1;
+  let at = { x: 0, y: 0 };
+  el.addEventListener('gesturestart', (e: any) => {
+    e.preventDefault();
+    safari = 1;
+    at = { x: e.clientX, y: e.clientY };
+  });
+  el.addEventListener('gesturechange', (e: any) => {
+    e.preventDefault();
+    if (!(e.scale > 0)) return;
+    zoom('zoom', at.x, at.y, e.scale / safari, e.timeStamp);
+    safari = e.scale;
+  });
+  el.addEventListener('gestureend', (e: any) => {
+    e.preventDefault();
+    zoom('zoomend', at.x, at.y, 1, e.timeStamp);
+  });
 };
 
 /** scrolling views that stop at multiples of something */

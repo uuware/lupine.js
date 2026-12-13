@@ -187,6 +187,31 @@ describe('gestures', () => {
     g(e('move', 20, [1, 0, 0], [2, 20, 0]));
     assert.deepEqual(log, [2]);
   });
+  it('a pinch of a trackpad or a wheel: start, the scale since then, end; two fingers have the same calls', () => {
+    const log: string[] = [];
+    const g = gesture({ onPinchStart: (p) => log.push(`start ${p.x},${p.y}`), onPinch: (p) => log.push(`${p.scale.toFixed(2)} at ${p.x},${p.y}`), onPinchEnd: () => log.push('end') });
+    const z = (type: string, scale: number) => parseTouch(`${type},0,0,${scale}|0,40,30,140,130`);
+    assert.equal(z('zoom', 1.5).scale, 1.5);
+    g(z('zoom', 1.5));
+    g(z('zoom', 2));
+    g(z('zoomend', 1));
+    g(e('start', 0, [1, 0, 0]));
+    g(e('start', 10, [1, 0, 0], [2, 10, 0]));
+    g(e('move', 20, [1, 0, 0], [2, 20, 0]));
+    g(e('end', 30, [2, 20, 0]));
+    assert.deepEqual(log, ['start 40,30', '1.50 at 40,30', '3.00 at 40,30', 'end', 'start 5,0', '2.00 at 5,0', 'end']);
+  });
+  it('a pinch of a trackpad ends by itself when it rests', async () => {
+    const log: string[] = [];
+    const g = gesture({ onPinch: () => log.push('pinch'), onPinchEnd: () => log.push('end') });
+    g(parseTouch('zoom,0,0,1.1|0,1,1,1,1'));
+    await new Promise((r) => setTimeout(r, 350));
+    assert.deepEqual(log, ['pinch', 'end']);
+    // without onPinch a zoom is nothing
+    const none = gesture({ onTap: () => log.push('tap') });
+    none(parseTouch('zoom,0,0,1.1|0,1,1,1,1'));
+    assert.equal(log.length, 2);
+  });
 });
 
 describe('polyfills', () => {

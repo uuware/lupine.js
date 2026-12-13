@@ -118,6 +118,28 @@ export const Assistant = () => {
 
 Code blocks in the answers are in colors ([`CodeBlock`](media#code)). A message with `markdown: true` shows its text the same way.
 
+## The steps of an agent
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { Trace, TraceStep } from 'lupine.native.components';
+
+export const Run = () => {
+  const [steps, setSteps] = createSignal<TraceStep[]>([
+    { id: 'think', title: 'Understand the request', kind: 'thought', status: 'done', duration: 820, detail: 'Weeks start on Monday.' },
+    { id: 'search', title: 'Search the code', kind: 'search', status: 'done', duration: 1430, output: { files: ['pickers.tsx'] }, steps: [{ id: 'grep', title: 'grep firstDay', kind: 'tool', status: 'done' }] },
+    { id: 'test', title: 'Run the tests', kind: 'code', status: 'running' },
+  ]);
+  return <Trace title='Run' steps={steps} />;
+};
+```
+
+`Trace` shows what an agent did, step by step: each with its state (`'pending'`, `'running'` (it turns), `'done'`, `'failed'`, `'skipped'`), an icon of its `kind` (`thought`, `tool`, `search`, `read`, `write`, `code`, `message`, `other`) or `icon`, how long it took (`duration`, ms), and inside, `detail` (Markdown), `output` (objects as indented JSON) and `steps` of its own. The header sums them up (7 steps · 4.5 s, and how many failed) and folds the whole run; a press on a step unfolds it (and it stays unfolded when the steps change). Props: `steps`, `title`, `open`. `traceSummary(steps)` and `formatDuration(ms)` are the parts.
+
+When the list was scrolled up, the button of `ChatList` that goes down counts the messages that came since. `ref={(h) => ...}` gives `scrollToEnd(animated?)` and `scrollTo(y, animated?)`.
+
+<img src="/lupine.js/assets/doc/demo/trace.png" width="300" alt="Trace">
+
 ## Helpers
 
 | Name | Meaning |

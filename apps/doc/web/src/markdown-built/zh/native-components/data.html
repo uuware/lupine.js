@@ -301,6 +301,136 @@ export const More = () =&gt; {
 </tr>
 </tbody></table>
 <p><img src="/lupine.js/assets/doc/demo/carousel-demo.png" width="300" alt="Carousel"> <img src="/lupine.js/assets/doc/demo/folding.png" width="300" alt="Accordion, Collapse"></p>
+<h2 id="筛选"><a class="header-anchor" href="#筛选">#</a>筛选</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Filter, FilterField, filterItems, Filters, T } from &#39;lupine.native.components&#39;;
+
+interface Task { title: string; status: string; labels: string[]; points: number; due: string; urgent: boolean }
+
+const fields: FilterField[] = [
+  { key: &#39;title&#39;, label: &#39;标题&#39;, type: &#39;text&#39; },
+  { key: &#39;status&#39;, label: &#39;状态&#39;, type: &#39;select&#39;, options: [{ label: &#39;待办&#39;, value: &#39;todo&#39; }, { label: &#39;完成&#39;, value: &#39;done&#39; }] },
+  { key: &#39;labels&#39;, label: &#39;标签&#39;, type: &#39;multiselect&#39;, options: [&#39;bug&#39;, &#39;docs&#39;, &#39;design&#39;] },
+  { key: &#39;points&#39;, label: &#39;点数&#39;, type: &#39;number&#39; },
+  { key: &#39;due&#39;, label: &#39;截止日期&#39;, type: &#39;date&#39; },
+  { key: &#39;urgent&#39;, label: &#39;紧急&#39;, type: &#39;boolean&#39; },
+];
+
+export const Tasks = (p: { rows: Task[] }) =&gt; {
+  const [filters, setFilters] = createSignal&lt;Filter[]&gt;([{ id: &#39;f1&#39;, field: &#39;status&#39;, operator: &#39;is&#39;, value: &#39;todo&#39; }]);
+  const shown = () =&gt; filterItems(p.rows, filters(), fields);
+  return (
+    &lt;&gt;
+      &lt;Filters fields={fields} value={filters} onChange={setFilters} /&gt;
+      &lt;T&gt;{() =&gt; `${shown().length} / ${p.rows.length} 条`}&lt;/T&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>Filters</code> 把条件显示成小标签（字段 · 运算符 · 值，一个 ×）；点一个标签，在底部面板里修改它（运算符和值），“+ 筛选”选择一个字段并添加一个条件，“全部清除”删除所有条件。属性：<code>fields</code>、<code>value</code>、<code>onChange(filters)</code>、<code>addText</code>。<code>FilterField</code> 是 <code>{ key, label, type, options?, icon? }</code>；<code>Filter</code> 是 <code>{ id, field, operator, value }</code>。每种类型的运算符（<code>operatorsOf(type)</code>）：</p>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>运算符</th>
+<th>值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>text</code></td>
+<td><code>contains</code>、<code>notContains</code>、<code>is</code>、<code>isNot</code>、<code>startsWith</code>、<code>endsWith</code>、<code>empty</code>、<code>notEmpty</code></td>
+<td>一段文字（不区分大小写）</td>
+</tr>
+<tr>
+<td><code>number</code></td>
+<td><code>eq</code>、<code>ne</code>、<code>gt</code>、<code>gte</code>、<code>lt</code>、<code>lte</code>、<code>between</code>、<code>empty</code>、<code>notEmpty</code></td>
+<td>一个数字，between 时是 <code>[from, to]</code>（可以有一边不限）</td>
+</tr>
+<tr>
+<td><code>select</code></td>
+<td><code>is</code>、<code>isNot</code>、<code>anyOf</code>、<code>noneOf</code>、<code>empty</code>、<code>notEmpty</code></td>
+<td>一个选项，anyOf 和 noneOf 时是一个列表</td>
+</tr>
+<tr>
+<td><code>multiselect</code></td>
+<td><code>anyOf</code>、<code>noneOf</code>、<code>empty</code>、<code>notEmpty</code></td>
+<td>一个列表；行里的这个字段也是列表</td>
+</tr>
+<tr>
+<td><code>date</code></td>
+<td><code>is</code>、<code>before</code>、<code>after</code>、<code>between</code>、<code>empty</code>、<code>notEmpty</code></td>
+<td><code>&#39;YYYY-MM-DD&#39;</code>，或 <code>[from, to]</code></td>
+</tr>
+<tr>
+<td><code>boolean</code></td>
+<td><code>is</code></td>
+<td><code>true</code> 或 <code>false</code></td>
+</tr>
+</tbody></table>
+<p><code>filterItems(items, filters, fields, get?)</code> 返回满足所有条件的行（<code>get(item, key)</code> 读取一个字段，默认 <code>item[key]</code>）；<code>matchFilter(value, filter, type)</code> 检查一个值，<code>filterText(filter, field)</code> 是小标签上的文字，<code>newFilter(field)</code> 新建一个条件。还没有值的条件不筛掉任何行。由服务器筛选时，把这些条件原样发过去。</p>
+<img src="/lupine.js/assets/doc/demo/filters.png" width="300" alt="Filters">
+
+<h2 id="看板"><a class="header-anchor" href="#看板">#</a>看板</h2><pre><code class="language-tsx">import { createSignal, Text } from &#39;lupine.native.core&#39;;
+import { Kanban, KanbanColumn } from &#39;lupine.native.components&#39;;
+
+interface Card { id: number; title: string }
+
+export const Board = () =&gt; {
+  const [board, setBoard] = createSignal&lt;KanbanColumn&lt;Card&gt;[]&gt;([
+    { id: &#39;todo&#39;, title: &#39;待办&#39;, items: [{ id: 1, title: &#39;写说明&#39; }, { id: 2, title: &#39;新图标&#39; }] },
+    { id: &#39;doing&#39;, title: &#39;进行中&#39;, color: &#39;#1677ff&#39;, limit: 3, items: [{ id: 3, title: &#39;深色图表&#39; }] },
+    { id: &#39;done&#39;, title: &#39;完成&#39;, color: &#39;#34c759&#39;, items: [] },
+  ]);
+  return (
+    &lt;Kanban
+      columns={board} strict renderCard={(card) =&gt; &lt;Text&gt;{card.title}&lt;/Text&gt;}
+      onChange={(columns, move) =&gt; setBoard(columns)}
+      canMove={(m) =&gt; m.from.column !== &#39;done&#39;}
+      onPressCard={(card) =&gt; console.log(card.id)}
+    /&gt;
+  );
+};
+</code></pre>
+<p>并排的几列卡片，可以横向滚动。按住一张卡片（半秒）后，可以把它拖到本列的另一个位置或另一列；拖动时会显示它将放到哪里，拖到看板左右边缘时看板会滚动。<code>onChange(columns, move)</code> 收到新的列和 <code>{ item, from: { column, index }, to }</code>。属性：<code>columns</code>（<code>id</code>、<code>title</code>、<code>items</code>、<code>color</code>、<code>limit</code>：数量超过它时显示为红色）、<code>renderCard(item, column)</code>、<code>onChange</code>、<code>canMove(move)</code>（能不能放到那里）、<code>strict</code>（满了的列不再接收卡片）、<code>onPressCard</code>、<code>onAdd(column)</code>（列标题里的一个 +）、<code>columnWidth</code>（264）、<code>handle</code>（卡片侧边的把手，按住就能直接拖：在上下滚动的页面里更好用）。<code>moveCard(columns, from, to)</code> 只做移动本身。</p>
+<img src="/lupine.js/assets/doc/demo/kanban.png" width="300" alt="Kanban">
+
+<h2 id="日程日历"><a class="header-anchor" href="#日程日历">#</a>日程日历</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { CalendarEvent, EventCalendar } from &#39;lupine.native.components&#39;;
+
+export const Agenda = () =&gt; {
+  const [events, setEvents] = createSignal&lt;CalendarEvent[]&gt;([
+    { id: 1, title: &#39;站会&#39;, start: new Date(2026, 11, 14, 9), end: new Date(2026, 11, 14, 9, 30) },
+    { id: 2, title: &#39;大会&#39;, start: new Date(2026, 11, 16), end: new Date(2026, 11, 18), allDay: true, color: &#39;#d6336c&#39; },
+  ]);
+  return (
+    &lt;EventCalendar
+      events={events} weekStart={1}
+      onPressEvent={(e) =&gt; console.log(e.title)}
+      onPressSlot={(start, allDay) =&gt; setEvents([...events(), { id: Date.now(), title: &#39;新日程&#39;, start, end: new Date(start.getTime() + 3600000), allDay }])}
+      onChange={(e, change) =&gt; setEvents(events().map((x) =&gt; (x.id === e.id ? { ...x, ...change } : x)))}
+    /&gt;
+  );
+};
+</code></pre>
+<p>四种视图：月（每天的日程，放不下的显示为 <code>+2</code>；点一天会打开那一天）、周和日（按小时排列，时间重叠的日程并排显示为方块，有一行放全天的日程，一条线表示现在）以及列表（本月有日程的日子）。在周视图和日视图里，点一个空的时段会调用 <code>onPressSlot(start, false)</code>（按半小时；在全天那一行 <code>allDay</code> 为 true），按住一个日程可以拖到别的时间或别的日子，拖它的下边可以改变结束时间；两者都对齐到 <code>step</code> 分钟（15），最后调用 <code>onChange(event, { start, end })</code>。没有 <code>onChange</code> 时什么都不能拖。</p>
+<p>属性：<code>events</code>（<code>id</code>、<code>title</code>、<code>start</code>、<code>end</code>、<code>allDay</code>、<code>color</code>、<code>location</code>）、<code>view</code> 加 <code>onViewChange</code> 或 <code>defaultView</code>、<code>views</code>（可以选择哪些视图）、<code>date</code> 加 <code>onDateChange</code> 或 <code>defaultDate</code>、<code>weekStart</code>、<code>hours</code>（<code>[0, 24]</code>）、<code>hourHeight</code>（48）、<code>scrollToHour</code>（8）、<code>height</code>（520，小时部分的高度）、<code>step</code>、<code>maxPerDay</code>（3）、<code>renderEvent</code>、<code>onPressEvent</code>、<code>onPressSlot</code>、<code>onChange</code>。<code>eventsOn(events, day)</code>、<code>layoutDay(events, day)</code>（一天里的方块：分钟、所在列、列数）、<code>weekOf(date, weekStart)</code>、<code>monthWeeks(year, month, weekStart)</code> 和 <code>shiftEvent(event, minutes, days, mode)</code> 是它的组成部分。要选择一个日期，请用 <code>Calendar</code>（<a href="javascript:lpPressLoad('/zh/native-components/pickers')">选择器</a>）。</p>
+<img src="/lupine.js/assets/doc/demo/eventcalendar.png" width="300" alt="EventCalendar">
+
+<h2 id="甘特图"><a class="header-anchor" href="#甘特图">#</a>甘特图</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Gantt, GanttTask } from &#39;lupine.native.components&#39;;
+
+export const Project = () =&gt; {
+  const [tasks, setTasks] = createSignal&lt;GanttTask[]&gt;([
+    { id: &#39;plan&#39;, title: &#39;规划&#39;, start: new Date(2026, 11, 1), end: new Date(2026, 11, 8), group: true },
+    { id: &#39;spec&#39;, title: &#39;需求&#39;, start: new Date(2026, 11, 1), end: new Date(2026, 11, 8), progress: 0.6, level: 1 },
+    { id: &#39;build&#39;, title: &#39;开发&#39;, start: new Date(2026, 11, 8), end: new Date(2026, 11, 20), progress: 0.2, level: 1, dependsOn: [&#39;spec&#39;] },
+    { id: &#39;launch&#39;, title: &#39;发布&#39;, start: new Date(2026, 11, 21), end: new Date(2026, 11, 21), milestone: true, dependsOn: [&#39;build&#39;] },
+  ]);
+  return &lt;Gantt tasks={tasks} scale=&#39;day&#39; onChange={(task, change) =&gt; setTasks(tasks().map((x) =&gt; (x.id === task.id ? { ...x, ...change } : x)))} /&gt;;
+};
+</code></pre>
+<p>左边的标题固定不动，时间轴横向滚动（一开始滚到今天）；表头是月和日（或从星期一开始的周，或年和月）。任务是一根横条，里面显示完成的比例；<code>milestone</code> 是一个菱形，<code>group</code> 是两端带标记的细条，<code>level</code> 让标题缩进；箭头从 <code>dependsOn</code> 里每个任务的末尾指过来。按住一根横条可以拖到别的日子，拖它的右端可以改变结束日期；然后调用 <code>onChange(task, { start, end })</code>。属性：<code>tasks</code>（<code>id</code>、<code>title</code>、<code>start</code>、<code>end</code>（最后一天的下一天）、<code>progress</code>、<code>color</code>、<code>group</code>、<code>milestone</code>、<code>level</code>、<code>dependsOn</code>）、<code>scale</code>（<code>&#39;day&#39;</code>、<code>&#39;week&#39;</code>、<code>&#39;month&#39;</code>）、<code>range</code>（<code>[first, last]</code>，默认是所有任务的范围，前后再留几天）、<code>onChange</code>、<code>onPressTask</code>、<code>labelWidth</code>（128）、<code>rowHeight</code>（40）、<code>today</code>（一条线，默认 true）。<code>ganttRange</code>、<code>ganttTicks</code>、<code>dayOffset</code> 和 <code>shiftTask</code> 是它的组成部分。</p>
+<img src="/lupine.js/assets/doc/demo/gantt.png" width="300" alt="Gantt">
+
 <h2 id="长列表"><a class="header-anchor" href="#长列表">#</a>长列表</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { InfiniteList, SortList, Swipeable, T, VirtualList } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
@@ -331,3 +461,5 @@ export const Lists = () =&gt; (
 );
 </code></pre>
 <p><code>VirtualList</code>（任意高度的行，只有屏幕附近的行存在；<code>sticky</code> 行、<code>onEnd</code>、<code>scrollToIndex</code>）、<code>SectionList</code>（标题吸顶的分组）、<code>InfiniteList</code>（接近末尾时加载下一页）、<code>Swipeable</code>（行的 <code>left</code> 和 <code>right</code> 两侧的操作）和 <code>SortList</code>（用拖动把手排序的行）的详细说明见<a href="javascript:lpPressLoad('/zh/native/lists')">列表</a>。</p>
+<p><code>SortGrid</code> 给网格里的格子重新排序：按住一个格子（<code>hold={false}</code> 时不用按住）拖动，其他格子会让出位置。<code>&lt;SortGrid items={apps} columns={4} gap={12} itemHeight={86} onChange={setApps}&gt;{(app) =&gt; &lt;AppIcon app={app} /&gt;}&lt;/SortGrid&gt;</code>；没有 <code>itemHeight</code> 时格子是正方形。</p>
+<img src="/lupine.js/assets/doc/demo/sortgrid.png" width="300" alt="SortGrid">

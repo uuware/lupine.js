@@ -408,6 +408,94 @@ export const SortList = <T,>(p: { items: MaybeSignal<readonly T[]>; onChange: (i
   return p.style ? <ScrollView ref={(r) => (scroller = r)} onScroll={(s) => (offset = s.y)} onLayout={(l) => (height = l.height)} style={p.style}>{rows}</ScrollView> : rows;
 };
 
+/**
+ * Cells in a grid to put into another order: a cell is held (0.5 s; with hold={false} at once) and dragged, the others
+ * make room. <SortGrid items={apps} columns={4} onChange={setApps}>{(app) => <AppIcon app={app} />}</SortGrid>
+ * testIDs: <testID>-<index>.
+ */
+export const SortGrid = <T,>(p: {
+  items: MaybeSignal<readonly T[]>; onChange: (items: T[]) => void; columns?: number; gap?: number;
+  /** the height of a cell; default its width (squares) */ itemHeight?: number;
+  /** held before it moves (default true): the page can still scroll over the cells */ hold?: boolean;
+  children: (item: T, index: Accessor<number>) => Child; style?: Style<ViewStyle>; testID?: string;
+}) => {
+  const render = (Array.isArray(p.children) ? p.children[0] : p.children) as typeof p.children;
+  const cols = p.columns ?? 3;
+  const gap = p.gap ?? 8;
+  const all = () => val(p.items);
+  const [width, setWidth] = createSignal(0);
+  const cw = () => Math.max(0, (width() - gap * (cols - 1)) / cols);
+  const ch = () => p.itemHeight ?? cw();
+  const at = (i: number) => ({ x: (i % cols) * (cw() + gap), y: Math.floor(i / cols) * (ch() + gap) });
+  const [from, setFrom] = createSignal(-1);
+  const [pos, setPos] = createSignal({ x: 0, y: 0 });
+  const [settling, setSettling] = createSignal(false);
+  const to = createMemo(() => {
+    if (from() < 0) return -1;
+    const c = clamp(Math.round(pos().x / (cw() + gap)), 0, cols - 1);
+    const r = Math.max(0, Math.round(pos().y / (ch() + gap)));
+    return clamp(r * cols + c, 0, all().length - 1);
+  });
+  const place = (i: number) => (from() < 0 || i === from() ? i : i > from() && i <= to() ? i - 1 : i < from() && i >= to() ? i + 1 : i);
+  const drop = () => {
+    const [a, b] = [from(), to()];
+    setSettling(true);
+    setPos(at(b));
+    setTimeout(() => {
+      const list = [...all()];
+      list.splice(b, 0, list.splice(a, 1)[0]);
+      setFrom(-1);
+      setSettling(false);
+      if (a !== b) p.onChange(list);
+    }, 160);
+  };
+  const hold = p.hold !== false;
+  return (
+    <View
+      testID={p.testID} onLayout={(l) => setWidth(l.width)}
+      style={{ height: () => Math.ceil(all().length / cols) * (ch() + gap) - gap, ...p.style }}
+    >
+      <For each={p.items}>
+        {(item, i) => {
+          const on = () => i() === from();
+          let started = false;
+          let start = { x: 0, y: 0 };
+          const begin = () => {
+            if (from() >= 0) return;
+            started = true;
+            start = at(i());
+            setPos(start);
+            setFrom(i());
+          };
+          return (
+            <View
+              testID={p.testID && `${p.testID}-${untrack(i)}`} grabTouches={() => !hold || on()}
+              transition={() => (from() < 0 || (on() && !settling()) ? 0 : 150)}
+              onTouch={gesture({
+                slop: 3,
+                onStart: () => {
+                  started = false;
+                  if (!hold) begin();
+                },
+                onLongPress: hold ? begin : undefined,
+                onPan: (g) => started && on() && !settling() && setPos({ x: start.x + g.dx, y: start.y + g.dy }),
+                onEnd: () => started && on() && !settling() && drop(),
+              })}
+              style={{
+                position: 'absolute', left: 0, top: 0, width: cw, height: ch, zIndex: () => (on() ? 1 : 0),
+                translateX: () => (on() ? pos().x : at(place(i())).x), translateY: () => (on() ? pos().y : at(place(i())).y),
+                scale: () => (on() && !settling() ? 1.06 : 1), opacity: () => (on() && !settling() ? 0.9 : 1),
+              }}
+            >
+              {render(item, i)}
+            </View>
+          );
+        }}
+      </For>
+    </View>
+  );
+};
+
 // ---- carousel
 
 /**

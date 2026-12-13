@@ -60,6 +60,8 @@ export const openImages = (p: { images: readonly string[]; index?: number; onLon
     const touch = gesture({
       slop: 6,
       onStart: begin,
+      // also a pinch of a trackpad, which has no finger that starts
+      onPinchStart: begin,
       onPinch: (g) => {
         const z = zoomAt(from, clamp(from.scale * g.scale, 0.7, 6), g.x, g.y, size());
         zoom.set({ ...z, x: z.x + g.dx, y: z.y + g.dy });
@@ -142,6 +144,10 @@ export const Zoomable = (p: { max?: number; onZoom?: (zoomed: boolean) => void; 
       testID={p.testID} onLayout={setSize} grabTouches={() => zoom().scale > 1} style={{ flex: 1, overflow: 'hidden' }}
       onTouch={gesture({
         onStart: () => {
+          zoom.stop();
+          from = zoom();
+        },
+        onPinchStart: () => {
           zoom.stop();
           from = zoom();
         },

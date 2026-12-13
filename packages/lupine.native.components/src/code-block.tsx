@@ -1,8 +1,11 @@
 // CodeBlock: code with colors (a small tokenizer of its own: js/ts/jsx/tsx, json, css, html/xml, bash, python), line
-// numbers, a copy button and horizontal scrolling. tokenize() is the pure part.
-import { MaybeSignal, ScrollView, Style, Text, TextChild, View, ViewStyle } from 'lupine.native.core';
+// numbers, a copy button, horizontal scrolling, a diff (+ and - lines), highlighted lines and a title. tokenize() and
+// codeMarks() are the pure part.
+import { For, MaybeSignal, ScrollView, Style, Text, TextChild, View, ViewStyle } from 'lupine.native.core';
 import { createMemo } from 'lupine.core';
+import { withAlpha } from './color';
 import { CopyButton } from './controls';
+import { FileTypeIcon } from './file-type';
 import { theme } from './theme';
 import { Str, val } from './ui';
 
@@ -321,9 +324,27 @@ export interface CodeBlockProps {
   fontSize?: number;
   /** other colors for some kinds of tokens */
   colors?: CodeColors;
+  /** a diff: lines that start with + are green, with - red */
+  diff?: boolean;
+  /** these lines (from 1) on a band of color */
+  highlightLines?: MaybeSignal<readonly number[]>;
+  /** a bar above it: the name of the file (with the icon of its type) or any title */
+  title?: Str;
   style?: Style<ViewStyle>;
   testID?: string;
 }
+
+/** the lines of a diff and those that are highlighted: [line index from 0, kind] */
+export const codeMarks = (code: string, diff = false, highlight: readonly number[] = []): [number, 'add' | 'del' | 'mark'][] => {
+  const marked = new Set(highlight);
+  const out: [number, 'add' | 'del' | 'mark'][] = [];
+  code.split('\n').forEach((line, i) => {
+    if (diff && /^\+(?!\+\+ )/.test(line)) out.push([i, 'add']);
+    else if (diff && /^-(?!-- )/.test(line)) out.push([i, 'del']);
+    else if (marked.has(i + 1)) out.push([i, 'mark']);
+  });
+  return out;
+};
 
 /** Code with colors, scrolling sideways when a line is long: <CodeBlock language='ts' code={source} lineNumbers />. */
 export const CodeBlock = (p: CodeBlockProps) => {
@@ -339,9 +360,23 @@ export const CodeBlock = (p: CodeBlockProps) => {
   };
   const lines = createMemo(() => code().split('\n').length);
   const copy = p.copy !== false;
+  const marks = createMemo(() => codeMarks(code(), p.diff, p.highlightLines === undefined ? [] : val(p.highlightLines)));
+  const band = (kind: 'add' | 'del' | 'mark') => {
+    const c = theme().c;
+    return kind === 'add' ? withAlpha(c.success, 0.16) : kind === 'del' ? withAlpha(c.error, 0.16) : withAlpha(c.warning, 0.18);
+  };
   return (
     <View testID={p.testID} style={{ borderRadius: 8, backgroundColor: () => theme().c.hover, overflow: 'hidden', ...p.style }}>
+      {p.title !== undefined && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 34, paddingLeft: 10, paddingRight: copy ? 40 : 10, borderBottomWidth: 1, borderBottomColor: () => theme().c.separator }}>
+          <FileTypeIcon name={p.title} size={18} label={false} />
+          <Text testID={p.testID && `${p.testID}-title`} numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '500', color: () => theme().c.textSecondary }}>{p.title}</Text>
+        </View>
+      )}
       <View style={{ flexDirection: 'row' }}>
+        <For each={marks}>
+          {([i, kind]) => <View testID={p.testID && `${p.testID}-${kind}-${i + 1}`} style={{ position: 'absolute', left: 0, right: 0, top: 12 + i * lineHeight, height: lineHeight, backgroundColor: () => band(kind) }} />}
+        </For>
         {p.lineNumbers && (
           <View style={{ paddingVertical: 12, paddingLeft: 10, paddingRight: 8, borderRightWidth: 1, borderRightColor: () => theme().c.separator }}>
             <Text testID={p.testID && `${p.testID}-lines`} style={{ ...font, textAlign: 'right', color: () => theme().c.textTertiary }}>{() => Array.from({ length: lines() }, (_, i) => i + 1).join('\n')}</Text>

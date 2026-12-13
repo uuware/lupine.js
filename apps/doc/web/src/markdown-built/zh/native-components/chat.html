@@ -166,6 +166,22 @@ export const Assistant = () =&gt; {
 </tr>
 </tbody></table>
 <p>回答里的代码块带颜色（<a href="javascript:lpPressLoad('/zh/native-components/media#%E4%BB%A3%E7%A0%81')"><code>CodeBlock</code></a>）。<code>markdown: true</code> 的消息也这样显示文字。</p>
+<h2 id="智能体的步骤"><a class="header-anchor" href="#智能体的步骤">#</a>智能体的步骤</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Trace, TraceStep } from &#39;lupine.native.components&#39;;
+
+export const Run = () =&gt; {
+  const [steps, setSteps] = createSignal&lt;TraceStep[]&gt;([
+    { id: &#39;think&#39;, title: &#39;理解请求&#39;, kind: &#39;thought&#39;, status: &#39;done&#39;, duration: 820, detail: &#39;一周从星期一开始。&#39; },
+    { id: &#39;search&#39;, title: &#39;搜索代码&#39;, kind: &#39;search&#39;, status: &#39;done&#39;, duration: 1430, output: { files: [&#39;pickers.tsx&#39;] }, steps: [{ id: &#39;grep&#39;, title: &#39;grep firstDay&#39;, kind: &#39;tool&#39;, status: &#39;done&#39; }] },
+    { id: &#39;test&#39;, title: &#39;运行测试&#39;, kind: &#39;code&#39;, status: &#39;running&#39; },
+  ]);
+  return &lt;Trace title=&#39;运行&#39; steps={steps} /&gt;;
+};
+</code></pre>
+<p><code>Trace</code> 一步一步地显示智能体做了什么：每一步有它的状态（<code>&#39;pending&#39;</code>、<code>&#39;running&#39;</code>（会转动）、<code>&#39;done&#39;</code>、<code>&#39;failed&#39;</code>、<code>&#39;skipped&#39;</code>）、表示它的 <code>kind</code> 的图标（<code>thought</code>、<code>tool</code>、<code>search</code>、<code>read</code>、<code>write</code>、<code>code</code>、<code>message</code>、<code>other</code>）或 <code>icon</code>、用了多久（<code>duration</code>，毫秒），展开后是 <code>detail</code>（Markdown）、<code>output</code>（对象显示为缩进的 JSON）和它自己的 <code>steps</code>。头部汇总所有步骤（7 步 · 4.5 秒，以及失败了几个），点它可以折叠整个过程；点一个步骤会展开它（步骤变化时它保持展开）。属性：<code>steps</code>、<code>title</code>、<code>open</code>。<code>traceSummary(steps)</code> 和 <code>formatDuration(ms)</code> 是它的组成部分。</p>
+<p>列表向上翻过以后，<code>ChatList</code> 回到底部的按钮会显示之后来了几条新消息。<code>ref={(h) =&gt; ...}</code> 提供 <code>scrollToEnd(animated?)</code> 和 <code>scrollTo(y, animated?)</code>。</p>
+<img src="/lupine.js/assets/doc/demo/trace.png" width="300" alt="Trace">
+
 <h2 id="辅助函数"><a class="header-anchor" href="#辅助函数">#</a>辅助函数</h2><table>
 <thead>
 <tr>

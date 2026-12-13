@@ -185,6 +185,47 @@ export const Attachments = (p: { token: string }) =&gt; {
 <p><code>UploadFile</code> 是 <code>{ id, name, uri, size?, status, progress, url?, error? }</code>；<code>status</code> 是 <code>&#39;uploading&#39;</code>、<code>&#39;done&#39;</code> 或 <code>&#39;error&#39;</code>。<code>formUpload(url, { field?, data?, headers?, method?, result? })</code> 生成一个 <code>upload</code> 函数：用 <code>multipart/form-data</code> 提交文件（字段名 <code>file</code>，<code>data</code> 作为其他字段），保存返回的 JSON 里的 <code>url</code>，或者 <code>result(response)</code> 的返回值。lupine.native.core 的 fetch 不报告上传进度，所以它的进度在收到回复时从 0 直接变成 1。</p>
 <img src="/lupine.js/assets/doc/demo/upload.png" width="320" alt="Upload">
 
+<h2 id="文件和附件"><a class="header-anchor" href="#文件和附件">#</a>文件和附件</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { Attachment, AttachmentList, FileTypeIcon, fileTypeOf } from &#39;lupine.native.components&#39;;
+
+export const Files = () =&gt; (
+  &lt;View style={{ gap: 12 }}&gt;
+    &lt;View style={{ flexDirection: &#39;row&#39;, gap: 10 }}&gt;
+      &lt;FileTypeIcon name=&#39;report.pdf&#39; /&gt;
+      &lt;FileTypeIcon name=&#39;budget.xlsx&#39; variant=&#39;solid&#39; /&gt;
+      &lt;FileTypeIcon name=&#39;video/mp4&#39; size=&#39;large&#39; /&gt;
+      &lt;FileTypeIcon name=&#39;photos/&#39; variant=&#39;outline&#39; /&gt;
+    &lt;/View&gt;
+    &lt;Attachment name=&#39;contract.pdf&#39; size={248000} status=&#39;uploading&#39; progress={0.4} onRemove={() =&gt; {}} /&gt;
+    &lt;Attachment name=&#39;notes.docx&#39; status=&#39;error&#39; error=&#39;没有网络&#39; onRetry={() =&gt; {}} /&gt;
+    &lt;AttachmentList variant=&#39;chip&#39; items={[{ name: &#39;a.png&#39;, uri: &#39;https://example.com/a.png&#39; }, { name: &#39;b.zip&#39;, size: 12000 }]} onRemove={(item) =&gt; console.log(item.name)} /&gt;
+  &lt;/View&gt;
+);
+
+fileTypeOf(&#39;song.mp3&#39;); // { ext: &#39;mp3&#39;, kind: &#39;audio&#39;, color: &#39;#…&#39;, icon: … }
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>FileTypeIcon</code></td>
+<td>一张纸的图标，上面写着扩展名，颜色表示文件的种类：<code>name</code>（文件名、地址、MIME 类型、扩展名，或以 <code>/</code> 结尾的文件夹）、<code>variant</code>（<code>&#39;soft&#39;</code> 默认、<code>&#39;solid&#39;</code>、<code>&#39;outline&#39;</code>、<code>&#39;mono&#39;</code>）、<code>size</code>（<code>&#39;small&#39;</code> 24、<code>&#39;medium&#39;</code> 36、<code>&#39;large&#39;</code> 48、<code>&#39;xlarge&#39;</code> 64，或数字）、<code>label</code>（上面的扩展名；<code>false</code>：显示这种文件的图标）、<code>color</code></td>
+</tr>
+<tr>
+<td><code>Attachment</code></td>
+<td>消息或表单里的一个文件：<code>name</code>、<code>size</code>（字节）、<code>uri</code>（图片会显示缩略图）、<code>status</code>（<code>&#39;idle&#39;</code>、<code>&#39;uploading&#39;</code>、<code>&#39;done&#39;</code>、<code>&#39;error&#39;</code>）、<code>progress</code>、<code>error</code>、<code>variant</code>（<code>&#39;row&#39;</code> 默认、<code>&#39;chip&#39;</code>、<code>&#39;tile&#39;</code>）、<code>onPress</code>、<code>onRemove</code>（一个 ×）、<code>onRetry</code>（失败时）</td>
+</tr>
+<tr>
+<td><code>AttachmentList</code></td>
+<td>排成一列（<code>row</code>）或排成可以横向滚动的一行（<code>chip</code>、<code>tile</code>）的附件：<code>items</code>（<code>Attachment</code> 的属性）、<code>variant</code>、<code>onPress</code>、<code>onRemove</code>、<code>onRetry</code>（都收到那一项）、<code>wrap</code>（小标签排成多行）</td>
+</tr>
+</tbody></table>
+<p><code>fileTypeOf(nameOrMime)</code> 返回 <code>{ ext, kind, color, icon }</code>；<code>kind</code> 是 <code>&#39;pdf&#39;</code>、<code>&#39;document&#39;</code>、<code>&#39;spreadsheet&#39;</code>、<code>&#39;presentation&#39;</code>、<code>&#39;image&#39;</code>、<code>&#39;design&#39;</code>、<code>&#39;video&#39;</code>、<code>&#39;audio&#39;</code>、<code>&#39;archive&#39;</code>、<code>&#39;code&#39;</code>、<code>&#39;data&#39;</code>、<code>&#39;text&#39;</code>、<code>&#39;font&#39;</code>、<code>&#39;ebook&#39;</code>、<code>&#39;executable&#39;</code>、<code>&#39;model&#39;</code>、<code>&#39;folder&#39;</code> 或 <code>&#39;other&#39;</code>。</p>
+<p><img src="/lupine.js/assets/doc/demo/filetype.png" width="300" alt="FileTypeIcon"> <img src="/lupine.js/assets/doc/demo/attachment.png" width="300" alt="Attachment"></p>
 <h2 id="长页面和长列表"><a class="header-anchor" href="#长页面和长列表">#</a>长页面和长列表</h2><pre><code class="language-tsx">import { ScrollView, View } from &#39;lupine.native.core&#39;;
 import { Avatar, BackTop, BackTopScrollView, createBackTop, groupByLetter, IndexedList, T } from &#39;lupine.native.components&#39;;
 
@@ -277,6 +318,13 @@ const tokens = tokenize(source, &#39;ts&#39;); // [{ type: &#39;keyword&#39;, te
 </code></pre>
 <p><code>CodeBlock</code> 用颜色显示代码，行太长时可以横向滚动。属性：<code>code</code>、<code>language</code>（<code>ts</code>、<code>tsx</code>、<code>js</code>、<code>json</code>、<code>css</code>、<code>html</code>、<code>xml</code>、<code>bash</code>、<code>sh</code>、<code>python</code>……；其他语言不着色）、<code>lineNumbers</code>、<code>copy</code>（复制按钮，默认 true）、<code>fontSize</code>、<code>colors</code>（给某些种类的词换颜色）、<code>style</code>。颜色随浅色或深色主题变化（<code>codeColors()</code>）。<code>tokenize(code, language)</code> 把代码切成词（<code>keyword</code>、<code>string</code>、<code>number</code>、<code>comment</code>、<code>function</code>、<code>type</code>、<code>tag</code>、<code>attr</code>、<code>property</code>、<code>operator</code>、<code>punct</code>、<code>variable</code>、<code>plain</code>），合起来就是原来的代码。</p>
 <img src="/lupine.js/assets/doc/demo/code-block.png" width="300" alt="CodeBlock">
+
+<p>显示差异或需要注意的部分：<code>diff</code> 给以 <code>+</code> 和 <code>-</code> 开头的行上色，<code>highlightLines={[2, 3]}</code> 标出某些行（从 1 开始），<code>title</code> 在代码上方加一个显示文件名和图标的标题栏。</p>
+<pre><code class="language-tsx">&lt;CodeBlock title=&#39;src/pickers.tsx&#39; language=&#39;ts&#39; diff lineNumbers code={&#39;-const first = 0;\n+const first = p.firstDay ?? 1;&#39;} /&gt;
+&lt;CodeBlock language=&#39;tsx&#39; highlightLines={[2]} code={source} /&gt;
+</code></pre>
+<p><code>codeMarks(code, diff, highlight)</code> 以 <code>[index, &#39;add&#39; | &#39;del&#39; | &#39;mark&#39;]</code> 的形式返回被标记的行。</p>
+<img src="/lupine.js/assets/doc/demo/codediff.png" width="300" alt="CodeBlock diff">
 
 <h2 id="二维码和条形码"><a class="header-anchor" href="#二维码和条形码">#</a>二维码和条形码</h2><pre><code class="language-tsx">import { Barcode, encodeQR, qrPath, QRCode } from &#39;lupine.native.components/qrcode&#39;;
 

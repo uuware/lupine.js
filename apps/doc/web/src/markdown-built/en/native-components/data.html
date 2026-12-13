@@ -301,6 +301,136 @@ export const More = () =&gt; {
 </tr>
 </tbody></table>
 <p><img src="/lupine.js/assets/doc/demo/carousel-demo.png" width="300" alt="Carousel"> <img src="/lupine.js/assets/doc/demo/folding.png" width="300" alt="Accordion, Collapse"></p>
+<h2 id="filters"><a class="header-anchor" href="#filters">#</a>Filters</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Filter, FilterField, filterItems, Filters, T } from &#39;lupine.native.components&#39;;
+
+interface Task { title: string; status: string; labels: string[]; points: number; due: string; urgent: boolean }
+
+const fields: FilterField[] = [
+  { key: &#39;title&#39;, label: &#39;Title&#39;, type: &#39;text&#39; },
+  { key: &#39;status&#39;, label: &#39;Status&#39;, type: &#39;select&#39;, options: [{ label: &#39;To do&#39;, value: &#39;todo&#39; }, { label: &#39;Done&#39;, value: &#39;done&#39; }] },
+  { key: &#39;labels&#39;, label: &#39;Labels&#39;, type: &#39;multiselect&#39;, options: [&#39;bug&#39;, &#39;docs&#39;, &#39;design&#39;] },
+  { key: &#39;points&#39;, label: &#39;Points&#39;, type: &#39;number&#39; },
+  { key: &#39;due&#39;, label: &#39;Due&#39;, type: &#39;date&#39; },
+  { key: &#39;urgent&#39;, label: &#39;Urgent&#39;, type: &#39;boolean&#39; },
+];
+
+export const Tasks = (p: { rows: Task[] }) =&gt; {
+  const [filters, setFilters] = createSignal&lt;Filter[]&gt;([{ id: &#39;f1&#39;, field: &#39;status&#39;, operator: &#39;is&#39;, value: &#39;todo&#39; }]);
+  const shown = () =&gt; filterItems(p.rows, filters(), fields);
+  return (
+    &lt;&gt;
+      &lt;Filters fields={fields} value={filters} onChange={setFilters} /&gt;
+      &lt;T&gt;{() =&gt; `${shown().length} of ${p.rows.length}`}&lt;/T&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p><code>Filters</code> shows the conditions as chips (field · operator · value, an x); a press changes one in a sheet (its operator and value), <code>+ Filter</code> chooses a field and adds one, <code>Clear all</code> removes them. Props: <code>fields</code>, <code>value</code>, <code>onChange(filters)</code>, <code>addText</code>. A <code>FilterField</code> is <code>{ key, label, type, options?, icon? }</code>; a <code>Filter</code> is <code>{ id, field, operator, value }</code>. The operators of each type (<code>operatorsOf(type)</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Operators</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>text</code></td>
+<td><code>contains</code>, <code>notContains</code>, <code>is</code>, <code>isNot</code>, <code>startsWith</code>, <code>endsWith</code>, <code>empty</code>, <code>notEmpty</code></td>
+<td>a text (without case)</td>
+</tr>
+<tr>
+<td><code>number</code></td>
+<td><code>eq</code>, <code>ne</code>, <code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code>, <code>between</code>, <code>empty</code>, <code>notEmpty</code></td>
+<td>a number, <code>[from, to]</code> for between (a side may be open)</td>
+</tr>
+<tr>
+<td><code>select</code></td>
+<td><code>is</code>, <code>isNot</code>, <code>anyOf</code>, <code>noneOf</code>, <code>empty</code>, <code>notEmpty</code></td>
+<td>an option, a list for anyOf and noneOf</td>
+</tr>
+<tr>
+<td><code>multiselect</code></td>
+<td><code>anyOf</code>, <code>noneOf</code>, <code>empty</code>, <code>notEmpty</code></td>
+<td>a list; the field of a row is a list too</td>
+</tr>
+<tr>
+<td><code>date</code></td>
+<td><code>is</code>, <code>before</code>, <code>after</code>, <code>between</code>, <code>empty</code>, <code>notEmpty</code></td>
+<td><code>&#39;YYYY-MM-DD&#39;</code>, or <code>[from, to]</code></td>
+</tr>
+<tr>
+<td><code>boolean</code></td>
+<td><code>is</code></td>
+<td><code>true</code> or <code>false</code></td>
+</tr>
+</tbody></table>
+<p><code>filterItems(items, filters, fields, get?)</code> returns the rows that match all of them (<code>get(item, key)</code> reads a field, default <code>item[key]</code>); <code>matchFilter(value, filter, type)</code> tests one value, <code>filterText(filter, field)</code> is the text of a chip, <code>newFilter(field)</code> a new one. A condition without its value filters nothing. For a server, send the filters as they are.</p>
+<img src="/lupine.js/assets/doc/demo/filters.png" width="300" alt="Filters">
+
+<h2 id="kanban-boards"><a class="header-anchor" href="#kanban-boards">#</a>Kanban boards</h2><pre><code class="language-tsx">import { createSignal, Text } from &#39;lupine.native.core&#39;;
+import { Kanban, KanbanColumn } from &#39;lupine.native.components&#39;;
+
+interface Card { id: number; title: string }
+
+export const Board = () =&gt; {
+  const [board, setBoard] = createSignal&lt;KanbanColumn&lt;Card&gt;[]&gt;([
+    { id: &#39;todo&#39;, title: &#39;To do&#39;, items: [{ id: 1, title: &#39;Write the notes&#39; }, { id: 2, title: &#39;New icons&#39; }] },
+    { id: &#39;doing&#39;, title: &#39;In progress&#39;, color: &#39;#1677ff&#39;, limit: 3, items: [{ id: 3, title: &#39;Dark charts&#39; }] },
+    { id: &#39;done&#39;, title: &#39;Done&#39;, color: &#39;#34c759&#39;, items: [] },
+  ]);
+  return (
+    &lt;Kanban
+      columns={board} strict renderCard={(card) =&gt; &lt;Text&gt;{card.title}&lt;/Text&gt;}
+      onChange={(columns, move) =&gt; setBoard(columns)}
+      canMove={(m) =&gt; m.from.column !== &#39;done&#39;}
+      onPressCard={(card) =&gt; console.log(card.id)}
+    /&gt;
+  );
+};
+</code></pre>
+<p>Columns of cards, side by side, that scroll sideways. A card is held (half a second) and dragged to another place in its column or to another column; where it would go is shown, and the board scrolls at its left and right edges. <code>onChange(columns, move)</code> gets the new columns and <code>{ item, from: { column, index }, to }</code>. Props: <code>columns</code> (<code>id</code>, <code>title</code>, <code>items</code>, <code>color</code>, <code>limit</code>: the count turns red above it), <code>renderCard(item, column)</code>, <code>onChange</code>, <code>canMove(move)</code> (may it go there?), <code>strict</code> (a full column takes no more), <code>onPressCard</code>, <code>onAdd(column)</code> (a + in its header), <code>columnWidth</code> (264), <code>handle</code> (a grip at the side drags at once: better in a page that scrolls up and down). <code>moveCard(columns, from, to)</code> is the move alone.</p>
+<img src="/lupine.js/assets/doc/demo/kanban.png" width="300" alt="Kanban">
+
+<h2 id="event-calendars"><a class="header-anchor" href="#event-calendars">#</a>Event calendars</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { CalendarEvent, EventCalendar } from &#39;lupine.native.components&#39;;
+
+export const Agenda = () =&gt; {
+  const [events, setEvents] = createSignal&lt;CalendarEvent[]&gt;([
+    { id: 1, title: &#39;Stand-up&#39;, start: new Date(2026, 11, 14, 9), end: new Date(2026, 11, 14, 9, 30) },
+    { id: 2, title: &#39;Conference&#39;, start: new Date(2026, 11, 16), end: new Date(2026, 11, 18), allDay: true, color: &#39;#d6336c&#39; },
+  ]);
+  return (
+    &lt;EventCalendar
+      events={events} weekStart={1}
+      onPressEvent={(e) =&gt; console.log(e.title)}
+      onPressSlot={(start, allDay) =&gt; setEvents([...events(), { id: Date.now(), title: &#39;New&#39;, start, end: new Date(start.getTime() + 3600000), allDay }])}
+      onChange={(e, change) =&gt; setEvents(events().map((x) =&gt; (x.id === e.id ? { ...x, ...change } : x)))}
+    /&gt;
+  );
+};
+</code></pre>
+<p>Four views: a month (the events of each day, <code>+2</code> for more; a press on a day opens it), a week and a day (the hours, the events as blocks side by side where they overlap, a row for the whole days, a line at now) and a list (the days of the month with events). In the week and day views a press on an empty hour calls <code>onPressSlot(start, false)</code> (on the half hour; on the row of the whole days <code>allDay</code> is true), an event is held and dragged to another time or day, and its lower edge is drawn to change its end; both snap to <code>step</code> minutes (15) and end in <code>onChange(event, { start, end })</code>. Without <code>onChange</code> nothing can be dragged.</p>
+<p>Props: <code>events</code> (<code>id</code>, <code>title</code>, <code>start</code>, <code>end</code>, <code>allDay</code>, <code>color</code>, <code>location</code>), <code>view</code> with <code>onViewChange</code> or <code>defaultView</code>, <code>views</code> (which can be chosen), <code>date</code> with <code>onDateChange</code> or <code>defaultDate</code>, <code>weekStart</code>, <code>hours</code> (<code>[0, 24]</code>), <code>hourHeight</code> (48), <code>scrollToHour</code> (8), <code>height</code> (520, of the hours), <code>step</code>, <code>maxPerDay</code> (3), <code>renderEvent</code>, <code>onPressEvent</code>, <code>onPressSlot</code>, <code>onChange</code>. <code>eventsOn(events, day)</code>, <code>layoutDay(events, day)</code> (the blocks of a day: minutes, column, columns), <code>weekOf(date, weekStart)</code>, <code>monthWeeks(year, month, weekStart)</code> and <code>shiftEvent(event, minutes, days, mode)</code> are the parts. To choose a day, use <code>Calendar</code> (<a href="javascript:lpPressLoad('/en/native-components/pickers')">Pickers</a>).</p>
+<img src="/lupine.js/assets/doc/demo/eventcalendar.png" width="300" alt="EventCalendar">
+
+<h2 id="gantt-charts"><a class="header-anchor" href="#gantt-charts">#</a>Gantt charts</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { Gantt, GanttTask } from &#39;lupine.native.components&#39;;
+
+export const Project = () =&gt; {
+  const [tasks, setTasks] = createSignal&lt;GanttTask[]&gt;([
+    { id: &#39;plan&#39;, title: &#39;Planning&#39;, start: new Date(2026, 11, 1), end: new Date(2026, 11, 8), group: true },
+    { id: &#39;spec&#39;, title: &#39;Spec&#39;, start: new Date(2026, 11, 1), end: new Date(2026, 11, 8), progress: 0.6, level: 1 },
+    { id: &#39;build&#39;, title: &#39;Build&#39;, start: new Date(2026, 11, 8), end: new Date(2026, 11, 20), progress: 0.2, level: 1, dependsOn: [&#39;spec&#39;] },
+    { id: &#39;launch&#39;, title: &#39;Launch&#39;, start: new Date(2026, 11, 21), end: new Date(2026, 11, 21), milestone: true, dependsOn: [&#39;build&#39;] },
+  ]);
+  return &lt;Gantt tasks={tasks} scale=&#39;day&#39; onChange={(task, change) =&gt; setTasks(tasks().map((x) =&gt; (x.id === task.id ? { ...x, ...change } : x)))} /&gt;;
+};
+</code></pre>
+<p>The titles stay at the left while the time line scrolls sideways (to today at first); the header has the months and the days (or weeks from Monday, or months and years). A task is a bar with the share done in it; a <code>milestone</code> is a diamond, a <code>group</code> a thin bar with ends, <code>level</code> indents its title; arrows go from the end of each task of <code>dependsOn</code>. A bar is held and dragged to other days, its right end is drawn to change its end; then <code>onChange(task, { start, end })</code>. Props: <code>tasks</code> (<code>id</code>, <code>title</code>, <code>start</code>, <code>end</code> (the day after the last one), <code>progress</code>, <code>color</code>, <code>group</code>, <code>milestone</code>, <code>level</code>, <code>dependsOn</code>), <code>scale</code> (<code>&#39;day&#39;</code>, <code>&#39;week&#39;</code>, <code>&#39;month&#39;</code>), <code>range</code> (<code>[first, last]</code>, default the tasks with some days around), <code>onChange</code>, <code>onPressTask</code>, <code>labelWidth</code> (128), <code>rowHeight</code> (40), <code>today</code> (a line, default true). <code>ganttRange</code>, <code>ganttTicks</code>, <code>dayOffset</code> and <code>shiftTask</code> are the parts.</p>
+<img src="/lupine.js/assets/doc/demo/gantt.png" width="300" alt="Gantt">
+
 <h2 id="long-lists"><a class="header-anchor" href="#long-lists">#</a>Long lists</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { InfiniteList, SortList, Swipeable, T, VirtualList } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
@@ -331,3 +461,5 @@ export const Lists = () =&gt; (
 );
 </code></pre>
 <p><code>VirtualList</code> (rows of any height, only those near the screen exist; <code>sticky</code> rows, <code>onEnd</code>, <code>scrollToIndex</code>), <code>SectionList</code> (groups with sticky titles), <code>InfiniteList</code> (loads the next page near the end), <code>Swipeable</code> (actions on the <code>left</code> and <code>right</code> of a row) and <code>SortList</code> (rows dragged into order by a handle) are explained in <a href="javascript:lpPressLoad('/en/native/lists')">Lists</a>.</p>
+<p><code>SortGrid</code> puts cells of a grid into another order: a cell is held (with <code>hold={false}</code> at once) and dragged, the others make room. <code>&lt;SortGrid items={apps} columns={4} gap={12} itemHeight={86} onChange={setApps}&gt;{(app) =&gt; &lt;AppIcon app={app} /&gt;}&lt;/SortGrid&gt;</code>; without <code>itemHeight</code> the cells are squares.</p>
+<img src="/lupine.js/assets/doc/demo/sortgrid.png" width="300" alt="SortGrid">

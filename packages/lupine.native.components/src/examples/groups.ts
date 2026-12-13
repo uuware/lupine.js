@@ -9,6 +9,14 @@ import { data } from './data';
 import { tableMore } from './data/table-more';
 import { display } from './display';
 import { displayMore } from './display/more';
+import { displayFiles } from './display/files';
+import { actionsToggle } from './actions/toggle';
+import { formsPhone } from './forms/phone';
+import { formsFloating } from './forms/floating';
+import { chatMore, displayDiff, formsSurvey } from './chat/more';
+import { mediaAttachment } from './media/attachment';
+import { dataBoard, dataFilters, listsGrid } from './data/board';
+import { dataSchedule } from './data/schedule';
 import { effects, effectsDisplay } from './effects';
 import { formsMore } from './forms/more';
 import { pickersMore } from './forms/range';
@@ -26,19 +34,19 @@ import { structureForms, structureLayout, structureMedia } from './structure';
 
 /** The examples of lupine.native.components, with their tests. */
 export const exampleGroups: ExampleGroup[] = [
-  { id: 'forms', name: 'Controls and forms', icon: icons.pencil, color: '#1677ff', examples: [...forms, ...formsMore, ...structureForms, ...actionsForms, ...inputsForms] },
+  { id: 'forms', name: 'Controls and forms', icon: icons.pencil, color: '#1677ff', examples: [...forms, ...formsMore, ...structureForms, ...actionsForms, ...formsFloating, ...actionsToggle, ...formsPhone, ...formsSurvey, ...inputsForms] },
   { id: 'icons', name: 'Icons', icon: icons.star, color: '#f59f00', examples: iconExamples },
   { id: 'pickers', name: 'Pickers', icon: icons.calendar, color: '#ff9500', examples: [...pickers, ...pickersMore, ...inputsPickers] },
   { id: 'overlays', name: 'Overlays', icon: icons.layers, color: '#5e5ce6', examples: [...overlays, ...actionsOverlays] },
-  { id: 'lists', name: 'Lists', icon: icons.list, color: '#34c759', examples: lists },
+  { id: 'lists', name: 'Lists', icon: icons.list, color: '#34c759', examples: [...lists, ...listsGrid] },
   { id: 'animation', name: 'Animation', icon: icons.star, color: '#ff2d55', examples: [...animation, ...effects] },
   { id: 'nav', name: 'Navigation', icon: icons.menu, color: '#0a84ff', examples: [...nav, ...actionsNav] },
   { id: 'layout', name: 'Layout', icon: icons.grid, color: '#30b0c7', examples: [...layout, ...structureLayout] },
-  { id: 'display', name: 'Display', icon: icons.tag, color: '#e8590c', examples: [...display, ...displayMore, ...actionsDisplay, ...effectsDisplay, ...inputsDisplay] },
-  { id: 'media', name: 'Media and files', icon: icons.image, color: '#0c8599', examples: [...media, ...structureMedia, ...players] },
-  { id: 'data', name: 'Data', icon: icons.file, color: '#8e6f3e', examples: [...data, ...tableMore] },
+  { id: 'display', name: 'Display', icon: icons.tag, color: '#e8590c', examples: [...display, ...displayMore, ...displayFiles, ...displayDiff, ...actionsDisplay, ...effectsDisplay, ...inputsDisplay] },
+  { id: 'media', name: 'Media and files', icon: icons.image, color: '#0c8599', examples: [...media, ...structureMedia, ...mediaAttachment, ...players] },
+  { id: 'data', name: 'Data', icon: icons.file, color: '#8e6f3e', examples: [...data, ...dataFilters, ...dataBoard, ...dataSchedule, ...tableMore] },
   { id: 'charts', name: 'Charts', icon: icons.sun, color: '#00a86b', examples: [...charts, ...chartsMore] },
-  { id: 'chat', name: 'Chat and AI', icon: icons.messageCircle, color: '#7048e8', examples: chat },
+  { id: 'chat', name: 'Chat and AI', icon: icons.messageCircle, color: '#7048e8', examples: [...chat, ...chatMore] },
   { id: 'pages', name: 'Pages', icon: icons.layoutTemplate, color: '#d6336c', examples: pages },
   { id: 'game', name: 'Games', icon: icons.heart, color: '#5e5ce6', examples: games },
 ];

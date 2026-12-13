@@ -101,6 +101,41 @@ export const Editor = () =&gt; {
 <td>a main action and an arrow beside it that opens a menu of more: <code>title</code>, <code>icon</code>, <code>onPress</code>, <code>items</code> (as in <code>PopupMenu</code>: <code>label</code>, <code>value</code>, <code>icon</code>, <code>destructive</code>, <code>disabled</code>), <code>onSelect(value)</code>, <code>kind</code> (<code>&#39;primary&#39;</code> default), <code>size</code>, <code>disabled</code>, <code>loading</code>, <code>menuWidth</code>, <code>style</code></td>
 </tr>
 </tbody></table>
+<h2 id="toggles"><a class="header-anchor" href="#toggles">#</a>Toggles</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { Toggle, ToggleGroup } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const Toolbar = () =&gt; {
+  const [marks, setMarks] = createSignal&lt;string[]&gt;([&#39;bold&#39;]);
+  const [align, setAlign] = createSignal&lt;string | null&gt;(&#39;left&#39;);
+  return (
+    &lt;View style={{ gap: 12 }}&gt;
+      &lt;Toggle icon={icons.star} title=&#39;Starred&#39; kind=&#39;outline&#39; onChange={(on) =&gt; console.log(on)} /&gt;
+      &lt;ToggleGroup multiple value={marks} onChange={setMarks} items={[{ key: &#39;bold&#39;, icon: icons.bold }, { key: &#39;italic&#39;, icon: icons.italic }, { key: &#39;underline&#39;, icon: icons.underline }]} /&gt;
+      &lt;ToggleGroup required attached kind=&#39;outline&#39; value={align} onChange={setAlign} items={[{ key: &#39;left&#39;, icon: icons.alignLeft }, { key: &#39;center&#39;, icon: icons.alignCenter }, { key: &#39;right&#39;, icon: icons.alignRight }]} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Toggle</code></td>
+<td>a button that stays pressed until it is pressed again: <code>pressed</code> with <code>onChange(pressed)</code>, or <code>defaultPressed</code>; <code>icon</code>, <code>title</code>, <code>kind</code> (<code>&#39;ghost&#39;</code> default: no line until pressed, <code>&#39;outline&#39;</code>), <code>size</code>, <code>disabled</code>, <code>style</code></td>
+</tr>
+<tr>
+<td><code>ToggleGroup</code></td>
+<td>toggles of one choice (<code>value</code> is a key or <code>null</code>) or, with <code>multiple</code>, of many (<code>value</code> is a list of keys): <code>items</code> (<code>key</code>, <code>title</code>, <code>icon</code>, <code>disabled</code>), <code>value</code> with <code>onChange</code>, or <code>defaultValue</code>; <code>required</code> (one stays pressed), <code>attached</code> (joined like a <code>ButtonGroup</code>), <code>gap</code>, <code>kind</code>, <code>size</code>. The testID of a toggle is <code>&lt;testID&gt;-&lt;key&gt;</code></td>
+</tr>
+</tbody></table>
+<p>A <code>ButtonGroup</code> with <code>value</code> looks like buttons and always has one chosen; a <code>ToggleGroup</code> is for a toolbar: marks that are on or off.</p>
+<img src="/lupine.js/assets/doc/demo/toggle.png" width="300" alt="Toggle, ToggleGroup">
+
 <h2 id="floating-buttons"><a class="header-anchor" href="#floating-buttons">#</a>Floating buttons</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { Fab, FloatingIconMenu } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
@@ -304,6 +339,41 @@ export const Order = () =&gt; {
 </tbody></table>
 <p>To choose, use <code>Chips</code> (<a href="javascript:lpPressLoad('/en/native-components/forms')">Forms</a>), not tags. An <code>Alert</code> stays in the page; a <code>Banner</code> comes from the top and a <code>Toast</code> goes away by itself (<a href="javascript:lpPressLoad('/en/native-components/overlays')">Overlays</a>). Its <code>action</code> is <code>{ label, onPress }</code> (a button at the right) or anything; <code>closable</code> adds an x, and it hides itself unless <code>visible</code> is given; <code>bar</code> draws a line of the color at the left instead of a border.</p>
 <p>A <code>Tone</code> is <code>&#39;default&#39;</code>, <code>&#39;primary&#39;</code>, <code>&#39;success&#39;</code>, <code>&#39;info&#39;</code>, <code>&#39;warning&#39;</code>, <code>&#39;error&#39;</code> or any color. <code>toneColors(tone)</code> returns its <code>[strong color, light background]</code> in the current theme, for controls of your own.</p>
+<h2 id="icon-tiles-and-markers"><a class="header-anchor" href="#icon-tiles-and-markers">#</a>Icon tiles and markers</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { IconTile, Marker } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const Run = () =&gt; (
+  &lt;View style={{ gap: 12 }}&gt;
+    &lt;View style={{ flexDirection: &#39;row&#39;, gap: 10 }}&gt;
+      &lt;IconTile icon={icons.shield} tone=&#39;success&#39; /&gt;
+      &lt;IconTile icon={icons.zap} tone=&#39;warning&#39; variant=&#39;solid&#39; shape=&#39;circle&#39; /&gt;
+      &lt;IconTile icon={icons.sparkles} tone=&#39;#7048e8&#39; variant=&#39;gradient&#39; size=&#39;large&#39; /&gt;
+    &lt;/View&gt;
+    &lt;Marker kind=&#39;divider&#39; text=&#39;Today&#39; /&gt;
+    &lt;Marker status=&#39;success&#39; text=&#39;Tests passed&#39; meta=&#39;2.4 s&#39; /&gt;
+    &lt;Marker status=&#39;running&#39; text=&#39;Building&#39; /&gt;
+    &lt;Marker status=&#39;error&#39; text=&#39;Upload failed&#39; meta=&#39;12:03&#39; onPress={() =&gt; console.log(&#39;details&#39;)} /&gt;
+  &lt;/View&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Props</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>IconTile</code></td>
+<td>an icon on a tile of color, at the start of a row, for a feature or a figure: <code>icon</code>, <code>tone</code> (default <code>&#39;primary&#39;</code>), <code>variant</code> (<code>&#39;soft&#39;</code> default, <code>&#39;solid&#39;</code>, <code>&#39;outline&#39;</code>, <code>&#39;gradient&#39;</code>), <code>size</code> (<code>&#39;small&#39;</code> 32, <code>&#39;medium&#39;</code> 44, <code>&#39;large&#39;</code> 56, <code>&#39;xlarge&#39;</code> 72 or a number), <code>shape</code> (<code>&#39;rounded&#39;</code> default, <code>&#39;circle&#39;</code>, <code>&#39;square&#39;</code>), <code>onPress</code></td>
+</tr>
+<tr>
+<td><code>Marker</code></td>
+<td>a line of state in a log or a run (an icon, the text, <code>meta</code> on the right): <code>text</code>, <code>status</code> (<code>&#39;neutral&#39;</code> default, <code>&#39;info&#39;</code>, <code>&#39;success&#39;</code>, <code>&#39;warning&#39;</code>, <code>&#39;error&#39;</code>, <code>&#39;running&#39;</code> (it turns), <code>&#39;pending&#39;</code>), <code>icon</code> (another one), <code>meta</code>, <code>onPress</code>; with <code>kind=&#39;divider&#39;</code> the text sits between two lines</td>
+</tr>
+</tbody></table>
+<p><img src="/lupine.js/assets/doc/demo/icontile.png" width="300" alt="IconTile"> <img src="/lupine.js/assets/doc/demo/marker.png" width="300" alt="Marker"></p>
 <h2 id="countdowns-and-texts"><a class="header-anchor" href="#countdowns-and-texts">#</a>Countdowns and texts</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { Button, Countdown, createCountdown, Highlight, NoticeBar, TextEllipsis } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;

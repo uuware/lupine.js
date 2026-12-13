@@ -101,6 +101,41 @@ export const Editor = () =&gt; {
 <td>一个主操作，旁边的箭头打开更多操作的菜单：<code>title</code>、<code>icon</code>、<code>onPress</code>，<code>items</code>（和 <code>PopupMenu</code> 相同：<code>label</code>、<code>value</code>、<code>icon</code>、<code>destructive</code>、<code>disabled</code>），<code>onSelect(value)</code>，<code>kind</code>（<code>&#39;primary&#39;</code> 默认），<code>size</code>、<code>disabled</code>、<code>loading</code>、<code>menuWidth</code>、<code>style</code></td>
 </tr>
 </tbody></table>
+<h2 id="开关按钮"><a class="header-anchor" href="#开关按钮">#</a>开关按钮</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { Toggle, ToggleGroup } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const Toolbar = () =&gt; {
+  const [marks, setMarks] = createSignal&lt;string[]&gt;([&#39;bold&#39;]);
+  const [align, setAlign] = createSignal&lt;string | null&gt;(&#39;left&#39;);
+  return (
+    &lt;View style={{ gap: 12 }}&gt;
+      &lt;Toggle icon={icons.star} title=&#39;收藏&#39; kind=&#39;outline&#39; onChange={(on) =&gt; console.log(on)} /&gt;
+      &lt;ToggleGroup multiple value={marks} onChange={setMarks} items={[{ key: &#39;bold&#39;, icon: icons.bold }, { key: &#39;italic&#39;, icon: icons.italic }, { key: &#39;underline&#39;, icon: icons.underline }]} /&gt;
+      &lt;ToggleGroup required attached kind=&#39;outline&#39; value={align} onChange={setAlign} items={[{ key: &#39;left&#39;, icon: icons.alignLeft }, { key: &#39;center&#39;, icon: icons.alignCenter }, { key: &#39;right&#39;, icon: icons.alignRight }]} /&gt;
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Toggle</code></td>
+<td>按下后保持按下状态、再按一次才弹起的按钮：<code>pressed</code> 加 <code>onChange(pressed)</code>，或 <code>defaultPressed</code>；<code>icon</code>、<code>title</code>、<code>kind</code>（<code>&#39;ghost&#39;</code> 默认：按下之前没有边框，还有 <code>&#39;outline&#39;</code>）、<code>size</code>、<code>disabled</code>、<code>style</code></td>
+</tr>
+<tr>
+<td><code>ToggleGroup</code></td>
+<td>一组开关按钮，单选（<code>value</code> 是一个 key 或 <code>null</code>），或加上 <code>multiple</code> 后多选（<code>value</code> 是 key 的列表）：<code>items</code>（<code>key</code>、<code>title</code>、<code>icon</code>、<code>disabled</code>），<code>value</code> 加 <code>onChange</code>，或 <code>defaultValue</code>；<code>required</code>（总有一个保持按下），<code>attached</code>（像 <code>ButtonGroup</code> 一样连在一起），<code>gap</code>，<code>kind</code>，<code>size</code>。每个按钮的 testID 是 <code>&lt;testID&gt;-&lt;key&gt;</code></td>
+</tr>
+</tbody></table>
+<p>带 <code>value</code> 的 <code>ButtonGroup</code> 外观是一排按钮，总有一个被选中；<code>ToggleGroup</code> 用在工具栏上：一个个可以打开或关闭的格式。</p>
+<img src="/lupine.js/assets/doc/demo/toggle.png" width="300" alt="Toggle, ToggleGroup">
+
 <h2 id="悬浮按钮"><a class="header-anchor" href="#悬浮按钮">#</a>悬浮按钮</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { Fab, FloatingIconMenu } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
@@ -304,6 +339,41 @@ export const Order = () =&gt; {
 </tbody></table>
 <p><code>Tag</code> 只用来展示；要让用户选择，请用 <code>Chips</code>（见<a href="javascript:lpPressLoad('/zh/native-components/forms')">表单</a>）。<code>Alert</code> 固定在页面里；<code>Banner</code> 从顶部出现，<code>Toast</code> 会自己消失（见<a href="javascript:lpPressLoad('/zh/native-components/overlays')">弹层</a>）。<code>action</code> 可以是 <code>{ label, onPress }</code>（右边的一个按钮），也可以是任意内容；<code>closable</code> 加一个 ×，点了以后它自己隐藏，除非给了 <code>visible</code>；<code>bar</code> 把四周的边框换成左边的一条色带。</p>
 <p><code>Tone</code> 可以是 <code>&#39;default&#39;</code>、<code>&#39;primary&#39;</code>、<code>&#39;success&#39;</code>、<code>&#39;info&#39;</code>、<code>&#39;warning&#39;</code>、<code>&#39;error&#39;</code> 或任意颜色。自己写控件时，<code>toneColors(tone)</code> 返回当前主题下它的 <code>[主色, 浅色背景]</code>。</p>
+<h2 id="图标块和状态标记"><a class="header-anchor" href="#图标块和状态标记">#</a>图标块和状态标记</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { IconTile, Marker } from &#39;lupine.native.components&#39;;
+import * as icons from &#39;lupine.core/icons&#39;;
+
+export const Run = () =&gt; (
+  &lt;View style={{ gap: 12 }}&gt;
+    &lt;View style={{ flexDirection: &#39;row&#39;, gap: 10 }}&gt;
+      &lt;IconTile icon={icons.shield} tone=&#39;success&#39; /&gt;
+      &lt;IconTile icon={icons.zap} tone=&#39;warning&#39; variant=&#39;solid&#39; shape=&#39;circle&#39; /&gt;
+      &lt;IconTile icon={icons.sparkles} tone=&#39;#7048e8&#39; variant=&#39;gradient&#39; size=&#39;large&#39; /&gt;
+    &lt;/View&gt;
+    &lt;Marker kind=&#39;divider&#39; text=&#39;今天&#39; /&gt;
+    &lt;Marker status=&#39;success&#39; text=&#39;测试通过&#39; meta=&#39;2.4 s&#39; /&gt;
+    &lt;Marker status=&#39;running&#39; text=&#39;构建中&#39; /&gt;
+    &lt;Marker status=&#39;error&#39; text=&#39;上传失败&#39; meta=&#39;12:03&#39; onPress={() =&gt; console.log(&#39;details&#39;)} /&gt;
+  &lt;/View&gt;
+);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>IconTile</code></td>
+<td>彩色方块上的图标，放在一行的开头，用来表示一项功能或一个数据：<code>icon</code>、<code>tone</code>（默认 <code>&#39;primary&#39;</code>）、<code>variant</code>（<code>&#39;soft&#39;</code> 默认、<code>&#39;solid&#39;</code>、<code>&#39;outline&#39;</code>、<code>&#39;gradient&#39;</code>）、<code>size</code>（<code>&#39;small&#39;</code> 32、<code>&#39;medium&#39;</code> 44、<code>&#39;large&#39;</code> 56、<code>&#39;xlarge&#39;</code> 72，或数字）、<code>shape</code>（<code>&#39;rounded&#39;</code> 默认、<code>&#39;circle&#39;</code>、<code>&#39;square&#39;</code>）、<code>onPress</code></td>
+</tr>
+<tr>
+<td><code>Marker</code></td>
+<td>日志或运行过程里表示状态的一行（图标、文字、右边的 <code>meta</code>）：<code>text</code>、<code>status</code>（<code>&#39;neutral&#39;</code> 默认、<code>&#39;info&#39;</code>、<code>&#39;success&#39;</code>、<code>&#39;warning&#39;</code>、<code>&#39;error&#39;</code>、<code>&#39;running&#39;</code>（会转动）、<code>&#39;pending&#39;</code>）、<code>icon</code>（换一个图标）、<code>meta</code>、<code>onPress</code>；<code>kind=&#39;divider&#39;</code> 时文字夹在两条线中间</td>
+</tr>
+</tbody></table>
+<p><img src="/lupine.js/assets/doc/demo/icontile.png" width="300" alt="IconTile"> <img src="/lupine.js/assets/doc/demo/marker.png" width="300" alt="Marker"></p>
 <h2 id="倒计时和文字"><a class="header-anchor" href="#倒计时和文字">#</a>倒计时和文字</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { Button, Countdown, createCountdown, Highlight, NoticeBar, TextEllipsis } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;

@@ -20,6 +20,11 @@ static NSString* nameOfKey(NSEvent* event) {
 - (void)noResponderFor:(SEL)selector {
   if (selector != @selector(keyDown:)) [super noResponderFor:selector];
 }
+- (BOOL)makeFirstResponder:(NSResponder*)responder {
+  const BOOL ok = [super makeFirstResponder:responder];
+  if (ok) lnFocusMoved(self.firstResponder);
+  return ok;
+}
 @end
 
 @interface AppDelegate : NSObject <NSApplicationDelegate>

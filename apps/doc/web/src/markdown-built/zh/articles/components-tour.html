@@ -1,0 +1,105 @@
+<h1 id="lupine-native-components-图鉴-200-多个组件-五个平台通用"><a class="header-anchor" href="#lupine-native-components-图鉴-200-多个组件-五个平台通用">#</a>lupine.native.components 图鉴：200 多个组件，五个平台通用</h1><p><img src="/lupine.js/assets/doc/components-tour/platforms-zh.png" alt="同样的组件，原生的控件"></p>
+<p><a href="https://github.com/uuware/lupine.js">Lupine.js</a> 的原生应用用 TypeScript、signal 和 TSX 编写，直接驱动<strong>各平台自己的控件</strong>：iOS 上是 UIKit，Android 上是 Android View，macOS 上是 AppKit，Windows 上用 Direct2D 绘制，Web 上是 DOM。没有 WebView，也没有虚拟 DOM（<a href="https://uuware.github.io/lupine.js/zh/articles/lupine-native-5-platforms">五个平台的详细介绍</a>）。</p>
+<p>不过一个应用光有按钮是不够的。<code>lupine.native.components</code> 是配套的组件库：<strong>200 多个组件</strong>，从输入框到甘特图都有。本文按类别挑出最常用的组件，每类配一张合成图，再附几行生成它的代码。</p>
+<p>所有组件都：</p>
+<ul>
+<li><strong>在 iOS、Android、macOS、Windows 和 Web 上外观和行为一致</strong>，也能用在 lupine.web 的页面里；</li>
+<li><strong>颜色取自主题</strong>（浅色、深色或你自己定义的），<strong>文字取自当前语言</strong>（内置英文、简体中文和日文）；</li>
+<li>是普通的函数加 signal：<code>value={name}</code> 配 <code>onChange={setName}</code>，不需要订阅什么；</li>
+<li>都有<strong>在线示例、源码和测试</strong>：共 188 个示例，同一套测试在每个平台上运行。</li>
+</ul>
+<p>每个组件都可以直接在浏览器里试：<strong><a href="https://uuware.github.io/lupine.js/demo">示例页面</a></strong>（每个示例右上角的 <code>&lt;/&gt;</code> 按钮显示它的代码）。</p>
+<h2 id="表单与输入"><a class="header-anchor" href="#表单与输入">#</a>表单与输入</h2><p><img src="/lupine.js/assets/doc/components-tour/forms-zh.png" alt="表单与输入"></p>
+<p><code>createForm</code> 保存表单的值，按规则校验，用一个展开运算符就能连接到输入框：</p>
+<pre><code class="language-tsx">import { Button, createForm, PasswordField, rules, Select, TextField, Toast } from &#39;lupine.native.components&#39;;
+
+export const SignUp = () =&gt; {
+  const form = createForm(
+    { email: &#39;&#39;, password: &#39;&#39;, country: &#39;&#39; },
+    { email: [rules.required(), rules.email()], password: [rules.required(), rules.min(8)], country: rules.required() }
+  );
+  return (
+    &lt;&gt;
+      &lt;TextField floating label=&#39;邮箱&#39; keyboardType=&#39;email&#39; {...form.text(&#39;email&#39;)} /&gt;
+      &lt;PasswordField label=&#39;密码&#39; hint=&#39;至少 8 个字符&#39; {...form.text(&#39;password&#39;)} /&gt;
+      &lt;Select label=&#39;国家&#39; search options={[&#39;中国&#39;, &#39;德国&#39;, &#39;日本&#39;]} {...form.field(&#39;country&#39;)} /&gt;
+      &lt;Button title=&#39;注册&#39; kind=&#39;primary&#39; block onPress={() =&gt; form.validate() &amp;&amp; Toast.success(&#39;欢迎&#39;)} /&gt;
+    &lt;/&gt;
+  );
+};
+</code></pre>
+<p>输入框被修改过或调用 <code>validate()</code> 之后才显示错误；规则也可以是异步的（比如检查用户名是否已被占用），表单会滚动到第一个有错误的输入框。图中有：</p>
+<ul>
+<li><strong>TextField</strong>：标签、提示、图标、前后缀、清除按钮；加上 <code>floating</code> 后标签会浮到边框上。</li>
+<li><strong>OTP</strong>（验证码、PIN），<strong>PhoneInput</strong>（带国旗和号码格式），<strong>MaskInput</strong>。</li>
+<li><strong>Select</strong>（分组、搜索、标签式多选），<strong>TreeSelect</strong>，<strong>Autocomplete</strong>（从列表中提示，或调用耗时的搜索）。</li>
+<li><strong>MarkSlider</strong>、<strong>RangeSlider</strong>、<strong>Knob</strong>、<strong>Stars</strong>（半颗星、心形，可以用手指拖动）。</li>
+<li><strong>Cropper</strong>：裁剪头像和图片；可以拖动裁剪框，拖动四角调整大小，用两指或触控板缩放图片。</li>
+</ul>
+<p>图中没有的还有：Checkbox、Radio、Toggle、Stepper、Chips、TagInput、ColorField、Signature、EmojiPicker、Questionnaire 等。</p>
+<h2 id="选择器与日历"><a class="header-anchor" href="#选择器与日历">#</a>选择器与日历</h2><p><img src="/lupine.js/assets/doc/components-tour/pickers-zh.png" alt="选择器与日历"></p>
+<p><strong>Calendar</strong>（标记、角标、不可选的日期），<strong>DateRangePicker</strong> 和 <strong>RangeCalendar</strong>（带“最近 7 天”这类快捷选项），<strong>MonthPicker</strong>、<strong>QuarterPicker</strong>、<strong>YearPicker</strong>，<strong>ColorPicker</strong>，<strong>DateWheels</strong> 和 <strong>Wheel</strong>（iOS 风格的滚轮），<strong>Cascader</strong>（省市区）。月份和星期的名称、一周从哪天开始，都跟随当前语言。</p>
+<h2 id="浮层-底部菜单-对话框等"><a class="header-anchor" href="#浮层-底部菜单-对话框等">#</a>浮层：底部菜单、对话框等</h2><p><img src="/lupine.js/assets/doc/components-tour/overlays-zh.png" alt="浮层：底部菜单、对话框等"></p>
+<p>在手机上，询问最好出现在屏幕底部，大拇指够得着的地方。每个浮层都是一个可以 <code>await</code> 的函数：</p>
+<pre><code class="language-tsx">import { ActionSheet, MessageBox, Toast } from &#39;lupine.native.components&#39;;
+
+const remove = async () =&gt; {
+  if (await MessageBox.confirm({ message: &#39;确定删除吗？&#39;, okText: &#39;删除&#39;, destructive: true })) Toast.success(&#39;已删除&#39;);
+};
+const pick = async () =&gt; {
+  const index = await ActionSheet.select({ title: &#39;照片&#39;, options: [&#39;拍照&#39;, &#39;从相册选择&#39;, &#39;删除&#39;], destructive: 2 }); // -1：取消
+};
+</code></pre>
+<p>另外还有：<strong>Dialog</strong>，<strong>openSheet</strong> 和 <strong>DragSheet</strong>（可以停在几个高度的面板），<strong>CommandPalette</strong>（命令面板，支持 Ctrl+K 这类快捷键），<strong>ShareSheet</strong>，<strong>startTour</strong>（界面引导），<strong>Popover</strong>、<strong>Tooltip</strong>、<strong>PopupMenu</strong>、<strong>ContextMenu</strong>，<strong>Toast</strong> 和 <strong>Snackbar</strong>。它们都显示在应用根部的同一个 <code>OverlayHost</code> 里，所以 Android 的返回键和 Esc 键会关闭最上面的那一个。</p>
+<h2 id="数据"><a class="header-anchor" href="#数据">#</a>数据</h2><p><img src="/lupine.js/assets/doc/components-tour/data-zh.png" alt="数据"></p>
+<ul>
+<li><strong>DataTable</strong>（<code>lupine.native.components/table</code>）：排序、搜索、分页、选择、固定列、可展开的行和树形表格。</li>
+<li><strong>Kanban</strong>（看板）：长按卡片，拖到别的位置或别的列；可以限制每列的数量，拖到边缘时自动滚动。</li>
+<li><strong>Gantt</strong>（甘特图）：带进度和依赖关系的任务；拖动条形改日期，拖动末端改长度。</li>
+<li><strong>EventCalendar</strong>（日程日历）：月、周、日和列表视图；点空白时段新建事件，长按事件可以移动。</li>
+<li><strong>Filters</strong>（“状态是 待办、进行中 之一”这样的筛选条件），<strong>Statistic</strong>，<strong>Descriptions</strong>。</li>
+</ul>
+<pre><code class="language-tsx">&lt;Kanban
+  columns={board} strict renderCard={(card) =&gt; &lt;Text&gt;{card.title}&lt;/Text&gt;}
+  onChange={(columns) =&gt; setBoard(columns)}
+  canMove={(m) =&gt; m.from.column !== &#39;done&#39;}
+/&gt;
+</code></pre>
+<h2 id="图表"><a class="header-anchor" href="#图表">#</a>图表</h2><p><img src="/lupine.js/assets/doc/components-tour/charts-zh.png" alt="图表"></p>
+<p><code>lupine.native.components/charts</code> 用 canvas 绘制，所以各平台完全一样；只有导入了它的应用才会打包它。有折线图、面积图、柱状图、条形图、组合图（柱加线）、饼图、环形图、仪表盘（也可以当输入控件：拖动指针）、雷达图、散点图、热力图、漏斗图、迷你图和条形列表。点击图表会显示该点的数值。</p>
+<pre><code class="language-tsx">import { LineChart } from &#39;lupine.native.components/charts&#39;;
+
+const data = {
+  categories: [&#39;Q1&#39;, &#39;Q2&#39;, &#39;Q3&#39;, &#39;Q4&#39;],
+  series: [
+    { name: &#39;今年&#39;, values: [12000, 19000, null, 24000] }, // null：断开
+    { name: &#39;去年&#39;, values: [10000, 14000, 13000, 18000] },
+  ],
+};
+&lt;LineChart title=&#39;销售额&#39; data={data} height={220} curved /&gt;;
+</code></pre>
+<h2 id="聊天与-ai"><a class="header-anchor" href="#聊天与-ai">#</a>聊天与 AI</h2><p><img src="/lupine.js/assets/doc/components-tour/chat-zh.png" alt="聊天与 AI"></p>
+<p>聊天应用和 AI 助手需要的组件：<strong>ChatList</strong> 和 <strong>ChatBubble</strong>（时间、已读标记、“发送失败，点击重试”），<strong>PromptInput</strong>（带附件和停止按钮），<strong>TypingDots</strong>，<strong>Suggestions</strong>；用来显示模型回答的有 <strong>StreamingMarkdown</strong>（文字增长时只重绘最后一块）、<strong>Thinking</strong>、<strong>ToolCall</strong> 和 <strong>Trace</strong>（Agent 的执行步骤）。<strong>CodeBlock</strong> 显示代码，支持高亮行和 diff，<strong>Attachment</strong> 显示文件和上传进度。</p>
+<pre><code class="language-tsx">&lt;ChatList messages={messages} showAvatars={false} empty={&lt;Suggestions items={prompts} onPick={ask} /&gt;} /&gt;
+&lt;PromptInput busy={busy} onStop={stop} onSend={(question) =&gt; ask(question)} attach=&#39;files&#39; placeholder=&#39;有什么可以帮你？&#39; /&gt;
+</code></pre>
+<h2 id="展示-媒体与导航"><a class="header-anchor" href="#展示-媒体与导航">#</a>展示、媒体与导航</h2><p><img src="/lupine.js/assets/doc/components-tour/more-zh.png" alt="展示、媒体与导航"></p>
+<p><strong>Markdown</strong>（以及 HTML），<strong>QRCode</strong> 和 <strong>Barcode</strong>，<strong>FileTypeIcon</strong>，<strong>Picture</strong>（占位、淡入、失败重试、懒加载、全屏预览和缩放），<strong>Upload</strong>，<strong>Carousel</strong>，<strong>Timeline</strong>，<strong>Steps</strong> 和 <strong>Wizard</strong>，<strong>Tabs</strong>，<strong>NavTree</strong>，<strong>Avatar</strong> 和 <strong>AvatarGroup</strong>，<strong>Alert</strong>，<strong>SortGrid</strong>（长按图标拖动，其他图标自动让位）。整个应用层面还有：<strong>Pages</strong>（路由、标签页、页面入栈、侧滑返回），以及 <strong>NavBar</strong>（手机上是底部标签栏，宽屏上是侧边栏）。</p>
+<h2 id="主题-浅色-深色和自定义"><a class="header-anchor" href="#主题-浅色-深色和自定义">#</a>主题：浅色、深色和自定义</h2><p><img src="/lupine.js/assets/doc/components-tour/themes-zh.png" alt="主题"></p>
+<p>组件里不写死颜色，颜色都来自主题；切换主题时所有界面一次重绘。内置 <code>light</code>、<code>dark</code>、<code>ocean</code> 和 <code>sand</code>，<code>deriveTheme</code> 可以从一个背景色和一个主色生成整套主题，<code>&#39;system&#39;</code> 跟随系统：</p>
+<pre><code class="language-tsx">import { addThemes, deriveTheme, setThemePref } from &#39;lupine.native.components&#39;;
+
+addThemes({ forest: deriveTheme(&#39;forest&#39;, { bg: &#39;#10231a&#39;, primary: &#39;#3ccf65&#39; }) });
+setThemePref(&#39;forest&#39;); // 或 &#39;light&#39;、&#39;dark&#39;、&#39;system&#39;
+</code></pre>
+<h2 id="如何开始"><a class="header-anchor" href="#如何开始">#</a>如何开始</h2><pre><code class="language-bash">npx create-lupine@latest   # 选一个模板，比如 fullstack-note
+</code></pre>
+<p>模板里已经用上了这些组件。在你自己的应用里：</p>
+<pre><code class="language-tsx">import { Button, OverlayHost, Pages, Screen, Toast } from &#39;lupine.native.components&#39;;
+</code></pre>
+<ul>
+<li>每个组件的文档：<a href="https://uuware.github.io/lupine.js/zh/native-components/overview">原生组件</a></li>
+<li>所有在线示例：<a href="https://uuware.github.io/lupine.js/demo">示例页面</a></li>
+<li>源码：<a href="https://github.com/uuware/lupine.js">github.com/uuware/lupine.js</a></li>
+</ul>
+<p>如果缺少你需要的组件，欢迎提 issue：上面大部分组件都是因为某个应用需要才加进来的。</p>

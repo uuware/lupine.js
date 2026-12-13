@@ -54,6 +54,19 @@
   for (NSView* v = self; v; v = v.superview)
     if ([v isKindOfClass:LNView.class]) [(LNView*)v touch:type event:event];
 }
+// a pinch of the trackpad: zoom events (by how much since the last one) for the pinches of gestures.ts
+- (void)magnifyWithEvent:(NSEvent*)event {
+  const BOOL end = event.phase & (NSEventPhaseEnded | NSEventPhaseCancelled);
+  const CGFloat height = self.window.contentView.bounds.size.height;
+  BOOL heard = NO;
+  for (NSView* v = self; v; v = v.superview) {
+    if (![v isKindOfClass:LNView.class] || !((LNView*)v).onTouch) continue;
+    const NSPoint p = [v convertPoint:event.locationInWindow fromView:nil];
+    ((LNView*)v).onTouch([NSString stringWithFormat:@"%@,%.0f,0,%.4f|0,%.2f,%.2f,%.2f,%.2f", end ? @"zoomend" : @"zoom", event.timestamp * 1000, 1 + event.magnification, p.x, p.y, event.locationInWindow.x, height - event.locationInWindow.y]);
+    heard = YES;
+  }
+  if (!heard) [super magnifyWithEvent:event];
+}
 - (LNView*)pressable {
   for (NSView* v = self; v; v = v.superview) {
     if (![v isKindOfClass:LNView.class]) continue;
@@ -379,8 +392,15 @@
 @property(nonatomic) NSInteger maxLength;
 @property(nonatomic) NSTextField* placeholder; // of a text area
 @property(nonatomic, copy) void (^onEdit)(void); // any change of the text, for its size
+@property(nonatomic) BOOL focused;
 @end
 @implementation LNTarget
+// begin-editing comes only with the first key, so the window also tells when a field gets the focus
+- (void)focus:(BOOL)on {
+  if (on == self.focused) return;
+  self.focused = on;
+  if (self.onFocus) self.onFocus(on);
+}
 - (void)action:(id)sender {
   if (self.onAction) self.onAction(sender);
 }
@@ -392,8 +412,8 @@
   if (self.onEdit) self.onEdit();
   if (self.onText) self.onText(field.stringValue);
 }
-- (void)controlTextDidBeginEditing:(NSNotification*)note { if (self.onFocus) self.onFocus(YES); }
-- (void)controlTextDidEndEditing:(NSNotification*)note { if (self.onFocus) self.onFocus(NO); }
+- (void)controlTextDidBeginEditing:(NSNotification*)note { [self focus:YES]; }
+- (void)controlTextDidEndEditing:(NSNotification*)note { [self focus:NO]; }
 - (BOOL)control:(NSControl*)control textView:(NSTextView*)view doCommandBySelector:(SEL)command {
   if (command == @selector(insertNewline:) && self.onSubmit) {
     self.onSubmit(control.stringValue);
@@ -408,8 +428,8 @@
   if (view.hasMarkedText) return;
   if (self.onText) self.onText(view.string);
 }
-- (void)textDidBeginEditing:(NSNotification*)note { if (self.onFocus) self.onFocus(YES); }
-- (void)textDidEndEditing:(NSNotification*)note { if (self.onFocus) self.onFocus(NO); }
+- (void)textDidBeginEditing:(NSNotification*)note { [self focus:YES]; }
+- (void)textDidEndEditing:(NSNotification*)note { [self focus:NO]; }
 - (void)userContentController:(WKUserContentController*)c didReceiveScriptMessage:(WKScriptMessage*)message {
   if (self.onMessage) self.onMessage([message.body description]);
 }
@@ -417,6 +437,14 @@
   if (self.onLoad) self.onLoad(web.URL.absoluteString ?: @"");
 }
 @end
+
+void lnFocusMoved(NSResponder* responder) {
+  if (![responder isKindOfClass:NSTextView.class]) return;
+  NSTextView* view = (NSTextView*)responder;
+  id owner = view.isFieldEditor ? view.delegate : view; // a field edits through the window's field editor
+  id target = [owner respondsToSelector:@selector(delegate)] ? [owner delegate] : nil;
+  if ([target isKindOfClass:LNTarget.class]) [(LNTarget*)target focus:YES];
+}
 
 namespace lupine {
 namespace {

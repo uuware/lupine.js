@@ -48,8 +48,8 @@ const Draggable = () =&gt; {
 <td></td>
 </tr>
 <tr>
-<td><code>onPinch({ scale, x, y, dx, dy })</code> <code>onPinchEnd</code></td>
-<td>两指</td>
+<td><code>onPinchStart({ x, y })</code> <code>onPinch({ scale, x, y, dx, dy })</code> <code>onPinchEnd</code></td>
+<td>两指，或触控板缩放（Mac 上的捏合，Web 和 Windows 上的 ctrl + 滚轮）；<code>scale</code> 从开始算起</td>
 </tr>
 <tr>
 <td><code>slop</code></td>
@@ -64,6 +64,7 @@ const Draggable = () =&gt; {
 <li><code>grabTouches</code>：外层滚动视图不会接管；<code>&#39;x&#39;</code> / <code>&#39;y&#39;</code> 表示除非往另一个方向移动。</li>
 <li><code>onTouch</code> 也可以直接接收每个手指的事件：<code>(e) =&gt; e.type, e.point, e.touches</code>。</li>
 <li>触摸和鼠标相同；桌面上的鼠标悬停用 <code>onHover</code>。</li>
+<li>触控板缩放以 <code>e.type</code> 为 <code>&#39;zoom&#39;</code>（带 <code>e.scale</code>，相对上一次的倍数）和 <code>&#39;zoomend&#39;</code> 的事件到达 <code>onTouch</code>；<code>gesture</code> 把它变成和两指一样的捏合。</li>
 <li>捏合缩放图片有现成的 <code>Zoomable</code> 和 <code>openImages</code>，见 <a href="javascript:lpPressLoad('/zh/native-components/media')">媒体</a>。</li>
 </ul>
 <pre><code class="language-tsx">import { createSignal, gesture, Image, View } from &#39;lupine.native.core&#39;;

@@ -6,6 +6,9 @@
 #include <apple/apple_host.h>
 #include <unordered_map>
 
+// the window tells the focus as soon as a text field becomes the first responder
+void lnFocusMoved(NSResponder* responder);
+
 @interface LNView : NSView
 @property(nonatomic, copy) void (^onPress)(void);
 @property(nonatomic, copy) void (^onLongPress)(void);

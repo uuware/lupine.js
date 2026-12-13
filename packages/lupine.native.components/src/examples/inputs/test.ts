@@ -1,4 +1,4 @@
-import { act, check, click, drag, exists, openGroup, shot, showDemo, sleep, text, touch, type, until } from '../tester';
+import { act, check, click, drag, exists, openGroup, pinch, shot, showDemo, sleep, text, touch, trackpadZoom, type, until } from '../tester';
 
 const width = (id: string) => Number(act(id, 'width'));
 const tap = async (id: string, x: number, y: number) => {
@@ -111,6 +111,15 @@ export const testInputsForms = async () => {
   act('ro-1', 'click'); // readonly: nothing to press
   await sleep(80);
   check('Stars: readonly', text('half-value'), '3.5');
+  // a finger (a mouse) put on a star and moved along them: 30 wide, 3 apart
+  await drag('half', [10, 15], [33 * 4 + 25, 15], { steps: 6 });
+  check('Stars: dragged to the end', text('half-value'), '5');
+  await drag('half', [33 * 4 + 25, 15], [33 + 8, 15], { steps: 6 });
+  check('Stars: dragged back, halves', text('half-value'), '1.5');
+  await sleep(100);
+  check('Stars: the press after a drag is not another one', text('half-value'), '1.5');
+  await drag('hearts', [5, 10], [26 * 2 + 10, 10], { steps: 4 });
+  check('Stars: hearts dragged', text('hearts-value'), '3');
 
   // ---- Signature
   await showDemo('signature');
@@ -133,8 +142,36 @@ export const testInputsForms = async () => {
   check('Cropper: fits (a circle over 600 × 400)', text('crop-rect'), '100,0 400×400');
   await click('crop-zoom-in', 150);
   check('Cropper: zoom', text('crop-rect'), '140,40 320×320');
-  await drag('crop-area', [150, 130], [250, 130]);
+  // outside the frame: the picture moves
+  await drag('crop-area', [8, 130], [108, 130]);
   check('Cropper: moved', text('crop-rect'), (v: string) => /^\d+,40 320×320$/.test(v) && Number(v.split(',')[0]) < 140);
+  const rectOf = () => text('crop-rect').match(/\d+/g)!.map(Number);
+  const frame = () => ({ x: Number(act('crop-frame', 'screenX')) - Number(act('crop-area', 'screenX')), y: Number(act('crop-frame', 'screenY')) - Number(act('crop-area', 'screenY')), w: Number(act('crop-frame', 'width')), h: Number(act('crop-frame', 'height')) });
+  // a corner: smaller, still a circle
+  let f = frame();
+  await drag('crop-area', [f.x + f.w - 2, f.y + f.h - 2], [f.x + f.w - 62, f.y + f.h - 42]);
+  const [, , w1, h1] = rectOf();
+  check('Cropper: a corner makes it smaller', w1 < 320 && w1 === h1, true);
+  // inside the frame: the frame moves over the picture
+  f = frame();
+  const [x0] = rectOf();
+  await drag('crop-area', [f.x + f.w / 2, f.y + f.h / 2], [f.x + f.w / 2 + 30, f.y + f.h / 2]);
+  check('Cropper: the frame moves', rectOf()[0] > x0, true);
+  check('Cropper: on the screen too', frame().x > f.x + 20, true);
+  // two fingers apart: the picture is bigger, the part smaller
+  f = frame();
+  const cx = f.x + f.w / 2;
+  const cy = f.y + f.h / 2;
+  const before = rectOf()[2];
+  await pinch('crop-area', [[cx - 20, cy], [cx + 20, cy]], [[cx - 40, cy], [cx + 40, cy]]);
+  check('Cropper: two fingers zoom', rectOf()[2] < before, true);
+  // a pinch of a trackpad
+  const before2 = rectOf()[2];
+  trackpadZoom('crop-area', 0.8, cx, cy);
+  await sleep(100);
+  check('Cropper: a trackpad zooms out', rectOf()[2] > before2, true);
+  await click('crop-reset', 200);
+  check('Cropper: reset', text('crop-rect'), '100,0 400×400');
   await click('crop-go');
   check('Cropper: PNG', await until(() => exists('crop-image'), 3000), true);
   await shot('cropper', 400);
@@ -142,6 +179,14 @@ export const testInputsForms = async () => {
   await sleep(800);
   await click('crop-go');
   check('Cropper: 16:9', text('crop-rect'), '0,31 600×338');
+  // free: a corner changes the aspect
+  await click('crop-keep', 300);
+  f = frame();
+  await drag('crop-area', [f.x + f.w - 2, f.y + f.h - 2], [f.x + f.w - 82, f.y + f.h - 2]);
+  const [, , w2, h2] = rectOf();
+  check('Cropper: free aspect', Math.abs(w2 / h2 - 16 / 9) > 0.2, true);
+  await shot('cropper-free', 300);
+  await click('crop-keep', 200);
 };
 
 export const testInputsPickers = async () => {

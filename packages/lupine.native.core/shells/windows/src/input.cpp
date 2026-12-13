@@ -4,6 +4,8 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <utility>
 
 // Pointers, the keyboard and the text field.
@@ -313,6 +315,20 @@ void WinHost::userPage(View& v, int page) {
   const int id = v.id;
   showPage(v, page);
   if (changed && v.on("page")) emit(id, "page", static_cast<double>(page));
+}
+
+bool WinHost::zoom(float x, float y, float scale) {
+  bool heard = false;
+  char factor[32];
+  std::snprintf(factor, sizeof factor, "%.4f", scale);
+  for (View* v = hitAt(x, y); v; v = v->parent) {
+    if (!v->on("touch")) continue;
+    float lx, ly;
+    toWindow(*v).inverse().map(x * scale_, y * scale_, lx, ly);
+    emit(v->id, "touch", "zoom," + std::to_string(static_cast<long long>(nowMs())) + ",0," + factor + "|0," + number(lx) + "," + number(ly) + "," + number(x) + "," + number(y));
+    heard = true;
+  }
+  return heard;
 }
 
 void WinHost::wheel(float x, float y, float dx, float dy) {
@@ -737,6 +753,8 @@ LRESULT WinHost::onMessage(UINT message, WPARAM w, LPARAM l) {
     case WM_MOUSEHWHEEL: {
       const POINT p = pointerAt(true);
       const float d = GET_WHEEL_DELTA_WPARAM(w) * 60.f / WHEEL_DELTA;
+      // ctrl: a pinch of a touchpad comes as this too
+      if (message == WM_MOUSEWHEEL && (GET_KEYSTATE_WPARAM(w) & MK_CONTROL) && zoom(p.x / scale_, p.y / scale_, std::exp(GET_WHEEL_DELTA_WPARAM(w) / 1200.f))) return 0;
       const bool sideways = message == WM_MOUSEHWHEEL || (GET_KEYSTATE_WPARAM(w) & MK_SHIFT);
       wheel(p.x / scale_, p.y / scale_, sideways ? (message == WM_MOUSEHWHEEL ? d : -d) : 0, sideways ? 0 : -d);
       return 0;

@@ -222,6 +222,128 @@ export const More = () => {
 
 <img src="/lupine.js/assets/doc/demo/carousel-demo.png" width="300" alt="Carousel"> <img src="/lupine.js/assets/doc/demo/folding.png" width="300" alt="Accordion, Collapse">
 
+## Filters
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { Filter, FilterField, filterItems, Filters, T } from 'lupine.native.components';
+
+interface Task { title: string; status: string; labels: string[]; points: number; due: string; urgent: boolean }
+
+const fields: FilterField[] = [
+  { key: 'title', label: 'Title', type: 'text' },
+  { key: 'status', label: 'Status', type: 'select', options: [{ label: 'To do', value: 'todo' }, { label: 'Done', value: 'done' }] },
+  { key: 'labels', label: 'Labels', type: 'multiselect', options: ['bug', 'docs', 'design'] },
+  { key: 'points', label: 'Points', type: 'number' },
+  { key: 'due', label: 'Due', type: 'date' },
+  { key: 'urgent', label: 'Urgent', type: 'boolean' },
+];
+
+export const Tasks = (p: { rows: Task[] }) => {
+  const [filters, setFilters] = createSignal<Filter[]>([{ id: 'f1', field: 'status', operator: 'is', value: 'todo' }]);
+  const shown = () => filterItems(p.rows, filters(), fields);
+  return (
+    <>
+      <Filters fields={fields} value={filters} onChange={setFilters} />
+      <T>{() => `${shown().length} of ${p.rows.length}`}</T>
+    </>
+  );
+};
+```
+
+`Filters` shows the conditions as chips (field · operator · value, an x); a press changes one in a sheet (its operator and value), `+ Filter` chooses a field and adds one, `Clear all` removes them. Props: `fields`, `value`, `onChange(filters)`, `addText`. A `FilterField` is `{ key, label, type, options?, icon? }`; a `Filter` is `{ id, field, operator, value }`. The operators of each type (`operatorsOf(type)`):
+
+| Type | Operators | Value |
+| --- | --- | --- |
+| `text` | `contains`, `notContains`, `is`, `isNot`, `startsWith`, `endsWith`, `empty`, `notEmpty` | a text (without case) |
+| `number` | `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `between`, `empty`, `notEmpty` | a number, `[from, to]` for between (a side may be open) |
+| `select` | `is`, `isNot`, `anyOf`, `noneOf`, `empty`, `notEmpty` | an option, a list for anyOf and noneOf |
+| `multiselect` | `anyOf`, `noneOf`, `empty`, `notEmpty` | a list; the field of a row is a list too |
+| `date` | `is`, `before`, `after`, `between`, `empty`, `notEmpty` | `'YYYY-MM-DD'`, or `[from, to]` |
+| `boolean` | `is` | `true` or `false` |
+
+`filterItems(items, filters, fields, get?)` returns the rows that match all of them (`get(item, key)` reads a field, default `item[key]`); `matchFilter(value, filter, type)` tests one value, `filterText(filter, field)` is the text of a chip, `newFilter(field)` a new one. A condition without its value filters nothing. For a server, send the filters as they are.
+
+<img src="/lupine.js/assets/doc/demo/filters.png" width="300" alt="Filters">
+
+## Kanban boards
+
+```tsx
+import { createSignal, Text } from 'lupine.native.core';
+import { Kanban, KanbanColumn } from 'lupine.native.components';
+
+interface Card { id: number; title: string }
+
+export const Board = () => {
+  const [board, setBoard] = createSignal<KanbanColumn<Card>[]>([
+    { id: 'todo', title: 'To do', items: [{ id: 1, title: 'Write the notes' }, { id: 2, title: 'New icons' }] },
+    { id: 'doing', title: 'In progress', color: '#1677ff', limit: 3, items: [{ id: 3, title: 'Dark charts' }] },
+    { id: 'done', title: 'Done', color: '#34c759', items: [] },
+  ]);
+  return (
+    <Kanban
+      columns={board} strict renderCard={(card) => <Text>{card.title}</Text>}
+      onChange={(columns, move) => setBoard(columns)}
+      canMove={(m) => m.from.column !== 'done'}
+      onPressCard={(card) => console.log(card.id)}
+    />
+  );
+};
+```
+
+Columns of cards, side by side, that scroll sideways. A card is held (half a second) and dragged to another place in its column or to another column; where it would go is shown, and the board scrolls at its left and right edges. `onChange(columns, move)` gets the new columns and `{ item, from: { column, index }, to }`. Props: `columns` (`id`, `title`, `items`, `color`, `limit`: the count turns red above it), `renderCard(item, column)`, `onChange`, `canMove(move)` (may it go there?), `strict` (a full column takes no more), `onPressCard`, `onAdd(column)` (a + in its header), `columnWidth` (264), `handle` (a grip at the side drags at once: better in a page that scrolls up and down). `moveCard(columns, from, to)` is the move alone.
+
+<img src="/lupine.js/assets/doc/demo/kanban.png" width="300" alt="Kanban">
+
+## Event calendars
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { CalendarEvent, EventCalendar } from 'lupine.native.components';
+
+export const Agenda = () => {
+  const [events, setEvents] = createSignal<CalendarEvent[]>([
+    { id: 1, title: 'Stand-up', start: new Date(2026, 11, 14, 9), end: new Date(2026, 11, 14, 9, 30) },
+    { id: 2, title: 'Conference', start: new Date(2026, 11, 16), end: new Date(2026, 11, 18), allDay: true, color: '#d6336c' },
+  ]);
+  return (
+    <EventCalendar
+      events={events} weekStart={1}
+      onPressEvent={(e) => console.log(e.title)}
+      onPressSlot={(start, allDay) => setEvents([...events(), { id: Date.now(), title: 'New', start, end: new Date(start.getTime() + 3600000), allDay }])}
+      onChange={(e, change) => setEvents(events().map((x) => (x.id === e.id ? { ...x, ...change } : x)))}
+    />
+  );
+};
+```
+
+Four views: a month (the events of each day, `+2` for more; a press on a day opens it), a week and a day (the hours, the events as blocks side by side where they overlap, a row for the whole days, a line at now) and a list (the days of the month with events). In the week and day views a press on an empty hour calls `onPressSlot(start, false)` (on the half hour; on the row of the whole days `allDay` is true), an event is held and dragged to another time or day, and its lower edge is drawn to change its end; both snap to `step` minutes (15) and end in `onChange(event, { start, end })`. Without `onChange` nothing can be dragged.
+
+Props: `events` (`id`, `title`, `start`, `end`, `allDay`, `color`, `location`), `view` with `onViewChange` or `defaultView`, `views` (which can be chosen), `date` with `onDateChange` or `defaultDate`, `weekStart`, `hours` (`[0, 24]`), `hourHeight` (48), `scrollToHour` (8), `height` (520, of the hours), `step`, `maxPerDay` (3), `renderEvent`, `onPressEvent`, `onPressSlot`, `onChange`. `eventsOn(events, day)`, `layoutDay(events, day)` (the blocks of a day: minutes, column, columns), `weekOf(date, weekStart)`, `monthWeeks(year, month, weekStart)` and `shiftEvent(event, minutes, days, mode)` are the parts. To choose a day, use `Calendar` ([Pickers](pickers)).
+
+<img src="/lupine.js/assets/doc/demo/eventcalendar.png" width="300" alt="EventCalendar">
+
+## Gantt charts
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { Gantt, GanttTask } from 'lupine.native.components';
+
+export const Project = () => {
+  const [tasks, setTasks] = createSignal<GanttTask[]>([
+    { id: 'plan', title: 'Planning', start: new Date(2026, 11, 1), end: new Date(2026, 11, 8), group: true },
+    { id: 'spec', title: 'Spec', start: new Date(2026, 11, 1), end: new Date(2026, 11, 8), progress: 0.6, level: 1 },
+    { id: 'build', title: 'Build', start: new Date(2026, 11, 8), end: new Date(2026, 11, 20), progress: 0.2, level: 1, dependsOn: ['spec'] },
+    { id: 'launch', title: 'Launch', start: new Date(2026, 11, 21), end: new Date(2026, 11, 21), milestone: true, dependsOn: ['build'] },
+  ]);
+  return <Gantt tasks={tasks} scale='day' onChange={(task, change) => setTasks(tasks().map((x) => (x.id === task.id ? { ...x, ...change } : x)))} />;
+};
+```
+
+The titles stay at the left while the time line scrolls sideways (to today at first); the header has the months and the days (or weeks from Monday, or months and years). A task is a bar with the share done in it; a `milestone` is a diamond, a `group` a thin bar with ends, `level` indents its title; arrows go from the end of each task of `dependsOn`. A bar is held and dragged to other days, its right end is drawn to change its end; then `onChange(task, { start, end })`. Props: `tasks` (`id`, `title`, `start`, `end` (the day after the last one), `progress`, `color`, `group`, `milestone`, `level`, `dependsOn`), `scale` (`'day'`, `'week'`, `'month'`), `range` (`[first, last]`, default the tasks with some days around), `onChange`, `onPressTask`, `labelWidth` (128), `rowHeight` (40), `today` (a line, default true). `ganttRange`, `ganttTicks`, `dayOffset` and `shiftTask` are the parts.
+
+<img src="/lupine.js/assets/doc/demo/gantt.png" width="300" alt="Gantt">
+
 ## Long lists
 
 ```tsx
@@ -256,3 +378,7 @@ export const Lists = () => (
 ```
 
 `VirtualList` (rows of any height, only those near the screen exist; `sticky` rows, `onEnd`, `scrollToIndex`), `SectionList` (groups with sticky titles), `InfiniteList` (loads the next page near the end), `Swipeable` (actions on the `left` and `right` of a row) and `SortList` (rows dragged into order by a handle) are explained in [Lists](../native/lists).
+
+`SortGrid` puts cells of a grid into another order: a cell is held (with `hold={false}` at once) and dragged, the others make room. `<SortGrid items={apps} columns={4} gap={12} itemHeight={86} onChange={setApps}>{(app) => <AppIcon app={app} />}</SortGrid>`; without `itemHeight` the cells are squares.
+
+<img src="/lupine.js/assets/doc/demo/sortgrid.png" width="300" alt="SortGrid">

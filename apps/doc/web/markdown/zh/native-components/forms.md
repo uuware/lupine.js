@@ -128,6 +128,7 @@ export const Fields = () => {
       <TextField label='备注' multiline minRows={2} maxRows={5} clearable value={note} onChangeText={setNote} error={() => (note().length > 100 ? '太长了' : null)} hint='最多 100 个字符' />
       <TextField label='网站' prefix='https://' suffix='.com' value={site} onChangeText={setSite} />
       <TextField label='体重' keyboardType='decimal' suffix='kg' />
+      <TextField floating label='邮箱' keyboardType='email' />
       <PasswordField label='密码' />
       <EditableLabel value={name} onSave={(v) => void setName(v)} required placeholder='点击编辑' />
     </View>
@@ -135,7 +136,9 @@ export const Fields = () => {
 };
 ```
 
-`TextField` 接受 `TextInput` 的属性（`value`、`onChangeText`、`placeholder`、`keyboardType`、`multiline`、`secureTextEntry`……），另有 `label`、`error`、`hint`、`icon`、`clearable`、`prefix` 和 `suffix`（输入框前后的文字，比如 `'https://'`、`'kg'`，也可以是任意内容，比如一个小的 `PopupMenu`）、`right` 和 `containerStyle`。`SearchInput` 是带搜索图标和清除按钮的 `TextField`，`PasswordField` 带一个显示密码的眼睛图标。`EditableLabel` 是一段文字，点击后变成输入框；`onSave` 可以返回 `false`（或返回它的 promise）来保留原来的文字。
+`TextField` 接受 `TextInput` 的属性（`value`、`onChangeText`、`placeholder`、`keyboardType`、`multiline`、`secureTextEntry`……），另有 `label`、`error`、`hint`、`icon`、`clearable`、`prefix` 和 `suffix`（输入框前后的文字，比如 `'https://'`、`'kg'`，也可以是任意内容，比如一个小的 `PopupMenu`）、`right` 和 `containerStyle`。加上 `floating` 时，输入框为空时标签在框内，有焦点或有文字时移到边框上（placeholder 只在有焦点时显示）。`SearchInput` 是带搜索图标和清除按钮的 `TextField`，`PasswordField` 带一个显示密码的眼睛图标。`EditableLabel` 是一段文字，点击后变成输入框；`onSave` 可以返回 `false`（或返回它的 promise）来保留原来的文字。
+
+<img src="/lupine.js/assets/doc/demo/floating.png" width="300" alt="TextField floating">
 
 加上 `multiline` 时，输入框随文字增高，从 `minRows`（2）行到 `maxRows`（8）行，再多就滚动。高度来自文字实际的大小（`onContentSize`），换了字体也准确。
 
@@ -361,7 +364,7 @@ export const Choices = () => {
 };
 ```
 
-`RadioGroup`、`SegmentedControl`、`Chips` 和 `Select` 的 `options` 可以是值（`['a', 'b']`），也可以是 `{ label, value, icon?, disabled? }`。`Chips` 选一个（`value` 是一个值），加上 `multiple` 可以选多个（`value` 是数组）。`Checkbox` 和 `Radio` 接受 `label`、`disabled` 和子元素。`Stars` 的 `value` 给普通数字而不是 signal 时，它自己记住点击的值：`<Stars value={item.level} onChange={(v) => save(v)} />`。加上 `allowHalf` 时点星星的左半边算半颗，`icon` 换成别的形状（`icons.heart`），`readonly` 只显示不接受点击。
+`RadioGroup`、`SegmentedControl`、`Chips` 和 `Select` 的 `options` 可以是值（`['a', 'b']`），也可以是 `{ label, value, icon?, disabled? }`。`Chips` 选一个（`value` 是一个值），加上 `multiple` 可以选多个（`value` 是数组）。`Checkbox` 和 `Radio` 接受 `label`、`disabled` 和子元素。`Stars` 的 `value` 给普通数字而不是 signal 时，它自己记住点击的值：`<Stars value={item.level} onChange={(v) => save(v)} />`。也可以用手指（或鼠标）在星星上拖动。加上 `allowHalf` 时点星星的左半边算半颗，`icon` 换成别的形状（`icons.heart`），`readonly` 只显示不接受点击。
 
 ## 选项组和选项卡片
 
@@ -492,9 +495,76 @@ export const Photo = (p: { photo: string }) => {
 
 `Signature` 是用手指或鼠标签名的画板，右上角有撤销和清除（`toolbar={false}`：不要它们）。属性：`penColor`（默认文字颜色）、`penWidth`（2.5）、`height`（200）、`placeholder`、`disabled`、`onChange(strokes)`、`ref`。句柄有 `clear()`、`undo()`、`isEmpty()`、`strokes()`、`toPath()`（SVG 路径数据）、`toSvg({ color?, background? })`（完整的 SVG 文件）和 `toPng({ color?, background?, scale? })`（data: URL，每点 2 像素）。
 
-`Cropper` 在固定的取景框下显示一张图片，用两指、双击或下方的滑块移动和缩放（`zoomBar={false}`：不要滑块）。属性：`src`、`shape`（`'rect'` 默认，`'circle'` 用于头像）、`aspect`（矩形的宽高比，1）、`height`（320）、`maxZoom`（4）、`onChange(rect)`、`ref`。`CropRect` 是 `{ x, y, width, height }`，单位是图片的像素；句柄有 `rect()`、`toPng({ width? })`（data: URL；圆形时四角透明）和 `reset()`。
+`Cropper` 在取景框下显示一张图片。手指按在框上拖动的是框，拖动框的四角改变大小，按在框外拖动的是图片；两指、触控板缩放、双击或下方的滑块（`zoomBar={false}`：不要滑块）缩放图片。属性：`src`、`shape`（`'rect'` 默认，`'circle'` 用于头像）、`aspect`（矩形的宽高比，1）、`keepAspect`（true；`false` 时拖动四角也改变宽高比；圆形总是保持）、`height`（320）、`maxZoom`（4）、`onChange(rect)`、`ref`。`CropRect` 是 `{ x, y, width, height }`，单位是图片的像素；句柄有 `rect()`、`frame()`（框在视图中的位置）、`toPng({ width? })`（data: URL；圆形时四角透明）和 `reset()`。`resizeFrame` 和 `moveFrame` 是它调整框用的纯函数。
 
-<img src="/lupine.js/assets/doc/demo/signature.png" width="300" alt="Signature">
+<img src="/lupine.js/assets/doc/demo/signature.png" width="300" alt="Signature"> <img src="/lupine.js/assets/doc/demo/cropper.png" width="300" alt="Cropper">
+
+## 电话号码
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { isValidPhone, parsePhone, PhoneInput } from 'lupine.native.components';
+
+export const Contact = () => {
+  const [phone, setPhone] = createSignal('');
+  const [ok, setOk] = createSignal(true);
+  return (
+    <PhoneInput
+      label='电话' value={phone} defaultCountry='US' preferred={['US', 'GB', 'CN']}
+      onChange={(value, info) => (setPhone(value), setOk(info.valid || !info.national))}
+      error={() => (ok() ? undefined : '不是这个国家的电话号码')}
+    />
+  );
+};
+
+parsePhone('+44 20 7946 0958'); // { country: { code: 'GB', dial: '44', … }, national: '2079460958' }
+isValidPhone('+12025550123'); // true
+```
+
+`PhoneInput` 是前面带一个国家按钮（国旗和区号）的文本框；点这个按钮会打开带搜索框的国家列表。它的 `value` 是 E.164 格式（`'+8613800138000'`），`onChange(value, { country, national, valid })` 同时给出国家和国内号码；另有 `defaultCountry`、`countries`（只列出这些）、`preferred`（这些排在前面）、`label`、`error`、`hint`、`placeholder`、`disabled`。号码按所在国家的习惯分组显示。`pickCountry({ value, countries, preferred, title })` 单独打开国家列表，返回 ISO 代码；`parsePhone(value, prefer?)`（国家，和 `countryOf(code)` 给出的一样，以及国内号码）、`formatPhone(national, country)`、`phoneValue(country, national)`（E.164）、`isValidPhone(value)` 和 `flagOf(code)` 是它的组成部分。Windows 不显示国旗，国家按钮上显示的是 ISO 代码。
+
+<img src="/lupine.js/assets/doc/demo/phone.png" width="300" alt="PhoneInput">
+
+## 表情
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { Button, EmojiPicker, pickEmoji, T } from 'lupine.native.components';
+
+export const React = () => {
+  const [last, setLast] = createSignal('');
+  return (
+    <>
+      <EmojiPicker onSelect={(e) => setLast(e.emoji ?? e.name)} />
+      <Button title='在面板里选' onPress={async () => setLast((await pickEmoji())?.emoji ?? '')} />
+      <T>{last}</T>
+    </>
+  );
+};
+```
+
+`EmojiPicker` 有搜索框（用英文单词搜索）、最近用过的表情、肤色，每个分类一个标签页；`onSelect({ emoji, name, uri })`（`custom` 的表情才有 `uri`）。属性：`recent`、`skinTones`、`search`（都默认 true）、`categories`（只要这些：`smileys`、`people`、`nature`、`food`、`activity`、`travel`、`objects`、`symbols`、`flags`）、`custom`（`{ name, uri }`：应用自己的图片，放在单独的标签页里，标题是 `customTitle`）、`size`（40）、`height`（260）。`pickEmoji()` 在底部面板里显示它。`searchEmoji(query, max?)`、`recentEmoji()`、`addRecentEmoji(e)` 和 `clearRecentEmoji()` 是它的组成部分；最近用过的表情和肤色保存在 `storage` 里。
+
+<img src="/lupine.js/assets/doc/demo/emojipicker.png" width="300" alt="EmojiPicker">
+
+## 问卷
+
+```tsx
+import { Question, Questionnaire, T } from 'lupine.native.components';
+
+const questions: Question[] = [
+  { id: 'nps', type: 'scale', title: '你有多大可能向朋友推荐我们？', min: 0, max: 10, labels: ['不太可能', '非常可能'], required: true },
+  { id: 'why', type: 'text', title: '我们哪里可以做得更好？', multiline: true, when: (a) => typeof a.nps === 'number' && a.nps <= 6 },
+  { id: 'use', type: 'multiple', title: '你用它来做什么？', options: ['工作', '学习', '音乐'], min: 1, required: true },
+  { id: 'news', type: 'yesno', title: '有新版本时要通知你吗？' },
+];
+
+export const Survey = () => <Questionnaire questions={questions} onSubmit={async (answers) => console.log(answers)} done={<T>谢谢！</T>} />;
+```
+
+一个 `Question` 有 `id`、`type`（`'single'`、`'multiple'`、`'scale'`、`'rating'`（星级）、`'yesno'`、`'text'`）、`title`、`description`、`required`、`options`（single、multiple）、`min` 和 `max`（量表的范围；multiple 要选几项）、`labels`（量表两端的文字）、`placeholder`、`multiline`，以及 `when(answers)`：只有它返回 true 时才问这个问题。`Questionnaire` 一次显示一个问题，带进度条、“上一步”和“下一步”（`paged={false}`：全部放在一页里）；必答的问题没有回答或选得太少时，会显示错误，不能继续。属性：`questions`、`value` 加 `onChange`（或由它自己保存）、`onSubmit(answers)`（可以是 async：按钮会等它完成）、`submitText`、`done`（提交之后显示）。答案里只有问过的问题。`visibleQuestions(questions, answers)` 和 `questionError(question, answer)` 是它的组成部分。
+
+<img src="/lupine.js/assets/doc/demo/questionnaire.png" width="300" alt="Questionnaire">
 
 ## 自己做控件用的部件
 

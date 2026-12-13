@@ -128,6 +128,7 @@ export const Fields = () => {
       <TextField label='Note' multiline minRows={2} maxRows={5} clearable value={note} onChangeText={setNote} error={() => (note().length > 100 ? 'Too long' : null)} hint='Up to 100 characters' />
       <TextField label='Website' prefix='https://' suffix='.com' value={site} onChangeText={setSite} />
       <TextField label='Weight' keyboardType='decimal' suffix='kg' />
+      <TextField floating label='E-Mail' keyboardType='email' />
       <PasswordField label='Password' />
       <EditableLabel value={name} onSave={(v) => void setName(v)} required placeholder='Press to edit' />
     </View>
@@ -135,7 +136,9 @@ export const Fields = () => {
 };
 ```
 
-`TextField` takes the props of `TextInput` (`value`, `onChangeText`, `placeholder`, `keyboardType`, `multiline`, `secureTextEntry` ...) plus `label`, `error`, `hint`, `icon`, `clearable`, `prefix` and `suffix` (a text before or after the input, such as `'https://'` or `'kg'`, or anything, such as a little `PopupMenu`), `right` and `containerStyle`. `SearchInput` is a `TextField` with a search icon and a clear button, `PasswordField` one with an eye to show the password. `EditableLabel` is a text that becomes an input when pressed; `onSave` may return `false` (or a promise of it) to keep the old text.
+`TextField` takes the props of `TextInput` (`value`, `onChangeText`, `placeholder`, `keyboardType`, `multiline`, `secureTextEntry` ...) plus `label`, `error`, `hint`, `icon`, `clearable`, `prefix` and `suffix` (a text before or after the input, such as `'https://'` or `'kg'`, or anything, such as a little `PopupMenu`), `right` and `containerStyle`. With `floating` the label is in the field while it is empty and moves onto its border when it has the focus or a text (the placeholder shows only with the focus). `SearchInput` is a `TextField` with a search icon and a clear button, `PasswordField` one with an eye to show the password. `EditableLabel` is a text that becomes an input when pressed; `onSave` may return `false` (or a promise of it) to keep the old text.
+
+<img src="/lupine.js/assets/doc/demo/floating.png" width="300" alt="TextField floating">
 
 With `multiline` the field grows with its text from `minRows` (2) to `maxRows` (8) lines, then it scrolls. The height comes from the size of its text (`onContentSize`), so it is right for any font.
 
@@ -361,7 +364,7 @@ export const Choices = () => {
 };
 ```
 
-`options` of `RadioGroup`, `SegmentedControl`, `Chips` and `Select` are values (`['a', 'b']`) or `{ label, value, icon?, disabled? }`. `Chips` picks one (`value` a value) or, with `multiple`, several (`value` an array). `Checkbox` and `Radio` take `label`, `disabled` and children. `Stars` with a plain number instead of a signal keeps the pressed value itself: `<Stars value={item.level} onChange={(v) => save(v)} />`. With `allowHalf` the left half of a star is half of it, `icon` gives another shape (`icons.heart`), and `readonly` shows the value without taking presses.
+`options` of `RadioGroup`, `SegmentedControl`, `Chips` and `Select` are values (`['a', 'b']`) or `{ label, value, icon?, disabled? }`. `Chips` picks one (`value` a value) or, with `multiple`, several (`value` an array). `Checkbox` and `Radio` take `label`, `disabled` and children. `Stars` with a plain number instead of a signal keeps the pressed value itself: `<Stars value={item.level} onChange={(v) => save(v)} />`. A finger (or the mouse) can also slide along the stars. With `allowHalf` the left half of a star is half of it, `icon` gives another shape (`icons.heart`), and `readonly` shows the value without taking presses.
 
 ## Groups and cards
 
@@ -492,9 +495,76 @@ export const Photo = (p: { photo: string }) => {
 
 `Signature` is a pad to sign on with a finger or the mouse, with undo and clear at the top right (`toolbar={false}`: without them). Props: `penColor` (the text color), `penWidth` (2.5), `height` (200), `placeholder`, `disabled`, `onChange(strokes)`, `ref`. The handle has `clear()`, `undo()`, `isEmpty()`, `strokes()`, `toPath()` (SVG path data), `toSvg({ color?, background? })` (a whole SVG file) and `toPng({ color?, background?, scale? })` (a data: URL, 2 pixels per point).
 
-`Cropper` shows a picture under a fixed frame; it is moved and zoomed with two fingers, a double tap or the slider below it (`zoomBar={false}`: without). Props: `src`, `shape` (`'rect'` default, `'circle'` for avatars), `aspect` (width / height of the rectangle, 1), `height` (320), `maxZoom` (4), `onChange(rect)`, `ref`. A `CropRect` is `{ x, y, width, height }` in pixels of the picture; the handle has `rect()`, `toPng({ width? })` (a data: URL; a circle has transparent corners) and `reset()`.
+`Cropper` shows a picture under a frame. A finger on the frame moves the frame, its corners resize it, and a finger elsewhere moves the picture; two fingers, a trackpad zoom, a double tap or the slider below it (`zoomBar={false}`: without) zoom the picture. Props: `src`, `shape` (`'rect'` default, `'circle'` for avatars), `aspect` (width / height of the rectangle, 1), `keepAspect` (true; `false`: the corners change the aspect too; a circle always keeps it), `height` (320), `maxZoom` (4), `onChange(rect)`, `ref`. A `CropRect` is `{ x, y, width, height }` in pixels of the picture; the handle has `rect()`, `frame()` (the frame in the view), `toPng({ width? })` (a data: URL; a circle has transparent corners) and `reset()`. `resizeFrame` and `moveFrame` are the pure functions it uses for the frame.
 
-<img src="/lupine.js/assets/doc/demo/signature.png" width="300" alt="Signature">
+<img src="/lupine.js/assets/doc/demo/signature.png" width="300" alt="Signature"> <img src="/lupine.js/assets/doc/demo/cropper.png" width="300" alt="Cropper">
+
+## Phone numbers
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { isValidPhone, parsePhone, PhoneInput } from 'lupine.native.components';
+
+export const Contact = () => {
+  const [phone, setPhone] = createSignal('');
+  const [ok, setOk] = createSignal(true);
+  return (
+    <PhoneInput
+      label='Phone' value={phone} defaultCountry='US' preferred={['US', 'GB', 'CN']}
+      onChange={(value, info) => (setPhone(value), setOk(info.valid || !info.national))}
+      error={() => (ok() ? undefined : 'Not a phone number of that country')}
+    />
+  );
+};
+
+parsePhone('+44 20 7946 0958'); // { country: { code: 'GB', dial: '44', … }, national: '2079460958' }
+isValidPhone('+12025550123'); // true
+```
+
+`PhoneInput` is a text field with a country button before it (the flag and the code); a press opens the countries with a search. Its `value` is in E.164 (`'+8613800138000'`), `onChange(value, { country, national, valid })` gives the country and the national number as well; `defaultCountry`, `countries` (only these), `preferred` (these first), `label`, `error`, `hint`, `placeholder`, `disabled`. The number is grouped as it is usual in its country. `pickCountry({ value, countries, preferred, title })` opens the list alone and answers with an ISO code; `parsePhone(value, prefer?)` (the country, as `countryOf(code)` gives it, and the national number), `formatPhone(national, country)`, `phoneValue(country, national)` (E.164), `isValidPhone(value)` and `flagOf(code)` are the parts. On Windows, which draws no flags, the country button shows the ISO code.
+
+<img src="/lupine.js/assets/doc/demo/phone.png" width="300" alt="PhoneInput">
+
+## Emoji
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { Button, EmojiPicker, pickEmoji, T } from 'lupine.native.components';
+
+export const React = () => {
+  const [last, setLast] = createSignal('');
+  return (
+    <>
+      <EmojiPicker onSelect={(e) => setLast(e.emoji ?? e.name)} />
+      <Button title='In a sheet' onPress={async () => setLast((await pickEmoji())?.emoji ?? '')} />
+      <T>{last}</T>
+    </>
+  );
+};
+```
+
+`EmojiPicker` has a search (in English words), the ones used lately, skin tones and a tab for each category; `onSelect({ emoji, name, uri })` (`uri` for `custom` ones). Props: `recent`, `skinTones`, `search` (each default true), `categories` (only these: `smileys`, `people`, `nature`, `food`, `activity`, `travel`, `objects`, `symbols`, `flags`), `custom` (`{ name, uri }`: pictures of the app, a tab of their own, `customTitle`), `size` (40), `height` (260). `pickEmoji()` shows it in a sheet. `searchEmoji(query, max?)`, `recentEmoji()`, `addRecentEmoji(e)` and `clearRecentEmoji()` are the parts; the recent ones and the tone are kept in `storage`.
+
+<img src="/lupine.js/assets/doc/demo/emojipicker.png" width="300" alt="EmojiPicker">
+
+## Questionnaires
+
+```tsx
+import { Question, Questionnaire, T } from 'lupine.native.components';
+
+const questions: Question[] = [
+  { id: 'nps', type: 'scale', title: 'How likely are you to recommend us?', min: 0, max: 10, labels: ['Not likely', 'Very likely'], required: true },
+  { id: 'why', type: 'text', title: 'What could we do better?', multiline: true, when: (a) => typeof a.nps === 'number' && a.nps <= 6 },
+  { id: 'use', type: 'multiple', title: 'What do you use it for?', options: ['Work', 'School', 'Music'], min: 1, required: true },
+  { id: 'news', type: 'yesno', title: 'Shall we write to you about new versions?' },
+];
+
+export const Survey = () => <Questionnaire questions={questions} onSubmit={async (answers) => console.log(answers)} done={<T>Thank you!</T>} />;
+```
+
+A `Question` has `id`, `type` (`'single'`, `'multiple'`, `'scale'`, `'rating'` (stars), `'yesno'`, `'text'`), `title`, `description`, `required`, `options` (single, multiple), `min` and `max` (a scale; how many of multiple), `labels` (the words at both ends of a scale), `placeholder`, `multiline`, and `when(answers)`: it is asked only when that is true. `Questionnaire` shows one question at a time with a progress bar, Back and Next (`paged={false}`: all in one page); a required question or too few choices stop it with an error. Props: `questions`, `value` with `onChange` (or kept inside), `onSubmit(answers)` (may be async: the button waits), `submitText`, `done` (shown afterwards). Only the questions that were asked are in the answers. `visibleQuestions(questions, answers)` and `questionError(question, answer)` are the parts.
+
+<img src="/lupine.js/assets/doc/demo/questionnaire.png" width="300" alt="Questionnaire">
 
 ## Parts for controls of your own
 

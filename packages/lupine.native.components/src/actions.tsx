@@ -186,6 +186,116 @@ export const ButtonGroup = (p: {
   );
 };
 
+// ---- toggles: buttons that stay pressed
+
+export type ToggleKind = 'ghost' | 'outline';
+/** the look of a toggle, pressed or not */
+const toggleLook = (kind: ToggleKind, on: boolean, off: boolean) => {
+  const c = theme().c;
+  return {
+    bg: on ? c.selected : 'transparent',
+    fg: off ? c.textDisabled : on ? c.primary : c.text,
+    border: kind === 'outline' ? (on ? c.primary : c.border) : 'transparent',
+  };
+};
+const ToggleFace = (p: { kind: ToggleKind; size: Size; on: () => boolean; off: () => boolean; icon?: MaybeSignal<IconName>; title?: Str; onPress: () => void; style?: Box; testID?: string }) => {
+  const look = () => toggleLook(p.kind, p.on(), p.off());
+  const h = heights[p.size] - 4;
+  return (
+    <View
+      testID={p.testID} onPress={() => !p.off() && p.onPress()}
+      style={{
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: h, minWidth: h, paddingHorizontal: p.title !== undefined ? (p.size === 'small' ? 8 : 12) : 0,
+        borderRadius: 8, borderWidth: 1, borderColor: () => look().border, backgroundColor: () => look().bg, ...p.style,
+      }}
+    >
+      {p.icon && <Icon name={p.icon} size={p.size === 'small' ? 16 : p.size === 'large' ? 22 : 18} color={() => look().fg} />}
+      {p.title !== undefined && <Text numberOfLines={1} style={{ fontSize: fontSize(p.size), fontWeight: '500', color: () => look().fg }}>{p.title}</Text>}
+    </View>
+  );
+};
+
+/**
+ * A button that stays pressed until it is pressed again: Bold, Mute, Pin. <Toggle icon={icons.bold} pressed={bold} onChange={setBold} />
+ * Without pressed it keeps its state itself (defaultPressed). testID: the button; <testID> has the state in its look only.
+ */
+export const Toggle = (p: {
+  pressed?: MaybeSignal<boolean>; defaultPressed?: boolean; onChange?: (pressed: boolean) => void; icon?: MaybeSignal<IconName>; title?: Str;
+  /** ghost (no line until pressed, the default) or outline */ kind?: ToggleKind; size?: Size; disabled?: MaybeSignal<boolean>; style?: Box; testID?: string;
+}) => {
+  const [own, setOwn] = createSignal(!!p.defaultPressed);
+  const on = () => (p.pressed === undefined ? own() : !!val(p.pressed));
+  return (
+    <ToggleFace
+      kind={p.kind ?? 'ghost'} size={p.size ?? 'medium'} on={on} off={() => !!val(p.disabled ?? false)} icon={p.icon} title={p.title} style={p.style} testID={p.testID}
+      onPress={() => {
+        const next = !on();
+        if (p.pressed === undefined) setOwn(next);
+        p.onChange?.(next);
+      }}
+    />
+  );
+};
+
+/**
+ * Toggles side by side: one of them pressed (value is a key or null) or, with multiple, any of them (value is a list):
+ * text alignment, or Bold / Italic / Underline in a toolbar. <ToggleGroup multiple items={[...]} value={marks} onChange={setMarks} />
+ * Without value it keeps the state itself (defaultValue). A pressed one is let go with another press (one: value null,
+ * unless required). attached: joined into one row like a ButtonGroup. testIDs: <testID>-<key>
+ */
+export const ToggleGroup = <M extends boolean = false>(p: {
+  items: readonly GroupItem[]; multiple?: M; value?: MaybeSignal<M extends true ? readonly string[] : string | null>;
+  defaultValue?: M extends true ? readonly string[] : string | null; onChange?: (value: M extends true ? string[] : string | null) => void;
+  /** one of them stays pressed (not with multiple) */ required?: boolean; kind?: ToggleKind; size?: Size; attached?: boolean; gap?: number; style?: Box; testID?: string;
+}) => {
+  const kind = p.kind ?? 'ghost';
+  const size = p.size ?? 'medium';
+  const list = (v: unknown): string[] => (Array.isArray(v) ? [...v] : v === null || v === undefined ? [] : [String(v)]);
+  const [own, setOwn] = createSignal<string[]>(list(p.defaultValue));
+  const chosen = () => (p.value === undefined ? own() : list(val(p.value as MaybeSignal<unknown>)));
+  const press = (key: string) => {
+    const now = chosen();
+    const has = now.includes(key);
+    let next: string[];
+    if (p.multiple) next = has ? now.filter((k) => k !== key) : p.items.filter((i) => i.key === key || now.includes(i.key)).map((i) => i.key);
+    else next = has ? (p.required ? now : []) : [key];
+    if (p.value === undefined) setOwn(next);
+    p.onChange?.((p.multiple ? next : next[0] ?? null) as never);
+  };
+  if (p.attached)
+    return (
+      <View testID={p.testID} style={{ flexDirection: 'row', alignSelf: 'flex-start', borderRadius: 10, borderWidth: 1, overflow: 'hidden', borderColor: col('border'), ...p.style }}>
+        {p.items.map((item, i) => (
+          <View
+            testID={p.testID && `${p.testID}-${item.key}`}
+            onPress={() => !val(item.disabled ?? false) && (item.onPress?.(), press(item.key))}
+            style={{
+              flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: heights[size] - 2, minWidth: heights[size] - 2,
+              paddingHorizontal: item.title !== undefined ? 12 : 0, ...(i > 0 ? { borderLeftWidth: 1, borderLeftColor: col('border') } : null),
+              backgroundColor: () => toggleLook(kind, chosen().includes(item.key), false).bg,
+            }}
+          >
+            {item.icon && <Icon name={item.icon} size={size === 'small' ? 16 : 18} color={() => toggleLook(kind, chosen().includes(item.key), !!val(item.disabled ?? false)).fg} />}
+            {item.title !== undefined && (
+              <Text numberOfLines={1} style={{ fontSize: fontSize(size), fontWeight: '500', color: () => toggleLook(kind, chosen().includes(item.key), !!val(item.disabled ?? false)).fg }}>{item.title}</Text>
+            )}
+          </View>
+        ))}
+      </View>
+    );
+  return (
+    <View testID={p.testID} style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: p.gap ?? 2, ...p.style }}>
+      {p.items.map((item) => (
+        <ToggleFace
+          kind={kind} size={size} icon={item.icon} title={item.title} testID={p.testID && `${p.testID}-${item.key}`}
+          on={() => chosen().includes(item.key)} off={() => !!val(item.disabled ?? false)}
+          onPress={() => (item.onPress?.(), press(item.key))}
+        />
+      ))}
+    </View>
+  );
+};
+
 /**
  * A button with an arrow beside it that opens a menu of more actions:
  * <SplitButton title='Save' onPress={save} items={[{ label: 'Save as…', value: 'as' }]} onSelect={(v) => ...} />

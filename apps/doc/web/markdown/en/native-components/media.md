@@ -145,6 +145,39 @@ An `UploadFile` is `{ id, name, uri, size?, status, progress, url?, error? }`; `
 
 <img src="/lupine.js/assets/doc/demo/upload.png" width="320" alt="Upload">
 
+## Files and attachments
+
+```tsx
+import { View } from 'lupine.native.core';
+import { Attachment, AttachmentList, FileTypeIcon, fileTypeOf } from 'lupine.native.components';
+
+export const Files = () => (
+  <View style={{ gap: 12 }}>
+    <View style={{ flexDirection: 'row', gap: 10 }}>
+      <FileTypeIcon name='report.pdf' />
+      <FileTypeIcon name='budget.xlsx' variant='solid' />
+      <FileTypeIcon name='video/mp4' size='large' />
+      <FileTypeIcon name='photos/' variant='outline' />
+    </View>
+    <Attachment name='contract.pdf' size={248000} status='uploading' progress={0.4} onRemove={() => {}} />
+    <Attachment name='notes.docx' status='error' error='No connection' onRetry={() => {}} />
+    <AttachmentList variant='chip' items={[{ name: 'a.png', uri: 'https://example.com/a.png' }, { name: 'b.zip', size: 12000 }]} onRemove={(item) => console.log(item.name)} />
+  </View>
+);
+
+fileTypeOf('song.mp3'); // { ext: 'mp3', kind: 'audio', color: '#…', icon: … }
+```
+
+| Name | Props |
+| --- | --- |
+| `FileTypeIcon` | a page with the extension and the color of its kind: `name` (a file name, an address, a MIME type, an extension, or a folder that ends with `/`), `variant` (`'soft'` default, `'solid'`, `'outline'`, `'mono'`), `size` (`'small'` 24, `'medium'` 36, `'large'` 48, `'xlarge'` 64 or a number), `label` (the extension on it; `false`: the icon of its kind), `color` |
+| `Attachment` | a file in a message or a form: `name`, `size` (bytes), `uri` (a picture of it for images), `status` (`'idle'`, `'uploading'`, `'done'`, `'error'`), `progress`, `error`, `variant` (`'row'` default, `'chip'`, `'tile'`), `onPress`, `onRemove` (an x), `onRetry` (when it failed) |
+| `AttachmentList` | attachments in a column (`row`) or a line that scrolls sideways (`chip`, `tile`): `items` (the props of `Attachment`), `variant`, `onPress`, `onRemove`, `onRetry` (each with the item), `wrap` (chips in several lines) |
+
+`fileTypeOf(nameOrMime)` returns `{ ext, kind, color, icon }`; `kind` is `'pdf'`, `'document'`, `'spreadsheet'`, `'presentation'`, `'image'`, `'design'`, `'video'`, `'audio'`, `'archive'`, `'code'`, `'data'`, `'text'`, `'font'`, `'ebook'`, `'executable'`, `'model'`, `'folder'` or `'other'`.
+
+<img src="/lupine.js/assets/doc/demo/filetype.png" width="300" alt="FileTypeIcon"> <img src="/lupine.js/assets/doc/demo/attachment.png" width="300" alt="Attachment">
+
 ## Long pages and lists
 
 ```tsx
@@ -229,6 +262,17 @@ const tokens = tokenize(source, 'ts'); // [{ type: 'keyword', text: 'const' }, {
 `CodeBlock` shows code in colors and scrolls sideways when a line is long. Props: `code`, `language` (`ts`, `tsx`, `js`, `json`, `css`, `html`, `xml`, `bash`, `sh`, `python` …; others are shown without colors), `lineNumbers`, `copy` (a copy button, default true), `fontSize`, `colors` (other colors for some kinds of tokens), `style`. The colors follow the light or dark theme (`codeColors()`). `tokenize(code, language)` splits code into tokens (`keyword`, `string`, `number`, `comment`, `function`, `type`, `tag`, `attr`, `property`, `operator`, `punct`, `variable`, `plain`) that together are the code again.
 
 <img src="/lupine.js/assets/doc/demo/code-block.png" width="300" alt="CodeBlock">
+
+A diff or a part to look at: `diff` colors the lines that begin with `+` and `-`, `highlightLines={[2, 3]}` marks lines (from 1), `title` puts a bar with the file name and its icon above it.
+
+```tsx
+<CodeBlock title='src/pickers.tsx' language='ts' diff lineNumbers code={'-const first = 0;\n+const first = p.firstDay ?? 1;'} />
+<CodeBlock language='tsx' highlightLines={[2]} code={source} />
+```
+
+`codeMarks(code, diff, highlight)` returns the marked lines as `[index, 'add' | 'del' | 'mark']`.
+
+<img src="/lupine.js/assets/doc/demo/codediff.png" width="300" alt="CodeBlock diff">
 
 ## QR codes and bar codes
 

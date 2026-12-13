@@ -39,13 +39,14 @@ const Draggable = () => {
 | `onPan(p)` | 移动：另有 `dx dy`（从开始）和 `vx vy`（每秒像素） |
 | `onEnd(p, cancelled)` | 抬起 |
 | `onTap` `onDoubleTap` `onLongPress` | |
-| `onPinch({ scale, x, y, dx, dy })` `onPinchEnd` | 两指 |
+| `onPinchStart({ x, y })` `onPinch({ scale, x, y, dx, dy })` `onPinchEnd` | 两指，或触控板缩放（Mac 上的捏合，Web 和 Windows 上的 ctrl + 滚轮）；`scale` 从开始算起 |
 | `slop` | 移动多少才算拖动，默认 4 |
 | `axis` | `'x'`：竖直方向开始的移动不算 |
 
 - `grabTouches`：外层滚动视图不会接管；`'x'` / `'y'` 表示除非往另一个方向移动。
 - `onTouch` 也可以直接接收每个手指的事件：`(e) => e.type, e.point, e.touches`。
 - 触摸和鼠标相同；桌面上的鼠标悬停用 `onHover`。
+- 触控板缩放以 `e.type` 为 `'zoom'`（带 `e.scale`，相对上一次的倍数）和 `'zoomend'` 的事件到达 `onTouch`；`gesture` 把它变成和两指一样的捏合。
 - 捏合缩放图片有现成的 `Zoomable` 和 `openImages`，见 [媒体](../native-components/media)。
 
 ```tsx

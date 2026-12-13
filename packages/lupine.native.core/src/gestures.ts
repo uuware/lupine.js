@@ -8,25 +8,30 @@ export interface TouchPoint {
   pageY: number;
 }
 export interface TouchEvent {
-  type: 'start' | 'move' | 'end' | 'cancel';
+  /** zoom: a pinch of a trackpad, or a wheel with ctrl (scale: by how much since the last one); zoomend: it stopped */
+  type: 'start' | 'move' | 'end' | 'cancel' | 'zoom' | 'zoomend';
   /** the finger this is about */
   point: TouchPoint;
   /** all fingers on the view */
   touches: TouchPoint[];
   time: number;
+  /** zoom: the factor since the last zoom event */
+  scale?: number;
 }
 
-/** "type,time,index|id,x,y,pageX,pageY;..." as the hosts send it */
+/** "type,time,index[,scale]|id,x,y,pageX,pageY;..." as the hosts send it */
 export const parseTouch = (text: string): TouchEvent => {
   const [head, list] = text.split('|');
-  const [type, time, index] = head.split(',');
+  const [type, time, index, scale] = head.split(',');
   const all = list.split(';').map((p) => {
     const [id, x, y, pageX, pageY] = p.split(',').map(Number);
     return { id, x, y, pageX, pageY };
   });
   const point = all[Number(index)] || all[0];
   const touches = type === 'end' || type === 'cancel' ? all.filter((p) => p !== point) : all;
-  return { type: type as TouchEvent['type'], time: Number(time), point, touches };
+  const e: TouchEvent = { type: type as TouchEvent['type'], time: Number(time), point, touches: type === 'zoom' || type === 'zoomend' ? [] : touches };
+  if (scale !== undefined) e.scale = Number(scale);
+  return e;
 };
 
 export interface PanState extends TouchPoint {
@@ -38,9 +43,22 @@ export interface PanState extends TouchPoint {
   vy: number;
 }
 
+export interface PinchState {
+  /** since the pinch started */
+  scale: number;
+  /** where it started, in the view */
+  x: number;
+  y: number;
+  /** how far the middle of the fingers moved since (0 for a trackpad or a wheel) */
+  dx: number;
+  dy: number;
+}
+
 /**
  * onTouch handler for one or two fingers:
  *   <View onTouch={gesture({ onPan: (p) => setX(p.dx), onTap: ... })} />
+ * A pinch comes from two fingers, from a pinch on a trackpad (macOS, Windows, a browser) or from a wheel with ctrl
+ * (Windows, a browser): onPinchStart, onPinch (scale since the start), onPinchEnd, the same for all of them.
  */
 export const gesture = (p: {
   /** movement before it is a pan, default 4 */
@@ -53,7 +71,8 @@ export const gesture = (p: {
   onTap?: (p: TouchPoint) => void;
   onDoubleTap?: (p: TouchPoint) => void;
   onLongPress?: (p: TouchPoint) => void;
-  onPinch?: (p: { scale: number; x: number; y: number; dx: number; dy: number }) => void;
+  onPinchStart?: (p: { x: number; y: number }) => void;
+  onPinch?: (p: PinchState) => void;
   onPinchEnd?: () => void;
 }) => {
   let start: TouchPoint | null = null;
@@ -62,6 +81,15 @@ export const gesture = (p: {
   let pinch: { distance: number; x: number; y: number } | null = null;
   let timer: any;
   let lastTap = 0;
+  // a pinch of a trackpad or a wheel: no fingers, it ends when the host says so or when it rests
+  let zoom: { scale: number; x: number; y: number } | null = null;
+  let zoomTimer: any;
+  const endZoom = () => {
+    clearTimeout(zoomTimer);
+    if (!zoom) return;
+    zoom = null;
+    p.onPinchEnd?.();
+  };
   const state = (point: TouchPoint, time: number): PanState => {
     const from = last.find((l) => time - l.time < 100) || last[0];
     const dt = from ? Math.max(1, time - from.time) / 1000 : 1;
@@ -69,6 +97,19 @@ export const gesture = (p: {
   };
   const spread = (t: TouchPoint[]) => ({ distance: Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY) || 1, x: (t[0].x + t[1].x) / 2, y: (t[0].y + t[1].y) / 2 });
   return (e: TouchEvent) => {
+    if (e.type === 'zoom' || e.type === 'zoomend') {
+      if (!p.onPinch) return;
+      if (e.type === 'zoomend' || pinch) return void endZoom();
+      if (!zoom) {
+        zoom = { scale: 1, x: e.point.x, y: e.point.y };
+        p.onPinchStart?.({ x: zoom.x, y: zoom.y });
+      }
+      zoom.scale *= e.scale && isFinite(e.scale) && e.scale > 0 ? e.scale : 1;
+      p.onPinch({ scale: zoom.scale, x: zoom.x, y: zoom.y, dx: 0, dy: 0 });
+      clearTimeout(zoomTimer);
+      zoomTimer = setTimeout(endZoom, 300);
+      return;
+    }
     if (e.type === 'start') {
       if (e.touches.length === 1) {
         start = e.point;
@@ -83,8 +124,10 @@ export const gesture = (p: {
         }
       } else if (e.touches.length === 2 && p.onPinch) {
         clearTimeout(timer);
+        endZoom();
         moved = true;
         pinch = spread(e.touches);
+        p.onPinchStart?.({ x: pinch.x, y: pinch.y });
       }
     } else if (e.type === 'move') {
       if (pinch && e.touches.length >= 2) {

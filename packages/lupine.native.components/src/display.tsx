@@ -1,7 +1,9 @@
-// Things that show something in a page: Tag (a small label), Alert (a note in the page: info, success, warning, error).
+// Things that show something in a page: Tag (a small label), Alert (a note in the page: info, success, warning, error),
+// IconTile (an icon on a tile of color), Marker (a line of a log, or a label between lines).
 import { Child, createSignal, MaybeSignal, Style, Text, View, ViewStyle } from 'lupine.native.core';
 import * as icons from 'lupine.core/icons';
 import { Icon, IconName } from './icons';
+import { Spin } from './motion';
 import { theme, ThemeColors } from './theme';
 import { Color, Str, val } from './ui';
 
@@ -138,4 +140,90 @@ export const Alert = (p: AlertProps) => {
         )}
       </View>
     ) : null;
+};
+
+// ---- IconTile: an icon on a tile of color
+
+const tileSizes = { small: 32, medium: 44, large: 56, xlarge: 72 };
+export interface IconTileProps {
+  icon: MaybeSignal<IconName>;
+  /** the meaning (primary, success, warning, error, info) or a color '#7048e8'; default primary */
+  tone?: MaybeSignal<Tone>;
+  /** soft (a light tile, the default), solid, outline, gradient (the color from light to strong) */
+  variant?: 'soft' | 'solid' | 'outline' | 'gradient';
+  /** small 32, medium 44 (default), large 56, xlarge 72, or a number */
+  size?: keyof typeof tileSizes | number;
+  /** rounded (default), circle, square */
+  shape?: 'rounded' | 'circle' | 'square';
+  onPress?: () => void;
+  style?: Box;
+  testID?: string;
+}
+/** An icon on a tile of color: the start of a row in a list, a feature, an empty page, a figure on a dashboard. */
+export const IconTile = (p: IconTileProps) => {
+  const s = typeof p.size === 'number' ? p.size : tileSizes[p.size ?? 'medium'];
+  const variant = p.variant ?? 'soft';
+  const colors = () => toneColors(val(p.tone ?? 'primary'));
+  const strong = variant === 'solid' || variant === 'gradient';
+  const radius = p.shape === 'circle' ? s / 2 : p.shape === 'square' ? 0 : Math.round(s * 0.26);
+  return (
+    <View
+      testID={p.testID} onPress={p.onPress}
+      style={{
+        width: s, height: s, borderRadius: radius, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: () => (variant === 'solid' ? colors()[0] : variant === 'soft' ? colors()[1] : variant === 'gradient' ? colors()[0] : 'transparent'),
+        ...(variant === 'gradient' ? { backgroundImage: () => `linear-gradient(135deg, ${colors()[0]}99 0%, ${colors()[0]} 100%)` } : null),
+        borderWidth: variant === 'outline' ? 1.5 : 0, borderColor: () => colors()[0], ...p.style,
+      }}
+    >
+      <Icon name={p.icon} size={Math.round(s * 0.5)} color={() => (strong ? '#ffffff' : colors()[0])} />
+    </View>
+  );
+};
+
+// ---- Marker: a line of a log, or a label between lines
+
+export type MarkerStatus = 'neutral' | 'info' | 'success' | 'warning' | 'error' | 'running' | 'pending';
+const markerIcons: Record<MarkerStatus, IconName> = {
+  neutral: icons.circleDot, info: icons.info, success: icons.circleCheck, warning: icons.triangleAlert, error: icons.circleX, running: icons.loaderCircle, pending: icons.circleDashed,
+};
+const markerTone: Record<MarkerStatus, Tone> = { neutral: 'default', info: 'info', success: 'success', warning: 'warning', error: 'error', running: 'primary', pending: 'default' };
+export interface MarkerProps {
+  text: Str;
+  /** its icon and color: neutral (default), info, success, warning, error, running (turns), pending */
+  status?: MaybeSignal<MarkerStatus>;
+  icon?: MaybeSignal<IconName>;
+  /** on the right: a time, how long it took */
+  meta?: Str;
+  /** line (default): an icon and the text; divider: the text between two lines (a day in a chat, a new part of a run) */
+  kind?: 'line' | 'divider';
+  onPress?: () => void;
+  style?: Box;
+  testID?: string;
+}
+/** A line of status in a log or a run of an agent (an icon, the text, a time), or a label between two lines. */
+export const Marker = (p: MarkerProps) => {
+  const status = () => val(p.status ?? 'neutral');
+  const fg = () => (status() === 'neutral' || status() === 'pending' ? theme().c.textSecondary : toneColors(markerTone[status()])[0]);
+  const icon = () => (p.icon !== undefined ? val(p.icon) : markerIcons[status()]);
+  const meta = p.meta !== undefined && <Text testID={p.testID && `${p.testID}-meta`} style={{ fontSize: 12, color: () => theme().c.textTertiary }}>{p.meta}</Text>;
+  if (p.kind === 'divider') {
+    const line = <View style={{ flex: 1, height: 1, backgroundColor: () => theme().c.separator }} />;
+    return (
+      <View testID={p.testID} onPress={p.onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, ...p.style }}>
+        {line}
+        {p.icon !== undefined || p.status !== undefined ? <Icon name={icon} size={14} color={fg} /> : null}
+        <Text testID={p.testID && `${p.testID}-text`} numberOfLines={1} style={{ fontSize: 12, fontWeight: '500', color: () => theme().c.textSecondary }}>{p.text}</Text>
+        {meta}
+        {line}
+      </View>
+    );
+  }
+  return (
+    <View testID={p.testID} onPress={p.onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, ...p.style }}>
+      {() => (status() === 'running' && p.icon === undefined ? <Spin style={{ width: 16, height: 16 }}><Icon name={icons.loaderCircle} size={16} color={fg} /></Spin> : <Icon name={icon} size={16} color={fg} />)}
+      <Text testID={p.testID && `${p.testID}-text`} numberOfLines={1} style={{ flex: 1, fontSize: 13, color: () => (status() === 'pending' ? theme().c.textTertiary : theme().c.text) }}>{p.text}</Text>
+      {meta}
+    </View>
+  );
 };

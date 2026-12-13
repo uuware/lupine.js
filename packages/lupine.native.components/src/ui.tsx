@@ -1,5 +1,6 @@
 import {
   Child,
+  createMotion,
   Handle,
   Image,
   insets,
@@ -517,15 +518,17 @@ const affix = (a: string | Child, testID?: string) =>
 /**
  * An input with a label, an error or a hint, an icon, a text or anything before (prefix) and after it (suffix, right).
  * multiline: a text area that grows with its text from minRows (default 2) to maxRows (default 8) lines (the height
- * comes from onContentSize of the platform; until then it is estimated with textRows).
+ * comes from onContentSize of the platform; until then it is estimated with textRows). floating: the label is in the
+ * field (where the text goes) while it is empty and has no focus, and moves up onto its border when it has (the
+ * placeholder is shown then).
  */
 export const TextField = (
   p: TextInputProps & {
-    label?: Str; error?: ErrorText; hint?: Str; icon?: IconName; clearable?: boolean; right?: Child; prefix?: string | Child; suffix?: string | Child; minRows?: number; maxRows?: number;
+    label?: Str; floating?: boolean; error?: ErrorText; hint?: Str; icon?: IconName; clearable?: boolean; right?: Child; prefix?: string | Child; suffix?: string | Child; minRows?: number; maxRows?: number;
     containerStyle?: StyleProp<ViewStyle>;
   }
 ) => {
-  const { label, error, hint, icon, clearable, right, prefix, suffix, minRows, maxRows, containerStyle, style, ...input } = p;
+  const { label, floating, error, hint, icon, clearable, right, prefix, suffix, minRows, maxRows, containerStyle, style, ...input } = p;
   const [focused, setFocused] = createSignal(false);
   const own = (style && typeof style === 'object' && !Array.isArray(style) ? style : {}) as Style<TextStyle>;
   const fontSize = typeof own.fontSize === 'number' ? own.fontSize : 16;
@@ -542,14 +545,53 @@ export const TextField = (
   // the height its text needs, from the platform (onContentSize); the estimate of the lines until it has said it
   const [content, setContent] = createSignal(0);
   const height = () => (content() > 0 ? Math.min(max * line + 4, Math.max(min * line + 4, Math.ceil(content()))) : rows() * line + 4);
+  // a floating label: k goes from 0 (in the field) to 1 (on the border)
+  const floats = !!(floating && label);
+  const filled = () => (p.value !== undefined ? !!val(p.value) : !!text());
+  const up = () => focused() || filled() || prefix !== undefined;
+  const k = floats ? createMotion(untrack(up) ? 1 : 0) : null;
+  if (k) createEffect(() => k.to(up() ? 1 : 0, { duration: 160 }));
+  const [boxHeight, setBoxHeight] = createSignal(46);
+  const mix = (a: number, b: number) => a + (b - a) * k!();
+  const small = 12;
+  // the border is a view of its own under the label: the border of a view is drawn over its children on macOS and iOS
+  const outline = floats && (
+    <View
+      pointerEvents='none'
+      style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 10, borderWidth: 1, borderColor: () => theme().c[val(error) ? 'error' : focused() ? 'inputBorderFocus' : 'inputBorder'] }}
+    />
+  );
+  const floatingLabel = floats && (
+    <View pointerEvents='none' onLayout={(l) => setBoxHeight(l.height)} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
+      <View
+        style={{
+          position: 'absolute', paddingHorizontal: 4, left: () => mix(7 + (icon ? 26 : 0), 7),
+          top: () => mix(p.multiline ? 8 + (line - fontSize * 1.25) / 2 : (boxHeight() - fontSize * 1.25) / 2, -(small * 1.25) / 2 - 1),
+        }}
+      >
+        {/* the border behind the label is hidden by a line of the color of the field */}
+        <View style={{ position: 'absolute', left: 0, right: 0, top: '50%', marginTop: -2, height: 4, backgroundColor: col('inputBg'), opacity: () => k!() }} />
+        <Text
+          testID={p.testID && `${p.testID}-label`} numberOfLines={1}
+          style={{ fontSize: () => mix(fontSize, small), color: () => theme().c[val(error) ? 'error' : focused() ? 'inputBorderFocus' : up() ? 'textSecondary' : 'textTertiary'] }}
+        >
+          {label}
+        </Text>
+      </View>
+    </View>
+  );
   return (
-    <Field label={label} error={error} hint={hint} style={containerStyle} testID={p.testID}>
-      <InputBox focused={focused} error={error} style={p.multiline ? { alignItems: 'flex-start', paddingVertical: 8 } : undefined}>
+    <Field label={floats ? undefined : label} error={error} hint={hint} style={containerStyle} testID={p.testID}>
+      <InputBox
+        focused={focused} error={error}
+        style={{ ...(p.multiline ? { alignItems: 'flex-start', paddingVertical: 8 } : null), ...(floats ? { minHeight: 46, marginTop: 6, borderWidth: 0, paddingHorizontal: 11 } : null) }}
+      >
         {icon && <Icon name={icon} size={18} color={col('textTertiary')} />}
         {prefix !== undefined && affix(prefix, p.testID && `${p.testID}-prefix`)}
         <TextInput
           placeholderColor={col('textTertiary')} {...input} bare
-          onChangeText={(v) => (p.multiline && p.value === undefined && setText(v), p.onChangeText?.(v))}
+          placeholder={floats ? () => (focused() ? val(input.placeholder ?? '') : '') : input.placeholder}
+          onChangeText={(v) => (p.value === undefined && setText(v), p.onChangeText?.(v))}
           onLayout={p.multiline ? (l) => (setWidth(l.width), p.onLayout?.(l)) : p.onLayout}
           onContentSize={p.multiline ? (c) => (setContent(c.height), p.onContentSize?.(c)) : p.onContentSize}
           style={{ flex: 1, fontSize, color: col('inputText'), backgroundColor: col('inputBg'), ...(p.multiline ? { height } : null), ...(style as Style<TextStyle>) }}
@@ -558,6 +600,9 @@ export const TextField = (
         {clearable && (() => (val(p.value) ? <View testID={p.testID && `${p.testID}-clear`} onPress={() => p.onChangeText?.('')} style={{ padding: 4 }}><Icon name={icons.x} size={16} color={col('textTertiary')} /></View> : null))}
         {suffix !== undefined && affix(suffix, p.testID && `${p.testID}-suffix`)}
         {right}
+        {/* after the input: over its background */}
+        {outline}
+        {floatingLabel}
       </InputBox>
     </Field>
   );

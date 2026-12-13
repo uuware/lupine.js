@@ -467,9 +467,21 @@ export const ProgressRing = (p: {
   );
 };
 
+/** The rating at x in a row of stars (size wide, gap between them): whole stars, or halves; from min to max. */
+export const starsAt = (x: number, size: number, gap: number, max: number, half = false, min = 0) => {
+  const unit = size + gap;
+  const at = x / unit;
+  const star = Math.floor(at);
+  // in the gap after a star: that star
+  const inStar = Math.min(1, ((at - star) * unit) / size);
+  const v = half ? star + (inStar <= 0.5 ? 0.5 : 1) : star + 1;
+  return clamp(x <= 0 ? min : v, min, max);
+};
+
 /**
- * A rating; parts of a star are shown. With onChange it can be pressed: value a signal (you keep it), or a number to
- * start from. allowHalf: the left half of a star is half of it. icon: another shape (icons.heart); readonly: not pressed.
+ * A rating; parts of a star are shown. With onChange it can be pressed, or a finger (a mouse) put on a star and moved
+ * along them: value a signal (you keep it), or a number to start from. allowHalf: the left half of a star is half of
+ * it. icon: another shape (icons.heart); readonly: not pressed.
  */
 export const Stars = (p: {
   value: MaybeSignal<number>; max?: number; size?: number; color?: string; emptyColor?: Color; icon?: IconName; allowHalf?: boolean; readonly?: boolean; onChange?: (value: number) => void; testID?: string;
@@ -479,9 +491,26 @@ export const Stars = (p: {
   const fixed = typeof p.value !== 'function';
   const [own, setOwn] = createSignal(fixed ? Number(p.value) || 0 : 0);
   const value = () => (fixed ? own() : val(p.value));
-  const press = !p.readonly && p.onChange ? (v: number) => (fixed && setOwn(v), p.onChange!(v)) : undefined;
+  const set = !p.readonly && p.onChange ? (v: number) => v !== value() && (fixed && setOwn(v), p.onChange!(v)) : undefined;
+  // a drag along the stars sets them as it goes; the press at its end is not another one
+  let dragged = false;
+  const press = set && ((v: number) => (dragged ? (dragged = false) : set(v)));
+  const gap = 3;
+  const touch =
+    set &&
+    gesture({
+      axis: 'x',
+      slop: 3,
+      onStart: () => (dragged = false),
+      onPan: (g) => {
+        dragged = true;
+        set(starsAt(g.x, size, gap, max, p.allowHalf, p.allowHalf ? 0.5 : 1));
+      },
+      // a press elsewhere comes later: forget the drag then
+      onEnd: () => setTimeout(() => (dragged = false), 0),
+    });
   return (
-    <View testID={p.testID} style={{ flexDirection: 'row', gap: 3 }}>
+    <View testID={p.testID} grabTouches={set ? 'x' : undefined} onTouch={touch} style={{ flexDirection: 'row', gap }}>
       {Array.from({ length: max }, (_, i) => (
         <View testID={p.testID && `${p.testID}-${i + 1}`} feedback={!p.allowHalf} onPress={press && (() => press(i + 1))} style={{ width: size, height: size }}>
           <Icon name={icon} size={size} fill color={p.emptyColor ?? col('border')} />
