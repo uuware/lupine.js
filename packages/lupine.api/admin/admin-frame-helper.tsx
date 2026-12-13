@@ -21,10 +21,10 @@ import { setAdminChinese } from './ui/admin-lang';
 import { AdminTabsHook } from './ui/admin-tabs';
 import { CreateTablesPage, RunSqlPage } from './admin-db';
 import { TableListPage } from './admin-table-list';
-import { AdminMenuPage } from './admin-menu-list';
+// import { AdminMenuPage } from './admin-menu-list';
 import { TestThemesPage } from './admin-test-themes';
-import { AdminPagePage } from './admin-page-list';
-import { AdminProcessPage } from './admin-process-list';
+// import { AdminPagePage } from './admin-page-list';
+// import { AdminProcessPage } from './admin-process-list';
 import { AdminPerformancePage } from './admin-performance';
 import { AdminReleasePage } from './admin-release';
 import { AdminTokensPage } from './admin-tokens';
@@ -139,27 +139,28 @@ export class AdminFrameHelper {
       url: '',
       devAdmin: true,
       items: [
-        {
-          id: 'menu-list',
-          text: 'Menu List',
-          icon: 'list',
-          url: '',
-          js: () => this.addPanel('Menu', <AdminMenuPage />),
-        },
-        {
-          id: 'page-list',
-          text: 'Page List',
-          icon: 'file',
-          url: '',
-          js: () => this.addPanel('Page', <AdminPagePage />),
-        },
-        {
-          id: 'process-list',
-          text: 'Process List',
-          icon: 'code',
-          url: '',
-          js: () => this.addPanel('Process List', <AdminProcessPage />),
-        },
+        // the menus, pages and processes: to come in the cms (lupine.api/admin/admin-menu-list, admin-page-list, admin-process-list)
+        // {
+        //   id: 'menu-list',
+        //   text: 'Menu List',
+        //   icon: 'list',
+        //   url: '',
+        //   js: () => this.addPanel('Menu', <AdminMenuPage />),
+        // },
+        // {
+        //   id: 'page-list',
+        //   text: 'Page List',
+        //   icon: 'file',
+        //   url: '',
+        //   js: () => this.addPanel('Page', <AdminPagePage />),
+        // },
+        // {
+        //   id: 'process-list',
+        //   text: 'Process List',
+        //   icon: 'code',
+        //   url: '',
+        //   js: () => this.addPanel('Process List', <AdminProcessPage />),
+        // },
         {
           id: 'virtual-albums',
           text: 'Virtual Albums',
@@ -243,13 +244,7 @@ export class AdminFrameHelper {
           text: 'Test CSS',
           icon: 'grid',
           url: '',
-          js: () =>
-            this.addPanel(
-              'Test CSS',
-              <div class='adm-card'>
-                <TestCssComponent />
-              </div>
-            ),
+          js: () => this.addPanel('Test CSS', <TestCssComponent />),
         },
         {
           id: 'test-component',

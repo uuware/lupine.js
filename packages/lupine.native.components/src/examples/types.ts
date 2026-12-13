@@ -22,6 +22,8 @@ export interface ExampleGroup {
   icon: IconName;
   color: string;
   examples: Example[];
+  /** shown at the top of the page, above the examples (it doesn't scroll with them) */
+  header?: () => Child;
   /** a test of the whole group (after those of the examples): opens the page itself */
   test?: (t: Tester) => Promise<void>;
 }

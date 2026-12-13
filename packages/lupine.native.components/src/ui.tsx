@@ -520,15 +520,16 @@ const affix = (a: string | Child, testID?: string) =>
  * multiline: a text area that grows with its text from minRows (default 2) to maxRows (default 8) lines (the height
  * comes from onContentSize of the platform; until then it is estimated with textRows). floating: the label is in the
  * field (where the text goes) while it is empty and has no focus, and moves up onto its border when it has (the
- * placeholder is shown then).
+ * placeholder is shown then). showError: false, an error only colors the field (and its label), without its text below it
+ * (default true).
  */
 export const TextField = (
   p: TextInputProps & {
-    label?: Str; floating?: boolean; error?: ErrorText; hint?: Str; icon?: IconName; clearable?: boolean; right?: Child; prefix?: string | Child; suffix?: string | Child; minRows?: number; maxRows?: number;
+    label?: Str; floating?: boolean; error?: ErrorText; showError?: MaybeSignal<boolean>; hint?: Str; icon?: IconName; clearable?: boolean; right?: Child; prefix?: string | Child; suffix?: string | Child; minRows?: number; maxRows?: number;
     containerStyle?: StyleProp<ViewStyle>;
   }
 ) => {
-  const { label, floating, error, hint, icon, clearable, right, prefix, suffix, minRows, maxRows, containerStyle, style, ...input } = p;
+  const { label, floating, error, showError, hint, icon, clearable, right, prefix, suffix, minRows, maxRows, containerStyle, style, ...input } = p;
   const [focused, setFocused] = createSignal(false);
   const own = (style && typeof style === 'object' && !Array.isArray(style) ? style : {}) as Style<TextStyle>;
   const fontSize = typeof own.fontSize === 'number' ? own.fontSize : 16;
@@ -557,20 +558,21 @@ export const TextField = (
   // the border is a view of its own under the label: the border of a view is drawn over its children on macOS and iOS
   const outline = floats && (
     <View
-      pointerEvents='none'
+      pointerEvents='none' testID={p.testID && `${p.testID}-box`}
       style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 10, borderWidth: 1, borderColor: () => theme().c[val(error) ? 'error' : focused() ? 'inputBorderFocus' : 'inputBorder'] }}
     />
   );
+  // the height of the label as it is (its line height is the font's: measured), for its middle on the border
+  const [labelHeight, setLabelHeight] = createSignal(0);
+  const labelTop = () => {
+    const h = labelHeight() || mix(fontSize, small) * 1.25;
+    return mix(p.multiline ? 8 + (line - h) / 2 : (boxHeight() - h) / 2, 0.5 - h / 2);
+  };
   const floatingLabel = floats && (
     <View pointerEvents='none' onLayout={(l) => setBoxHeight(l.height)} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-      <View
-        style={{
-          position: 'absolute', paddingHorizontal: 4, left: () => mix(7 + (icon ? 26 : 0), 7),
-          top: () => mix(p.multiline ? 8 + (line - fontSize * 1.25) / 2 : (boxHeight() - fontSize * 1.25) / 2, -(small * 1.25) / 2 - 1),
-        }}
-      >
-        {/* the border behind the label is hidden by a line of the color of the field */}
-        <View style={{ position: 'absolute', left: 0, right: 0, top: '50%', marginTop: -2, height: 4, backgroundColor: col('inputBg'), opacity: () => k!() }} />
+      <View onLayout={(l) => setLabelHeight(l.height)} style={{ position: 'absolute', paddingHorizontal: 4, left: () => mix(7 + (icon ? 26 : 0), 7), top: labelTop }}>
+        {/* the border behind the label is hidden by a line of the color of the field: where the border is (its top, 1 high), whatever the font */}
+        <View style={{ position: 'absolute', left: 0, right: 0, top: () => -labelTop() - 1.5, height: 4, backgroundColor: col('inputBg'), opacity: () => k!() }} />
         <Text
           testID={p.testID && `${p.testID}-label`} numberOfLines={1}
           style={{ fontSize: () => mix(fontSize, small), color: () => theme().c[val(error) ? 'error' : focused() ? 'inputBorderFocus' : up() ? 'textSecondary' : 'textTertiary'] }}
@@ -581,7 +583,7 @@ export const TextField = (
     </View>
   );
   return (
-    <Field label={floats ? undefined : label} error={error} hint={hint} style={containerStyle} testID={p.testID}>
+    <Field label={floats ? undefined : label} error={() => (val(showError) ?? true ? val(error) : undefined)} hint={hint} style={containerStyle} testID={p.testID}>
       <InputBox
         focused={focused} error={error}
         style={{ ...(p.multiline ? { alignItems: 'flex-start', paddingVertical: 8 } : null), ...(floats ? { minHeight: 46, marginTop: 6, borderWidth: 0, paddingHorizontal: 11 } : null) }}

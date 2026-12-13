@@ -291,12 +291,13 @@ export const Calendar = (p: {
                         {() => dots().map((c) => <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: c }} />)}
                       </View>
                     )}
+                    {/* at the top right of the day (not of the cell, which may be wide); a longer one goes to the right */}
+                    {p.marks && !other && (() => mark()?.badge ? (
+                      <View pointerEvents='none' testID={id(`badge-${d.getDate()}`)} style={{ position: 'absolute', top: -3, left: 26, minWidth: 15, height: 15, paddingHorizontal: 3, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: mark()?.badgeColor ?? theme().c.error }}>
+                        <Text numberOfLines={1} style={{ fontSize: 9, fontWeight: '700', color: '#ffffff' }}>{mark()!.badge}</Text>
+                      </View>
+                    ) : null)}
                   </View>
-                  {p.marks && !other && (() => mark()?.badge ? (
-                    <View pointerEvents='none' testID={id(`badge-${d.getDate()}`)} style={{ position: 'absolute', top: 0, right: 0, minWidth: 15, height: 15, paddingHorizontal: 3, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: mark()?.badgeColor ?? theme().c.error }}>
-                      <Text numberOfLines={1} style={{ fontSize: 9, fontWeight: '700', color: '#ffffff' }}>{mark()!.badge}</Text>
-                    </View>
-                  ) : null)}
                 </View>
               );
             })}

@@ -117,6 +117,11 @@ export const ExampleBrowser = (p: { groups?: ExampleGroup[]; title?: Str; overla
             </>
           }
         />
+        {q.group.header && (
+          <View testID={`header-${q.group.id}`} style={{ width: '100%', maxWidth: () => (isWide() ? widths[width()] : 640), alignSelf: 'center', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4 }}>
+            {q.group.header()}
+          </View>
+        )}
         <KeyboardScrollView ref={(h) => setScroller((scroller = h))} style={{ flex: 1 }}>
           <View style={{ width: '100%', maxWidth: () => (isWide() ? widths[width()] : 640), alignSelf: 'center', padding: 14, gap: 14, paddingBottom: () => insets().bottom + 14 }}>
             {q.group.examples.map((example) => (

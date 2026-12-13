@@ -1,4 +1,4 @@
-import { createSignal, onMount } from 'lupine.core';
+import { createSignal, onCleanup, onMount } from 'lupine.core';
 import {
   bindGlobalStyle,
   clearCookie,
@@ -7,6 +7,7 @@ import {
   getRenderPageProps,
   refreshPage,
   updateTheme,
+  updateThemeEventName,
 } from 'lupine.web';
 import { ActionSheet } from 'lupine.native.components';
 import { adminCss } from './admin-css';
@@ -17,7 +18,7 @@ import { AdminTabs } from './ui/admin-tabs';
 import { Button, Icon } from './ui/admin-ui';
 import { bindAdminUiCss } from './ui/admin-ui-css';
 
-/** the themes of the site (lupine.web) */
+/** the themes of the site (lupine.web): more than two, a list to pick from */
 const pickTheme = async () => {
   const { themeName, themes } = getCurrentTheme();
   const names = Object.keys(themes);
@@ -26,6 +27,28 @@ const pickTheme = async () => {
     options: names.map((n) => (n === themeName ? '✓ ' + n : n)),
   });
   if (index >= 0) updateTheme(names[index]);
+};
+
+/** light and dark (the two themes of a site): the sun or the moon, pressed, switches to the other one at once */
+const ThemeSwitch = () => {
+  const [name, setName] = createSignal(getCurrentTheme().themeName);
+  onMount(() => {
+    const changed = (e: Event) => setName((e as CustomEvent).detail);
+    window.addEventListener(updateThemeEventName, changed);
+    onCleanup(() => window.removeEventListener(updateThemeEventName, changed));
+  });
+  const names = () => Object.keys(getCurrentTheme().themes);
+  const isDark = () => /dark/i.test(name());
+  const toggle = () => {
+    const all = names();
+    if (all.length !== 2) return void pickTheme();
+    updateTheme(all.find((n) => n !== name()) || all[0]);
+  };
+  return (
+    <Button kind='ghost' small title={adminText('Theme')} onClick={toggle}>
+      {() => <Icon name={names().length !== 2 ? 'theme' : isDark() ? 'moon' : 'sun'} size={16} />}
+    </Button>
+  );
 };
 
 export type AdminFrameProps = {
@@ -286,7 +309,7 @@ export const AdminFrame = (props: AdminFrameProps) => {
             onClick={() => (isPhone() ? setShowMenu(true) : setNoMenu(!noMenu()))}
           />
           <span class='&-title'>{title()}</span>
-          <Button kind='ghost' small icon='theme' title={adminText('Theme')} onClick={pickTheme} />
+          <ThemeSwitch />
           <Button kind='ghost' icon='home' title={adminText('Home')} onClick={() => window.open('/')}>
             <span>{() => adminText('Home')}</span>
           </Button>

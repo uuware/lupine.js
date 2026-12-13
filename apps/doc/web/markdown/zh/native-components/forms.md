@@ -136,7 +136,7 @@ export const Fields = () => {
 };
 ```
 
-`TextField` 接受 `TextInput` 的属性（`value`、`onChangeText`、`placeholder`、`keyboardType`、`multiline`、`secureTextEntry`……），另有 `label`、`error`、`hint`、`icon`、`clearable`、`prefix` 和 `suffix`（输入框前后的文字，比如 `'https://'`、`'kg'`，也可以是任意内容，比如一个小的 `PopupMenu`）、`right` 和 `containerStyle`。加上 `floating` 时，输入框为空时标签在框内，有焦点或有文字时移到边框上（placeholder 只在有焦点时显示）。`SearchInput` 是带搜索图标和清除按钮的 `TextField`，`PasswordField` 带一个显示密码的眼睛图标。`EditableLabel` 是一段文字，点击后变成输入框；`onSave` 可以返回 `false`（或返回它的 promise）来保留原来的文字。
+`TextField` 接受 `TextInput` 的属性（`value`、`onChangeText`、`placeholder`、`keyboardType`、`multiline`、`secureTextEntry`……），另有 `label`、`error`、`hint`、`icon`、`clearable`、`prefix` 和 `suffix`（输入框前后的文字，比如 `'https://'`、`'kg'`，也可以是任意内容，比如一个小的 `PopupMenu`）、`right` 和 `containerStyle`。加上 `floating` 时，输入框为空时标签在框内，有焦点或有文字时移到边框上（placeholder 只在有焦点时显示）。`showError={false}` 时错误文字不显示在输入框下面，错误只改变输入框的颜色（默认 `true`）。`SearchInput` 是带搜索图标和清除按钮的 `TextField`，`PasswordField` 带一个显示密码的眼睛图标。`EditableLabel` 是一段文字，点击后变成输入框；`onSave` 可以返回 `false`（或返回它的 promise）来保留原来的文字。
 
 <img src="/lupine.js/assets/doc/demo/floating.png" width="300" alt="TextField floating">
 

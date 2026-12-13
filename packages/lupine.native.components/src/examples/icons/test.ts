@@ -14,6 +14,7 @@ export const testIcons = async () => {
   await click('icons-x', 100);
   check('browser: x picked', text('icons-picked-name'), 'x');
   await type('icons-search', '');
+  const top = Math.round(Number(act('icons-picked', 'screenY')));
   await showDemo('icon-sizes');
   check('Icon: xs is 14', width('icon-xs'), 14);
   check('Icon: xl is 36', width('icon-xl'), 36);
@@ -28,6 +29,17 @@ export const testIcons = async () => {
   check('badge: 99+', text('icon-many-badge'), '99+');
   check('a stack is as large as its size', width('icon-stack'), 36);
   await shot('icons-frames', 300);
+  // a look pressed: the panel at the top shows the picked icon so, and its code is the one to copy
+  await click('look-icon-circle', 100);
+  check('look: the code of the picked icon in it', text('icons-code'), "<Icon name={icons.x} size='md' frame='circle' />");
+  await click('look-icon-stack', 100);
+  check('look: a stack takes the picked icon', text('icons-code'), "<IconStack size='xl' layers={[{ name: icons.circle, fill: true, color: col('success') }, { name: icons.x, size: 20, color: '#ffffff', strokeWidth: 'bold' }]} />");
+  await click('look-icon-many', 100);
+  check('look: a badge', text('icons-code'), "<Icon name={icons.x} size='lg' badge={128} />");
+  check('the panel stays at the top', Math.abs(Math.round(Number(act('icons-picked', 'screenY'))) - top) <= 1, true);
+  await shot('icons-look', 300);
+  await click('icons-plain', 100);
+  check('plain again', text('icons-code'), '<Icon name={icons.x} />');
   await showDemo('icon-motion');
   await sleep(500);
   await shot('icons-motion', 0);

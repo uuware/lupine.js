@@ -218,6 +218,9 @@ export const testInputsPickers = async () => {
   // ---- Calendar marks
   await showDemo('calendar-marks');
   check('Calendar: badges', exists('cm-badge-10') && exists('cm-badge-18') && !exists('cm-badge-5'), true);
+  // at the top right of the day's circle, however wide its cell is
+  const fromCenter = (n: number) => Number(act(`cm-badge-${n}`, 'screenX')) - (Number(act(`cm-${n}`, 'screenX')) + Number(act(`cm-${n}`, 'width')) / 2);
+  check('Calendar: a badge by its day', fromCenter(10) > 0 && fromCenter(10) < 12 && fromCenter(18) > 0 && fromCenter(18) < 12, true);
   await click('cm-26');
   await click('cm-1');
   check('Calendar: disabled days', text('cm-value'), 'Nov 12, 2026');
