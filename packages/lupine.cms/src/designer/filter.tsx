@@ -7,31 +7,32 @@ import type { CollectionField, Filter } from '../shared/collections';
 import { isBind, isObject } from '../shared/model';
 import { Cond, filterOf, Op, rowsOf } from '../shared/filter-rows';
 import { labelOf } from '../blocks/registry';
+import { L } from '../shared/i18n';
 import { designerLang, T } from './ui';
 
 export type FieldInfo = Pick<CollectionField, 'name' | 'type' | 'label' | 'options'>;
 
-const OPS: [Op, string, string][] = [
-  ['_eq', '等于', 'is'],
-  ['_neq', '不等于', 'is not'],
-  ['_lt', '小于', 'less than'],
-  ['_lte', '不大于', 'at most'],
-  ['_gt', '大于', 'more than'],
-  ['_gte', '不小于', 'at least'],
-  ['_contains', '包含', 'contains'],
-  ['_starts', '开头是', 'starts with'],
-  ['_ends', '结尾是', 'ends with'],
-  ['_in', '是其中之一', 'is one of'],
-  ['_null', '是空的', 'is empty'],
-  ['_nnull', '不是空的', 'is not empty'],
+const OPS: [Op, string][] = [
+  ['_eq', 'is'],
+  ['_neq', 'is not'],
+  ['_lt', 'less than'],
+  ['_lte', 'at most'],
+  ['_gt', 'more than'],
+  ['_gte', 'at least'],
+  ['_contains', 'contains'],
+  ['_starts', 'starts with'],
+  ['_ends', 'ends with'],
+  ['_in', 'is one of'],
+  ['_null', 'is empty'],
+  ['_nnull', 'is not empty'],
 ];
-/** the fields every record has */
+/** the fields every record has (their labels: texts of the designer, translated by labelOf) */
 export const SYSTEM_INFO: FieldInfo[] = [
-  { name: 'id', type: 'int', label: { zh: 'ID', en: 'ID' } },
-  { name: 'created_at', type: 'datetime', label: { zh: '创建时间', en: 'Created at' } },
-  { name: 'updated_at', type: 'datetime', label: { zh: '修改时间', en: 'Changed at' } },
-  { name: 'created_by', type: 'text', label: { zh: '创建者', en: 'Created by' } },
-  { name: 'updated_by', type: 'text', label: { zh: '修改者', en: 'Changed by' } },
+  { name: 'id', type: 'int', label: 'ID' },
+  { name: 'created_at', type: 'datetime', label: L('filter.createdAt', 'Created at') },
+  { name: 'updated_at', type: 'datetime', label: L('filter.changedAt', 'Changed at') },
+  { name: 'created_by', type: 'text', label: L('filter.createdBy', 'Created by') },
+  { name: 'updated_by', type: 'text', label: L('filter.changedBy', 'Changed by') },
 ];
 
 const numeric = (f: FieldInfo | undefined) => !!f && ['int', 'number', 'ref'].includes(f.type);
@@ -68,8 +69,8 @@ export const FilterEditor = (p: { value: () => unknown; onChange: (f: Filter | u
       if (f?.type === 'bool' && r.op === '_eq')
         return (
           <select class='cms-input cms-grow' onChange={(e: any) => setRow(q.i, { value: e.target.value === 'true' })}>
-            <option value='true' selected={r.value === true}>{T('是', 'yes')}</option>
-            <option value='false' selected={r.value === false}>{T('否', 'no')}</option>
+            <option value='true' selected={r.value === true}>{T('filter.yes', 'yes')}</option>
+            <option value='false' selected={r.value === false}>{T('filter.no', 'no')}</option>
           </select>
         );
       if (f?.type === 'select' && f.options?.length && (r.op === '_eq' || r.op === '_neq') && !isBind(r.value))
@@ -81,7 +82,7 @@ export const FilterEditor = (p: { value: () => unknown; onChange: (f: Filter | u
       return (
         <input
           class='cms-input cms-code cms-grow' value={textOf(r.value)}
-          placeholder={r.op === '_in' ? 'a, b, c' : p.binds ? T('值；=params.id 取地址参数；$USER 当前用户', 'a value; =params.id from the address; $USER the visitor') : T('值；$USER 当前用户', 'a value; $USER the visitor')}
+          placeholder={r.op === '_in' ? 'a, b, c' : p.binds ? T('filter.aValueParamsId', 'a value; =params.id from the address; $USER the visitor') : T('filter.aValueUserThe', 'a value; $USER the visitor')}
           onInput={(e: any) => setRow(q.i, { value: valueOf(e.target.value, field(rows[q.i].field), rows[q.i].op, !!p.binds) })}
         />
       );
@@ -95,7 +96,7 @@ export const FilterEditor = (p: { value: () => unknown; onChange: (f: Filter | u
           {[...p.fields(), ...SYSTEM_INFO].map((x) => <option value={x.name} selected={x.name === r.field}>{labelOf(x.label, designerLang()) || x.name}</option>)}
         </select>
         <select class='cms-input' style='width:110px;flex:none' onChange={(e: any) => setRow(q.i, { op: e.target.value as Op, value: e.target.value === '_null' || e.target.value === '_nnull' ? true : rows[q.i].value }, true)}>
-          {OPS.map(([op, zh, en]) => <option value={op} selected={op === r.op}>{T(zh, en)}</option>)}
+          {OPS.map(([op, en]) => <option value={op} selected={op === r.op}>{T(`filter.op.${op}`, en)}</option>)}
         </select>
         {valueInput()}
         <button class='cms-btn small' onClick={() => {
@@ -130,12 +131,12 @@ export const FilterEditor = (p: { value: () => unknown; onChange: (f: Filter | u
               <div class='cms-error cms-grow'>{bad}</div>
               <button class='cms-btn small' onClick={() => {
                 const back = rowsOf(p.value());
-                if (!back) return setBad(T('这个条件太复杂，只能用 JSON', 'This filter is too complex for rows: JSON only'));
+                if (!back) return setBad(T('filter.thisFilterIsToo', 'This filter is too complex for rows: JSON only'));
                 rows = back.rows;
                 setAny(back.any);
                 setJson(false);
                 bump();
-              }}>{T('按行编辑', 'As rows')}</button>
+              }}>{T('filter.asRows', 'As rows')}</button>
             </div>
           </>
         ) : (
@@ -143,13 +144,13 @@ export const FilterEditor = (p: { value: () => unknown; onChange: (f: Filter | u
             {() => {
               shape();
               const list = untrack(() => rows);
-              if (!list.length) return <div class='cms-hint'>{T('所有记录', 'All records')}</div>;
+              if (!list.length) return <div class='cms-hint'>{T('filter.allRecords', 'All records')}</div>;
               return (
                 <>
                   {list.length > 1 ? (
                     <div class='cms-seg' style='margin-bottom:4px'>
-                      <button class={() => (any() ? '' : 'on')} onClick={() => (setAny(false), emit())}>{T('全部满足', 'All of these')}</button>
-                      <button class={() => (any() ? 'on' : '')} onClick={() => (setAny(true), emit())}>{T('任一满足', 'Any of these')}</button>
+                      <button class={() => (any() ? '' : 'on')} onClick={() => (setAny(false), emit())}>{T('filter.allOfThese', 'All of these')}</button>
+                      <button class={() => (any() ? 'on' : '')} onClick={() => (setAny(true), emit())}>{T('filter.anyOfThese', 'Any of these')}</button>
                     </div>
                   ) : null}
                   {list.map((_, i) => <Row i={i} />)}
@@ -162,7 +163,7 @@ export const FilterEditor = (p: { value: () => unknown; onChange: (f: Filter | u
                 rows = [...rows, { field: f.name, op: '_eq', value: f.type === 'bool' ? true : f.type === 'select' ? f.options?.[0]?.value ?? '' : '' }];
                 emit();
                 bump();
-              }}>+ {T('条件', 'Condition')}</button>
+              }}>+ {T('filter.condition', 'Condition')}</button>
               <button class='cms-btn small' onClick={() => setJson(true)}>JSON</button>
             </div>
           </>

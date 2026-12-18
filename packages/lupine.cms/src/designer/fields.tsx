@@ -58,14 +58,14 @@ const NamePicker = (p: { onPick: (name: string) => void; braces?: boolean; extra
       if (p.braces && !own.length && names.length <= 2) return null;
       return (
         <select
-          class='cms-input cms-names' title={T('插入数据（页面的数据、地址参数、列表的 item）', 'Insert data (of the page, the address, the item of a list)')}
+          class='cms-input cms-names' title={T('fields.insertDataOfThe', 'Insert data (of the page, the address, the item of a list)')}
           onChange={(e: any) => {
             const v = e.target.value;
             e.target.value = '';
             if (v) p.onPick(p.braces ? `{{${v}}}` : v);
           }}
         >
-          <option value=''>{p.braces ? '{{ }}' : T('数据', 'Data')}</option>
+          <option value=''>{p.braces ? '{{ }}' : T('fields.data', 'Data')}</option>
           {names.map((n) => <option value={n}>{n}</option>)}
         </select>
       );
@@ -115,7 +115,7 @@ export const FieldEditor = (p: {
     else p.onChange({ $expr: typeof v === 'string' ? JSON.stringify(v) : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '' });
   };
   const fxButton = bindable ? (
-    <button class={() => `cms-fx${fx() ? ' on' : ''}`} title={T('用表达式或数据（如 item.name）', 'An expression or data (item.name)')} onClick={toggleFx}>fx</button>
+    <button class={() => `cms-fx${fx() ? ' on' : ''}`} title={T('fields.anExpressionOrData', 'An expression or data (item.name)')} onClick={toggleFx}>fx</button>
   ) : null;
   const plain = () => {
     switch (f.type) {
@@ -155,7 +155,7 @@ export const FieldEditor = (p: {
           <>
             <div class='cms-line'>
               <input class='cms-input' placeholder='https://… /assets/…' value={() => (typeof p.value() === 'string' ? (p.value() as string) : '')} onInput={(e: any) => p.onChange(e.target.value || undefined)} />
-              <button class='cms-btn' title={T('从媒体库选择或上传', 'Choose from the media library, or upload')} onClick={() => openMediaLibrary({ only: 'image', pick: (url) => p.onChange(url) })}>{T('选择…', 'Choose…')}</button>
+              <button class='cms-btn' title={T('fields.chooseFromTheMedia', 'Choose from the media library, or upload')} onClick={() => openMediaLibrary({ only: 'image', pick: (url) => p.onChange(url) })}>{T('fields.choose', 'Choose…')}</button>
             </div>
             <img
               src={() => (typeof p.value() === 'string' ? (p.value() as string) : '')}
@@ -167,7 +167,7 @@ export const FieldEditor = (p: {
         return (
           <div class='cms-line'>
             <button class='cms-btn' onClick={() => pickIcon(p.value(), (v) => p.onChange(v))}>
-              <SvgIcon path={() => iconPathOf(p.value() ?? f.default)} /> {T('选择…', 'Choose…')}
+              <SvgIcon path={() => iconPathOf(p.value() ?? f.default)} /> {T('fields.choose', 'Choose…')}
             </button>
             <button class='cms-btn small' onClick={() => p.onChange(undefined)}>×</button>
           </div>
@@ -190,14 +190,14 @@ export const FieldEditor = (p: {
           <button class='cms-btn' onClick={() => editText({
             title: labelOf(f.label, designerLang()), json: true, value: JSON.stringify(p.value() ?? f.default ?? null, null, 2),
             onSave: (s) => p.onChange(s.trim() ? JSON.parse(s) : undefined),
-          })}>{T('编辑…', 'Edit…')} {() => summary(p.value())}</button>
+          })}>{T('fields.edit', 'Edit…')} {() => summary(p.value())}</button>
         );
       default:
         return (
           <button class='cms-btn' onClick={() => editText({
             title: labelOf(f.label, designerLang()), json: true, value: JSON.stringify(p.value() ?? f.default ?? null, null, 2),
             onSave: (s) => p.onChange(s.trim() ? JSON.parse(s) : undefined),
-          })}>{T('编辑…', 'Edit…')} {() => summary(p.value())}</button>
+          })}>{T('fields.edit', 'Edit…')} {() => summary(p.value())}</button>
         );
     }
   };
@@ -213,14 +213,14 @@ export const FieldEditor = (p: {
 export const FlowSelect = (p: { value: () => string; onChange: (v: string) => void; only?: string[] }) => (
   <div class='cms-line'>
     <select class='cms-input cms-grow' onChange={(e: any) => p.onChange(e.target.value)}>
-      <option value='' selected={() => !p.value()}>{T('（不用流程）', '(no flow)')}</option>
+      <option value='' selected={() => !p.value()}>{T('fields.noFlow', '(no flow)')}</option>
       {() =>
         ds.flows()
           .filter((f) => !p.only || p.only.includes(f.trigger) || f.name === p.value())
           .map((f) => <option value={f.name} selected={() => p.value() === f.name}>{`${labelOf(f.label as any, designerLang()) || f.name} (${f.name})`}</option>)
       }
     </select>
-    <button class='cms-btn small' title={T('流程', 'Flows')} onClick={() => openFlows(p.value() || undefined)}>⋯</button>
+    <button class='cms-btn small' title={T('fields.flows', 'Flows')} onClick={() => openFlows(p.value() || undefined)}>⋯</button>
   </div>
 );
 
@@ -228,14 +228,14 @@ export const FlowSelect = (p: { value: () => string; onChange: (v: string) => vo
 const CollectionSelect = (p: { value: () => string; onChange: (v: string) => void }) => (
   <div class='cms-line'>
     <select class='cms-input cms-grow' onChange={(e: any) => p.onChange(e.target.value)}>
-      <option value='' selected={() => !p.value()}>{T('（选择集合）', '(choose one)')}</option>
+      <option value='' selected={() => !p.value()}>{T('fields.chooseACollection', '(choose a collection)')}</option>
       {() =>
         ds.collections().map((c) => (
           <option value={c.name} selected={() => p.value() === c.name}>{`${labelOf(c.def.label, designerLang()) || c.name} (${c.name})`}</option>
         ))
       }
     </select>
-    <button class='cms-btn small' title={T('集合', 'Collections')} onClick={() => openCollections(p.value() || undefined)}>⋯</button>
+    <button class='cms-btn small' title={T('fields.collections', 'Collections')} onClick={() => openCollections(p.value() || undefined)}>⋯</button>
   </div>
 );
 
@@ -247,7 +247,7 @@ const FormFieldSelect = (p: { value: () => string; onChange: (v: string) => void
       {() =>
         fields().length ? (
           <select class='cms-input' onChange={(e: any) => p.onChange(e.target.value)}>
-            <option value='' selected={() => !p.value()}>{T('（选择字段）', '(choose one)')}</option>
+            <option value='' selected={() => !p.value()}>{T('fields.chooseAField', '(choose a field)')}</option>
             {fields().map((f) => (
               <option value={f.name} selected={() => p.value() === f.name}>{`${labelOf(f.label, designerLang()) || f.name} (${f.name})`}</option>
             ))}
@@ -255,7 +255,7 @@ const FormFieldSelect = (p: { value: () => string; onChange: (v: string) => void
         ) : (
           <>
             <input class='cms-input' value={p.value} onInput={(e: any) => p.onChange(e.target.value)} />
-            <div class='cms-hint'>{T('放在选好了集合的表单里', 'Put it in a Form with a collection')}</div>
+            <div class='cms-hint'>{T('fields.putItInA', 'Put it in a Form with a collection')}</div>
           </>
         )
       }
@@ -308,9 +308,9 @@ const ListEditor = (p: { field: FieldDef; value: () => Value[]; onChange: (v: Va
             <div class='cms-list-head' onClick={() => setOpen(open() === i ? -1 : i)}>
               <span class='cms-hint'>{() => (open() === i ? '▾' : '▸')}</span>
               <span class='cms-grow' style='overflow:hidden;text-overflow:ellipsis;white-space:nowrap'>{() => rowSummary(p.value()[i], ds.lang()) || `#${i + 1}`}</span>
-              <button class='cms-btn small' title={T('上移', 'Up')} onClick={(e: any) => (e.stopPropagation(), move(i, -1))}>↑</button>
-              <button class='cms-btn small' title={T('下移', 'Down')} onClick={(e: any) => (e.stopPropagation(), move(i, 1))}>↓</button>
-              <button class='cms-btn small' title={T('删除', 'Remove')} onClick={(e: any) => {
+              <button class='cms-btn small' title={T('fields.up', 'Up')} onClick={(e: any) => (e.stopPropagation(), move(i, -1))}>↑</button>
+              <button class='cms-btn small' title={T('fields.down', 'Down')} onClick={(e: any) => (e.stopPropagation(), move(i, 1))}>↓</button>
+              <button class='cms-btn small' title={T('fields.remove', 'Remove')} onClick={(e: any) => {
                 e.stopPropagation();
                 setOpen(-1);
                 p.onChange(p.value().filter((_, j) => j !== i));
@@ -327,7 +327,7 @@ const ListEditor = (p: { field: FieldDef; value: () => Value[]; onChange: (v: Va
           </div>
         ))
       }
-      <button class='cms-btn small' onClick={add}>+ {T('添加一项', 'Add one')}</button>
+      <button class='cms-btn small' onClick={add}>+ {T('fields.addOne', 'Add one')}</button>
     </div>
   );
 };
@@ -360,7 +360,7 @@ const TextField = (p: { field: FieldDef; value: () => Value | undefined; onChang
   // the languages of the site: those with a text of their own are green, the one being edited has a frame
   const langBadge = () =>
     ds.site().langs.length > 1 ? (
-      <span class='cms-langs' title={T('绿色：已有这种语言的文字；带框：正在编辑的语言', 'Green: has a text in this language; framed: the language being edited')}>
+      <span class='cms-langs' title={T('fields.greenHasAText', 'Green: has a text in this language; framed: the language being edited')}>
         {ds.site().langs.map((l) => {
           const has = () => {
             const v = p.value();
@@ -399,10 +399,10 @@ export const ColorInput = (p: { value: () => string | undefined; onChange: (v: s
   const choose = () => {
     const own = Object.keys(ds.site().colors || {});
     openModal({
-      title: T('颜色', 'Color'),
+      title: T('fields.color', 'Color'),
       body: (
         <div style='display:flex;flex-direction:column;gap:10px'>
-          <div class='cms-hint'>{T('主题颜色会随浅色/深色模式变化。', 'Colors of the theme follow light and dark.')}</div>
+          <div class='cms-hint'>{T('fields.colorsOfTheTheme', 'Colors of the theme follow light and dark.')}</div>
           <div class='cms-tokens'>
             {[...own, ...THEME_COLORS].map((name) => (
               <button class='cms-token' onClick={() => (p.onChange(`$${name}`), closeModal())}>
@@ -412,7 +412,7 @@ export const ColorInput = (p: { value: () => string | undefined; onChange: (v: s
           </div>
           <div class='cms-line'>
             <input type='color' value={() => (/^#[0-9a-f]{6}$/i.test(p.value() || '') ? p.value() : '#000000')} onChange={(e: any) => (p.onChange(e.target.value), closeModal())} />
-            <span class='cms-hint'>{T('或者自己选一个颜色', 'or a color of your own')}</span>
+            <span class='cms-hint'>{T('fields.orAColorOf', 'or a color of your own')}</span>
           </div>
         </div>
       ),
@@ -460,11 +460,11 @@ export const pickIcon = (now: unknown, onChange: (v: Value | undefined) => void)
   const [q, setQ] = createSignal('');
   const current = iconPathOf(now);
   openModal({
-    title: T('图标', 'Icon'),
+    title: T('fields.icon', 'Icon'),
     wide: true,
     body: (
       <div>
-        <input class='cms-input' placeholder={T('搜索：home, arrow, user …', 'Search: home, arrow, user …')} onInput={(e: any) => setQ(e.target.value.toLowerCase())} ref={(el: any) => setTimeout(() => el?.focus(), 30)} />
+        <input class='cms-input' placeholder={T('fields.searchHomeArrowUser', 'Search: home, arrow, user …')} onInput={(e: any) => setQ(e.target.value.toLowerCase())} ref={(el: any) => setTimeout(() => el?.focus(), 30)} />
         <div class='cms-icons'>
           {() =>
             list

@@ -6,7 +6,7 @@ import type { FormCollection } from './collections';
 /** the version of the document format; documents of older versions are upgraded when they are read (migrate.ts) */
 export const SCHEMA_VERSION = 1;
 
-/** a text in several languages: { zh: '你好', en: 'Hello' } */
+/** a text in several languages: { en: 'Hello', fr: 'Bonjour' } */
 export type I18nText = { [lang: string]: string };
 /** a value from the data of the page: a path ('news[0].title', 'item.price', 'params.id') */
 export type Bind = { $bind: string };

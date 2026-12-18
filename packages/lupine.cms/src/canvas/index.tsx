@@ -23,6 +23,11 @@ import { contains, find } from '../shared/tree';
 import type { CmsNode, PageDoc, SiteInfo } from '../shared/model';
 import type { FormCollection } from '../shared/collections';
 import { CANVAS_SOURCE, DESIGNER_SOURCE, DragInfo, FromCanvas, ToCanvas } from './protocol';
+import { addCmsTexts } from '../shared/i18n';
+import { zhDesigner } from '../i18n/zh-designer';
+
+// the blocks' labels and their notes on the canvas, in the languages of the designer
+addCmsTexts('zh', zhDesigner);
 
 interface Loaded {
   doc: PageDoc;

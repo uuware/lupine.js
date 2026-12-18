@@ -10,26 +10,26 @@ import { FieldEditor, FlowSelect, LinkInput } from './fields';
 import { designerLang, editText, Row, T } from './ui';
 
 const ACTIONS: { action: ActionDef['action']; label: () => string; make: () => ActionDef }[] = [
-  { action: 'go', label: () => T('打开页面', 'Go to a page'), make: () => ({ action: 'go', to: '/' }) },
-  { action: 'back', label: () => T('返回', 'Go back'), make: () => ({ action: 'back' }) },
-  { action: 'open', label: () => T('打开网址（新窗口）', 'Open an address'), make: () => ({ action: 'open', url: 'https://' }) },
-  { action: 'toast', label: () => T('显示提示', 'Show a message'), make: () => ({ action: 'toast', text: '', kind: 'info' }) },
-  { action: 'set', label: () => T('设置页面状态', 'Set a value of the page'), make: () => ({ action: 'set', name: 'count', value: { $expr: 'state.count + 1' } }) },
-  { action: 'lang', label: () => T('切换语言', 'Switch the language'), make: () => ({ action: 'lang', lang: 'en' }) },
-  { action: 'call', label: () => T('调用应用的函数', "Call the app's function"), make: () => ({ action: 'call', name: '' }) },
-  { action: 'form.submit', label: () => T('提交所在的表单', 'Send the form it is in'), make: () => ({ action: 'form.submit' }) },
-  { action: 'reload', label: () => T('重新载入页面数据', 'Load the data of the page again'), make: () => ({ action: 'reload' }) },
-  { action: 'flow.run', label: () => T('运行流程（服务器上）', 'Run a flow (on the server)'), make: () => ({ action: 'flow.run', flow: '' }) },
-  { action: 'member.logout', label: () => T('会员退出登录', 'Sign the member out'), make: () => ({ action: 'member.logout' }) },
+  { action: 'go', label: () => T('events.goToAPage', 'Go to a page'), make: () => ({ action: 'go', to: '/' }) },
+  { action: 'back', label: () => T('events.goBack', 'Go back'), make: () => ({ action: 'back' }) },
+  { action: 'open', label: () => T('events.openAnAddress', 'Open an address'), make: () => ({ action: 'open', url: 'https://' }) },
+  { action: 'toast', label: () => T('events.showAMessage', 'Show a message'), make: () => ({ action: 'toast', text: '', kind: 'info' }) },
+  { action: 'set', label: () => T('events.setAValueOf', 'Set a value of the page'), make: () => ({ action: 'set', name: 'count', value: { $expr: 'state.count + 1' } }) },
+  { action: 'lang', label: () => T('events.switchTheLanguage', 'Switch the language'), make: () => ({ action: 'lang', lang: 'en' }) },
+  { action: 'call', label: () => T('events.callTheAppS', "Call the app's function"), make: () => ({ action: 'call', name: '' }) },
+  { action: 'form.submit', label: () => T('events.sendTheFormIt', 'Send the form it is in'), make: () => ({ action: 'form.submit' }) },
+  { action: 'reload', label: () => T('events.loadTheDataOf', 'Load the data of the page again'), make: () => ({ action: 'reload' }) },
+  { action: 'flow.run', label: () => T('events.runAFlowOn', 'Run a flow (on the server)'), make: () => ({ action: 'flow.run', flow: '' }) },
+  { action: 'member.logout', label: () => T('events.signTheMemberOut', 'Sign the member out'), make: () => ({ action: 'member.logout' }) },
 ];
 
 const EVENT_LABELS: { [e: string]: () => string } = {
-  press: () => T('点击时', 'When pressed'),
-  change: () => T('改变时', 'When changed'),
-  submit: () => T('提交时', 'When submitted'),
-  load: () => T('显示时', 'When shown'),
-  success: () => T('提交成功后（record：保存的记录）', 'When it was saved (record: the record)'),
-  error: () => T('提交失败时（error.message）', 'When it failed (error.message)'),
+  press: () => T('events.whenPressed', 'When pressed'),
+  change: () => T('events.whenChanged', 'When changed'),
+  submit: () => T('events.whenSubmitted', 'When submitted'),
+  load: () => T('events.whenShown', 'When shown'),
+  success: () => T('events.whenItWasSaved', 'When it was saved (record: the record)'),
+  error: () => T('events.whenItFailedError', 'When it failed (error.message)'),
 };
 
 const setList = (id: string, event: string, fn: (list: ActionDef[]) => ActionDef[], merge?: string) =>
@@ -76,58 +76,58 @@ const ActionEditor = (p: { id: string; event: string; index: number }) => {
       <div class='cms-action-head'>
         <span>{p.index + 1}.</span>
         <span style='flex:1'>{ACTIONS.find((x) => x.action === kind)?.label() || kind}</span>
-        <button class='cms-btn small' title={T('上移', 'Up')} onClick={() => move(-1)}>↑</button>
-        <button class='cms-btn small' title={T('下移', 'Down')} onClick={() => move(1)}>↓</button>
-        <button class='cms-btn small' title={T('删除', 'Remove')} onClick={() => setList(p.id, p.event, (list) => list.filter((_, i) => i !== p.index))}>×</button>
+        <button class='cms-btn small' title={T('events.up', 'Up')} onClick={() => move(-1)}>↑</button>
+        <button class='cms-btn small' title={T('events.down', 'Down')} onClick={() => move(1)}>↓</button>
+        <button class='cms-btn small' title={T('events.remove', 'Remove')} onClick={() => setList(p.id, p.event, (list) => list.filter((_, i) => i !== p.index))}>×</button>
       </div>
       {kind === 'go' ? (
         <>
-          <Row label={T('页面', 'Page')}>
+          <Row label={T('events.page', 'Page')}>
             <LinkInput value={() => (typeof (a() as any)?.to === 'string' ? (a() as any).to : '')} onChange={(v) => set('to', v)} />
           </Row>
-          <Row label={T('替换历史', 'Replace')}>
+          <Row label={T('events.replace', 'Replace')}>
             <input type='checkbox' checked={() => !!(a() as any)?.replace} onChange={(e: any) => set('replace', e.target.checked || undefined)} />
           </Row>
         </>
       ) : kind === 'open' ? (
-        field('url', 'link', T('网址', 'Address'))
+        field('url', 'link', T('events.address', 'Address'))
       ) : kind === 'toast' ? (
         <>
-          {field('text', 'text', T('文字', 'Text'))}
-          {field('kind', 'select', T('类型', 'Kind'), [{ value: 'info', label: T('信息', 'Info') }, { value: 'success', label: T('成功', 'Success') }, { value: 'error', label: T('错误', 'Error') }])}
+          {field('text', 'text', T('events.text', 'Text'))}
+          {field('kind', 'select', T('events.kind', 'Kind'), [{ value: 'info', label: T('events.info', 'Info') }, { value: 'success', label: T('events.success', 'Success') }, { value: 'error', label: T('events.error', 'Error') }])}
         </>
       ) : kind === 'set' ? (
         <>
-          <Row label={T('名字', 'Name')} hint='state.name'>
+          <Row label={T('events.name', 'Name')} hint='state.name'>
             <input class='cms-input cms-code' value={() => (a() as any)?.name || ''} onInput={(e: any) => set('name', e.target.value)} />
           </Row>
-          <Row label={T('值', 'Value')} hint={T('表达式：state.count + 1', 'An expression: state.count + 1')}>
+          <Row label={T('events.value', 'Value')} hint={T('events.anExpressionStateCount', 'An expression: state.count + 1')}>
             <FieldEditor field={{ name: 'value', type: 'text', label: 'value', bindable: true }} value={() => (a() as any)?.value} onChange={(v) => set('value', v)} names={eventNames} />
           </Row>
         </>
       ) : kind === 'lang' ? (
-        field('lang', 'select', T('语言', 'Language'), ds.site().langs.map((l) => ({ value: l, label: ds.site().langNames?.[l] || l })))
+        field('lang', 'select', T('events.language', 'Language'), ds.site().langs.map((l) => ({ value: l, label: ds.site().langNames?.[l] || l })))
       ) : kind === 'flow.run' ? (
         <>
-          <Row label={T('流程', 'Flow')} hint={T('后面的动作只在它成功后做', 'The next actions run only when it went right')}>
+          <Row label={T('events.flow', 'Flow')} hint={T('events.theNextActionsRun', 'The next actions run only when it went right')}>
             <FlowSelect value={() => String((a() as any)?.flow || '')} onChange={(v) => set('flow', v || '')} only={['manual']} />
           </Row>
-          <Row label={T('输入', 'Input')} hint={T('JSON；值可以用 {{ }}：{"id": "{{item.id}}"}', 'JSON; values may use {{ }}: {"id": "{{item.id}}"}')}>
+          <Row label={T('events.input', 'Input')} hint={T('events.jsonValuesMayUse', 'JSON; values may use {{ }}: {"id": "{{item.id}}"}')}>
             <button class='cms-btn' onClick={() => editText({
-              title: T('输入（JSON）', 'Input (JSON)'), json: true, value: JSON.stringify((a() as any)?.input || {}, null, 2),
+              title: T('events.inputJson', 'Input (JSON)'), json: true, value: JSON.stringify((a() as any)?.input || {}, null, 2),
               onSave: (s) => set('input', s.trim() ? JSON.parse(s) : undefined),
-            })}>{T('编辑…', 'Edit…')} {() => ((a() as any)?.input ? JSON.stringify((a() as any).input).slice(0, 30) : '')}</button>
+            })}>{T('events.edit', 'Edit…')} {() => ((a() as any)?.input ? JSON.stringify((a() as any).input).slice(0, 30) : '')}</button>
           </Row>
-          {field('confirm', 'text', T('先问一句', 'Ask first'))}
+          {field('confirm', 'text', T('events.askFirst', 'Ask first'))}
         </>
       ) : kind === 'call' ? (
         <>
-          {field('name', 'select', T('函数', 'Function'), [{ value: '', label: '—' }, ...ds.functions().map((f) => ({ value: f.name, label: `${labelOf(f.label as any, designerLang()) || f.name} (${f.name})` }))])}
-          <Row label={T('参数', 'Arguments')}>
+          {field('name', 'select', T('events.function', 'Function'), [{ value: '', label: '—' }, ...ds.functions().map((f) => ({ value: f.name, label: `${labelOf(f.label as any, designerLang()) || f.name} (${f.name})` }))])}
+          <Row label={T('events.arguments', 'Arguments')}>
             <button class='cms-btn' onClick={() => editText({
-              title: T('参数（JSON）', 'Arguments (JSON)'), json: true, value: JSON.stringify((a() as any)?.args || {}, null, 2),
+              title: T('events.argumentsJson', 'Arguments (JSON)'), json: true, value: JSON.stringify((a() as any)?.args || {}, null, 2),
               onSave: (s) => set('args', s.trim() ? JSON.parse(s) : undefined),
-            })}>{T('编辑…', 'Edit…')}</button>
+            })}>{T('events.edit', 'Edit…')}</button>
           </Row>
         </>
       ) : null}
@@ -140,9 +140,9 @@ const kindsOf = (id: string, event: string) => createMemo(() => (node(id)?.event
 
 export const EventsPanel = (p: { id: string }) => {
   const n = node(p.id);
-  if (!n) return <div class='cms-empty'>{T('选择页面上的一个元素', 'Select something on the page')}</div>;
+  if (!n) return <div class='cms-empty'>{T('events.selectSomethingOnThe', 'Select something on the page')}</div>;
   const events = ds.schemas()[n.type]?.events || [];
-  if (!events.length) return <div class='cms-empty'>{T('这个元素没有事件。按钮、链接等才有。', 'This block has no events: buttons and links have.')}</div>;
+  if (!events.length) return <div class='cms-empty'>{T('events.thisBlockHasNo', 'This block has no events: buttons and links have.')}</div>;
   return (
     <div>
       {events.map((event) => {
@@ -157,7 +157,7 @@ export const EventsPanel = (p: { id: string }) => {
               e.target.value = '';
               if (def) setList(p.id, event, (list) => [...list, def.make()]);
             }}>
-              <option value=''>{T('+ 添加动作…', '+ Add an action…')}</option>
+              <option value=''>{T('events.addAnAction', '+ Add an action…')}</option>
               {ACTIONS.map((x) => <option value={x.action}>{x.label()}</option>)}
             </select>
           </div>
@@ -165,7 +165,7 @@ export const EventsPanel = (p: { id: string }) => {
         );
       })}
       <div class='cms-hint' style='padding:10px'>
-        {T('动作依次执行。链接字段（如按钮的“链接”）和这里的“打开页面”效果一样。', 'The actions run one after another. A link field (the link of a button) is the same as Go to a page.')}
+        {T('events.theActionsRunOne', 'The actions run one after another. A link field (the link of a button) is the same as Go to a page.')}
       </div>
     </div>
   );

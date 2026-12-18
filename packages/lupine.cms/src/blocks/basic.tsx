@@ -9,26 +9,26 @@ import { defineBlock } from './registry';
 import { hrefOf, iconOf, num, textStyle } from './common';
 import { navigator, pathIn } from '../render/nav';
 import { colorValue } from '../render/style';
+import { L } from '../shared/i18n';
 import { assetUrl } from '../render/client';
 
-const L = (en: string, zh: string) => ({ en, zh });
 
 /** font sizes of the heading levels */
 const SIZES = [0, 34, 28, 22, 19, 17, 15];
 
 defineBlock({
   type: 'Heading',
-  label: L('Heading', '标题'),
+  label: L('blocks.heading', 'Heading'),
   category: 'basic',
   icon: icons.heading,
   styleKind: 'text',
   primary: 'text',
   fields: [
-    { name: 'text', type: 'text', label: L('Text', '文字'), default: L('Heading', '标题') },
+    { name: 'text', type: 'text', label: L('blocks.text', 'Text'), default: L('blocks.heading', 'Heading') },
     {
-      name: 'level', type: 'select', label: L('Level', '级别'), default: 2,
+      name: 'level', type: 'select', label: L('blocks.level', 'Level'), default: 2,
       options: [1, 2, 3, 4, 5, 6].map((n) => ({ value: n, label: `H${n}` })),
-      hint: L('One H1 per page: its main title', '每个页面一个 H1：页面的主标题'),
+      hint: L('blocks.oneH1PerPage', 'One H1 per page: its main title'),
     },
   ],
   events: ['press'],
@@ -45,15 +45,15 @@ defineBlock({
 
 defineBlock({
   type: 'Text',
-  label: L('Text', '文本'),
+  label: L('blocks.text2', 'Text'),
   category: 'basic',
   icon: icons.type,
   styleKind: 'text',
   primary: 'text',
   fields: [
-    { name: 'text', type: 'longtext', label: L('Text', '文字'), default: L('Some text.', '一段文字。') },
-    { name: 'lines', type: 'number', label: L('At most lines', '最多行数'), default: 0, hint: L('0: all', '0：全部') },
-    { name: 'selectable', type: 'switch', label: L('Can be copied', '可选择复制'), default: false },
+    { name: 'text', type: 'longtext', label: L('blocks.text', 'Text'), default: L('blocks.someText', 'Some text.') },
+    { name: 'lines', type: 'number', label: L('blocks.atMostLines', 'At most lines'), default: 0, hint: L('blocks.n0All', '0: all') },
+    { name: 'selectable', type: 'switch', label: L('blocks.canBeCopied', 'Can be copied'), default: false },
   ],
   events: ['press'],
   render: (b) => {
@@ -71,13 +71,13 @@ defineBlock({
 
 defineBlock({
   type: 'Markdown',
-  label: L('Rich text', '富文本'),
+  label: L('blocks.richText', 'Rich text'),
   category: 'basic',
   icon: icons.fileText,
   primary: 'text',
   fields: [
-    { name: 'text', type: 'markdown', label: L('Text (Markdown)', '文字 (Markdown)'), default: L('## A title\n\nA paragraph with **bold** and a [link](/).', '## 一个标题\n\n一段带有**粗体**和[链接](/)的文字。') },
-    { name: 'fontSize', type: 'number', label: L('Font size', '字号'), default: 16 },
+    { name: 'text', type: 'markdown', label: L('blocks.textMarkdown', 'Text (Markdown)'), default: L('blocks.aTitleAParagraph', '## A title\n\nA paragraph with **bold** and a [link](/).') },
+    { name: 'fontSize', type: 'number', label: L('blocks.fontSize', 'Font size'), default: 16 },
   ],
   render: (b) => (
     <Markdown
@@ -89,16 +89,16 @@ defineBlock({
 
 defineBlock({
   type: 'Image',
-  label: L('Picture', '图片'),
+  label: L('blocks.picture', 'Picture'),
   category: 'media',
   icon: icons.image,
   fields: [
-    { name: 'src', type: 'image', label: L('Picture', '图片'), default: '' },
-    { name: 'alt', type: 'text', label: L('Description', '说明'), default: '', hint: L('For screen readers and search engines', '供读屏和搜索引擎使用') },
-    { name: 'ratio', type: 'number', label: L('Width / height', '宽高比'), default: 1.7778, step: 0.01, hint: L('1.78 is 16:9, 1 is square; 0: by the height of the style', '1.78 为 16:9，1 为正方形；0：按样式的高度') },
+    { name: 'src', type: 'image', label: L('blocks.picture', 'Picture'), default: '' },
+    { name: 'alt', type: 'text', label: L('blocks.description', 'Description'), default: '', hint: L('blocks.forScreenReadersAnd', 'For screen readers and search engines') },
+    { name: 'ratio', type: 'number', label: L('blocks.widthHeight', 'Width / height'), default: 1.7778, step: 0.01, hint: L('blocks.n178Is16', '1.78 is 16:9, 1 is square; 0: by the height of the style') },
     {
-      name: 'fit', type: 'select', label: L('Fit', '适应'), default: 'cover',
-      options: [{ value: 'cover', label: L('Fill (cut off)', '填满（裁切）') }, { value: 'contain', label: L('Whole picture', '完整显示') }, { value: 'stretch', label: L('Stretch', '拉伸') }],
+      name: 'fit', type: 'select', label: L('blocks.fit', 'Fit'), default: 'cover',
+      options: [{ value: 'cover', label: L('blocks.fillCutOff', 'Fill (cut off)') }, { value: 'contain', label: L('blocks.wholePicture', 'Whole picture') }, { value: 'stretch', label: L('blocks.stretch', 'Stretch') }],
     },
   ],
   events: ['press'],
@@ -143,26 +143,26 @@ const PLACE = new Set([
 
 defineBlock({
   type: 'Button',
-  label: L('Button', '按钮'),
+  label: L('blocks.button', 'Button'),
   category: 'basic',
   icon: icons.mousePointer,
   styleKind: 'text',
   primary: 'text',
   fields: [
-    { name: 'text', type: 'text', label: L('Text', '文字'), default: L('Button', '按钮') },
+    { name: 'text', type: 'text', label: L('blocks.text', 'Text'), default: L('blocks.button', 'Button') },
     {
-      name: 'kind', type: 'select', label: L('Kind', '类型'), default: 'primary',
+      name: 'kind', type: 'select', label: L('blocks.kind', 'Kind'), default: 'primary',
       options: [
-        { value: 'primary', label: L('Main', '主要') }, { value: 'secondary', label: L('Normal', '普通') }, { value: 'outline', label: L('Outline', '描边') },
-        { value: 'ghost', label: L('Plain', '无边框') }, { value: 'destructive', label: L('Danger', '危险') },
+        { value: 'primary', label: L('blocks.main', 'Main') }, { value: 'secondary', label: L('blocks.normal', 'Normal') }, { value: 'outline', label: L('blocks.outline', 'Outline') },
+        { value: 'ghost', label: L('blocks.plain', 'Plain') }, { value: 'destructive', label: L('blocks.danger', 'Danger') },
       ],
     },
     {
-      name: 'size', type: 'select', label: L('Size', '大小'), default: 'medium',
-      options: [{ value: 'small', label: L('Small', '小') }, { value: 'medium', label: L('Medium', '中') }, { value: 'large', label: L('Large', '大') }],
+      name: 'size', type: 'select', label: L('blocks.size', 'Size'), default: 'medium',
+      options: [{ value: 'small', label: L('blocks.small', 'Small') }, { value: 'medium', label: L('blocks.medium', 'Medium') }, { value: 'large', label: L('blocks.large', 'Large') }],
     },
-    { name: 'icon', type: 'icon', label: L('Icon', '图标'), default: '' },
-    { name: 'block', type: 'switch', label: L('Full width', '占满宽度'), default: false },
+    { name: 'icon', type: 'icon', label: L('blocks.icon', 'Icon'), default: '' },
+    { name: 'block', type: 'switch', label: L('blocks.fullWidth', 'Full width'), default: false },
   ],
   events: ['press'],
   render: (b) => buttonView(b, b.on('press'), hrefOf(b)),
@@ -200,14 +200,14 @@ export const buttonView = (b: BlockArgs, onPress: (() => void) | undefined, href
 
 defineBlock({
   type: 'Link',
-  label: L('Link', '链接'),
+  label: L('blocks.link', 'Link'),
   category: 'basic',
   icon: icons.link,
   styleKind: 'text',
   primary: 'text',
   fields: [
-    { name: 'text', type: 'text', label: L('Text', '文字'), default: L('A link', '一个链接') },
-    { name: 'to', type: 'link', label: L('Goes to', '链接到'), default: '/' },
+    { name: 'text', type: 'text', label: L('blocks.text', 'Text'), default: L('blocks.aLink', 'A link') },
+    { name: 'to', type: 'link', label: L('blocks.goesTo', 'Goes to'), default: '/' },
   ],
   render: (b) => {
     const to = b.get<string>('to') || '';
@@ -225,13 +225,13 @@ defineBlock({
 
 defineBlock({
   type: 'Icon',
-  label: L('Icon', '图标'),
+  label: L('blocks.icon', 'Icon'),
   category: 'basic',
   icon: icons.star,
   fields: [
-    { name: 'icon', type: 'icon', label: L('Icon', '图标'), default: icons.star as any },
-    { name: 'size', type: 'number', label: L('Size', '大小'), default: 24 },
-    { name: 'color', type: 'color', label: L('Color', '颜色'), default: '$text' },
+    { name: 'icon', type: 'icon', label: L('blocks.icon', 'Icon'), default: icons.star as any },
+    { name: 'size', type: 'number', label: L('blocks.size', 'Size'), default: 24 },
+    { name: 'color', type: 'color', label: L('blocks.color', 'Color'), default: '$text' },
   ],
   events: ['press'],
   render: (b) => {

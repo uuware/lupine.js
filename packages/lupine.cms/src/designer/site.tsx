@@ -18,34 +18,34 @@ export const openSiteSettingsFor = (current: () => SiteInfo, onSaved: (site: Sit
         title, json: true, value: JSON.stringify(site[key] || {}, null, 2),
         onSave: (s) => {
           const v = s.trim() ? JSON.parse(s) : {};
-          if (!isObject(v)) return T('需要一个对象', 'An object is needed');
+          if (!isObject(v)) return T('siteSettings.anObjectIsNeeded', 'An object is needed');
           site = { ...site, [key]: Object.keys(v).length ? v : undefined };
           // the window of the site again (editText closed it)
           setTimeout(openAgain, 0);
         },
-      })}>{T('编辑…', 'Edit…')} ({Object.keys(site[key] || {}).length})</button>
+      })}>{T('siteSettings.edit', 'Edit…')} ({Object.keys(site[key] || {}).length})</button>
     </Row>
   );
   const openAgain = () =>
     openModal({
-      title: T('网站设置', 'Site settings'),
+      title: T('siteSettings.siteSettings', 'Site settings'),
       body: () => (
         <div>
-          <Row label={T('网站名', 'Site name')}>
+          <Row label={T('siteSettings.siteName', 'Site name')}>
             <FieldEditor field={{ name: 'name', type: 'text', label: 'name', bindable: false }} value={() => site.name as Value} onChange={(v) => (site = { ...site, name: v as any })} />
           </Row>
-          <Row label={T('语言', 'Languages')} hint={T('第一个是默认语言（地址没有前缀）', 'The first is the default (no prefix in the address)')}>
+          <Row label={T('siteSettings.languages', 'Languages')} hint={T('siteSettings.theFirstIsThe', 'The first is the default (no prefix in the address)')}>
             <input class='cms-input cms-code' value={site.langs.join(', ')} onInput={(e: any) => (site = { ...site, langs: e.target.value.split(',').map((x: string) => x.trim()).filter(Boolean) })} />
           </Row>
-          <Row label={T('默认框架', 'Default frame')}>
+          <Row label={T('siteSettings.defaultFrame', 'Default frame')}>
             <select class='cms-input' onChange={(e: any) => (site = { ...site, defaultFrame: e.target.value || undefined })}>
-              <option value='' selected={!site.defaultFrame}>{T('无', 'None')}</option>
+              <option value='' selected={!site.defaultFrame}>{T('siteSettings.none', 'None')}</option>
               {frames.map((f) => <option value={f.id} selected={site.defaultFrame === f.id}>{f.title ? `${f.title} (${f.id})` : f.id}</option>)}
             </select>
           </Row>
-          {json('colors', T('颜色（$名字）', 'Colors ($name)'))}
-          {json('texts', T('共用文字（$t）', 'Shared texts ($t)'))}
-          {json('langNames', T('语言的名字', 'Names of the languages'))}
+          {json('colors', T('siteSettings.colorsName', 'Colors ($name)'))}
+          {json('texts', T('siteSettings.sharedTextsT', 'Shared texts ($t)'))}
+          {json('langNames', T('siteSettings.namesOfTheLanguages', 'Names of the languages'))}
           <div class='cms-error'>{error}</div>
         </div>
       ),
@@ -57,7 +57,7 @@ export const openSiteSettingsFor = (current: () => SiteInfo, onSaved: (site: Sit
         }
         await onSaved(r.site);
       },
-      okText: T('保存', 'Save'),
+      okText: T('siteSettings.save', 'Save'),
     });
   openAgain();
 };

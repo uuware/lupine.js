@@ -61,7 +61,7 @@ startCanvas();
 // a block (import it in the app and in the canvas)
 defineBlock({
   type: 'Price',
-  label: { en: 'Price', zh: '价格' },
+  label: { en: 'Price', fr: 'Prix' }, // or one text, or L('shop.price', 'Price') with its key (see Languages)
   category: 'app',
   fields: [{ name: 'cents', type: 'number', label: 'Cents' }],
   render: (b) => <Text testID={b.testID} style={b.style}>{() => `$${(Number(b.get('cents')) / 100).toFixed(2)}`}</Text>,
@@ -83,6 +83,27 @@ defineAction({ type: 'sms.send', label: 'Send an SMS', group: 'message', mode: '
 // before and after a record of a collection is written (by a form, the designer or the API)
 onRecord('order', { before: (e) => { e.data.total = totalOf(e.data); } });
 ```
+
+## Languages
+
+The designer, the blocks, the flow steps and what visitors see (errors of fields, answers of forms, the account forms) are in English and Chinese. In the code each text has a key and its English; a language is a file of the keys and their texts, and a key that it lacks shows the English:
+
+```ts
+T('pages.deleteId', 'Delete {id}?', { id })                 // the designer
+cmsText('site.noSuchPage', 'There is no such page.', lang)  // what visitors see
+label: L('blocks.gap', 'Gap')                              // a label of a block or a flow step
+```
+
+Another language: copy `src/i18n/zh-site.ts` (what visitors see) and `src/i18n/zh-designer.ts` (the designer), translate the texts (the English of each key is beside it), and add them:
+
+```ts
+import { addCmsTexts } from 'lupine.cms';
+addCmsTexts('ja', jaSite);                                  // in the app (and in the admin page)
+addCmsTexts('ja', jaDesigner);                              // in the admin page and the canvas
+addCmsAdmin({ lang: 'ja' });                                // the designer in Japanese
+```
+
+The texts of a site (pages, collections) are its own, in the languages of the site.
 
 ## Expressions and flow steps
 

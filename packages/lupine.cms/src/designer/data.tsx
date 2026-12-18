@@ -45,8 +45,8 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
   };
   const rename = (old: string, name: string) => {
     if (name === old) return;
-    if (!NAME.test(name)) return setError(T(`名字 ${name} 不行：字母、数字和 _`, `The name ${name} won't do: letters, digits and _`));
-    if (data[name]) return setError(T(`已经有 ${name}`, `There is ${name} already`));
+    if (!NAME.test(name)) return setError(T('data.theNameNameWon', "The name {name} won't do: letters, digits and _", { name }));
+    if (data[name]) return setError(T('data.thereIsNameAlready', 'There is {name} already', { name }));
     setError('');
     data = Object.fromEntries(Object.entries(data).map(([k, v]) => (k === old ? [name, v] : [k, v])));
     bump();
@@ -63,32 +63,32 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
     const mode = untrack(() => modeOf(s()));
     return (
       <>
-        <Row label={T('集合', 'Collection')}>
+        <Row label={T('data.collection', 'Collection')}>
           <div class='cms-line'>
             <select class='cms-input cms-grow' onChange={(e: any) => patch({ collection: e.target.value }, true)}>
               {ds.collections().map((c) => <option value={c.name} selected={s().collection === c.name}>{`${labelOf(c.def.label, designerLang()) || c.name} (${c.name})`}</option>)}
             </select>
-            <button class='cms-btn small' title={T('集合', 'Collections')} onClick={() => openCollections(s().collection)}>⋯</button>
+            <button class='cms-btn small' title={T('data.collections', 'Collections')} onClick={() => openCollections(s().collection)}>⋯</button>
           </div>
         </Row>
-        <Row label={T('取', 'Takes')}>
+        <Row label={T('data.takes', 'Takes')}>
           <select class='cms-input' onChange={(e: any) => {
             const m = e.target.value;
             if (m === 'id') patch({ id: { $bind: 'params.id' }, one: undefined, limit: undefined, page: undefined, notFound: true }, true);
             else if (m === 'one') patch({ id: undefined, one: true, limit: undefined, page: undefined, notFound: true }, true);
             else patch({ id: undefined, one: undefined, notFound: undefined, limit: 20 }, true);
           }}>
-            <option value='list' selected={mode === 'list'}>{T('列表（分页：?page=2）', 'A list (pages: ?page=2)')}</option>
-            <option value='id' selected={mode === 'id'}>{T('一条：按地址里的 id（/news/:id）', 'One: by the id in the address (/news/:id)')}</option>
-            <option value='one' selected={mode === 'one'}>{T('一条：条件的第一条', 'One: the first that fits the filter')}</option>
+            <option value='list' selected={mode === 'list'}>{T('data.aListPagesPage', 'A list (pages: ?page=2)')}</option>
+            <option value='id' selected={mode === 'id'}>{T('data.oneByTheId', 'One: by the id in the address (/news/:id)')}</option>
+            <option value='one' selected={mode === 'one'}>{T('data.oneTheFirstThat', 'One: the first that fits the filter')}</option>
           </select>
         </Row>
         {mode === 'id' ? (
-          <Row label={T('地址参数', 'Address param')} hint={T('页面地址里的 :id', 'The :id in the address of the page')}>
+          <Row label={T('data.addressParam', 'Address param')} hint={T('data.theIdInThe', 'The :id in the address of the page')}>
             <input class='cms-input cms-code' value={paramOf(untrack(s).id) || 'id'} onInput={(e: any) => patch({ id: { $bind: `params.${e.target.value.trim() || 'id'}` } })} />
           </Row>
         ) : null}
-        <Row label={T('条件', 'Filter')} hint={T('值可以是 =params.cat（地址参数）、$USER（当前用户）、$NOW、$TODAY', 'A value may be =params.cat (from the address), $USER (the visitor), $NOW, $TODAY')}>
+        <Row label={T('data.filter', 'Filter')} hint={T('data.aValueMayBe', 'A value may be =params.cat (from the address), $USER (the visitor), $NOW, $TODAY')}>
           {() => {
             // made again for another collection (its fields)
             const c = s().collection;
@@ -96,7 +96,7 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
           }}
         </Row>
         {mode !== 'id' ? (
-          <Row label={T('排序', 'Order')} hint={T('-created_at, title（空：集合的顺序）', "-created_at, title (empty: the collection's)")}>
+          <Row label={T('data.order', 'Order')} hint={T('data.createdAtTitleEmpty', "-created_at, title (empty: the collection's)")}>
             <input class='cms-input cms-code' value={(untrack(s).sort || []).join(', ')} onInput={(e: any) => {
               const sort = e.target.value.split(',').map((x: string) => x.trim()).filter(Boolean);
               patch({ sort: sort.length ? sort : undefined });
@@ -104,13 +104,13 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
           </Row>
         ) : null}
         {mode === 'list' ? (
-          <Row label={T('每页', 'A page')}>
+          <Row label={T('data.aPage', 'A page')}>
             <input class='cms-input' type='number' min='1' max='200' value={String(untrack(s).limit ?? 20)} onInput={(e: any) => patch({ limit: Number(e.target.value) || undefined })} />
           </Row>
         ) : null}
         {() =>
           (def()?.fields || []).some((f) => f.type === 'ref') ? (
-            <Row label={T('展开关联', 'Expand references')} hint={T('关联字段给出 { id, title }', 'Reference fields as { id, title }')}>
+            <Row label={T('data.expandReferences', 'Expand references')} hint={T('data.referenceFieldsAsId', 'Reference fields as { id, title }')}>
               <div class='cms-line' style='flex-wrap:wrap'>
                 {def()!.fields.filter((f) => f.type === 'ref').map((f) => (
                   <label class='cms-line'>
@@ -128,7 +128,7 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
           ) : null
         }
         {mode !== 'list' ? (
-          <Row label={T('没有时 404', '404 without it')}>
+          <Row label={T('data.n404WithoutIt', '404 without it')}>
             <input type='checkbox' checked={!!untrack(s).notFound} onChange={(e: any) => patch({ notFound: e.target.checked || undefined })} />
           </Row>
         ) : null}
@@ -143,11 +143,11 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
         <div class='cms-line' style='padding:4px 10px;gap:8px'>
           <input class='cms-input cms-code' style='width:160px;font-weight:600' value={p.name} onChange={(e: any) => rename(p.name, e.target.value.trim())} />
           <span class='cms-hint'>
-            {s.from === 'collection' ? T('集合的记录', 'Records of a collection') : s.from === 'static' ? T('固定的值', 'Fixed values') : s.from === 'call' ? T('应用的函数（defineData）', "The app's function (defineData)") : s.from === 'flow' ? T('流程的回答（只运行读取的步骤）', "A flow's answer (its reading steps only)") : (s as DataSource).from}
+            {s.from === 'collection' ? T('data.recordsOfACollection', 'Records of a collection') : s.from === 'static' ? T('data.fixedValues', 'Fixed values') : s.from === 'call' ? T('data.theAppSFunction', "The app's function (defineData)") : s.from === 'flow' ? T('data.aFlowSAnswer', "A flow's answer (its reading steps only)") : (s as DataSource).from}
           </span>
           <span class='cms-grow'></span>
           <span class='cms-hint cms-code'>{`{ $bind: '${p.name}' }`}</span>
-          <button class='cms-btn small' title={T('删除', 'Remove')} onClick={() => {
+          <button class='cms-btn small' title={T('data.remove', 'Remove')} onClick={() => {
             const { [p.name]: _, ...rest } = data;
             data = rest;
             bump();
@@ -156,46 +156,46 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
         {s.from === 'collection' ? (
           <CollectionEditor name={p.name} />
         ) : s.from === 'static' ? (
-          <Row label={T('值', 'Value')}>
+          <Row label={T('data.value', 'Value')}>
             <button class='cms-btn' onClick={() => editText({
               title: `${p.name} (JSON)`, json: true, value: JSON.stringify((data[p.name] as any).value ?? null, null, 2),
               onSave: (t) => {
                 set(p.name, { from: 'static', value: t.trim() ? JSON.parse(t) : null });
                 setTimeout(show, 0);
               },
-            })}>{T('编辑…', 'Edit…')}</button>
+            })}>{T('data.edit', 'Edit…')}</button>
           </Row>
         ) : s.from === 'call' ? (
           <>
-            <Row label={T('函数', 'Function')}>
+            <Row label={T('data.function', 'Function')}>
               <input class='cms-input cms-code' value={(s as any).name || ''} placeholder='news.latest' onInput={(e: any) => set(p.name, { ...(data[p.name] as any), name: e.target.value.trim() })} />
             </Row>
-            <Row label={T('参数', 'Arguments')}>
+            <Row label={T('data.arguments', 'Arguments')}>
               <button class='cms-btn' onClick={() => editText({
-                title: `${p.name}: ${T('参数', 'arguments')} (JSON)`, json: true, value: JSON.stringify((data[p.name] as any).args || {}, null, 2),
+                title: `${p.name}: ${T('data.arguments2', 'arguments')} (JSON)`, json: true, value: JSON.stringify((data[p.name] as any).args || {}, null, 2),
                 onSave: (t) => {
                   set(p.name, { ...(data[p.name] as any), args: t.trim() ? JSON.parse(t) : undefined });
                   setTimeout(show, 0);
                 },
-              })}>{T('编辑…', 'Edit…')}</button>
+              })}>{T('data.edit', 'Edit…')}</button>
             </Row>
-            <Row label={T('没有时 404', '404 without it')} hint={T('函数什么也没给（null）：页面是「找不到」', 'The function gave nothing (null): the page is "not found"')}>
+            <Row label={T('data.n404WithoutIt', '404 without it')} hint={T('data.theFunctionGaveNothing', 'The function gave nothing (null): the page is "not found"')}>
               <input type='checkbox' checked={!!(s as any).notFound} onChange={(e: any) => set(p.name, { ...(data[p.name] as any), notFound: e.target.checked || undefined })} />
             </Row>
           </>
         ) : s.from === 'flow' ? (
           <>
-            <Row label={T('流程', 'Flow')} hint={T('手动运行的流程；访客要在它的「谁能运行」里', 'A flow run by hand; visitors must be in its "who may run it"')}>
+            <Row label={T('data.flow', 'Flow')} hint={T('data.aFlowRunBy', 'A flow run by hand; visitors must be in its "who may run it"')}>
               <FlowSelect value={() => String((data[p.name] as any).flow || '')} onChange={(v) => set(p.name, { ...(data[p.name] as any), flow: v })} only={['manual']} />
             </Row>
-            <Row label={T('输入', 'Input')} hint={T('JSON；值可以用 {{params.id}}', 'JSON; values may use {{params.id}}')}>
+            <Row label={T('data.input', 'Input')} hint={T('data.jsonValuesMayUse', 'JSON; values may use {{params.id}}')}>
               <button class='cms-btn' onClick={() => editText({
-                title: `${p.name}: ${T('输入', 'input')} (JSON)`, json: true, value: JSON.stringify((data[p.name] as any).input || {}, null, 2),
+                title: `${p.name}: ${T('data.input2', 'input')} (JSON)`, json: true, value: JSON.stringify((data[p.name] as any).input || {}, null, 2),
                 onSave: (t) => {
                   set(p.name, { ...(data[p.name] as any), input: t.trim() ? JSON.parse(t) : undefined });
                   setTimeout(show, 0);
                 },
-              })}>{T('编辑…', 'Edit…')}</button>
+              })}>{T('data.edit', 'Edit…')}</button>
             </Row>
           </>
         ) : (
@@ -207,30 +207,30 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
 
   const show = () =>
     openModal({
-      title: T('页面的数据', 'The data of the page'),
+      title: T('data.theDataOfThe', 'The data of the page'),
       wide: true,
       body: () => (
         <div>
           <div class='cms-hint' style='padding:0 0 8px'>
-            {T('服务器在显示页面之前取得这些数据。区块用名字使用：列表的“数据”填 { $bind: "名字" }，列表里用 item.字段。', 'The server fetches them before the page is shown. Blocks use them by name: a List takes { $bind: "name" }, inside it item.field.')}
+            {T('data.theServerFetchesThem', 'The server fetches them before the page is shown. Blocks use them by name: a List takes { $bind: "name" }, inside it item.field.')}
           </div>
           {() => {
             shape();
             const names = Object.keys(untrack(() => data));
-            return names.length ? names.map((name) => <SourceEditor name={name} />) : <div class='cms-hint'>{T('还没有数据。', 'No data yet.')}</div>;
+            return names.length ? names.map((name) => <SourceEditor name={name} />) : <div class='cms-hint'>{T('data.noDataYet', 'No data yet.')}</div>;
           }}
           <div class='cms-error'>{error}</div>
           <div class='cms-line' style='gap:6px;margin-top:6px'>
-            <button class='cms-btn small' disabled={!ds.collections().length} title={ds.collections().length ? '' : T('先建一个集合', 'Make a collection first')} onClick={() => add('collection')}>+ {T('集合的记录', 'Records of a collection')}</button>
-            <button class='cms-btn small' onClick={() => add('static')}>+ {T('固定的值', 'Fixed values')}</button>
-            <button class='cms-btn small' onClick={() => add('call')}>+ {T('应用的函数', "The app's function")}</button>
-            <button class='cms-btn small' onClick={() => add('flow')}>+ {T('流程', 'A flow')}</button>
+            <button class='cms-btn small' disabled={!ds.collections().length} title={ds.collections().length ? '' : T('data.makeACollectionFirst', 'Make a collection first')} onClick={() => add('collection')}>+ {T('data.recordsOfACollection', 'Records of a collection')}</button>
+            <button class='cms-btn small' onClick={() => add('static')}>+ {T('data.fixedValues', 'Fixed values')}</button>
+            <button class='cms-btn small' onClick={() => add('call')}>+ {T('data.theAppSFunction2', "The app's function")}</button>
+            <button class='cms-btn small' onClick={() => add('flow')}>+ {T('data.aFlow', 'A flow')}</button>
             <span class='cms-grow'></span>
             <button class='cms-btn small' onClick={() => editText({
               title: 'JSON', json: true, value: JSON.stringify(data, null, 2),
               onSave: (t) => {
                 const v = t.trim() ? JSON.parse(t) : {};
-                if (!isObject(v)) return T('需要一个对象', 'An object is needed');
+                if (!isObject(v)) return T('data.anObjectIsNeeded', 'An object is needed');
                 data = v as Sources;
                 bump();
                 setTimeout(show, 0);
@@ -240,7 +240,7 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
         </div>
       ),
       ok: () => onSave(Object.keys(data).length ? data : undefined),
-      okText: T('确定', 'OK'),
+      okText: T('data.ok', 'OK'),
     });
   show();
 };

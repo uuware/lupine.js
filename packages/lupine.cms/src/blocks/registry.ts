@@ -9,6 +9,7 @@
 import type { Child } from 'lupine.native.core';
 import type { CmsNode, I18nText, StyleSet, Value } from '../shared/model';
 import type { BlockArgs } from '../render/args';
+import { cmsText } from '../shared/i18n';
 
 export type FieldType =
   /** a line of text, in each language */
@@ -146,10 +147,11 @@ export const allBlocks = (): Block[] => [...blocks.values()];
 export const blockSchemas = (): BlockSchema[] =>
   allBlocks().map(({ render, migrate, ...schema }) => JSON.parse(JSON.stringify(schema)) as BlockSchema);
 
-/** a label in a language */
+/** a label in a language; one of the code, L(key, english): the text of its key in the language (addCmsTexts) */
 export const labelOf = (label: string | I18nText | undefined, lang: string): string => {
   if (!label) return '';
   if (typeof label === 'string') return label;
+  if (typeof label.$key === 'string') return cmsText(label.$key, label.en ?? '', lang);
   return label[lang] ?? label[lang.split('-')[0]] ?? label.en ?? Object.values(label)[0] ?? '';
 };
 

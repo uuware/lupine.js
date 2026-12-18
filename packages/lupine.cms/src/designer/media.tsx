@@ -43,7 +43,7 @@ const shrink = async (file: File): Promise<{ blob: Blob; name: string }> => {
 /** one file to the server: the file, or what went wrong */
 export const uploadMedia = async (file: File): Promise<MediaFile | string> => {
   const { blob, name } = await shrink(file);
-  if (blob.size > MAX_BYTES) return `${file.name}: ${T('太大了（最多 5 MB）', 'too big (5 MB at most)')}`;
+  if (blob.size > MAX_BYTES) return `${file.name}: ${T('media.tooBig5Mb', 'too big (5 MB at most)')}`;
   try {
     const r = await fetch(`/api/cms/admin/media/upload?name=${encodeURIComponent(name)}`, {
       method: 'POST',
@@ -89,7 +89,7 @@ export const openMediaLibrary = (o: { pick?: (url: string) => void; only?: Media
     const errors: string[] = [];
     let last = '';
     for (let i = 0; i < all.length; i++) {
-      setBusy(`${T('上传中', 'Uploading')} ${i + 1}/${all.length}…`);
+      setBusy(`${T('media.uploading', 'Uploading')} ${i + 1}/${all.length}…`);
       const r = await uploadMedia(all[i]);
       if (typeof r === 'string') errors.push(r);
       else last = r.name;
@@ -100,9 +100,9 @@ export const openMediaLibrary = (o: { pick?: (url: string) => void; only?: Media
     if (last) setChosen(last);
   };
   const remove = async (name: string) => {
-    if (!confirm(T(`删除 ${shortName(name)}？用到它的页面会显示不出来。`, `Delete ${shortName(name)}? Pages that show it will miss it.`))) return;
+    if (!confirm(T('media.deleteName', 'Delete {name}? Pages that show it will miss it.', { name: shortName(name) }))) return;
     const r = await call('admin/media/delete', { name });
-    if (r.status !== 'ok' || !r.done) setError(r.message || T('没有删除', 'Not deleted'));
+    if (r.status !== 'ok' || !r.done) setError(r.message || T('media.notDeleted', 'Not deleted'));
     setChosen('');
     await load();
   };
@@ -113,9 +113,9 @@ export const openMediaLibrary = (o: { pick?: (url: string) => void; only?: Media
   const accept = o.only === 'image' ? 'image/*' : 'image/*,video/mp4,video/webm,application/pdf';
   void load();
   openModal({
-    title: o.pick ? T('选择图片', 'Choose a picture') : T('媒体库', 'Media library'),
+    title: o.pick ? T('media.chooseAPicture', 'Choose a picture') : T('media.mediaLibrary', 'Media library'),
     wide: true,
-    okText: T('使用这个', 'Use it'),
+    okText: T('media.useIt', 'Use it'),
     ok: o.pick
       ? () => {
           if (!chosen()) return false;
@@ -134,13 +134,13 @@ export const openMediaLibrary = (o: { pick?: (url: string) => void; only?: Media
       >
         <div class='cms-line'>
           <label class='cms-btn primary'>
-            {T('上传…', 'Upload…')}
+            {T('media.upload', 'Upload…')}
             <input type='file' multiple accept={accept} style='display:none' onChange={(e: any) => e.target.files?.length && void upload(e.target.files)} />
           </label>
-          <input class='cms-input' placeholder={T('搜索文件名…', 'Search names…')} onInput={(e: any) => setQ(e.target.value)} />
+          <input class='cms-input' placeholder={T('media.searchNames', 'Search names…')} onInput={(e: any) => setQ(e.target.value)} />
           <span class='cms-hint' style='white-space:nowrap'>{busy}</span>
         </div>
-        <div class='cms-hint'>{T('也可以把文件拖到这里。大照片会先缩小到 2400 像素。', 'Or drop files here. Big photos are made 2400 pixels at most first.')}</div>
+        <div class='cms-hint'>{T('media.orDropFilesHere', 'Or drop files here. Big photos are made 2400 pixels at most first.')}</div>
         <div class='cms-error' style='white-space:pre-line'>{error}</div>
         {() =>
           shown().length ? (
@@ -157,15 +157,15 @@ export const openMediaLibrary = (o: { pick?: (url: string) => void; only?: Media
               ))}
             </div>
           ) : (
-            <div class='cms-hint' style='padding:36px;text-align:center'>{() => (loaded() ? (files().length ? T('没有找到', 'Nothing found') : T('还没有文件，上传一个吧', 'No files yet: upload one')) : '…')}</div>
+            <div class='cms-hint' style='padding:36px;text-align:center'>{() => (loaded() ? (files().length ? T('media.nothingFound', 'Nothing found') : T('media.noFilesYetUpload', 'No files yet: upload one')) : '…')}</div>
           )
         }
         {() =>
           chosen() ? (
             <div class='cms-line' style='margin-top:10px'>
               <input class='cms-input' readOnly value={mediaUrl(chosen())} onFocus={(e: any) => e.target.select()} />
-              <button class='cms-btn' onClick={() => void navigator.clipboard?.writeText(location.origin + mediaUrl(chosen()))}>{T('复制地址', 'Copy address')}</button>
-              <button class='cms-btn' style='color:#d1242f' onClick={() => void remove(chosen())}>{T('删除', 'Delete')}</button>
+              <button class='cms-btn' onClick={() => void navigator.clipboard?.writeText(location.origin + mediaUrl(chosen()))}>{T('media.copyAddress', 'Copy address')}</button>
+              <button class='cms-btn' style='color:#d1242f' onClick={() => void remove(chosen())}>{T('media.delete', 'Delete')}</button>
             </div>
           ) : null
         }

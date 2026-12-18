@@ -10,6 +10,7 @@ import crypto from 'crypto';
 import { CryptoUtils, isHttpsRequest, ServerRequest } from 'lupine.api';
 import { changed, db, now } from './db';
 import type { CmsUser } from './route';
+import { L } from '../shared/i18n';
 
 export interface MemberOptions {
   /** visitors may sign up (default true); false: only editors add members */
@@ -191,7 +192,7 @@ export const login = async (req: ServerRequest, input: { [k: string]: unknown })
   if (!r || !good) {
     failed(ipKey);
     failed(emailKey);
-    throw new MemberError(401, 'wrong_login', 'The email or the password is wrong.', field('password', 'format', { message: { en: 'The email or the password is wrong', zh: '邮箱或密码不对' } }));
+    throw new MemberError(401, 'wrong_login', 'The email or the password is wrong.', field('password', 'format', { message: L('account.wrongLogin', 'The email or the password is wrong') }));
   }
   if (r.status === 'disabled') throw new MemberError(403, 'disabled', 'This account is switched off.');
   tries.delete(emailKey);
@@ -214,7 +215,7 @@ export const changePassword = async (req: ServerRequest, input: { [k: string]: u
   const d = await db();
   const r = await d.selectOneRow<Row>('$__cms_member', ['password'], { id: m.id });
   if (!r || !(await CryptoUtils.verifyPasswordAsync(typeof input.old === 'string' ? input.old : '', r.password)))
-    throw new MemberError(400, 'invalid', 'The password is wrong.', field('old', 'format', { message: { en: 'The password is wrong', zh: '密码不对' } }));
+    throw new MemberError(400, 'invalid', 'The password is wrong.', field('old', 'format', { message: L('account.wrongPassword', 'The password is wrong') }));
   const password = checkPassword(input.password);
   if (input.password2 !== undefined && input.password2 !== input.password) throw new MemberError(400, 'invalid', 'The passwords are not the same.', field('password2', 'same'));
   await d.execute('UPDATE $__cms_member SET password = ? WHERE id = ?', [await CryptoUtils.hashPasswordAsync(password), m.id]);

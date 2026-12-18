@@ -35,3 +35,6 @@ export type { CollectionDef, CollectionField, FieldKind, AccessRule, CollectionA
 export { CmsApp, CmsPage, CmsRoute, CmsView, CmsTree, shownPage } from './render/view';
 export { toStyle, colorValue } from './render/style';
 export { setAccent } from './render/accent';
+export { addCmsTexts, cmsText, cmsLanguages, L } from './shared/i18n';
+export type { CmsTexts } from './shared/i18n';
+export { zhSite } from './i18n/zh-site';

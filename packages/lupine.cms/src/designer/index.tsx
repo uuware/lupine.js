@@ -18,6 +18,7 @@ import { CmsMembersPanel } from './members';
 import { setDesignerLang, T } from './ui';
 
 export { DesignerPage, CmsPagesPanel, CmsCollectionsPanel, CmsFlowsPanel, CmsBundlePanel, CmsMembersPanel, setDesignerLang };
+export { zhDesigner } from '../i18n/zh-designer';
 export type { DesignerOptions };
 
 /** the designer's page: /admin/cms?id=home (no id: the list of the pages, alone) */
@@ -34,49 +35,51 @@ export const cmsDesignPage = (o: DesignerOptions = {}) => async (props: PageProp
 };
 
 /** "Site" in the menu of the admin, before the menus of the developer: the pages, frames and global blocks */
-export const addCmsAdmin = (o: { designUrl?: string; zh?: boolean } = {}) => {
-  if (o.zh !== undefined) setDesignerLang(o.zh ? 'zh' : 'en');
+export const addCmsAdmin = (o: { designUrl?: string; zh?: boolean; lang?: string } = {}) => {
+  // the language of the designer: lang ('ja', with its texts added: addCmsTexts), or zh: true / false
+  if (o.lang) setDesignerLang(o.lang);
+  else if (o.zh !== undefined) setDesignerLang(o.zh ? 'zh' : 'en');
   adminFrameHelper.insertMenuItem(
     [
       {
         id: 'cms',
-        text: T('网站', 'Site'),
+        text: T('designer.site', 'Site'),
         url: '',
         items: [
           {
             id: 'cms-pages',
-            text: T('页面', 'Pages'),
+            text: T('designer.pages', 'Pages'),
             icon: 'file',
             url: '',
-            js: () => adminFrameHelper.addPanel(T('页面', 'Pages'), <CmsPagesPanel designUrl={o.designUrl} />),
+            js: () => adminFrameHelper.addPanel(T('designer.pages', 'Pages'), <CmsPagesPanel designUrl={o.designUrl} />),
           },
           {
             id: 'cms-data',
-            text: T('数据', 'Data'),
+            text: T('designer.data', 'Data'),
             icon: 'database',
             url: '',
-            js: () => adminFrameHelper.addPanel(T('数据', 'Data'), <CmsCollectionsPanel designUrl={o.designUrl || '/admin/cms'} />),
+            js: () => adminFrameHelper.addPanel(T('designer.data', 'Data'), <CmsCollectionsPanel designUrl={o.designUrl || '/admin/cms'} />),
           },
           {
             id: 'cms-flows',
-            text: T('流程', 'Flows'),
+            text: T('designer.flows', 'Flows'),
             icon: 'refresh',
             url: '',
-            js: () => adminFrameHelper.addPanel(T('流程', 'Flows'), <CmsFlowsPanel />),
+            js: () => adminFrameHelper.addPanel(T('designer.flows', 'Flows'), <CmsFlowsPanel />),
           },
           {
             id: 'cms-members',
-            text: T('会员', 'Members'),
+            text: T('designer.members', 'Members'),
             icon: 'key',
             url: '',
-            js: () => adminFrameHelper.addPanel(T('会员', 'Members'), <CmsMembersPanel />),
+            js: () => adminFrameHelper.addPanel(T('designer.members', 'Members'), <CmsMembersPanel />),
           },
           {
             id: 'cms-bundle',
-            text: T('导出 / 导入', 'Export / import'),
+            text: T('designer.exportImport', 'Export / import'),
             icon: 'download',
             url: '',
-            js: () => adminFrameHelper.addPanel(T('导出 / 导入', 'Export / import'), <CmsBundlePanel />),
+            js: () => adminFrameHelper.addPanel(T('designer.exportImport', 'Export / import'), <CmsBundlePanel />),
           },
         ],
       },

@@ -3,6 +3,7 @@
 // SQL), the designer (editing) and the blocks (forms check before they send).
 
 import { I18nText, isObject } from './model';
+import { cmsText } from './i18n';
 
 export type FieldKind =
   | 'text' | 'longtext' | 'markdown' | 'i18n' | 'int' | 'number' | 'bool' | 'date' | 'datetime' | 'select' | 'image' | 'email' | 'url' | 'ref' | 'json';
@@ -243,37 +244,39 @@ export const checkRecord = (def: CollectionDef, data: { [key: string]: unknown }
   return { values, errors, ok: Object.keys(errors).length === 0 };
 };
 
-const MESSAGES: { [code: string]: { en: string; zh: string } } = {
-  required: { en: 'Required', zh: '必填' },
-  type: { en: 'Not a valid value', zh: '格式不对' },
-  number: { en: 'Not a number', zh: '不是数字' },
-  int: { en: 'Not a whole number', zh: '要整数' },
-  too_long: { en: 'At most {max} characters', zh: '最多 {max} 个字' },
-  too_short: { en: 'At least {min} characters', zh: '至少 {min} 个字' },
-  too_small: { en: 'At least {min}', zh: '不能小于 {min}' },
-  too_big: { en: 'At most {max}', zh: '不能大于 {max}' },
-  email: { en: 'Not an email address', zh: '邮箱格式不对' },
-  url: { en: 'Not an address (https://…)', zh: '地址格式不对（https://…）' },
-  date: { en: 'Not a date', zh: '日期格式不对' },
-  option: { en: 'Not one of the choices', zh: '不在可选的值里' },
-  unique: { en: 'There is one with this value already', zh: '这个值已经有了' },
-  unknown: { en: 'No such field', zh: '没有这个字段' },
-  ref: { en: 'No such record', zh: '没有这条记录' },
-  same: { en: 'Not the same', zh: '两次不一样' },
-  format: { en: 'Not valid', zh: '格式不对' },
+/** the messages of the errors, by their code (the key of each: error.<code>, i18n/zh-site.ts) */
+const MESSAGES: { [code: string]: string } = {
+  required: 'Required',
+  type: 'Not a valid value',
+  number: 'Not a number',
+  int: 'Not a whole number',
+  too_long: 'At most {max} characters',
+  too_short: 'At least {min} characters',
+  too_small: 'At least {min}',
+  too_big: 'At most {max}',
+  email: 'Not an email address',
+  url: 'Not an address (https://…)',
+  date: 'Not a date',
+  option: 'Not one of the choices',
+  unique: 'There is one with this value already',
+  unknown: 'No such field',
+  ref: 'No such record',
+  same: 'Not the same',
+  format: 'Not valid',
 };
 /** the message of an error of a field, in the language */
 export const errorText = (e: ValueError, lang: string) => {
-  // its own message (a check of a flow): a text, or one in each language
+  // its own message (a check of a flow): a text, one in each language, or one of the code (L(key, english))
   const own = e.params?.message;
   if (typeof own === 'string' && own) return own;
+  if (isObject(own) && typeof (own as I18nText).$key === 'string') return cmsText((own as I18nText).$key, (own as I18nText).en || '', lang);
   if (isObject(own)) {
     const t = own as { [lang: string]: unknown };
     const pick = t[lang] ?? t[lang.split('-')[0]] ?? t.en ?? Object.values(t)[0];
     if (typeof pick === 'string' && pick) return pick;
   }
-  const m = MESSAGES[e.error] || MESSAGES.type;
-  const s = lang.startsWith('zh') ? m.zh : m.en;
+  const code = MESSAGES[e.error] ? e.error : 'type';
+  const s = cmsText(`error.${code}`, MESSAGES[code], lang);
   return s.replace(/\{(\w+)\}/g, (_, k) => String(e.params?.[k] ?? ''));
 };
 

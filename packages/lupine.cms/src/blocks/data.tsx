@@ -19,9 +19,12 @@ import { runActions } from '../render/actions';
 import { cmsData, cmsFlow, cmsMember, reloadPages } from '../render/client';
 import { ACCOUNT_LABELS, accountForm, AccountForm } from '../shared/account';
 import type { BlockArgs } from '../render/args';
+import { cmsText, L } from '../shared/i18n';
 import type { RenderCtx } from '../render/context';
 
-const L = (en: string, zh: string) => ({ en, zh });
+/** a text of a block in the language of the page */
+const say = (b: BlockArgs, key: string, english: string, params?: { [name: string]: unknown }) => cmsText(key, english, b.ctx.lang, params);
+
 /** a text of a field now */
 const textNow = (b: BlockArgs, name: string) => {
   const v = b.text(name);
@@ -39,27 +42,26 @@ const listOf = (v: unknown): { items: readonly unknown[]; page: number; pages: n
 
 defineBlock({
   type: 'List',
-  label: L('List', '列表'),
+  label: L('blocks.list', 'List'),
   category: 'data',
   icon: icons.layoutList,
   fields: [
     {
-      name: 'items', type: 'json', label: L('Data', '数据'), default: [], bindable: true,
-      hint: L('A data source of the page (records of a collection), or a list', '页面的数据源（集合的记录），或一个列表'),
+      name: 'items', type: 'json', label: L('blocks.data', 'Data'), default: [], bindable: true,
+      hint: L('blocks.aDataSourceOf', 'A data source of the page (records of a collection), or a list'),
     },
     ...colsFields([1, 0, 0, 0]),
-    { name: 'gap', type: 'number', label: L('Gap', '间距'), default: 16 },
-    { name: 'max', type: 'number', label: L('At most', '最多显示'), default: 0, min: 0, hint: L('0: all', '0：全部') },
-    { name: 'pager', type: 'switch', label: L('Page links', '分页链接'), default: true, hint: L('When the data has more pages (?page=2)', '数据有多页时（?page=2）') },
+    { name: 'gap', type: 'number', label: L('blocks.gap', 'Gap'), default: 16 },
+    { name: 'max', type: 'number', label: L('blocks.atMost', 'At most'), default: 0, min: 0, hint: L('blocks.n0All', '0: all') },
+    { name: 'pager', type: 'switch', label: L('blocks.pageLinks', 'Page links'), default: true, hint: L('blocks.whenTheDataHas', 'When the data has more pages (?page=2)') },
   ],
-  slots: [{ name: 'item', label: L('Each item', '每一项') }, { name: 'empty', label: L('When there is none', '没有数据时') }],
+  slots: [{ name: 'item', label: L('blocks.eachItem', 'Each item') }, { name: 'empty', label: L('blocks.whenThereIsNone', 'When there is none') }],
   render: (b) => {
     const gap = num(b.get('gap'), 16);
     const max = num(b.get('max'), 0);
     const { width, one } = cellWidth(b);
     const data = () => listOf(b.get('items'));
     const items = () => (max > 0 ? data().items.slice(0, max) : data().items);
-    const zh = b.ctx.lang.startsWith('zh');
     const itemCtx = (item: unknown, index: number): Partial<RenderCtx> => ({ locals: { ...b.ctx.locals, item, index } });
     if (b.ctx.editing) {
       // the designer: the item once (with the first record), then what is shown without data
@@ -67,10 +69,10 @@ defineBlock({
       const note = { fontSize: 12, color: col('textTertiary') };
       return (
         <View testID={b.testID} style={{ gap: 8, ...b.view }}>
-          {slotOrDrop(b, 'item', zh ? '+ 每一项（用 item 取数据）' : '+ each item (its data: item)', itemCtx(all[0] ?? {}, 0))}
-          <Text style={note}>{zh ? `列表：${all.length} 项，这里只显示第一项` : `List: ${all.length} items, only the first is shown here`}</Text>
-          <Text style={note}>{zh ? '没有数据时：' : 'When there is none:'}</Text>
-          {slotOrDrop(b, 'empty', zh ? '+ 没有数据时显示' : '+ shown when there is none')}
+          {slotOrDrop(b, 'item', say(b, 'blocks.dropEachItem', '+ each item (its data: item)'), itemCtx(all[0] ?? {}, 0))}
+          <Text style={note}>{say(b, 'blocks.listOnlyFirst', 'List: {n} items, only the first is shown here', { n: all.length })}</Text>
+          <Text style={note}>{say(b, 'blocks.whenNone', 'When there is none:')}</Text>
+          {slotOrDrop(b, 'empty', say(b, 'blocks.shownWhenNone', '+ shown when there is none'))}
         </View>
       );
     }
@@ -101,7 +103,6 @@ defineBlock({
 /** the previous and the next page (?page=n of this address) */
 const Pager = (p: { b: BlockArgs; page: number; pages: number; gap: number }) => {
   const { b } = p;
-  const zh = b.ctx.lang.startsWith('zh');
   const id = b.testID || 'list';
   const link = (n: number, text: string, part: string) => {
     const path = pathIn(n > 1 ? `${b.ctx.path}?page=${n}` : b.ctx.path, b.ctx.lang, b.ctx.site);
@@ -113,9 +114,9 @@ const Pager = (p: { b: BlockArgs; page: number; pages: number; gap: number }) =>
   };
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: p.gap }}>
-      {p.page > 1 ? link(p.page - 1, zh ? '‹ 上一页' : '‹ Previous', 'prev') : null}
+      {p.page > 1 ? link(p.page - 1, say(b, 'site.previous', '‹ Previous'), 'prev') : null}
       <Text testID={`${id}:page`} style={{ fontSize: 14, color: col('textSecondary') }}>{`${p.page} / ${p.pages}`}</Text>
-      {p.page < p.pages ? link(p.page + 1, zh ? '下一页 ›' : 'Next ›', 'next') : null}
+      {p.page < p.pages ? link(p.page + 1, say(b, 'site.next', 'Next ›'), 'next') : null}
     </View>
   );
 };
@@ -139,64 +140,64 @@ export interface FormApi {
 }
 export const formOf = (ctx: RenderCtx) => ctx.up?.form as FormApi | undefined;
 
-const GENERAL: { [code: string]: { en: string; zh: string } } = {
-  sign_in: L('Sign in first.', '请先登录。'),
-  wrong_login: L('The email or the password is wrong.', '邮箱或密码不对。'),
-  disabled: L('This account is switched off.', '这个账号已停用。'),
-  no_signup: L('Signing up is closed.', '现在不能注册。'),
-  no_members: L('This site has no accounts.', '这个网站没有会员账号。'),
-  forbidden: L('You may not do this.', '没有权限。'),
-  too_many: L('Too many at once. Try again in a minute.', '提交太频繁，请稍后再试。'),
-  offline: L('No connection to the site.', '无法连接服务器。'),
-  no_record: L('The record is not there (any more).', '这条记录不存在了。'),
-  no_collection: L('The form has no collection.', '表单没有对应的集合。'),
-  invalid: L('Some values are not valid.', '有些内容不正确。'),
+/** the answers of the server to a form, by their code (the key of each: form.<code>) */
+const GENERAL: { [code: string]: string } = {
+  sign_in: 'Sign in first.',
+  wrong_login: 'The email or the password is wrong.',
+  disabled: 'This account is switched off.',
+  no_signup: 'Signing up is closed.',
+  no_members: 'This site has no accounts.',
+  forbidden: 'You may not do this.',
+  too_many: 'Too many at once. Try again in a minute.',
+  offline: 'No connection to the site.',
+  no_record: 'The record is not there (any more).',
+  no_collection: 'The form has no collection.',
+  invalid: 'Some values are not valid.',
 };
 const general = (code: string, message: string, lang: string) => {
   const m = GENERAL[code];
-  return m ? (lang.startsWith('zh') ? m.zh : m.en) : message || code;
+  return m ? cmsText(`form.${code}`, m, lang) : message || code;
 };
 
 defineBlock({
   type: 'Form',
-  label: L('Form', '表单'),
+  label: L('blocks.form', 'Form'),
   category: 'form',
   icon: icons.clipboardList,
   fields: [
-    { name: 'collection', type: 'collection', label: L('Collection', '集合'), default: '', showIf: { field: 'account', in: [''] } },
+    { name: 'collection', type: 'collection', label: L('blocks.collection', 'Collection'), default: '', showIf: { field: 'account', in: [''] } },
     {
-      name: 'account', type: 'select', label: L('Or: an account of a member', '或者：会员账号'), default: '',
+      name: 'account', type: 'select', label: L('blocks.orAnAccountOf', 'Or: an account of a member'), default: '',
       options: [
-        { value: '', label: L('(none)', '（无）') },
-        ...(Object.keys(ACCOUNT_LABELS) as AccountForm[]).map((k) => ({ value: k, label: L(ACCOUNT_LABELS[k].en, ACCOUNT_LABELS[k].zh) })),
+        { value: '', label: L('blocks.none', '(none)') },
+        ...(Object.keys(ACCOUNT_LABELS) as AccountForm[]).map((k) => ({ value: k, label: ACCOUNT_LABELS[k] })),
       ],
-      hint: L('Sign in, sign up … of the members of the site (CmsApi members): its fields are email, password …', '会员登录、注册……（CmsApi 的 members）：字段是 email、password……'),
+      hint: L('blocks.signInSignUp', 'Sign in, sign up … of the members of the site (CmsApi members): its fields are email, password …'),
     },
     {
-      name: 'flow', type: 'flow', label: L('Send to a flow', '提交给流程'), default: '', showIf: { field: 'account', in: [''] },
-      hint: L('Empty: saved in the collection by its rules. A flow: it checks and saves (its answer is record)', '空：按集合的规则保存。选了流程：由流程检查和保存（它的回答就是 record）'),
+      name: 'flow', type: 'flow', label: L('blocks.sendToAFlow', 'Send to a flow'), default: '', showIf: { field: 'account', in: [''] },
+      hint: L('blocks.emptySavedInThe', 'Empty: saved in the collection by its rules. A flow: it checks and saves (its answer is record)'),
     },
     {
-      name: 'id', type: 'number', label: L('Record to change', '要修改的记录'), default: 0, bindable: true,
-      hint: L('0: a new one. A record of the page: news.id', '0：新建。修改页面上的一条记录：news.id'),
+      name: 'id', type: 'number', label: L('blocks.recordToChange', 'Record to change'), default: 0, bindable: true,
+      hint: L('blocks.n0ANewOne', '0: a new one. A record of the page: news.id'),
     },
     {
-      name: 'values', type: 'json', label: L('Values at the start', '初始值'), default: {}, bindable: true,
-      hint: L('To change a record of the page: news', '修改页面上的记录：news'),
+      name: 'values', type: 'json', label: L('blocks.valuesAtTheStart', 'Values at the start'), default: {}, bindable: true,
+      hint: L('blocks.toChangeARecord', 'To change a record of the page: news'),
     },
     {
-      name: 'extra', type: 'json', label: L('More values for the flow', '另外发给流程的值'), default: {}, bindable: false, showIf: { field: 'account', in: [''] },
-      hint: L('Sent with the fields: { "items": { "$bind": "state.cart" }, "table": "{{params.t}}" }', '和字段一起发送：{ "items": { "$bind": "state.cart" }, "table": "{{params.t}}" }'),
+      name: 'extra', type: 'json', label: L('blocks.moreValuesForThe', 'More values for the flow'), default: {}, bindable: false, showIf: { field: 'account', in: [''] },
+      hint: L('blocks.sentWithTheFields', 'Sent with the fields: { "items": { "$bind": "state.cart" }, "table": "{{params.t}}" }'),
     },
-    { name: 'reset', type: 'switch', label: L('Empty after it is sent', '提交后清空'), default: true },
-    { name: 'gap', type: 'number', label: L('Gap', '间距'), default: 16 },
+    { name: 'reset', type: 'switch', label: L('blocks.emptyAfterItIs', 'Empty after it is sent'), default: true },
+    { name: 'gap', type: 'number', label: L('blocks.gap', 'Gap'), default: 16 },
   ],
   slots: ['default'],
   events: ['success', 'error'],
   defaults: { slots: { default: [{ type: 'FormSubmit' }] } },
   render: (b) => {
     const lang = b.ctx.lang;
-    const zh = lang.startsWith('zh');
     const account = String(untrack(() => b.get('account')) || '');
     const name = String(untrack(() => b.get('collection')) || '');
     const accountDef = account ? accountForm(account) : undefined;
@@ -272,7 +273,7 @@ defineBlock({
       if (answer.status === 'ok') {
         if (!id && b.get('reset') !== false && account !== 'profile') setValues(start());
         const record = accountDef ? answer.user : flow ? answer.output : answer.item;
-        if (!(await after('success', { record }))) Toast.success(accountDef ? (zh ? '好了' : 'Done.') : zh ? '已提交' : 'Sent.');
+        if (!(await after('success', { record }))) Toast.success(accountDef ? cmsText('form.done', 'Done.', lang) : cmsText('form.sent', 'Sent.', lang));
         return true;
       }
       const e: { [k: string]: string } = {};
@@ -305,7 +306,7 @@ defineBlock({
     return (
       <View testID={b.testID} style={{ gap: num(b.get('gap'), 16), ...b.view }}>
         {b.ctx.editing && !def() ? (
-          <Text style={{ fontSize: 12, color: col('error') }}>{name ? (zh ? `没有集合 ${name}` : `No collection ${name}`) : zh ? '选择表单的集合' : 'Choose the collection of the form'}</Text>
+          <Text style={{ fontSize: 12, color: col('error') }}>{name ? say(b, 'blocks.noCollection', 'No collection {name}', { name }) : say(b, 'blocks.chooseFormCollection', 'Choose the collection of the form')}</Text>
         ) : null}
         {slotOrDrop(b, 'default', undefined, { up: { ...b.ctx.up, form } })}
       </View>
@@ -324,24 +325,24 @@ const dateOf = (v: unknown, day: boolean): Date | null => {
 
 defineBlock({
   type: 'FormField',
-  label: L('Field', '字段'),
+  label: L('blocks.field', 'Field'),
   category: 'form',
   icon: icons.textCursor,
   fields: [
-    { name: 'field', type: 'formField', label: L('Field of the collection', '集合的字段'), default: '' },
-    { name: 'label', type: 'text', label: L('Label', '标签'), default: '', hint: L('Empty: the name of the field', '留空：用字段的名称') },
-    { name: 'placeholder', type: 'text', label: L('Placeholder', '占位文字'), default: '' },
-    { name: 'hint', type: 'text', label: L('Hint', '提示'), default: '' },
+    { name: 'field', type: 'formField', label: L('blocks.fieldOfTheCollection', 'Field of the collection'), default: '' },
+    { name: 'label', type: 'text', label: L('blocks.label', 'Label'), default: '', hint: L('blocks.emptyTheNameOf', 'Empty: the name of the field') },
+    { name: 'placeholder', type: 'text', label: L('blocks.placeholder', 'Placeholder'), default: '' },
+    { name: 'hint', type: 'text', label: L('blocks.hint', 'Hint'), default: '' },
     {
-      name: 'kind', type: 'select', label: L('Shown as', '显示为'), default: 'auto',
+      name: 'kind', type: 'select', label: L('blocks.shownAs', 'Shown as'), default: 'auto',
       options: [
-        { value: 'auto', label: L('By its type', '按字段类型') },
-        { value: 'lines', label: L('Several lines', '多行文字') },
-        { value: 'password', label: L('Password', '密码') },
-        { value: 'radio', label: L('Choices side by side', '单选按钮') },
+        { value: 'auto', label: L('blocks.byItsType', 'By its type') },
+        { value: 'lines', label: L('blocks.severalLines', 'Several lines') },
+        { value: 'password', label: L('blocks.password', 'Password') },
+        { value: 'radio', label: L('blocks.choicesSideBySide', 'Choices side by side') },
       ],
     },
-    { name: 'rows', type: 'number', label: L('Lines', '行数'), default: 4, min: 1, max: 30, showIf: { field: 'kind', in: ['lines'] } },
+    { name: 'rows', type: 'number', label: L('blocks.lines', 'Lines'), default: 4, min: 1, max: 30, showIf: { field: 'kind', in: ['lines'] } },
   ],
   render: (b) => <FieldView b={b} />,
 });
@@ -350,14 +351,13 @@ const FieldView = (p: { b: BlockArgs }): Child => {
   const b = p.b;
   const form = formOf(b.ctx);
   const lang = b.ctx.lang;
-  const zh = lang.startsWith('zh');
   const name = String(untrack(() => b.get('field')) || '');
   const f = name ? form?.field(name) : undefined;
   if (form && name) form.register(name);
-  const label = (textNow(b, 'label') || labelOf(f?.label, lang) || name || (zh ? '字段' : 'Field')) + (f?.required ? ' *' : '');
+  const label = (textNow(b, 'label') || labelOf(f?.label, lang) || name || say(b, 'blocks.field', 'Field')) + (f?.required ? ' *' : '');
   const placeholder = textNow(b, 'placeholder') || undefined;
   /** the placeholder of a field that is chosen from a list */
-  const choose = placeholder || (zh ? '请选择' : 'Choose');
+  const choose = placeholder || cmsText('form.choose', 'Choose', lang);
   const hint = textNow(b, 'hint') || labelOf(f?.hint, lang) || undefined;
   const kind = String(untrack(() => b.get('kind')) || 'auto');
   const id = b.ctx.editing ? undefined : b.testID || `${form?.key || 'form'}.${name}`;
@@ -376,7 +376,7 @@ const FieldView = (p: { b: BlockArgs }): Child => {
   if (!form || !f) {
     // the designer before the field is chosen (visitors: a field they may not fill in is not shown)
     if (!b.ctx.editing) return null;
-    return wrap(<TextField label={label} placeholder={name ? (zh ? `没有字段 ${name}` : `No field ${name}`) : zh ? '选择集合的字段' : 'Choose a field of the collection'} editable={false} />);
+    return wrap(<TextField label={label} placeholder={name ? say(b, 'blocks.noField', 'No field {name}', { name }) : say(b, 'blocks.chooseField', 'Choose a field of the collection')} editable={false} />);
   }
   const lines = kind === 'lines' || ['longtext', 'markdown', 'json'].includes(f.type);
   const rows = num(untrack(() => b.get('rows')), 4);
@@ -443,13 +443,13 @@ const FieldView = (p: { b: BlockArgs }): Child => {
 
 defineBlock({
   type: 'FormSubmit',
-  label: L('Send button', '提交按钮'),
+  label: L('blocks.sendButton', 'Send button'),
   category: 'form',
   icon: icons.send,
   styleKind: 'text',
   primary: 'text',
   // the fields of a Button: sends its form
-  fields: (getBlock('Button')?.fields || []).map((f) => (f.name === 'text' ? { ...f, default: L('Send', '提交') } : f.name === 'block' ? { ...f, default: true } : f)),
+  fields: (getBlock('Button')?.fields || []).map((f) => (f.name === 'text' ? { ...f, default: L('blocks.send', 'Send') } : f.name === 'block' ? { ...f, default: true } : f)),
   render: (b) => {
     const form = formOf(b.ctx);
     const testID = b.ctx.editing ? b.testID : b.testID || `${form?.key || 'form'}.submit`;
@@ -461,20 +461,20 @@ defineBlock({
 
 defineBlock({
   type: 'Input',
-  label: L('Input', '输入框'),
+  label: L('blocks.input', 'Input'),
   category: 'form',
   icon: icons.search,
   fields: [
-    { name: 'name', type: 'plain', label: L('Kept as state.', '保存为 state.'), default: 'q', hint: L('Other blocks read it: {{state.q}}', '别的块读它：{{state.q}}') },
-    { name: 'value', type: 'text', label: L('Value at the start', '初始值'), default: '', hint: L('The search of the address: params.q', '地址里的搜索词：params.q') },
-    { name: 'label', type: 'text', label: L('Label', '标签'), default: '' },
-    { name: 'placeholder', type: 'text', label: L('Placeholder', '占位文字'), default: L('Search', '搜索') },
+    { name: 'name', type: 'plain', label: L('blocks.keptAsState', 'Kept as state.'), default: 'q', hint: L('blocks.otherBlocksReadIt', 'Other blocks read it: {{state.q}}') },
+    { name: 'value', type: 'text', label: L('blocks.valueAtTheStart', 'Value at the start'), default: '', hint: L('blocks.theSearchOfThe', 'The search of the address: params.q') },
+    { name: 'label', type: 'text', label: L('blocks.label', 'Label'), default: '' },
+    { name: 'placeholder', type: 'text', label: L('blocks.placeholder', 'Placeholder'), default: L('blocks.search', 'Search') },
     {
-      name: 'kind', type: 'select', label: L('Kind', '种类'), default: 'search',
+      name: 'kind', type: 'select', label: L('blocks.kind2', 'Kind'), default: 'search',
       options: [
-        { value: 'search', label: L('Search', '搜索') },
-        { value: 'text', label: L('Text', '文字') },
-        { value: 'number', label: L('Number', '数字') },
+        { value: 'search', label: L('blocks.search', 'Search') },
+        { value: 'text', label: L('blocks.text', 'Text') },
+        { value: 'number', label: L('blocks.number', 'Number') },
       ],
     },
   ],
@@ -513,16 +513,16 @@ defineBlock({
 
 defineBlock({
   type: 'AutoRefresh',
-  label: L('Refresh by itself', '自动刷新'),
+  label: L('blocks.refreshByItself', 'Refresh by itself'),
   category: 'data',
   icon: icons.refreshCw,
-  fields: [{ name: 'seconds', type: 'number', label: L('Every … seconds', '每隔几秒'), default: 10, min: 3, max: 3600 }],
+  fields: [{ name: 'seconds', type: 'number', label: L('blocks.everySeconds', 'Every … seconds'), default: 10, min: 3, max: 3600 }],
   render: (b) => {
     const seconds = Math.min(3600, Math.max(3, num(untrack(() => b.get('seconds')), 10)));
     if (b.ctx.editing)
       return (
         <View testID={b.testID} style={{ alignSelf: 'flex-start', paddingVertical: 2, paddingHorizontal: 8, borderRadius: 10, backgroundColor: col('bgSecondary') }}>
-          <Text style={{ fontSize: 11, color: col('textTertiary') }}>{lang(b) ? `每 ${seconds} 秒刷新` : `Refreshes every ${seconds} s`}</Text>
+          <Text style={{ fontSize: 11, color: col('textTertiary') }}>{say(b, 'blocks.refreshesEvery', 'Refreshes every {n} s', { n: seconds })}</Text>
         </View>
       );
     if (serverRequest()) return null;
@@ -535,4 +535,3 @@ defineBlock({
     return null;
   },
 });
-const lang = (b: BlockArgs) => b.ctx.lang.startsWith('zh');

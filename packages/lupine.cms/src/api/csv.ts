@@ -8,6 +8,11 @@ import { SYSTEM_FIELDS } from '../shared/collections';
 import { checkRecord } from '../shared/collections';
 import { cellOf, ImportLine, ImportResult, parseCsv, toCsv, valueOf } from '../shared/csv';
 import { labelOf } from '../blocks/registry';
+import { cmsLanguages } from '../shared/i18n';
+import { isObject } from '../shared/model';
+
+/** a column may be named by the label of a field in any language: its own and those of the CMS */
+const labelLangs = (label: unknown) => [...new Set([...cmsLanguages(), ...(isObject(label) ? Object.keys(label).filter((k) => k !== '$key') : [])])];
 import { createRecord, DataError, listRecords, updateRecord, Who } from './collections';
 
 /** at most this many records in one export, rows in one import */
@@ -32,7 +37,7 @@ const columnsOf = (def: CollectionDef, header: string[]) => {
   const cols = header.map((h) => {
     const k = h.trim();
     if (k === 'id') return 'id';
-    const f = def.fields.find((x) => x.name === k) || def.fields.find((x) => k && (labelOf(x.label, 'zh') === k || labelOf(x.label, 'en') === k));
+    const f = def.fields.find((x) => x.name === k) || def.fields.find((x) => k && labelLangs(x.label).some((l) => labelOf(x.label, l) === k));
     if (f) return f.name;
     if (k && !SYSTEM_FIELDS.includes(k)) ignored.push(k);
     return '';

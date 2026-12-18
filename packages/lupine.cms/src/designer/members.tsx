@@ -55,21 +55,21 @@ export const CmsMembersPanel = () => {
     let password = '';
     const [err, setErr] = createSignal('');
     openModal({
-      title: m ? `${T('会员', 'Member')} ${m.email}` : T('新会员', 'New member'),
+      title: m ? `${T('members.member', 'Member')} ${m.email}` : T('members.newMember', 'New member'),
       body: () => (
         <div class='cms-member-edit'>
           {m ? null : (
-            <Row label={T('邮箱', 'Email')}>
+            <Row label={T('members.email', 'Email')}>
               <input class='cms-input cms-member-email' onInput={(e: any) => (email = e.target.value)} />
             </Row>
           )}
-          <Row label={T('名字', 'Name')}>
+          <Row label={T('members.name', 'Name')}>
             <input class='cms-input cms-member-name' value={name} onInput={(e: any) => (name = e.target.value)} />
           </Row>
-          <Row label={T('角色', 'Roles')} hint={T('逗号分开：member, staff, admin（页面和集合的权限用这些名字）', 'Commas between: member, staff, admin (the access of pages and collections names them)')}>
+          <Row label={T('members.roles', 'Roles')} hint={T('members.commasBetweenMemberStaff', 'Commas between: member, staff, admin (the access of pages and collections names them)')}>
             <input class='cms-input cms-code cms-member-roles' value={roles} onInput={(e: any) => (roles = e.target.value)} />
           </Row>
-          <Row label={m ? T('新密码', 'New password') : T('密码', 'Password')} hint={m ? T('留空：不改。改了以后他在别处的登录都退出', 'Empty: not changed. A new one signs them out everywhere') : T('至少 8 个字', 'At least 8 characters')}>
+          <Row label={m ? T('members.newPassword', 'New password') : T('members.password', 'Password')} hint={m ? T('members.emptyNotChangedA', 'Empty: not changed. A new one signs them out everywhere') : T('members.atLeast8Characters', 'At least 8 characters')}>
             <input class='cms-input cms-member-password' type='password' autocomplete='new-password' onInput={(e: any) => (password = e.target.value)} />
           </Row>
           <div class='cms-error'>{err}</div>
@@ -83,7 +83,7 @@ export const CmsMembersPanel = () => {
           return false;
         }
       },
-      okText: T('保存', 'Save'),
+      okText: T('members.save', 'Save'),
     });
   };
 
@@ -93,14 +93,14 @@ export const CmsMembersPanel = () => {
   };
   const remove = (m: MemberRow) =>
     openModal({
-      title: T('删除会员', 'Delete the member'),
-      body: () => <div>{T(`删除 ${m.email}？他保存的记录留着（created_by 是 m${m.id}）。`, `Delete ${m.email}? The records they saved stay (created_by m${m.id}).`)}</div>,
+      title: T('members.deleteTheMember', 'Delete the member'),
+      body: () => <div>{T('members.deleteEmail', 'Delete {email}? The records they saved stay (created_by m{id}).', { email: m.email, id: m.id })}</div>,
       ok: async () => {
         const r = await call('admin/member/delete', { id: m.id });
         if (r.status !== 'ok') setError(r.message || r.code);
         await load();
       },
-      okText: T('删除', 'Delete'),
+      okText: T('members.delete', 'Delete'),
     });
 
   return (
@@ -108,27 +108,27 @@ export const CmsMembersPanel = () => {
       {() =>
         enabled() ? null : (
           <div class='cms-hint' style='margin-bottom:8px'>
-            {T('这个网站没有开会员：服务器上 new CmsApi({ members: true })。', 'Members are off on this site: new CmsApi({ members: true }) on the server.')}
+            {T('members.membersAreOffOn', 'Members are off on this site: new CmsApi({ members: true }) on the server.')}
           </div>
         )
       }
       <div class='cms-line' style='gap:8px;margin-bottom:8px'>
         <input
-          class='cms-input cms-grow cms-members-q' placeholder={T('邮箱或名字', 'Email or name')}
+          class='cms-input cms-grow cms-members-q' placeholder={T('members.emailOrName', 'Email or name')}
           onKeyDown={(e: any) => e.key === 'Enter' && ((q = e.target.value.trim()), setOffset(0), void load())}
         />
-        <button class='cms-btn' onClick={() => void load()}>{T('搜索', 'Search')}</button>
-        <button class='cms-btn primary cms-members-new' disabled={() => !enabled()} onClick={() => edit()}>{T('新会员', 'New member')}</button>
+        <button class='cms-btn' onClick={() => void load()}>{T('members.search', 'Search')}</button>
+        <button class='cms-btn primary cms-members-new' disabled={() => !enabled()} onClick={() => edit()}>{T('members.newMember', 'New member')}</button>
       </div>
       <div class='cms-error'>{error}</div>
       <table class='cms-table' style='width:100%;font-size:12px'>
         <tr>
           <th style='text-align:left'>id</th>
-          <th style='text-align:left'>{T('邮箱', 'Email')}</th>
-          <th style='text-align:left'>{T('名字', 'Name')}</th>
-          <th style='text-align:left'>{T('角色', 'Roles')}</th>
-          <th style='text-align:left'>{T('注册', 'Signed up')}</th>
-          <th style='text-align:left'>{T('最近登录', 'Last sign-in')}</th>
+          <th style='text-align:left'>{T('members.email', 'Email')}</th>
+          <th style='text-align:left'>{T('members.name', 'Name')}</th>
+          <th style='text-align:left'>{T('members.roles', 'Roles')}</th>
+          <th style='text-align:left'>{T('members.signedUp', 'Signed up')}</th>
+          <th style='text-align:left'>{T('members.lastSignIn', 'Last sign-in')}</th>
           <th></th>
         </tr>
         {() =>
@@ -141,8 +141,8 @@ export const CmsMembersPanel = () => {
               <td>{day(m.created_at)}</td>
               <td>{day(m.last_login)}</td>
               <td style='white-space:nowrap;text-align:right'>
-                <button class='cms-btn small cms-member-edit-btn' onClick={() => edit(m)}>{T('编辑', 'Edit')}</button>{' '}
-                <button class='cms-btn small' onClick={() => void toggle(m)}>{m.status === 'active' ? T('停用', 'Switch off') : T('启用', 'Switch on')}</button>{' '}
+                <button class='cms-btn small cms-member-edit-btn' onClick={() => edit(m)}>{T('members.edit', 'Edit')}</button>{' '}
+                <button class='cms-btn small' onClick={() => void toggle(m)}>{m.status === 'active' ? T('members.switchOff', 'Switch off') : T('members.switchOn', 'Switch on')}</button>{' '}
                 <button class='cms-btn small' onClick={() => remove(m)}>×</button>
               </td>
             </tr>
@@ -150,7 +150,7 @@ export const CmsMembersPanel = () => {
         }
       </table>
       <div class='cms-line' style='gap:8px;margin-top:8px'>
-        <span class='cms-hint'>{() => T(`共 ${total()} 个`, `${total()} in all`)}</span>
+        <span class='cms-hint'>{() => T('members.inAll', '{n} in all', { n: total() })}</span>
         <span class='cms-grow'></span>
         <button class='cms-btn small' disabled={() => offset() === 0} onClick={() => (setOffset(Math.max(0, offset() - PAGE)), void load())}>‹</button>
         <button class='cms-btn small' disabled={() => offset() + PAGE >= total()} onClick={() => (setOffset(offset() + PAGE), void load())}>›</button>

@@ -5,6 +5,7 @@
  */
 import type { CollectionField, RecordErrors } from './collections';
 import { isObject } from './model';
+import { cmsLanguages, cmsText } from './i18n';
 
 /** a row of an import that failed */
 export interface ImportLine {
@@ -89,8 +90,10 @@ export const cellOf = (f: CollectionField | undefined, v: unknown): string => {
   return FORMULA.test(s) ? `'${s}` : s;
 };
 
-const YES = new Set(['true', '1', 'yes', 'y', 'x', '✓', '是', '对']);
-const NO = new Set(['false', '0', 'no', 'n', '-', '否', '不']);
+const YES = new Set(['true', '1', 'yes', 'y', 'x', '✓']);
+const NO = new Set(['false', '0', 'no', 'n', '-']);
+/** yes or no, also in the languages of the CMS (the translations of Yes and No) */
+const yesNo = (k: string) => (YES.has(k) || cmsLanguages().some((l) => cmsText('site.yes', 'Yes', l).toLowerCase() === k) ? true : NO.has(k) || cmsLanguages().some((l) => cmsText('site.no', 'No', l).toLowerCase() === k) ? false : undefined);
 
 /** a cell to the value of a field ('' is none; what doesn't fit is given as it is, so that its check tells) */
 export const valueOf = (f: CollectionField, cell: string): unknown => {
@@ -105,7 +108,7 @@ export const valueOf = (f: CollectionField, cell: string): unknown => {
     }
     case 'bool': {
       const k = s.trim().toLowerCase();
-      return YES.has(k) ? true : NO.has(k) ? false : s;
+      return yesNo(k) ?? s;
     }
     case 'i18n':
     case 'json': {

@@ -2,7 +2,7 @@
 // Flows: what happens on the server when a form is sent, a record is written, at a time, or from a button. A flow is a
 // column of step cards (checks, records, if, for each, mail …); a card opens to its options, made from the action's
 // description. The data of the run is picked from a list ({{ }}). A test run shows what each step did; the log keeps
-// the runs. In the admin: 网站 > 流程; from the designer: the ⋯ beside a flow (a tab of its own).
+// the runs. In the admin: Site > Flows; from the designer: the ⋯ beside a flow (a tab of its own).
 
 import { createSignal, onMount, untrack } from 'lupine.web';
 import {
@@ -28,52 +28,47 @@ export interface FlowInfo {
   failedJobs: number;
 }
 
-const TRIGGER_LABEL: { [k in FlowTriggerType]: [string, string] } = {
-  manual: ['手动（按钮、页面数据、试运行）', 'By hand (a button, the data of a page, a test)'],
-  form: ['表单提交', 'A form is sent'],
-  'record.before': ['记录写入前', 'Before a record is written'],
-  'record.after': ['记录写入后（后台）', 'After a record was written (in the background)'],
-  schedule: ['定时（后台）', 'At times (in the background)'],
-  webhook: ['外部调用（webhook）', 'Called from outside (a webhook)'],
+const TRIGGER_LABEL: { [k in FlowTriggerType]: string } = {
+  manual: 'By hand (a button, the data of a page, a test)',
+  form: 'A form is sent',
+  'record.before': 'Before a record is written',
+  'record.after': 'After a record was written (in the background)',
+  schedule: 'At times (in the background)',
+  webhook: 'Called from outside (a webhook)',
 };
-const TRIGGER_HINT: { [k in FlowTriggerType]: [string, string] } = {
-  manual: [
-    '页面上按钮的动作「运行流程」、页面数据的「流程」、或这里的试运行。谁能运行见下面的「谁」。',
-    'The action "Run a flow" of a button, a data source "flow" of a page, or a test here. Who may run it: below.',
-  ],
-  form: ['表单的「提交给流程」选它：输入（input）就是表单填的值，「回答」给表单的「提交成功后」。', 'A form whose "Send to a flow" is this one: input is what was filled in; "Answer" goes to the form\'s success.'],
-  'record.before': [
-    '这个集合的记录写入之前（表单、后台、接口、别的流程，所有方式）运行：输入是要写的值；「回答」的对象和记录一起写入；拒绝或检查不过就不写。',
+/** in the list of flows */
+const TRIGGER_SHORT: { [k in FlowTriggerType]: string } = {
+  manual: 'By hand', form: 'A form', 'record.before': 'Before a write', 'record.after': 'After a write', schedule: 'At times', webhook: 'From outside',
+};
+const TRIGGER_HINT: { [k in FlowTriggerType]: string } = {
+  manual: 'The action "Run a flow" of a button, a data source "flow" of a page, or a test here. Who may run it: below.',
+  form: 'A form whose "Send to a flow" is this one: input is what was filled in; "Answer" goes to the form\'s success.',
+  'record.before':
     'Before a record of the collection is written (any way: forms, the admin, the API, flows): input is the values; the object it answers is written too; a refusal or a failed check stops the write.',
-  ],
-  'record.after': [
-    '写入之后在后台运行，不影响写入。输入是整条记录。步骤失败时按它的「重试」再试；失败的可以在运行记录里重跑。',
+  'record.after':
     'Runs in the background after the write (which stands). input is the whole record. A step that fails is tried again as its retry says; failed runs can be run again from the log.',
-  ],
-  schedule: ['按时间在后台运行（服务器的时间）。', 'Runs in the background at times (the time of the server).'],
-  webhook: [
-    '别的服务（支付、别的网站）POST 到下面的地址时运行：输入是请求的内容（JSON、表单或 { text }），trigger.query、trigger.headers、trigger.body 是地址参数、请求头和原文。「回答」是文字时原样返回（有的服务要 success），否则返回 JSON。',
+  schedule: 'Runs in the background at times (the time of the server).',
+  webhook:
     'Runs when another service (a payment, another site) POSTs to the address below: input is what it sent (JSON, a form or { text }); trigger.query, trigger.headers and trigger.body are the query, the headers and the text. A text answer is sent as it is (some services want "success"), others as JSON.',
-  ],
 };
-const GROUPS: [string, string, string, string][] = [
-  ['check', '检查', 'Checks', '#d48806'],
-  ['record', '记录', 'Records', '#1677ff'],
-  ['logic', '逻辑', 'Logic', '#722ed1'],
-  ['message', '消息', 'Messages', '#13a8a8'],
-  ['data', '数据', 'Data', '#2e9d4b'],
-  ['other', '其它', 'Other', '#8c8c8c'],
+const GROUPS: [string, string, string][] = [
+  ['check', 'Checks', '#d48806'],
+  ['record', 'Records', '#1677ff'],
+  ['logic', 'Logic', '#722ed1'],
+  ['message', 'Messages', '#13a8a8'],
+  ['data', 'Data', '#2e9d4b'],
+  ['other', 'Other', '#8c8c8c'],
 ];
-const colorOf = (group: string) => GROUPS.find((g) => g[0] === group)?.[3] || '#8c8c8c';
-const MODES: [StepMode | '', string, string][] = [
-  ['', '默认', 'Default'],
-  ['any', '每次', 'Always'],
-  ['init', '只在打开时', 'Only to open'],
-  ['check', '检查时和保存时', 'To check and to save'],
-  ['save', '只在保存时', 'Only to save'],
+const colorOf = (group: string) => GROUPS.find((g) => g[0] === group)?.[2] || '#8c8c8c';
+const MODES: [StepMode | '', string][] = [
+  ['', 'Default'],
+  ['any', 'Always'],
+  ['init', 'Only to open'],
+  ['check', 'To check and to save'],
+  ['save', 'Only to save'],
 ];
 const STATUS_COLOR: { [s: string]: string } = { ok: '#2e9d4b', skip: '#9a9aa0', invalid: '#d48806', error: '#e5383b' };
-const STATUS_LABEL: { [s: string]: [string, string] } = { ok: ['完成', 'done'], skip: ['跳过', 'skipped'], invalid: ['检查没过', 'not valid'], error: ['出错', 'failed'] };
+const STATUS_LABEL: { [s: string]: string } = { ok: 'done', skip: 'skipped', invalid: 'not valid', error: 'failed' };
 
 const clone = <X,>(v: X): X => JSON.parse(JSON.stringify(v));
 const clean = <X extends object>(o: X): X => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '')) as X;
@@ -120,10 +115,10 @@ const copyStep = (all: FlowStep[], s: FlowStep): FlowStep => {
 };
 
 /** a flow to start from */
-const TEMPLATES: { key: string; zh: string; en: string; make: (name: string) => FlowDef }[] = [
-  { key: 'blank', zh: '空白（手动运行）', en: 'Blank (by hand)', make: (name) => ({ name, trigger: { type: 'manual' }, steps: [] }) },
+const TEMPLATES: { key: string; label: string; make: (name: string) => FlowDef }[] = [
+  { key: 'blank', label: 'Blank (by hand)', make: (name) => ({ name, trigger: { type: 'manual' }, steps: [] }) },
   {
-    key: 'form', zh: '表单：检查后保存，回答保存的记录', en: 'A form: check, save, answer the record',
+    key: 'form', label: 'A form: check, save, answer the record',
     make: (name) => ({
       name, trigger: { type: 'form' }, access: { roles: ['public'] },
       steps: [
@@ -134,13 +129,13 @@ const TEMPLATES: { key: string; zh: string; en: string; make: (name: string) => 
     }),
   },
   {
-    key: 'notify', zh: '记录写入后：发邮件通知', en: 'After a record was written: a mail',
+    key: 'notify', label: 'After a record was written: a mail',
     make: (name) => ({
       name, trigger: { type: 'record.after', collection: '', actions: ['create'] },
       steps: [{ id: 'send1', type: 'mail.send', opts: { to: '{{env.SITE_MAIL}}', subject: 'New: {{input.id}}', text: '{{input}}' }, retry: { max: 3, delay: 60 } }],
     }),
   },
-  { key: 'schedule', zh: '每天定时', en: 'Every day', make: (name) => ({ name, trigger: { type: 'schedule', at: '03:00' }, steps: [] }) },
+  { key: 'schedule', label: 'Every day', make: (name) => ({ name, trigger: { type: 'schedule', at: '03:00' }, steps: [] }) },
 ];
 
 export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
@@ -170,7 +165,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
     return true;
   };
   const select = async (name: string) => {
-    if (dirty() && !confirm(T('有没保存的修改，放弃？', 'Drop the changes that are not saved?'))) return;
+    if (dirty() && !confirm(T('flows.dropTheChangesThat', 'Drop the changes that are not saved?'))) return;
     const r = await call(`admin/flow?name=${encodeURIComponent(name)}`);
     if (r.status !== 'ok') return setError(r.message || r.code);
     setCurrent(name);
@@ -209,12 +204,12 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
   const stepNow = (id: string) => findStep(def()?.steps || [], id);
 
   const create = () => {
-    const name = prompt(T('流程的名字（a-z、0-9、_、-），例如 contact：', 'The name of the flow (a-z, 0-9, _, -), e.g. contact:'))?.trim();
+    const name = prompt(T('flows.theNameOfThe', 'The name of the flow (a-z, 0-9, _, -), e.g. contact:'))?.trim();
     if (!name) return;
-    if (!FLOW_NAME.test(name)) return alert(T('名字只能有 a-z、0-9、_ 和 -。', 'The name has a-z, 0-9, _ and -.'));
-    if (list().some((f) => f.name === name)) return alert(T('已经有这个流程。', 'There is one with this name.'));
+    if (!FLOW_NAME.test(name)) return alert(T('flows.theNameHasA', 'The name has a-z, 0-9, _ and -.'));
+    if (list().some((f) => f.name === name)) return alert(T('flows.thereIsAFlow', 'There is a flow with this name.'));
     openModal({
-      title: T('从哪个开始', 'Start from'),
+      title: T('flows.startFrom', 'Start from'),
       body: (
         <div>
           {TEMPLATES.map((t) => (
@@ -229,7 +224,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
               setTab('steps');
               opened.clear();
               bump();
-            }}>{T(t.zh, t.en)}</button>
+            }}>{T(`flows.template.${t.key}`, t.label)}</button>
           ))}
         </div>
       ),
@@ -250,7 +245,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
   };
   const remove = async () => {
     const d = def();
-    if (!d || !confirm(T(`删除流程 ${d.name}？（它的版本、运行记录、等待中的任务也删除）`, `Delete the flow ${d.name}? (its versions, runs and waiting jobs too)`))) return;
+    if (!d || !confirm(T('flows.deleteTheFlowName', 'Delete the flow {name}? (its versions, runs and waiting jobs too)', { name: d.name }))) return;
     if (version()) {
       const r = await call('admin/flow/delete', { name: d.name });
       if (r.status !== 'ok') return setError(r.message || r.code);
@@ -263,12 +258,12 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
   const loadVersion = async (v: number) => {
     const d = def();
     if (!d || !v) return;
-    if (dirty() && !confirm(T('有没保存的修改，放弃？', 'Drop the changes that are not saved?'))) return;
+    if (dirty() && !confirm(T('flows.dropTheChangesThat', 'Drop the changes that are not saved?'))) return;
     const r = await call(`admin/flow?name=${encodeURIComponent(d.name)}&version=${v}`);
     if (r.status !== 'ok') return setError(r.message || r.code);
     setDef(r.def);
     setDirty(v !== version());
-    setError(v !== version() ? T(`这是版本 ${v}：保存就成为新的版本`, `This is version ${v}: saving makes it the newest`) : '');
+    setError(v !== version() ? T('flows.thisIsVersionV', 'This is version {v}: saving makes it the newest', { v }) : '');
     bump();
   };
 
@@ -326,7 +321,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
 
   /** a choice of the data; picked: put in where the cursor is */
   const Picker = (q: { id: string; onPick: (name: string) => void }) => (
-    <select class='cms-input cms-names' title={T('插入数据', 'Insert data')} onChange={(e: any) => {
+    <select class='cms-input cms-names' title={T('flows.insertData', 'Insert data')} onChange={(e: any) => {
       const v = e.target.value;
       e.target.value = '';
       if (v) q.onPick(v);
@@ -415,7 +410,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
             rows = fields().map((f) => [f.name, `{{input.${f.name}}}`]);
             emit();
             bump();
-          }}>{T('按字段填', 'Field by field')}</button>
+          }}>{T('flows.fieldByField', 'Field by field')}</button>
         </div>
       );
     const listId = `cms-keys-${q.s.id}-${q.o.name}`;
@@ -434,8 +429,8 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
         })}
         <datalist id={listId}>{fields().map((f) => <option value={f.name}></option>)}</datalist>
         <div class='cms-line' style='gap:6px'>
-          <button class='cms-btn small' onClick={() => ((rows = [...rows, ['', '']]), bump())}>+ {T('字段', 'Field')}</button>
-          <button class='cms-btn small' onClick={() => setOpt(q.s.id, q.o.name, '{{input}}', true)}>{T('整个输入', 'The whole input')}</button>
+          <button class='cms-btn small' onClick={() => ((rows = [...rows, ['', '']]), bump())}>+ {T('flows.field', 'Field')}</button>
+          <button class='cms-btn small' onClick={() => setOpt(q.s.id, q.o.name, '{{input}}', true)}>{T('flows.theWholeInput', 'The whole input')}</button>
         </div>
       </div>
     );
@@ -479,21 +474,21 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
       case 'select':
         return (
           <select class='cms-input' onChange={(e: any) => setOpt(q.s.id, q.o.name, e.target.value || undefined)}>
-            <option value=''>{T('（选择）', '(choose)')}</option>
+            <option value=''>{T('flows.choose', '(choose)')}</option>
             {(q.o.options || []).map((o) => <option value={o.value} selected={v() === o.value}>{labelOf(o.label, designerLang()) || o.value}</option>)}
           </select>
         );
       case 'collection':
         return (
           <select class='cms-input' onChange={(e: any) => setOpt(q.s.id, q.o.name, e.target.value || undefined, true)}>
-            <option value=''>{T('（选择集合）', '(a collection)')}</option>
+            <option value=''>{T('flows.aCollection', '(a collection)')}</option>
             {colls().map((c) => <option value={c.name} selected={v() === c.name}>{`${labelOf(c.def.label, designerLang()) || c.name} (${c.name})`}</option>)}
           </select>
         );
       case 'flow':
         return (
           <select class='cms-input' onChange={(e: any) => setOpt(q.s.id, q.o.name, e.target.value || undefined)}>
-            <option value=''>{T('（选择流程）', '(a flow)')}</option>
+            <option value=''>{T('flows.aFlow', '(a flow)')}</option>
             {list().filter((f) => f.name !== def()?.name).map((f) => <option value={f.name} selected={v() === f.name}>{labelOf(f.def?.label, designerLang()) || f.name}</option>)}
           </select>
         );
@@ -572,16 +567,16 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
       setSteps((l) => inBranch(l, parent, branch, (x) => [...x, s]));
     };
     openModal({
-      title: T('加一步', 'Add a step'),
+      title: T('flows.addAStep', 'Add a step'),
       wide: true,
       body: (
         <div>
-          {GROUPS.map(([g, zh, en, color]) => {
+          {GROUPS.map(([g, en, color]) => {
             const of = infos().filter((a) => a.nested !== 'case' && (a.group === g || (g === 'other' && !GROUPS.some((x) => x[0] === a.group))));
             if (!of.length) return null;
             return (
               <div style='margin-bottom:10px'>
-                <div style={`font-weight:600;color:${color};margin-bottom:4px`}>{T(zh, en)}</div>
+                <div style={`font-weight:600;color:${color};margin-bottom:4px`}>{T(`flows.group.${g}`, en)}</div>
                 <div class='cms-line' style='flex-wrap:wrap;gap:6px'>
                   {of.map((a) => <button class='cms-btn small' title={labelOf(a.hint, designerLang())} onClick={() => pick(a)}>{labelOf(a.label, designerLang()) || a.type}</button>)}
                 </div>
@@ -598,9 +593,9 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
       {q.title ? <div class='cms-hint' style='margin-bottom:4px'>{q.title}</div> : null}
       {q.list.map((s) => <StepCard s={s} />)}
       {q.cases ? (
-        <button class='cms-btn small' onClick={() => addCase(q.parent)}>+ {T('情况', 'Case')}</button>
+        <button class='cms-btn small' onClick={() => addCase(q.parent)}>+ {T('flows.case', 'Case')}</button>
       ) : (
-        <button class='cms-btn small' onClick={() => addStep(q.parent, q.branch)}>+ {T('步骤', 'Step')}</button>
+        <button class='cms-btn small' onClick={() => addStep(q.parent, q.branch)}>+ {T('flows.step', 'Step')}</button>
       )}
     </div>
   );
@@ -632,18 +627,18 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
           <b>{a ? labelOf(a.label, designerLang()) : s.type}</b>
           <span class='cms-hint cms-code'>{s.id}</span>
           <span class='cms-hint cms-grow' style='overflow:hidden;white-space:nowrap;text-overflow:ellipsis'>{summary(s)}</span>
-          {s.when !== undefined ? <span class='cms-hint' title={exprOf(s.when)}>{T('有条件', 'if')}</span> : null}
+          {s.when !== undefined ? <span class='cms-hint' title={exprOf(s.when)}>{T('flows.if', 'if')}</span> : null}
           {s.group ? <span class='cms-hint'>{`[${s.group}]`}</span> : null}
-          {s.onError === 'continue' ? <span class='cms-hint'>{T('出错继续', 'goes on')}</span> : null}
+          {s.onError === 'continue' ? <span class='cms-hint'>{T('flows.goesOn', 'goes on')}</span> : null}
           <span class='cms-line' style='gap:2px' onClick={(e: any) => e.stopPropagation()}>
-            <button class='cms-btn small' title={T('上移', 'Up')} onClick={() => move(-1)}>↑</button>
-            <button class='cms-btn small' title={T('下移', 'Down')} onClick={() => move(1)}>↓</button>
-            <button class='cms-btn small' title={T('复制一份', 'Duplicate')} onClick={() => {
+            <button class='cms-btn small' title={T('flows.up', 'Up')} onClick={() => move(-1)}>↑</button>
+            <button class='cms-btn small' title={T('flows.down', 'Down')} onClick={() => move(1)}>↓</button>
+            <button class='cms-btn small' title={T('flows.duplicate', 'Duplicate')} onClick={() => {
               const all = def()?.steps || [];
               const copy = copyStep(all, stepNow(s.id) || s);
               setSteps((l) => inList(l, s.id, (x, i) => [...x.slice(0, i + 1), copy, ...x.slice(i + 1)]));
             }}>⧉</button>
-            <button class='cms-btn small' title={T('删除', 'Delete')} onClick={() => setSteps((l) => inList(l, s.id, (x, i) => x.filter((_, j) => j !== i)))}>×</button>
+            <button class='cms-btn small' title={T('flows.delete', 'Delete')} onClick={() => setSteps((l) => inList(l, s.id, (x, i) => x.filter((_, j) => j !== i)))}>×</button>
           </span>
         </div>
         {open ? (
@@ -654,57 +649,57 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
                 <OptionEditor s={s} o={o} />
               </Row>
             ))}
-            {!a ? <div class='cms-error'>{T(`没有动作 ${s.type}`, `No action ${s.type}`)}</div> : null}
+            {!a ? <div class='cms-error'>{T('flows.noActionType', 'No action {type}', { type: s.type })}</div> : null}
             <details style='margin-top:6px'>
-              <summary class='cms-hint' style='cursor:pointer'>{T('更多：名字、什么时候运行、出错时…', 'More: its name, when it runs, errors…')}</summary>
-              <Row label={T('名字（steps.名字）', 'Name (steps.name)')}>
+              <summary class='cms-hint' style='cursor:pointer'>{T('flows.moreItsNameWhen', 'More: its name, when it runs, errors…')}</summary>
+              <Row label={T('flows.nameStepsName', 'Name (steps.name)')}>
                 <input class='cms-input cms-code' value={s.id} onChange={(e: any) => {
                   const id = e.target.value.trim();
                   const all = def()?.steps || [];
-                  if (!/^[a-z_][a-z0-9_]{0,39}$/.test(id) || findStep(all, id)) return void (e.target.value = s.id, alert(T('名字：a-z 0-9 _，不能重复', 'Name: a-z 0-9 _, not used')));
+                  if (!/^[a-z_][a-z0-9_]{0,39}$/.test(id) || findStep(all, id)) return void (e.target.value = s.id, alert(T('flows.nameAZ0', 'Name: a-z 0-9 _, not used')));
                   opened.delete(s.id);
                   opened.add(id);
                   patchStep(s.id, { id }, true);
                 }} />
               </Row>
-              <Row label={T('运行于', 'Runs')} hint={T(`默认：${MODES.find((m) => m[0] === a?.mode)?.[1] || ''}`, `Default: ${MODES.find((m) => m[0] === a?.mode)?.[2] || ''}`)}>
+              <Row label={T('flows.runsIn', 'Runs in')} hint={T('flows.defaultMode', 'Default: {mode}', { mode: a?.mode ? T(`flows.mode.${a.mode}`, MODES.find((m) => m[0] === a.mode)?.[1] || a.mode) : '' })}>
                 <select class='cms-input' onChange={(e: any) => patchStep(s.id, { mode: (e.target.value || undefined) as StepMode | undefined })}>
-                  {MODES.map(([m, zh, en]) => <option value={m} selected={(s.mode || '') === m}>{T(zh, en)}</option>)}
+                  {MODES.map(([m, en]) => <option value={m} selected={(s.mode || '') === m}>{T(`flows.mode.${m || 'default'}`, en)}</option>)}
                 </select>
               </Row>
-              <Row label={T('只在条件成立时', 'Only when')}>
+              <Row label={T('flows.onlyWhen', 'Only when')}>
                 <input class='cms-input cms-code' value={exprOf(s.when)} placeholder='input.amount > 100' onInput={(e: any) => {
                   const src = e.target.value.trim();
                   patchStep(s.id, { when: src ? { $expr: src } : undefined });
                 }} />
               </Row>
-              <Row label={T('检查组', 'Check group')} hint={T('同一组的检查都做完再一起报错（检查默认是一组）', 'The checks of a group all run, their errors come together (checks are one group by default)')}>
+              <Row label={T('flows.checkGroup', 'Check group')} hint={T('flows.theChecksOfA', 'The checks of a group all run, their errors come together (checks are one group by default)')}>
                 <input class='cms-input' value={s.group || ''} onInput={(e: any) => patchStep(s.id, { group: e.target.value.trim() || undefined })} />
               </Row>
-              <Row label={T('出错时', 'On an error')}>
+              <Row label={T('flows.onAnError', 'On an error')}>
                 <select class='cms-input' onChange={(e: any) => patchStep(s.id, { onError: e.target.value === 'continue' ? 'continue' : undefined }, true)}>
-                  <option value='' selected={s.onError !== 'continue'}>{T('停止（同步运行的写入撤销）', 'Stop (writes of a run that answers right away are undone)')}</option>
-                  <option value='continue' selected={s.onError === 'continue'}>{T('继续（error 是这个错误）', 'Go on (error is the error)')}</option>
+                  <option value='' selected={s.onError !== 'continue'}>{T('flows.stopWritesOfA', 'Stop (writes of a run that answers right away are undone)')}</option>
+                  <option value='continue' selected={s.onError === 'continue'}>{T('flows.goOnErrorIs', 'Go on (error is the error)')}</option>
                 </select>
               </Row>
               {later ? (
-                <Row label={T('重试', 'Retry')} hint={T('后台运行时：失败后再试几次，每次等待加倍', 'In the background: tries again, waiting twice as long each time')}>
+                <Row label={T('flows.retry', 'Retry')} hint={T('flows.inTheBackgroundTries', 'In the background: tries again, waiting twice as long each time')}>
                   <div class='cms-line'>
-                    <input class='cms-input' type='number' min='0' max='10' value={String(s.retry?.max ?? '')} placeholder={T('次数', 'times')} onInput={(e: any) => {
+                    <input class='cms-input' type='number' min='0' max='10' value={String(s.retry?.max ?? '')} placeholder={T('flows.times', 'times')} onInput={(e: any) => {
                       const max = Number(e.target.value);
                       patchStep(s.id, { retry: max > 0 ? { max: Math.min(10, max), delay: stepNow(s.id)?.retry?.delay ?? 60 } : undefined });
                     }} />
-                    <input class='cms-input' type='number' min='0' value={String(s.retry?.delay ?? '')} placeholder={T('等几秒', 'seconds')} onInput={(e: any) => {
+                    <input class='cms-input' type='number' min='0' value={String(s.retry?.delay ?? '')} placeholder={T('flows.seconds', 'seconds')} onInput={(e: any) => {
                       const r = stepNow(s.id)?.retry;
                       if (r) patchStep(s.id, { retry: { ...r, delay: Math.max(0, Number(e.target.value) || 0) } });
                     }} />
                   </div>
                 </Row>
               ) : null}
-              <Row label={T('备注', 'Note')}>
+              <Row label={T('flows.note', 'Note')}>
                 <input class='cms-input' value={s.note || ''} onInput={(e: any) => patchStep(s.id, { note: e.target.value || undefined })} />
               </Row>
-              <Row label={T('关闭', 'Switched off')}>
+              <Row label={T('flows.switchedOff', 'Switched off')}>
                 <input type='checkbox' checked={!!s.off} onChange={(e: any) => patchStep(s.id, { off: e.target.checked || undefined }, true)} />
               </Row>
             </details>
@@ -712,18 +707,18 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
         ) : null}
         {a?.nested === 'if' ? (
           <>
-            <StepList list={s.steps || []} parent={s.id} branch='steps' title={T('成立时', 'When true')} />
-            <StepList list={s.else || []} parent={s.id} branch='else' title={T('否则', 'Else')} />
+            <StepList list={s.steps || []} parent={s.id} branch='steps' title={T('flows.whenTrue', 'When true')} />
+            <StepList list={s.else || []} parent={s.id} branch='else' title={T('flows.else', 'Else')} />
           </>
         ) : a?.nested === 'switch' ? (
           <>
-            <StepList list={s.steps || []} parent={s.id} branch='steps' title={T('情况（第一个对上的运行）', 'Cases (the first that matches runs)')} cases />
-            <StepList list={s.else || []} parent={s.id} branch='else' title={T('都不是', 'None matched')} />
+            <StepList list={s.steps || []} parent={s.id} branch='steps' title={T('flows.casesTheFirstThat', 'Cases (the first that matches runs)')} cases />
+            <StepList list={s.else || []} parent={s.id} branch='else' title={T('flows.noneMatched', 'None matched')} />
           </>
         ) : a?.nested === 'case' ? (
-          <StepList list={s.steps || []} parent={s.id} branch='steps' title={T('这时运行', 'Then')} />
+          <StepList list={s.steps || []} parent={s.id} branch='steps' title={T('flows.then', 'Then')} />
         ) : a?.nested === 'loop' ? (
-          <StepList list={s.steps || []} parent={s.id} branch='steps' title={T('对每一项', 'For each')} />
+          <StepList list={s.steps || []} parent={s.id} branch='steps' title={T('flows.forEach', 'For each')} />
         ) : null}
       </div>
     );
@@ -738,28 +733,28 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
     const recordish = t.type === 'record.before' || t.type === 'record.after';
     return (
       <div style='border:1px solid var(--cms-line);border-radius:6px;padding:8px 10px;margin:8px 0 12px;background:#fafafb'>
-        <Row label={T('显示名', 'Label')}>
+        <Row label={T('flows.label', 'Label')}>
           <input class='cms-input' value={labelOf(d.label, designerLang())} onInput={(e: any) =>
             change((x) => ({ ...x, label: { ...(isObject(x.label) ? (x.label as I18nText) : {}), [designerLang()]: e.target.value } }))} />
         </Row>
-        <Row label={T('什么时候运行', 'Runs when')} hint={T(TRIGGER_HINT[t.type][0], TRIGGER_HINT[t.type][1])}>
+        <Row label={T('flows.runsWhen', 'Runs when')} hint={T(`flows.triggerHint.${t.type}`, TRIGGER_HINT[t.type])}>
           <select class='cms-input' onChange={(e: any) => {
             const type = e.target.value as FlowTriggerType;
             change((x) => ({ ...x, trigger: type === 'schedule' ? { type, every: 60 } : type.startsWith('record.') ? { type, collection: '', actions: ['create'] } : { type } }), true);
           }}>
-            {(Object.keys(TRIGGER_LABEL) as FlowTriggerType[]).map((k) => <option value={k} selected={t.type === k}>{T(TRIGGER_LABEL[k][0], TRIGGER_LABEL[k][1])}</option>)}
+            {(Object.keys(TRIGGER_LABEL) as FlowTriggerType[]).map((k) => <option value={k} selected={t.type === k}>{T(`flows.trigger.${k}`, TRIGGER_LABEL[k])}</option>)}
           </select>
         </Row>
         {recordish ? (
           <>
-            <Row label={T('集合', 'Collection')}>
+            <Row label={T('flows.collection', 'Collection')}>
               <select class='cms-input' onChange={(e: any) => setTrigger({ collection: e.target.value }, true)}>
-                <option value=''>{T('（选择集合）', '(a collection)')}</option>
-                <option value='*' selected={t.collection === '*'}>{T('* 所有集合', '* every collection')}</option>
+                <option value=''>{T('flows.aCollection', '(a collection)')}</option>
+                <option value='*' selected={t.collection === '*'}>{T('flows.everyCollection', '* every collection')}</option>
                 {colls().map((c) => <option value={c.name} selected={t.collection === c.name}>{`${labelOf(c.def.label, designerLang()) || c.name} (${c.name})`}</option>)}
               </select>
             </Row>
-            <Row label={T('哪些写入', 'Which writes')}>
+            <Row label={T('flows.whichWrites', 'Which writes')}>
               <div class='cms-line' style='gap:10px'>
                 {(['create', 'update', 'delete'] as const).map((k) => (
                   <label class='cms-line'>
@@ -767,7 +762,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
                       const now = untrack(def)!.trigger.actions?.length ? untrack(def)!.trigger.actions! : ['create', 'update', 'delete'];
                       const next = e.target.checked ? [...new Set([...now, k])] : now.filter((x) => x !== k);
                       setTrigger({ actions: next as any });
-                    }} /> {T({ create: '新建', update: '修改', delete: '删除' }[k], k)}
+                    }} /> {T(`flows.written.${k}`, { create: 'created', update: 'changed', delete: 'deleted' }[k] || k)}
                   </label>
                 ))}
               </div>
@@ -775,11 +770,11 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
           </>
         ) : null}
         {t.type === 'schedule' ? (
-          <Row label={T('时间', 'When')} hint={T('每隔几分钟（至少 5），或每天几点（HH:MM）', 'Every some minutes (5 at least), or every day at HH:MM')}>
+          <Row label={T('flows.when', 'When')} hint={T('flows.everySomeMinutes5', 'Every some minutes (5 at least), or every day at HH:MM')}>
             <div class='cms-line'>
               <select class='cms-input' style='width:120px;flex:none' onChange={(e: any) => setTrigger(e.target.value === 'at' ? { at: '03:00', every: undefined } : { every: 60, at: undefined }, true)}>
-                <option value='every' selected={!t.at}>{T('每隔（分钟）', 'Every (minutes)')}</option>
-                <option value='at' selected={!!t.at}>{T('每天', 'Every day at')}</option>
+                <option value='every' selected={!t.at}>{T('flows.everyMinutes', 'Every (minutes)')}</option>
+                <option value='at' selected={!!t.at}>{T('flows.everyDayAt', 'Every day at')}</option>
               </select>
               {t.at ? (
                 <input class='cms-input' type='time' value={t.at} onInput={(e: any) => setTrigger({ at: e.target.value })} />
@@ -790,16 +785,16 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
           </Row>
         ) : null}
         {t.type === 'form' ? (
-          <Row label={T('表单的集合', 'Collection of the form')} hint={T('表单显示和检查它的字段；保存由流程做', 'The form shows and checks its fields; the flow saves')}>
+          <Row label={T('flows.collectionOfTheForm', 'Collection of the form')} hint={T('flows.theFormShowsAnd', 'The form shows and checks its fields; the flow saves')}>
             <select class='cms-input' onChange={(e: any) => change((x) => clean({ ...x, collection: e.target.value || undefined }), true)}>
-              <option value=''>{T('（选择集合）', '(a collection)')}</option>
+              <option value=''>{T('flows.aCollection', '(a collection)')}</option>
               {colls().map((c) => <option value={c.name} selected={d.collection === c.name}>{`${labelOf(c.def.label, designerLang()) || c.name} (${c.name})`}</option>)}
             </select>
           </Row>
         ) : null}
         {t.type === 'webhook' ? <HookUrl /> : null}
         {t.type === 'form' || t.type === 'manual' ? (
-          <Row label={T('谁能运行', 'Who may run it')} hint={T('public 所有人，login 已登录，或应用的角色；空：只有编辑者', 'public (everybody), login (signed in) or roles of the app; empty: editors only')}>
+          <Row label={T('flows.whoMayRunIt', 'Who may run it')} hint={T('flows.publicEverybodyLoginSigned', 'public (everybody), login (signed in) or roles of the app; empty: editors only')}>
             <input class='cms-input cms-code' value={(d.access?.roles || []).join(', ')} onInput={(e: any) => {
               const roles = e.target.value.split(',').map((x: string) => x.trim()).filter(Boolean);
               change((x) => clean({ ...x, access: roles.length ? { roles } : undefined }));
@@ -820,18 +815,18 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
       if (r.status === 'ok') {
         setKey(r.key);
         setNote('');
-      } else setNote(T('保存之后这里显示地址', 'Save it to see its address'));
+      } else setNote(T('flows.saveItToSee', 'Save it to see its address'));
     };
     const url = () => (key() ? `${location.origin}/api/cms/hook/${encodeURIComponent(name)}?key=${key()}` : '');
     onMount(() => void load());
     return (
-      <Row label={T('地址', 'Address')} hint={T('有这个地址（钥匙）的都能运行它：只给调用它的服务。也可以把钥匙放在请求头 X-Cms-Key 里', 'Whoever has the address (its key) can run it: give it only to the service. The key may go in the header X-Cms-Key instead')}>
+      <Row label={T('flows.address', 'Address')} hint={T('flows.whoeverHasTheAddress', 'Whoever has the address (its key) can run it: give it only to the service. The key may go in the header X-Cms-Key instead')}>
         <div class='cms-line'>
           <input class='cms-input cms-code cms-hook-url' readonly value={() => url()} placeholder={() => note()} onFocus={(e: any) => e.target.select()} />
-          <button class='cms-btn small' disabled={() => !key()} onClick={() => void navigator.clipboard?.writeText(url())}>{T('复制', 'Copy')}</button>
-          <button class='cms-btn small' disabled={() => !key()} title={T('旧的地址不再能用', 'The old address stops working')} onClick={() => {
-            if (confirm(T('换一个钥匙？旧的地址马上不能用了。', 'A new key? The old address stops working at once.'))) void load(true);
-          }}>{T('换钥匙', 'New key')}</button>
+          <button class='cms-btn small' disabled={() => !key()} onClick={() => void navigator.clipboard?.writeText(url())}>{T('flows.copy', 'Copy')}</button>
+          <button class='cms-btn small' disabled={() => !key()} title={T('flows.theOldAddressStops', 'The old address stops working')} onClick={() => {
+            if (confirm(T('flows.aNewKeyThe', 'A new key? The old address stops working at once.'))) void load(true);
+          }}>{T('flows.newKey', 'New key')}</button>
         </div>
       </Row>
     );
@@ -842,15 +837,15 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
   const StepsTable = (q: { steps: any[] }) => (
     <table class='cms-table' style='width:100%;font-size:12px'>
       <tr>
-        <th style='text-align:left'>{T('步骤', 'Step')}</th>
-        <th style='text-align:left'>{T('结果', 'Result')}</th>
+        <th style='text-align:left'>{T('flows.step', 'Step')}</th>
+        <th style='text-align:left'>{T('flows.result', 'Result')}</th>
         <th style='text-align:right'>ms</th>
-        <th style='text-align:left'>{T('给出 / 错误', 'Gave / error')}</th>
+        <th style='text-align:left'>{T('flows.gaveError', 'Gave / error')}</th>
       </tr>
       {(q.steps || []).map((x) => (
         <tr>
           <td class='cms-code'>{`${x.id} `}<span class='cms-hint'>{labelOf(info(x.type)?.label, designerLang()) || x.type}</span></td>
-          <td><span style={`color:${STATUS_COLOR[x.status] || '#333'};font-weight:600`}>{T(STATUS_LABEL[x.status]?.[0] || x.status, STATUS_LABEL[x.status]?.[1] || x.status)}</span></td>
+          <td><span style={`color:${STATUS_COLOR[x.status] || '#333'};font-weight:600`}>{STATUS_LABEL[x.status] ? T(`flows.status.${x.status}`, STATUS_LABEL[x.status]) : x.status}</span></td>
           <td style='text-align:right'>{String(x.ms ?? '')}</td>
           <td class='cms-code' style='word-break:break-all' title={x.error || JSON.stringify(x.output ?? '')}>{x.error ? <span class='cms-error'>{short(x.error, 120)}</span> : short(x.output, 120)}</td>
         </tr>
@@ -880,18 +875,18 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
     };
     return (
       <div style='padding-top:8px'>
-        <div class='cms-hint' style='margin-bottom:6px'>{T('用编辑中的流程（不用先保存），以编辑者的身份运行。会真的写入记录、发邮件。', 'Runs the flow as it is edited (not saved first), as the editor. It really writes records and sends mail.')}</div>
-        <Row label={T('输入（input）JSON', 'Input JSON')}>
+        <div class='cms-hint' style='margin-bottom:6px'>{T('flows.runsTheFlowAs', 'Runs the flow as it is edited (not saved first), as the editor. It really writes records and sends mail.')}</div>
+        <Row label={T('flows.inputJson', 'Input JSON')}>
           <textarea class='cms-input cms-code' rows={6} value={input()} onInput={(e: any) => setInput(e.target.value)}></textarea>
         </Row>
-        <Row label={T('模式', 'Mode')}>
+        <Row label={T('flows.mode', 'Mode')}>
           <div class='cms-line'>
             <select class='cms-input' style='width:200px;flex:none' onChange={(e: any) => setMode(e.target.value)}>
-              <option value='save'>{T('保存（全部步骤）', 'Save (every step)')}</option>
-              <option value='check'>{T('只检查', 'Only check')}</option>
-              <option value='init'>{T('打开（只读取）', 'Open (reading only)')}</option>
+              <option value='save'>{T('flows.saveEveryStep', 'Save (every step)')}</option>
+              <option value='check'>{T('flows.onlyCheck', 'Only check')}</option>
+              <option value='init'>{T('flows.openReadingOnly', 'Open (reading only)')}</option>
             </select>
-            <button class='cms-btn primary' disabled={busy} onClick={() => void run()}>{() => (busy() ? T('运行中…', 'Running…') : T('运行', 'Run'))}</button>
+            <button class='cms-btn primary' disabled={busy} onClick={() => void run()}>{() => (busy() ? T('flows.running', 'Running…') : T('flows.run', 'Run'))}</button>
           </div>
         </Row>
         {() => {
@@ -900,11 +895,11 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
           return (
             <div style='margin-top:10px'>
               <div style={`font-weight:600;color:${r.ok ? '#2e9d4b' : '#e5383b'}`}>
-                {r.ok ? T('完成', 'Done') : r.code === 'invalid' ? T('检查没过', 'Not valid') : `${T('失败', 'Failed')}: ${r.code || ''} ${r.message || ''}`}
+                {r.ok ? T('flows.done', 'Done') : r.code === 'invalid' ? T('flows.notValid', 'Not valid') : `${T('flows.failed', 'Failed')}: ${r.code || ''} ${r.message || ''}`}
               </div>
               {r.problems?.length ? <div class='cms-error'>{r.problems.map((x: any) => `${x.step ? x.step + ': ' : ''}${x.message}`).join(' ')}</div> : null}
               {r.errors ? <div class='cms-error'>{Object.entries(r.errors).map(([k, v]) => `${k}: ${errorText(v as ValueError, designerLang())}`).join('；')}</div> : null}
-              {r.ok ? <div class='cms-code' style='margin:6px 0;word-break:break-all'>{`${T('回答', 'Answer')}: ${JSON.stringify(r.output ?? null)}`}</div> : null}
+              {r.ok ? <div class='cms-code' style='margin:6px 0;word-break:break-all'>{`${T('flows.answer', 'Answer')}: ${JSON.stringify(r.output ?? null)}`}</div> : null}
               <StepsTable steps={r.steps || []} />
             </div>
           );
@@ -928,7 +923,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
       if (r.status !== 'ok') return;
       const run = r.run;
       openModal({
-        title: `${T('运行', 'Run')} #${run.id} · ${run.started_at.replace('T', ' ').slice(0, 19)}`,
+        title: `${T('flows.run', 'Run')} #${run.id} · ${run.started_at.replace('T', ' ').slice(0, 19)}`,
         wide: true,
         body: (
           <div>
@@ -943,7 +938,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
     return (
       <div style='padding-top:8px'>
         <div class='cms-line' style='margin-bottom:6px'>
-          <b class='cms-grow'>{T('运行记录（最近的在前，保留 30 天）', 'Runs (the latest first, kept 30 days)')}</b>
+          <b class='cms-grow'>{T('flows.runsTheLatestFirst', 'Runs (the latest first, kept 30 days)')}</b>
           <button class='cms-btn small' onClick={() => void load()}>↻</button>
         </div>
         {() => {
@@ -951,13 +946,13 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
           if (!failed.length) return null;
           return (
             <div style='margin-bottom:10px'>
-              <b>{T('后台任务', 'Background jobs')}</b>
+              <b>{T('flows.backgroundJobs', 'Background jobs')}</b>
               <table class='cms-table' style='width:100%;font-size:12px'>
                 {failed.map((j) => (
                   <tr>
                     <td>{`#${j.id}`}</td>
                     <td style={`color:${j.status === 'failed' ? '#e5383b' : '#6b6b70'}`}>{j.status}</td>
-                    <td>{`${T('试了', 'tries')} ${j.attempts}`}</td>
+                    <td>{`${T('flows.tries', 'tries')} ${j.attempts}`}</td>
                     <td>{j.run_at.replace('T', ' ').slice(0, 19)}</td>
                     <td class='cms-error'>{j.error ? `${j.error.step ? j.error.step + ': ' : ''}${j.error.message || j.error.code}` : ''}</td>
                     <td>
@@ -965,7 +960,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
                         <button class='cms-btn small' onClick={async () => {
                           await call('admin/flow/retry', { id: j.id });
                           setTimeout(() => void load(), 800);
-                        }}>{T('从失败的步骤重跑', 'Again from the failed step')}</button>
+                        }}>{T('flows.againFromTheFailed', 'Again from the failed step')}</button>
                       ) : null}
                     </td>
                   </tr>
@@ -978,17 +973,17 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
           runs().length ? (
             <table class='cms-table' style='width:100%;font-size:12px'>
               <tr>
-                <th style='text-align:left'>{T('时间', 'At')}</th>
-                <th style='text-align:left'>{T('结果', 'Result')}</th>
-                <th style='text-align:left'>{T('来自', 'From')}</th>
-                <th style='text-align:left'>{T('谁', 'Who')}</th>
+                <th style='text-align:left'>{T('flows.at', 'At')}</th>
+                <th style='text-align:left'>{T('flows.result', 'Result')}</th>
+                <th style='text-align:left'>{T('flows.from', 'From')}</th>
+                <th style='text-align:left'>{T('flows.who', 'Who')}</th>
                 <th style='text-align:right'>ms</th>
-                <th style='text-align:left'>{T('错误', 'Error')}</th>
+                <th style='text-align:left'>{T('flows.error', 'Error')}</th>
               </tr>
               {runs().map((r) => (
                 <tr style='cursor:pointer' onClick={() => void show(r.id)}>
                   <td>{r.started_at.replace('T', ' ').slice(0, 19)}</td>
-                  <td><span style={`color:${STATUS_COLOR[r.status] || '#333'};font-weight:600`}>{T(STATUS_LABEL[r.status]?.[0] || r.status, STATUS_LABEL[r.status]?.[1] || r.status)}</span></td>
+                  <td><span style={`color:${STATUS_COLOR[r.status] || '#333'};font-weight:600`}>{STATUS_LABEL[r.status] ? T(`flows.status.${r.status}`, STATUS_LABEL[r.status]) : r.status}</span></td>
                   <td>{`${r.trig} · ${r.mode} · v${r.version}`}</td>
                   <td>{r.who}</td>
                   <td style='text-align:right'>{String(r.ms)}</td>
@@ -997,7 +992,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
               ))}
             </table>
           ) : (
-            <div class='cms-hint'>{T('还没有运行过。', 'No runs yet.')}</div>
+            <div class='cms-hint'>{T('flows.noRunsYet', 'No runs yet.')}</div>
           )
         }
       </div>
@@ -1008,8 +1003,8 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
     <div css={panelCss} class='cms-flows cms-split'>
       <div class='cms-split-list'>
         <div class='cms-line' style='padding:10px;gap:6px'>
-          <b class='cms-grow'>{T('流程', 'Flows')}</b>
-          <button class='cms-btn small primary' onClick={create}>+ {T('新建', 'New')}</button>
+          <b class='cms-grow'>{T('flows.flows', 'Flows')}</b>
+          <button class='cms-btn small primary' onClick={create}>+ {T('flows.new', 'New')}</button>
           <button class='cms-btn small' onClick={() => void reload()}>↻</button>
         </div>
         <div style='overflow:auto;flex:1'>
@@ -1020,36 +1015,36 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
                 <span class='cms-hint'>
                   {f.failedJobs ? <span style='color:#e5383b'>{`${f.failedJobs}✕ `}</span> : null}
                   {f.last ? <span style={`color:${STATUS_COLOR[f.last.status] || '#999'}`}>● </span> : null}
-                  {`${f.def ? T(TRIGGER_LABEL[f.def.trigger.type]?.[0].split('（')[0] || '', f.def.trigger.type) : ''}`}
+                  {f.def ? T(`flows.triggerShort.${f.def.trigger.type}`, TRIGGER_SHORT[f.def.trigger.type] || f.def.trigger.type) : ''}
                 </span>
               </div>
             ))
           }
-          {() => (list().length ? null : <div class='cms-hint' style='padding:10px'>{T('还没有流程。流程是服务器上的步骤：表单提交后检查并保存、记录写入后发邮件、定时整理数据……', 'No flows yet. A flow is steps on the server: check and save a form, mail after a record was written, tidy data at night …')}</div>)}
+          {() => (list().length ? null : <div class='cms-hint' style='padding:10px'>{T('flows.noFlowsYetA', 'No flows yet. A flow is steps on the server: check and save a form, mail after a record was written, tidy data at night …')}</div>)}
         </div>
       </div>
       <div class='cms-split-main'>
         {() => {
           shape();
           const d = untrack(def);
-          if (!d) return <div class='cms-hint' style='padding:24px'>{T('选择或新建一个流程。', 'Choose a flow, or make one.')}</div>;
+          if (!d) return <div class='cms-hint' style='padding:24px'>{T('flows.chooseAFlowOr', 'Choose a flow, or make one.')}</div>;
           return untrack(() => (
             <>
               <div class='cms-line cms-split-bar'>
                 <b>{d.name}</b>
                 <div class='cms-seg'>
-                  <button class={() => (tab() === 'steps' ? 'on' : '')} onClick={() => (setTab('steps'), bump())}>{T('步骤', 'Steps')}</button>
-                  <button class={() => (tab() === 'test' ? 'on' : '')} onClick={() => (setTab('test'), bump())}>{T('试运行', 'Test')}</button>
-                  <button class={() => (tab() === 'runs' ? 'on' : '')} disabled={!version()} onClick={() => (setTab('runs'), bump())}>{T('运行记录', 'Runs')}</button>
+                  <button class={() => (tab() === 'steps' ? 'on' : '')} onClick={() => (setTab('steps'), bump())}>{T('flows.steps', 'Steps')}</button>
+                  <button class={() => (tab() === 'test' ? 'on' : '')} onClick={() => (setTab('test'), bump())}>{T('flows.test', 'Test')}</button>
+                  <button class={() => (tab() === 'runs' ? 'on' : '')} disabled={!version()} onClick={() => (setTab('runs'), bump())}>{T('flows.runs', 'Runs')}</button>
                 </div>
                 <span class='cms-grow'></span>
                 {versions().length ? (
-                  <select class='cms-input' style='width:auto;flex:none;max-width:100%' title={T('版本', 'Versions')} onChange={(e: any) => void loadVersion(Number(e.target.value))}>
+                  <select class='cms-input' style='width:auto;flex:none;max-width:100%' title={T('flows.versions', 'Versions')} onChange={(e: any) => void loadVersion(Number(e.target.value))}>
                     {versions().map((v) => <option value={String(v.version)} selected={v.version === version()}>{`v${v.version} · ${v.created_at.slice(0, 16).replace('T', ' ')} · ${v.created_by}`}</option>)}
                   </select>
                 ) : null}
-                <button class='cms-btn small' onClick={() => void remove()}>{T('删除', 'Delete')}</button>
-                <button class='cms-btn small primary' disabled={() => !dirty()} onClick={() => void save()}>{T('保存', 'Save')}</button>
+                <button class='cms-btn small' onClick={() => void remove()}>{T('flows.delete', 'Delete')}</button>
+                <button class='cms-btn small primary' disabled={() => !dirty()} onClick={() => void save()}>{T('flows.save', 'Save')}</button>
               </div>
               <div class='cms-error' style='padding:4px 12px'>{error}</div>
               <div style='flex:1;overflow:auto;padding:0 12px 16px'>

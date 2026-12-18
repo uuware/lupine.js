@@ -2,12 +2,20 @@
 // Small parts of the designer's panels: a window over the page (modal), tabs, labelled rows, inputs.
 
 import { createSignal, CssProps, VNode } from 'lupine.web';
+import { addCmsTexts, cmsText } from '../shared/i18n';
+import { zhDesigner } from '../i18n/zh-designer';
 
-export const T = (zh: string, en: string) => (designerLang() === 'zh' ? zh : en);
-const [uiLang, setUiLang] = createSignal<'zh' | 'en'>(typeof navigator !== 'undefined' && navigator.language?.startsWith('zh') ? 'zh' : 'en');
-/** the language of the designer itself (not of the page) */
+addCmsTexts('zh', zhDesigner);
+
+/** a text of the designer in its language: T('pages.deleteName', 'Delete {name}?', { name }); the English when the language
+ *  has no text for the key */
+export const T = (key: string, english: string, params?: { [name: string]: unknown }) => cmsText(key, english, designerLang(), params);
+const [uiLang, setUiLang] = createSignal<string>((typeof navigator !== 'undefined' && navigator.language?.toLowerCase()) || 'en');
+/** the language of the designer itself (not of the page): 'en', 'zh', or one added with addCmsTexts */
 export const designerLang = uiLang;
 export const setDesignerLang = setUiLang;
+/** is the designer in this language (zh for zh-cn too)? */
+export const designerIn = (lang: string) => designerLang() === lang || designerLang().startsWith(`${lang}-`);
 
 // ---- a menu at a point (a right click)
 
@@ -61,8 +69,8 @@ export const openModal = (o: { title: string; body: VNode<any> | (() => VNode<an
         <div class='cms-modal-title'>{o.title}</div>
         <div class='cms-modal-body'>{typeof o.body === 'function' ? o.body() : o.body}</div>
         <div class='cms-modal-buttons'>
-          <button class='cms-btn' onClick={closeModal}>{T('取消', 'Cancel')}</button>
-          {o.ok ? <button class='cms-btn primary' onClick={ok}>{o.okText || T('确定', 'OK')}</button> : null}
+          <button class='cms-btn' onClick={closeModal}>{T('ui.cancel', 'Cancel')}</button>
+          {o.ok ? <button class='cms-btn primary' onClick={ok}>{o.okText || T('ui.ok', 'OK')}</button> : null}
         </div>
       </div>
     </div>,
@@ -121,7 +129,7 @@ export const Row = (p: { label: string; hint?: string; set?: () => boolean; onCl
   <div class={p.wide ? 'cms-row wide' : 'cms-row'}>
     <div class='cms-row-label' title={p.hint || ''}>
       <span class={() => (p.set?.() ? 'set' : '')}>{p.label}</span>
-      {p.onClear ? <button class={() => `cms-clear${p.set?.() ? '' : ' off'}`} title={T('清除', 'Clear')} onClick={p.onClear}>×</button> : null}
+      {p.onClear ? <button class={() => `cms-clear${p.set?.() ? '' : ' off'}`} title={T('ui.clear', 'Clear')} onClick={p.onClear}>×</button> : null}
       {p.extra ?? null}
     </div>
     <div class='cms-row-value'>{p.children}</div>

@@ -13,9 +13,9 @@ import { editSelection, scopeOf } from '../render/context';
 import { navigator, pathIn } from '../render/nav';
 import { colorValue } from '../render/style';
 import { defineBlock, FieldDef } from './registry';
+import { L } from '../shared/i18n';
 import { iconOf, num, slotOrDrop } from './common';
 
-const L = (en: string, zh: string) => ({ en, zh });
 
 /** where a view is in the window */
 const rectOf = (h: Handle) => {
@@ -39,8 +39,8 @@ const textOf = (b: BlockArgs, node: CmsNode, name: string, fallback: Value) => r
 // ---- menu
 
 const LINK_FIELDS: FieldDef[] = [
-  { name: 'label', type: 'text', label: L('Text', '文字'), default: L('Item', '菜单项') },
-  { name: 'link', type: 'link', label: L('Goes to', '链接到'), default: '/' },
+  { name: 'label', type: 'text', label: L('blocks.text', 'Text'), default: L('blocks.item', 'Item') },
+  { name: 'link', type: 'link', label: L('blocks.goesTo', 'Goes to'), default: '/' },
 ];
 interface MenuRow {
   label?: unknown;
@@ -51,27 +51,27 @@ interface MenuRow {
 
 defineBlock({
   type: 'Menu',
-  label: L('Menu', '菜单'),
+  label: L('blocks.menu', 'Menu'),
   category: 'navigation',
   icon: icons.menu,
   styleKind: 'text',
   fields: [
     {
-      name: 'items', type: 'list', label: L('Items', '菜单项'),
-      default: [{ label: L('Home', '首页'), link: '/' }, { label: L('Blog', '博客'), link: '/blog' }, { label: L('About', '关于'), link: '/about' }],
-      fields: [...LINK_FIELDS, { name: 'icon', type: 'icon', label: L('Icon', '图标') }, { name: 'children', type: 'list', label: L('Sub items', '子菜单'), fields: LINK_FIELDS }],
+      name: 'items', type: 'list', label: L('blocks.items', 'Items'),
+      default: [{ label: L('blocks.home', 'Home'), link: '/' }, { label: L('blocks.blog', 'Blog'), link: '/blog' }, { label: L('blocks.about', 'About'), link: '/about' }],
+      fields: [...LINK_FIELDS, { name: 'icon', type: 'icon', label: L('blocks.icon', 'Icon') }, { name: 'children', type: 'list', label: L('blocks.subItems', 'Sub items'), fields: LINK_FIELDS }],
     },
-    { name: 'direction', type: 'select', label: L('Direction', '方向'), default: 'row', options: [{ value: 'row', label: L('In a row', '横排') }, { value: 'column', label: L('In a column', '竖排') }] },
+    { name: 'direction', type: 'select', label: L('blocks.direction', 'Direction'), default: 'row', options: [{ value: 'row', label: L('blocks.inARow', 'In a row') }, { value: 'column', label: L('blocks.inAColumn', 'In a column') }] },
     {
-      name: 'collapse', type: 'select', label: L('On narrow screens', '窄屏时'), default: 'none',
+      name: 'collapse', type: 'select', label: L('blocks.onNarrowScreens', 'On narrow screens'), default: 'none',
       options: [
-        { value: 'none', label: L('Always shown', '一直显示') },
-        { value: 'mobileAbove', label: L('A ☰ button on phones (< 768)', '手机上变成 ☰ 按钮 (< 768)') },
-        { value: 'tabletAbove', label: L('A ☰ button below 992', '小于 992 变成 ☰ 按钮') },
+        { value: 'none', label: L('blocks.alwaysShown', 'Always shown') },
+        { value: 'mobileAbove', label: L('blocks.aButtonOnPhones', 'A ☰ button on phones (< 768)') },
+        { value: 'tabletAbove', label: L('blocks.aButtonBelow992', 'A ☰ button below 992') },
       ],
     },
-    { name: 'gap', type: 'number', label: L('Gap', '间距'), default: 20 },
-    { name: 'activeColor', type: 'color', label: L('Color of the current page', '当前页的颜色'), default: '$primary' },
+    { name: 'gap', type: 'number', label: L('blocks.gap', 'Gap'), default: 20 },
+    { name: 'activeColor', type: 'color', label: L('blocks.colorOfTheCurrent', 'Color of the current page'), default: '$primary' },
   ],
   render: (b) => {
     const items = (b.get<MenuRow[]>('items') || []).filter((x) => x && typeof x === 'object');
@@ -165,16 +165,16 @@ const headId = (n: CmsNode, part: string) => (typeof n.props?.anchor === 'string
 
 defineBlock({
   type: 'Tabs',
-  label: L('Tabs', '标签页'),
+  label: L('blocks.tabs', 'Tabs'),
   category: 'navigation',
   icon: icons.panelTop,
-  fields: [{ name: 'look', type: 'select', label: L('Look', '样式'), default: 'line', options: [{ value: 'line', label: L('A line under', '下划线') }, { value: 'pill', label: L('Pills', '胶囊') }] }],
+  fields: [{ name: 'look', type: 'select', label: L('blocks.look', 'Look'), default: 'line', options: [{ value: 'line', label: L('blocks.aLineUnder', 'A line under') }, { value: 'pill', label: L('blocks.pills', 'Pills') }] }],
   slots: [{ name: 'default', accepts: ['TabPane'] }],
   defaults: {
     slots: {
       default: [
-        { type: 'TabPane', props: { title: L('First', '第一页') }, slots: { default: [] } },
-        { type: 'TabPane', props: { title: L('Second', '第二页') }, slots: { default: [] } },
+        { type: 'TabPane', props: { title: L('blocks.first', 'First') }, slots: { default: [] } },
+        { type: 'TabPane', props: { title: L('blocks.second', 'Second') }, slots: { default: [] } },
       ],
     },
   },
@@ -201,7 +201,7 @@ defineBlock({
                     : { paddingHorizontal: 14, paddingVertical: 10, marginBottom: -1, borderBottomWidth: 2, borderColor: () => (on() ? theme().c.primary : 'transparent') }}
                 >
                   <Text style={{ ...b.textStyle, fontSize: 15, fontWeight: '600', color: () => (on() ? (pill ? theme().c.onPrimary : theme().c.primary) : theme().c.textSecondary) } as any}>
-                    {textOf(b, pn, 'title', L('Tab', '标签'))}
+                    {textOf(b, pn, 'title', L('blocks.tab', 'Tab'))}
                   </Text>
                 </View>
               );
@@ -216,13 +216,13 @@ defineBlock({
 
 defineBlock({
   type: 'TabPane',
-  label: L('Tab', '标签页'),
+  label: L('blocks.tab2', 'Tab'),
   category: 'navigation',
   icon: icons.square,
   hidden: true,
   parents: ['Tabs'],
   primary: 'title',
-  fields: [{ name: 'title', type: 'text', label: L('Title', '标题'), default: L('Tab', '标签') }],
+  fields: [{ name: 'title', type: 'text', label: L('blocks.title', 'Title'), default: L('blocks.tab', 'Tab') }],
   slots: ['default'],
   render: (b) => <View testID={b.testID} style={{ gap: 12, ...b.view }}>{slotOrDrop(b)}</View>,
 });
@@ -231,20 +231,20 @@ defineBlock({
 
 defineBlock({
   type: 'Accordion',
-  label: L('Accordion', '折叠面板'),
+  label: L('blocks.accordion', 'Accordion'),
   category: 'navigation',
   icon: icons.list,
   fields: [
-    { name: 'multiple', type: 'switch', label: L('Several open at once', '可同时展开多个'), default: false },
-    { name: 'firstOpen', type: 'switch', label: L('The first is open', '第一项默认展开'), default: true },
+    { name: 'multiple', type: 'switch', label: L('blocks.severalOpenAtOnce', 'Several open at once'), default: false },
+    { name: 'firstOpen', type: 'switch', label: L('blocks.theFirstIsOpen', 'The first is open'), default: true },
   ],
   slots: [{ name: 'default', accepts: ['AccordionItem'] }],
   defaults: {
     slots: {
       // (the nodes inside get ids when the block is put on a page)
       default: [
-        { type: 'AccordionItem', props: { title: L('A question', '一个问题') }, slots: { default: [{ type: 'Text', props: { text: L('The answer.', '回答。') } } as any] } },
-        { type: 'AccordionItem', props: { title: L('Another question', '另一个问题') }, slots: { default: [{ type: 'Text', props: { text: L('Its answer.', '它的回答。') } } as any] } },
+        { type: 'AccordionItem', props: { title: L('blocks.aQuestion', 'A question') }, slots: { default: [{ type: 'Text', props: { text: L('blocks.theAnswer', 'The answer.') } } as any] } },
+        { type: 'AccordionItem', props: { title: L('blocks.anotherQuestion', 'Another question') }, slots: { default: [{ type: 'Text', props: { text: L('blocks.itsAnswer', 'Its answer.') } } as any] } },
       ],
     },
   },
@@ -279,13 +279,13 @@ defineBlock({
 
 defineBlock({
   type: 'AccordionItem',
-  label: L('Accordion item', '折叠项'),
+  label: L('blocks.accordionItem', 'Accordion item'),
   category: 'navigation',
   icon: icons.square,
   hidden: true,
   parents: ['Accordion'],
   primary: 'title',
-  fields: [{ name: 'title', type: 'text', label: L('Title', '标题'), default: L('A question', '一个问题') }],
+  fields: [{ name: 'title', type: 'text', label: L('blocks.title', 'Title'), default: L('blocks.aQuestion', 'A question') }],
   slots: ['default'],
   render: (b) => <View testID={b.testID} style={{ gap: 8, ...b.view }}>{slotOrDrop(b)}</View>,
 });
@@ -294,22 +294,22 @@ defineBlock({
 
 defineBlock({
   type: 'Carousel',
-  label: L('Carousel', '轮播'),
+  label: L('blocks.carousel', 'Carousel'),
   category: 'media',
   icon: icons.image,
   fields: [
-    { name: 'ratio', type: 'number', label: L('Width / height', '宽高比'), default: 2.4, step: 0.1, hint: L('2.4: a wide banner; 1.78: 16:9', '2.4 是横幅；1.78 是 16:9') },
-    { name: 'autoplay', type: 'switch', label: L('Goes on by itself', '自动播放'), default: true },
-    { name: 'interval', type: 'number', label: L('Seconds on each', '每张停留秒数'), default: 5, min: 1 },
-    { name: 'dots', type: 'switch', label: L('Dots', '圆点'), default: true },
-    { name: 'arrows', type: 'switch', label: L('Arrows', '箭头'), default: true },
+    { name: 'ratio', type: 'number', label: L('blocks.widthHeight', 'Width / height'), default: 2.4, step: 0.1, hint: L('blocks.n24AWide', '2.4: a wide banner; 1.78: 16:9') },
+    { name: 'autoplay', type: 'switch', label: L('blocks.goesOnByItself', 'Goes on by itself'), default: true },
+    { name: 'interval', type: 'number', label: L('blocks.secondsOnEach', 'Seconds on each'), default: 5, min: 1 },
+    { name: 'dots', type: 'switch', label: L('blocks.dots', 'Dots'), default: true },
+    { name: 'arrows', type: 'switch', label: L('blocks.arrows', 'Arrows'), default: true },
   ],
-  slots: [{ name: 'default', label: L('Slides', '幻灯片') }],
+  slots: [{ name: 'default', label: L('blocks.slides', 'Slides') }],
   defaults: {
     slots: {
       default: [
-        { type: 'Box', style: { base: { flex: 1, backgroundColor: '#1d4ed8', alignItems: 'center', justifyContent: 'center' } }, slots: { default: [{ type: 'Heading', props: { text: L('First slide', '第一张'), level: 2 }, style: { base: { color: '#ffffff' } } } as any] } },
-        { type: 'Box', style: { base: { flex: 1, backgroundColor: '#7c3aed', alignItems: 'center', justifyContent: 'center' } }, slots: { default: [{ type: 'Heading', props: { text: L('Second slide', '第二张'), level: 2 }, style: { base: { color: '#ffffff' } } } as any] } },
+        { type: 'Box', style: { base: { flex: 1, backgroundColor: '#1d4ed8', alignItems: 'center', justifyContent: 'center' } }, slots: { default: [{ type: 'Heading', props: { text: L('blocks.firstSlide', 'First slide'), level: 2 }, style: { base: { color: '#ffffff' } } } as any] } },
+        { type: 'Box', style: { base: { flex: 1, backgroundColor: '#7c3aed', alignItems: 'center', justifyContent: 'center' } }, slots: { default: [{ type: 'Heading', props: { text: L('blocks.secondSlide', 'Second slide'), level: 2 }, style: { base: { color: '#ffffff' } } } as any] } },
       ],
     },
   },

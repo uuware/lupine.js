@@ -13,6 +13,7 @@ import { RenderCtx, scopeOf } from './context';
 import { cmsReloads, loadRoute, RouteAnswer, RouteRequest } from './client';
 import { appLang, followLang, setNavigator, splitLang } from './nav';
 import { renderDoc, renderNode } from './render';
+import { cmsText } from '../shared/i18n';
 
 let booting = true;
 
@@ -57,23 +58,21 @@ const showMeta = (page: PageDoc | undefined, ctx: RenderCtx) => {
 };
 
 const NotFound = (p: { status: number; lang: string }) => {
-  const zh = p.lang.startsWith('zh');
-  const text = p.status === 403 ? (zh ? '没有权限查看这个页面。' : 'You may not see this page.') : zh ? '没有这个页面。' : 'There is no such page.';
+  const text = p.status === 403 ? cmsText('site.mayNotSee', 'You may not see this page.', p.lang) : cmsText('site.noSuchPage', 'There is no such page.', p.lang);
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16, backgroundColor: col('bg') }}>
       <Text style={{ fontSize: 48, fontWeight: '700', color: col('textTertiary') }}>{String(p.status)}</Text>
       <Text style={{ fontSize: 16, color: col('textSecondary') }}>{text}</Text>
-      <Button title={zh ? '首页' : 'Home'} onPress={() => router.navigate('/')} />
+      <Button title={cmsText('site.home', 'Home', p.lang)} onPress={() => router.navigate('/')} />
     </View>
   );
 };
 
 const Offline = (p: { lang: string; retry: () => void }) => {
-  const zh = p.lang.startsWith('zh');
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16 }}>
-      <Text style={{ fontSize: 16, color: col('textSecondary') }}>{zh ? '无法连接服务器。' : 'The site does not answer.'}</Text>
-      <Button title={zh ? '重试' : 'Try again'} onPress={p.retry} />
+      <Text style={{ fontSize: 16, color: col('textSecondary') }}>{cmsText('site.noAnswer', 'The site does not answer.', p.lang)}</Text>
+      <Button title={cmsText('site.tryAgain', 'Try again', p.lang)} onPress={p.retry} />
     </View>
   );
 };
@@ -249,7 +248,7 @@ const EditButton = (p: { url: string }) => {
     .then((r) => r.json())
     .then((j) => (j?.status === 'ok' ? setEditor(true) : (d.cookie = `${EDITOR_HINT}=; Max-Age=0; Path=/`)))
     .catch(() => undefined);
-  const zh = String((globalThis as any).navigator?.language || '').startsWith('zh');
+  const lang = String((globalThis as any).navigator?.language || 'en');
   return (
     <Show when={() => editor() && !!shownDoc()}>
       <View
@@ -257,7 +256,7 @@ const EditButton = (p: { url: string }) => {
         style={{ position: 'absolute', right: 16, bottom: 16, zIndex: 50, flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: '#1677ff', boxShadow: '0 4px 14px rgba(0,0,0,0.25)' }}
       >
         <Icon name={icons.pencil} size={16} color='#ffffff' />
-        <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '600' }}>{zh ? '编辑此页' : 'Edit this page'}</Text>
+        <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '600' }}>{cmsText('site.editPage', 'Edit this page', lang)}</Text>
       </View>
     </Show>
   );

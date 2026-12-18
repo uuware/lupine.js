@@ -23,13 +23,13 @@ const startDrag = (e: any, drag: DragInfo) => {
 const endDrag = () => (w.__cmsDrag = null);
 
 const CATEGORIES: [BlockSchema['category'], () => string][] = [
-  ['layout', () => T('布局', 'Layout')],
-  ['basic', () => T('基础', 'Basic')],
-  ['media', () => T('媒体', 'Media')],
-  ['navigation', () => T('导航', 'Navigation')],
-  ['data', () => T('数据', 'Data')],
-  ['form', () => T('表单', 'Form')],
-  ['app', () => T('应用的块', "The app's blocks")],
+  ['layout', () => T('layers.layout', 'Layout')],
+  ['basic', () => T('layers.basic', 'Basic')],
+  ['media', () => T('layers.media', 'Media')],
+  ['navigation', () => T('layers.navigation', 'Navigation')],
+  ['data', () => T('layers.data', 'Data')],
+  ['form', () => T('layers.form', 'Form')],
+  ['app', () => T('layers.theAppSBlocks', "The app's blocks")],
 ];
 
 export const Palette = () => {
@@ -39,7 +39,7 @@ export const Palette = () => {
   const match = (text: string) => !q() || text.toLowerCase().includes(q());
   const item = (label: string, icon: string, drag: DragInfo, title?: string, onPage = false) => (
     <div
-      class='cms-block' draggable={true} title={title || T('拖到页面上，或点击添加', 'Drag onto the page, or click to add')}
+      class='cms-block' draggable={true} title={title || T('layers.dragOntoThePage', 'Drag onto the page, or click to add')}
       onDragStart={(e: any) => startDrag(e, drag)} onDragEnd={endDrag}
       onClick={() => (drag.kind === 'new' ? insertBlock(drag.type, undefined, drag.node, onPage) : undefined)}
     >
@@ -50,7 +50,7 @@ export const Palette = () => {
   return (
     <div>
       <div style='padding:8px 10px 2px'>
-        <input class='cms-input' placeholder={T('搜索块…', 'Search blocks…')} onInput={(e: any) => setQ(e.target.value.toLowerCase())} />
+        <input class='cms-input' placeholder={T('layers.searchBlocks', 'Search blocks…')} onInput={(e: any) => setQ(e.target.value.toLowerCase())} />
       </div>
       {() => {
         // the place of the page in a frame (Slot): only in frames
@@ -73,12 +73,12 @@ export const Palette = () => {
         if (!list.length) return null;
         return (
           <>
-            <div class='cms-cat'>{T('现成的部分', 'Ready-made sections')}</div>
+            <div class='cms-cat'>{T('layers.readyMadeSections', 'Ready-made sections')}</div>
             <div class='cms-blocks one'>
               {list.map((s) => {
                 const made = s.make();
                 const { id, ...rest } = made;
-                return item(labelOf(s.label, lang), iconPathOf(s.icon), { kind: 'new', type: made.type, node: rest, onPage: true }, T('拖到页面上，或点击加在选中部分的后面', 'Drag onto the page, or click to add it after the selected part'), true);
+                return item(labelOf(s.label, lang), iconPathOf(s.icon), { kind: 'new', type: made.type, node: rest, onPage: true }, T('layers.dragOntoThePage2', 'Drag onto the page, or click to add it after the selected part'), true);
               })}
             </div>
           </>
@@ -90,9 +90,9 @@ export const Palette = () => {
         if (!list.length) return null;
         return (
           <>
-            <div class='cms-cat'>{T('全局块（各页共用）', 'Global blocks (shared)')}</div>
+            <div class='cms-cat'>{T('layers.globalBlocksShared', 'Global blocks (shared)')}</div>
             <div class='cms-blocks one'>
-              {list.map((p) => item(p.title ? `${p.title} · ${p.id}` : p.id, 'M12 2 2 7l10 5 10-5-10-5Z M2 17l10 5 10-5 M2 12l10 5 10-5', { kind: 'new', type: '$ref', node: { type: '$ref', ref: p.id } }, T('改一处，所有用到的页面都变', 'Change it once: every page that uses it changes')))}
+              {list.map((p) => item(p.title ? `${p.title} · ${p.id}` : p.id, 'M12 2 2 7l10 5 10-5-10-5Z M2 17l10 5 10-5 M2 12l10 5 10-5', { kind: 'new', type: '$ref', node: { type: '$ref', ref: p.id } }, T('layers.changeItOnceEvery', 'Change it once: every page that uses it changes')))}
             </div>
           </>
         );
@@ -206,9 +206,9 @@ const LayerRow = (p: { n: CmsNode; depth: number; slot?: string; label?: string 
       {p.slot ? null : <SvgIcon path={n.type === '$ref' ? 'M12 2 2 7l10 5 10-5-10-5Z M2 17l10 5 10-5 M2 12l10 5 10-5' : iconPathOf(schema?.icon)} />}
       <span class={`nm${n.hidden && !p.slot ? ' off' : ''}`} style={p.slot ? 'font-size:11px;color:var(--cms-muted);text-transform:uppercase' : ''}>{name}</span>
       {text && text !== name ? <span class='ty'>{text}</span> : null}
-      {!p.slot && n.locked ? <span class='ty' title={T('已锁定', 'Locked')}>🔒</span> : null}
-      {!p.slot && n.when ? <span class='ty' title={T('有显示条件', 'Shown when …')}>?</span> : null}
-      {!p.slot && n.visible ? <span class='ty' title={T('只在某些宽度显示', 'Shown on some widths only')}>◐</span> : null}
+      {!p.slot && n.locked ? <span class='ty' title={T('layers.locked', 'Locked')}>🔒</span> : null}
+      {!p.slot && n.when ? <span class='ty' title={T('layers.shownWhen', 'Shown when …')}>?</span> : null}
+      {!p.slot && n.visible ? <span class='ty' title={T('layers.shownOnSomeWidths', 'Shown on some widths only')}>◐</span> : null}
       {p.slot ? null : <ChangeMark id={n.id} />}
     </div>
   );
@@ -275,8 +275,8 @@ export const Layers = () => {
         const v = ds.viewing();
         return v ? (
           <div class='cms-hint' style='padding:2px 10px 6px'>
-            {T(`版本 ${v.rev} 的图层。之后：`, `The layers of revision ${v.rev}. Later: `)}
-            <b style='color:#d1242f'>−</b> {T('删掉', 'removed')} <b style='color:#9a6700'>~</b> {T('改了', 'changed')} <b style='color:var(--cms-blue)'>↕</b> {T('移动', 'moved')}
+            {T('layers.ofRevision', 'The layers of revision {rev}. Later: ', { rev: v.rev })}
+            <b style='color:#d1242f'>−</b> {T('layers.removed', 'removed')} <b style='color:#9a6700'>~</b> {T('layers.changed', 'changed')} <b style='color:var(--cms-blue)'>↕</b> {T('layers.moved', 'moved')}
           </div>
         ) : null;
       }}
@@ -288,7 +288,7 @@ export const Layers = () => {
         return d ? <Tree n={d.root} depth={0} /> : null;
       }}
       <div class='cms-hint keys' style='padding:10px'>
-        {T('拖动图层可以移动；Shift 点击多选。键盘：↑↓ 同级，← 上一级，→ 下一级，⌥↑↓ 移动，⌫ 删除，⌘D 复制，⌘Z 撤销。', 'Drag a layer to move it; shift-click to select more. Keys: ↑↓ siblings, ← parent, → child, ⌥↑↓ move, ⌫ delete, ⌘D duplicate, ⌘Z undo.')}
+        {T('layers.dragALayerTo', 'Drag a layer to move it; shift-click to select more. Keys: ↑↓ siblings, ← parent, → child, ⌥↑↓ move, ⌫ delete, ⌘D duplicate, ⌘Z undo.')}
       </div>
     </div>
   );

@@ -9,13 +9,13 @@ import { CollectionDef, Filter } from '../shared/collections';
 import { createRecord, DataError, deleteRecord, getCollection, getRecord, listRecords, restoreRecord, updateRecord, Who } from './collections';
 import { changed, db, now } from './db';
 import { defineAction, FlowContext, FlowError } from './flows';
+import { L } from '../shared/i18n';
 import type { OptionDef } from '../shared/flows';
 
-const zhen = (zh: string, en: string) => ({ zh, en });
-const msg: OptionDef = { name: 'message', type: 'text', label: zhen('错误提示', 'Message'), hint: zhen('空：默认的提示', 'Empty: the usual one') };
-const field: OptionDef = { name: 'field', type: 'text', label: zhen('哪个字段', 'Field'), raw: true, required: true, hint: zhen('错误显示在表单的这个字段下面', 'The form shows the error under this field') };
-const value: OptionDef = { name: 'value', type: 'value', label: zhen('值', 'Value'), hint: zhen('{{input.email}}', '{{input.email}}') };
-const coll: OptionDef = { name: 'collection', type: 'collection', label: zhen('集合', 'Collection'), required: true, raw: true };
+const msg: OptionDef = { name: 'message', type: 'text', label: L('steps.message', 'Message'), hint: L('steps.emptyTheUsualOne', 'Empty: the usual one') };
+const field: OptionDef = { name: 'field', type: 'text', label: L('steps.field', 'Field'), raw: true, required: true, hint: L('steps.theFormShowsThe', 'The form shows the error under this field') };
+const value: OptionDef = { name: 'value', type: 'value', label: L('steps.value', 'Value'), hint: L('steps.inputEmail', '{{input.email}}') };
+const coll: OptionDef = { name: 'collection', type: 'collection', label: L('steps.collection', 'Collection'), required: true, raw: true };
 
 const empty = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
 const params = (o: { message?: unknown }, more?: { [k: string]: unknown }) => (o.message ? { ...(more || {}), message: o.message } : more);
@@ -41,10 +41,10 @@ const filterOf = (v: unknown): Filter | undefined => (isObject(v) ? (v as Filter
 
 defineAction({
   type: 'check.required',
-  label: zhen('检查：必填', 'Check: required'),
+  label: L('steps.checkRequired', 'Check: required'),
   group: 'check',
   mode: 'check',
-  options: [{ name: 'fields', type: 'paths', label: zhen('字段', 'Fields'), raw: true, required: true, hint: zhen('输入的名字：name, email（或路径 input.a.b）', 'Names of the input: name, email (or paths: input.a.b)') }, msg],
+  options: [{ name: 'fields', type: 'paths', label: L('steps.fields', 'Fields'), raw: true, required: true, hint: L('steps.namesOfTheInput', 'Names of the input: name, email (or paths: input.a.b)') }, msg],
   run: (o, ctx) => {
     const list = Array.isArray(o.fields) ? o.fields.map(String) : String(o.fields || '').split(',').map((x) => x.trim()).filter(Boolean);
     const missing: string[] = [];
@@ -62,7 +62,7 @@ defineAction({
 
 defineAction({
   type: 'check.email',
-  label: zhen('检查：邮箱', 'Check: email'),
+  label: L('steps.checkEmail', 'Check: email'),
   group: 'check',
   mode: 'check',
   options: [value, field, msg],
@@ -76,10 +76,10 @@ defineAction({
 
 defineAction({
   type: 'check.length',
-  label: zhen('检查：长度', 'Check: length'),
+  label: L('steps.checkLength', 'Check: length'),
   group: 'check',
   mode: 'check',
-  options: [value, field, { name: 'min', type: 'number', label: zhen('最少几个字', 'At least') }, { name: 'max', type: 'number', label: zhen('最多几个字', 'At most') }, msg],
+  options: [value, field, { name: 'min', type: 'number', label: L('steps.atLeast', 'At least') }, { name: 'max', type: 'number', label: L('steps.atMost', 'At most') }, msg],
   run: (o, ctx) => {
     if (empty(o.value)) return true;
     const n = [...String(o.value)].length;
@@ -91,10 +91,10 @@ defineAction({
 
 defineAction({
   type: 'check.range',
-  label: zhen('检查：数的范围', 'Check: a number between'),
+  label: L('steps.checkANumberBetween', 'Check: a number between'),
   group: 'check',
   mode: 'check',
-  options: [value, field, { name: 'min', type: 'number', label: zhen('最小', 'Smallest') }, { name: 'max', type: 'number', label: zhen('最大', 'Largest') }, msg],
+  options: [value, field, { name: 'min', type: 'number', label: L('steps.smallest', 'Smallest') }, { name: 'max', type: 'number', label: L('steps.largest', 'Largest') }, msg],
   run: (o, ctx) => {
     if (empty(o.value)) return true;
     const n = Number(o.value);
@@ -107,11 +107,11 @@ defineAction({
 
 defineAction({
   type: 'check.same',
-  label: zhen('检查：两个值一样', 'Check: the same'),
+  label: L('steps.checkTheSame', 'Check: the same'),
   group: 'check',
   mode: 'check',
-  hint: zhen('密码和确认密码', 'A password and its repeat'),
-  options: [value, { name: 'other', type: 'value', label: zhen('另一个值', 'The other'), hint: zhen('{{input.password2}}', '{{input.password2}}') }, field, msg],
+  hint: L('steps.aPasswordAndIts', 'A password and its repeat'),
+  options: [value, { name: 'other', type: 'value', label: L('steps.theOther', 'The other'), hint: L('steps.inputPassword2', '{{input.password2}}') }, field, msg],
   run: (o, ctx) => {
     const ok = String(o.value ?? '') === String(o.other ?? '');
     if (!ok) fail(ctx, o, 'same');
@@ -145,18 +145,18 @@ const FORMATS: { [name: string]: (s: string) => boolean } = {
 
 defineAction({
   type: 'check.format',
-  label: zhen('检查：格式', 'Check: a format'),
+  label: L('steps.checkAFormat', 'Check: a format'),
   group: 'check',
   mode: 'check',
   options: [
     value,
     {
-      name: 'format', type: 'select', label: zhen('格式', 'Format'), required: true, raw: true,
+      name: 'format', type: 'select', label: L('steps.format', 'Format'), required: true, raw: true,
       options: [
-        { value: 'digits', label: zhen('数字', 'Digits') }, { value: 'letters', label: zhen('字母', 'Letters') }, { value: 'alnum', label: zhen('字母和数字', 'Letters and digits') },
-        { value: 'phone', label: zhen('电话', 'Phone') }, { value: 'mobile_cn', label: zhen('中国手机号', 'Mobile (China)') }, { value: 'zip_cn', label: zhen('中国邮编', 'Post code (China)') },
-        { value: 'date', label: zhen('日期 2026-12-31', 'Date 2026-12-31') }, { value: 'time', label: zhen('时间 09:30', 'Time 09:30') },
-        { value: 'datetime', label: zhen('日期时间 2026-12-31 09:30', 'Date and time 2026-12-31 09:30') }, { value: 'url', label: zhen('网址', 'Web address') },
+        { value: 'digits', label: L('steps.digits', 'Digits') }, { value: 'letters', label: L('steps.letters', 'Letters') }, { value: 'alnum', label: L('steps.lettersAndDigits', 'Letters and digits') },
+        { value: 'phone', label: L('steps.phone', 'Phone') }, { value: 'mobile_cn', label: L('steps.mobileChina', 'Mobile (China)') }, { value: 'zip_cn', label: L('steps.postCodeChina', 'Post code (China)') },
+        { value: 'date', label: L('steps.date20261231', 'Date 2026-12-31') }, { value: 'time', label: L('steps.time0930', 'Time 09:30') },
+        { value: 'datetime', label: L('steps.dateAndTime2026', 'Date and time 2026-12-31 09:30') }, { value: 'url', label: L('steps.webAddress', 'Web address') },
       ],
     },
     field,
@@ -174,14 +174,14 @@ defineAction({
 
 defineAction({
   type: 'check.unique',
-  label: zhen('检查：没有重复', 'Check: not taken'),
+  label: L('steps.checkNotTaken', 'Check: not taken'),
   group: 'check',
   mode: 'check',
   options: [
     coll,
-    { name: 'by', type: 'text', label: zhen('按集合的字段', 'Field of the collection'), raw: true, required: true },
+    { name: 'by', type: 'text', label: L('steps.fieldOfTheCollection', 'Field of the collection'), raw: true, required: true },
     value,
-    { name: 'except', type: 'value', label: zhen('除了这条记录', 'Except the record'), hint: zhen('修改时：{{input.id}}', 'When changing one: {{input.id}}') },
+    { name: 'except', type: 'value', label: L('steps.exceptTheRecord', 'Except the record'), hint: L('steps.whenChangingOneInput', 'When changing one: {{input.id}}') },
     field,
     msg,
   ],
@@ -198,11 +198,11 @@ defineAction({
 
 defineAction({
   type: 'check.rule',
-  label: zhen('检查：条件', 'Check: a condition'),
+  label: L('steps.checkACondition', 'Check: a condition'),
   group: 'check',
   mode: 'check',
-  hint: zhen('条件不成立时报错：{{ input.end > input.start }}', 'An error when it is not true: {{ input.end > input.start }}'),
-  options: [{ name: 'cond', type: 'expr', label: zhen('要成立的条件', 'Must be true'), required: true }, field, { ...msg, required: true }],
+  hint: L('steps.anErrorWhenIt', 'An error when it is not true: {{ input.end > input.start }}'),
+  options: [{ name: 'cond', type: 'expr', label: L('steps.mustBeTrue', 'Must be true'), required: true }, field, { ...msg, required: true }],
   run: (o, ctx) => {
     if (!o.cond) fail(ctx, o, 'message');
     return !!o.cond;
@@ -213,10 +213,10 @@ defineAction({
 
 defineAction({
   type: 'record.create',
-  label: zhen('新建记录', 'Create a record'),
+  label: L('steps.createARecord', 'Create a record'),
   group: 'record',
   mode: 'save',
-  options: [coll, { name: 'data', type: 'data', label: zhen('数据', 'Data'), required: true, hint: zhen('{{input}}，或每个字段一个值', '{{input}}, or a value for each field') }],
+  options: [coll, { name: 'data', type: 'data', label: L('steps.data', 'Data'), required: true, hint: L('steps.inputOrAValue', '{{input}}, or a value for each field') }],
   run: async (o, ctx) => {
     const def = await collection(o.collection);
     if (!isObject(o.data)) throw new FlowError(500, 'bad_step', 'Data: an object.');
@@ -229,10 +229,10 @@ defineAction({
 
 defineAction({
   type: 'record.update',
-  label: zhen('修改记录', 'Change a record'),
+  label: L('steps.changeARecord', 'Change a record'),
   group: 'record',
   mode: 'save',
-  options: [coll, { name: 'id', type: 'value', label: 'id', required: true }, { name: 'data', type: 'data', label: zhen('改成', 'New values'), required: true }],
+  options: [coll, { name: 'id', type: 'value', label: 'id', required: true }, { name: 'data', type: 'data', label: L('steps.newValues', 'New values'), required: true }],
   run: async (o, ctx) => {
     const def = await collection(o.collection);
     const id = idOf(o.id);
@@ -250,14 +250,14 @@ defineAction({
 
 defineAction({
   type: 'record.save',
-  label: zhen('保存记录（有就改，没有就建）', 'Save a record (change it, or create it)'),
+  label: L('steps.saveARecordChange', 'Save a record (change it, or create it)'),
   group: 'record',
   mode: 'save',
-  hint: zhen('按条件找：找到了改第一条，没有就新建（条件里 字段 = 值 的也写进新记录）', 'The filter finds it: the first one is changed, or a new one is made (with the field = value of the filter)'),
+  hint: L('steps.theFilterFindsIt', 'The filter finds it: the first one is changed, or a new one is made (with the field = value of the filter)'),
   options: [
     coll,
-    { name: 'filter', type: 'filter', label: zhen('哪一条', 'Which one'), required: true, hint: zhen('{"member": "{{user.id}}"}', '{"member": "{{user.id}}"}') },
-    { name: 'data', type: 'data', label: zhen('数据', 'Data'), required: true },
+    { name: 'filter', type: 'filter', label: L('steps.whichOne', 'Which one'), required: true, hint: L('steps.memberUserId', '{"member": "{{user.id}}"}') },
+    { name: 'data', type: 'data', label: L('steps.data', 'Data'), required: true },
   ],
   run: async (o, ctx) => {
     const def = await collection(o.collection);
@@ -287,7 +287,7 @@ defineAction({
 
 defineAction({
   type: 'record.delete',
-  label: zhen('删除记录', 'Delete a record'),
+  label: L('steps.deleteARecord', 'Delete a record'),
   group: 'record',
   mode: 'save',
   options: [coll, { name: 'id', type: 'value', label: 'id', required: true }],
@@ -302,13 +302,13 @@ defineAction({
   },
 });
 
-const expand: OptionDef = { name: 'expand', type: 'fields', label: zhen('展开关联', 'Expand references'), raw: true };
+const expand: OptionDef = { name: 'expand', type: 'fields', label: L('steps.expandReferences', 'Expand references'), raw: true };
 defineAction({
   type: 'record.get',
-  label: zhen('取一条记录', 'Get a record'),
+  label: L('steps.getARecord', 'Get a record'),
   group: 'record',
   mode: 'any',
-  options: [coll, { name: 'id', type: 'value', label: zhen('id（或用条件）', 'id (or a filter)') }, { name: 'filter', type: 'filter', label: zhen('条件', 'Filter') }, expand],
+  options: [coll, { name: 'id', type: 'value', label: L('steps.idOrAFilter', 'id (or a filter)') }, { name: 'filter', type: 'filter', label: L('steps.filter', 'Filter') }, expand],
   run: async (o, ctx) => {
     const def = await collection(o.collection);
     const ex = Array.isArray(o.expand) ? o.expand.map(String) : undefined;
@@ -320,14 +320,14 @@ defineAction({
 
 defineAction({
   type: 'record.list',
-  label: zhen('取记录列表', 'List records'),
+  label: L('steps.listRecords', 'List records'),
   group: 'record',
   mode: 'any',
   options: [
     coll,
-    { name: 'filter', type: 'filter', label: zhen('条件', 'Filter') },
-    { name: 'sort', type: 'fields', label: zhen('排序', 'Order'), raw: true, hint: zhen('-created_at, title', '-created_at, title') },
-    { name: 'limit', type: 'number', label: zhen('最多', 'At most'), hint: zhen('默认 50，最多 200', '50 by default, 200 at most') },
+    { name: 'filter', type: 'filter', label: L('steps.filter', 'Filter') },
+    { name: 'sort', type: 'fields', label: L('steps.order', 'Order'), raw: true, hint: L('steps.createdAtTitle', '-created_at, title') },
+    { name: 'limit', type: 'number', label: L('steps.atMost2', 'At most'), hint: L('steps.n50ByDefault200', '50 by default, 200 at most') },
     expand,
   ],
   run: async (o, ctx) => {
@@ -343,10 +343,10 @@ defineAction({
 
 defineAction({
   type: 'record.count',
-  label: zhen('数记录', 'Count records'),
+  label: L('steps.countRecords', 'Count records'),
   group: 'record',
   mode: 'any',
-  options: [coll, { name: 'filter', type: 'filter', label: zhen('条件', 'Filter') }],
+  options: [coll, { name: 'filter', type: 'filter', label: L('steps.filter', 'Filter') }],
   run: async (o, ctx) => (await listRecords(await collection(o.collection), { filter: filterOf(o.filter), limit: 1, fields: ['id'] }, asFlow(ctx))).total,
 });
 
@@ -354,50 +354,50 @@ defineAction({
 
 defineAction({
   type: 'if',
-  label: zhen('如果', 'If'),
+  label: L('steps.if', 'If'),
   group: 'logic',
   mode: 'any',
   nested: 'if',
-  options: [{ name: 'cond', type: 'expr', label: zhen('条件', 'Condition'), raw: true, required: true, hint: zhen('input.amount > 100', 'input.amount > 100') }],
+  options: [{ name: 'cond', type: 'expr', label: L('steps.condition', 'Condition'), raw: true, required: true, hint: L('steps.inputAmount100', 'input.amount > 100') }],
 });
 
 defineAction({
   type: 'loop',
-  label: zhen('对每一项', 'For each'),
+  label: L('steps.forEach', 'For each'),
   group: 'logic',
   mode: 'any',
   nested: 'loop',
   options: [
-    { name: 'list', type: 'value', label: zhen('列表', 'List'), raw: true, required: true, hint: zhen('{{steps.list1}}', '{{steps.list1}}') },
-    { name: 'as', type: 'text', label: zhen('每一项叫', 'Each is called'), raw: true, hint: 'item' },
+    { name: 'list', type: 'value', label: L('steps.list', 'List'), raw: true, required: true, hint: L('steps.stepsList1', '{{steps.list1}}') },
+    { name: 'as', type: 'text', label: L('steps.eachIsCalled', 'Each is called'), raw: true, hint: 'item' },
   ],
 });
 
 defineAction({
   type: 'switch',
-  label: zhen('按值分开', 'Switch'),
+  label: L('steps.switch', 'Switch'),
   group: 'logic',
   mode: 'any',
   nested: 'switch',
-  hint: zhen('第一个值对上的情况运行；都不是时运行「都不是」', 'The first case whose value matches runs; none: the else steps'),
-  options: [{ name: 'value', type: 'value', label: zhen('看哪个值', 'Value'), raw: true, required: true, hint: zhen('{{input.status}}', '{{input.status}}') }],
+  hint: L('steps.theFirstCaseWhose', 'The first case whose value matches runs; none: the else steps'),
+  options: [{ name: 'value', type: 'value', label: L('steps.value2', 'Value'), raw: true, required: true, hint: L('steps.inputStatus', '{{input.status}}') }],
 });
 
 defineAction({
   type: 'case',
-  label: zhen('情况', 'Case'),
+  label: L('steps.case', 'Case'),
   group: 'logic',
   mode: 'any',
   nested: 'case',
-  options: [{ name: 'equals', type: 'text', label: zhen('值是', 'Value is'), raw: true, required: true, hint: zhen('多个用逗号分开：paid, done', 'Several with commas: paid, done') }],
+  options: [{ name: 'equals', type: 'text', label: L('steps.valueIs', 'Value is'), raw: true, required: true, hint: L('steps.severalWithCommasPaid', 'Several with commas: paid, done') }],
 });
 
 defineAction({
   type: 'set',
-  label: zhen('设置变量', 'Set a variable'),
+  label: L('steps.setAVariable', 'Set a variable'),
   group: 'logic',
   mode: 'any',
-  options: [{ name: 'name', type: 'text', label: zhen('名字', 'Name'), raw: true, required: true, hint: zhen('vars.名字', 'vars.name') }, { ...value, required: false }],
+  options: [{ name: 'name', type: 'text', label: L('steps.name', 'Name'), raw: true, required: true, hint: L('steps.varsName', 'vars.name') }, { ...value, required: false }],
   run: (o, ctx) => {
     const name = String(o.name);
     if (!/^[A-Za-z_]\w{0,40}$/.test(name)) throw new FlowError(500, 'bad_step', `Not a name: ${name}.`);
@@ -408,10 +408,10 @@ defineAction({
 
 defineAction({
   type: 'respond',
-  label: zhen('回答', 'Answer'),
+  label: L('steps.answer', 'Answer'),
   group: 'logic',
   mode: 'any',
-  hint: zhen('表单的「提交成功后」拿到它（record）；记录写入前的流程：和记录一起写入', "A form's success gets it (record); before a record is written: written with it"),
+  hint: L('steps.aFormSSuccess', "A form's success gets it (record); before a record is written: written with it"),
   options: [value],
   run: (o, ctx) => {
     ctx.respond(o.value);
@@ -421,10 +421,10 @@ defineAction({
 
 defineAction({
   type: 'reject',
-  label: zhen('拒绝', 'Refuse'),
+  label: L('steps.refuse', 'Refuse'),
   group: 'logic',
   mode: 'check',
-  options: [{ ...msg, required: true }, { ...field, required: false, hint: zhen('空：不是某个字段的错误', 'Empty: not of a field') }],
+  options: [{ ...msg, required: true }, { ...field, required: false, hint: L('steps.emptyNotOfA', 'Empty: not of a field') }],
   run: (o) => {
     const message = String(o.message);
     if (o.field) throw new FlowError(400, 'invalid', message, { [String(o.field)]: { error: 'message', params: { message } } });
@@ -434,7 +434,7 @@ defineAction({
 
 defineAction({
   type: 'stop',
-  label: zhen('结束', 'Stop'),
+  label: L('steps.stop', 'Stop'),
   group: 'logic',
   mode: 'any',
   options: [],
@@ -443,10 +443,10 @@ defineAction({
 
 defineAction({
   type: 'flow.run',
-  label: zhen('运行另一个流程', 'Run another flow'),
+  label: L('steps.runAnotherFlow', 'Run another flow'),
   group: 'logic',
   mode: 'any',
-  options: [{ name: 'flow', type: 'flow', label: zhen('流程', 'Flow'), raw: true, required: true }, { name: 'input', type: 'data', label: zhen('给它的输入', 'Its input') }],
+  options: [{ name: 'flow', type: 'flow', label: L('steps.flow', 'Flow'), raw: true, required: true }, { name: 'input', type: 'data', label: L('steps.itsInput', 'Its input') }],
   run: (o, ctx) => ctx.runFlow(String(o.flow), o.input ?? {}),
 });
 
@@ -454,16 +454,16 @@ defineAction({
 
 defineAction({
   type: 'mail.send',
-  label: zhen('发邮件', 'Send a mail'),
+  label: L('steps.sendAMail', 'Send a mail'),
   group: 'message',
   mode: 'save',
-  hint: zhen('应用要提供发信的方式（CmsApi 的 mail）', 'The app gives the way to send (mail of CmsApi)'),
+  hint: L('steps.theAppGivesThe', 'The app gives the way to send (mail of CmsApi)'),
   options: [
-    { name: 'to', type: 'text', label: zhen('收件人', 'To'), required: true, hint: zhen('逗号分开；{{env.SITE_MAIL}}', 'Commas between; {{env.SITE_MAIL}}') },
-    { name: 'subject', type: 'text', label: zhen('标题', 'Subject'), required: true },
-    { name: 'text', type: 'longtext', label: zhen('正文', 'Text') },
+    { name: 'to', type: 'text', label: L('steps.to', 'To'), required: true, hint: L('steps.commasBetweenEnvSite', 'Commas between; {{env.SITE_MAIL}}') },
+    { name: 'subject', type: 'text', label: L('steps.subject', 'Subject'), required: true },
+    { name: 'text', type: 'longtext', label: L('steps.text', 'Text') },
     { name: 'html', type: 'longtext', label: 'HTML' },
-    { name: 'replyTo', type: 'text', label: zhen('回复到', 'Reply to') },
+    { name: 'replyTo', type: 'text', label: L('steps.replyTo', 'Reply to') },
   ],
   run: async (o, ctx) => {
     const send = ctx.services.mail;
@@ -480,15 +480,15 @@ defineAction({
 
 defineAction({
   type: 'counter.next',
-  label: zhen('下一个编号', 'Next number'),
+  label: L('steps.nextNumber', 'Next number'),
   group: 'data',
   mode: 'save',
-  hint: zhen('订单号：前缀 + 补零的数字（A000123）', 'Order numbers: a prefix and a padded number (A000123)'),
+  hint: L('steps.orderNumbersAPrefix', 'Order numbers: a prefix and a padded number (A000123)'),
   options: [
-    { name: 'name', type: 'text', label: zhen('计数器', 'Counter'), required: true, hint: zhen('每天从头开始：pickup-{{today()}}', 'From the start each day: pickup-{{today()}}') },
-    { name: 'start', type: 'number', label: zhen('从几开始', 'Starts at'), raw: true },
-    { name: 'prefix', type: 'text', label: zhen('前缀', 'Prefix') },
-    { name: 'digits', type: 'number', label: zhen('位数（补零）', 'Digits (padded)'), raw: true },
+    { name: 'name', type: 'text', label: L('steps.counter', 'Counter'), required: true, hint: L('steps.fromTheStartEach', 'From the start each day: pickup-{{today()}}') },
+    { name: 'start', type: 'number', label: L('steps.startsAt', 'Starts at'), raw: true },
+    { name: 'prefix', type: 'text', label: L('steps.prefix', 'Prefix') },
+    { name: 'digits', type: 'number', label: L('steps.digitsPadded', 'Digits (padded)'), raw: true },
   ],
   run: async (o) => {
     const name = `counter:${String(o.name).slice(0, 60)}`;
@@ -530,16 +530,16 @@ const privateAddress = (ip: string): boolean => {
 };
 defineAction({
   type: 'http.request',
-  label: zhen('请求别的服务器', 'Request another server'),
+  label: L('steps.requestAnotherServer', 'Request another server'),
   group: 'data',
   mode: 'save',
-  hint: zhen('只能是公网的 http(s) 地址；最多 1 MB，最长 30 秒', 'Public http(s) addresses only; 1 MB, 30 seconds at most'),
+  hint: L('steps.publicHttpSAddresses', 'Public http(s) addresses only; 1 MB, 30 seconds at most'),
   options: [
-    { name: 'method', type: 'select', label: zhen('方法', 'Method'), raw: true, options: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => ({ value: m })) },
-    { name: 'url', type: 'text', label: zhen('地址', 'Address'), required: true },
-    { name: 'headers', type: 'data', label: zhen('请求头', 'Headers') },
-    { name: 'body', type: 'value', label: zhen('内容（JSON）', 'Body (JSON)') },
-    { name: 'timeout', type: 'number', label: zhen('超时（秒）', 'Time out (seconds)'), raw: true },
+    { name: 'method', type: 'select', label: L('steps.method', 'Method'), raw: true, options: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => ({ value: m })) },
+    { name: 'url', type: 'text', label: L('steps.address', 'Address'), required: true },
+    { name: 'headers', type: 'data', label: L('steps.headers', 'Headers') },
+    { name: 'body', type: 'value', label: L('steps.bodyJson', 'Body (JSON)') },
+    { name: 'timeout', type: 'number', label: L('steps.timeOutSeconds', 'Time out (seconds)'), raw: true },
   ],
   run: async (o) => {
     let url: URL;

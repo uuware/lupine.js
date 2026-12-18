@@ -18,9 +18,9 @@ export interface PagesOptions {
 }
 
 const KINDS: { kind: PageInfo['kind']; label: () => string; hint: () => string }[] = [
-  { kind: 'page', label: () => T('页面', 'Pages'), hint: () => T('有地址的页面', 'Pages with an address') },
-  { kind: 'frame', label: () => T('框架', 'Frames'), hint: () => T('页面外面的部分：头部、菜单、底部。页面放在其中的“插槽”里。', 'What is around pages: header, menus, footer. The page goes into its Slot.') },
-  { kind: 'global', label: () => T('全局块', 'Global blocks'), hint: () => T('各页共用的部分：改一处，处处都变。', 'Parts that pages share: change once, changed everywhere.') },
+  { kind: 'page', label: () => T('pages.pages', 'Pages'), hint: () => T('pages.pagesWithAnAddress', 'Pages with an address') },
+  { kind: 'frame', label: () => T('pages.frames', 'Frames'), hint: () => T('pages.whatIsAroundPages', 'What is around pages: header, menus, footer. The page goes into its Slot.') },
+  { kind: 'global', label: () => T('pages.globalBlocks', 'Global blocks'), hint: () => T('pages.partsThatPagesShare', 'Parts that pages share: change once, changed everywhere.') },
 ];
 
 /** a time of the server as a short local one: 12-14 21:06 (another year: 2025-12-14) */
@@ -58,7 +58,7 @@ export const CmsPagesPanel = (p: PagesOptions = {}) => {
     await reload();
   };
   const status = (x: PageInfo) =>
-    !x.pub_rev ? <span class='cms-tag draft'>{T('草稿', 'Draft')}</span> : x.pub_rev !== x.rev ? <span class='cms-tag changed'>{T('已发布 · 有修改', 'Published · changed')}</span> : <span class='cms-tag live'>{T('已发布', 'Published')}</span>;
+    !x.pub_rev ? <span class='cms-tag draft'>{T('pages.draft', 'Draft')}</span> : x.pub_rev !== x.rev ? <span class='cms-tag changed'>{T('pages.publishedChanged', 'Published · changed')}</span> : <span class='cms-tag live'>{T('pages.published', 'Published')}</span>;
 
   const create = (kind: PageInfo['kind'], copyOf?: PageInfo, lang?: string) => {
     const base = copyOf ? copyOf.id.replace(/^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?:/, '') : '';
@@ -71,24 +71,24 @@ export const CmsPagesPanel = (p: PagesOptions = {}) => {
     const [tpl, setTpl] = createSignal(templates.find((x) => x.id === 'frame-hf')?.id || templates[0]?.id || '');
     openModal({
       wide: templates.length > 1,
-      title: lang ? T(`${lang} 语言的副本`, `A copy for ${lang}`) : copyOf ? T('复制', 'Copy') : kind === 'page' ? T('新页面', 'New page') : kind === 'frame' ? T('新框架', 'New frame') : T('新全局块', 'New global block'),
+      title: lang ? T('pages.copyFor', 'A copy for {lang}', { lang }) : copyOf ? T('pages.copy', 'Copy') : kind === 'page' ? T('pages.newPage', 'New page') : kind === 'frame' ? T('pages.newFrame', 'New frame') : T('pages.newGlobalBlock', 'New global block'),
       body: (
         <div>
-          {lang ? <div class='cms-hint' style='padding:0 10px 8px'>{T(`访问 /${lang}${copyOf?.path === '/' ? '' : copyOf?.path || ''} 时显示这个副本，而不是用逐字翻译的原页面。适合内容很多的页面。`, `/${lang}${copyOf?.path === '/' ? '' : copyOf?.path || ''} shows this copy instead of the texts of the page in ${lang}: for pages with much content.`)}</div> : null}
-          <Row label='id' hint={T('字母、数字、- _ .', 'Letters, digits, - _ .')}>
+          {lang ? <div class='cms-hint' style='padding:0 10px 8px'>{T('pages.copyShown', '{path} shows this copy instead of the texts of the page in {lang}: for pages with much content.', { path: `/${lang}${copyOf?.path === '/' ? '' : copyOf?.path || ''}`, lang })}</div> : null}
+          <Row label='id' hint={T('pages.lettersDigits', 'Letters, digits, - _ .')}>
             <input class='cms-input cms-code' value={id} onInput={(e: any) => (id = e.target.value)} ref={(el: any) => setTimeout(() => el?.focus(), 30)} />
           </Row>
           {kind === 'page' && !lang ? (
-            <Row label={T('地址', 'Path')} hint='/about  /news/:id'>
+            <Row label={T('pages.path', 'Path')} hint='/about  /news/:id'>
               <input class='cms-input cms-code' value={path} onInput={(e: any) => (path = e.target.value)} />
             </Row>
           ) : null}
-          <Row label={T('标题', 'Title')}>
+          <Row label={T('pages.title', 'Title')}>
             <input class='cms-input' value={title} onInput={(e: any) => (title = e.target.value)} />
           </Row>
           {templates.length > 1 ? (
             <>
-              <div class='cms-cat' style='padding:8px 10px 4px'>{T('从这里开始', 'Start with')}</div>
+              <div class='cms-cat' style='padding:8px 10px 4px'>{T('pages.startWith', 'Start with')}</div>
               <div class='cms-tpls'>
                 {templates.map((x) => (
                   <div class={() => `cms-tpl${tpl() === x.id ? ' on' : ''}`} onClick={() => setTpl(x.id)} title={labelOf(x.label, designerLang())}>
@@ -104,7 +104,7 @@ export const CmsPagesPanel = (p: PagesOptions = {}) => {
       ),
       ok: async () => {
         if (!ID_PATTERN.test(id)) {
-          setErr(T('id 只能有字母、数字、- _ .（语言副本：en:home）', 'The id may have letters, digits, - _ . (a copy for a language: en:home)'));
+          setErr(T('pages.theIdMayHave', 'The id may have letters, digits, - _ . (a copy for a language: en:home)'));
           return false;
         }
         const r = await call('admin/page/create', {
@@ -122,20 +122,20 @@ export const CmsPagesPanel = (p: PagesOptions = {}) => {
         await reload();
         design(id);
       },
-      okText: T('建立并打开', 'Make and open'),
+      okText: T('pages.makeAndOpen', 'Make and open'),
     });
   };
 
   return (
     <div css={panelCss} class='cms-pages'>
       <div class='cms-line' style='padding:10px;gap:8px;flex-wrap:wrap'>
-        <button class='cms-btn primary' onClick={() => create('page')}>+ {T('页面', 'Page')}</button>
-        <button class='cms-btn' onClick={() => create('frame')}>+ {T('框架', 'Frame')}</button>
-        <button class='cms-btn' onClick={() => create('global')}>+ {T('全局块', 'Global block')}</button>
+        <button class='cms-btn primary' onClick={() => create('page')}>+ {T('pages.page', 'Page')}</button>
+        <button class='cms-btn' onClick={() => create('frame')}>+ {T('pages.frame', 'Frame')}</button>
+        <button class='cms-btn' onClick={() => create('global')}>+ {T('pages.globalBlock', 'Global block')}</button>
         <span class='cms-grow'></span>
-        <input class='cms-input' style='max-width:220px' placeholder={T('搜索…', 'Search…')} onInput={(e: any) => setQ(e.target.value.toLowerCase())} />
-        <button class='cms-btn' onClick={() => openMediaLibrary()}>{T('媒体库', 'Media')}</button>
-        <button class='cms-btn' onClick={() => openSiteSettingsFor(site, async (s) => setSite(s))}>{T('网站设置', 'Site settings')}</button>
+        <input class='cms-input' style='max-width:220px' placeholder={T('pages.search', 'Search…')} onInput={(e: any) => setQ(e.target.value.toLowerCase())} />
+        <button class='cms-btn' onClick={() => openMediaLibrary()}>{T('pages.media', 'Media')}</button>
+        <button class='cms-btn' onClick={() => openSiteSettingsFor(site, async (s) => setSite(s))}>{T('pages.siteSettings', 'Site settings')}</button>
         <button class='cms-btn' onClick={() => void reload()}>↻</button>
       </div>
       <div class='cms-error' style='padding:0 10px'>{error}</div>
@@ -162,7 +162,7 @@ export const CmsPagesPanel = (p: PagesOptions = {}) => {
                           .filter((s) => s.page_id === x.id)
                           .map((s) => (
                             <div style='margin-top:3px'>
-                              <span class={`cms-sched${scheduleOld(s, x.rev) ? ' old' : ''}`} title={scheduleOld(s, x.rev) ? T(`到时发布的是版本 ${s.rev}，之后的修改不在里面`, `Revision ${s.rev} is published then: later changes are not in it`) : s.created_by} onClick={() => schedule(x, s.action)}>
+                              <span class={`cms-sched${scheduleOld(s, x.rev) ? ' old' : ''}`} title={scheduleOld(s, x.rev) ? T('pages.revisionThen', 'Revision {rev} is published then: later changes are not in it', { rev: s.rev }) : s.created_by} onClick={() => schedule(x, s.action)}>
                                 {scheduleText(s)}
                               </span>
                             </div>
@@ -170,31 +170,31 @@ export const CmsPagesPanel = (p: PagesOptions = {}) => {
                       </td>
                       <td class='cms-hint'>{when(x.updated_at)} · {x.updated_by}</td>
                       <td style='text-align:right;white-space:nowrap'>
-                        <button class='cms-btn small primary' onClick={() => design(x.id)}>{T('设计', 'Design')}</button>{' '}
+                        <button class='cms-btn small primary' onClick={() => design(x.id)}>{T('pages.design', 'Design')}</button>{' '}
                         {x.kind === 'page' && x.pub_rev && x.path && !x.path.includes(':') ? <a class='cms-btn small' href={x.path} target='_blank'>↗</a> : null}{' '}
-                        {x.pub_rev !== x.rev ? <button class='cms-btn small' onClick={() => act('admin/page/publish', { id: x.id })}>{T('发布', 'Publish')}</button> : null}{' '}
-                        {x.pub_rev ? <button class='cms-btn small' onClick={() => act('admin/page/unpublish', { id: x.id }, T('取消发布？访客将看不到它。', 'Take it back? Visitors will not see it.'))}>{T('取消发布', 'Unpublish')}</button> : null}{' '}
+                        {x.pub_rev !== x.rev ? <button class='cms-btn small' onClick={() => act('admin/page/publish', { id: x.id })}>{T('pages.publish', 'Publish')}</button> : null}{' '}
+                        {x.pub_rev ? <button class='cms-btn small' onClick={() => act('admin/page/unpublish', { id: x.id }, T('pages.takeItBackVisitors', 'Take it back? Visitors will not see it.'))}>{T('pages.unpublish', 'Unpublish')}</button> : null}{' '}
                         <select class='cms-input' style='width:auto;height:24px;display:inline-block;font-size:12px' onChange={(e: any) => {
                           const v = e.target.value;
                           e.target.value = '';
                           if (v === 'copy') create(x.kind, x);
                           else if (v === 'publish-at' || v === 'unpublish-at') schedule(x, v === 'publish-at' ? 'publish' : 'unpublish');
-                          else if (v === 'delete') void act('admin/page/delete', { id: x.id }, T(`删除 ${x.id}？`, `Delete ${x.id}?`));
+                          else if (v === 'delete') void act('admin/page/delete', { id: x.id }, T('pages.deleteId', 'Delete {id}?', { id: x.id }));
                           else if (v.startsWith('lang:')) create(x.kind, x, v.slice(5));
                         }}>
                           <option value=''>⋯</option>
-                          <option value='publish-at'>{T('定时发布…', 'Publish at a time…')}</option>
-                          {x.pub_rev || schedules().some((s) => s.page_id === x.id && s.action === 'publish') ? <option value='unpublish-at'>{T('定时下线…', 'Take offline at a time…')}</option> : null}
-                          <option value='copy'>{T('复制', 'Copy')}</option>
-                          {x.kind === 'page' && !x.id.includes(':') ? site().langs.slice(1).map((l: string) => <option value={`lang:${l}`}>{T(`${l} 语言副本`, `Copy for ${l}`)}</option>) : null}
-                          <option value='delete'>{T('删除', 'Delete')}</option>
+                          <option value='publish-at'>{T('pages.publishAtATime', 'Publish at a time…')}</option>
+                          {x.pub_rev || schedules().some((s) => s.page_id === x.id && s.action === 'publish') ? <option value='unpublish-at'>{T('pages.takeOfflineAtA', 'Take offline at a time…')}</option> : null}
+                          <option value='copy'>{T('pages.copy', 'Copy')}</option>
+                          {x.kind === 'page' && !x.id.includes(':') ? site().langs.slice(1).map((l: string) => <option value={`lang:${l}`}>{T('pages.copyForLang', 'Copy for {lang}', { lang: l })}</option>) : null}
+                          <option value='delete'>{T('pages.delete', 'Delete')}</option>
                         </select>
                       </td>
                     </tr>
                   ))}
                 </table>
               ) : (
-                <div class='cms-hint' style='padding:8px 0'>{T('还没有。', 'None yet.')}</div>
+                <div class='cms-hint' style='padding:8px 0'>{T('pages.noneYet', 'None yet.')}</div>
               )}
             </div>
           );

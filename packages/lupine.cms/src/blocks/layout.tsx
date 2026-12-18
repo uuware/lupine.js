@@ -6,17 +6,17 @@ import * as icons from 'lupine.core/icons';
 import { defineBlock, FieldDef } from './registry';
 import { hrefOf, num, slotOrDrop } from './common';
 import type { BlockArgs } from '../render/args';
-import type { CmsNode } from '../shared/model';
+import type { CmsNode, I18nText } from '../shared/model';
+import { cmsText, L } from '../shared/i18n';
 import { colorValue } from '../render/style';
 
-const L = (en: string, zh: string) => ({ en, zh });
 
 /** below this width the columns are below each other */
 const FROM_OPTIONS = [
-  { value: 'mobileAbove', label: L('Tablet and wider (768+)', '平板及以上 (768+)') },
-  { value: 'tabletAbove', label: L('Laptop and wider (992+)', '笔记本及以上 (992+)') },
-  { value: 'desktopAbove', label: L('Large screens only (1400+)', '仅大屏 (1400+)') },
-  { value: 'base', label: L('Always side by side', '总是并排') },
+  { value: 'mobileAbove', label: L('blocks.tabletAndWider768', 'Tablet and wider (768+)') },
+  { value: 'tabletAbove', label: L('blocks.laptopAndWider992', 'Laptop and wider (992+)') },
+  { value: 'desktopAbove', label: L('blocks.largeScreensOnly1400', 'Large screens only (1400+)') },
+  { value: 'base', label: L('blocks.alwaysSideBySide', 'Always side by side') },
 ];
 type From = 'base' | 'mobileAbove' | 'tabletAbove' | 'desktopAbove';
 const byWidth = <T,>(from: From, narrow: T, wide: T): T | (() => T) => (from === 'base' ? wide : media<T>({ base: narrow, [from]: wide } as MediaValues<T>));
@@ -52,15 +52,15 @@ const isApp = Platform.OS !== 'web';
 
 defineBlock({
   type: 'Page',
-  label: L('Page', '页面'),
+  label: L('blocks.page', 'Page'),
   category: 'layout',
   icon: icons.appWindow,
   hidden: true,
-  fields: [{ name: 'scroll', type: 'switch', label: L('Scrolls', '可滚动'), default: true, hint: L('Off: the content is as high as the window; use Scroll blocks inside', '关闭：内容与窗口同高，在里面使用滚动区块') }],
+  fields: [{ name: 'scroll', type: 'switch', label: L('blocks.scrolls', 'Scrolls'), default: true, hint: L('blocks.offTheContentIs', 'Off: the content is as high as the window; use Scroll blocks inside') }],
   slots: [
-    { name: 'top', label: L('Fixed top', '固定顶部') },
-    { name: 'default', label: L('Content', '内容') },
-    { name: 'bottom', label: L('Fixed bottom', '固定底部') },
+    { name: 'top', label: L('blocks.fixedTop', 'Fixed top') },
+    { name: 'default', label: L('blocks.content', 'Content') },
+    { name: 'bottom', label: L('blocks.fixedBottom', 'Fixed bottom') },
   ],
   defaults: { style: { base: { backgroundColor: '$bg' } } },
   render: (b) => {
@@ -83,7 +83,6 @@ defineBlock({
       ) : (
         b.slot(name)
       );
-    const zh = b.ctx.lang.startsWith('zh');
     // an app: room for the status bar above, the home indicator below (a fixed bottom: below it; or at the end of
     // what scrolls)
     const app = isApp && !b.ctx.editing;
@@ -94,7 +93,7 @@ defineBlock({
     return (
       <View testID={b.testID} style={{ flex: 1, ...b.view }}>
         {inset('top', edgeColor(b, top))}
-        {edge('top', zh ? '+ 固定顶部' : '+ fixed top')}
+        {edge('top', cmsText('blocks.dropFixedTop', '+ fixed top', b.ctx.lang))}
         {b.get('scroll') === false ? (
           <View style={{ flex: 1 }}>{content}</View>
         ) : (
@@ -103,7 +102,7 @@ defineBlock({
             {bottom ? null : inset('bottom')}
           </ScrollView>
         )}
-        {edge('bottom', zh ? '+ 固定底部' : '+ fixed bottom')}
+        {edge('bottom', cmsText('blocks.dropFixedBottom', '+ fixed bottom', b.ctx.lang))}
         {bottom ? inset('bottom', edgeColor(b, b.node.slots?.bottom, true)) : null}
       </View>
     );
@@ -112,15 +111,15 @@ defineBlock({
 
 defineBlock({
   type: 'Section',
-  label: L('Section', '区段'),
+  label: L('blocks.section', 'Section'),
   category: 'layout',
   icon: icons.rows2,
   fields: [
     {
-      name: 'width', type: 'select', label: L('Content width', '内容宽度'), default: 'contained',
-      options: [{ value: 'contained', label: L('Centered', '居中') }, { value: 'full', label: L('Full width', '全宽') }],
+      name: 'width', type: 'select', label: L('blocks.contentWidth', 'Content width'), default: 'contained',
+      options: [{ value: 'contained', label: L('blocks.centered', 'Centered') }, { value: 'full', label: L('blocks.fullWidth2', 'Full width') }],
     },
-    { name: 'maxWidth', type: 'number', label: L('Max width', '最大宽度'), default: 1200, showIf: { field: 'width', in: ['contained'] } },
+    { name: 'maxWidth', type: 'number', label: L('blocks.maxWidth', 'Max width'), default: 1200, showIf: { field: 'width', in: ['contained'] } },
   ],
   slots: ['default'],
   events: ['press'],
@@ -138,7 +137,7 @@ defineBlock({
 
 defineBlock({
   type: 'Box',
-  label: L('Box', '容器'),
+  label: L('blocks.box', 'Box'),
   category: 'layout',
   icon: icons.square,
   slots: ['default'],
@@ -148,7 +147,7 @@ defineBlock({
 
 defineBlock({
   type: 'Row',
-  label: L('Row', '横排'),
+  label: L('blocks.row', 'Row'),
   category: 'layout',
   icon: icons.columns2,
   slots: [{ name: 'default', direction: 'row' }],
@@ -159,12 +158,12 @@ defineBlock({
 
 defineBlock({
   type: 'Columns',
-  label: L('Columns', '分栏'),
+  label: L('blocks.columns', 'Columns'),
   category: 'layout',
   icon: icons.columns2,
   fields: [
-    { name: 'from', type: 'select', label: L('Side by side from', '并排宽度'), default: 'mobileAbove', options: FROM_OPTIONS },
-    { name: 'gap', type: 'number', label: L('Gap', '间距'), default: 24 },
+    { name: 'from', type: 'select', label: L('blocks.sideBySideFrom', 'Side by side from'), default: 'mobileAbove', options: FROM_OPTIONS },
+    { name: 'gap', type: 'number', label: L('blocks.gap', 'Gap'), default: 24 },
   ],
   slots: [{ name: 'default', accepts: ['Column'], direction: 'row' }],
   defaults: {
@@ -189,13 +188,13 @@ const columnsFrom = (b: BlockArgs): From => ((b.ctx.up?.columnsFrom as From) || 
 
 defineBlock({
   type: 'Column',
-  label: L('Column', '栏'),
+  label: L('blocks.column', 'Column'),
   category: 'layout',
   icon: icons.panelLeft,
   parents: ['Columns'],
   fields: [
-    { name: 'share', type: 'number', label: L('Share of the width', '宽度比例'), default: 1, min: 0, hint: L('1 and 2: the second is twice as wide', '1 和 2：第二栏是两倍宽') },
-    { name: 'width', type: 'number', label: L('Fixed width (px)', '固定宽度 (px)'), default: 0, hint: L('0: by its share', '0：按比例') },
+    { name: 'share', type: 'number', label: L('blocks.shareOfTheWidth', 'Share of the width'), default: 1, min: 0, hint: L('blocks.n1And2The', '1 and 2: the second is twice as wide') },
+    { name: 'width', type: 'number', label: L('blocks.fixedWidthPx', 'Fixed width (px)'), default: 0, hint: L('blocks.n0ByItsShare', '0: by its share') },
   ],
   slots: ['default'],
   events: ['press'],
@@ -211,13 +210,13 @@ defineBlock({
   },
 });
 
-export const colsField = (name: string, label: { en: string; zh: string }, d: number): FieldDef => ({ name, type: 'number', label, default: d, min: 0, max: 12, group: 'columns' });
+export const colsField = (name: string, label: I18nText, d: number): FieldDef => ({ name, type: 'number', label, default: d, min: 0, max: 12, group: 'columns' });
 /** the columns of a grid on each size of screen (0: as on the smaller ones) */
 export const colsFields = (d: [number, number, number, number]) => [
-  colsField('cols', L('Columns on phones', '手机列数'), d[0]),
-  colsField('colsMobileAbove', L('Columns on tablets (768+)', '平板列数 (768+)'), d[1]),
-  colsField('colsTabletAbove', L('Columns on laptops (992+)', '笔记本列数 (992+)'), d[2]),
-  colsField('colsDesktopAbove', L('Columns on large screens (1400+)', '大屏列数 (1400+)'), d[3]),
+  colsField('cols', L('blocks.columnsOnPhones', 'Columns on phones'), d[0]),
+  colsField('colsMobileAbove', L('blocks.columnsOnTablets768', 'Columns on tablets (768+)'), d[1]),
+  colsField('colsTabletAbove', L('blocks.columnsOnLaptops992', 'Columns on laptops (992+)'), d[2]),
+  colsField('colsDesktopAbove', L('blocks.columnsOnLargeScreens', 'Columns on large screens (1400+)'), d[3]),
 ];
 /** the width of a cell (a share of the row); one: one column everywhere */
 export const cellWidth = (b: BlockArgs): { width: Size | MediaValue<Size>; one: boolean } => {
@@ -231,10 +230,10 @@ export const cellWidth = (b: BlockArgs): { width: Size | MediaValue<Size>; one: 
 };
 defineBlock({
   type: 'Grid',
-  label: L('Grid', '网格'),
+  label: L('blocks.grid', 'Grid'),
   category: 'layout',
   icon: icons.grid,
-  fields: [...colsFields([1, 2, 3, 0]), { name: 'gap', type: 'number', label: L('Gap', '间距'), default: 16 }],
+  fields: [...colsFields([1, 2, 3, 0]), { name: 'gap', type: 'number', label: L('blocks.gap', 'Gap'), default: 16 }],
   slots: [{ name: 'default', direction: 'row' }],
   render: (b) => {
     const gap = num(b.get('gap'), 16);
@@ -252,10 +251,10 @@ defineBlock({
 
 defineBlock({
   type: 'Scroll',
-  label: L('Scroll area', '滚动区域'),
+  label: L('blocks.scrollArea', 'Scroll area'),
   category: 'layout',
   icon: icons.chevronsUpDown,
-  fields: [{ name: 'horizontal', type: 'switch', label: L('Sideways', '横向'), default: false }],
+  fields: [{ name: 'horizontal', type: 'switch', label: L('blocks.sideways', 'Sideways'), default: false }],
   slots: ['default'],
   defaults: { style: { base: { flex: 1 } } },
   render: (b) => (
@@ -267,19 +266,19 @@ defineBlock({
 
 defineBlock({
   type: 'Spacer',
-  label: L('Space', '空白'),
+  label: L('blocks.space', 'Space'),
   category: 'layout',
   icon: icons.separatorHorizontal,
   defaults: { style: { base: { height: 24 } } },
   fields: [
-    { name: 'fill', type: 'switch', label: L('Fill the free space', '占满剩余空间'), default: false, hint: L('In a row: what comes after it goes to the end', '在横排中：把后面的内容推到末尾') },
+    { name: 'fill', type: 'switch', label: L('blocks.fillTheFreeSpace', 'Fill the free space'), default: false, hint: L('blocks.inARowWhat', 'In a row: what comes after it goes to the end') },
   ],
   render: (b) => <View testID={b.testID} style={b.get('fill') === true ? { ...b.view, flexGrow: 1, flexShrink: 1 } : b.view} />,
 });
 
 defineBlock({
   type: 'Divider',
-  label: L('Line', '分隔线'),
+  label: L('blocks.line', 'Line'),
   category: 'layout',
   icon: icons.minus,
   defaults: { style: { base: { height: 1, backgroundColor: '$separator', marginVertical: 8 } } },
@@ -288,7 +287,7 @@ defineBlock({
 
 defineBlock({
   type: 'Slot',
-  label: L('Page content', '页面内容'),
+  label: L('blocks.pageContent', 'Page content'),
   category: 'layout',
   icon: icons.layoutTemplate,
   render: (b) => {
@@ -297,7 +296,7 @@ defineBlock({
     if (!b.ctx.editing) return null;
     return (
       <View testID={b.testID} style={{ minHeight: 160, flexGrow: 1, borderWidth: 2, borderColor: col('primary'), borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: col('primaryBg'), ...b.view }}>
-        <Text style={{ color: col('primary'), fontSize: 14 }}>{b.ctx.lang.startsWith('zh') ? '页面的内容在这里' : 'The page goes here'}</Text>
+        <Text style={{ color: col('primary'), fontSize: 14 }}>{cmsText('blocks.pageGoesHere', 'The page goes here', b.ctx.lang)}</Text>
       </View>
     );
   },

@@ -17,8 +17,8 @@ const at = (days: number, hour: number) => {
   return d;
 };
 
-/** ⏱ 12-20 09:00 发布 */
-export const scheduleText = (s: Schedule) => `⏱ ${when(s.at)} ${s.action === 'publish' ? T('发布', 'publish') : T('下线', 'offline')}`;
+/** ⏱ 12-20 09:00 publish */
+export const scheduleText = (s: Schedule) => `⏱ ${when(s.at)} ${s.action === 'publish' ? T('schedule.publish', 'publish') : T('schedule.offline', 'offline')}`;
 /** the draft was changed after the copy to publish was made */
 export const scheduleOld = (s: Schedule, rev: number) => s.action === 'publish' && rev > s.rev;
 
@@ -43,9 +43,9 @@ export const openSchedule = (o: ScheduleOptions) => {
   // next Monday (a Monday: the one after)
   const monday = () => at(((8 - new Date().getDay()) % 7) || 7, 9);
   const quick: { label: () => string; date: () => Date }[] = [
-    { label: () => T('1 小时后', 'In an hour'), date: () => new Date(Math.ceil((Date.now() + 3600000) / 300000) * 300000) },
-    { label: () => T('明天 9:00', 'Tomorrow 9:00'), date: () => at(1, 9) },
-    { label: () => T('下周一 9:00', 'Next Monday 9:00'), date: monday },
+    { label: () => T('schedule.inAnHour', 'In an hour'), date: () => new Date(Math.ceil((Date.now() + 3600000) / 300000) * 300000) },
+    { label: () => T('schedule.tomorrow900', 'Tomorrow 9:00'), date: () => at(1, 9) },
+    { label: () => T('schedule.nextMonday900', 'Next Monday 9:00'), date: monday },
   ];
   const cancel = async () => {
     const r = await call('admin/page/unschedule', { id: o.id, action: o.action });
@@ -54,8 +54,8 @@ export const openSchedule = (o: ScheduleOptions) => {
     closeModal();
   };
   openModal({
-    title: o.action === 'publish' ? T('定时发布', 'Publish at a time') : T('定时下线', 'Take offline at a time'),
-    okText: now ? T('改时间', 'Change') : T('定好', 'Set'),
+    title: o.action === 'publish' ? T('schedule.publishAtATime', 'Publish at a time') : T('schedule.takeOfflineAtA', 'Take offline at a time'),
+    okText: now ? T('schedule.change', 'Change') : T('schedule.set', 'Set'),
     body: (
       <div class='cms-sched-form' data-testid='cms-schedule'>
         <div class='cms-line'>
@@ -68,21 +68,18 @@ export const openSchedule = (o: ScheduleOptions) => {
         </div>
         {o.action === 'publish' ? (
           <>
-            <input class='cms-input' style='margin-top:10px' placeholder={T('说明（可不填）', 'A note (optional)')} value={note} onInput={(e: any) => setNote(e.target.value)} />
+            <input class='cms-input' style='margin-top:10px' placeholder={T('schedule.aNoteOptional', 'A note (optional)')} value={note} onInput={(e: any) => setNote(e.target.value)} />
             <p class='cms-hint'>
-              {T(
-                '到时发布的是现在的草稿（存好的这一版）。之后再改的内容不在里面：要发布它们，就再定一次时间。现在就发布的话，这个定时会取消。',
-                'What is published then is the draft as it is now (saved). Later changes are not in it: to publish them too, set the time again. Publishing now cancels this.',
-              )}
+              {T('schedule.whatIsPublishedThen', 'What is published then is the draft as it is now (saved). Later changes are not in it: to publish them too, set the time again. Publishing now cancels this.')}
             </p>
           </>
         ) : (
-          <p class='cms-hint'>{T('到时访客就看不到这一页了（草稿还在，可以再发布）。', 'Then visitors no longer see it (the draft stays: it can be published again).')}</p>
+          <p class='cms-hint'>{T('schedule.thenVisitorsNoLonger', 'Then visitors no longer see it (the draft stays: it can be published again).')}</p>
         )}
         {now ? (
           <p class='cms-hint'>
-            {T(`现在定的是 ${when(now.at)}（${now.created_by}）。`, `Set now: ${when(now.at)} (${now.created_by}).`)}{' '}
-            <a class='cms-link' onClick={() => void cancel()}>{T('取消这个定时', 'Cancel it')}</a>
+            {T('schedule.setNow', 'Set now: {at} ({by}).', { at: when(now.at), by: now.created_by })}{' '}
+            <a class='cms-link' onClick={() => void cancel()}>{T('schedule.cancelIt', 'Cancel it')}</a>
           </p>
         ) : null}
         <div class='cms-error'>{error}</div>
@@ -90,14 +87,14 @@ export const openSchedule = (o: ScheduleOptions) => {
     ),
     ok: async () => {
       const time = new Date(value());
-      if (!value() || isNaN(time.getTime())) return (setError(T('请选一个时间', 'Choose a time')), false);
-      if (o.before && !(await o.before())) return (setError(T('没能先保存草稿', 'The draft could not be saved first')), false);
+      if (!value() || isNaN(time.getTime())) return (setError(T('schedule.chooseATime', 'Choose a time')), false);
+      if (o.before && !(await o.before())) return (setError(T('schedule.theDraftCouldNot', 'The draft could not be saved first')), false);
       const r = await call('admin/page/schedule', { id: o.id, action: o.action, at: time.toISOString(), note: note(), ...(o.rev?.() ? { rev: o.rev() } : {}) });
       if (r.status !== 'ok') {
         const text: { [code: string]: () => string } = {
-          past_time: () => T('这个时间已经过了', 'That time has passed'),
-          offline_first: () => T('下线时间要在发布时间之后', 'It must go offline after it is published'),
-          conflict: () => T('页面在别处被改过，请重新打开', 'The page was changed elsewhere: open it again'),
+          past_time: () => T('schedule.thatTimeHasPassed', 'That time has passed'),
+          offline_first: () => T('schedule.itMustGoOffline', 'It must go offline after it is published'),
+          conflict: () => T('schedule.thePageWasChanged', 'The page was changed elsewhere: open it again'),
         };
         setError(text[r.code]?.() || r.message || r.code);
         return false;

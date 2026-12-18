@@ -2,27 +2,29 @@
 // fields to /api/cms/member/<kind> instead of a collection. The renderer and the designer (its field list) use them.
 
 import type { CollectionField, FormCollection } from './collections';
+import type { I18nText } from './model';
+import { L } from './i18n';
 
 export type AccountForm = 'login' | 'register' | 'password' | 'profile';
 export const ACCOUNT_FORMS: AccountForm[] = ['login', 'register', 'password', 'profile'];
 
-const email: CollectionField = { name: 'email', type: 'email', label: { en: 'Email', zh: '邮箱' }, required: true, max: 200 };
-const password: CollectionField = { name: 'password', type: 'text', label: { en: 'Password', zh: '密码' }, required: true, secret: true, min: 8, max: 200 };
-const password2: CollectionField = { name: 'password2', type: 'text', label: { en: 'The password again', zh: '再输一次密码' }, required: true, secret: true, max: 200 };
-const name: CollectionField = { name: 'name', type: 'text', label: { en: 'Name', zh: '名字' }, max: 60 };
+const email: CollectionField = { name: 'email', type: 'email', label: L('account.email', 'Email'), required: true, max: 200 };
+const password: CollectionField = { name: 'password', type: 'text', label: L('account.password', 'Password'), required: true, secret: true, min: 8, max: 200 };
+const password2: CollectionField = { name: 'password2', type: 'text', label: L('account.passwordAgain', 'The password again'), required: true, secret: true, max: 200 };
+const name: CollectionField = { name: 'name', type: 'text', label: L('account.name', 'Name'), max: 60 };
 
 const FIELDS: { [k in AccountForm]: CollectionField[] } = {
   login: [email, { ...password, min: undefined }],
   register: [name, email, password, password2],
-  password: [{ ...password, name: 'old', label: { en: 'The password now', zh: '现在的密码' }, min: undefined }, { ...password, label: { en: 'The new password', zh: '新密码' } }, password2],
+  password: [{ ...password, name: 'old', label: L('account.passwordNow', 'The password now'), min: undefined }, { ...password, label: L('account.newPassword', 'The new password') }, password2],
   profile: [name],
 };
 
-export const ACCOUNT_LABELS: { [k in AccountForm]: { en: string; zh: string } } = {
-  login: { en: 'Sign in', zh: '登录' },
-  register: { en: 'Sign up', zh: '注册' },
-  password: { en: 'Change the password', zh: '修改密码' },
-  profile: { en: 'The account', zh: '账号资料' },
+export const ACCOUNT_LABELS: { [k in AccountForm]: I18nText } = {
+  login: L('account.signIn', 'Sign in'),
+  register: L('account.signUp', 'Sign up'),
+  password: L('account.changePassword', 'Change the password'),
+  profile: L('account.theAccount', 'The account'),
 };
 
 /** the fields of an account form, as a collection of a form */

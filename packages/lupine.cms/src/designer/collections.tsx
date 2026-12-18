@@ -1,7 +1,7 @@
 /** @jsxImportSource lupine.web */
 // The data of the site: collections (tables) with their fields, who may do what with their records (rules), the
 // records themselves, and pages made for a collection (its list, a record, a new one, a change of one).
-// In the admin: 网站 > 数据; from the designer: the ⋯ beside a collection (a tab of its own).
+// In the admin: Site > Data; from the designer: the ⋯ beside a collection (a tab of its own).
 
 import { createMemo, createSignal, onMount, untrack } from 'lupine.web';
 import {
@@ -17,30 +17,30 @@ import { when } from './pages';
 import { FilterEditor } from './filter';
 import { closeModal, designerLang, ModalHost, openModal, panelCss, Row, T } from './ui';
 
-const KIND_LABEL: { [k in FieldKind]: [string, string] } = {
-  text: ['一行文字', 'Text'],
-  longtext: ['多行文字', 'Long text'],
-  markdown: ['Markdown', 'Markdown'],
-  i18n: ['多语言文字', 'Text in languages'],
-  int: ['整数', 'Whole number'],
-  number: ['数字', 'Number'],
-  bool: ['是 / 否', 'Yes / no'],
-  date: ['日期', 'Date'],
-  datetime: ['日期时间', 'Date and time'],
-  select: ['选项', 'Choice'],
-  image: ['图片', 'Picture'],
-  email: ['邮箱', 'Email'],
-  url: ['网址', 'Address'],
-  ref: ['关联', 'Reference'],
-  json: ['JSON', 'JSON'],
+const KIND_LABEL: { [k in FieldKind]: string } = {
+  text: 'Text (one line)',
+  longtext: 'Long text',
+  markdown: 'Markdown',
+  i18n: 'Text in languages',
+  int: 'Whole number',
+  number: 'Number',
+  bool: 'Yes / no',
+  date: 'Date',
+  datetime: 'Date and time',
+  select: 'Choice',
+  image: 'Picture',
+  email: 'Email',
+  url: 'Web address',
+  ref: 'Reference',
+  json: 'JSON',
 };
-const kindText = (k: FieldKind) => T(...KIND_LABEL[k]);
-const ACTION_LABEL: { [a in CollectionAction]: [string, string, string, string] } = {
-  list: ['列表', 'List', '查看多条（列表、搜索）', 'See many (lists, search)'],
-  get: ['查看', 'See one', '按 id 查看一条（详情页）', 'One by its id (a page of a record)'],
-  create: ['新建', 'Add', '新建记录（表单）', 'Add records (forms)'],
-  update: ['修改', 'Change', '修改记录', 'Change records'],
-  delete: ['删除', 'Delete', '删除记录', 'Delete records'],
+const kindText = (k: FieldKind) => T(`collections.kind.${k}`, KIND_LABEL[k]);
+const ACTION_LABEL: { [a in CollectionAction]: [string, string] } = {
+  list: ['List', 'See many (lists, search)'],
+  get: ['See one', 'One by its id (a page of a record)'],
+  create: ['Add', 'Add records (forms)'],
+  update: ['Change', 'Change records'],
+  delete: ['Delete', 'Delete records'],
 };
 
 /** a label in the designer's language (the others kept) */
@@ -88,7 +88,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
     return true;
   };
   const select = (name: string) => {
-    if (dirty() && !confirm(T('有没保存的修改，放弃？', 'Drop the changes that are not saved?'))) return;
+    if (dirty() && !confirm(T('collections.dropTheChangesThat', 'Drop the changes that are not saved?'))) return;
     const c = list().find((x) => x.name === name);
     if (!c) return;
     setCurrent(name);
@@ -121,12 +121,12 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
   const clean = <T extends object,>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '')) as T;
 
   const create = () => {
-    const name = prompt(T('集合的名字（a-z、0-9、_，字母开头），例如 news：', 'The name of the collection (a-z, 0-9, _, a letter first), e.g. news:'))?.trim();
+    const name = prompt(T('collections.theNameOfThe', 'The name of the collection (a-z, 0-9, _, a letter first), e.g. news:'))?.trim();
     if (!name) return;
-    if (!COLLECTION_NAME.test(name)) return alert(T('名字只能有 a-z、0-9 和 _，字母开头。', 'The name has a-z, 0-9 and _ (a letter first).'));
-    if (list().some((c) => c.name === name)) return alert(T('已经有这个集合。', 'There is one with this name.'));
+    if (!COLLECTION_NAME.test(name)) return alert(T('collections.theNameHasA', 'The name has a-z, 0-9 and _ (a letter first).'));
+    if (list().some((c) => c.name === name)) return alert(T('collections.thereIsACollection', 'There is a collection with this name.'));
     setCurrent(name);
-    setDef({ name, label: withLabel(undefined, name), fields: [{ name: 'title', type: 'text', required: true, label: withLabel(undefined, T('标题', 'Title')) }], titleField: 'title', access: {} });
+    setDef({ name, label: withLabel(undefined, name), fields: [{ name: 'title', type: 'text', required: true, label: withLabel(undefined, T('collections.title', 'Title')) }], titleField: 'title', access: {} });
     setSaved(null);
     setRev(0);
     setDirty(true);
@@ -157,10 +157,10 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
       setDirty(false);
       return;
     }
-    if (!confirm(T(`删除集合 ${c.name}？`, `Delete the collection ${c.name}?`))) return;
+    if (!confirm(T('collections.deleteTheCollectionName', 'Delete the collection {name}?', { name: c.name }))) return;
     let r = await call('admin/collection/delete', { name: c.name });
     if (r.code === 'has_data') {
-      if (!confirm(T(`${c.name} 有 ${c.count} 条记录，连记录一起删除？不能恢复。`, `${c.name} has ${c.count} records. Delete them too? This can't be undone.`))) return;
+      if (!confirm(T('collections.nameHasNRecords', "{name} has {n} records. Delete them too? This can't be undone.", { name: c.name, n: c.count }))) return;
       r = await call('admin/collection/delete', { name: c.name, force: true });
     }
     if (r.status !== 'ok') return setError(r.message || r.code);
@@ -174,18 +174,18 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
 
   const FieldsTab = () => (
     <div>
-      <Row label={T('名字', 'Name')}>
+      <Row label={T('collections.name', 'Name')}>
         <span class='cms-code'>{() => def()?.name}</span>
       </Row>
-      <Row label={T('显示名', 'Label')}>
+      <Row label={T('collections.label', 'Label')}>
         <input class='cms-input' value={() => labelOf(def()?.label, designerLang())} onInput={(e: any) => change((d) => clean({ ...d, label: withLabel(d.label, e.target.value) }))} />
       </Row>
-      <Row label={T('标题字段', 'Title field')} hint={T('列表和关联里用来称呼一条记录', 'What names a record in lists and references')}>
+      <Row label={T('collections.titleField', 'Title field')} hint={T('collections.whatNamesARecord', 'What names a record in lists and references')}>
         {() => {
           shape();
           return (
             <select class='cms-input' onChange={(e: any) => change((d) => clean({ ...d, titleField: e.target.value || undefined }))}>
-              <option value=''>{T('（无）', '(none)')}</option>
+              <option value=''>{T('collections.none', '(none)')}</option>
               {untrack(def)!.fields.filter((f) => ['text', 'i18n', 'email', 'int', 'select'].includes(f.type)).map((f) => (
                 <option value={f.name} selected={untrack(def)!.titleField === f.name}>{f.name}</option>
               ))}
@@ -193,7 +193,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
           );
         }}
       </Row>
-      <Row label={T('排序', 'Order')} hint={T('列表默认的顺序：字段名，前面加 - 是倒序。例如 -created_at', 'The order of lists: field names, - first for the other way. -created_at')}>
+      <Row label={T('collections.order', 'Order')} hint={T('collections.theOrderOfLists', 'The order of lists: field names, - first for the other way. -created_at')}>
         <input
           class='cms-input cms-code' placeholder='-id' value={() => (def()?.sort || []).join(', ')}
           onInput={(e: any) => change((d) => {
@@ -204,11 +204,11 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
       </Row>
       <table class='cms-table' style='margin-top:8px'>
         <tr>
-          <th>{T('字段名', 'Name')}</th>
-          <th>{T('类型', 'Type')}</th>
-          <th>{T('显示名', 'Label')}</th>
-          <th title={T('必须填写', 'Must have a value')}>{T('必填', 'Required')}</th>
-          <th title={T('不能和别的记录重复', 'No two records with the same value')}>{T('唯一', 'Unique')}</th>
+          <th>{T('collections.name', 'Name')}</th>
+          <th>{T('collections.type', 'Type')}</th>
+          <th>{T('collections.label', 'Label')}</th>
+          <th title={T('collections.mustHaveAValue', 'Must have a value')}>{T('collections.required', 'Required')}</th>
+          <th title={T('collections.noTwoRecordsWith', 'No two records with the same value')}>{T('collections.unique', 'Unique')}</th>
           <th></th>
         </tr>
         {() => {
@@ -217,8 +217,8 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
         }}
       </table>
       <div class='cms-line' style='margin-top:8px'>
-        <button class='cms-btn small' onClick={() => change((d) => ({ ...d, fields: [...d.fields, { name: `field${d.fields.length + 1}`, type: 'text' }] }), true)}>+ {T('字段', 'Field')}</button>
-        <span class='cms-hint'>{T(`每条记录都有：${SYSTEM_FIELDS.join('、')}`, `Every record has: ${SYSTEM_FIELDS.join(', ')}`)}</span>
+        <button class='cms-btn small' onClick={() => change((d) => ({ ...d, fields: [...d.fields, { name: `field${d.fields.length + 1}`, type: 'text' }] }), true)}>+ {T('collections.field', 'Field')}</button>
+        <span class='cms-hint'>{T('collections.everyRecordHasFields', 'Every record has: {fields}', { fields: SYSTEM_FIELDS.join(T('collections.sign2', ', ')) })}</span>
       </div>
     </div>
   );
@@ -237,7 +237,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
       <tr>
         <td>
           <input
-            class='cms-input cms-code' value={() => f()?.name || ''} disabled={untrack(old)} title={untrack(old) ? T('已保存的字段不能改名（会丢数据）', 'A saved field keeps its name (its data)') : ''}
+            class='cms-input cms-code' value={() => f()?.name || ''} disabled={untrack(old)} title={untrack(old) ? T('collections.aSavedFieldKeeps', 'A saved field keeps its name (its data)') : ''}
             onInput={(e: any) => setField(q.i, { name: e.target.value })}
           />
         </td>
@@ -256,10 +256,10 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
           <input type='checkbox' checked={() => !!f()?.unique} onChange={(e: any) => setField(q.i, { unique: e.target.checked || undefined })} />
         </td>
         <td style='white-space:nowrap;text-align:right'>
-          <button class={() => `cms-btn small${needsMore(f()) ? ' on' : ''}`} title={T('更多：提示、默认值、范围、选项、关联', 'More: hint, default, limits, choices, reference')} onClick={() => more(q.i)}>⚙</button>{' '}
+          <button class={() => `cms-btn small${needsMore(f()) ? ' on' : ''}`} title={T('collections.moreHintDefaultLimits', 'More: hint, default, limits, choices, reference')} onClick={() => more(q.i)}>⚙</button>{' '}
           <button class='cms-btn small' onClick={() => move(-1)}>↑</button>
           <button class='cms-btn small' onClick={() => move(1)}>↓</button>
-          <button class='cms-btn small' title={T('删除字段', 'Remove the field')} onClick={() => change((d) => ({ ...d, fields: d.fields.filter((_, j) => j !== q.i) }), true)}>×</button>
+          <button class='cms-btn small' title={T('collections.removeTheField', 'Remove the field')} onClick={() => change((d) => ({ ...d, fields: d.fields.filter((_, j) => j !== q.i) }), true)}>×</button>
         </td>
       </tr>
     );
@@ -276,10 +276,10 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
       title: `${f.name} · ${kindText(f.type)}`,
       body: (
         <div>
-          <Row label={T('提示', 'Hint')}>
+          <Row label={T('collections.hint', 'Hint')}>
             <input class='cms-input' value={labelOf(f.hint, designerLang())} onInput={(e: any) => set({ hint: withLabel(next.hint, e.target.value) })} />
           </Row>
-          <Row label={T('默认值', 'Default')} hint={T('新记录没有填时用它', 'For new records without a value')}>
+          <Row label={T('collections.default', 'Default')} hint={T('collections.forNewRecordsWithout', 'For new records without a value')}>
             <input
               class='cms-input cms-code' value={f.default === undefined ? '' : typeof f.default === 'string' ? f.default : JSON.stringify(f.default)}
               onInput={(e: any) => {
@@ -299,7 +299,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
             />
           </Row>
           {['text', 'email', 'url', 'longtext', 'markdown', 'int', 'number'].includes(f.type) ? (
-            <Row label={['int', 'number'].includes(f.type) ? T('最小 / 最大', 'Least / most') : T('最少 / 最多字数', 'Shortest / longest')}>
+            <Row label={['int', 'number'].includes(f.type) ? T('collections.leastMost', 'Least / most') : T('collections.shortestLongest', 'Shortest / longest')}>
               <div class='cms-line'>
                 <input class='cms-input' type='number' value={f.min ?? ''} onInput={(e: any) => set({ min: num(e.target.value) })} />
                 <input class='cms-input' type='number' value={f.max ?? ''} placeholder={['text', 'email', 'url'].includes(f.type) ? '255' : ''} onInput={(e: any) => set({ max: num(e.target.value) })} />
@@ -307,7 +307,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
             </Row>
           ) : null}
           {f.type === 'select' ? (
-            <Row label={T('选项', 'Choices')} hint={T('每行一个：值 = 显示名', 'One a line: value = label')}>
+            <Row label={T('collections.choices', 'Choices')} hint={T('collections.oneALineValue', 'One a line: value = label')}>
               <textarea
                 class='cms-input cms-code' rows={6}
                 onInput={(e: any) => {
@@ -327,9 +327,9 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
             </Row>
           ) : null}
           {f.type === 'ref' ? (
-            <Row label={T('关联到', 'Points to')}>
+            <Row label={T('collections.pointsTo', 'Points to')}>
               <select class='cms-input' onChange={(e: any) => set({ ref: e.target.value || undefined })}>
-                <option value=''>{T('（选择集合）', '(choose one)')}</option>
+                <option value=''>{T('collections.chooseACollection', '(choose a collection)')}</option>
                 {[...list().map((c) => c.name), ...(list().some((c) => c.name === def()!.name) ? [] : [def()!.name])].map((n) => <option value={n} selected={f.ref === n}>{n}</option>)}
               </select>
             </Row>
@@ -345,16 +345,13 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
   const AccessTab = () => (
     <div>
       <div class='cms-hint' style='padding:4px 0 8px'>
-        {T(
-          '规则只能放开权限：没有规则就不允许（编辑者总是可以）。角色：public 所有人，login 已登录，或应用的角色。条件例子：创建者 等于 $USER（只能是自己的），已发布 等于 是。',
-          'Rules only allow: without a rule nobody may (editors always may). Roles: public (everybody), login (signed in) or roles of the app. Filters: created by is $USER (their own), published is yes.',
-        )}
+        {T('collections.rulesOnlyAllowWithout', 'Rules only allow: without a rule nobody may (editors always may). Roles: public (everybody), login (signed in) or roles of the app. Filters: created by is $USER (their own), published is yes.')}
       </div>
       {ACTIONS.map((a) => (
         <div style='padding:8px 0;border-bottom:1px solid var(--cms-line)'>
           <div class='cms-line' style='gap:8px'>
-            <b>{T(ACTION_LABEL[a][0], ACTION_LABEL[a][1])}</b>
-            <span class='cms-hint'>{T(ACTION_LABEL[a][2], ACTION_LABEL[a][3])}</span>
+            <b>{T(`collections.action.${a}`, ACTION_LABEL[a][0])}</b>
+            <span class='cms-hint'>{T(`collections.actionHint.${a}`, ACTION_LABEL[a][1])}</span>
             <span class='cms-grow'></span>
             <select class='cms-input' style='width:130px;flex:none;height:24px;font-size:12px' onChange={(e: any) => {
               const v = e.target.value;
@@ -362,16 +359,16 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
               const rule: AccessRule | null = v === 'public' ? { roles: ['public'] } : v === 'login' ? { roles: ['login'] } : v === 'own' ? { roles: ['login'], filter: { created_by: '$USER' } } : null;
               if (rule) change((d) => ({ ...d, access: { ...(d.access || {}), [a]: [...(d.access?.[a] || []), rule] } }), true);
             }}>
-              <option value=''>+ {T('规则', 'Rule')}</option>
-              <option value='public'>{T('所有人', 'Everybody')}</option>
-              <option value='login'>{T('登录的人', 'Signed in')}</option>
-              {a !== 'create' ? <option value='own'>{T('自己的记录', 'Their own records')}</option> : null}
+              <option value=''>+ {T('collections.rule', 'Rule')}</option>
+              <option value='public'>{T('collections.everybody', 'Everybody')}</option>
+              <option value='login'>{T('collections.signedIn', 'Signed in')}</option>
+              {a !== 'create' ? <option value='own'>{T('collections.theirOwnRecords', 'Their own records')}</option> : null}
             </select>
           </div>
           {() => {
             shape();
             const rules = untrack(def)!.access?.[a] || [];
-            if (!rules.length) return <div class='cms-hint'>{T('不允许（只有编辑者）', 'Nobody (only editors)')}</div>;
+            if (!rules.length) return <div class='cms-hint'>{T('collections.nobodyOnlyEditors', 'Nobody (only editors)')}</div>;
             return rules.map((_, i) => <RuleRow a={a} i={i} />);
           }}
         </div>
@@ -385,13 +382,13 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
     return (
       <div class='cms-line' style='gap:6px;margin-top:6px;align-items:flex-start'>
         <div style='width:180px'>
-          <input class='cms-input cms-code' title={T('角色，逗号隔开', 'Roles, with commas')} value={() => (rule()?.roles || []).join(', ')} onInput={(e: any) => setRule({ roles: e.target.value.split(',').map((x: string) => x.trim()).filter(Boolean) })} />
-          <div class='cms-hint'>{T('谁', 'Who')}</div>
+          <input class='cms-input cms-code' title={T('collections.rolesWithCommas', 'Roles, with commas')} value={() => (rule()?.roles || []).join(', ')} onInput={(e: any) => setRule({ roles: e.target.value.split(',').map((x: string) => x.trim()).filter(Boolean) })} />
+          <div class='cms-hint'>{T('collections.who', 'Who')}</div>
         </div>
         {q.a !== 'create' ? (
           <div class='cms-grow'>
             <FilterEditor value={() => rule()?.filter} onChange={(f) => setRule({ filter: f })} fields={() => def()?.fields || []} />
-            <div class='cms-hint'>{T('哪些记录（条件）', 'Which records (a filter)')}</div>
+            <div class='cms-hint'>{T('collections.whichRecordsAFilter', 'Which records (a filter)')}</div>
           </div>
         ) : (
           <span class='cms-grow'></span>
@@ -399,13 +396,13 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
         {q.a !== 'delete' ? (
           <div style='width:200px'>
             <input
-              class='cms-input cms-code' placeholder={T('所有字段', 'All fields')} value={() => (rule()?.fields || []).join(', ')}
+              class='cms-input cms-code' placeholder={T('collections.allFields', 'All fields')} value={() => (rule()?.fields || []).join(', ')}
               onInput={(e: any) => {
                 const fields = e.target.value.split(',').map((x: string) => x.trim()).filter(Boolean);
                 setRule({ fields: fields.length ? fields : undefined });
               }}
             />
-            <div class='cms-hint'>{q.a === 'list' || q.a === 'get' ? T('能看到的字段', 'Fields they see') : T('能填写的字段', 'Fields they fill in')}</div>
+            <div class='cms-hint'>{q.a === 'list' || q.a === 'get' ? T('collections.fieldsTheySee', 'Fields they see') : T('collections.fieldsTheyFillIn', 'Fields they fill in')}</div>
           </div>
         ) : null}
         <button class='cms-btn small' onClick={() => change((d) => ({ ...d, access: { ...(d.access || {}), [q.a]: (d.access?.[q.a] || []).filter((_, j) => j !== q.i) } }), true)}>×</button>
@@ -426,7 +423,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
       const file = input.files?.[0];
       input.remove();
       if (!file) return;
-      if (file.size > 4.5 * 1024 * 1024) return setError(T('文件太大（最多约 4.5 MB）：请分成几个文件', 'The file is too big (4.5 MB at most): split it'));
+      if (file.size > 4.5 * 1024 * 1024) return setError(T('collections.theFileIsToo', 'The file is too big (4.5 MB at most): split it'));
       const buf = await file.arrayBuffer();
       let csv: string;
       try {
@@ -446,7 +443,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
     const lineText = (l: ImportResult['lines'][number]) =>
       l.message || Object.entries(l.errors || {}).map(([k, v]) => `${k}: ${errorText(v as ValueError, designerLang())}`).join('；');
     openModal({
-      title: T(`导入 ${fileName}`, `Import ${fileName}`),
+      title: T('collections.importFile', 'Import {file}', { file: fileName }),
       wide: true,
       body: () => (
         <div class='cms-import' style='padding:4px 10px'>
@@ -456,20 +453,19 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
               <div>
                 <div style='margin-bottom:6px;font-weight:600'>
                   {done()
-                    ? T(`导入了：新建 ${r.created} 条，修改 ${r.updated} 条${r.failed ? `；${r.failed} 行没有导入` : ''}`, `Imported: ${r.created} new, ${r.updated} changed${r.failed ? `; ${r.failed} rows not` : ''}`)
-                    : T(`共 ${r.rows} 行：新建 ${r.created} 条，修改 ${r.updated} 条（有 id 的行）${r.failed ? `，${r.failed} 行有错（不导入）` : ''}`, `${r.rows} rows: ${r.created} new, ${r.updated} changed (rows with an id)${r.failed ? `, ${r.failed} with errors (left out)` : ''}`)}
+                    ? T('collections.importedCreatedNewUpdated', 'Imported: {created} new, {updated} changed', { ...r }) + (r.failed ? T('collections.failedRowsNot', '; {failed} rows not', { ...r }) : '')
+                    : T('collections.rowsRowsCreatedNew', '{rows} rows: {created} new, {updated} changed (rows with an id)', { ...r }) + (r.failed ? T('collections.failedWithErrorsLeft', ', {failed} with errors (left out)', { ...r }) : '')}
                 </div>
-                {r.ignored.length ? <div class='cms-hint'>{T(`不是字段的列，不导入：${r.ignored.join('、')}`, `Columns that are no field, left out: ${r.ignored.join(', ')}`)}</div> : null}
+                {r.ignored.length ? <div class='cms-hint'>{T('collections.columnsThatAreNo', 'Columns that are no field, left out: {columns}', { columns: r.ignored.join(T('collections.sign3', ', ')) })}</div> : null}
                 {r.lines.length ? (
                   <table class='cms-table' style='margin-top:6px;font-size:12px'>
-                    <tr><th>{T('行', 'Line')}</th><th>id</th><th style='text-align:left'>{T('错误', 'Error')}</th></tr>
+                    <tr><th>{T('collections.line', 'Line')}</th><th>id</th><th style='text-align:left'>{T('collections.error', 'Error')}</th></tr>
                     {r.lines.map((l) => <tr><td>{String(l.line)}</td><td>{l.id ? String(l.id) : ''}</td><td class='cms-error'>{lineText(l)}</td></tr>)}
                   </table>
                 ) : null}
                 {done() ? null : (
                   <div class='cms-hint' style='margin-top:8px'>
-                    {T('第一行是字段名（或显示名）。这里检查了格式和必填；不重复、关联、权限在导入时检查，没通过的行不导入。每一行都像在后台新建或修改（钩子和流程照常运行）。',
-                      'The first line names the fields (or their labels). Formats and required values are checked here; unique values, references and rules when importing (rows that fail are left out). Each row is like a new or changed record in the admin (hooks and flows run).')}
+                    {T('collections.theFirstLineNames', 'The first line names the fields (or their labels). Formats and required values are checked here; unique values, references and rules when importing (rows that fail are left out). Each row is like a new or changed record in the admin (hooks and flows run).')}
                   </div>
                 )}
               </div>
@@ -477,7 +473,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
           }}
         </div>
       ),
-      okText: () => (done() ? T('关闭', 'Close') : busy() ? '…' : T(`导入 ${check.created + check.updated} 条`, `Import ${check.created + check.updated}`)),
+      okText: () => (done() ? T('collections.close', 'Close') : busy() ? '…' : T('collections.importN', 'Import {n}', { n: check.created + check.updated })),
       ok: async () => {
         if (done()) return true;
         if (busy() || !(check.created + check.updated)) return false;
@@ -526,23 +522,23 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
       <div>
         <div class='cms-line' style='gap:8px;padding:4px 0 8px'>
           <input
-            class='cms-input' style='max-width:260px' placeholder={d.titleField ? T(`搜索 ${d.titleField}…`, `Search ${d.titleField}…`) : T('id…', 'id…')}
+            class='cms-input' style='max-width:260px' placeholder={d.titleField ? T('collections.searchField', 'Search {field}…', { field: d.titleField }) : T('collections.id', 'id…')}
             onInput={(e: any) => {
               setQ(e.target.value);
               clearTimeout(timer);
               timer = setTimeout(() => (setPage(0), void load()), 300);
             }}
           />
-          <button class='cms-btn small primary' onClick={() => editRecord(d, null, load)}>+ {T('新记录', 'New record')}</button>
+          <button class='cms-btn small primary' onClick={() => editRecord(d, null, load)}>+ {T('collections.newRecord', 'New record')}</button>
           <button class='cms-btn small' onClick={() => void load()}>↻</button>
-          <button class='cms-btn small cms-csv-out' title={T('导出 CSV（有搜索时只导出搜到的）', 'Export CSV (with a search: what it finds)')} onClick={() => {
+          <button class='cms-btn small cms-csv-out' title={T('collections.exportCsvWithA', 'Export CSV (with a search: what it finds)')} onClick={() => {
             // a download (Content-Disposition): the page stays; not a link, which the router would take
             const search = searchOf();
             location.href = `/api/cms/admin/csv?c=${name}${search ? `&filter=${encodeURIComponent(JSON.stringify(search))}` : ''}`;
-          }}>{T('导出', 'Export')}</button>
-          <button class='cms-btn small cms-csv-in' title={T('从 CSV 导入：有 id 的行修改那条记录，没有的新建', 'Import CSV: a row with an id changes that record, others are new')} onClick={() => pickCsv(name, load)}>{T('导入…', 'Import…')}</button>
+          }}>{T('collections.export', 'Export')}</button>
+          <button class='cms-btn small cms-csv-in' title={T('collections.importCsvARow', 'Import CSV: a row with an id changes that record, others are new')} onClick={() => pickCsv(name, load)}>{T('collections.import', 'Import…')}</button>
           <span class='cms-grow'></span>
-          <span class='cms-hint'>{() => (busy() ? '…' : T(`共 ${total()} 条`, `${total()} records`))}</span>
+          <span class='cms-hint'>{() => (busy() ? '…' : T('collections.nRecordsInAll', '{n} records in all', { n: total() }))}</span>
           <button class='cms-btn small' disabled={() => page() === 0} onClick={() => (setPage(page() - 1), void load())}>‹</button>
           <span class='cms-hint'>{() => `${page() + 1} / ${Math.max(1, Math.ceil(total() / LIMIT))}`}</span>
           <button class='cms-btn small' disabled={() => (page() + 1) * LIMIT >= total()} onClick={() => (setPage(page() + 1), void load())}>›</button>
@@ -551,7 +547,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
           <tr>
             <th>id</th>
             {shownFields.map((f) => <th>{labelOf(f.label, designerLang()) || f.name}</th>)}
-            <th>{T('更新', 'Updated')}</th>
+            <th>{T('collections.updated', 'Updated')}</th>
           </tr>
           {() =>
             items().map((it) => (
@@ -636,7 +632,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
         case 'select':
           return (
             <select class='cms-input' onChange={(e: any) => set(f.name, e.target.value)}>
-              <option value=''>{T('（无）', '(none)')}</option>
+              <option value=''>{T('collections.none', '(none)')}</option>
               {(f.options || []).map((o) => <option value={o.value} selected={v === o.value}>{labelOf(o.label, designerLang()) || o.value}</option>)}
             </select>
           );
@@ -645,7 +641,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
             <>
               {() => (
                 <select class='cms-input' onChange={(e: any) => set(f.name, e.target.value ? Number(e.target.value) : null)}>
-                  <option value=''>{T('（无）', '(none)')}</option>
+                  <option value=''>{T('collections.none', '(none)')}</option>
                   {refOptions[f.name]().map((o) => <option value={String(o.id)} selected={v === o.id}>{`${o.title} (#${o.id})`}</option>)}
                 </select>
               )}
@@ -655,7 +651,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
           return (
             <div class='cms-line'>
               <input class='cms-input' value={typeof v === 'string' ? v : ''} ref={(el: any) => (imageInputs[f.name] = el)} onInput={(e: any) => set(f.name, e.target.value)} />
-              <button class='cms-btn' onClick={() => openMediaLibrary({ only: 'image', pick: (url) => (set(f.name, url), imageInputs[f.name] && (imageInputs[f.name].value = url), reopen()) })}>{T('选择…', 'Choose…')}</button>
+              <button class='cms-btn' onClick={() => openMediaLibrary({ only: 'image', pick: (url) => (set(f.name, url), imageInputs[f.name] && (imageInputs[f.name].value = url), reopen()) })}>{T('collections.choose', 'Choose…')}</button>
             </div>
           );
       }
@@ -690,7 +686,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
       done();
     };
     const del = async () => {
-      if (!item || !confirm(T(`删除记录 #${item.id}？`, `Delete record #${item.id}?`))) return;
+      if (!item || !confirm(T('collections.deleteRecordId', 'Delete record #{id}?', { id: item.id }))) return;
       const r = await call('admin/data/delete', { c: d.name, id: item.id });
       if (r.status !== 'ok') return setGeneral(r.message || r.code);
       reopenOff = true;
@@ -702,7 +698,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
     const reopen = () => !reopenOff && setTimeout(show, 0);
     const show = () =>
       openModal({
-        title: item ? `${labelOf(d.label, designerLang()) || d.name} #${item.id}` : T(`新记录：${labelOf(d.label, designerLang()) || d.name}`, `New record: ${labelOf(d.label, designerLang()) || d.name}`),
+        title: item ? `${labelOf(d.label, designerLang()) || d.name} #${item.id}` : T('collections.newRecordName', 'New record: {name}', { name: labelOf(d.label, designerLang()) || d.name }),
         wide: true,
         body: () => (
           <div>
@@ -712,15 +708,15 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
                 <div class='cms-error'>{() => errors()[f.name] || ''}</div>
               </Row>
             ))}
-            {item ? <div class='cms-hint' style='padding:4px 10px'>{`${T('建立', 'Made')} ${when(String(values.created_at || ''))} ${values.created_by || ''} · ${T('更新', 'Updated')} ${when(String(values.updated_at || ''))} ${values.updated_by || ''}`}</div> : null}
+            {item ? <div class='cms-hint' style='padding:4px 10px'>{`${T('collections.made', 'Made')} ${when(String(values.created_at || ''))} ${values.created_by || ''} · ${T('collections.updated', 'Updated')} ${when(String(values.updated_at || ''))} ${values.updated_by || ''}`}</div> : null}
             <div class='cms-line' style='padding:4px 10px'>
               <div class='cms-error cms-grow'>{general}</div>
-              {item ? <button class='cms-btn small' style='color:#d1242f' onClick={() => void del()}>{T('删除这条', 'Delete it')}</button> : null}
+              {item ? <button class='cms-btn small' style='color:#d1242f' onClick={() => void del()}>{T('collections.deleteIt', 'Delete it')}</button> : null}
             </div>
           </div>
         ),
         ok: saveIt,
-        okText: T('保存', 'Save'),
+        okText: T('collections.save', 'Save'),
       });
     show();
   };
@@ -735,22 +731,22 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
     let open = !(d.access?.list?.length || d.access?.get?.length);
     const [result, setResult] = createSignal<{ id: string; path?: string; ok: boolean; message?: string }[]>([]);
     const PAGES: [CrudPage, string, string][] = [
-      ['list', T('列表', 'List'), ''],
-      ['detail', T('一条记录', 'A record'), '/:id'],
-      ['create', T('新建', 'New'), '/new'],
-      ['edit', T('修改', 'Change'), '/:id/edit'],
+      ['list', T('collections.list', 'List'), ''],
+      ['detail', T('collections.aRecord', 'A record'), '/:id'],
+      ['create', T('collections.new', 'New'), '/new'],
+      ['edit', T('collections.change', 'Change'), '/:id/edit'],
     ];
     openModal({
-      title: T(`为 ${d.name} 生成页面`, `Pages for ${d.name}`),
+      title: T('collections.pagesForName', 'Pages for {name}', { name: d.name }),
       body: () => (
         <div>
-          <Row label={T('地址', 'Address')}>
+          <Row label={T('collections.address', 'Address')}>
             <input class='cms-input cms-code' value={base} onInput={(e: any) => (base = e.target.value.trim())} />
           </Row>
-          <Row label={T('页面 id 前缀', 'Page ids')}>
+          <Row label={T('collections.pageIds', 'Page ids')}>
             <input class='cms-input cms-code' value={prefix} onInput={(e: any) => (prefix = e.target.value.trim())} />
           </Row>
-          <Row label={T('页面', 'Pages')}>
+          <Row label={T('collections.pages', 'Pages')}>
             <div style='display:flex;flex-direction:column;gap:2px'>
               {PAGES.map(([k, text, rest]) => (
                 <label class='cms-line'>
@@ -759,9 +755,9 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
               ))}
             </div>
           </Row>
-          <Row label={T('访客', 'Visitors')}>
+          <Row label={T('collections.visitors', 'Visitors')}>
             <label class='cms-line'>
-              <input type='checkbox' checked={open} onChange={(e: any) => (open = e.target.checked)} /> {T('允许所有人查看（列表、详情）', 'Everybody may see them (list, record)')}
+              <input type='checkbox' checked={open} onChange={(e: any) => (open = e.target.checked)} /> {T('collections.everybodyMaySeeThem', 'Everybody may see them (list, record)')}
             </label>
           </Row>
           {() =>
@@ -781,7 +777,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
       ok: async () => {
         if (result().length) return true;
         if (dirty()) {
-          setError(T('先保存集合', 'Save the collection first'));
+          setError(T('collections.saveTheCollectionFirst', 'Save the collection first'));
           return true;
         }
         const docs = crudPages(d, { base, id: prefix, pages: [...which] });
@@ -800,12 +796,12 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
             const name = d.name;
             setCurrent(null);
             select(name);
-          } else out.push({ id: T('权限', 'Rules'), ok: false, message: r.message || r.code });
+          } else out.push({ id: T('collections.rules', 'Rules'), ok: false, message: r.message || r.code });
         }
         setResult(out);
         return false;
       },
-      okText: T('生成', 'Make them'),
+      okText: T('collections.makeThem', 'Make them'),
     });
   };
 
@@ -813,8 +809,8 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
     <div css={panelCss} class='cms-coll cms-split'>
       <div class='cms-split-list'>
         <div class='cms-line' style='padding:10px;gap:6px'>
-          <b class='cms-grow'>{T('集合', 'Collections')}</b>
-          <button class='cms-btn small primary' onClick={create}>+ {T('新建', 'New')}</button>
+          <b class='cms-grow'>{T('collections.collections', 'Collections')}</b>
+          <button class='cms-btn small primary' onClick={create}>+ {T('collections.new', 'New')}</button>
           <button class='cms-btn small' onClick={() => void reload()}>↻</button>
         </div>
         <div style='overflow:auto;flex:1'>
@@ -829,7 +825,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
               </div>
             ))
           }
-          {() => (list().length ? null : <div class='cms-hint' style='padding:10px'>{T('还没有集合。集合是一张表：新闻、产品、留言……', 'No collections yet. A collection is a table: news, products, messages …')}</div>)}
+          {() => (list().length ? null : <div class='cms-hint' style='padding:10px'>{T('collections.noCollectionsYetA', 'No collections yet. A collection is a table: news, products, messages …')}</div>)}
         </div>
       </div>
       <div class='cms-split-main'>
@@ -839,14 +835,14 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
               <div class='cms-line cms-split-bar'>
                 <b>{() => def()?.name || ''}</b>
                 <div class='cms-seg'>
-                  <button class={() => (tab() === 'fields' ? 'on' : '')} onClick={() => setTab('fields')}>{T('字段', 'Fields')}</button>
-                  <button class={() => (tab() === 'access' ? 'on' : '')} onClick={() => setTab('access')}>{T('权限', 'Rules')}</button>
-                  <button class={() => (tab() === 'records' ? 'on' : '')} disabled={() => !rev()} onClick={() => setTab('records')}>{T('记录', 'Records')}</button>
+                  <button class={() => (tab() === 'fields' ? 'on' : '')} onClick={() => setTab('fields')}>{T('collections.fields', 'Fields')}</button>
+                  <button class={() => (tab() === 'access' ? 'on' : '')} onClick={() => setTab('access')}>{T('collections.rules', 'Rules')}</button>
+                  <button class={() => (tab() === 'records' ? 'on' : '')} disabled={() => !rev()} onClick={() => setTab('records')}>{T('collections.records', 'Records')}</button>
                 </div>
                 <span class='cms-grow'></span>
-                <button class='cms-btn small' disabled={() => !rev()} onClick={generate}>{T('生成页面…', 'Make pages…')}</button>
-                <button class='cms-btn small' onClick={() => void remove()}>{T('删除', 'Delete')}</button>
-                <button class='cms-btn small primary' disabled={() => !dirty()} onClick={() => void save()}>{T('保存', 'Save')}</button>
+                <button class='cms-btn small' disabled={() => !rev()} onClick={generate}>{T('collections.makePages', 'Make pages…')}</button>
+                <button class='cms-btn small' onClick={() => void remove()}>{T('collections.delete', 'Delete')}</button>
+                <button class='cms-btn small primary' disabled={() => !dirty()} onClick={() => void save()}>{T('collections.save', 'Save')}</button>
               </div>
               <div class='cms-error' style='padding:4px 12px'>{error}</div>
               <div style='flex:1;overflow:auto;padding:4px 12px 16px'>
@@ -858,7 +854,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
               </div>
             </>
           ) : (
-            <div class='cms-hint' style='padding:24px'>{T('选择或新建一个集合。', 'Choose a collection, or make one.')}</div>
+            <div class='cms-hint' style='padding:24px'>{T('collections.chooseACollectionOr', 'Choose a collection, or make one.')}</div>
           )
         }
       </div>
