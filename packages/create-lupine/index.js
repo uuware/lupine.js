@@ -333,12 +333,12 @@ async function addApp(name, template, versions) {
 async function init() {
   console.log('Fetching latest versions...');
   const versions = {
-    'lupine.api': getLatestVersion('lupine.api', '^1.3.4'),
-    'lupine.web': getLatestVersion('lupine.web', '^1.3.4'),
-    'lupine.core': getLatestVersion('lupine.core', '^1.1.4'),
+    'lupine.api': getLatestVersion('lupine.api', '^1.3.5'),
+    'lupine.web': getLatestVersion('lupine.web', '^1.3.5'),
+    'lupine.core': getLatestVersion('lupine.core', '^1.1.5'),
     'lupine.web.components': getLatestVersion('lupine.web.components', '^1.3.3'),
-    'lupine.native.core': getLatestVersion('lupine.native.core', '^1.1.7'),
-    'lupine.native.components': getLatestVersion('lupine.native.components', '^1.1.5'),
+    'lupine.native.core': getLatestVersion('lupine.native.core', '^1.1.8'),
+    'lupine.native.components': getLatestVersion('lupine.native.components', '^1.1.6'),
     'lupine.press': getLatestVersion('lupine.press', '^1.3.4'),
     'lupine.cms': getLatestVersion('lupine.cms', '^0.1.0', 2, true),
   };

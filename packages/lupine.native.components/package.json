@@ -1,6 +1,6 @@
 {
   "name": "lupine.native.components",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "license": "MIT",
   "author": "uuware.com",
   "homepage": "https://github.com/uuware/lupine.js",
@@ -37,7 +37,7 @@
     "npm-publish": "npm publish --access public"
   },
   "dependencies": {
-    "lupine.core": "^1.1.4",
-    "lupine.native.core": "^1.1.7"
+    "lupine.core": "^1.1.5",
+    "lupine.native.core": "^1.1.8"
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "lupine.native.core",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "license": "MIT",
   "author": "uuware.com",
   "homepage": "https://github.com/uuware/lupine.js",
@@ -50,7 +50,7 @@
     "test": "npm run test:build && npm run test:run"
   },
   "dependencies": {
-    "lupine.core": "^1.1.4",
+    "lupine.core": "^1.1.5",
     "esbuild": "^0.24.2"
   },
   "peerDependencies": {
