@@ -217,6 +217,34 @@ export const ask = async () =&gt; {
 };
 </code></pre>
 <p><code>ColorGrid</code> 是一格格的色块（<code>colors</code>，默认 <code>swatches</code>；<code>size</code>）。<code>ColorPicker</code> 是色块加上色相、饱和度、亮度滑块，加 <code>alpha</code> 还有透明度，以及一个输入十六进制颜色的框。<code>ColorField</code> 显示颜色，点击后在面板里打开取色器；<code>pickColor</code> 只打开面板。<code>hexToHsl</code> 和 <code>hslToHex</code> 用于颜色换算。</p>
+<h2 id="渐变色"><a class="header-anchor" href="#渐变色">#</a>渐变色</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { editGradient, GradientEditor, gradientCss, GradientItem, GradientValue, pickGradient } from &#39;lupine.native.components&#39;;
+
+export const Editor = () =&gt; {
+  const [g, setG] = createSignal&lt;GradientValue&gt;({ angle: 90, stops: [{ color: &#39;#ff5f6d&#39;, at: 0 }, { color: &#39;#ffc371&#39;, at: 100 }] });
+  return &lt;GradientEditor value={g()} onChange={setG} /&gt;;
+};
+
+const list: GradientItem[] = [{ id: 1, name: &#39;Sunset&#39;, css: &#39;linear-gradient(90deg, #ff5f6d 0%, #ffc371 100%)&#39; }];
+
+export const choose = async () =&gt; {
+  const made = await editGradient({ title: &#39;背景色&#39; }); // 取消时为 null
+  if (made) console.log(gradientCss(made));
+  const chosen = await pickGradient({
+    load: async (search) =&gt; list.filter((g) =&gt; g.name.includes(search)),
+    onSave: async ({ id, name, css }) =&gt; {
+      const item = { id: id ?? Date.now(), name, css };
+      list.push(item); // 或者保存到服务器
+      return item;
+    },
+    onRemove: async (item) =&gt; (list.splice(list.indexOf(item), 1), true),
+  });
+  console.log(chosen?.css);
+};
+</code></pre>
+<p><code>GradientEditor</code> 用来编辑线性渐变：名称（<code>named</code>）、在浅色和深色背景上的效果、颜色条上的各个颜色（拖动可移动位置，点按可选中，用 + 和垃圾桶添加、删除；第一个和最后一个固定在两端；<code>maxStops</code> 默认 8）、选中颜色的取色器（<code>ColorPicker</code>）以及角度。<code>editGradient</code> 在从底部弹出的面板里打开它，返回编辑好的渐变，取消时返回 <code>null</code>。</p>
+<p><code>pickGradient</code> 打开一个渐变色列表面板供选择：可以搜索；给了 <code>onSave</code> 和 <code>onRemove</code> 时，还能新建、修改（在 <code>editGradient</code> 里）和删除（会先确认）。<code>load(search)</code> 提供列表；<code>onSave</code> 收到 <code>{ id, name, css, value }</code>（没有 <code>id</code> 表示新建），返回保存后的项，失败时返回 <code>null</code>；<code>onRemove</code> 删除成功时返回 <code>true</code>。<code>selected</code> 标出当前选中的那一个。</p>
+<p>主题颜色：<code>presets</code> 是一组按钮，把 <code>var(--primary-bg-color)</code> 这样的值放到选中的位置；<code>resolve(color, mode)</code> 告诉组件它在 <code>&#39;light&#39;</code> 和 <code>&#39;dark&#39;</code> 下实际是什么颜色（用于预览和列表）。<code>parseGradient(css)</code> 把 CSS 线性渐变解析成 <code>{ angle, stops }</code>（单个颜色解析成两个相同的颜色点），<code>gradientCss(value)</code> 则生成 CSS。</p>
 <h2 id="自己做选择器"><a class="header-anchor" href="#自己做选择器">#</a>自己做选择器</h2><p><code>openSheet</code> 打开一个面板，带标题、“取消”，给了 <code>done</code> 时还有“完成”按钮。它返回所选的值，关闭时返回 <code>null</code>：</p>
 <pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { openSheet, Stepper, T } from &#39;lupine.native.components&#39;;

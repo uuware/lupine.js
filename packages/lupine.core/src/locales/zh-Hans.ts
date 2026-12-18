@@ -137,5 +137,18 @@ export const zhHans: LnTexts = {
     noEvents: '没有日程',
     weekdaysShort: '周日,周一,周二,周三,周四,周五,周六',
     tasksN: '{n} 项任务',
+    // gradients
+    name: '名称',
+    new: '新建',
+    sample: '示例文字',
+    colors: '颜色',
+    angle: '角度',
+    editGradient: '编辑渐变色',
+    newGradient: '新建渐变色',
+    chooseGradient: '选择渐变色',
+    nameNeeded: '请输入名称',
+    deleteGradient: '确定删除“{name}”吗？',
+    maxStops: '最多 {n} 个颜色',
+    endStopsStay: '第一个和最后一个颜色不能删除',
   },
 };

@@ -183,6 +183,62 @@ export const Feed = () =&gt; {
 </tr>
 </tbody></table>
 <p><code>confetti(options?)</code> 立刻在所有内容上方撒彩带，返回一个把它撤掉的函数。<code>kind</code> 可以是 <code>&#39;burst&#39;</code>（默认）、<code>&#39;cannons&#39;</code>（从底部两角喷出）或 <code>&#39;rain&#39;</code>（持续 <code>duration</code> ms，默认 2500，每秒 <code>rate</code> 片）；其他选项和 <code>Particles</code>（见下文）的一次喷发相同：<code>confetti({ shapes: [&#39;star&#39;], colors: [&#39;#ffcc00&#39;], count: 50 })</code>。</p>
+<h2 id="装饰线"><a class="header-anchor" href="#装饰线">#</a>装饰线</h2><p><code>DecoLine</code> 是一条会动的装饰线，放在标题下或页面的各部分之间：霓虹、激光、心跳、音符、跑马灯、条纹、扭转的彩带或绳子、点线。颜色和粗细都可以自己定。</p>
+<pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { DecoLine, neonColors, T } from &#39;lupine.native.components&#39;;
+
+export const Title = (p: { text: string; shown: () =&gt; boolean }) =&gt; (
+  &lt;View style={{ gap: 6 }}&gt;
+    &lt;T kind=&#39;title&#39;&gt;{p.text}&lt;/T&gt;
+    &lt;DecoLine kind=&#39;twist&#39; colors={[&#39;#ff5f8f&#39;, &#39;#ffb03a&#39;, &#39;#3fa9ff&#39;]} height={4} running={p.shown} /&gt;
+  &lt;/View&gt;
+);
+
+export const Neon = () =&gt; &lt;DecoLine kind=&#39;neon&#39; colors={neonColors.cool} /&gt;;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>式样</th>
+<th>效果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>neon</code>、<code>neon-dash</code></td>
+<td>带白色内芯和光晕的流动光谱；一段段发光的虚线</td>
+</tr>
+<tr>
+<td><code>laser</code></td>
+<td>淡色底线上，一道带白色光头的光束扫过，然后停一下</td>
+</tr>
+<tr>
+<td><code>heartbeat</code>、<code>notes</code></td>
+<td>心电图的心跳；像旋律一样高低排列、轻轻跳动的音符</td>
+</tr>
+<tr>
+<td><code>lights</code></td>
+<td>沿线的一排灯，每三盏亮一盏，依次追逐</td>
+</tr>
+<tr>
+<td><code>stripes</code>、<code>bands</code>、<code>ribbon</code>、<code>drift</code></td>
+<td>斜条纹；柔和的色带；宽色带加短过渡；一条缓慢漂移的长渐变</td>
+</tr>
+<tr>
+<td><code>twist</code>、<code>twist-short</code>、<code>rope</code></td>
+<td>扭转的彩带（一节节尖头相接，<code>twist-short</code> 每节短一些）；几股拧成的圆绳</td>
+</tr>
+<tr>
+<td><code>dots-glow</code>、<code>dots-scroll</code>、<code>dots-comet</code>、<code>dots-wave</code></td>
+<td>颜色流动的发光圆点；滚动的圆点；滑过淡色圆点的流星；波浪起伏的圆点</td>
+</tr>
+</tbody></table>
+<ul>
+<li><code>colors</code>：1 到 8 个，每种式样按顺序循环使用。不给时，<code>neon</code>、<code>neon-dash</code>、<code>dots-glow</code> 用 <code>neonColors.spectrum</code>（另有 <code>neonColors.cool</code>、<code>neonColors.warm</code> 两组），其他式样用默认的三色。</li>
+<li><code>height</code>（默认 4）：线的粗细。音符、心跳、扭转、绳子和点线会按需要比它高一些，并占用这部分空间，所以上面的标题会被撑开。</li>
+<li><code>running</code>：为 <code>false</code> 时停在原处（比如页面不在屏幕上）。应用在后台时也会停；系统要求减少动态效果时不动。</li>
+<li><code>style</code>、<code>testID</code>。宽度和父元素一样，自己测量。</li>
+</ul>
+<p>这些线是一步一步跳的，而不是平滑移动：一个时钟每秒让所有线走 3 步，每一步只改很少的东西（整排一起移动）。在 Android 上，任何会动的东西都会让整个窗口重画，这样每秒只重画 3 次而不是 30 次。颜色可以用 <code>pickGradient</code> 和 <code>editGradient</code>（<a href="javascript:lpPressLoad('/zh/native-components/pickers')">选择器</a>）来选。</p>
 <h2 id="减少动态效果"><a class="header-anchor" href="#减少动态效果">#</a>减少动态效果</h2><p>用户在系统里要求减少动态效果（减弱动态效果、关闭动画）时，<code>reduceMotion()</code> 为 true；它只读取一次。这时只为好看而动的效果会保持静止或只淡入淡出：<code>FadeIn</code>、<code>Pulse</code>、<code>Spin</code>、<code>Shake</code>，以及上面所有的效果（<code>WordRotate</code> 改为淡入淡出，<code>confetti</code> 什么都不显示）。自己做动画时也请检查它。</p>
 <p>一直在动的效果（<code>Pulse</code>、<code>Spin</code>、<code>TextWave</code>、<code>Shimmer</code>、<code>Marquee</code>、加载转圈和动画图标）由平台用 <a href="javascript:lpPressLoad('/zh/native/animation')"><code>repeat</code></a> 来动：在 iOS 和网页上不占应用的 CPU；在 Android 上每一步都要重画窗口（见 <code>decorationRate</code>）。</p>
 <h2 id="粒子"><a class="header-anchor" href="#粒子">#</a>粒子</h2><p>彩纸、雪花、烟花：把 <code>Particles</code> 放在页面最后，盖在所有内容上面。</p>

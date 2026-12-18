@@ -183,6 +183,62 @@ export const Feed = () =&gt; {
 </tr>
 </tbody></table>
 <p><code>confetti(options?)</code> throws confetti over everything at once and returns a function that takes it away. <code>kind</code> is <code>&#39;burst&#39;</code> (default), <code>&#39;cannons&#39;</code> (from both bottom corners) or <code>&#39;rain&#39;</code> (for <code>duration</code> ms, 2500, at <code>rate</code> a second); the other options are those of a burst of <code>Particles</code> (below): <code>confetti({ shapes: [&#39;star&#39;], colors: [&#39;#ffcc00&#39;], count: 50 })</code>.</p>
+<h2 id="decorative-lines"><a class="header-anchor" href="#decorative-lines">#</a>Decorative lines</h2><p><code>DecoLine</code> is a line that moves, for under a title or between parts of a page: neon, a laser, a heart monitor, notes, lights, stripes, a twisted ribbon or rope, dotted lines. It takes any colours and any height.</p>
+<pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
+import { DecoLine, neonColors, T } from &#39;lupine.native.components&#39;;
+
+export const Title = (p: { text: string; shown: () =&gt; boolean }) =&gt; (
+  &lt;View style={{ gap: 6 }}&gt;
+    &lt;T kind=&#39;title&#39;&gt;{p.text}&lt;/T&gt;
+    &lt;DecoLine kind=&#39;twist&#39; colors={[&#39;#ff5f8f&#39;, &#39;#ffb03a&#39;, &#39;#3fa9ff&#39;]} height={4} running={p.shown} /&gt;
+  &lt;/View&gt;
+);
+
+export const Neon = () =&gt; &lt;DecoLine kind=&#39;neon&#39; colors={neonColors.cool} /&gt;;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>neon</code>, <code>neon-dash</code></td>
+<td>a spectrum that flows along with a white core and a glow; in lit dashes</td>
+</tr>
+<tr>
+<td><code>laser</code></td>
+<td>a pale line, a beam with a white head crosses it, then a pause</td>
+</tr>
+<tr>
+<td><code>heartbeat</code>, <code>notes</code></td>
+<td>the beats of a heart monitor; notes up and down as in a tune, which bob a little</td>
+</tr>
+<tr>
+<td><code>lights</code></td>
+<td>lights along the line, every third one lit, chasing along</td>
+</tr>
+<tr>
+<td><code>stripes</code>, <code>bands</code>, <code>ribbon</code>, <code>drift</code></td>
+<td>slanted stripes; soft bands; wide bands with short blends; one long soft gradient that drifts</td>
+</tr>
+<tr>
+<td><code>twist</code>, <code>twist-short</code>, <code>rope</code></td>
+<td>a ribbon that twists (lenses tip to tip, short ones in <code>twist-short</code>); strands twisted into a round rope</td>
+</tr>
+<tr>
+<td><code>dots-glow</code>, <code>dots-scroll</code>, <code>dots-comet</code>, <code>dots-wave</code></td>
+<td>glowing dots whose colours flow; dots rolling along; a comet that slides over pale dots; dots in a wave</td>
+</tr>
+</tbody></table>
+<ul>
+<li><code>colors</code>: 1 to 8, each kind goes round them. Without them <code>neon</code>, <code>neon-dash</code> and <code>dots-glow</code> take <code>neonColors.spectrum</code> (<code>neonColors.cool</code> and <code>neonColors.warm</code> are two more sets), the others three colours.</li>
+<li><code>height</code> (4): how thick the line is. Notes, heartbeat, twist, rope and the dots are as high as they need around it and take that room, so a title above them moves up.</li>
+<li><code>running</code>: <code>false</code> stops it where it is (its page is not on the screen). It stops in the background too, and stays still when the system asks for less motion.</li>
+<li><code>style</code>, <code>testID</code>. It is as wide as its parent and measures itself.</li>
+</ul>
+<p>The lines step instead of moving smoothly: one clock moves all of them a step three times a second, and each step changes a few things only (a row moves as one). On Android, where anything that moves draws the whole window again, that is 3 frames a second instead of 30. <code>pickGradient</code> and <code>editGradient</code> (<a href="javascript:lpPressLoad('/en/native-components/pickers')">Pickers</a>) choose colours for them.</p>
 <h2 id="less-motion"><a class="header-anchor" href="#less-motion">#</a>Less motion</h2><p><code>reduceMotion()</code> is true when the user asks the system for less motion (reduce motion, animations off); it is read once. Effects that only move for their looks then stay still or only fade: <code>FadeIn</code>, <code>Pulse</code>, <code>Spin</code>, <code>Shake</code> and all the effects above (<code>WordRotate</code> fades, <code>confetti</code> shows nothing). Check it in movements of your own.</p>
 <p>What moves for ever (<code>Pulse</code>, <code>Spin</code>, <code>TextWave</code>, <code>Shimmer</code>, <code>Marquee</code>, the spinners and the animated icons) is moved by the platform with <a href="javascript:lpPressLoad('/en/native/animation')"><code>repeat</code></a>: on iOS and the web it costs the app nothing; on Android every step draws the window again (see <code>decorationRate</code>).</p>
 <h2 id="particles"><a class="header-anchor" href="#particles">#</a>Particles</h2><p>Confetti, snow, fireworks: put <code>Particles</code> last in the page, over everything.</p>

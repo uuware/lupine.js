@@ -204,6 +204,41 @@ export const ask = async () => {
 
 `ColorGrid` 是一格格的色块（`colors`，默认 `swatches`；`size`）。`ColorPicker` 是色块加上色相、饱和度、亮度滑块，加 `alpha` 还有透明度，以及一个输入十六进制颜色的框。`ColorField` 显示颜色，点击后在面板里打开取色器；`pickColor` 只打开面板。`hexToHsl` 和 `hslToHex` 用于颜色换算。
 
+## 渐变色
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { editGradient, GradientEditor, gradientCss, GradientItem, GradientValue, pickGradient } from 'lupine.native.components';
+
+export const Editor = () => {
+  const [g, setG] = createSignal<GradientValue>({ angle: 90, stops: [{ color: '#ff5f6d', at: 0 }, { color: '#ffc371', at: 100 }] });
+  return <GradientEditor value={g()} onChange={setG} />;
+};
+
+const list: GradientItem[] = [{ id: 1, name: 'Sunset', css: 'linear-gradient(90deg, #ff5f6d 0%, #ffc371 100%)' }];
+
+export const choose = async () => {
+  const made = await editGradient({ title: '背景色' }); // 取消时为 null
+  if (made) console.log(gradientCss(made));
+  const chosen = await pickGradient({
+    load: async (search) => list.filter((g) => g.name.includes(search)),
+    onSave: async ({ id, name, css }) => {
+      const item = { id: id ?? Date.now(), name, css };
+      list.push(item); // 或者保存到服务器
+      return item;
+    },
+    onRemove: async (item) => (list.splice(list.indexOf(item), 1), true),
+  });
+  console.log(chosen?.css);
+};
+```
+
+`GradientEditor` 用来编辑线性渐变：名称（`named`）、在浅色和深色背景上的效果、颜色条上的各个颜色（拖动可移动位置，点按可选中，用 + 和垃圾桶添加、删除；第一个和最后一个固定在两端；`maxStops` 默认 8）、选中颜色的取色器（`ColorPicker`）以及角度。`editGradient` 在从底部弹出的面板里打开它，返回编辑好的渐变，取消时返回 `null`。
+
+`pickGradient` 打开一个渐变色列表面板供选择：可以搜索；给了 `onSave` 和 `onRemove` 时，还能新建、修改（在 `editGradient` 里）和删除（会先确认）。`load(search)` 提供列表；`onSave` 收到 `{ id, name, css, value }`（没有 `id` 表示新建），返回保存后的项，失败时返回 `null`；`onRemove` 删除成功时返回 `true`。`selected` 标出当前选中的那一个。
+
+主题颜色：`presets` 是一组按钮，把 `var(--primary-bg-color)` 这样的值放到选中的位置；`resolve(color, mode)` 告诉组件它在 `'light'` 和 `'dark'` 下实际是什么颜色（用于预览和列表）。`parseGradient(css)` 把 CSS 线性渐变解析成 `{ angle, stops }`（单个颜色解析成两个相同的颜色点），`gradientCss(value)` 则生成 CSS。
+
 ## 自己做选择器
 
 `openSheet` 打开一个面板，带标题、“取消”，给了 `done` 时还有“完成”按钮。它返回所选的值，关闭时返回 `null`：

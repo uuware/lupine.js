@@ -17,6 +17,7 @@ import { testIcons } from './icons/test';
 import { testInputsDisplay, testInputsForms, testInputsPickers } from './inputs/test';
 import { exampleGroups } from './groups';
 import { testLists } from './lists/test';
+import { testLines } from './lines/test';
 import { testLooks } from './looks';
 import { testLayout, testNav } from './nav/test';
 import { testOverlays } from './overlays/test';
@@ -33,6 +34,7 @@ export const exampleTests: { [group: string]: () => Promise<void> } = {
   overlays: testOverlays,
   lists: testLists,
   animation: async () => (await testAnimation(), await testEffects()),
+  lines: testLines,
   nav: testNav,
   layout: async () => (await testLayout(), await testStructureLayout()),
   display: async () => (await testDisplay(), await testDisplayMore(), await testEffectsDisplay(), await testInputsDisplay()),

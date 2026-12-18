@@ -131,6 +131,41 @@ export const Feed = () => {
 
 `confetti(options?)` 立刻在所有内容上方撒彩带，返回一个把它撤掉的函数。`kind` 可以是 `'burst'`（默认）、`'cannons'`（从底部两角喷出）或 `'rain'`（持续 `duration` ms，默认 2500，每秒 `rate` 片）；其他选项和 `Particles`（见下文）的一次喷发相同：`confetti({ shapes: ['star'], colors: ['#ffcc00'], count: 50 })`。
 
+## 装饰线
+
+`DecoLine` 是一条会动的装饰线，放在标题下或页面的各部分之间：霓虹、激光、心跳、音符、跑马灯、条纹、扭转的彩带或绳子、点线。颜色和粗细都可以自己定。
+
+```tsx
+import { View } from 'lupine.native.core';
+import { DecoLine, neonColors, T } from 'lupine.native.components';
+
+export const Title = (p: { text: string; shown: () => boolean }) => (
+  <View style={{ gap: 6 }}>
+    <T kind='title'>{p.text}</T>
+    <DecoLine kind='twist' colors={['#ff5f8f', '#ffb03a', '#3fa9ff']} height={4} running={p.shown} />
+  </View>
+);
+
+export const Neon = () => <DecoLine kind='neon' colors={neonColors.cool} />;
+```
+
+| 式样 | 效果 |
+| --- | --- |
+| `neon`、`neon-dash` | 带白色内芯和光晕的流动光谱；一段段发光的虚线 |
+| `laser` | 淡色底线上，一道带白色光头的光束扫过，然后停一下 |
+| `heartbeat`、`notes` | 心电图的心跳；像旋律一样高低排列、轻轻跳动的音符 |
+| `lights` | 沿线的一排灯，每三盏亮一盏，依次追逐 |
+| `stripes`、`bands`、`ribbon`、`drift` | 斜条纹；柔和的色带；宽色带加短过渡；一条缓慢漂移的长渐变 |
+| `twist`、`twist-short`、`rope` | 扭转的彩带（一节节尖头相接，`twist-short` 每节短一些）；几股拧成的圆绳 |
+| `dots-glow`、`dots-scroll`、`dots-comet`、`dots-wave` | 颜色流动的发光圆点；滚动的圆点；滑过淡色圆点的流星；波浪起伏的圆点 |
+
+- `colors`：1 到 8 个，每种式样按顺序循环使用。不给时，`neon`、`neon-dash`、`dots-glow` 用 `neonColors.spectrum`（另有 `neonColors.cool`、`neonColors.warm` 两组），其他式样用默认的三色。
+- `height`（默认 4）：线的粗细。音符、心跳、扭转、绳子和点线会按需要比它高一些，并占用这部分空间，所以上面的标题会被撑开。
+- `running`：为 `false` 时停在原处（比如页面不在屏幕上）。应用在后台时也会停；系统要求减少动态效果时不动。
+- `style`、`testID`。宽度和父元素一样，自己测量。
+
+这些线是一步一步跳的，而不是平滑移动：一个时钟每秒让所有线走 3 步，每一步只改很少的东西（整排一起移动）。在 Android 上，任何会动的东西都会让整个窗口重画，这样每秒只重画 3 次而不是 30 次。颜色可以用 `pickGradient` 和 `editGradient`（[选择器](pickers)）来选。
+
 ## 减少动态效果
 
 用户在系统里要求减少动态效果（减弱动态效果、关闭动画）时，`reduceMotion()` 为 true；它只读取一次。这时只为好看而动的效果会保持静止或只淡入淡出：`FadeIn`、`Pulse`、`Spin`、`Shake`，以及上面所有的效果（`WordRotate` 改为淡入淡出，`confetti` 什么都不显示）。自己做动画时也请检查它。

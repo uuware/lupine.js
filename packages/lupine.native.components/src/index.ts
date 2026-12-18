@@ -51,3 +51,5 @@ export * from './format';
 export * from './structure';
 export * from './chat';
 export * from './players';
+export * from './deco-line';
+export * from './gradient-picker';

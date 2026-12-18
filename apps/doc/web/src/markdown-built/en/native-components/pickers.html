@@ -217,6 +217,34 @@ export const ask = async () =&gt; {
 };
 </code></pre>
 <p><code>ColorGrid</code> is a grid of swatches (<code>colors</code>, default <code>swatches</code>; <code>size</code>), <code>ColorPicker</code> the swatches with sliders for hue, saturation, lightness and, with <code>alpha</code>, opacity, and a field for the hex code. <code>ColorField</code> shows the color and opens the picker in a sheet; <code>pickColor</code> opens the sheet alone. <code>hexToHsl</code> and <code>hslToHex</code> convert colors.</p>
+<h2 id="gradients"><a class="header-anchor" href="#gradients">#</a>Gradients</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
+import { editGradient, GradientEditor, gradientCss, GradientItem, GradientValue, pickGradient } from &#39;lupine.native.components&#39;;
+
+export const Editor = () =&gt; {
+  const [g, setG] = createSignal&lt;GradientValue&gt;({ angle: 90, stops: [{ color: &#39;#ff5f6d&#39;, at: 0 }, { color: &#39;#ffc371&#39;, at: 100 }] });
+  return &lt;GradientEditor value={g()} onChange={setG} /&gt;;
+};
+
+const list: GradientItem[] = [{ id: 1, name: &#39;Sunset&#39;, css: &#39;linear-gradient(90deg, #ff5f6d 0%, #ffc371 100%)&#39; }];
+
+export const choose = async () =&gt; {
+  const made = await editGradient({ title: &#39;Background&#39; }); // null if cancelled
+  if (made) console.log(gradientCss(made));
+  const chosen = await pickGradient({
+    load: async (search) =&gt; list.filter((g) =&gt; g.name.includes(search)),
+    onSave: async ({ id, name, css }) =&gt; {
+      const item = { id: id ?? Date.now(), name, css };
+      list.push(item); // or save it on the server
+      return item;
+    },
+    onRemove: async (item) =&gt; (list.splice(list.indexOf(item), 1), true),
+  });
+  console.log(chosen?.css);
+};
+</code></pre>
+<p><code>GradientEditor</code> makes a linear gradient: its name (<code>named</code>), how it looks on a light and on a dark background, its colours on a bar (drag one along, tap one to choose it, + and the bin add and remove; the first and the last stay at the ends; <code>maxStops</code>, 8), the colour of the chosen one (<code>ColorPicker</code>) and its angle. <code>editGradient</code> opens it in a sheet and answers the gradient, or <code>null</code>.</p>
+<p><code>pickGradient</code> opens a sheet with a list of gradients to choose one: with a search, and with <code>onSave</code> and <code>onRemove</code> new ones, changes (in <code>editGradient</code>) and deletes (after a question). <code>load(search)</code> gives the list; <code>onSave</code> gets <code>{ id, name, css, value }</code> (no <code>id</code>: a new one) and answers what was saved, or <code>null</code>; <code>onRemove</code> answers <code>true</code> when it was deleted. <code>selected</code> marks the one chosen now.</p>
+<p>Colours of a theme: <code>presets</code> are buttons that put a value such as <code>var(--primary-bg-color)</code> in the chosen place, and <code>resolve(color, mode)</code> tells what it is in <code>&#39;light&#39;</code> and <code>&#39;dark&#39;</code> (for the samples and the list). <code>parseGradient(css)</code> reads a CSS linear-gradient into <code>{ angle, stops }</code> (a colour alone is two stops of it), <code>gradientCss(value)</code> writes one.</p>
 <h2 id="a-picker-of-your-own"><a class="header-anchor" href="#a-picker-of-your-own">#</a>A picker of your own</h2><p><code>openSheet</code> opens a sheet with a title, Cancel and, with <code>done</code>, a Done button. It answers with the value, or <code>null</code> when it was closed:</p>
 <pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
 import { openSheet, Stepper, T } from &#39;lupine.native.components&#39;;

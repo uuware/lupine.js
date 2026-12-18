@@ -26,6 +26,7 @@ import { games } from './game';
 import { iconExamples, IconPanel } from './icons';
 import { inputsDisplay, inputsForms, inputsPickers } from './inputs';
 import { lists } from './lists';
+import { lines, LinesPanel } from './lines';
 import { layout, nav } from './nav';
 import { overlays } from './overlays';
 import { pages } from './pages';
@@ -41,6 +42,7 @@ export const exampleGroups: ExampleGroup[] = [
   { id: 'overlays', name: 'Overlays', icon: icons.layers, color: '#5e5ce6', examples: [...overlays, ...actionsOverlays, ...partsOverlays] },
   { id: 'lists', name: 'Lists', icon: icons.list, color: '#34c759', examples: [...lists, ...listsGrid] },
   { id: 'animation', name: 'Animation', icon: icons.star, color: '#ff2d55', examples: [...animation, ...effects] },
+  { id: 'lines', name: 'Decorative lines', icon: icons.sparkles, color: '#ff6b00', examples: lines, header: LinesPanel },
   { id: 'nav', name: 'Navigation', icon: icons.menu, color: '#0a84ff', examples: [...nav, ...actionsNav, ...partsNav] },
   { id: 'layout', name: 'Layout', icon: icons.grid, color: '#30b0c7', examples: [...layout, ...structureLayout] },
   { id: 'display', name: 'Display', icon: icons.tag, color: '#e8590c', examples: [...display, ...displayMore, ...displayFiles, ...displayDiff, ...actionsDisplay, ...effectsDisplay, ...inputsDisplay, ...partsDisplay] },

@@ -131,6 +131,41 @@ export const Feed = () => {
 
 `confetti(options?)` throws confetti over everything at once and returns a function that takes it away. `kind` is `'burst'` (default), `'cannons'` (from both bottom corners) or `'rain'` (for `duration` ms, 2500, at `rate` a second); the other options are those of a burst of `Particles` (below): `confetti({ shapes: ['star'], colors: ['#ffcc00'], count: 50 })`.
 
+## Decorative lines
+
+`DecoLine` is a line that moves, for under a title or between parts of a page: neon, a laser, a heart monitor, notes, lights, stripes, a twisted ribbon or rope, dotted lines. It takes any colours and any height.
+
+```tsx
+import { View } from 'lupine.native.core';
+import { DecoLine, neonColors, T } from 'lupine.native.components';
+
+export const Title = (p: { text: string; shown: () => boolean }) => (
+  <View style={{ gap: 6 }}>
+    <T kind='title'>{p.text}</T>
+    <DecoLine kind='twist' colors={['#ff5f8f', '#ffb03a', '#3fa9ff']} height={4} running={p.shown} />
+  </View>
+);
+
+export const Neon = () => <DecoLine kind='neon' colors={neonColors.cool} />;
+```
+
+| Kind | What it is |
+| --- | --- |
+| `neon`, `neon-dash` | a spectrum that flows along with a white core and a glow; in lit dashes |
+| `laser` | a pale line, a beam with a white head crosses it, then a pause |
+| `heartbeat`, `notes` | the beats of a heart monitor; notes up and down as in a tune, which bob a little |
+| `lights` | lights along the line, every third one lit, chasing along |
+| `stripes`, `bands`, `ribbon`, `drift` | slanted stripes; soft bands; wide bands with short blends; one long soft gradient that drifts |
+| `twist`, `twist-short`, `rope` | a ribbon that twists (lenses tip to tip, short ones in `twist-short`); strands twisted into a round rope |
+| `dots-glow`, `dots-scroll`, `dots-comet`, `dots-wave` | glowing dots whose colours flow; dots rolling along; a comet that slides over pale dots; dots in a wave |
+
+- `colors`: 1 to 8, each kind goes round them. Without them `neon`, `neon-dash` and `dots-glow` take `neonColors.spectrum` (`neonColors.cool` and `neonColors.warm` are two more sets), the others three colours.
+- `height` (4): how thick the line is. Notes, heartbeat, twist, rope and the dots are as high as they need around it and take that room, so a title above them moves up.
+- `running`: `false` stops it where it is (its page is not on the screen). It stops in the background too, and stays still when the system asks for less motion.
+- `style`, `testID`. It is as wide as its parent and measures itself.
+
+The lines step instead of moving smoothly: one clock moves all of them a step three times a second, and each step changes a few things only (a row moves as one). On Android, where anything that moves draws the whole window again, that is 3 frames a second instead of 30. `pickGradient` and `editGradient` ([Pickers](pickers)) choose colours for them.
+
 ## Less motion
 
 `reduceMotion()` is true when the user asks the system for less motion (reduce motion, animations off); it is read once. Effects that only move for their looks then stay still or only fade: `FadeIn`, `Pulse`, `Spin`, `Shake` and all the effects above (`WordRotate` fades, `confetti` shows nothing). Check it in movements of your own.

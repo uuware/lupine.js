@@ -59,7 +59,7 @@ export const SignUp = () => {
 
 ![选择器与日历](/lupine.js/assets/doc/components-tour/pickers-zh.png)
 
-**Calendar**（标记、角标、不可选的日期），**DateRangePicker** 和 **RangeCalendar**（带“最近 7 天”这类快捷选项），**MonthPicker**、**QuarterPicker**、**YearPicker**，**ColorPicker**，**DateWheels** 和 **Wheel**（iOS 风格的滚轮），**Cascader**（省市区）。月份和星期的名称、一周从哪天开始，都跟随当前语言。
+**Calendar**（标记、角标、不可选的日期），**DateRangePicker** 和 **RangeCalendar**（带“最近 7 天”这类快捷选项），**MonthPicker**、**QuarterPicker**、**YearPicker**，**ColorPicker**，**GradientEditor** 和 **pickGradient**（渐变色列表，可选择、新建和修改），**DateWheels** 和 **Wheel**（iOS 风格的滚轮），**Cascader**（省市区）。月份和星期的名称、一周从哪天开始，都跟随当前语言。
 
 ## 浮层：底部菜单、对话框等
 
@@ -132,7 +132,7 @@ const data = {
 
 ![展示、媒体与导航](/lupine.js/assets/doc/components-tour/more-zh.png)
 
-**Markdown**（以及 HTML），**QRCode** 和 **Barcode**，**FileTypeIcon**，**Picture**（占位、淡入、失败重试、懒加载、全屏预览和缩放），**Upload**，**Carousel**，**Timeline**，**Steps** 和 **Wizard**，**Tabs**，**NavTree**，**Avatar** 和 **AvatarGroup**，**Alert**，**SortGrid**（长按图标拖动，其他图标自动让位）。整个应用层面还有：**Pages**（路由、标签页、页面入栈、侧滑返回），以及 **NavBar**（手机上是底部标签栏，宽屏上是侧边栏）。
+**Markdown**（以及 HTML），**QRCode** 和 **Barcode**，**FileTypeIcon**，**Picture**（占位、淡入、失败重试、懒加载、全屏预览和缩放），**Upload**，**Carousel**，**Timeline**，**Steps** 和 **Wizard**，**Tabs**，**NavTree**，**Avatar** 和 **AvatarGroup**，**Alert**，**SortGrid**（长按图标拖动，其他图标自动让位），**DecoLine**（标题下会动的装饰线：霓虹、心跳、音符、拧绳、点线）。整个应用层面还有：**Pages**（路由、标签页、页面入栈、侧滑返回），以及 **NavBar**（手机上是底部标签栏，宽屏上是侧边栏）。
 
 ## 主题：浅色、深色和自定义
 

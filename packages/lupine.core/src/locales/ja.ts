@@ -137,5 +137,18 @@ export const ja: LnTexts = {
     noEvents: '予定はありません',
     weekdaysShort: '日,月,火,水,木,金,土',
     tasksN: '{n} 件のタスク',
+    // gradients
+    name: '名前',
+    new: '新規',
+    sample: 'サンプル',
+    colors: '色',
+    angle: '角度',
+    editGradient: 'グラデーションを編集',
+    newGradient: '新しいグラデーション',
+    chooseGradient: 'グラデーションを選択',
+    nameNeeded: '名前を入力してください',
+    deleteGradient: '「{name}」を削除しますか？',
+    maxStops: '色は最大 {n} 個です',
+    endStopsStay: '最初と最後の色は削除できません',
   },
 };

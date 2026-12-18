@@ -38,7 +38,7 @@ export const SignUp = () =&gt; {
 </ul>
 <p>图中没有的还有：Checkbox、Radio、Toggle、Stepper、Chips、TagInput、ColorField、Signature、EmojiPicker、Questionnaire 等。</p>
 <h2 id="选择器与日历"><a class="header-anchor" href="#选择器与日历">#</a>选择器与日历</h2><p><img src="/lupine.js/assets/doc/components-tour/pickers-zh.png" alt="选择器与日历"></p>
-<p><strong>Calendar</strong>（标记、角标、不可选的日期），<strong>DateRangePicker</strong> 和 <strong>RangeCalendar</strong>（带“最近 7 天”这类快捷选项），<strong>MonthPicker</strong>、<strong>QuarterPicker</strong>、<strong>YearPicker</strong>，<strong>ColorPicker</strong>，<strong>DateWheels</strong> 和 <strong>Wheel</strong>（iOS 风格的滚轮），<strong>Cascader</strong>（省市区）。月份和星期的名称、一周从哪天开始，都跟随当前语言。</p>
+<p><strong>Calendar</strong>（标记、角标、不可选的日期），<strong>DateRangePicker</strong> 和 <strong>RangeCalendar</strong>（带“最近 7 天”这类快捷选项），<strong>MonthPicker</strong>、<strong>QuarterPicker</strong>、<strong>YearPicker</strong>，<strong>ColorPicker</strong>，<strong>GradientEditor</strong> 和 <strong>pickGradient</strong>（渐变色列表，可选择、新建和修改），<strong>DateWheels</strong> 和 <strong>Wheel</strong>（iOS 风格的滚轮），<strong>Cascader</strong>（省市区）。月份和星期的名称、一周从哪天开始，都跟随当前语言。</p>
 <h2 id="浮层-底部菜单-对话框等"><a class="header-anchor" href="#浮层-底部菜单-对话框等">#</a>浮层：底部菜单、对话框等</h2><p><img src="/lupine.js/assets/doc/components-tour/overlays-zh.png" alt="浮层：底部菜单、对话框等"></p>
 <p>在手机上，询问最好出现在屏幕底部，大拇指够得着的地方。每个浮层都是一个可以 <code>await</code> 的函数：</p>
 <pre><code class="language-tsx">import { ActionSheet, MessageBox, Toast } from &#39;lupine.native.components&#39;;
@@ -84,7 +84,7 @@ const data = {
 &lt;PromptInput busy={busy} onStop={stop} onSend={(question) =&gt; ask(question)} attach=&#39;files&#39; placeholder=&#39;有什么可以帮你？&#39; /&gt;
 </code></pre>
 <h2 id="展示-媒体与导航"><a class="header-anchor" href="#展示-媒体与导航">#</a>展示、媒体与导航</h2><p><img src="/lupine.js/assets/doc/components-tour/more-zh.png" alt="展示、媒体与导航"></p>
-<p><strong>Markdown</strong>（以及 HTML），<strong>QRCode</strong> 和 <strong>Barcode</strong>，<strong>FileTypeIcon</strong>，<strong>Picture</strong>（占位、淡入、失败重试、懒加载、全屏预览和缩放），<strong>Upload</strong>，<strong>Carousel</strong>，<strong>Timeline</strong>，<strong>Steps</strong> 和 <strong>Wizard</strong>，<strong>Tabs</strong>，<strong>NavTree</strong>，<strong>Avatar</strong> 和 <strong>AvatarGroup</strong>，<strong>Alert</strong>，<strong>SortGrid</strong>（长按图标拖动，其他图标自动让位）。整个应用层面还有：<strong>Pages</strong>（路由、标签页、页面入栈、侧滑返回），以及 <strong>NavBar</strong>（手机上是底部标签栏，宽屏上是侧边栏）。</p>
+<p><strong>Markdown</strong>（以及 HTML），<strong>QRCode</strong> 和 <strong>Barcode</strong>，<strong>FileTypeIcon</strong>，<strong>Picture</strong>（占位、淡入、失败重试、懒加载、全屏预览和缩放），<strong>Upload</strong>，<strong>Carousel</strong>，<strong>Timeline</strong>，<strong>Steps</strong> 和 <strong>Wizard</strong>，<strong>Tabs</strong>，<strong>NavTree</strong>，<strong>Avatar</strong> 和 <strong>AvatarGroup</strong>，<strong>Alert</strong>，<strong>SortGrid</strong>（长按图标拖动，其他图标自动让位），<strong>DecoLine</strong>（标题下会动的装饰线：霓虹、心跳、音符、拧绳、点线）。整个应用层面还有：<strong>Pages</strong>（路由、标签页、页面入栈、侧滑返回），以及 <strong>NavBar</strong>（手机上是底部标签栏，宽屏上是侧边栏）。</p>
 <h2 id="主题-浅色-深色和自定义"><a class="header-anchor" href="#主题-浅色-深色和自定义">#</a>主题：浅色、深色和自定义</h2><p><img src="/lupine.js/assets/doc/components-tour/themes-zh.png" alt="主题"></p>
 <p>组件里不写死颜色，颜色都来自主题；切换主题时所有界面一次重绘。内置 <code>light</code>、<code>dark</code>、<code>ocean</code> 和 <code>sand</code>，<code>deriveTheme</code> 可以从一个背景色和一个主色生成整套主题，<code>&#39;system&#39;</code> 跟随系统：</p>
 <pre><code class="language-tsx">import { addThemes, deriveTheme, setThemePref } from &#39;lupine.native.components&#39;;

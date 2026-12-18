@@ -59,7 +59,7 @@ Not in the picture: Checkbox, Radio, Toggle, Stepper, Chips, TagInput, ColorFiel
 
 ![Pickers and calendars](/lupine.js/assets/doc/components-tour/pickers.png)
 
-**Calendar** with marks, badges and days that can't be chosen, **DateRangePicker** and **RangeCalendar** with presets ("Last 7 days"), **MonthPicker**, **QuarterPicker** and **YearPicker**, **ColorPicker**, **DateWheels** and **Wheel** (the iOS style), **Cascader** for provinces and cities. The names of months and days, and the first day of the week, follow the language.
+**Calendar** with marks, badges and days that can't be chosen, **DateRangePicker** and **RangeCalendar** with presets ("Last 7 days"), **MonthPicker**, **QuarterPicker** and **YearPicker**, **ColorPicker**, **GradientEditor** with **pickGradient** (a list of gradients to choose, add and change), **DateWheels** and **Wheel** (the iOS style), **Cascader** for provinces and cities. The names of months and days, and the first day of the week, follow the language.
 
 ## Sheets, dialogs and more
 
@@ -132,7 +132,7 @@ The parts of a chat app, and of an assistant: **ChatList** and **ChatBubble** (t
 
 ![Display, media and navigation](/lupine.js/assets/doc/components-tour/more.png)
 
-**Markdown** (and HTML), **QRCode** and **Barcode**, **FileTypeIcon**, **Picture** (placeholder, fade, retry, lazy, full-screen preview with zoom), **Upload**, **Carousel**, **Timeline**, **Steps** and **Wizard**, **Tabs**, **NavTree**, **Avatar** and **AvatarGroup**, **Alert**, **SortGrid** (hold an icon and drag it, the others make room). And for the whole app: **Pages** with a router, tabs and pages pushed over them, swipe back, a **NavBar** that is a tab bar on phones and a side column on wide windows.
+**Markdown** (and HTML), **QRCode** and **Barcode**, **FileTypeIcon**, **Picture** (placeholder, fade, retry, lazy, full-screen preview with zoom), **Upload**, **Carousel**, **Timeline**, **Steps** and **Wizard**, **Tabs**, **NavTree**, **Avatar** and **AvatarGroup**, **Alert**, **SortGrid** (hold an icon and drag it, the others make room), **DecoLine** (a line that moves under a title: neon, a heart monitor, notes, a twisted rope, dotted lines). And for the whole app: **Pages** with a router, tabs and pages pushed over them, swipe back, a **NavBar** that is a tab bar on phones and a side column on wide windows.
 
 ## Themes: light, dark and your own
 

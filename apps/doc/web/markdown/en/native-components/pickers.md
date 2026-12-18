@@ -204,6 +204,41 @@ export const ask = async () => {
 
 `ColorGrid` is a grid of swatches (`colors`, default `swatches`; `size`), `ColorPicker` the swatches with sliders for hue, saturation, lightness and, with `alpha`, opacity, and a field for the hex code. `ColorField` shows the color and opens the picker in a sheet; `pickColor` opens the sheet alone. `hexToHsl` and `hslToHex` convert colors.
 
+## Gradients
+
+```tsx
+import { createSignal } from 'lupine.native.core';
+import { editGradient, GradientEditor, gradientCss, GradientItem, GradientValue, pickGradient } from 'lupine.native.components';
+
+export const Editor = () => {
+  const [g, setG] = createSignal<GradientValue>({ angle: 90, stops: [{ color: '#ff5f6d', at: 0 }, { color: '#ffc371', at: 100 }] });
+  return <GradientEditor value={g()} onChange={setG} />;
+};
+
+const list: GradientItem[] = [{ id: 1, name: 'Sunset', css: 'linear-gradient(90deg, #ff5f6d 0%, #ffc371 100%)' }];
+
+export const choose = async () => {
+  const made = await editGradient({ title: 'Background' }); // null if cancelled
+  if (made) console.log(gradientCss(made));
+  const chosen = await pickGradient({
+    load: async (search) => list.filter((g) => g.name.includes(search)),
+    onSave: async ({ id, name, css }) => {
+      const item = { id: id ?? Date.now(), name, css };
+      list.push(item); // or save it on the server
+      return item;
+    },
+    onRemove: async (item) => (list.splice(list.indexOf(item), 1), true),
+  });
+  console.log(chosen?.css);
+};
+```
+
+`GradientEditor` makes a linear gradient: its name (`named`), how it looks on a light and on a dark background, its colours on a bar (drag one along, tap one to choose it, + and the bin add and remove; the first and the last stay at the ends; `maxStops`, 8), the colour of the chosen one (`ColorPicker`) and its angle. `editGradient` opens it in a sheet and answers the gradient, or `null`.
+
+`pickGradient` opens a sheet with a list of gradients to choose one: with a search, and with `onSave` and `onRemove` new ones, changes (in `editGradient`) and deletes (after a question). `load(search)` gives the list; `onSave` gets `{ id, name, css, value }` (no `id`: a new one) and answers what was saved, or `null`; `onRemove` answers `true` when it was deleted. `selected` marks the one chosen now.
+
+Colours of a theme: `presets` are buttons that put a value such as `var(--primary-bg-color)` in the chosen place, and `resolve(color, mode)` tells what it is in `'light'` and `'dark'` (for the samples and the list). `parseGradient(css)` reads a CSS linear-gradient into `{ angle, stops }` (a colour alone is two stops of it), `gradientCss(value)` writes one.
+
 ## A picker of your own
 
 `openSheet` opens a sheet with a title, Cancel and, with `done`, a Done button. It answers with the value, or `null` when it was closed:
