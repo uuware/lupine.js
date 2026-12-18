@@ -86,6 +86,8 @@ export const cellOf = (f: CollectionField | undefined, v: unknown): string => {
   if (typeof v === 'number') return String(v);
   // an expanded reference: its id
   if (f?.type === 'ref' && isObject(v)) return String((v as { id?: unknown }).id ?? '');
+  // tags: words with commas (a sheet shows them as they are)
+  if (f?.type === 'tags' && Array.isArray(v)) return v.map(String).join(', ');
   const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
   return FORMULA.test(s) ? `'${s}` : s;
 };
@@ -100,6 +102,16 @@ export const valueOf = (f: CollectionField, cell: string): unknown => {
   const s = /^'[=+\-@\t\r]/.test(cell) ? cell.slice(1) : cell;
   if (s.trim() === '') return null;
   switch (f.type) {
+    case 'tags':
+      // 'js, web' or ["js","web"]
+      if (s.trim().startsWith('[')) {
+        try {
+          return JSON.parse(s);
+        } catch {
+          return s;
+        }
+      }
+      return s;
     case 'int':
     case 'number':
     case 'ref': {

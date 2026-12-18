@@ -1,0 +1,98 @@
+<h1 id="menus"><a class="header-anchor" href="#menus">#</a>Menus</h1><p><strong>Menus</strong> in the admin menu keeps the menus of the site: the main menu of the header, the footer&#39;s links, a side menu of the docs … A menu is made once and shown by blocks on any page; a page that is added to it shows up in every place that shows the menu.</p>
+<h2 id="a-menu"><a class="header-anchor" href="#a-menu">#</a>A menu</h2><p>A menu is a tree of items. Its texts are in each language of the site; a menu may also have a copy for one language (<strong>Language copy…</strong>), when that language needs other items, not only other words. A menu is saved, then published, like a page: visitors see the published one, the designer and its preview show what is saved.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>+ Item</td>
+<td>an item at the end (↑ ↓ move it, → puts it under the item above it, ← takes it out, ⧉ copies it, ✕ deletes it with what is under it)</td>
+</tr>
+<tr>
+<td>+ Pages</td>
+<td>several pages at once, each an item</td>
+</tr>
+<tr>
+<td>+ Records</td>
+<td>items made from the records of a collection (the latest articles)</td>
+</tr>
+</tbody></table>
+<h2 id="an-item"><a class="header-anchor" href="#an-item">#</a>An item</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Text</td>
+<td>in each language</td>
+</tr>
+<tr>
+<td>Goes to</td>
+<td><strong>a page</strong> of the site, <strong>an address</strong> (<code>https://…</code>, <code>/somewhere</code>), <strong>records</strong>, <strong>nothing</strong> (an item that only holds others), <strong>sign out</strong></td>
+</tr>
+<tr>
+<td>Page</td>
+<td>the page, with the values of its address (<code>/articles/:id</code>: which article, picked from its records); a query and an anchor (<code>#part</code>)</td>
+</tr>
+<tr>
+<td>Records</td>
+<td>a collection, how many, their order, the field that is the text, a filter, and the page each record opens (with the parameter that takes its id)</td>
+</tr>
+<tr>
+<td>New window, icon, description, badge</td>
+<td>how it looks (the description: under the text in big menus; the badge: &quot;new&quot;, a number)</td>
+</tr>
+<tr>
+<td>Who sees it</td>
+<td>everybody, guests only, members only, and roles</td>
+</tr>
+<tr>
+<td>Panel</td>
+<td>a global block that opens under the item: a big menu with columns, pictures, anything</td>
+</tr>
+<tr>
+<td>Off</td>
+<td>hidden, not deleted</td>
+</tr>
+</tbody></table>
+<p>What a visitor can&#39;t open is not shown: a page that is not published, a page only for members (to a guest), a page whose address misses a value. The item of the current page is marked, and the items above it (for the breadcrumb and the side menu).</p>
+<h2 id="blocks"><a class="header-anchor" href="#blocks">#</a>Blocks</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Menu</td>
+<td>a row (or a column) of items; sub items open below; on narrow screens a ☰ button; looks: links, a line under, pills, buttons</td>
+</tr>
+<tr>
+<td>Side menu</td>
+<td>a tree with the current page open; all of it or the part under the current top item; a bar that opens it on phones</td>
+</tr>
+<tr>
+<td>Footer menu</td>
+<td>items with sub items become columns (a title and its links)</td>
+</tr>
+<tr>
+<td>Button with a menu</td>
+<td>a button whose items open below it</td>
+</tr>
+<tr>
+<td>Breadcrumb</td>
+<td>the items down to the current page (Home / Docs / Pages)</td>
+</tr>
+<tr>
+<td>Language switch</td>
+<td>the languages of the site, as links or as a button</td>
+</tr>
+</tbody></table>
+<p>Each block has <strong>Menu of the site</strong>; with none chosen it shows items of its own (typed in the block), as the blocks did before menus.</p>
+<p>The starter site has them as global blocks too (Global blocks in the designer&#39;s Add): <strong>Menu in a row</strong> (<code>nav-row</code>), <strong>Side menu</strong> (<code>nav-side</code>), <strong>Footer menu</strong> (<code>nav-footer</code>), <strong>Breadcrumb</strong> (<code>nav-breadcrumb</code>) and <strong>Button with a menu</strong> (<code>nav-button</code>), besides the <strong>Header (logo + menu)</strong> and the <strong>Footer</strong>. Put one on a page or a frame; change it once and every page that has it changes.</p>
+<h2 id="for-developers"><a class="header-anchor" href="#for-developers">#</a>For developers</h2><p><code>GET /api/cms/menu?id=main&amp;path=/docs/2&amp;lang=en</code> answers a menu as a visitor sees it (texts in the language, addresses, the current item). In a page the menus that its blocks use come with the page.</p>

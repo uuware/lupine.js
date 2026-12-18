@@ -4,7 +4,11 @@
 
 import { createMemo, createSignal } from 'lupine.web';
 import { call } from './store';
-import { closeModal, openModal, T } from './ui';
+import { askSure, closeModal, openModal, T } from './ui';
+import { FILE_EXTENSIONS } from '../shared/collections';
+
+/** what the file chooser offers: pictures, videos and the files the server takes (the server checks each) */
+const MEDIA_ACCEPT = ['image/*', 'video/mp4', 'video/webm', ...FILE_EXTENSIONS].join(',');
 
 export interface MediaFile {
   name: string;
@@ -100,7 +104,7 @@ export const openMediaLibrary = (o: { pick?: (url: string) => void; only?: Media
     if (last) setChosen(last);
   };
   const remove = async (name: string) => {
-    if (!confirm(T('media.deleteName', 'Delete {name}? Pages that show it will miss it.', { name: shortName(name) }))) return;
+    if (!(await askSure(T('media.deleteName', 'Delete {name}? Pages that show it will miss it.', { name: shortName(name) }), { okText: T('media.delete', 'Delete'), destructive: true }))) return;
     const r = await call('admin/media/delete', { name });
     if (r.status !== 'ok' || !r.done) setError(r.message || T('media.notDeleted', 'Not deleted'));
     setChosen('');
@@ -110,7 +114,7 @@ export const openMediaLibrary = (o: { pick?: (url: string) => void; only?: Media
     const words = q().toLowerCase().trim();
     return files().filter((f) => (!o.only || f.kind === o.only) && (!words || f.name.includes(words)));
   });
-  const accept = o.only === 'image' ? 'image/*' : 'image/*,video/mp4,video/webm,application/pdf';
+  const accept = o.only === 'image' ? 'image/*' : MEDIA_ACCEPT;
   void load();
   openModal({
     title: o.pick ? T('media.chooseAPicture', 'Choose a picture') : T('media.mediaLibrary', 'Media library'),
@@ -133,7 +137,7 @@ export const openMediaLibrary = (o: { pick?: (url: string) => void; only?: Media
         }}
       >
         <div class='cms-line'>
-          <label class='cms-btn primary'>
+          <label class='cms-btn'>
             {T('media.upload', 'Upload…')}
             <input type='file' multiple accept={accept} style='display:none' onChange={(e: any) => e.target.files?.length && void upload(e.target.files)} />
           </label>
@@ -165,7 +169,7 @@ export const openMediaLibrary = (o: { pick?: (url: string) => void; only?: Media
             <div class='cms-line' style='margin-top:10px'>
               <input class='cms-input' readOnly value={mediaUrl(chosen())} onFocus={(e: any) => e.target.select()} />
               <button class='cms-btn' onClick={() => void navigator.clipboard?.writeText(location.origin + mediaUrl(chosen()))}>{T('media.copyAddress', 'Copy address')}</button>
-              <button class='cms-btn' style='color:#d1242f' onClick={() => void remove(chosen())}>{T('media.delete', 'Delete')}</button>
+              <button class='cms-btn' style='color:var(--cms-red)' onClick={() => void remove(chosen())}>{T('media.delete', 'Delete')}</button>
             </div>
           ) : null
         }

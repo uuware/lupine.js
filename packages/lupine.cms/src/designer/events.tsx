@@ -15,12 +15,15 @@ const ACTIONS: { action: ActionDef['action']; label: () => string; make: () => A
   { action: 'open', label: () => T('events.openAnAddress', 'Open an address'), make: () => ({ action: 'open', url: 'https://' }) },
   { action: 'toast', label: () => T('events.showAMessage', 'Show a message'), make: () => ({ action: 'toast', text: '', kind: 'info' }) },
   { action: 'set', label: () => T('events.setAValueOf', 'Set a value of the page'), make: () => ({ action: 'set', name: 'count', value: { $expr: 'state.count + 1' } }) },
+  { action: 'list', label: () => T('events.changeAList', 'Change a list (a cart, things picked)'), make: () => ({ action: 'list', name: 'local.cart', op: 'add', item: { $expr: '{ id: item.id, qty: 1 }' }, key: ['id'], sum: 'qty' }) },
   { action: 'lang', label: () => T('events.switchTheLanguage', 'Switch the language'), make: () => ({ action: 'lang', lang: 'en' }) },
   { action: 'call', label: () => T('events.callTheAppS', "Call the app's function"), make: () => ({ action: 'call', name: '' }) },
   { action: 'form.submit', label: () => T('events.sendTheFormIt', 'Send the form it is in'), make: () => ({ action: 'form.submit' }) },
   { action: 'reload', label: () => T('events.loadTheDataOf', 'Load the data of the page again'), make: () => ({ action: 'reload' }) },
   { action: 'flow.run', label: () => T('events.runAFlowOn', 'Run a flow (on the server)'), make: () => ({ action: 'flow.run', flow: '' }) },
   { action: 'member.logout', label: () => T('events.signTheMemberOut', 'Sign the member out'), make: () => ({ action: 'member.logout' }) },
+  { action: 'print', label: () => T('events.print', 'Print the page'), make: () => ({ action: 'print' }) },
+  { action: 'csv', label: () => T('events.csv', 'Download records (CSV)'), make: () => ({ action: 'csv', collection: ds.collections()[0]?.name || '' }) },
 ];
 
 const EVENT_LABELS: { [e: string]: () => string } = {
@@ -98,12 +101,38 @@ const ActionEditor = (p: { id: string; event: string; index: number }) => {
         </>
       ) : kind === 'set' ? (
         <>
-          <Row label={T('events.name', 'Name')} hint='state.name'>
+          <Row label={T('events.name', 'Name')} hint={T('events.nameHint', 'count (state.count of the page), or local.size: kept on the device for every page')}>
             <input class='cms-input cms-code' value={() => (a() as any)?.name || ''} onInput={(e: any) => set('name', e.target.value)} />
           </Row>
           <Row label={T('events.value', 'Value')} hint={T('events.anExpressionStateCount', 'An expression: state.count + 1')}>
             <FieldEditor field={{ name: 'value', type: 'text', label: 'value', bindable: true }} value={() => (a() as any)?.value} onChange={(v) => set('value', v)} names={eventNames} />
           </Row>
+        </>
+      ) : kind === 'list' ? (
+        <>
+          <Row label={T('events.list', 'List')} hint={T('events.listHint', 'local.cart (kept on the device), or picked (state of the page)')}>
+            <input class='cms-input cms-code' value={() => (a() as any)?.name || ''} onInput={(e: any) => set('name', e.target.value.trim())} />
+          </Row>
+          {field('op', 'select', T('events.listOp', 'What'), [
+            { value: 'add', label: T('events.listAdd', 'Add (the same one adds up)') },
+            { value: 'toggle', label: T('events.listToggle', 'Add or take out') },
+            { value: 'update', label: T('events.listUpdate', 'Change one') },
+            { value: 'remove', label: T('events.listRemove', 'Remove one') },
+            { value: 'clear', label: T('events.listClear', 'Empty it') },
+          ])}
+          <Row label={T('events.item', 'Item')} hint={T('events.itemHint', "An expression: { id: item.id, qty: 1 }; update: the values that change")}>
+            <FieldEditor field={{ name: 'item', type: 'text', label: 'item', bindable: true }} value={() => (a() as any)?.item} onChange={(v) => set('item', v)} names={eventNames} />
+          </Row>
+          <Row label={T('events.sameBy', 'The same by')} hint={T('events.sameByHint', 'Fields that make two items the same: id, options')}>
+            <input class='cms-input cms-code' value={() => ((a() as any)?.key || []).join(', ')} onInput={(e: any) => {
+              const k = String(e.target.value).split(',').map((x: string) => x.trim()).filter(Boolean);
+              set('key', k.length ? k : undefined);
+            }} />
+          </Row>
+          <Row label={T('events.addsUp', 'Adds up')} hint={T('events.addsUpHint', 'The field that adds up when the same item is added (qty); 0 or less: taken out')}>
+            <input class='cms-input cms-code' value={() => (a() as any)?.sum || ''} onInput={(e: any) => set('sum', e.target.value.trim() || undefined)} />
+          </Row>
+          {field('index', 'expr', T('events.index', 'Or by its place'))}
         </>
       ) : kind === 'lang' ? (
         field('lang', 'select', T('events.language', 'Language'), ds.site().langs.map((l) => ({ value: l, label: ds.site().langNames?.[l] || l })))
@@ -119,6 +148,21 @@ const ActionEditor = (p: { id: string; event: string; index: number }) => {
             })}>{T('events.edit', 'Edit…')} {() => ((a() as any)?.input ? JSON.stringify((a() as any).input).slice(0, 30) : '')}</button>
           </Row>
           {field('confirm', 'text', T('events.askFirst', 'Ask first'))}
+        </>
+      ) : kind === 'csv' ? (
+        <>
+          <Row label={T('events.collection', 'Collection')} hint={T('events.csvHint', 'Its rules of export say who may (a member: their own records)')}>
+            <select class='cms-input' value={() => String((a() as any)?.collection || '')} onChange={(e: any) => set('collection', e.target.value)}>
+              {ds.collections().map((c) => <option value={c.name}>{labelOf(c.def?.label as any, designerLang()) || c.name}</option>)}
+            </select>
+          </Row>
+          <Row label={T('events.filter', 'Only')} hint={T('events.csvFilterHint', 'JSON, a value for each field; values may use {{ }}: {"month": "{{params.month}}"}')}>
+            <button class='cms-btn' onClick={() => editText({
+              title: T('events.filterJson', 'Only (JSON)'), json: true, value: JSON.stringify((a() as any)?.filter || {}, null, 2),
+              onSave: (s) => set('filter', s.trim() && s.trim() !== '{}' ? JSON.parse(s) : undefined),
+            })}>{T('events.edit', 'Edit…')} {() => ((a() as any)?.filter ? JSON.stringify((a() as any).filter).slice(0, 30) : '')}</button>
+          </Row>
+          {field('name', 'text', T('events.fileName', 'File name'))}
         </>
       ) : kind === 'call' ? (
         <>

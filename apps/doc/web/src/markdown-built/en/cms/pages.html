@@ -1,0 +1,105 @@
+<h1 id="pages"><a class="header-anchor" href="#pages">#</a>Pages</h1><p><strong>Site › Pages</strong> lists everything the site shows, in three kinds:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Pages</strong></td>
+<td>a page with an address: <code>/</code>, <code>/about</code>, <code>/articles/:id</code>. Its id names it (<code>home</code>, <code>about</code>); the address is what visitors open</td>
+</tr>
+<tr>
+<td><strong>Frames</strong></td>
+<td>what is around pages: the header, menus, the footer. A page goes into the <strong>Page content</strong> block (the slot) of its frame. A site has a default frame; a page may choose another one, or none</td>
+</tr>
+<tr>
+<td><strong>Global blocks</strong></td>
+<td>parts that pages and frames share, such as the header and the footer: change it once, it is changed everywhere</td>
+</tr>
+</tbody></table>
+<img src="/lupine.js/assets/doc/cms/en/pages.png" width="100%" alt="Site › Pages: pages, frames and global blocks">
+
+<p>On each row:</p>
+<ul>
+<li>the title (open it in the designer) and the id;</li>
+<li>the address, and whether it is <strong>Published</strong>, <strong>Published · changed</strong> (changes not published yet) or a <strong>Draft</strong>;</li>
+<li><strong>↗</strong> opens the published page on the site (pages without parameters);</li>
+<li><strong>Design</strong> opens the page in the designer, in a window of its own;</li>
+<li><strong>Publish</strong> (when there are changes) and <strong>Unpublish</strong> (take it back: visitors no longer see it);</li>
+<li><strong>⋯</strong> for the rest.</li>
+</ul>
+<img src="/lupine.js/assets/doc/cms/en/pages-menu.png" width="560" alt="The ⋯ menu of a page">
+
+<table>
+<thead>
+<tr>
+<th>⋯</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Publish at a time…</td>
+<td>the page is published then by itself (also: the revision that is published, see below)</td>
+</tr>
+<tr>
+<td>Take offline at a time…</td>
+<td>for an offer that ends, for example</td>
+</tr>
+<tr>
+<td>Copy</td>
+<td>a new page with the same content</td>
+</tr>
+<tr>
+<td>Copy for en</td>
+<td>a page of its own for one language (see Languages)</td>
+</tr>
+<tr>
+<td>Export</td>
+<td>the page in a file, to import in <a href="javascript:lpPressLoad('/en/cms/site')">Export / import</a> (here or on another server)</td>
+</tr>
+<tr>
+<td>Delete</td>
+<td>asks first; a deleted page is gone with its revisions</td>
+</tr>
+</tbody></table>
+<p>The buttons on top make a page, a frame or a global block; <strong>Media</strong> is the media library, <strong>Export as a static site</strong> puts pages on hosts without a server (<a href="javascript:lpPressLoad('/en/cms/static')">Export as a static site</a>), <strong>Export…</strong> puts chosen pages (one or many, with a search, all or none) into one file of <a href="javascript:lpPressLoad('/en/cms/site')">Export / import</a>, <strong>Site settings</strong> the name, languages and colors of the site (<a href="javascript:lpPressLoad('/en/cms/site')">Site settings</a>).</p>
+<img src="/lupine.js/assets/doc/cms/en/export-parts.png" width="100%" alt="Export…: pages chosen from a list">
+
+<p>A site may have hundreds of pages: <strong>Search…</strong> finds them by id, address and title, and a list longer than 50 is shown 50 at a time (‹ 1 / 7 › under it).</p>
+<h2 id="a-new-page"><a class="header-anchor" href="#a-new-page">#</a>A new page</h2><p>The list has a tab each for pages, frames and global blocks (with how many there are); the button <strong>+</strong> makes one of the tab&#39;s kind. The list shows the title, the address, the state and when and by whom a page was last changed; a press on a heading sorts by it (again: the other way, a third time: off). Long lists have pages: the page numbers, 20, 50 or 100 a page, and a box to go to a page. The sort and the size of a page are kept in the browser.</p>
+<p><strong>+ Page</strong> asks for the id, the address and the title, and a start: an empty page or a template: blank, a title and text, an article, questions, a landing page, or a layout (a header, a menu row or a menu at the left, the body, an aside, a footer).</p>
+<img src="/lupine.js/assets/doc/cms/en/page-new.png" width="100%" alt="A new page: id, address, title and a template">
+
+<ul>
+<li>The id is a-z, 0-9, <code>-</code> and <code>_</code>. It names the page in links of the designer and in the export.</li>
+<li>The address starts with <code>/</code>. A part with <code>:</code> is a parameter: <code>/blog/:id</code> is one page for <code>/blog/1</code>, <code>/blog/2</code> …; the page reads it as <code>params.id</code> (a text <code>Post {{params.id}}</code>, a data source that takes the record of that id).</li>
+<li>A page that nobody opens by an address (a part to put somewhere) is a global block instead.</li>
+</ul>
+<p><strong>Make and open</strong> opens it in the <a href="javascript:lpPressLoad('/en/cms/designer')">designer</a>.</p>
+<h2 id="drafts-publishing-and-revisions"><a class="header-anchor" href="#drafts-publishing-and-revisions">#</a>Drafts, publishing and revisions</h2><p>What the designer changes is a <strong>draft</strong>: it is saved by itself a moment after each change (or with ⌘S / Ctrl+S). Visitors see the <strong>published</strong> version until <strong>Publish</strong>.</p>
+<ul>
+<li>Each publish is a <strong>revision</strong>. The <strong>Revisions</strong> button of the designer lists them: <strong>View</strong> an old one, see its <strong>Changes</strong>, or <strong>Restore</strong> it (it becomes the draft; publish it to show it).</li>
+<li><strong>Publish at a time</strong> and <strong>take offline at a time</strong> wait on the server. A planned publish takes the revision of then; a change made after it shows a warning on the plan (&quot;later changes are not in it&quot;).</li>
+<li>A page that is not published is not found by visitors (the 404 page of the site), but the designer shows it.</li>
+</ul>
+<h2 id="frames"><a class="header-anchor" href="#frames">#</a>Frames</h2><p>A frame is a page around pages. Its <strong>Page content</strong> block (in Layout) marks where the page goes.</p>
+<img src="/lupine.js/assets/doc/cms/en/designer-frame.png" width="100%" alt="The frame docs: a menu on the left and the page content">
+
+<p>The CMS Starter has these frames: <code>site</code> (a header on top, the page, a footer), <code>docs</code> (a menu on the left), <code>dashboard</code> (a menu as high as the window, a tab bar on phones), <code>portal</code> (a menu, the page and a column on the right) and <code>app</code> (a tab bar at the bottom). A page chooses its frame in the page panel of the designer (nothing selected): <strong>Frame</strong>: the default one, another, or <strong>No frame</strong> (a landing page).</p>
+<h2 id="global-blocks"><a class="header-anchor" href="#global-blocks">#</a>Global blocks</h2><p>A global block is a part that is used in several places: the header, the footer, a banner. In a page or a frame it is one block (<strong>Global block</strong>, in the Layers its name); <strong>Edit this global block →</strong> opens it.</p>
+<img src="/lupine.js/assets/doc/cms/en/designer-global.png" width="100%" alt="The global block footer in the designer">
+
+<p>A global block can let the pages that use it change some things: in the global block, select a block and press the name of a field (&quot;Let the pages that use this global block change this&quot;); the panel of the global block lists them as <strong>What a use may change</strong>. A page that uses it then has these fields, for example another copyright line in the footer of one frame.</p>
+<h3 id="making-frames-and-global-blocks-from-what-is-there"><a class="header-anchor" href="#making-frames-and-global-blocks-from-what-is-there">#</a>Making frames and global blocks from what is there</h3><p>The ▾ next to <strong>Save</strong> in the designer has <strong>Save as…</strong>, <strong>Save as a frame…</strong> and <strong>Save as a global block…</strong> (frames and global blocks also <strong>Save as a page…</strong>): what is there now, with the changes not saved yet, becomes a new copy (a frame gets a <strong>Page content</strong> block when it has none), which the designer then opens; the one you came from stays as it was saved. In the designer, the menu of a block (right click, in the page or the Layers) has <strong>Save as a global block…</strong>: the block becomes a global block, published, and it is put in its place (unless <strong>Here</strong> is unchecked).</p>
+<h3 id="pages-in-the-admin-menu"><a class="header-anchor" href="#pages-in-the-admin-menu">#</a>Pages in the admin menu</h3><p><strong>In the admin menu</strong> of the page panel puts a page under <strong>Manage</strong> in the menu of the admin (a text, an icon, an order); it opens there. Such a page is for admins unless <strong>Who may see it</strong> says otherwise, and it has no frame. Its lists, forms and buttons work with records through flows, as on any page: this is how the pages that manage a <a href="javascript:lpPressLoad('/en/cms/data#modules')">module</a> are made.</p>
+<h2 id="languages"><a class="header-anchor" href="#languages">#</a>Languages</h2><p>A site has languages (Site settings: the first one is the default). On the web the default language has no prefix (<code>/about</code>) and the others have theirs (<code>/en/about</code>); search engines see each language at its own address. Apps have a language setting instead.</p>
+<p>There are two ways to have a page in several languages:</p>
+<ul>
+<li><strong>One page, its texts in each language</strong> (the usual way). In the designer, the language buttons of the toolbar choose the language that is edited; each text field shows which languages it has (<code>zh</code> <code>en</code>). A text without the language shows the default one.</li>
+<li><strong>A copy for one language</strong>: ⋯ › <strong>Copy for en</strong> makes the page <code>en:about</code>, a page of its own for <code>/en/about</code>. Use it when a language needs other content, not only other words.</li>
+</ul>
+<p>The language switch of the site (in the header of the CMS Starter) is a block, and buttons can switch it too (the action <strong>Switch the language</strong>).</p>
+<h2 id="pages-with-parameters"><a class="header-anchor" href="#pages-with-parameters">#</a>Pages with parameters</h2><p><code>/articles/:id</code> is one page for every article. Its data source takes the record by <code>params.id</code> (<a href="javascript:lpPressLoad('/en/cms/data#a-page-shows-records')">Data</a>), and its texts use the fields of the record (<code>{{record.title}}</code>). An id that has no record shows the 404 page.</p>
+<p><strong>Data › Make pages…</strong> makes such pages for a collection: a list, the page of a record, new and change forms.</p>

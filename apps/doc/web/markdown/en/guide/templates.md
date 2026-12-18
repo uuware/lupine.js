@@ -36,7 +36,7 @@ apps/my-app/
 
 ### GitHub Pages
 
-The templates other than the CMS Starter (whose pages come from its server) have a copy for GitHub Pages in `web/src/github-pj-name`: the app alone, as a static page. The full-stack ones work there without their server, so sign-in and the notes or stories that need the API only say that there is no server.
+The templates other than the CMS Starter (whose pages come from its server) have a copy for GitHub Pages in `web/src/github-pj-name`: the app alone, as a static page. The CMS Starter puts chosen pages there with [Export as a static site](../cms/static) in its admin instead. The full-stack ones work there without their server, so sign-in and the notes or stories that need the API only say that there is no server.
 
 ```bash
 npm run build
@@ -189,6 +189,8 @@ To start:
 3. Open `/admin` and sign in as `ADMIN_USER`. Site › Pages: Design opens a page in the designer; Publish puts it on the site.
 
 To start new installations with a site of your own: download it in Site › Export / import (with the records and media files you want) and put the file into `api/resources` as `site.cms.json`. Blocks, functions for buttons, data for pages and flow actions of your own are written in code (`defineBlock`, `defineFunction`, `defineData`, `defineAction`; see the README of the app). The native apps get the pages from `WEB.API_BASE_URL` of the env file they are built with (`.env.mobile` for the apps of the stores).
+
+How to use the CMS (pages, the designer, data, flows, members, GitHub Pages): [lupine.cms](../cms/overview).
 
 ## More apps in one project
 

@@ -10,7 +10,7 @@
 
 import { runApp } from 'lupine.native.core/web';
 import { createEffect, createSignal, View } from 'lupine.native.core';
-import { OverlayHost, setThemePref, syncAppearance, Toast } from 'lupine.native.components';
+import { col, OverlayHost, setThemePref, syncAppearance, Toast } from 'lupine.native.components';
 import '../blocks/layout';
 import '../blocks/basic';
 import { blockSchemas, functionList, getBlock, labelOf } from '../blocks/registry';
@@ -18,9 +18,10 @@ import { CmsPage } from '../render/view';
 import { setNavigator } from '../render/nav';
 import { setEditSelection } from '../render/context';
 import '../blocks/nav';
+import '../blocks/menus';
 import '../blocks/data';
 import { contains, find } from '../shared/tree';
-import type { CmsNode, PageDoc, SiteInfo } from '../shared/model';
+import type { CmsNode, MenuView, PageDoc, SiteInfo } from '../shared/model';
 import type { FormCollection } from '../shared/collections';
 import { CANVAS_SOURCE, DESIGNER_SOURCE, DragInfo, FromCanvas, ToCanvas } from './protocol';
 import { addCmsTexts } from '../shared/i18n';
@@ -33,6 +34,7 @@ interface Loaded {
   doc: PageDoc;
   frame?: PageDoc;
   globals: { [id: string]: PageDoc };
+  menus?: { [id: string]: MenuView };
   site: SiteInfo;
   lang: string;
   data: { [name: string]: unknown };
@@ -51,8 +53,9 @@ const post = (m: FromCanvas) => w.parent?.postMessage({ source: CANVAS_SOURCE, .
 const CanvasApp = () => {
   syncAppearance();
   createEffect(syncAppearance);
+  // the background of the theme under all of it: a global block or a short page doesn't fill the window
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: col('bg') }}>
       {() => {
         const s = loaded();
         if (!s) return null;
@@ -60,7 +63,7 @@ const CanvasApp = () => {
         setTimeout(() => post({ type: 'rendered' }), 0);
         return (
           <CmsPage
-            route={{ status: 200, lang: s.lang, path: s.doc.path || '/', params: s.params, page: s.doc, frame: s.doc.kind === 'page' ? s.frame : undefined, globals: s.globals, data: s.data, collections: s.collections }}
+            route={{ status: 200, lang: s.lang, path: s.doc.path || '/', params: s.params, page: s.doc, frame: s.doc.kind === 'page' ? s.frame : undefined, globals: s.globals, menus: s.menus, data: s.data, collections: s.collections }}
             site={s.site} editing={editing}
           />
         );
@@ -383,10 +386,11 @@ const listen = () => {
     if (e.source !== w.parent || e.data?.source !== DESIGNER_SOURCE) return;
     const m = e.data as ToCanvas;
     const s = loaded();
-    if (m.type === 'load') setLoaded({ doc: m.doc, frame: m.frame, globals: m.globals, site: m.site, lang: m.lang, data: m.data, params: m.params, collections: m.collections });
+    if (m.type === 'load') setLoaded({ doc: m.doc, frame: m.frame, globals: m.globals, menus: m.menus, site: m.site, lang: m.lang, data: m.data, params: m.params, collections: m.collections });
     else if (m.type === 'doc' && s) setLoaded({ ...s, doc: m.doc });
     else if (m.type === 'lang' && s) setLoaded({ ...s, lang: m.lang });
-    else if (m.type === 'theme') setThemePref(m.name);
+    // the light / dark of the designer's toolbar is a preview: the theme of the admin (the same cookie) stays
+    else if (m.type === 'theme') setThemePref(m.name, false);
     else if (m.type === 'select') {
       selected = m.ids;
       setEditSelection(m.ids);

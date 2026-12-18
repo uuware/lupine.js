@@ -5,13 +5,18 @@ import { MessageBox, Toast } from 'lupine.native.components';
 import type { ActionDef } from '../shared/model';
 import { resolveNamed, resolveText, resolveValue } from '../shared/values';
 import { getFunction } from '../blocks/registry';
-import { RenderCtx, scopeOf } from './context';
+import { RenderCtx, scopeOf, setPrinting } from './context';
 import { navigator, pathIn } from './nav';
-import { cmsFlow, cmsMember, reloadPages } from './client';
+import { files, Platform, share } from 'lupine.native.core';
+import { assetUrl, cmsFlow, cmsMember, cmsText, reloadPages } from './client';
+import { changeList, localState, setLocal } from './local';
+
+const nameOf = (name: string, scope: Parameters<typeof resolveText>[1]) => (name.includes('{{') ? String(resolveText(name, scope) ?? '') : name);
 
 export const runActions = async (list: ActionDef[], ctx: RenderCtx): Promise<boolean> => {
   for (const a of list) {
     try {
+      if (a.if !== undefined && a.if !== '' && !resolveValue(a.if, scopeOf(ctx))) continue;
       if ((await runAction(a, ctx)) === false) return false;
     } catch (e: any) {
       console.error(`cms action ${a.action}: ${e?.message || e}`);
@@ -30,13 +35,34 @@ const runAction = async (a: ActionDef, ctx: RenderCtx): Promise<unknown> => {
     case 'back':
       return navigator.back();
     case 'open':
-      return navigator.open(resolveText(a.url, s));
+      // a file of the site (/api/cms/media/…): in an app, on its server
+      return navigator.open(assetUrl(resolveText(a.url, s)));
     case 'toast': {
       const text = resolveText(a.text, s);
       return a.kind === 'error' ? Toast.error(text) : a.kind === 'success' ? Toast.success(text) : Toast.info(text);
     }
-    case 'set':
-      return ctx.setState(a.name, resolveValue(a.value, s));
+    case 'set': {
+      const v = resolveValue(a.value, s);
+      // a name may hold {{ }}: open_{{item.id}}, one for each item of a list
+      const name = nameOf(a.name, s);
+      if (name.startsWith('local.')) return setLocal(name.slice(6), v);
+      return ctx.setState(name.replace(/^state\./, ''), v);
+    }
+    case 'list': {
+      const full = nameOf(a.name, s);
+      const local = full.startsWith('local.');
+      const name = full.replace(/^(local|state)\./, '');
+      const index = a.index === undefined ? undefined : Number(resolveValue(a.index, s));
+      const list = changeList((local ? localState() : ctx.state())[name], {
+        op: a.op,
+        item: a.item === undefined ? undefined : resolveValue(a.item, s),
+        key: a.key,
+        sum: a.sum,
+        index: Number.isInteger(index) ? index : undefined,
+        max: a.max,
+      });
+      return local ? setLocal(name, list) : ctx.setState(name, list);
+    }
     case 'lang':
       return navigator.lang(resolveText(a.lang, s), { path: ctx.path, site: ctx.site });
     case 'call': {
@@ -61,6 +87,38 @@ const runAction = async (a: ActionDef, ctx: RenderCtx): Promise<unknown> => {
       const r = await cmsMember('logout');
       if (r.status !== 'ok') Toast.error(r.message || r.code);
       return r.status === 'ok';
+    }
+    case 'print': {
+      const g = globalThis as any;
+      if (Platform.OS === 'web' && typeof g.print === 'function') {
+        // without the parts for the screen, then back once the browser has printed (or after a while)
+        setPrinting(true);
+        await new Promise((r) => setTimeout(r, 120));
+        let done = false;
+        const back = () => {
+          if (done) return;
+          done = true;
+          setPrinting(false);
+        };
+        g.addEventListener?.('afterprint', back, { once: true });
+        g.print();
+        if (!('onafterprint' in g)) setTimeout(back, 1500);
+        return true;
+      }
+      return navigator.open(assetUrl(`${pathIn(ctx.path, ctx.lang, ctx.site)}?print=1`));
+    }
+    case 'csv': {
+      const filter = a.filter ? resolveNamed(a.filter, s) : undefined;
+      const r = await cmsText(`/api/cms/data/csv?c=${encodeURIComponent(a.collection)}${filter ? `&filter=${encodeURIComponent(JSON.stringify(filter))}` : ''}`);
+      if (r.error) {
+        Toast.error(r.error.message || r.error.code);
+        return false;
+      }
+      const name = `${(a.name === undefined ? '' : String(resolveText(a.name, s) ?? '')).replace(/[\\/:*?"<>|]+/g, '-').trim() || a.collection}.csv`;
+      const file = `${files.cache}/${name}`;
+      await files.write(file, r.text || '');
+      await share({ file, title: name });
+      return true;
     }
     case 'flow.run': {
       // asks first (a delete); then runs the flow on the server: onSuccess gets result, onError error

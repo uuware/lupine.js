@@ -13,14 +13,19 @@ import { isObject } from '../shared/model';
 
 /** a column may be named by the label of a field in any language: its own and those of the CMS */
 const labelLangs = (label: unknown) => [...new Set([...cmsLanguages(), ...(isObject(label) ? Object.keys(label).filter((k) => k !== '$key') : [])])];
-import { createRecord, DataError, listRecords, updateRecord, Who } from './collections';
+import { createRecord, DataError, grantOf, listRecords, updateRecord, Who } from './collections';
 
 /** at most this many records in one export, rows in one import */
 export const CSV_EXPORT_MAX = 100000;
 export const CSV_IMPORT_MAX = 5000;
 
 export const exportCsv = async (def: CollectionDef, who: Who, filter?: Filter) => {
-  const names = ['id', ...def.fields.map((f) => f.name), 'created_at', 'updated_at', 'created_by', 'updated_by'];
+  // a member: the rules of export (its records and fields), and of list (listRecords)
+  const grant = who.editor ? {} : grantOf(def, 'export', who);
+  if (!grant) throw new DataError(who.user ? 403 : 401, who.user ? 'forbidden' : 'sign_in', who.user ? 'Not allowed.' : 'Sign in first.');
+  if (grant.filter) filter = filter ? { _and: [filter, grant.filter] } : grant.filter;
+  const own = def.fields.map((f) => f.name).filter((n) => !grant.fields || grant.fields.has(n));
+  const names = who.editor ? ['id', ...own, 'created_at', 'updated_at', 'created_by', 'updated_by'] : ['id', ...own, 'created_at'];
   const byName = new Map(def.fields.map((f) => [f.name, f]));
   const rows: string[][] = [names];
   for (let offset = 0; offset < CSV_EXPORT_MAX; offset += 200) {

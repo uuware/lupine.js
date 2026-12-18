@@ -138,7 +138,7 @@ const Title = () => (
 | `addTexts(code, texts)` | texts of a language: groups (`{ home: { title } }`) or keys with dots (`'home.title'`) |
 | `setLanguages(list)` | the languages to choose from, once at the start: codes (`'ja'`) or `{ code, name }` |
 | `languages` | that list, with names |
-| `lang()` / `setLang(code)` | the language now / choose one (saved) |
+| `lang()` / `setLang(code)` | the language now / choose one (saved; `{ keep: false }`: for now only) |
 | `addLnTexts({ code: LnTexts })` | texts of the controls (group `ln`); `lnZhHans` and `lnJa` are included |
 | `languageNames`, `languageName(code)` | names of about 30 languages in their own language |
 | `hasText(key, code?)`, `matchLanguage(tag, codes)` | is there a text; the best of `codes` for a tag such as `zh-TW` |

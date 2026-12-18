@@ -1,9 +1,10 @@
 // The blocks of content: texts, pictures, buttons, links, icons.
 
-import { Image, Spinner, Text, View } from 'lupine.native.core';
+import { createSignal, Image, serverRequest, Spinner, Text, View } from 'lupine.native.core';
 import type { BlockArgs } from '../render/args';
-import { Icon } from 'lupine.native.components';
+import { Icon, Skeleton, webHref } from 'lupine.native.components';
 import { Markdown } from 'lupine.native.components/markdown';
+import { QRCode } from 'lupine.native.components/qrcode';
 import * as icons from 'lupine.core/icons';
 import { defineBlock } from './registry';
 import { hrefOf, iconOf, num, textStyle } from './common';
@@ -12,6 +13,8 @@ import { colorValue } from '../render/style';
 import { L } from '../shared/i18n';
 import { assetUrl } from '../render/client';
 
+
+const FILL = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
 
 /** font sizes of the heading levels */
 const SIZES = [0, 34, 28, 22, 19, 17, 15];
@@ -100,6 +103,9 @@ defineBlock({
       name: 'fit', type: 'select', label: L('blocks.fit', 'Fit'), default: 'cover',
       options: [{ value: 'cover', label: L('blocks.fillCutOff', 'Fill (cut off)') }, { value: 'contain', label: L('blocks.wholePicture', 'Whole picture') }, { value: 'stretch', label: L('blocks.stretch', 'Stretch') }],
     },
+    { name: 'placeholder', type: 'text', label: L('blocks.withoutPicture', 'Without a picture'), default: '', hint: L('blocks.withoutPictureHint', 'A text on a color of its own (the title of a book, a name) when there is no picture') },
+    { name: 'placeholderSub', type: 'text', label: L('blocks.withoutPictureSmall', 'Its small text'), default: '' },
+    { name: 'shimmer', type: 'switch', label: L('blocks.shimmer', 'Shimmer until it comes'), default: false, hint: L('blocks.shimmerHint', 'A gray box with a band of light going over it while the picture loads (the covers of cards)') },
   ],
   events: ['press'],
   defaults: { style: { base: { width: '100%' } } },
@@ -107,17 +113,67 @@ defineBlock({
     const ratio = num(b.get('ratio'), 0);
     const src = b.val<string>('src', (v) => (typeof v === 'string' && v ? assetUrl(v) : undefined) as string);
     const empty = !b.get('src');
+    const drawn = empty ? String(b.get('placeholder') ?? '') : '';
+    if (drawn) {
+      const sub = String(b.get('placeholderSub') ?? '');
+      return (
+        <View
+          testID={b.testID} onPress={b.on('press')}
+          style={{ ...(ratio > 0 ? { aspectRatio: ratio } : { height: 160 }), backgroundColor: colorOfText(drawn), padding: 12, justifyContent: 'space-between', overflow: 'hidden', ...b.view }}
+        >
+          <View style={{ height: 3, width: '40%', backgroundColor: '#ffffff88' }} />
+          <Text numberOfLines={4} style={{ color: '#ffffff', fontSize: 18, fontWeight: '700', lineHeight: 24 }}>{drawn}</Text>
+          <Text numberOfLines={1} style={{ color: '#ffffffcc', fontSize: 12 }}>{sub}</Text>
+        </View>
+      );
+    }
     if (empty && b.ctx.editing)
       return (
         <View testID={b.testID} style={{ ...(ratio > 0 ? { aspectRatio: ratio } : { height: 160 }), backgroundColor: colorValue('$bgSecondary') as any, alignItems: 'center', justifyContent: 'center', ...b.view }}>
           <Icon name={icons.image} size={40} color={colorValue('$textTertiary') as any} />
         </View>
       );
+    const fit = (b.get<string>('fit') || 'cover') as 'cover';
+    if (b.get('shimmer') && !empty && !b.ctx.editing && !serverRequest()) {
+      // the box keeps the style (its size, its corners); the picture fills it, the shimmer goes when it has come (or
+      // failed, or after 8 s: never a box that shines for ever); the server's page has the picture alone
+      const [loaded, setLoaded] = createSignal(false);
+      const done = () => setLoaded(true);
+      setTimeout(done, 8000);
+      return (
+        <View testID={b.testID} onPress={b.on('press')} style={{ ...(ratio > 0 ? { aspectRatio: ratio } : {}), overflow: 'hidden', ...b.view }}>
+          <Image src={src} resizeMode={fit} onLoad={done} onError={done} style={FILL} />
+          {() => (loaded() ? null : <Skeleton animation='shimmer' radius={0} style={FILL} />)}
+        </View>
+      );
+    }
+    return <Image testID={b.testID} src={src} resizeMode={fit} onPress={b.on('press')} style={{ ...(ratio > 0 ? { aspectRatio: ratio } : {}), ...b.view }} />;
+  },
+});
+
+/** a color of its own for a text (the same text, the same color) */
+const DRAWN = ['#7a4b3a', '#3d5a6c', '#5b6b3f', '#6b3d5a', '#2f4f4f', '#8a5a2b', '#4a4e7a', '#7a3b3b'];
+export const colorOfText = (t: string) => {
+  let h = 0;
+  for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return DRAWN[h % DRAWN.length];
+};
+
+defineBlock({
+  type: 'QrCode',
+  label: L('blocks.qrCode', 'QR code'),
+  category: 'media',
+  icon: (icons as any).qrCode ?? icons.image,
+  fields: [
+    { name: 'value', type: 'text', label: L('blocks.qrValue', 'Address or text'), default: 'https://example.com', hint: L('blocks.qrValueHint', '{{ site.url }}/t/{{ item.token }}') },
+    { name: 'size', type: 'number', label: L('blocks.size', 'Size'), default: 160, min: 60 },
+  ],
+  render: (b) => {
+    const size = num(b.get('size'), 160);
     return (
-      <Image
-        testID={b.testID} src={src} resizeMode={(b.get<string>('fit') || 'cover') as 'cover'} onPress={b.on('press')}
-        style={{ ...(ratio > 0 ? { aspectRatio: ratio } : {}), ...b.view }}
-      />
+      <View testID={b.testID} style={{ alignItems: 'center', ...b.view }}>
+        {() => <QRCode value={String(b.get('value') || ' ')} size={size} background='#ffffff' color='#111111' margin={2} />}
+      </View>
     );
   },
 });
@@ -214,7 +270,7 @@ defineBlock({
     const target = pathIn(to, b.ctx.lang, b.ctx.site);
     return (
       <Text
-        testID={b.testID} href={b.ctx.editing || !to ? undefined : target} onPress={b.ctx.editing || !to ? undefined : () => navigator.go(target)}
+        testID={b.testID} href={b.ctx.editing || !to ? undefined : webHref(target)} onPress={b.ctx.editing || !to ? undefined : () => navigator.go(target)}
         style={textStyle(b, { fontSize: 16, color: '$link' })}
       >
         {b.text('text')}

@@ -77,6 +77,18 @@ export const Users = () =&gt; {
 <td>每页行数，下方显示分页；0 表示全部</td>
 </tr>
 <tr>
+<td><code>pageSizes</code> <code>jump</code> <code>compactPaging</code></td>
+<td>可选的每页行数（如 <code>[20, 50, 100]</code>）；跳到某一页的输入框（默认不显示）；宽屏上也把分页显示为 <code>3 / 20</code></td>
+</tr>
+<tr>
+<td><code>onChange(state)</code></td>
+<td>每次变化后的页码、排序、搜索、筛选和每页行数（不用 <code>remote</code> 时也有：用来保存它们）</td>
+</tr>
+<tr>
+<td><code>active</code></td>
+<td>一个函数：显示为选中的那一行的 key（旁边打开了它的列表），不用复选框</td>
+</tr>
+<tr>
 <td><code>sort</code></td>
 <td>初始排序：<code>{ key, dir: &#39;asc&#39; | &#39;desc&#39; }</code></td>
 </tr>
@@ -190,7 +202,7 @@ export const Report = () =&gt; {
 </thead>
 <tbody><tr>
 <td><code>Paging</code></td>
-<td><code>page</code>、<code>pages</code>（函数）、<code>onChange</code>；<code>compact</code> 显示为 <code>3 / 20</code>；<code>size</code>、<code>sizes</code> 和 <code>onSize</code> 增加每页行数的选择</td>
+<td><code>page</code>、<code>pages</code>（函数）、<code>onChange</code>；<code>compact</code> 显示为 <code>3 / 20</code>；<code>size</code>、<code>sizes</code> 和 <code>onSize</code> 增加每页行数的选择；<code>jump</code> 增加跳到某一页的输入框（默认不显示）</td>
 </tr>
 <tr>
 <td><code>Statistic</code></td>

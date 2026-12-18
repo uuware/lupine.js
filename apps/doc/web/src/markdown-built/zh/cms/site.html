@@ -1,0 +1,53 @@
+<h1 id="网站设置-媒体-导出"><a class="header-anchor" href="#网站设置-媒体-导出">#</a>网站设置、媒体、导出</h1><h2 id="网站设置"><a class="header-anchor" href="#网站设置">#</a>网站设置</h2><p><strong>网站设置</strong>（在 网站 › 页面 里，也在设计器的页面面板里）：</p>
+<img src="/lupine.js/assets/doc/cms/zh/site-settings.png" width="100%" alt="网站设置">
+
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>网站名</td>
+<td>每种语言一个；页面的标题以它结尾</td>
+</tr>
+<tr>
+<td>语言</td>
+<td><code>zh, en</code>：第一个是默认语言（地址没有前缀），其他的在 <code>/en/...</code> 下</td>
+</tr>
+<tr>
+<td>默认框架</td>
+<td>没有选框架的页面用的框架，也可以不用</td>
+</tr>
+<tr>
+<td>颜色（$名字）</td>
+<td>网站的颜色，分浅色和深色：<code>brand: { light: &#39;#6d28d9&#39;, dark: &#39;#a78bfa&#39; }</code>。样式里写 <code>$brand</code>，它会跟随主题</td>
+</tr>
+<tr>
+<td>共用文字（$t）</td>
+<td>在很多地方用到的文字（<code>readMore</code>、<code>contact</code>），每种语言一份。文字字段按名字使用它</td>
+</tr>
+<tr>
+<td>语言的名字</td>
+<td>语言切换里显示的名字：<code>{ zh: &#39;中文&#39;, en: &#39;English&#39; }</code></td>
+</tr>
+</tbody></table>
+<p>新加到列表里的语言还没有文字：在翻译之前，页面显示默认语言（先用设计器的语言按钮切换，再逐个翻译文字）。</p>
+<h2 id="媒体"><a class="header-anchor" href="#媒体">#</a>媒体</h2><p><strong>媒体</strong> 是文件库：图片区块和轮播区块的图片、页面的分享图片、集合里的图片字段。</p>
+<img src="/lupine.js/assets/doc/cms/zh/media.png" width="100%" alt="媒体库">
+
+<ul>
+<li><strong>上传…</strong>，或把文件拖进去。大照片会先缩小到最多 2400 像素。</li>
+<li>可以按名字搜索；<strong>复制地址</strong> 得到文件的地址（<code>/api/cms/media/2026-12/hero-x7k2pq.jpg</code>），用在文字或样式里。</li>
+<li><strong>删除</strong> 会先确认：用到它的页面会显示不出来。</li>
+</ul>
+<p>需要图片的字段有 <strong>选择…</strong>，它打开媒体库，可以选一个或上传一个。</p>
+<h2 id="导出-导入"><a class="header-anchor" href="#导出-导入">#</a>导出 / 导入</h2><p><strong>网站 › 导出 / 导入</strong> 把整个网站存成一个文件，可以导入到别的服务器或新的应用里。</p>
+<img src="/lupine.js/assets/doc/cms/zh/bundle.png" width="100%" alt="导出 / 导入">
+
+<p><strong>导出</strong>：选择要包括的内容（网站的设置和文字；页面、框架、全局块；集合和它们的字段、权限；记录；流程；媒体文件），然后 <strong>下载文件</strong>。账号、webhook 的钥匙、运行记录和历史版本不在里面。大的网站可以分几次导出（比如单独导出记录）。只要一部分页面、集合或流程：页面、数据、流程里的 <strong>导出…</strong>（或单个的 <strong>导出</strong>）生成同样格式的文件。</p>
+<p><strong>导入</strong>：<strong>选择文件…</strong>；先检查，列出每一项会怎样（新增、替换、保留）。勾选 <strong>同名的替换（不选：保留现有的）</strong> 会替换同名的，否则保留现有的。确认之后才写入。记录只导入到还没有记录的集合（保留原来的 id，关联不会错）。</p>
+<h3 id="恢复默认模板"><a class="header-anchor" href="#恢复默认模板">#</a>恢复默认模板</h3><p>导入下面的 <strong>危险区域</strong>（只有 devadmin）删除网站的全部内容：页面、框架、全局块、集合和记录、流程和运行记录、在后台写的步骤、媒体文件和网站设置，然后导入新网站一开始用的模板（见下面）。会员账号保留。会确认两次；可能还要用的话，先导出。</p>
+<h3 id="新安装的网站从什么开始"><a class="header-anchor" href="#新安装的网站从什么开始">#</a>新安装的网站从什么开始</h3><p>服务器可以用这样的文件来初始化空的数据库：CMS Starter 有 <code>api/resources/site.cms.json</code> 时导入它，没有时导入自带的示例网站。想让新安装的网站一开始就是你自己的网站，把它导出，再把文件放到那里。</p>
+<p>想把页面放到 GitHub Pages（只要文件，不要服务器），见 <a href="javascript:lpPressLoad('/zh/cms/static')">导出为静态网站</a>。</p>

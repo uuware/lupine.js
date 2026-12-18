@@ -61,3 +61,31 @@ test('csv of records: export, a check first, then written (new and changed), err
   await assert.rejects(importCsv(def, 'a,b\n1,2', ed, false), /No column/);
   await assert.rejects(importCsv(def, '', ed, false), /no rows/);
 });
+
+test('csv of a member: by the rules of export, their own records, the fields it allows', async (t) => {
+  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'v_' });
+  apiCache.set(apiCache.KEYS.DB, db);
+  t.after(async () => {
+    apiCache.set(apiCache.KEYS.DB, undefined);
+    await (db as any).close?.();
+  });
+  const mine = { created_by: '$USER' };
+  const def: CollectionDef = {
+    name: 'entry',
+    fields: [{ name: 'amount', type: 'number' }, { name: 'note', type: 'text' }, { name: 'secret', type: 'text' }],
+    access: { list: [{ roles: ['login'], filter: mine }], create: [{ roles: ['login'] }], export: [{ roles: ['login'], filter: mine, fields: ['amount', 'note'] }] },
+  };
+  await saveCollection(def, 0, 'ed');
+  const ann: Who = { user: { id: 'm1', name: 'Ann' } };
+  const bob: Who = { user: { id: 'm2', name: 'Bob' } };
+  await createRecord(def, { amount: 12, note: 'lunch', secret: 'x' }, ann);
+  await createRecord(def, { amount: 30, note: 'taxi' }, ann);
+  await createRecord(def, { amount: 99, note: 'bob' }, bob);
+  const rows = parseCsv(await exportCsv(def, ann));
+  assert.deepStrictEqual(rows[0], ['id', 'amount', 'note', 'created_at']);
+  assert.deepStrictEqual(rows.slice(1).map((r) => r.slice(0, 3)), [['1', '12', 'lunch'], ['2', '30', 'taxi']]);
+  assert.strictEqual(parseCsv(await exportCsv(def, ann, { amount: { _gt: 20 } })).length, 2, 'a filter of theirs: within their own');
+  assert.strictEqual(parseCsv(await exportCsv(def, ann, { created_by: 'm2' })).length, 1, 'not Bob\'s');
+  await assert.rejects(exportCsv(def, { user: null }), (e: any) => e.code === 'sign_in');
+  await assert.rejects(exportCsv({ ...def, access: { ...def.access, export: undefined } }, ann), (e: any) => e.code === 'forbidden');
+});

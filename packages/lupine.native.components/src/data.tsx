@@ -1,4 +1,4 @@
-import { Child, createTween, Easing, For, MaybeSignal, Text, View } from 'lupine.native.core';
+import { Child, createTween, Easing, For, MaybeSignal, Text, TextInput, View } from 'lupine.native.core';
 import { createMemo, createSignal, untrack } from 'lupine.core';
 import { t } from './i18n';
 import { ActionSheet } from './overlay';
@@ -11,10 +11,11 @@ import type { IconDef, IconName } from './icons';
 /**
  * Page numbers with arrows; narrow: 3 / 20.
  * size, sizes and onSize: how many on a page can be chosen (20 / page; a sheet with sizes).
+ * jump: a box for the number of a page to go to (Go to page [ ]), default false.
  */
 export const Paging = (p: {
   page: () => number; pages: () => number; onChange: (page: number) => void; compact?: boolean;
-  size?: () => number; sizes?: number[]; onSize?: (size: number) => void; testID?: string;
+  size?: () => number; sizes?: number[]; onSize?: (size: number) => void; jump?: boolean; testID?: string;
 }) => {
   const id = p.testID || 'page';
   const arrow = (icon: IconDef, step: number, testID: string) => {
@@ -58,6 +59,32 @@ export const Paging = (p: {
           <Text style={{ fontSize: 14, color: col('text') }}>{() => perPage(p.size!())}</Text>
         </View>
       )}
+      {p.jump && <Jump pages={p.pages} onChange={p.onChange} testID={`${id}-jump`} />}
+    </View>
+  );
+};
+// Go to page [ ]: a number of a page; another one goes to the nearest page
+const Jump = (p: { pages: () => number; onChange: (page: number) => void; testID: string }) => {
+  const [text, setText] = createSignal('');
+  const go = () => {
+    const typed = untrack(text).trim();
+    if (!typed) return;
+    setText('');
+    const n = Math.round(Number(typed));
+    if (Number.isFinite(n)) p.onChange(Math.min(Math.max(1, n), p.pages()));
+  };
+  const words = (key: string, english: string) => {
+    const s = t(key, english);
+    return s ? <Text style={{ fontSize: 14, color: col('textSecondary') }}>{s}</Text> : null;
+  };
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8 }}>
+      {words('ln.goTo', 'Go to page')}
+      <TextInput
+        bare testID={p.testID} keyboardType='number' returnKey='go' value={text} onChangeText={setText} onSubmit={go} onBlur={go}
+        style={{ width: 48, height: 32, paddingHorizontal: 6, borderRadius: 8, borderWidth: 1, borderColor: col('border'), fontSize: 14, textAlign: 'center', color: col('inputText'), backgroundColor: col('inputBg') }}
+      />
+      {words('ln.goToEnd', '')}
     </View>
   );
 };

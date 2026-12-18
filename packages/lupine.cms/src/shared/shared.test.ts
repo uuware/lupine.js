@@ -6,6 +6,7 @@ import { allIds, cloneNew, contains, count, duplicate, find, fixIds, insert, mov
 import { checkPath, comparePatterns, findRoute, matchPath, splitCopy, splitLang } from './routes';
 import { errorsOf, validateDoc } from './validate';
 import { migrateDoc } from './migrate';
+import { flowValue } from './flows';
 import { CmsNode, isI18n, newDoc, PageDoc } from './model';
 
 describe('expressions', () => {
@@ -299,5 +300,46 @@ describe('what changed between two versions', () => {
     const box = { id: 'box', type: 'Box', slots: { default: [c, { id: 'inner', type: 'Box', slots: { default: [{ id: 'd', type: 'Text' }] } }] } };
     assert.deepEqual(diffDocs(page([a]), page([a, box])).map((x) => `${x.kind} ${x.id}`), ['added box']);
     assert.deepEqual(diffDocs(page([a, box]), page([a])).map((x) => `${x.kind} ${x.id}`), ['removed box']);
+  });
+});
+
+describe('expressions: objects, members of any value, a function for each item', () => {
+  const cart = [{ id: 1, qty: 2, price: 3 }, { id: 2, qty: 1, price: 5 }];
+  it('tr: a text in the language of the page', () => {
+    const name = { zh: '拿铁', en: 'Latte' };
+    assert.equal(evaluate('tr(name)', { name, lang: 'en' }), 'Latte');
+    assert.equal(evaluate('tr(name)', { name, lang: 'zh-CN' }), '拿铁');
+    assert.equal(evaluate('tr(name)', { name, lang: 'fr' }), '拿铁');
+    assert.equal(evaluate('tr(5)', {}), '5');
+    // inside a function for each item, still in the page's language
+    assert.equal(evaluate("join(map(names, 'tr(item)'), ' / ')", { names: [name, { zh: '大杯', en: 'Large' }], lang: 'en' }), 'Latte / Large');
+    // the options of a product as they are picked (state pick_<id>_<n>), its price with them
+    const product = { id: 2, price: 22, specs: [{ options: [{}, { price: 3 }] }, { options: [{}, {}], initial: 1 }] };
+    const state = { pick_2_0: 1 };
+    assert.deepEqual(evaluate("map(product.specs, \"state['pick_' + product.id + '_' + index] ?? initial ?? 0\")", { product, state }), [1, 1]);
+    assert.equal(evaluate("product.price + sumOf(product.specs, \"options[state['pick_' + product.id + '_' + index] ?? initial ?? 0].price ?? 0\")", { product, state }), 25);
+  });
+  it('objects and members', () => {
+    assert.deepEqual(evaluate("{ id: item.id, qty: 1, 'a b': 2, lang }", { item: { id: 7 }, lang: 'en' }), { id: 7, qty: 1, 'a b': 2, lang: 'en' });
+    assert.equal(evaluate("lookup(cart, 'id', 2).price", { cart }), 5);
+    assert.equal(evaluate('[10, 20][1]', {}), 20);
+    assert.equal(evaluate("(cart[5] ?? { qty: 9 }).qty", { cart }), 9);
+    assert.equal(check('{ __proto__: 1 }') !== null, true);
+    assert.deepEqual(roots("{ a: x.y, b: lookup(z, 'id', 1).q }"), ['x', 'z']);
+  });
+  it('map, filter, find, sumOf, countOf, sortBy', () => {
+    assert.equal(evaluate("sumOf(cart, 'qty * price')", { cart }), 11);
+    assert.deepEqual(evaluate("map(cart, '{ id, sum: qty * price * rate }')", { cart, rate: 2 }), [{ id: 1, sum: 12 }, { id: 2, sum: 10 }]);
+    assert.deepEqual(evaluate("map(filter(cart, 'qty > 1'), 'id')", { cart }), [1]);
+    assert.equal(evaluate("find(cart, 'index == 1').id", { cart }), 2);
+    assert.equal(evaluate("countOf(cart, 'price >= 3')", { cart }), 2);
+    assert.deepEqual(evaluate("pluck(sortBy(cart, 'price', true), 'id')", { cart }), [2, 1]);
+    assert.equal(template('{{ { n: len(cart) }.n }} items', { cart }), '2 items');
+  });
+  it('flowValue: a text in languages is worked out in each', () => {
+    const name = { zh: '洗剪吹', en: 'Cut' };
+    assert.deepEqual(flowValue({ zh: '好了：{{ tr(name) }}', en: 'Done: {{ tr(name) }}' } as any, { name }), { zh: '好了：洗剪吹', en: 'Done: Cut' });
+    // other objects: as they are
+    assert.deepEqual(flowValue({ to: '{{ tr(name) }}' } as any, { name }), { to: '洗剪吹' });
   });
 });

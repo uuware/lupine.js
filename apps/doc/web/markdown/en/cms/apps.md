@@ -1,0 +1,106 @@
+---
+title: Building apps
+---
+
+# Building apps
+
+Most of what apps write code for is a setting in lupine.cms: a field, a data source, a block or a flow step. This page lists them by what an app needs. Each is set in the designer (Data, Flows, the blocks) and in the files of a template alike.
+
+These apps are made of them, each with the same pages on the web, iOS, Android, macOS and Windows:
+
+| App | Like | What it uses |
+| --- | --- | --- |
+| Books | WeChat Read, Qidian | chapters counted by a rollup, the latest chapter, reviews with stars, a notice when a kept book has a new chapter, the most kept |
+| Coffee shop | Luckin, Starbucks | a cart on the device, orders followed by their code (live, also for guests), the kitchen live, "ready" as a notice, coupons (money or a percent off, from a total, between two days, so many times), paying online, a receipt to print, order again |
+| Team tasks | Trello, Asana | teams in the rules, a board, a calendar, comments with @, notices, uploads |
+| Bookings | Fresha, Calendly | free times by the hours of work, no double booking, a day's schedule |
+| Money book | Money Manager | only one's own records, sums by month, charts, forms without a connection, entries each month |
+| Q&A | Stack Overflow | Markdown for members, one vote each, tags, how often, the sitemap |
+| Invoices | Zoho Invoice | rows of an invoice, allowed changes of its status, its history, printing |
+| Blog (the CMS Starter) | WordPress, Ghost | tags, search, comments that wait for an admin, RSS, a newsletter |
+
+## Counts and charts
+
+A data source **Counts and sums** (`aggregate`) groups records and works them out:
+
+```json
+{ "from": "aggregate", "collection": "order", "filter": { "status": "paid" },
+  "group": ["created_at:day"], "measures": { "orders": "count", "sales": "sum:total" } }
+```
+
+A time groups by `hour`, `day`, `week`, `month` or `year`; the measures are `count`, `sum:f`, `avg:f`, `min:f`, `max:f`, `distinct:f`; a `tags` field groups by each tag (`tags:each`). The block **Chart** draws the rows: column, bar, line, area, pie, donut. The rules of the collection apply, so a member's sums are of their own records.
+
+## Fields that are worked out
+
+- `compute` works a field out from its record on every save: `wordCount(body)`, `slug || slug(title)`, `sumOf(lines, 'qty * price')`.
+- `rollup` works it out from other records and keeps it right when they change: `chapter.book count` (how many chapters), `chapter.book last title by n` (the latest one), `invoice.customer sum total` with a filter (what a customer owes).
+- `{ "points": { "_inc": 5 } }` in a write adds to a number without reading it.
+
+## Live data and notices
+
+- A data source with **Live** (`live: true`) loads the page again when its collection changes on the server: a kitchen's orders, a board, comments. A flow's answer follows the collections it reads with `live: ['orders']`.
+- The flow step **Tell members** (`notify`) leaves a notice for members (`{{ record.created_by }}`, ids, or records) with a title, a text and a link, and a mail when asked. The block **NoticeBell** shows how many are unread, **NoticeList** lists them.
+
+## Comments, tags and search
+
+- A collection with **Comments** has comments on its records: who may write, a rating of 1 to 5 stars, moderation (new ones wait until a moderator shows them), @Name mentions. The block **Comments** shows them under a record.
+- A **Tags** field keeps a list of words; `{ tags: { _has: 'js' } }` finds the records with a tag.
+- `search: { q: { $bind: 'params.q' }, fields: ['title', 'body'] }` on a data source finds records by words; `neighbors` gives the one before and after (chapters).
+- `limit: { max: 5, minutes: 10 }` of a collection: how often a member may write; `uniqueTogether: [['created_by', 'post']]`: one vote each.
+
+## Teams and one's own records
+
+- A rule may filter by other records: `{ "team": { "_in": { "from": "team_member", "field": "team", "filter": { "member": "$USER" } } } }`, the records of the member's teams.
+- `{ roles: ['login'], filter: { created_by: '$USER' } }` keeps a member's records to them; a scheduled flow writes one for them with `owner`.
+- A Form with **Also without a connection** (`offline`) keeps a new record on the device and sends it when the connection is back.
+
+## Bookings
+
+- A data source **Times to book** (`slots`) gives the free times of a day: the hours of work, cut by the length of the service, without what is booked.
+- **Times may not overlap** (`noOverlap`) of a collection refuses a second booking of the same time, also when two come at once.
+- The blocks **Schedule** (a day, a column for each person), **Calendar** (month, week, day) and **Board** (a column for each status, cards dragged) show them.
+
+## Invoices: rows, allowed changes, history, printing
+
+- A **Rows** field (`lines`) keeps rows by its columns (item, quantity, price …); the form has a row of inputs for each, × and + Add a line.
+- `transitions` of a choice says where a value may go: `{ '': ['draft'], draft: ['sent', 'void'], sent: ['paid', 'void'] }`. Members, admins and flows are held to it.
+- `history: true` keeps each change of a record (who, when, the values before and after); the data source `{ from: 'history', collection, id }` shows it on a page.
+- The action **Print the page** (`print`) prints it; what has `when: !printing` (the menu, the buttons) is left out.
+
+## Search engines and feeds
+
+- `/sitemap.xml` lists the pages anyone may see, in each language; a page of records (`/blog/:id`) with `sitemap: { collection, filter }` adds one for each record.
+- `/rss.xml` is the feed of the site's `rss` (`{ collection, filter, link: '/blog/{id}', titleField, textField }`); `/robots.txt` points to the sitemap. `cmsSeoRoutes(router)` serves them at the root of the site.
+- A page's `meta` (title, description, image, `type: 'article'`) gives the tags of a shared link too.
+- A newsletter is a collection of addresses and a form flow anyone may run (the CMS Starter's blog has one): check the email, then **Save a record** by the address, so each one is kept once.
+
+## Payments
+
+- The flow step **Ask for a payment** (`payment.create`) takes the amount from the order (never from the page), what it is for, the record it pays, a flow to run when it is paid and the path to come back to. It gives the address where it is paid; the page opens it (`flow.run`, then `open` `{{result.url}}`).
+- When it is paid, that flow runs once, as the server (it marks the order paid and tells the member); failed or cancelled, nothing runs.
+- The provider (WeChat Pay, Alipay, Stripe …) is a few lines of the app's code (`definePaymentProvider`) and `CMS_PAYMENT` in `.env`. In development a test page of the server stands for it (Pay, Fail, Cancel), so the whole way is tried without an account. The coffee shop's orders are paid so.
+
+## Forms and bots
+
+- `limit` of a collection says how often a member may write.
+- On the web every form has a field people don't see (a honeypot): what a bot that fills every field sends is answered "ok" and not written.
+
+## Codes, carts and the device
+
+- `key` reads one record by a secret code of its own (an order to follow, the QR code of a table), without an account.
+- `local.x` stays on the device for every page; the action **List** adds to it, takes out, clears (a cart).
+- **Choice**, **QrCode**, **Shortcut** (a key), **Image** with a placeholder, cards and swatches: see [the designer](designer).
+
+## Tests without code
+
+`cmsTestSite(bundle)` (`lupine.cms/api`) writes an app's template into a database in memory; a test runs its flows and opens its pages as a visitor, a member or the staff:
+
+```ts
+const site = await cmsTestSite(await shopSite());
+const r = await site.flow('place_order', { name: 'Ann', items: [{ product: 9, qty: 1 }] }, { id: 'm1', roles: ['member'] });
+const order = await site.page(`/o/${r.output.code}`);
+const map = await site.seo('sitemap');
+await site.close();
+```
+
+`npm test` runs it with `node --test`. The full settings of each part are in the README of lupine.cms.

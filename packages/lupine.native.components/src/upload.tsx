@@ -89,6 +89,9 @@ export const fileName = (uri: string) => {
 const mimes: { [ext: string]: string } = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', bmp: 'image/bmp', avif: 'image/avif',
   pdf: 'application/pdf', txt: 'text/plain', json: 'application/json', zip: 'application/zip', mp3: 'audio/mpeg', mp4: 'video/mp4', mov: 'video/quicktime', wav: 'audio/wav',
+  m4a: 'audio/mp4', csv: 'text/csv', md: 'text/markdown', doc: 'application/msword', xls: 'application/vnd.ms-excel',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', odt: 'application/vnd.oasis.opendocument.text', ods: 'application/vnd.oasis.opendocument.spreadsheet',
 };
 export const mimeType = (name: string) => mimes[(name.split('.').pop() || '').toLowerCase()] || 'application/octet-stream';
 
@@ -124,10 +127,14 @@ export const formUpload =
     const Blob = (globalThis as any).Blob;
     // a browser wants a Blob; the platforms read the file themselves: { uri, name, type }
     if (Platform.OS === 'web' && Blob) form.append(o.field || 'file', new Blob([await files.read(file.uri)], { type }), file.name);
-    else form.append(o.field || 'file', { uri: file.uri, name: file.name, type });
+    else form.append(o.field || 'file', { uri: file.uri, name: file.name, type } as any); // not a Blob of the DOM's types
     onProgress(0);
     const response = await fetch(url, { method: o.method || 'POST', headers: o.headers, body: form, signal });
-    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`.trim());
+    if (!response.ok) {
+      // the message of a JSON answer ({ message }) says why
+      const why = await response.json().then((j: any) => (typeof j?.message === 'string' ? j.message : ''), () => '');
+      throw new Error(why || `${response.status} ${response.statusText}`.trim());
+    }
     onProgress(1);
     if (o.result) return o.result(response);
     try {

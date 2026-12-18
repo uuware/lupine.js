@@ -2,12 +2,14 @@
 import { runApp } from 'lupine.native.core/web';
 import { onCleanup, serverRequest, View } from 'lupine.native.core';
 import { router } from 'lupine.native.components';
+import { cmsStaticBase } from 'lupine.cms';
 import { App } from './app';
 
 export { App };
 
 /** The app follows the address: the address bar shows its page, the buttons of the browser go back and forward in it. */
-export const followAddress = () => router.followUrl();
+// an exported site (files, e.g. GitHub Pages) is in a folder of its site: the paths of the app are without it
+export const followAddress = () => router.followUrl({ base: cmsStaticBase() || '' });
 
 /** The app as the page of the site (web/src/index.tsx: pageRouter.use('*', AppPage, { keep: true })). */
 export const AppPage = () => {

@@ -4,13 +4,20 @@
 import { lookup } from 'dns/promises';
 import { isIP } from 'net';
 import { getPath } from '../shared/expr';
-import { isObject } from '../shared/model';
+import { isObject, Value } from '../shared/model';
 import { CollectionDef, Filter } from '../shared/collections';
-import { createRecord, DataError, deleteRecord, getCollection, getRecord, listRecords, restoreRecord, updateRecord, Who } from './collections';
+import { aggregateRecords, createRecord, DataError, deleteRecord, getCollection, getRecord, listRecords, restoreRecord, updateRecord, Who } from './collections';
 import { changed, db, now } from './db';
-import { defineAction, FlowContext, FlowError } from './flows';
+import { ActionDef, defineAction as defineAny, FlowContext, FlowError } from './flows';
 import { L } from '../shared/i18n';
+import { splitSections } from './text-sections';
+import { slotsData } from './slots';
+import { siteMail } from './mail';
+import { notify } from './notices';
+import { createPayment, PaymentError } from './payments';
 import type { OptionDef } from '../shared/flows';
+
+const defineAction = (a: ActionDef) => defineAny({ ...a, source: 'built-in' });
 
 const msg: OptionDef = { name: 'message', type: 'text', label: L('steps.message', 'Message'), hint: L('steps.emptyTheUsualOne', 'Empty: the usual one') };
 const field: OptionDef = { name: 'field', type: 'text', label: L('steps.field', 'Field'), raw: true, required: true, hint: L('steps.theFormShowsThe', 'The form shows the error under this field') };
@@ -216,11 +223,17 @@ defineAction({
   label: L('steps.createARecord', 'Create a record'),
   group: 'record',
   mode: 'save',
-  options: [coll, { name: 'data', type: 'data', label: L('steps.data', 'Data'), required: true, hint: L('steps.inputOrAValue', '{{input}}, or a value for each field') }],
+  options: [
+    coll,
+    { name: 'data', type: 'data', label: L('steps.data', 'Data'), required: true, hint: L('steps.inputOrAValue', '{{input}}, or a value for each field') },
+    { name: 'owner', type: 'value', label: L('steps.owner', 'Whose record'), hint: L('steps.ownerHint', 'A member id ({{item.created_by}}): the record is theirs (created_by), as if they made it; default: who runs the flow') },
+  ],
   run: async (o, ctx) => {
     const def = await collection(o.collection);
     if (!isObject(o.data)) throw new FlowError(500, 'bad_step', 'Data: an object.');
-    const r = await createRecord(def, o.data as { [k: string]: unknown }, asFlow(ctx));
+    // a flow of the server (a schedule) writes for a member: their own record, which their rules ({ created_by: '$USER' }) show them
+    const owner = o.owner === undefined || o.owner === null || o.owner === '' ? undefined : String(o.owner);
+    const r = await createRecord(def, o.data as { [k: string]: unknown }, owner ? { user: { id: owner }, editor: true, server: true } : asFlow(ctx));
     const id = Number((r as any).id);
     ctx.undo(() => deleteRecord(def, id, { user: null, editor: true }));
     return r;
@@ -350,6 +363,81 @@ defineAction({
   run: async (o, ctx) => (await listRecords(await collection(o.collection), { filter: filterOf(o.filter), limit: 1, fields: ['id'] }, asFlow(ctx))).total,
 });
 
+defineAction({
+  type: 'record.aggregate',
+  label: L('steps.aggregateRecords', 'Count and sum records'),
+  group: 'record',
+  mode: 'any',
+  hint: L('steps.aggregateHint', 'Without groups: one object ({ orders: 3, sales: 42 }); with groups: a list, a row a group'),
+  options: [
+    coll,
+    { name: 'filter', type: 'filter', label: L('steps.filter', 'Filter') },
+    { name: 'group', type: 'value', label: L('steps.groupBy', 'Group by'), hint: L('steps.groupByHint', '["status"], ["created_at:day"]') },
+    { name: 'measures', type: 'value', label: L('steps.measures', 'Work out'), hint: '{"orders": "count", "sales": "sum:total"}' },
+    { name: 'sort', type: 'value', label: L('steps.sort', 'Sort'), hint: '["-sales"]' },
+    { name: 'limit', type: 'value', label: L('steps.limit', 'At most') },
+  ],
+  run: async (o, ctx) =>
+    aggregateRecords(
+      await collection(o.collection),
+      {
+        filter: filterOf(o.filter),
+        group: Array.isArray(o.group) ? o.group.map(String) : typeof o.group === 'string' && o.group ? [o.group] : undefined,
+        measures: isObject(o.measures) ? (o.measures as { [k: string]: string }) : undefined,
+        sort: Array.isArray(o.sort) ? o.sort.map(String) : undefined,
+        limit: o.limit === undefined || o.limit === '' ? undefined : Number(o.limit),
+      },
+      asFlow(ctx),
+    ),
+});
+
+defineAction({
+  type: 'record.slots',
+  label: L('steps.slots', 'Times that may be booked'),
+  group: 'record',
+  mode: 'any',
+  hint: L('steps.slotsHint', 'The free times of a day ({ day, items: [{ start, end, time, free }], free }): a booking checks that its start is one of them'),
+  options: [
+    { name: 'day', type: 'value', label: L('steps.slotsDay', 'Day'), hint: "{{ date(input.start, 'YYYY-MM-DD') }}" },
+    { name: 'hours', type: 'value', label: L('steps.slotsHours', 'Hours of work'), required: true, hint: '{{steps.staff.hours}}' },
+    { name: 'duration', type: 'value', label: L('steps.slotsDuration', 'Minutes long'), required: true, hint: '{{steps.service.duration}}' },
+    { name: 'step', type: 'value', label: L('steps.slotsStep', 'A start every … minutes'), hint: '15' },
+    { name: 'lead', type: 'value', label: L('steps.slotsLead', 'Not sooner than … minutes'), hint: '60' },
+    { ...coll, required: false, label: L('steps.slotsTaken', 'Booked in') },
+    { name: 'start', type: 'text', label: L('steps.slotsStart', 'Its start field'), hint: 'start' },
+    { name: 'end', type: 'text', label: L('steps.slotsEnd', 'Its end field'), hint: 'end' },
+    { name: 'filter', type: 'filter', label: L('steps.filter', 'Filter') },
+  ],
+  run: async (o) =>
+    slotsData({
+      day: o.day as Value, hours: o.hours as Value, duration: o.duration as Value, step: o.step as Value, lead: o.lead as Value,
+      ...(typeof o.collection === 'string' && o.collection ? { taken: { collection: o.collection, start: String(o.start || 'start'), end: String(o.end || 'end'), filter: filterOf(o.filter) } } : {}),
+    }),
+});
+
+// ---- text
+
+defineAction({
+  type: 'text.sections',
+  label: L('steps.textSections', 'Cut a text into sections'),
+  group: 'data',
+  mode: 'any',
+  hint: L('steps.textSectionsHint', 'A book, a manual: at the lines that are titles ("第X章", "Chapter N", or a pattern), else by length. A list of { title, vol, body, words }'),
+  options: [
+    { name: 'text', type: 'value', label: L('steps.text', 'Text'), required: true, hint: '{{input.text}}' },
+    { name: 'pattern', type: 'text', label: L('steps.titlePattern', 'Titles (a regular expression)'), hint: L('steps.titlePatternHint', 'Empty: 第X章, 第X回, Chapter N, Preface … ; ^The [A-Z]') },
+    { name: 'size', type: 'number', label: L('steps.partSize', 'Without titles: characters a part'), hint: '5000' },
+  ],
+  run: async (o, ctx) => {
+    try {
+      return splitSections(String(o.text ?? ''), o.pattern ? String(o.pattern) : undefined, Number(o.size) || undefined);
+    } catch (e: any) {
+      ctx.invalid('pattern', 'format', { message: String(e?.message || e) });
+      return [];
+    }
+  },
+});
+
 // ---- logic
 
 defineAction({
@@ -370,6 +458,7 @@ defineAction({
   options: [
     { name: 'list', type: 'value', label: L('steps.list', 'List'), raw: true, required: true, hint: L('steps.stepsList1', '{{steps.list1}}') },
     { name: 'as', type: 'text', label: L('steps.eachIsCalled', 'Each is called'), raw: true, hint: 'item' },
+    { name: 'collect', type: 'value', label: L('steps.collect', 'Gives the list of'), raw: true, hint: L('steps.collectHint', '{{ { id: item.id, sum: item.qty * item.price } }} after each (none: how many)') },
   ],
 });
 
@@ -457,7 +546,7 @@ defineAction({
   label: L('steps.sendAMail', 'Send a mail'),
   group: 'message',
   mode: 'save',
-  hint: L('steps.theAppGivesThe', 'The app gives the way to send (mail of CmsApi)'),
+  hint: L('steps.theAppGivesThe2', 'CMS_MAIL of the .env (smtps://user:password@host:465), or the mail option of CmsApi'),
   options: [
     { name: 'to', type: 'text', label: L('steps.to', 'To'), required: true, hint: L('steps.commasBetweenEnvSite', 'Commas between; {{env.SITE_MAIL}}') },
     { name: 'subject', type: 'text', label: L('steps.subject', 'Subject'), required: true },
@@ -466,13 +555,66 @@ defineAction({
     { name: 'replyTo', type: 'text', label: L('steps.replyTo', 'Reply to') },
   ],
   run: async (o, ctx) => {
-    const send = ctx.services.mail;
-    if (!send) throw new FlowError(500, 'no_mail', 'The app has no way to send mail (the mail option of CmsApi).');
+    const send = ctx.services.mail || siteMail();
+    if (!send) throw new FlowError(500, 'no_mail', 'The site has no way to send mail (CMS_MAIL in .env, or the mail option of CmsApi).');
     const to = String(o.to).split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
     if (!to.length || to.some((x) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x))) throw new FlowError(400, 'bad_mail', `Not mail addresses: ${o.to}.`);
     if (to.length > 50) throw new FlowError(400, 'bad_mail', '50 addresses at most.');
     await send({ to, subject: String(o.subject).slice(0, 300), text: o.text ? String(o.text) : undefined, html: o.html ? String(o.html) : undefined, replyTo: o.replyTo ? String(o.replyTo) : undefined });
     return { to };
+  },
+});
+
+/** a text, or a text in each language ({ zh, en }: kept so, each member reads theirs) */
+const textOrLangs = (v: unknown): string | { [lang: string]: string } =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, String(x ?? '')])) : String(v ?? '');
+
+defineAction({
+  type: 'notify',
+  label: L('steps.notify', 'Tell members (a notice)'),
+  group: 'message',
+  mode: 'save',
+  hint: L('steps.notifyHint', 'A notice for each member (the bell of the site), and a mail when asked; not to who runs the flow'),
+  options: [
+    { name: 'to', type: 'value', label: L('steps.notifyTo', 'Members'), required: true, hint: L('steps.notifyToHint', '{{record.assignee}}, a list of ids (m12), records with their ids') },
+    { name: 'title', type: 'text', label: L('steps.notifyTitle', 'Title'), required: true },
+    { name: 'body', type: 'longtext', label: L('steps.text', 'Text') },
+    { name: 'link', type: 'text', label: L('steps.notifyLink', 'Where it goes'), hint: L('steps.notifyLinkHint', '/tasks/{{record.id}}') },
+    { name: 'mail', type: 'bool', label: L('steps.notifyMail', 'Also by mail'), hint: L('steps.notifyMailHint', 'When the site sends mail (CMS_MAIL)') },
+    { name: 'me', type: 'bool', label: L('steps.notifyMe', 'Also to who runs it') },
+  ],
+  run: async (o, ctx) => {
+    const to = await notify({ to: o.to, title: textOrLangs(o.title), body: o.body ? textOrLangs(o.body) : undefined, link: o.link ? String(o.link) : undefined, kind: 'flow', mail: o.mail === true || o.mail === 'true', except: o.me === true || o.me === 'true' ? null : ctx.who.user?.id });
+    return { to, count: to.length };
+  },
+});
+
+// ---- payments
+
+defineAction({
+  type: 'payment.create',
+  label: L('steps.paymentCreate', 'Ask for a payment'),
+  group: 'data',
+  mode: 'save',
+  hint: L('steps.paymentCreateHint', 'Gives the address where it is paid ({{steps.pay.url}}: the page opens it); when it is paid, the flow runs as the server'),
+  options: [
+    { name: 'amount', type: 'value', label: L('steps.paymentAmount', 'Amount'), required: true, hint: '{{steps.order.total}}' },
+    { name: 'title', type: 'text', label: L('steps.paymentTitle', 'What it is for'), hint: L('steps.paymentTitleHint', 'Order {{steps.order.code}}') },
+    { name: 'currency', type: 'text', label: L('steps.paymentCurrency', 'Currency'), hint: 'CNY, USD' },
+    { name: 'collection', type: 'collection', label: L('steps.paymentCollection', 'The record it pays: collection'), raw: true },
+    { name: 'id', type: 'value', label: L('steps.paymentId', 'The record it pays: id'), hint: '{{steps.order.id}}' },
+    { name: 'flow', type: 'text', label: L('steps.paymentFlow', 'Flow when it is paid'), raw: true, hint: L('steps.paymentFlowHint', 'Its input: payment, collection, id') },
+    { name: 'back', type: 'text', label: L('steps.paymentBack', 'Back to (a path)'), hint: '/o/{{steps.order.code}}' },
+    { name: 'lang', type: 'text', label: L('steps.paymentLang', 'Language of the title'), hint: '{{input.lang}}' },
+  ],
+  run: async (o, ctx) => {
+    try {
+      const p = await createPayment({ amount: o.amount, currency: o.currency, title: o.title, collection: o.collection, id: o.id, flow: o.flow, back: o.back, lang: o.lang, member: ctx.who.user?.id ?? null });
+      return { id: p.id, url: p.url, amount: p.amount, currency: p.currency, status: p.status };
+    } catch (e) {
+      if (e instanceof PaymentError) throw new FlowError(400, e.code, e.message);
+      throw e;
+    }
   },
 });
 

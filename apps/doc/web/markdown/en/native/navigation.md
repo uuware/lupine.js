@@ -61,6 +61,8 @@ A route may have `title` (a string or a function of the params: the title of the
 
 A route `'*'` takes any path (put it last; `params.path` is the path): pages of a depth that varies, such as `/en/guide/start` of `lupine.press/native`.
 
+A tab with `query: true` takes an address with a query as a page of its own over the tabs: `/?tag=js` opens the tab's `page` again with `{ tag: 'js', path: '/' }` (when the address is opened, when the server renders it, by back and forward), and `/` stays the tab. Without it the query is left to the page (`/?debug`) and the tab is shown.
+
 Tabs are created on their first visit and kept. Stacked pages are removed when one goes back, and their `onCleanup` runs. `OverlayHost` shows sheets and messages: put it last.
 
 `NavBar` is the menu of the tabs for every width, each item made once: a tab bar at the bottom on phones (pushed pages cover it), a column with the names and `header` on the left on wide windows (`mobileAbove`, as `isWide()`). The width decides by css (`media()`), so a page that a server renders is right at once. `Pages side={240}` gives it its place: children of `Pages` go below the pages on phones and into a column of that width beside them on wide windows. `BottomTabBar` and `Sidebar` are the two halves, for other layouts.

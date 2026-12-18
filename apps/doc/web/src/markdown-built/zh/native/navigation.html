@@ -79,6 +79,7 @@ export const App = () =&gt; (
 </tbody></table>
 <p>路由可以有 <code>title</code>（字符串，或参数的函数：浏览器标签、服务器渲染的页面和桌面窗口的标题）和 <code>swipe: false</code>（不能从边缘拖动返回）。</p>
 <p>路由 <code>&#39;*&#39;</code> 接受任何路径（放在最后；<code>params.path</code> 是路径）：层数不固定的页面，比如 <code>lupine.press/native</code> 的 <code>/en/guide/start</code>。</p>
+<p>标签页加上 <code>query: true</code> 后，带查询的地址是叠在标签页上的一个页面：<code>/?tag=js</code> 用 <code>{ tag: &#39;js&#39;, path: &#39;/&#39; }</code> 再调用一次这个标签页的 <code>page</code>（打开地址、服务器渲染、前进后退都一样），<code>/</code> 还是标签页。不加时查询留给页面自己用（<code>/?debug</code>），显示的是标签页。</p>
 <p>标签页第一次访问时创建，之后保留；叠放的页面返回时移除，它的 <code>onCleanup</code> 会运行。<code>OverlayHost</code> 显示弹层和提示，放在最后。</p>
 <p><code>NavBar</code> 是各种宽度通用的 tab 菜单，每一项只渲染一次：手机上是底部的 tab 栏（打开的页面会盖住它），宽窗口（<code>mobileAbove</code>，和 <code>isWide()</code> 一样）是左边一列，带名字和 <code>header</code>。宽度由 css 决定（<code>media()</code>），所以服务器渲染的页面一开始就是对的。<code>Pages side={240}</code> 给它位置：<code>Pages</code> 的 children 在手机上放在页面下面，宽窗口放在旁边这么宽的一列里。<code>BottomTabBar</code> 和 <code>Sidebar</code> 是它的两半，用于别的布局。</p>
 <h2 id="返回键"><a class="header-anchor" href="#返回键">#</a>返回键</h2><p>Android 的返回键依次询问 <code>onBack</code> 登记的函数，最新的先问；返回 <code>false</code> 交给下一个，没有人处理就退出应用：</p>

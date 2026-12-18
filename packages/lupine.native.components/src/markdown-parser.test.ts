@@ -49,4 +49,34 @@ describe('html', () => {
     assert.deepEqual(html('<pre><code class="language-js">a &lt; b\n  c</code></pre><blockquote><p>q</p></blockquote>'), ['code js:a < b\n  c', { quote: ['[q]'] }]);
     assert.deepEqual(html('<table><tr><th>a<th>b<tr><td>1</td></tr></table>'), [{ align: 'left,left', rows: ['[a] | [b]', '[1] | '] }]);
   });
+  it('html in markdown, pictures in lines', () => {
+    // a span: its picture, or its marks and text
+    const pic = (s: Span) => (s.image ? `<${s.image.src}${s.image.width !== undefined ? ' ' + s.image.width : ''}${s.link ? ' ' + s.link : ''}>` : show([s]));
+    const line = (spans: Span[]) => spans.map(pic).join('');
+    assert.equal(line(inline('a <b>b <i>c</i></b> <sub>s</sub><sup>t</sup> <a href="/x">x</a> <span>y</span> <app> <unknown>')), '[a ]bold[b ]bold+italic[c][ ]small[st][ ][x](/x)[ y <app> <unknown>]');
+    assert.equal(line(inline('<img src="a.png" width="200" alt="A"> <img src=b.png width=50%><br><sub>B</sub> ![c](c.png)')), '<a.png 200>[ ]<b.png 50%>[\n]small[B][ ]<c.png>');
+    assert.equal(line(inline('`<img src="x">` <b>open')), 'code[<img src="x">][ ]bold[open]');
+    // a picture alone is a block; several are a line
+    const one = parseMarkdown('<img src="p.png" width="300px" alt="P">')[0];
+    assert.deepEqual(one, { type: 'image', src: 'p.png', alt: 'P', width: 300 });
+    assert.deepEqual(parseMarkdown('[![a](b.png)](http://c)')[0], { type: 'image', src: 'b.png', alt: 'a', link: 'http://c' });
+    const row = parseMarkdown('<img src="a.png" width="200"> <img src="b.png" width="200">')[0];
+    assert.equal(row.type === 'paragraph' && line(row.spans), '<a.png 200>[ ]<b.png 200>');
+    // a block of HTML until an empty line, then Markdown again
+    const blocks = parseMarkdown('text\n<table>\n  <tr>\n    <td><img src="m.png" width="360"><br><sub>macOS</sub></td>\n    <td><img src="i.png" width="200"><br><sub>iOS</sub></td>\n  </tr>\n</table>\n\n**after**');
+    assert.equal(blocks.length, 3);
+    assert.deepEqual(brief(blocks[0]), '[text]');
+    const t = blocks[1];
+    assert.ok(t.type === 'table' && t.head === false);
+    assert.deepEqual(t.type === 'table' && t.rows.map((r) => r.map(line).join(' | ')), ['<m.png 360>[\n]small[macOS] | <i.png 200>[\n]small[iOS]']);
+    assert.deepEqual(brief(blocks[2]), 'bold[after]');
+    // a Markdown table with pictures in its cells; its first row is a heading
+    const md2 = parseMarkdown('| A | B |\n| :---: | :---: |\n| <img src="a.png" width="300"> | ![b](b.png) |')[0];
+    assert.ok(md2.type === 'table' && md2.head === true);
+    assert.deepEqual(md2.type === 'table' && md2.rows.map((r) => r.map(line).join(' | ')), ['[A] | [B]', '<a.png 300> | <b.png>']);
+    // comments and pre
+    assert.deepEqual(md('<!-- a\nnote -->\nx\n\n<pre>\na\n\nb</pre>\ny'), ['[x]', 'code :a\n\nb', '[y]']);
+    // a <div> breaks a paragraph; an <a> doesn't start a block
+    assert.deepEqual(md('p\n<div>d</div>\n\n<a href="/z">z</a> w'), ['[p]', '[d]', '[z](/z)[ w]']);
+  });
 });

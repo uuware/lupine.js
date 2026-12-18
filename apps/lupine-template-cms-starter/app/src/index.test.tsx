@@ -4,7 +4,7 @@
 // article and the contact form: the form's flow refuses what is missing, then takes a message.
 import { runApp } from 'lupine.native.core/native';
 import { Platform, windowInfo } from 'lupine.native.core';
-import { clearCmsCache, navigator, shownPage } from 'lupine.cms';
+import { clearCmsCache, navigator, setAppLang, shownPage } from 'lupine.cms';
 import { App } from './app';
 
 const act = (id: string, action: string, arg?: unknown) => __lupine.test!(id, action, arg);
@@ -52,6 +52,8 @@ const go = async (path: string, page: string) => {
 };
 
 clearCmsCache();
+// the pictures of the README are in English (the site's first language is Chinese)
+setAppLang('en');
 const started = Date.now();
 runApp(App);
 console.log(`TEST mounted in ${Date.now() - started} ms, window ${JSON.stringify(windowInfo())}`);

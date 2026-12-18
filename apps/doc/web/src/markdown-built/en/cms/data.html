@@ -1,0 +1,237 @@
+<h1 id="data"><a class="header-anchor" href="#data">#</a>Data</h1><p><strong>Site › Data</strong> has the collections of the site. A collection is like a table: articles, products, messages, bookings. It has fields, rules of who may see and change its records, and the records themselves. Pages show them (lists, the page of a record), forms add them, <a href="javascript:lpPressLoad('/en/cms/flows')">flows</a> work with them.</p>
+<h2 id="a-new-collection"><a class="header-anchor" href="#a-new-collection">#</a>A new collection</h2><p><strong>+ New</strong> asks for the name and a label.</p>
+<img src="/lupine.js/assets/doc/cms/en/data-new.png" width="100%" alt="A new collection: name and label">
+
+<ul>
+<li>The <strong>name</strong> is a-z, 0-9 and <code>_</code>, a letter first: <code>article</code>, <code>product</code>. Pages, forms and flows use it. It can&#39;t be changed later.</li>
+<li>The <strong>label</strong> is what editors see (in each language); it may be changed.</li>
+</ul>
+<p><strong>+ New</strong> opens the definition of a new collection on the right (with a title field): give it a name and fields, and <strong>Save</strong> makes its table; then <strong>Make pages…</strong> can make its pages. Until it is saved <strong>Delete</strong> only drops it.</p>
+<p>The list of collections has a search; its headings sort it (by name or by when a collection was last changed), and it shows 20 at a time when it is longer. The <strong>Records</strong> tab is a table of the records: the headings sort them on the server, the search finds them, the pages are 20, 50 or 100 records with a box to go to a page, and a press on a record opens it. The lists of <a href="javascript:lpPressLoad('/en/cms/flows')">flows</a> and of steps are the same kind of list. <strong>Export…</strong> above it puts chosen collections into one file (with their records, if you like); <strong>Export</strong> in the bar of a collection puts that one with its records. Both are files of <a href="javascript:lpPressLoad('/en/cms/site')">Export / import</a>, to import there on this server or another one.</p>
+<h2 id="fields"><a class="header-anchor" href="#fields">#</a>Fields</h2><img src="/lupine.js/assets/doc/cms/en/data-fields.png" width="100%" alt="The fields of the collection article">
+
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Label</td>
+<td>the name editors see</td>
+</tr>
+<tr>
+<td>Title field</td>
+<td>the field that names a record (in lists of the admin, in references)</td>
+</tr>
+<tr>
+<td>Order</td>
+<td>the order of lists: field names, <code>-</code> first for the other way (<code>-created_at</code>, <code>-date</code>)</td>
+</tr>
+</tbody></table>
+<p>Each field has a name, a type, a label, <strong>Required</strong> and <strong>Unique</strong>; ⚙ has the rest of its settings (a default, choices, a format …). ↑ ↓ move it, × removes it (a field of the table becomes a gray row that <strong>Restore</strong> brings back until it is applied).</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Text (one line), Long text, Markdown</td>
+<td>texts</td>
+</tr>
+<tr>
+<td>Text in languages</td>
+<td>one text for each language of the site (a title, a summary)</td>
+</tr>
+<tr>
+<td>Whole number, Number</td>
+<td></td>
+</tr>
+<tr>
+<td>Yes / no</td>
+<td></td>
+</tr>
+<tr>
+<td>Date, Date and time</td>
+<td></td>
+</tr>
+<tr>
+<td>Choice</td>
+<td>one of a list of values</td>
+</tr>
+<tr>
+<td>Picture, File</td>
+<td>a file of the media library, or one a visitor uploads (<code>accept</code>, <code>maxSize</code>)</td>
+</tr>
+<tr>
+<td>Email, Web address</td>
+<td>checked as such</td>
+</tr>
+<tr>
+<td>Reference</td>
+<td>a record of another collection (an order&#39;s customer)</td>
+</tr>
+<tr>
+<td>Tags</td>
+<td>a list of words (a post&#39;s tags; <code>{ tags: { _has: &#39;js&#39; } }</code> finds them)</td>
+</tr>
+<tr>
+<td>Rows</td>
+<td>rows of values by columns (the lines of an invoice)</td>
+</tr>
+<tr>
+<td>Card, Background (swatch)</td>
+<td>a card, a background of the site (chosen by admins for a group of a home page)</td>
+</tr>
+<tr>
+<td>JSON</td>
+<td>anything</td>
+</tr>
+</tbody></table>
+<p>A field may also be worked out: from its own record (<code>compute</code>: <code>sumOf(lines, &#39;qty * price&#39;)</code>) or from other records (<code>rollup</code>: how many chapters a book has). <a href="javascript:lpPressLoad('/en/cms/apps')">Building apps</a> shows these and the other settings of a collection: allowed changes of a choice, the history of a record, comments, how often members may write.</p>
+<p>Every record also has <code>id</code>, <code>created_at</code>, <code>updated_at</code>, <code>created_by</code> and <code>updated_by</code>.</p>
+<h2 id="the-table"><a class="header-anchor" href="#the-table">#</a>The table</h2><p>Each collection is a table of the database (<code>c_&lt;name&gt;</code> with the prefix of the app). Saving the definition and changing the table are two steps:</p>
+<ul>
+<li><strong>Save</strong> keeps the definition and doesn&#39;t touch the table. What doesn&#39;t change the table (labels, hints, required, defaults, the title field, the order, the rules) takes effect at once; what does (a new field, a field that goes, a rename, a type, a length or range, choices, unique) waits: the top says &quot;Saved, not applied to the table yet&quot; with those changes, and <strong>Drop these changes</strong> takes the definition back to the one the table follows. The site and the API use the applied definition, so it always matches the table. A new collection gets its table at its first save.</li>
+<li>The fields are compared with the real table all the time: a column the table doesn&#39;t have, another type, values that don&#39;t fit, a rename waiting get a red frame with the difference under the name; fields removed from the definition and columns only the table has are gray rows, and <strong>Restore</strong> puts them back in the definition (the values are still in the table).</li>
+<li>The <strong>Table</strong> tab lists what the table does and what loses data, with <strong>Apply to the table</strong>. What loses nothing is applied; changes that lose data (values in a column that goes, values that don&#39;t fit a new type) need the name of the collection typed, and the table is kept as a backup first (<code>c_&lt;name&gt;__bak_&lt;time&gt;</code>, restored in the <strong>Table</strong> tab). A unique field whose values repeat can&#39;t be applied until they differ.</li>
+</ul>
+<p>A field that was saved can be renamed: its column is renamed and the values stay (pages, flows and code that use the old name are changed by hand).</p>
+<p>The <strong>Table</strong> tab comes after <strong>Records</strong>. When the table is as the definition says it is &quot;Table&quot; with the danger zone only; with differences it is a red &quot;Table (N changes)&quot;, and the differences with <strong>Apply to the table</strong> are above the danger zone (save first when something is not saved):</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Differences</td>
+<td>each difference between the table and the saved definition, whether it loses data, and the SQL to run by hand (Copy); <strong>Apply</strong> makes the table follow (also a table changed by hand with SQL, or brought from elsewhere)</td>
+</tr>
+<tr>
+<td>Danger zone</td>
+<td><strong>Download all records (CSV)</strong>, <strong>Upload records (CSV)</strong> (a row with an id changes that record), <strong>Rebuild the table by the definition</strong>: a new table by the saved definition with the records copied into it (ids, dates, who, and the values of renamed fields stay); values that don&#39;t fit are lost; it lists what is copied, converted and lost, then asks for the name of the collection</td>
+</tr>
+<tr>
+<td>Backups of the table</td>
+<td>an apply or a rebuild keeps the old table as <code>c_&lt;name&gt;__bak_&lt;time&gt;</code>: <strong>Restore</strong> makes it the table again (the table as it is now becomes a backup), <strong>Delete</strong> drops it</td>
+</tr>
+</tbody></table>
+<h2 id="rules-who-may-do-what"><a class="header-anchor" href="#rules-who-may-do-what">#</a>Rules: who may do what</h2><img src="/lupine.js/assets/doc/cms/en/data-rules.png" width="100%" alt="The rules of the collection article">
+
+<p>Rules only allow: without a rule nobody may (editors in the admin always may). Each action has its rules:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>List</td>
+<td>see many (lists, search)</td>
+</tr>
+<tr>
+<td>See one</td>
+<td>one by its id (the page of a record)</td>
+</tr>
+<tr>
+<td>Add</td>
+<td>add records (forms)</td>
+</tr>
+<tr>
+<td>Change</td>
+<td>change records</td>
+</tr>
+<tr>
+<td>Delete</td>
+<td>delete records</td>
+</tr>
+</tbody></table>
+<p>A rule has:</p>
+<ul>
+<li><strong>Who</strong>: <code>public</code> (everybody), <code>login</code> (signed in) or roles of <a href="javascript:lpPressLoad('/en/cms/members')">members</a> (<code>member</code>, <code>staff</code>), with commas;</li>
+<li><strong>Which records</strong>: a filter, such as <code>created_by</code> is <code>$USER</code> (their own) or <code>published</code> is yes;</li>
+<li><strong>Fields they see</strong> (for List and See one): empty is all.</li>
+</ul>
+<p>The articles of the CMS Starter: everybody may list them and see one; only the editors add, change or delete them. Its messages have no rule at all: the contact form sends to a flow, and the flow saves the message on the server; only the editors see them.</p>
+<h2 id="records"><a class="header-anchor" href="#records">#</a>Records</h2><img src="/lupine.js/assets/doc/cms/en/data-records.png" width="100%" alt="The records of articles">
+
+<p><strong>Records</strong> lists them, with a search on the title field and pages. <strong>+ New record</strong> adds one; a row opens it:</p>
+<img src="/lupine.js/assets/doc/cms/en/data-record.png" width="100%" alt="A record: its fields in each language">
+
+<p>A text in languages has a line for each language. <strong>Delete it</strong> asks first.</p>
+<ul>
+<li><strong>Export</strong> downloads the records as CSV (with a search: what it finds).</li>
+<li><strong>Import…</strong> reads a CSV: the first line names the fields (or their labels); a row with an id changes that record, the others are new. Formats and required values are checked before; unique values, references and rules when importing (rows that fail are left out and listed). Each row is like a record saved in the admin: hooks and flows run.</li>
+</ul>
+<h2 id="pages-for-a-collection"><a class="header-anchor" href="#pages-for-a-collection">#</a>Pages for a collection</h2><p><strong>Make pages…</strong> makes the usual pages of a collection at once:</p>
+<img src="/lupine.js/assets/doc/cms/en/data-make-pages.png" width="100%" alt="Make pages: list, a record, new, change">
+
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>List</td>
+<td><code>/article</code>: the records, with pages (<code>?page=2</code>; the Pages block for page numbers: <code>?size=30</code> changes how many on a page)</td>
+</tr>
+<tr>
+<td>A record</td>
+<td><code>/article/:id</code>: one record</td>
+</tr>
+<tr>
+<td>New</td>
+<td><code>/article/new</code>: a form that adds one</td>
+</tr>
+<tr>
+<td>Change</td>
+<td><code>/article/:id/edit</code>: a form that changes one</td>
+</tr>
+</tbody></table>
+<p><strong>Everybody may see them</strong> also adds the rules that let visitors list and see the records. The pages are drafts: change them in the designer, then publish them.</p>
+<h2 id="a-page-shows-records-a-page-shows-records"><a class="header-anchor" href="#a-page-shows-records-a-page-shows-records">#</a>A page shows records## A page shows records</h2><p>The data of a page is in the page panel of the designer (nothing selected): <strong>Data › Edit…</strong>. The server fetches it before the page is shown, so search engines see it too.</p>
+<table>
+<thead>
+<tr>
+<th>A data source</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Records of a collection</td>
+<td><strong>Takes</strong>: a list (pages: <code>?page=2</code>), one by the id in the address (<code>/news/:id</code>, <strong>Address param</strong> <code>id</code>), or the first that fits the filter. <strong>Filter</strong>: a value may be <code>=params.cat</code> (from the address), <code>$USER</code> (the visitor), <code>$NOW</code>, <code>$TODAY</code>. <strong>Order</strong>, <strong>A page</strong> (how many), <strong>Expand references</strong> (reference fields as <code>{ id, title }</code>)</td>
+</tr>
+<tr>
+<td>Fixed values</td>
+<td>a JSON value (choices, a menu)</td>
+</tr>
+<tr>
+<td>Function</td>
+<td>data that the app defines in code (<code>defineData</code>: <a href="javascript:lpPressLoad('/en/cms/code')">For developers</a>)</td>
+</tr>
+<tr>
+<td>A flow</td>
+<td>a flow run by hand, with an input (<code>{&quot;id&quot;: &quot;{{params.id}}&quot;}</code>); visitors must be in its &quot;who may run it&quot;</td>
+</tr>
+</tbody></table>
+<p>Each source has a name. Blocks use it by that name:</p>
+<ul>
+<li>a <strong>List</strong> block takes a list (<code>{ $bind: &quot;articles&quot; }</code>); the blocks inside it are repeated for each record and show its fields as <code>{{item.title}}</code>, <code>{{item.date}}</code>;</li>
+<li>one record (<code>record</code>): <code>{{record.title}}</code> in any text of the page.</li>
+</ul>
+<p>A page that takes one record by the id shows the 404 page when there is none.</p>
+<h2 id="forms"><a class="header-anchor" href="#forms">#</a>Forms</h2><p>A <strong>Form</strong> block sends what is filled in:</p>
+<ul>
+<li>to a <strong>Collection</strong>: it adds a record (the rules of Add), or changes one;</li>
+<li>or to a <strong>flow</strong> (<strong>Send to a flow</strong>): the flow checks it, saves it, sends mail, and answers (<a href="javascript:lpPressLoad('/en/cms/flows')">Flows</a>);</li>
+<li>or it is an account form of a member: sign in, sign up, change the password (<a href="javascript:lpPressLoad('/en/cms/members')">Members</a>).</li>
+</ul>
+<p>Inside it, <strong>Field</strong> blocks show the fields of the collection as inputs of their type (a date picker for a date, a choice for a choice …), and the <strong>Send button</strong> sends it. The checks of the fields (required, formats, unique) and those of the flow show their errors at the fields. <strong>When it was saved</strong> and <strong>When it failed</strong> in Events say what happens next: a message, another page.</p>

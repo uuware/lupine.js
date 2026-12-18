@@ -1,0 +1,115 @@
+<h1 id="导出为静态网站-github-pages"><a class="header-anchor" href="#导出为静态网站-github-pages">#</a>导出为静态网站（GitHub Pages）</h1><p>lupine.cms 的网站有服务器。但有些网站只是给人看，不需要服务器：项目的文档、产品介绍页、博客。<strong>导出为静态网站</strong> 把选中的页面存成文件，任何静态托管都能提供：GitHub Pages、Netlify、S3 存储桶、nginx 的一个文件夹。</p>
+<p>这样，项目的文档只用 CMS 就能做出来：在设计器里做页面，在框架里放菜单，再导出一个 zip 放到 GitHub Pages，或者用<a href="#%E5%91%BD%E4%BB%A4%E8%A1%8C">一条命令</a>直接把文件写进 <code>docs/</code>。</p>
+<p>它和网站的 <strong>导出 / 导入</strong> 不一样：那个是网站数据（页面、集合、流程）的文件，用来导入到另一个运行 lupine.cms 的服务器；这个是访客看到的页面，给没有服务器的地方用。</p>
+<h2 id="会生成什么"><a class="header-anchor" href="#会生成什么">#</a>会生成什么</h2><ul>
+<li>每个页面都是服务器渲染好的样子（<code>docs/index.html</code>、<code>en/docs/index.html</code>）：搜索引擎能读到文字，页面也能立刻显示；</li>
+<li>网站的脚本，让页面之后照常工作：在浏览器里从一个页面跳到另一个页面、主题跟随系统、语言切换可以用；</li>
+<li>页面的数据（<code>cms-pages.json</code>），给点链接打开的页面用；</li>
+<li>页面用到的媒体文件；</li>
+<li><code>404.html</code>：网站的&quot;找不到&quot;页面，GitHub Pages 用它回应不存在的地址；</li>
+<li><code>.nojekyll</code>，让 GitHub Pages 原样提供每个文件。</li>
+</ul>
+<p>地址里带着网站所在的文件夹：仓库的 GitHub Pages 在 <code>https://&lt;用户名&gt;.github.io/&lt;仓库名&gt;/</code>，所以它的页面是 <code>/&lt;仓库名&gt;/docs</code>。</p>
+<h2 id="导出"><a class="header-anchor" href="#导出">#</a>导出</h2><p><strong>网站 › 页面 › 导出为静态网站</strong>：</p>
+<img src="/lupine.js/assets/doc/cms/zh/static-export.png" width="100%" alt="导出为静态网站：文件夹、语言、页面">
+
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>文件夹</td>
+<td>网站在托管上的位置：仓库的 GitHub Pages 是 <code>/&lt;仓库名&gt;</code>；自己的域名或 <code>&lt;用户名&gt;.github.io</code> 就空着</td>
+</tr>
+<tr>
+<td>语言</td>
+<td>每个页面都按这些语言导出（<code>/docs</code> 和 <code>/en/docs</code>）</td>
+</tr>
+<tr>
+<td>页面</td>
+<td>要导出的页面（已发布的；带参数的页面不能选：它其实是很多页）</td>
+</tr>
+<tr>
+<td>也导出这些页面链接到的带参数的页面</td>
+<td>比如列表里的每篇文章：顺着选中页面里指向 <code>/articles/1</code>、<code>/articles/2</code>……的链接，把那些页面也导出</td>
+</tr>
+</tbody></table>
+<p><strong>导出</strong> 下载 <code>site-files.zip</code>。窗口会记住这次的选择，下次导出时还在。</p>
+<h2 id="放到-github-pages"><a class="header-anchor" href="#放到-github-pages">#</a>放到 GitHub Pages</h2><ol>
+<li>把它解压到仓库的 <code>docs/</code> 文件夹（或者 <code>gh-pages</code> 分支）。</li>
+<li>提交并推送。</li>
+<li>在仓库的设置里打开 <strong>Pages</strong>：从分支部署，分支选 <code>main</code>、文件夹选 <code>/docs</code>（或者 <code>gh-pages</code> 和 <code>/</code>）。</li>
+</ol>
+<p>在 CMS 里改了之后：发布，再导出一次，替换文件夹，推送。</p>
+<p>想先试一下：用静态服务器在同样的文件夹下提供它，比如把文件放到 <code>site/&lt;仓库名&gt;/</code>，运行 <code>npx serve site</code>，然后打开 <code>http://localhost:3000/&lt;仓库名&gt;/</code>。</p>
+<h2 id="命令行"><a class="header-anchor" href="#命令行">#</a>命令行</h2><p><code>lupine-cms export</code> 不用打开后台也能导出：它以访客的身份向正在运行的网站要已发布的页面，从每种语言的首页开始，顺着链接找下去，把它们写进一个文件夹。</p>
+<pre><code class="language-bash">npx lupine-cms export --site=http://127.0.0.1:11080 --out=docs --base=/my-repository
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--site</code></td>
+<td>正在运行的服务器（<code>npm run dev</code>）；<code>.localhost</code> 下的名字会连到本机</td>
+</tr>
+<tr>
+<td><code>--out</code></td>
+<td>文件夹（GitHub Pages 用 <code>docs</code>）</td>
+</tr>
+<tr>
+<td><code>--base</code></td>
+<td>网站在托管上的文件夹：<code>/&lt;仓库名&gt;</code>；自己的域名就不填</td>
+</tr>
+<tr>
+<td><code>--from</code></td>
+<td>从哪些页面开始（默认 <code>/</code>，每种语言各一个）；<code>--follow=0</code>：只要这些，不要它们链接到的页面</td>
+</tr>
+<tr>
+<td><code>--langs</code></td>
+<td>只要这些语言（<code>en,zh</code>）</td>
+</tr>
+</tbody></table>
+<p>它只替换导出写的文件：清单是文件夹里的 <code>.cms-export.json</code>，上次导出有、这次没有的文件会被删掉。文件夹里的其它文件（比如 README 的图片）不动。如果文件夹里的 <code>index.html</code> 不是导出的（是别的网站），不加 <code>--force</code> 就不会写；万一还是覆盖了，用 git 恢复（<code>git checkout -- &lt;文件夹&gt;</code> 和 <code>git clean -fd &lt;文件夹&gt;</code>）。</p>
+<p>CMS Starter 把它做成了脚本：<code>npm run dev</code> 运行的时候，<code>npm run update-docs</code> 把网站写进 <code>docs/</code>。</p>
+<h2 id="哪些能用-哪些不能用"><a class="header-anchor" href="#哪些能用-哪些不能用">#</a>哪些能用，哪些不能用</h2><table>
+<thead>
+<tr>
+<th>能用</th>
+<th>不能用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>页面，以及发布时的文字和图片</td>
+<td>没有导出的页面（显示&quot;找不到&quot;页面）</td>
+</tr>
+<tr>
+<td>页面之间的链接，浏览器的后退和前进</td>
+<td>表单（提交需要服务器）、会员登录</td>
+</tr>
+<tr>
+<td>其他语言（<code>/en/...</code>）和语言切换</td>
+<td>会变的列表（显示的是导出时的样子）、搜索、<code>?page=2</code></td>
+</tr>
+<tr>
+<td>浅色和深色</td>
+<td>流程，导出之后应用函数里的数据</td>
+</tr>
+</tbody></table>
+<p>在网站真正运行的服务器上导出，或者在 <code>npm run dev</code> 里导出，都可以：两种方式得到的都是完整的网站（文件里关掉了开发时的自动刷新）。</p>
+<h2 id="用-cms-做的文档"><a class="header-anchor" href="#用-cms-做的文档">#</a>用 CMS 做的文档</h2><p>CMS Starter 有一个页面 <code>/docs</code>，用框架 <code>docs</code>：左边是菜单（框架里一个 栏 中的若干 链接），中间是页面，右边是&quot;本页内容&quot;。</p>
+<img src="/lupine.js/assets/doc/cms/zh/site-docs.png" width="100%" alt="CMS Starter 的文档页面">
+
+<p>做一个项目的文档：</p>
+<ol>
+<li>每个主题建一个页面（<code>/docs/install</code>、<code>/docs/pages</code>……），框架选 <code>docs</code>。<strong>富文本</strong> 可以写 Markdown：标题、列表、代码。</li>
+<li>修改框架 <code>docs</code> 里的菜单：每个页面一个 <strong>链接</strong>。</li>
+<li>发布这些页面，然后 <strong>导出为静态网站</strong>，文件夹填仓库名，页面选 <code>/docs</code> 下的那些。</li>
+</ol>
+<p>这些页面在网站的应用里也一样，而且仍然可以编辑：能打开后台的人就能修改，不用碰代码。</p>

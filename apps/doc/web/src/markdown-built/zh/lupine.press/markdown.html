@@ -260,7 +260,7 @@ title: 快速开始
 <li>地址原样使用。把图片放在 <code>lupine.json</code> 的 <code>copyFiles</code> 会复制到站点里的目录，例如 <code>web/assets</code>（地址是 <code>/assets/...</code>）。</li>
 <li>放在子目录里的站点（GitHub Pages）需要在路径里带上目录名。本站把图片放在 <code>web/src/lupine.js/assets</code>，复制到 <code>/lupine.js/assets</code>，所有地方都写 <code>/lupine.js/assets/...</code>，这样同一个地址在服务器和 GitHub Pages 上都能用。</li>
 <li>iOS、Android、macOS 和 Windows 应用只能加载完整地址（<code>https://...</code>）的图片。站点路径在设备上不存在，应用会改为显示 <code>alt</code> 文字。</li>
-<li><code>&lt;img&gt;</code> 的 <code>width</code> 在网页上有效；应用会让图片适应正文宽度。</li>
+<li><code>&lt;img&gt;</code> 的 <code>width</code>（<code>240</code>、<code>240px</code>、<code>50%</code>）在网页和应用里都有效，最宽到正文的宽度。同一行的几张图片、表格里的图片、下面带 <code>&lt;br&gt;&lt;sub&gt;说明&lt;/sub&gt;</code> 的图片都并排显示，屏幕窄时一起缩小。</li>
 </ul>
 <h2 id="代码"><a class="header-anchor" href="#代码">#</a>代码</h2><p>带语言名的代码块：</p>
 <pre><code class="language-markdown">```tsx
@@ -297,8 +297,8 @@ import { PressApp } from &#39;lupine.press/native&#39;;
 <td>支持</td>
 </tr>
 <tr>
-<td>内嵌 HTML（<code>&lt;img&gt;</code>、<code>&lt;table&gt;</code>、<code>&lt;br&gt;</code>）</td>
-<td>网页上支持；应用显示其中的文字、图片、表格和列表，忽略样式和脚本</td>
+<td>内嵌 HTML（<code>&lt;img&gt;</code>、<code>&lt;table&gt;</code>、<code>&lt;br&gt;</code>、<code>&lt;sub&gt;</code>）</td>
+<td>网页上支持；应用显示其中的文字、图片（按它的宽度）、表格和列表，忽略样式和脚本</td>
 </tr>
 <tr>
 <td>GitHub 提示块（<code>&gt; [!NOTE]</code>）、mermaid、数学公式、<code>:::</code> 容器</td>

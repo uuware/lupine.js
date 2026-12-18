@@ -45,4 +45,24 @@ export const cmsText = (key: string, english: string, lang: string, params?: { [
 /** a label (of a block, a field, a flow step) with its key: labelOf shows it in the language */
 export const L = (key: string, english: string): I18nText => ({ $key: key, en: english });
 
+/** a text of the code (L(key, english)): { $key, en } */
+export const isCodeText = (v: unknown): v is { $key: string; en?: string } =>
+  !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as any).$key === 'string';
+
+/** a value with the texts of the code (defaults of blocks) as texts of the page, one in each of the languages */
+export const localized = <V,>(v: V, langs: readonly string[]): V => {
+  if (isCodeText(v)) {
+    const out: { [lang: string]: string } = {};
+    for (const l of langs) out[l] = cmsText(v.$key, v.en ?? '', l);
+    return out as V;
+  }
+  if (Array.isArray(v)) return v.map((x) => localized(x, langs)) as V;
+  if (v && typeof v === 'object') {
+    const out: { [key: string]: unknown } = {};
+    for (const k of Object.keys(v)) out[k] = localized((v as any)[k], langs);
+    return out as V;
+  }
+  return v;
+};
+
 addCmsTexts('zh', zhSite);

@@ -60,7 +60,7 @@
 <li>Tests that run in the real app: <code>npm run native -- test macos --app=my-app</code> (<code>app/src/index.test.tsx</code>).</li>
 <li>Name and id of the app: <code>lupineNative</code> in <code>app/package.json</code>. create-lupine sets <code>com.example.&lt;name&gt;</code>; change it to yours.</li>
 </ul>
-<h3 id="github-pages"><a class="header-anchor" href="#github-pages">#</a>GitHub Pages</h3><p>The templates other than the CMS Starter (whose pages come from its server) have a copy for GitHub Pages in <code>web/src/github-pj-name</code>: the app alone, as a static page. The full-stack ones work there without their server, so sign-in and the notes or stories that need the API only say that there is no server.</p>
+<h3 id="github-pages"><a class="header-anchor" href="#github-pages">#</a>GitHub Pages</h3><p>The templates other than the CMS Starter (whose pages come from its server) have a copy for GitHub Pages in <code>web/src/github-pj-name</code>: the app alone, as a static page. The CMS Starter puts chosen pages there with <a href="javascript:lpPressLoad('/en/cms/static')">Export as a static site</a> in its admin instead. The full-stack ones work there without their server, so sign-in and the notes or stories that need the API only say that there is no server.</p>
 <pre><code class="language-bash">npm run build
 npm run cp-docs      # copies dist/server_root/my-app_web/github-pj-name to docs/
 </code></pre>
@@ -287,4 +287,5 @@ npm run cp-docs      # copies dist/server_root/my-app_web/github-pj-name to docs
 <li>Open <code>/admin</code> and sign in as <code>ADMIN_USER</code>. Site › Pages: Design opens a page in the designer; Publish puts it on the site.</li>
 </ol>
 <p>To start new installations with a site of your own: download it in Site › Export / import (with the records and media files you want) and put the file into <code>api/resources</code> as <code>site.cms.json</code>. Blocks, functions for buttons, data for pages and flow actions of your own are written in code (<code>defineBlock</code>, <code>defineFunction</code>, <code>defineData</code>, <code>defineAction</code>; see the README of the app). The native apps get the pages from <code>WEB.API_BASE_URL</code> of the env file they are built with (<code>.env.mobile</code> for the apps of the stores).</p>
+<p>How to use the CMS (pages, the designer, data, flows, members, GitHub Pages): <a href="javascript:lpPressLoad('/en/cms/overview')">lupine.cms</a>.</p>
 <h2 id="more-apps-in-one-project"><a class="header-anchor" href="#more-apps-in-one-project">#</a>More apps in one project</h2><p><code>npx create-lupine --add-app other-app</code> adds another app from a template to an existing project; see <a href="javascript:lpPressLoad('/en/guide/dev-build')">Development and build</a>.</p>

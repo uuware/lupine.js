@@ -245,7 +245,7 @@ export const Article = () => (
 );
 ```
 
-`Markdown` shows headings, lists, tasks, bold, italic, links, inline code and code blocks (in colors, by `CodeBlock`), pictures, quotes and tables with the controls of the platform. `Html` shows what texts are made of; styles and scripts are ignored. Both take `fontSize`, `onLink` (default: `openURL`), `image(src)` (the address of a picture in the text) and `style`. `parseMarkdown` and `parseHtml` return the blocks without views.
+`Markdown` shows headings, lists, tasks, bold, italic, links, inline code and code blocks (in colors, by `CodeBlock`), pictures, quotes and tables with the controls of the platform. HTML in the text is understood too: `<img>` with its `width` (`200`, `50%`; at most the width of the text), several pictures in a line or in the cells of a table side by side, `<b>`, `<i>`, `<a>`, `<sub>` (a smaller note), `<br>`, and blocks such as `<table>` or `<div>` (until an empty line). `Html` shows what texts are made of; styles and scripts are ignored. Both take `fontSize`, `onLink` (default: `openURL`), `image(src)` (the address of a picture in the text) and `style`. `parseMarkdown` and `parseHtml` return the blocks without views; a picture inside a line is a span with `image` (`src`, `alt`, `width`), a picture alone a block `image`.
 
 ## Code
 

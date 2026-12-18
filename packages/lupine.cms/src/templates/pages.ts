@@ -2,6 +2,7 @@
 // They are made of the ready-made sections (sections.ts); every node gets a new id.
 
 import type { CmsNode, DocKind, I18nText } from '../shared/model';
+import { STARTER_CARDS } from './cards';
 import { cloneNew } from '../shared/tree';
 import { n, start, t } from './build';
 import { SECTIONS } from './sections';
@@ -128,4 +129,7 @@ export const PAGE_TEMPLATES: PageTemplate[] = [
   { id: 'global-blank', kind: 'global', label: t('空白', 'Blank'), sketch: ['B'], make: () => root('Box', []) },
   { id: 'global-header', kind: 'global', label: t('页头', 'Header'), sketch: ['H'], make: () => root('Box', [section('header')]) },
   { id: 'global-footer', kind: 'global', label: t('页脚', 'Footer'), sketch: ['F'], make: () => root('Box', [section('footer')]) },
+  // cards: the item of a List
+  { id: 'card-blank', kind: 'card', label: t('空白', 'Blank'), sketch: ['B'], make: () => root('Box', []) },
+  ...STARTER_CARDS.map((c) => ({ id: `card-${c.id}`, kind: 'card' as DocKind, label: c.label, sketch: c.sketch, make: () => c.root() })),
 ];

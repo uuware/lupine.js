@@ -16,7 +16,14 @@ export interface Route {
 }
 export interface PageTab {
   path: string;
-  page: () => Child;
+  /** params: shown as a page of its own (query), the query of its address and path; as the tab, none */
+  page: (params?: { [name: string]: string }) => Child;
+  /**
+   * An address of this tab with a query (/?tag=js, /?q=word) is a page of its own over the tabs, which gets the query as
+   * params, as a route does (also when the address is opened, by the server, and by back and forward); the tab without
+   * a query stays the tab. Off: the query is left to the page (/?checks), and the tab is shown.
+   */
+  query?: boolean;
   /** the title while this tab is shown (as Route.title) */
   title?: Str;
 }
@@ -29,15 +36,34 @@ const [tabSignal, setTab] = createSignal('/');
 const [stackSignal, setStack] = createSignal<Entry[]>([]);
 const [closing, setClosing] = createSignal<Entry | null>(null);
 let tabs: string[] = ['/'];
+// tabs whose address with a query is a page of its own (PageTab.query)
+let queryTabs: string[] = [];
+/** the tab that an address switches to, or null: a page over the tabs (a query of a tab with PageTab.query) */
+const tabOf = (path: string): string | null => {
+  const [name, query] = path.split('?');
+  return tabs.includes(name) && !(query && queryTabs.includes(name)) ? name : null;
+};
 // While the server renders the page (the web): the page of the address of this request. The signals above belong to
 // the module, which all requests share; they stay as they are.
+const SERVER_BASE = 'router base';
+// the folder of the app on its site in the browser (followUrl's base): the href of links has it
+let followBase = '';
+const baseNow = (): string => {
+  const request = serverRequest();
+  return request ? request.data[SERVER_BASE] || '' : followBase;
+};
 const onServer = (): { tab: string; stack: Entry[] } | undefined => {
   const request = serverRequest();
   if (!request) return undefined;
   const key = `router ${tabs.join(' ')}`;
   if (!request.data[key]) {
-    const name = request.url.split('?')[0];
-    request.data[key] = tabs.includes(name) ? { tab: name, stack: [] } : { tab: tabs[0] || '/', stack: [{ id: 0, path: request.url }] };
+    // the app in a folder of its site (followUrl's base): its paths are those without the folder
+    const base: string = request.data[SERVER_BASE] || '';
+    const [pathname, query] = request.url.split('?');
+    const name = base && (pathname === base || pathname.startsWith(`${base}/`)) ? pathname.slice(base.length) || '/' : pathname;
+    const url = name + (query ? `?${query}` : '');
+    const to = tabOf(url);
+    request.data[key] = to !== null ? { tab: to, stack: [] } : { tab: tabs[0] || '/', stack: [{ id: 0, path: url }] };
   }
   return request.data[key];
 };
@@ -52,7 +78,10 @@ let tabsKnown = false;
 let nextId = 1;
 // followUrl: the address to open once the tabs are known
 let opening: string | null = null;
-const open = (path: string) => (tabs.includes(path.split('?')[0]) ? router.navigate(path.split('?')[0]) : router.push(path));
+const open = (path: string) => {
+  const to = tabOf(path);
+  return to !== null ? router.navigate(to) : router.push(path);
+};
 
 export const router = {
   tab,
@@ -97,13 +126,21 @@ export const router = {
    * unless paths: true. base: the folder of the page on its site (GitHub Pages: '/my-project'); the app's paths stay
    * without it ('/me' is /my-project/me in the address bar). In a page that stays of a site (lupine.web PageRouter keep)
    * it opens the page of a link of the site to the app, too, and the places of the other pages are theirs. Call it once
-   * before or after runApp; it returns a function that stops it.
+   * before or after runApp; it returns a function that stops it. While the server renders the page it only takes the
+   * base (call it before the app is made, e.g. in the page of the site), so that the page of the address is known.
    */
   followUrl: (options?: { paths?: boolean; base?: string }): (() => void) => {
+    // the server renders the page of an address: only the folder of the app (before the router reads the address)
+    const request = serverRequest();
+    if (request) {
+      request.data[SERVER_BASE] = (options?.base || '').replace(/\/+$/, '');
+      return () => {};
+    }
     const w = globalThis as any;
     if (Platform.OS !== 'web' || !w.history || !w.location) return () => {};
+    followBase = (options?.base || '').replace(/\/+$/, '');
     if (!(options?.paths ?? !!w.document?.getElementById('web-env'))) return () => {};
-    const base = (options?.base || '').replace(/\/+$/, '');
+    const base = followBase;
     const pathname = (): string => {
       const p: string = w.location.pathname;
       return base && (p === base || p.startsWith(`${base}/`)) ? p.slice(base.length) || '/' : p;
@@ -199,8 +236,12 @@ const shownEntry = () => {
 /** Is this page the one on top? Call it while the page is created. */
 /** A link of the app (href of Row, T, Button): a path is a page of the router, an address (https:, mailto: ...) opens outside. */
 export const openLink = (href: string) => (/^[a-z][a-z0-9+.-]*:/i.test(href) ? void openURL(href) : router.push(href));
-/** href of a primitive: only on the web (an <a href>) */
-export const webHref = (href: string | undefined) => (Platform.OS === 'web' ? href : undefined);
+/** href of a primitive: only on the web (an <a href>); a path of the app has the folder of followUrl's base */
+export const webHref = (href: string | undefined) => {
+  if (Platform.OS !== 'web') return undefined;
+  const base = href && href.startsWith('/') && !href.startsWith('//') ? baseNow() : '';
+  return base ? base + (href === '/' ? '/' : href) : href;
+};
 
 export const useFocused = () => {
   const own = rendering;
@@ -237,10 +278,18 @@ const match = (routes: Route[], path: string) => {
  */
 export const Pages = (p: { tabs: PageTab[]; routes: Route[]; notFound: () => Child; side?: number; title?: Str; children?: Child }) => {
   tabs = p.tabs.map((x) => x.path);
+  queryTabs = p.tabs.filter((x) => x.query).map((x) => x.path);
+  // a page of a tab with a query (PageTab.query): the tab's page with the query
+  const ownTab = (path: string) => {
+    const { name } = parse(path);
+    return path.includes('?') && queryTabs.includes(name) ? p.tabs.find((x) => x.path === name) || null : null;
+  };
   // the title of the page that is shown (its title, otherwise p.title; neither: setTitle of the page itself stays)
   const titleNow = () => {
     const top = shownEntry();
     if (top) {
+      const own = ownTab(top.path);
+      if (own) return own.title === undefined ? (p.title === undefined ? undefined : val(p.title)) : val(own.title);
       const found = match(p.routes, top.path);
       const t = found?.route.title;
       if (t !== undefined) return typeof t === 'function' ? t(found!.params) : t;
@@ -281,7 +330,8 @@ export const Pages = (p: { tabs: PageTab[]; routes: Route[]; notFound: () => Chi
           };
           return (
             <View style={{ flex: 1, display: () => (tab() === path ? 'flex' : 'none') }}>
-              <Show when={() => visited() || tab() === path}><TabPage /></Show>
+              {/* the server renders only the page of the address: no tab under a page (its data, its title) */}
+              <Show when={() => (serverRequest() ? tab() === path && !stack().length : visited() || tab() === path)}><TabPage /></Show>
             </View>
           );
         })}
@@ -293,12 +343,17 @@ export const Pages = (p: { tabs: PageTab[]; routes: Route[]; notFound: () => Chi
           const server = !!serverRequest();
           const [shown, setShown] = createSignal(isWide() || server || starting);
           if (!shown()) setTimeout(() => setShown(true), 30);
-          const found = match(p.routes, entry.path);
+          const own = ownTab(entry.path);
+          const found = own ? null : match(p.routes, entry.path);
           // an address that the app doesn't know
-          if (!found && server) setStatus(404);
+          if (!own && !found && server) setStatus(404);
           const swipe = createSwipeBack({ back: router.back });
           const Page = () => {
             rendering = entry;
+            if (own) {
+              const { name, params } = parse(entry.path);
+              return own.page({ ...params, path: name });
+            }
             return found ? found.route.page(found.params) : p.notFound();
           };
           return (

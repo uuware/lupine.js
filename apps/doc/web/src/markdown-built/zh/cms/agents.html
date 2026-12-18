@@ -1,0 +1,66 @@
+<h1 id="ai-agent-mcp"><a class="header-anchor" href="#ai-agent-mcp">#</a>AI agent（MCP）</h1><p>AI agent（Claude Code、Cursor、VS Code 等）可以像编辑在设计器里那样读写网站：页面、集合和记录、流程。它通过 MCP（Model Context Protocol）和网站通信。MCP 是应用 API 的一部分：</p>
+<pre><code>https://your-site.com/api/cms/mcp
+</code></pre>
+<p>不需要另外启动服务器。和 debug 一样，<code>NODE_ENV=development</code> 时打开，其它时候关闭。<code>new CmsApi({ mcp: true })</code> 在生产环境也打开，<code>mcp: false</code> 都关闭。</p>
+<h2 id="密钥"><a class="header-anchor" href="#密钥">#</a>密钥</h2><p>agent 在请求头 <code>Authorization: Bearer &lt;密钥&gt;</code> 里带上密钥，和发布（release）用的是同一种：</p>
+<ul>
+<li>管理后台 <strong>Access › Tokens</strong> 页面生成的令牌（推荐：可以设置过期，删掉它也不用改密码），或者</li>
+<li><code>.env</code> 里的 <code>&lt;DEV_ADMIN_USER&gt;:&lt;密码&gt;</code>。</li>
+</ul>
+<p>错误的密钥会计入登录保护：错几次以后，这个地址会被锁一段时间。不接受放在地址里的密钥（<code>?key=</code>），因为地址会被写进日志。删掉的令牌在一分钟内失效。</p>
+<h2 id="连接-agent"><a class="header-anchor" href="#连接-agent">#</a>连接 agent</h2><p>Claude Code：</p>
+<pre><code>claude mcp add --transport http cms https://your-site.com/api/cms/mcp --header &quot;Authorization: Bearer &lt;令牌&gt;&quot;
+</code></pre>
+<p>Cursor（<code>.cursor/mcp.json</code>）和其它用 JSON 文件配置的客户端：</p>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;cms&quot;: {
+      &quot;url&quot;: &quot;https://your-site.com/api/cms/mcp&quot;,
+      &quot;headers&quot;: { &quot;Authorization&quot;: &quot;Bearer &lt;令牌&gt;&quot; }
+    }
+  }
+}
+</code></pre>
+<p>VS Code（<code>.vscode/mcp.json</code>）：<code>{ &quot;servers&quot;: { &quot;cms&quot;: { &quot;type&quot;: &quot;http&quot;, &quot;url&quot;: &quot;…&quot;, &quot;headers&quot;: { … } } } }</code>。</p>
+<p>开发时用开发服务器的地址：<code>http://localhost:11080/api/cms/mcp</code>（或者应用的主机名，<code>http://cms-starter.app.localhost:11080/api/cms/mcp</code>）。带密钥的文件不要提交到 git。</p>
+<h2 id="能做什么"><a class="header-anchor" href="#能做什么">#</a>能做什么</h2><table>
+<thead>
+<tr>
+<th></th>
+<th>工具</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>开始</td>
+<td><code>guide</code>（页面、数据来源、集合和流程的格式：agent 先读它）、<code>site</code>、<code>blocks</code>（区块和它们的字段、插槽，以及应用的函数）</td>
+</tr>
+<tr>
+<td>页面</td>
+<td><code>list_pages</code>、<code>get_page</code>（草稿、已发布或某个修订版本）、<code>check_page</code>、<code>save_page</code>、<code>publish_page</code>、<code>unpublish_page</code>、<code>delete_page</code>、<code>page_revisions</code>、<code>revert_page</code>、<code>preview</code>（一个地址显示什么：状态、参数、数据来源的数据）</td>
+</tr>
+<tr>
+<td>数据</td>
+<td><code>list_collections</code>、<code>save_collection</code>、<code>delete_collection</code>、<code>list_records</code>、<code>get_record</code>、<code>create_record</code>、<code>update_record</code>、<code>delete_record</code></td>
+</tr>
+<tr>
+<td>流程</td>
+<td><code>list_flows</code>、<code>get_flow</code>、<code>flow_actions</code>（步骤的种类和选项）、<code>save_flow</code>、<code>delete_flow</code>、<code>test_flow</code>、<code>flow_runs</code></td>
+</tr>
+<tr>
+<td>整站一个文件</td>
+<td><code>export_bundle</code>、<code>import_bundle</code>（不加 <code>write</code> 只检查）</td>
+</tr>
+</tbody></table>
+<p>直接用自己的话说就行，例如：</p>
+<blockquote>
+<p>加一个团队成员的集合（名字、职位、照片、中英文的简介），一个用卡片显示他们的 /team 页面，每个成员一个页面。看起来没问题就发布。</p>
+</blockquote>
+<h2 id="默认是安全的"><a class="header-anchor" href="#默认是安全的">#</a>默认是安全的</h2><ul>
+<li><code>save_page</code> 保存的是<strong>草稿</strong>。<code>publish_page</code> 之后访客才看得到。每次保存都会留修订版本，<code>revert_page</code>（或设计器里的<strong>修订版本</strong>）可以恢复以前的。</li>
+<li>每次保存都要带上读取时的修订号。如果中间有编辑保存过，agent 会被告知重新读取，谁也不会覆盖谁。</li>
+<li>页面的检查和设计器一样（区块、插槽、表达式、地址）；流程的检查和保存时一样（写成普通文字的条件会被拒绝）。</li>
+<li><code>test_flow</code> 默认只运行检查；<code>mode: &quot;save&quot;</code> 才会真的写记录、发邮件。</li>
+<li>会删除东西的工具都有标记，客户端可以在运行前先问你。</li>
+<li>agent 改的东西，在修订版本、流程版本和记录里都记为 <strong>mcp</strong>。</li>
+</ul>
+<h2 id="区块"><a class="header-anchor" href="#区块">#</a>区块</h2><p>区块是应用网页端的代码，服务器不加载它们。设计器打开时会把区块列表（包括应用自己的区块和函数）发给服务器。新网站要先打开一次 <strong>网站 › 页面 › 设计</strong>；在那之前 <code>blocks</code> 会说明这一点，agent 也可以从已有的页面里了解区块。</p>

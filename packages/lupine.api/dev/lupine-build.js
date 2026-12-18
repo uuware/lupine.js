@@ -52,11 +52,12 @@ const waitPortClosed = async (httpPort, maxWaitMs = 3000) => {
   return false;
 };
 
-// who listens on a port (macOS / Linux), for the message when it is not this project's server
-const portHolder = (port) => {
-  if (process.platform === 'win32') return `  (find it: netstat -ano | findstr :${port})`;
+// who listens on the ports (macOS / Linux), each program once, for the message when it is not this project's server.
+// A server that has lost its terminal (the editor crashed) may not end with kill: then kill -9.
+const portHolders = (ports) => {
+  if (process.platform === 'win32') return ports.map((port) => `  (find it: netstat -ano | findstr :${port})`).join('\n');
   try {
-    const out = cp.execFileSync('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8', timeout: 3000 });
+    const out = cp.execFileSync('lsof', ['-nP', ...ports.map((port) => `-iTCP:${port}`), '-sTCP:LISTEN'], { encoding: 'utf8', timeout: 3000 });
     const pids = [...new Set(out.split('\n').slice(1).map((l) => l.trim().split(/\s+/)[1]).filter(Boolean))];
     const lines = pids.map((pid) => {
       let command = '';
@@ -65,9 +66,9 @@ const portHolder = (port) => {
       } catch {}
       return `  pid ${pid}: ${command}`;
     });
-    if (lines.length > 0) return `${lines.join('\n')}\n  (stop it: kill ${pids.join(' ')})`;
+    if (lines.length > 0) return `${lines.join('\n')}\n  (stop it: kill ${pids.join(' ')}; if it is still there after a few seconds: kill -9 ${pids.join(' ')})`;
   } catch {}
-  return `  (find it: lsof -nP -iTCP:${port} -sTCP:LISTEN)`;
+  return ports.map((port) => `  (find it: lsof -nP -iTCP:${port} -sTCP:LISTEN)`).join('\n');
 };
 
 const waitServerReady = async (httpPort, maxWaitMs = 15000) => {
@@ -248,7 +249,7 @@ class BuildCoordinator {
   reportBusyPorts(busy) {
     console.error(
       `\n[dev-server] Port ${busy.join(', ')} is used by another program (another project's dev server?),` +
-        ` so this server can't start:\n${busy.map(portHolder).join('\n')}\n`
+        ` so this server can't start:\n${portHolders(busy)}\n`
     );
   }
 

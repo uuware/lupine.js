@@ -5,6 +5,7 @@ import '../index';
 import { CmsPage, CmsTree } from './view';
 import { CmsNode, PageDoc, RouteResult, SiteInfo } from '../shared/model';
 import { toStyle } from './style';
+import { pivotRows } from '../blocks/chart';
 
 const site: SiteInfo = { langs: ['zh', 'en'], name: { zh: '站点', en: 'Site' }, colors: { brand: '#ff0066' }, texts: { more: { zh: '更多', en: 'More' } } };
 const node = (id: string, type: string, extra: Partial<CmsNode> = {}): CmsNode => ({ id, type, ...extra });
@@ -279,7 +280,7 @@ describe('data: lists, forms, pages of a collection', () => {
     const docs = crudPages(def, { base: '/product', id: 'product' });
     assert.deepEqual(docs.map((d) => [d.id, d.path]), [['product', '/product'], ['product-item', '/product/:id'], ['product-new', '/product/new'], ['product-edit', '/product/:id/edit']]);
     for (const d of docs) assert.deepEqual(validateDoc(d, { schemas: blockSchemas(), langs: ['zh', 'en'] }), [], d.id);
-    assert.deepEqual((docs[0].data as any).list, { from: 'collection', collection: 'product', limit: 24, expand: ['cat'] });
+    assert.deepEqual((docs[0].data as any).list, { from: 'collection', collection: 'product', limit: 24, page: { $bind: 'params.page' }, expand: ['cat'] });
     const list = await html(() => <CmsPage route={route(docs[0], { path: '/product', data: { list: { items, total: 30, page: 1, pages: 2, limit: 24 } } })} site={site} />);
     for (const x of ['P1', 'P3', '甲', '乙', 'Fruit', '1 / 2', '下一页']) assert.ok(list.includes(x), `list: ${x}`);
     assert.ok(list.includes('href="/product?page=2"'), 'a link to the next page');
@@ -305,3 +306,190 @@ describe('data: lists, forms, pages of a collection', () => {
     assert.ok(out.includes('data-testid="product.title"') && out.includes('data-testid="product.submit"'), 'test ids');
   });
 });
+
+describe('cards, layouts of lists, swatches', () => {
+  const items = [1, 2, 3, 4].map((i) => ({ id: i, title: `Card ${i}`, subtitle: 'Sub', image: '/a.jpg', price: i * 3, rating: 4, tag: 'New', views: 1200 * i, likes: i, date: '2026-12-18', swatch: 'ocean' }));
+  const listDoc = (props: object) =>
+    doc('l', node('root', 'Page', { slots: { default: [node('l', 'List', { props: { items: { $bind: 'rows' }, ...props }, slots: { item: [node('t', 'Text', { props: { text: 'slot-{{item.id}}-' } })] } })] } }));
+
+  it('every starter card shows its item in a list', async () => {
+    const { cardDocs } = await import('../templates/cards');
+    const cards = cardDocs();
+    const globals = Object.fromEntries(cards.map((c) => [c.id, c]));
+    for (const c of cards) {
+      const out = await both(() => <CmsPage route={route(listDoc({ card: c.id, layout: 'grid' }), { data: { rows: items }, globals })} site={site} />);
+      assert.ok(!/undefined|NaN|\[object/.test(out.replace(/<style[\s\S]*?<\/style>/g, '')), `${c.id}`);
+      assert.ok(!out.includes('slot-1-'), `${c.id}: the card, not the slot`);
+    }
+    const tile = await html(() => <CmsPage route={route(listDoc({ card: 'card-tile' }), { data: { rows: items }, globals })} site={site} />);
+    assert.ok(tile.includes('Card 1') && tile.includes('Card 4'), tile);
+    // a card chosen by the data (each group its own)
+    const bound = await html(() => <CmsPage route={route(listDoc({ card: { $bind: 'which' } }), { data: { rows: items, which: 'card-line' }, globals })} site={site} />);
+    assert.ok(bound.includes('Card 2'));
+    // a card that isn't there: nothing (not the slot)
+    const none = await html(() => <CmsPage route={route(listDoc({ card: 'card-nope' }), { data: { rows: items }, globals })} site={site} />);
+    assert.ok(!none.includes('slot-1-') && !none.includes('Card 1'));
+  });
+
+  it('every layout shows all the items', async () => {
+    const { LIST_LAYOUTS } = await import('../blocks/data');
+    for (const [layout] of LIST_LAYOUTS) {
+      const out = await html(() => <CmsPage route={route(listDoc({ layout }), { data: { rows: items } })} site={site} />);
+      for (const i of [1, 2, 3, 4]) assert.ok(out.includes(`slot-${i}-`), `${layout}: ${i}`);
+    }
+    const rank = await html(() => <CmsPage route={route(listDoc({ layout: 'rank' }), { data: { rows: items } })} site={site} />);
+    assert.ok(/>1<[\s\S]*>2<[\s\S]*>3<[\s\S]*>4</.test(rank), 'the numbers of a ranking');
+  });
+
+  it('a box with a swatch: its background, and the texts inside take its text color', async () => {
+    const page = doc('s', node('root', 'Page', { slots: { default: [node('b', 'Box', { style: { base: { swatch: 'night', padding: 8 } }, slots: { default: [node('t', 'Text', { props: { text: 'On night' } })] } })] } }));
+    const out = await both(() => <CmsPage route={route(page)} site={site} />);
+    assert.ok(out.includes('On night'));
+    assert.ok(/linear-gradient\(/.test(out), 'the gradient of the swatch');
+    assert.ok(/#f8fafc|#fff|rgb\(255, 255, 255\)|#ffffff/i.test(out), 'a light text on it');
+    // a site swatch and a palette that changes it
+    const own: SiteInfo = { ...site, swatches: { brand: { light: '#123456', text: '#fefefe' } }, palettes: { warm: { swatches: { brand: { light: '#ab5500', text: '#010101' } } } } };
+    const b2 = doc('s2', node('root', 'Page', { slots: { default: [node('b', 'Box', { style: { base: { swatch: 'brand' } }, slots: { default: [node('t', 'Text', { props: { text: 'x' } })] } })] } }));
+    const plain = await both(() => <CmsPage route={route(b2)} site={own} />);
+    assert.ok(plain.includes('#123456') && plain.includes('#fefefe'), 'the site swatch');
+    const warm = await both(() => <CmsPage route={route(b2)} site={{ ...own, palette: 'warm' }} />);
+    assert.ok(warm.includes('#ab5500') && warm.includes('#010101') && !warm.includes('#123456'), 'the palette swatch');
+  });
+
+  it('a text with a size of its own: its line goes with the size (not cut on phones)', async () => {
+    const page = doc('s', node('root', 'Page', { slots: { default: [
+      node('big', 'Text', { props: { text: 'Big' }, style: { base: { fontSize: 56 } } }),
+      node('set', 'Text', { props: { text: 'Set' }, style: { base: { fontSize: 40, lineHeight: 44 } } }),
+      node('box', 'Box', { style: { base: { fontSize: 20 } }, slots: { default: [node('in', 'Text', { props: { text: 'Inside' } })] } }),
+      node('plain', 'Text', { props: { text: 'Plain' } }),
+    ] } }));
+    const out = await html(() => <CmsPage route={route(page)} site={site} />);
+    const styleOf = (text: string) => out.match(new RegExp(`style="([^"]*)"[^>]*>${text}<`))?.[1] || '';
+    assert.ok(/font-size:56px/.test(styleOf('Big')) && /line-height:84px/.test(styleOf('Big')), styleOf('Big'));
+    assert.ok(/line-height:44px/.test(styleOf('Set')), styleOf('Set'));
+    assert.ok(/font-size:20px/.test(styleOf('Inside')) && /line-height:30px/.test(styleOf('Inside')), styleOf('Inside'));
+    assert.ok(/font-size:16px/.test(styleOf('Plain')) && /line-height:24px/.test(styleOf('Plain')), styleOf('Plain'));
+  });
+
+  it('five a row in pages of ten: all the items, a bar when there are pages', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, title: `I${i + 1}` }));
+    const out = await html(() => <CmsPage route={route(listDoc({ layout: 'iconGrid' }), { data: { rows: many } })} site={site} />);
+    for (const i of [1, 10, 11, 12]) assert.ok(out.includes(`slot-${i}-`), `${i}`);
+    assert.ok(out.includes(':bar'), 'the bar of the pages');
+    const few = await html(() => <CmsPage route={route(listDoc({ layout: 'iconGrid' }), { data: { rows: many.slice(0, 7) } })} site={site} />);
+    assert.ok(few.includes('slot-7-') && !few.includes(':bar'), 'one page: no bar');
+  });
+
+  it('a swatch for each theme: light/dark', async () => {
+    const own: SiteInfo = { ...site, swatches: { day: { light: '#a1b2c3' }, dusk: { light: '#0d0e0f' } } };
+    const page = doc('s', node('root', 'Page', { slots: { default: [node('b', 'Box', { style: { base: { swatch: 'day/dusk' } }, slots: { default: [node('t', 'Text', { props: { text: 'x' } })] } })] } }));
+    const out = await both(() => <CmsPage route={route(page)} site={own} />);
+    assert.ok(out.includes('#a1b2c3') && !out.includes('#0d0e0f'), 'the light one in the light theme');
+    const { checkValue } = await import('../shared/collections');
+    assert.deepEqual(checkValue({ name: 's', type: 'swatch' }, 'sunset/night'), { value: 'sunset/night' });
+    assert.ok('error' in checkValue({ name: 's', type: 'swatch' }, 'a/b/c'));
+    assert.ok('error' in checkValue({ name: 'c', type: 'card' }, 'a/b'));
+  });
+
+  it('a picture that shimmers: the server page has the picture alone', async () => {
+    const page = doc('i', node('root', 'Page', { slots: { default: [node('p', 'Image', { props: { src: '/a.jpg', shimmer: true } })] } }));
+    const out = await html(() => <CmsPage route={route(page)} site={site} />);
+    assert.ok(out.includes('/a.jpg'));
+  });
+
+  it('each item on a swatch; Deco lines', async () => {
+    const out = await both(() => <CmsPage route={route(listDoc({ cardSwatch: 'sunset', layout: 'list' }), { data: { rows: items } })} site={site} />);
+    assert.ok(out.includes('slot-3-') && /linear-gradient\(/.test(out));
+    for (const kind of ['solid', 'gradient', 'fade', 'glow', 'neon', 'laser', 'shine', 'wave', 'bands', 'dots', 'dashes']) {
+      const d = doc('d', node('root', 'Page', { slots: { default: [node('d', 'Deco', { props: { kind, swatch: 'aurora', move: true } })] } }));
+      const o = await both(() => <CmsPage route={route(d)} site={site} />);
+      assert.ok(!/undefined|NaN/.test(o), kind);
+    }
+  });
+});
+
+describe('boards, calendars, comments and notices', () => {
+  const tasks = [
+    { id: 1, title: 'Write the plan', status: 'todo', sort: 20, due: '2026-12-18' },
+    { id: 2, title: 'Draw the logo', status: 'todo', sort: 10, due: '2026-12-20' },
+    { id: 3, title: 'Ship it', status: 'done', sort: 10, due: '2026-12-18T09:30:00.000Z' },
+  ];
+  const collections = {
+    tasks: {
+      name: 'tasks',
+      fields: [{ name: 'title', type: 'text' }, { name: 'status', type: 'select', options: [{ value: 'todo', label: { zh: '待办', en: 'To do' } }, { value: 'done', label: 'Done' }] }],
+      update: ['status', 'sort'],
+    },
+  } as any;
+  const one = (type: string, props: object, slots?: CmsNode['slots']) => doc('b', node('root', 'Page', { slots: { default: [node('x', type, { props, ...(slots ? { slots } : {}) })] } }));
+
+  it('a board: a column for each option of the field, the cards in their order', async () => {
+    const out = await html(() => <CmsPage route={route(one('Board', { items: { $bind: 'tasks' }, collection: 'tasks', field: 'status', order: 'sort' }), { data: { tasks: { items: tasks } }, collections })} site={site} />);
+    assert.ok(out.includes('待办') && out.includes('Done'), out);
+    assert.ok(out.indexOf('Draw the logo') < out.indexOf('Write the plan'), 'sorted');
+    assert.ok(out.includes('board-col-todo') && out.includes('board-col-done'));
+    // its own columns; a card of the slot
+    const own = await html(() => (
+      <CmsPage
+        route={route(one('Board', { items: { $bind: 'tasks' }, field: 'status', columns: [{ id: 'done', title: 'Finished' }] }, { card: [node('t', 'Text', { props: { text: 'card-{{item.id}}-' } })] }), { data: { tasks } })}
+        site={site}
+      />
+    ));
+    assert.ok(own.includes('Finished') && own.includes('card-3-') && !own.includes('card-1-'), own);
+  });
+
+  it('a calendar: the records on their days', async () => {
+    const out = await html(() => <CmsPage route={route(one('Calendar', { items: { $bind: 'tasks' }, start: 'due', view: 'list', views: 'list,month' }), { data: { tasks } })} site={site} />);
+    for (const t of tasks) assert.ok(out.includes(t.title), t.title);
+    assert.ok(out.includes('calendar-event-1'), out);
+  });
+
+  it('comments, a bell and notices: a note in the designer, nothing on the server', async () => {
+    const page = doc('c', node('root', 'Page', { slots: { default: [node('c', 'Comments', { props: { collection: 'tasks' } }), node('n', 'NoticeList', {}), node('bell', 'NoticeBell', {})] } }));
+    const editing = await html(() => <CmsPage route={route(page, { lang: 'en' })} site={site} editing />);
+    assert.ok(editing.includes('tasks') && editing.includes('notices of the member'), editing);
+    const shown = await html(() => <CmsPage route={route(page)} site={site} />);
+    assert.ok(!shown.includes('notice-bell'), 'no bell for a visitor');
+  });
+});
+
+describe('schedules and charts', () => {
+  const day = '2027-01-05';
+  const at = (hm: string) => new Date(`${day}T${hm}:00`).toISOString();
+  const staff = [{ id: 1, name: 'Ann' }, { id: 2, name: 'Bo' }];
+  const bookings = [
+    { id: 11, staff: { id: 1, title: 'Ann' }, start: at('09:00'), end: at('09:30'), title: 'Cut' },
+    { id: 12, staff: 2, start: at('10:00'), end: at('11:00'), title: 'Colour' },
+    { id: 13, staff: 1, start: at('09:15'), end: at('09:45'), title: 'Beard' },
+    { id: 14, staff: 1, start: new Date('2027-01-06T09:00:00').toISOString(), end: new Date('2027-01-06T09:30:00').toISOString(), title: 'Tomorrow' },
+  ];
+  it('a schedule: the records of the day in the columns of their staff, free times to add', async () => {
+    const page = doc('s', node('root', 'Page', { slots: { default: [node('sc', 'Schedule', { props: { anchor: 'sch', items: { $bind: 'b' }, resources: { $bind: 'staff' }, day, from: 8, to: 12, link: '/bookings/{id}', add: '/book?staff={resource}&start={start}' } })] } }));
+    const out = await html(() => <CmsPage route={route(page, { data: { b: bookings, staff } })} site={site} />);
+    for (const id of [11, 12, 13]) assert.ok(out.includes(`sch-event-${id}`), `${id}`);
+    assert.ok(!out.includes('sch-event-14'), 'not another day');
+    assert.ok(out.includes('sch-col-1') && out.includes('Ann') && out.includes('Bo'));
+    assert.ok(out.includes('sch-add-2-0930') && out.includes('sch-prev') && out.includes('sch-next'));
+    assert.ok(out.includes('09:15 Beard'));
+  });
+  it('a chart of rows, and without data its text', async () => {
+    const rows = [{ month: '2027-01', income: 3000, spending: 1800 }, { month: '2027-02', income: 3200, spending: 2500 }];
+    for (const kind of ['column', 'bar', 'line', 'area', 'pie', 'donut', 'bars']) {
+      const page = doc('c', node('root', 'Page', { slots: { default: [node('ch', 'Chart', { props: { anchor: 'ch', data: { $bind: 'rows' }, kind, label: 'month', values: 'income, spending', names: 'In, Out' } })] } }));
+      const out = await both(() => <CmsPage route={route(page, { data: { rows } })} site={site} />);
+      assert.ok(!/undefined|NaN/.test(out.replace(/<style[\s\S]*?<\/style>/g, '')), kind);
+    }
+    // long rows (an aggregate by month and kind): a series for each kind, in the order of names
+    const long = [{ month: '2027-01', kind: 'out', total: 1800 }, { month: '2027-01', kind: 'in', total: 3000 }, { month: '2027-02', kind: 'out', total: 2500 }];
+    assert.deepEqual(pivotRows(long, 'month', 'kind', 'total', ['in']), {
+      rows: [{ month: '2027-01', in: 3000, out: 1800 }, { month: '2027-02', out: 2500 }],
+      keys: ['in', 'out'],
+    });
+    const byKind = doc('c', node('root', 'Page', { slots: { default: [node('ch', 'Chart', { props: { anchor: 'ch', data: { $bind: 'rows' }, label: 'month', series: 'kind', values: 'total', names: 'in: In, out: Out' } })] } }));
+    assert.ok(!/undefined|NaN/.test((await both(() => <CmsPage route={route(byKind, { data: { rows: long } })} site={site} />)).replace(/<style[\s\S]*?<\/style>/g, '')));
+    const none = doc('c', node('root', 'Page', { slots: { default: [node('ch', 'Chart', { props: { anchor: 'ch', data: { $bind: 'rows' }, empty: 'Nothing yet' } })] } }));
+    const out = await html(() => <CmsPage route={route(none, { data: { rows: [] } })} site={site} />);
+    assert.ok(out.includes('data-testid="ch"'), 'its place on the page of the server');
+  });
+});
+

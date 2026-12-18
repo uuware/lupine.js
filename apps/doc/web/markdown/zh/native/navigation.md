@@ -61,6 +61,8 @@ export const App = () => (
 
 路由 `'*'` 接受任何路径（放在最后；`params.path` 是路径）：层数不固定的页面，比如 `lupine.press/native` 的 `/en/guide/start`。
 
+标签页加上 `query: true` 后，带查询的地址是叠在标签页上的一个页面：`/?tag=js` 用 `{ tag: 'js', path: '/' }` 再调用一次这个标签页的 `page`（打开地址、服务器渲染、前进后退都一样），`/` 还是标签页。不加时查询留给页面自己用（`/?debug`），显示的是标签页。
+
 标签页第一次访问时创建，之后保留；叠放的页面返回时移除，它的 `onCleanup` 会运行。`OverlayHost` 显示弹层和提示，放在最后。
 
 `NavBar` 是各种宽度通用的 tab 菜单，每一项只渲染一次：手机上是底部的 tab 栏（打开的页面会盖住它），宽窗口（`mobileAbove`，和 `isWide()` 一样）是左边一列，带名字和 `header`。宽度由 css 决定（`media()`），所以服务器渲染的页面一开始就是对的。`Pages side={240}` 给它位置：`Pages` 的 children 在手机上放在页面下面，宽窗口放在旁边这么宽的一列里。`BottomTabBar` 和 `Sidebar` 是它的两半，用于别的布局。

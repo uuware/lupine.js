@@ -16,6 +16,9 @@ export const webThemeVars = (theme: Theme): ThemeProps => {
   return {
     ...sharedThemes,
     '--theme-name': theme.name,
+    // light or dark: color-scheme: var(--color-scheme) gives the controls of the browser (select, checkbox, scroll
+    // bars, date pickers) the colors of the theme
+    '--color-scheme': dark ? 'dark' : 'light',
 
     '--scrollbar-bg': mix(0.16),
     '--scrollbar-thumb-bg': mix(0.4),

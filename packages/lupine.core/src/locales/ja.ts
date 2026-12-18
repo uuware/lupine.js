@@ -34,6 +34,8 @@ export const ja: LnTexts = {
     loading: '読み込み中…',
     noMore: '以上です',
     perPage: '{n} 件/ページ',
+    goTo: '',
+    goToEnd: 'ページへ',
     uploading: 'アップロード中…',
     retry: '再試行',
     months: '1月,2月,3月,4月,5月,6月,7月,8月,9月,10月,11月,12月',

@@ -91,6 +91,8 @@ for (const [name, r] of Object.entries(repos)) {
       release: `lupine-build --env=.env.production --dev=0 --obfuscate=0 --release=dist/release/${name}`,
       format: 'prettier --write "**/*.{js,json,css,scss,md,html,yaml,ts,jsx,tsx}"',
       ...(github && { 'cp-docs': `node dev/cp-folder.js dist/server_root/${name}_web/${name} docs` }),
+      // the pages of the running site (npm run dev) as files in docs/ for GitHub Pages (lupine.cms)
+      ...(r.cms && { 'update-docs': `lupine-cms export --site=http://127.0.0.1:11080 --out=docs --base=/${name}` }),
     },
     dependencies: {
       'lupine.api': version('lupine.api'),
@@ -169,6 +171,12 @@ ${
 ## GitHub Pages
 
 \`npm run build\`, then \`npm run cp-docs\` copies the page to \`docs/\`; in the settings of the repository, Pages from the \`docs\` folder of the branch. In a repository of another name, rename the folder \`apps/${name}/web/src/${name}\` and the paths in its \`index.tsx\`, \`index.html\`, \`404.html\` and in \`lupine.json\`.
+`
+    : r.cms
+    ? `
+## GitHub Pages
+
+The pages that visitors see, as files: with \`npm run dev\` running, \`npm run update-docs\` asks the site for its published pages (from the home page in each language, and the pages they link to) and writes them to \`docs/\`; in the settings of the repository, Pages from the \`docs\` folder of the branch. In a repository of another name, change \`--base=/${name}\` of the script. The same is in the admin: Site › Pages › Export as a static site (a zip). Forms and sign-in need the server: on GitHub Pages they show what they showed at the export.
 `
     : ''
 }

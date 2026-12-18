@@ -4,7 +4,7 @@
 
 import { createSignal, onMount } from 'lupine.web';
 import { call } from './store';
-import { ModalHost, openModal, panelCss, Row, T } from './ui';
+import { askSure, ModalHost, openModal, panelCss, Row, T } from './ui';
 
 interface MemberRow {
   id: number;
@@ -91,24 +91,27 @@ export const CmsMembersPanel = () => {
     const e = await save({ id: m.id, status: m.status === 'active' ? 'disabled' : 'active' });
     if (e) setError(e);
   };
-  const remove = (m: MemberRow) =>
-    openModal({
+  const remove = async (m: MemberRow) => {
+    const sure = await askSure(T('members.deleteEmail', 'Delete {email}? The records they saved stay (created_by m{id}).', { email: m.email, id: m.id }), {
       title: T('members.deleteTheMember', 'Delete the member'),
-      body: () => <div>{T('members.deleteEmail', 'Delete {email}? The records they saved stay (created_by m{id}).', { email: m.email, id: m.id })}</div>,
-      ok: async () => {
-        const r = await call('admin/member/delete', { id: m.id });
-        if (r.status !== 'ok') setError(r.message || r.code);
-        await load();
-      },
       okText: T('members.delete', 'Delete'),
+      destructive: true,
     });
+    if (!sure) return;
+    const r = await call('admin/member/delete', { id: m.id });
+    if (r.status !== 'ok') setError(r.message || r.code);
+    await load();
+  };
 
   return (
     <div css={panelCss} class='cms-members' style='padding:12px 16px;max-width:1000px'>
       {() =>
         enabled() ? null : (
-          <div class='cms-hint' style='margin-bottom:8px'>
-            {T('members.membersAreOffOn', 'Members are off on this site: new CmsApi({ members: true }) on the server.')}
+          <div class='cms-notice' style='margin-bottom:10px'>
+            <b>{T('members.offTitle', 'Members are switched off on this site.')}</b>{' '}
+            {T('members.offHow', 'Visitors can not sign up or sign in, and no member can be made here. To switch them on: in api/src/service/api.ts of the app,')}{' '}
+            <code class='cms-code'>{'new CmsApi({ …, members: true })'}</code>
+            {T('members.offThen', ', then build and start the server again.')}
           </div>
         )
       }
@@ -118,7 +121,7 @@ export const CmsMembersPanel = () => {
           onKeyDown={(e: any) => e.key === 'Enter' && ((q = e.target.value.trim()), setOffset(0), void load())}
         />
         <button class='cms-btn' onClick={() => void load()}>{T('members.search', 'Search')}</button>
-        <button class='cms-btn primary cms-members-new' disabled={() => !enabled()} onClick={() => edit()}>{T('members.newMember', 'New member')}</button>
+        <button class='cms-btn cms-members-new' disabled={() => !enabled()} title={() => (enabled() ? '' : T('members.offTitle', 'Members are switched off on this site.'))} onClick={() => edit()}>{T('members.newMember', 'New member')}</button>
       </div>
       <div class='cms-error'>{error}</div>
       <table class='cms-table' style='width:100%;font-size:12px'>
@@ -143,7 +146,7 @@ export const CmsMembersPanel = () => {
               <td style='white-space:nowrap;text-align:right'>
                 <button class='cms-btn small cms-member-edit-btn' onClick={() => edit(m)}>{T('members.edit', 'Edit')}</button>{' '}
                 <button class='cms-btn small' onClick={() => void toggle(m)}>{m.status === 'active' ? T('members.switchOff', 'Switch off') : T('members.switchOn', 'Switch on')}</button>{' '}
-                <button class='cms-btn small' onClick={() => remove(m)}>×</button>
+                <button class='cms-btn small' style='color:var(--cms-red)' title={T('members.delete', 'Delete')} onClick={() => void remove(m)}>×</button>
               </td>
             </tr>
           ))

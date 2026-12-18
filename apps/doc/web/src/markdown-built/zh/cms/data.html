@@ -1,0 +1,237 @@
+<h1 id="数据"><a class="header-anchor" href="#数据">#</a>数据</h1><p><strong>网站 › 数据</strong> 里是网站的集合。集合类似一张表：文章、产品、留言、预约。它有字段、谁能查看和修改记录的权限，以及记录本身。页面显示记录（列表、详情页），表单添加记录，<a href="javascript:lpPressLoad('/zh/cms/flows')">流程</a> 处理记录。</p>
+<h2 id="新建集合"><a class="header-anchor" href="#新建集合">#</a>新建集合</h2><p><strong>+ 新建</strong> 要填名字和显示名。</p>
+<img src="/lupine.js/assets/doc/cms/zh/data-new.png" width="100%" alt="新集合：名字和显示名">
+
+<ul>
+<li><strong>名字</strong> 只能有 a-z、0-9 和 <code>_</code>，以字母开头：<code>article</code>、<code>product</code>。页面、表单和流程用它，以后不能改。</li>
+<li><strong>显示名</strong> 是编辑者看到的（每种语言一个），可以改。</li>
+</ul>
+<p><strong>+ 新建</strong> 直接在右边打开一个新集合的定义（带一个标题字段）：填上名字和字段，点 <strong>保存</strong> 时建好它的表，之后就可以 <strong>生成页面…</strong>。保存之前 <strong>删除</strong> 只是放弃它。</p>
+<p>集合列表可以搜索，点列标题排序（按名字，或按最后修改时间），超过 20 个时分页。<strong>记录</strong>标签是记录的表格：点列标题由服务器排序，可以搜索，每页 20、50 或 100 条，可以输入页码跳转，点一条记录打开它。<a href="javascript:lpPressLoad('/zh/cms/flows')">流程</a>和步骤的列表也是这样的列表。列表上方的 <strong>导出…</strong> 把选中的集合存成一个文件（可以带上记录）；集合顶栏的 <strong>导出</strong> 把这一个集合和它的记录存成文件。两种都是 <a href="javascript:lpPressLoad('/zh/cms/site')">导出 / 导入</a> 的文件，可以在那里导入，这个服务器或别的服务器都可以。</p>
+<h2 id="字段"><a class="header-anchor" href="#字段">#</a>字段</h2><img src="/lupine.js/assets/doc/cms/zh/data-fields.png" width="100%" alt="集合 article 的字段">
+
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>显示名</td>
+<td>编辑者看到的名字</td>
+</tr>
+<tr>
+<td>标题字段</td>
+<td>用来称呼一条记录的字段（后台的列表里、关联里）</td>
+</tr>
+<tr>
+<td>排序</td>
+<td>列表的顺序：字段名，前面加 <code>-</code> 是倒序（<code>-created_at</code>、<code>-date</code>）</td>
+</tr>
+</tbody></table>
+<p>每个字段有名字、类型、显示名、<strong>必填</strong> 和 <strong>唯一</strong>；⚙ 里是其他设置（默认值、选项、格式……）。↑ ↓ 移动它，× 删除它（表里的字段删除后显示成灰色的一行，应用到表之前可以 <strong>恢复</strong>）。</p>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>一行文字、多行文字、Markdown</td>
+<td>文字</td>
+</tr>
+<tr>
+<td>多语言文字</td>
+<td>网站的每种语言各有一段文字（标题、摘要）</td>
+</tr>
+<tr>
+<td>整数、数字</td>
+<td></td>
+</tr>
+<tr>
+<td>是 / 否</td>
+<td></td>
+</tr>
+<tr>
+<td>日期、日期时间</td>
+<td></td>
+</tr>
+<tr>
+<td>选项</td>
+<td>一组值中的一个</td>
+</tr>
+<tr>
+<td>图片、文件</td>
+<td>媒体库里的文件，或访客上传的文件（<code>accept</code>、<code>maxSize</code>）</td>
+</tr>
+<tr>
+<td>邮箱、网址</td>
+<td>会检查格式</td>
+</tr>
+<tr>
+<td>关联</td>
+<td>另一个集合的一条记录（订单的顾客）</td>
+</tr>
+<tr>
+<td>标签（一组词）</td>
+<td>一组词（文章的标签；用 <code>{ tags: { _has: &#39;js&#39; } }</code> 查找）</td>
+</tr>
+<tr>
+<td>明细行</td>
+<td>按列排的多行值（发票的明细行）</td>
+</tr>
+<tr>
+<td>卡片、背景（色板）</td>
+<td>一个卡片，网站的一种背景（管理员给首页的分组选）</td>
+</tr>
+<tr>
+<td>JSON</td>
+<td>任何内容</td>
+</tr>
+</tbody></table>
+<p>字段也可以是算出来的：用本条记录算（<code>compute</code>：<code>sumOf(lines, &#39;qty * price&#39;)</code>），或用别的记录汇总（<code>rollup</code>：一本书有几章）。<a href="javascript:lpPressLoad('/zh/cms/apps')">做应用</a> 里有这些，还有集合的其他设置：选项允许的变化、记录的历史、评论、会员写的频率。</p>
+<p>每条记录还有 <code>id</code>、<code>created_at</code>、<code>updated_at</code>、<code>created_by</code> 和 <code>updated_by</code>。</p>
+<h2 id="表"><a class="header-anchor" href="#表">#</a>表</h2><p>每个集合是数据库里的一张表（<code>c_&lt;名字&gt;</code>，加上应用的前缀）。定义的 <strong>保存</strong> 和 <strong>应用到表</strong> 是两步：</p>
+<ul>
+<li><strong>保存</strong> 只保存定义，不改表。不影响表的改动（显示名、提示、必填、默认值、标题字段、排序、权限）马上生效；会改表的改动（新字段、删字段、改名、类型、长度或范围、选项、唯一）先等着，顶部显示“已保存，还没应用到表”和这些改动，<strong>放弃这些改动</strong> 让定义回到表现在对应的那个。网站和接口一直用已应用的定义，所以它和表总是一致的。新集合第一次保存时直接建表。</li>
+<li>字段列表随时和真实的表比较：表里没有的列、类型不同、值不合适、要改名的字段显示红框，下面写着差别；定义里删掉的字段和只在表里的列显示成灰色的一行，<strong>恢复</strong> 把它加回定义（值还在表里）。</li>
+<li><strong>表</strong> 标签里列出表会怎么改、哪些会丢数据，点 <strong>应用到表</strong>。不丢数据的直接应用；有会丢数据的改动（要删的列有值、值不符合新类型）时要输入集合名确认，并且先把表留作备份（<code>c_&lt;名字&gt;__bak_&lt;时间&gt;</code>，可以在 <strong>表</strong> 标签里恢复）。唯一字段有重复的值时不能应用，要先让它们不同。</li>
+</ul>
+<p>已保存的字段可以改名：表里的列一起改名，值会保留（用到旧名的页面、流程和代码要手动改）。</p>
+<p><strong>表</strong> 标签在 <strong>记录</strong> 后面。表和定义一致时它叫“表”，只有危险操作；有差别时它是红色的“表（N 处改动）”，差别列表和 <strong>应用到表</strong> 按钮在危险操作的方框上面（有没保存的改动时先保存）：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>差别</td>
+<td>表和已保存的定义的每处差别、会不会丢数据，以及手动执行用的 SQL（复制）；<strong>应用</strong> 让表跟上定义（也用于手动用 SQL 改过的表、从别处导入的表）</td>
+</tr>
+<tr>
+<td>危险操作</td>
+<td><strong>下载全部记录（CSV）</strong>、<strong>上传记录（CSV）</strong>（带 id 的行修改那条记录）、<strong>按定义重建表</strong>：按已保存的定义建新表，把记录复制过去（id、时间和操作人都保留，改了名的字段值也保留），不合适的值会丢；先列出哪些原样复制、哪些转换、哪些会丢，再要求输入集合名确认</td>
+</tr>
+<tr>
+<td>表的备份</td>
+<td>应用或重建时旧表留作 <code>c_&lt;名字&gt;__bak_&lt;时间&gt;</code>：<strong>恢复</strong> 把它变回这张表（现在的表变成备份），<strong>删除</strong> 删掉它</td>
+</tr>
+</tbody></table>
+<h2 id="权限-谁能做什么"><a class="header-anchor" href="#权限-谁能做什么">#</a>权限：谁能做什么</h2><img src="/lupine.js/assets/doc/cms/zh/data-rules.png" width="100%" alt="集合 article 的权限">
+
+<p>规则只能放开权限：没有规则就谁都不允许（后台的编辑者总是可以）。每种操作有各自的规则：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>列表</td>
+<td>查看多条（列表、搜索）</td>
+</tr>
+<tr>
+<td>查看</td>
+<td>按 id 查看一条（详情页）</td>
+</tr>
+<tr>
+<td>新建</td>
+<td>新建记录（表单）</td>
+</tr>
+<tr>
+<td>修改</td>
+<td>修改记录</td>
+</tr>
+<tr>
+<td>删除</td>
+<td>删除记录</td>
+</tr>
+</tbody></table>
+<p>一条规则包括：</p>
+<ul>
+<li><strong>谁</strong>：<code>public</code>（所有人）、<code>login</code>（已登录）或 <a href="javascript:lpPressLoad('/zh/cms/members')">会员</a> 的角色（<code>member</code>、<code>staff</code>），用逗号隔开；</li>
+<li><strong>哪些记录</strong>：一个条件，比如 <code>created_by</code> 等于 <code>$USER</code>（自己的记录）或 <code>published</code> 等于 是；</li>
+<li><strong>能看到的字段</strong>（列表和查看）：空着就是所有字段。</li>
+</ul>
+<p>CMS Starter 的文章：所有人都可以列出和查看；只有编辑者能新建、修改或删除。它的留言没有任何规则：联系表单提交给流程，由流程在服务器上保存留言；只有编辑者能看到。</p>
+<h2 id="记录"><a class="header-anchor" href="#记录">#</a>记录</h2><img src="/lupine.js/assets/doc/cms/zh/data-records.png" width="100%" alt="文章的记录">
+
+<p><strong>记录</strong> 列出所有记录，可以按标题字段搜索，可以翻页。<strong>+ 新记录</strong> 添加一条；点一行打开它：</p>
+<img src="/lupine.js/assets/doc/cms/zh/data-record.png" width="100%" alt="一条记录：各种语言的字段">
+
+<p>多语言文字每种语言一行。<strong>删除这条</strong> 会先确认。</p>
+<ul>
+<li><strong>导出</strong> 把记录下载为 CSV（有搜索时只导出搜到的）。</li>
+<li><strong>导入…</strong> 读取一个 CSV：第一行是字段名（或显示名）；有 id 的行修改那条记录，其他的新建。导入前检查格式和必填；不重复、关联和权限在导入时检查（没通过的行不导入，并会列出来）。每一行都和在后台保存一条记录一样：钩子和流程照常运行。</li>
+</ul>
+<h2 id="为集合生成页面"><a class="header-anchor" href="#为集合生成页面">#</a>为集合生成页面</h2><p><strong>生成页面…</strong> 一次生成一个集合常用的页面：</p>
+<img src="/lupine.js/assets/doc/cms/zh/data-make-pages.png" width="100%" alt="生成页面：列表、一条记录、新建、修改">
+
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>列表</td>
+<td><code>/article</code>：记录列表，可以翻页（<code>?page=2</code>；要页码就用「换页」区块：<code>?size=30</code> 改每页几条）</td>
+</tr>
+<tr>
+<td>一条记录</td>
+<td><code>/article/:id</code>：一条记录</td>
+</tr>
+<tr>
+<td>新建</td>
+<td><code>/article/new</code>：新建记录的表单</td>
+</tr>
+<tr>
+<td>修改</td>
+<td><code>/article/:id/edit</code>：修改记录的表单</td>
+</tr>
+</tbody></table>
+<p><strong>允许所有人查看（列表、详情）</strong> 还会添加让访客列出和查看记录的规则。生成的页面是草稿：在设计器里修改，然后发布。</p>
+<h2 id="页面显示记录-页面显示记录"><a class="header-anchor" href="#页面显示记录-页面显示记录">#</a>页面显示记录## 页面显示记录</h2><p>页面的数据在设计器的页面面板里（什么都不选时）：<strong>数据 › 编辑…</strong>。服务器在显示页面之前取得数据，所以搜索引擎也能看到。</p>
+<table>
+<thead>
+<tr>
+<th>数据源</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>集合的记录</td>
+<td><strong>取</strong>：一个列表（分页：<code>?page=2</code>）、按地址里的 id 取一条（<code>/news/:id</code>，<strong>地址参数</strong> <code>id</code>），或符合条件的第一条。<strong>条件</strong>：值可以是 <code>=params.cat</code>（来自地址）、<code>$USER</code>（当前访客）、<code>$NOW</code>、<code>$TODAY</code>。<strong>排序</strong>、<strong>每页</strong>（多少条）、<strong>展开关联</strong>（关联字段给出 <code>{ id, title }</code>）</td>
+</tr>
+<tr>
+<td>固定的值</td>
+<td>一个 JSON 值（选项、菜单）</td>
+</tr>
+<tr>
+<td>应用的函数</td>
+<td>应用在代码里定义的数据（<code>defineData</code>：<a href="javascript:lpPressLoad('/zh/cms/code')">开发者</a>）</td>
+</tr>
+<tr>
+<td>流程</td>
+<td>手动运行的流程，带一个输入（<code>{&quot;id&quot;: &quot;{{params.id}}&quot;}</code>）；访客要在它的&quot;谁能运行&quot;里</td>
+</tr>
+</tbody></table>
+<p>每个数据源有一个名字，区块按名字使用它：</p>
+<ul>
+<li><strong>列表</strong> 区块取一个列表（<code>{ $bind: &quot;articles&quot; }</code>）；它里面的区块对每条记录重复一次，用 <code>{{item.title}}</code>、<code>{{item.date}}</code> 显示字段；</li>
+<li>一条记录（<code>record</code>）：页面的任何文字里都可以用 <code>{{record.title}}</code>。</li>
+</ul>
+<p>按 id 取一条记录的页面，没有这条记录时显示 404 页面。</p>
+<h2 id="表单"><a class="header-anchor" href="#表单">#</a>表单</h2><p><strong>表单</strong> 区块提交填写的内容：</p>
+<ul>
+<li>提交到一个 <strong>集合</strong>：新建一条记录（按 新建 的规则），或修改一条；</li>
+<li>或者提交到一个 <strong>流程</strong>（<strong>提交给流程</strong>）：流程检查、保存、发邮件，并给出回答（<a href="javascript:lpPressLoad('/zh/cms/flows')">流程</a>）；</li>
+<li>或者它是会员的账号表单：登录、注册、修改密码（<a href="javascript:lpPressLoad('/zh/cms/members')">会员</a>）。</li>
+</ul>
+<p>表单里，<strong>字段</strong> 区块把集合的字段显示为对应类型的输入（日期是日期选择，选项是下拉选择……），<strong>提交按钮</strong> 提交表单。字段的检查（必填、格式、不重复）和流程的检查都把错误显示在字段旁边。事件里的 <strong>提交成功后</strong> 和 <strong>提交失败时</strong> 决定接下来做什么：显示提示、打开另一个页面。</p>

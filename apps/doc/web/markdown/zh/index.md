@@ -30,6 +30,8 @@ nav:
     link: /zh/native/overview
   - text: 服务器
     link: /zh/lupine.api/overview
+  - text: CMS
+    link: /zh/cms/overview
   - text: 演示
     link: /demo
     target: _blank
@@ -43,9 +45,13 @@ sidebar:
   - submenu: /zh/native-components
   - submenu: /zh/lupine.api
   - submenu: /zh/lupine.press
+  - submenu: /zh/cms
   - text: 文章
     items:
       - /zh/articles/introduce-lupine.js
+      - /zh/articles/lupine-cms
+      - /zh/articles/lupine-cms-apps
+      - /zh/articles/lupine-cms-logic
       - /zh/articles/cross-platform-app
       - /zh/articles/lupine-native-5-platforms
       - /zh/articles/components-tour

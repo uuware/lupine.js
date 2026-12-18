@@ -138,7 +138,7 @@ const Title = () => (
 | `addTexts(code, texts)` | 某种语言的文字：分组（`{ home: { title } }`）或带点的键（`'home.title'`） |
 | `setLanguages(list)` | 可选的语言，启动时调用一次：代码（`'ja'`）或 `{ code, name }` |
 | `languages` | 上面这个列表，带名称 |
-| `lang()` / `setLang(code)` | 当前语言 / 选择语言（会保存） |
+| `lang()` / `setLang(code)` | 当前语言 / 选择语言（会保存；`{ keep: false }`：只是现在用） |
 | `addLnTexts({ code: LnTexts })` | 控件的文字（分组 `ln`）；自带 `lnZhHans` 和 `lnJa` |
 | `languageNames`、`languageName(code)` | 约 30 种语言用其本身文字写的名称 |
 | `hasText(key, code?)`、`matchLanguage(tag, codes)` | 是否有这条文字；为 `zh-TW` 这样的标签在 `codes` 里找最合适的 |

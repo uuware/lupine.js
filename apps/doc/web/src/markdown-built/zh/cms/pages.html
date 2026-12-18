@@ -1,0 +1,105 @@
+<h1 id="页面"><a class="header-anchor" href="#页面">#</a>页面</h1><p><strong>网站 › 页面</strong> 列出网站显示的所有东西，分三类：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>页面</strong></td>
+<td>有地址的页面：<code>/</code>、<code>/about</code>、<code>/articles/:id</code>。id 是它的名字（<code>home</code>、<code>about</code>），地址是访客打开的</td>
+</tr>
+<tr>
+<td><strong>框架</strong></td>
+<td>页面外面的部分：头部、菜单、底部。页面放在框架的 <strong>页面内容</strong> 区块（插槽）里。网站有一个默认框架；页面可以选别的框架，或者不用框架</td>
+</tr>
+<tr>
+<td><strong>全局块</strong></td>
+<td>页面和框架共用的部分，比如头部和底部：改一处，处处都变</td>
+</tr>
+</tbody></table>
+<img src="/lupine.js/assets/doc/cms/zh/pages.png" width="100%" alt="网站 › 页面：页面、框架和全局块">
+
+<p>每一行有：</p>
+<ul>
+<li>标题（点击在设计器里打开）和 id；</li>
+<li>地址，以及状态：<strong>已发布</strong>、<strong>已发布 · 有修改</strong>（有还没发布的修改）或 <strong>草稿</strong>；</li>
+<li><strong>↗</strong> 在网站上打开已发布的页面（没有参数的页面）；</li>
+<li><strong>设计</strong> 在设计器里打开页面，单独一个窗口；</li>
+<li><strong>发布</strong>（有修改时）和 <strong>取消发布</strong>（收回：访客不再能看到）；</li>
+<li><strong>⋯</strong> 其他操作。</li>
+</ul>
+<img src="/lupine.js/assets/doc/cms/zh/pages-menu.png" width="560" alt="页面的 ⋯ 菜单">
+
+<table>
+<thead>
+<tr>
+<th>⋯</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>定时发布…</td>
+<td>到时间页面自动发布（发布的是哪个版本，见下文）</td>
+</tr>
+<tr>
+<td>定时下线…</td>
+<td>比如活动结束时</td>
+</tr>
+<tr>
+<td>复制</td>
+<td>新建一个内容相同的页面</td>
+</tr>
+<tr>
+<td>en 语言副本</td>
+<td>为一种语言单独做一个页面（见 多语言）</td>
+</tr>
+<tr>
+<td>导出</td>
+<td>把这个页面存成一个文件，在 <a href="javascript:lpPressLoad('/zh/cms/site')">导出 / 导入</a> 里导入（这个服务器或别的服务器）</td>
+</tr>
+<tr>
+<td>删除</td>
+<td>会先确认；删除的页面连同历史版本一起没有了</td>
+</tr>
+</tbody></table>
+<p>上方的按钮新建页面、框架或全局块；<strong>媒体</strong> 是媒体库，<strong>导出为静态网站</strong> 把页面放到没有服务器的地方（<a href="javascript:lpPressLoad('/zh/cms/static')">导出为静态网站</a>），<strong>导出…</strong> 把选中的页面（一个或多个，可以搜索、全选、全不选）存成一个 <a href="javascript:lpPressLoad('/zh/cms/site')">导出 / 导入</a> 的文件，<strong>网站设置</strong> 是网站的名字、语言和颜色（<a href="javascript:lpPressLoad('/zh/cms/site')">网站设置</a>）。</p>
+<img src="/lupine.js/assets/doc/cms/zh/export-parts.png" width="100%" alt="导出…：从列表里选页面">
+
+<p>一个网站可能有几百个页面：<strong>搜索…</strong> 按 id、地址和标题找；列表超过 50 个时，每次显示 50 个（下面有 ‹ 1 / 7 ›）。</p>
+<h2 id="新建页面"><a class="header-anchor" href="#新建页面">#</a>新建页面</h2><p>列表上方有页面、框架、全局块三个标签（带数量）；<strong>+</strong> 按钮新建当前标签那一种。列表显示标题、地址、状态，以及最后修改的时间和人；点列标题按它排序（再点反过来，第三次取消）。列表长时分页：点页码、选每页 20、50、100 个，或输入页码跳过去。排序和每页个数保存在浏览器里。</p>
+<p><strong>+ 页面</strong> 要填 id、地址和标题，再选一个开头：空白页或模板：空白、标题和文字、文章、问答、落地页，或一种布局（头部、一行菜单或左侧菜单、正文、侧栏、底部）。</p>
+<img src="/lupine.js/assets/doc/cms/zh/page-new.png" width="100%" alt="新页面：id、地址、标题和模板">
+
+<ul>
+<li>id 只能有 a-z、0-9、<code>-</code> 和 <code>_</code>。设计器里的链接和导出都用它来指代页面。</li>
+<li>地址以 <code>/</code> 开头。带 <code>:</code> 的部分是参数：<code>/blog/:id</code> 是 <code>/blog/1</code>、<code>/blog/2</code>……共用的一个页面；页面用 <code>params.id</code> 读它（文字 <code>Post {{params.id}}</code>，或按这个 id 取记录的数据源）。</li>
+<li>没人会通过地址打开的页面（只是放在别处的一部分），应该做成全局块。</li>
+</ul>
+<p><strong>建立并打开</strong> 在 <a href="javascript:lpPressLoad('/zh/cms/designer')">设计器</a> 里打开它。</p>
+<h2 id="草稿-发布和历史版本"><a class="header-anchor" href="#草稿-发布和历史版本">#</a>草稿、发布和历史版本</h2><p>设计器里的修改是 <strong>草稿</strong>：每次修改后过一会儿自动保存（也可以按 ⌘S / Ctrl+S）。在 <strong>发布</strong> 之前，访客看到的是 <strong>已发布</strong> 的版本。</p>
+<ul>
+<li>每次发布都是一个 <strong>历史版本</strong>。设计器的 <strong>历史版本</strong> 按钮列出它们：<strong>查看</strong> 旧的版本，<strong>看变化</strong>，或 <strong>恢复</strong>（它成为草稿；发布后才显示出来）。</li>
+<li><strong>定时发布</strong> 和 <strong>定时下线</strong> 由服务器等着执行。定时发布用的是定下时间那一刻的版本；之后再改，定时上会显示提醒（&quot;之后的修改不在里面&quot;）。</li>
+<li>没有发布的页面访客打不开（显示网站的 404 页面），但设计器里能看到。</li>
+</ul>
+<h2 id="框架"><a class="header-anchor" href="#框架">#</a>框架</h2><p>框架是套在页面外面的页面。它的 <strong>页面内容</strong> 区块（在 布局 里）标出页面放在哪里。</p>
+<img src="/lupine.js/assets/doc/cms/zh/designer-frame.png" width="100%" alt="框架 docs：左侧菜单和页面内容">
+
+<p>CMS Starter 有这些框架：<code>site</code>（上方头部、页面、底部）、<code>docs</code>（左侧菜单）、<code>dashboard</code>（和窗口一样高的菜单，手机上是标签栏）、<code>portal</code>（菜单、页面和右侧一栏）和 <code>app</code>（底部标签栏）。页面在设计器的页面面板（什么都不选时）里选框架：<strong>框架</strong>：默认框架、别的框架，或 <strong>无框架</strong>（落地页）。</p>
+<h2 id="全局块"><a class="header-anchor" href="#全局块">#</a>全局块</h2><p>全局块是在好几个地方用到的部分：头部、底部、横幅。在页面或框架里它是一个区块（<strong>全局块</strong>，图层里显示它的名字）；<strong>编辑这个全局块 →</strong> 打开它。</p>
+<img src="/lupine.js/assets/doc/cms/zh/designer-global.png" width="100%" alt="设计器里的全局块 footer">
+
+<p>全局块可以让用到它的页面修改其中一些内容：在全局块里选中一个区块，点字段的名字（&quot;让用到这个全局块的页面可以改这一项&quot;）；全局块的面板把它们列在 <strong>可修改的内容</strong> 里。用到它的页面就有了这些字段，比如某个框架的底部换一行版权信息。</p>
+<h3 id="用现有的做框架和全局块"><a class="header-anchor" href="#用现有的做框架和全局块">#</a>用现有的做框架和全局块</h3><p>设计器里 <strong>保存</strong> 旁边的 ▾ 有 <strong>另存为…</strong>、<strong>存成框架…</strong> 和 <strong>存成全局区块…</strong>（框架和全局块还有 <strong>存成页面…</strong>）：把现在的内容（包括还没保存的修改）存成一个新的副本（存成框架时，没有 <strong>页面内容</strong> 区块会加上），然后在设计器里打开它；原来的保持上次保存的样子。在设计器里，区块的菜单（在页面或图层里右键）有 <strong>存成全局区块…</strong>：这个区块变成一个已发布的全局块，并放回原来的位置（除非取消 <strong>这里</strong>）。</p>
+<h3 id="后台菜单里的页面"><a class="header-anchor" href="#后台菜单里的页面">#</a>后台菜单里的页面</h3><p>页面面板的 <strong>后台菜单</strong> 把页面放到后台菜单的 <strong>管理</strong> 下面（文字、图标、顺序），在后台里打开。这样的页面只有管理员能看（除非 <strong>谁能看</strong> 另外设置），也没有框架。它的列表、表单和按钮和别的页面一样，通过流程处理记录：<a href="javascript:lpPressLoad('/zh/cms/data#%E6%A8%A1%E5%9D%97')">模块</a> 的管理页就是这样做的。</p>
+<h2 id="多语言"><a class="header-anchor" href="#多语言">#</a>多语言</h2><p>网站有自己的语言（网站设置：第一个是默认语言）。网站上默认语言的地址没有前缀（<code>/about</code>），其他语言有各自的前缀（<code>/en/about</code>）；搜索引擎在各自的地址看到每种语言。应用则用语言设置来切换。</p>
+<p>让一个页面有多种语言，有两种方式：</p>
+<ul>
+<li><strong>一个页面，文字有每种语言</strong>（常用的方式）。在设计器里，工具栏的语言按钮选择正在编辑的语言；每个文字字段标出它有哪些语言（<code>zh</code> <code>en</code>）。没有某种语言的文字时显示默认语言的。</li>
+<li><strong>某种语言的副本</strong>：⋯ › <strong>en 语言副本</strong> 生成页面 <code>en:about</code>，它是 <code>/en/about</code> 单独的页面。某种语言需要不同的内容、而不只是不同的文字时用它。</li>
+</ul>
+<p>网站的语言切换（CMS Starter 的头部里）是一个区块，按钮也可以切换语言（动作 <strong>切换语言</strong>）。</p>
+<h2 id="带参数的页面"><a class="header-anchor" href="#带参数的页面">#</a>带参数的页面</h2><p><code>/articles/:id</code> 是所有文章共用的一个页面。它的数据源按 <code>params.id</code> 取记录（<a href="javascript:lpPressLoad('/zh/cms/data#%E9%A1%B5%E9%9D%A2%E6%98%BE%E7%A4%BA%E8%AE%B0%E5%BD%95')">数据</a>），文字用记录的字段（<code>{{record.title}}</code>）。没有对应记录的 id 显示 404 页面。</p>
+<p><strong>数据 › 生成页面…</strong> 为一个集合生成这样的页面：列表、详情页、新建和修改的表单。</p>

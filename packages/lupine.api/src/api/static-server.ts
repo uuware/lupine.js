@@ -40,7 +40,9 @@ export class StaticServer {
     );
 
     const hostPath = apiCache.getAsyncStore().hostPath;
-    const urlSplit = (rootUrl || req.locals.urlWithoutQuery).split('?');
+    // the path, and the query of the address (the page that the server renders reads it: /search?q=…)
+    const [pathOnly, ownQuery] = (rootUrl || req.locals.urlWithoutQuery).split('?');
+    const urlSplit = [pathOnly, ownQuery ?? (req.locals.url || '').split('?')[1]];
     const triggerSSR = async () => {
       await serverSideRenderPage(hostPath.appName, hostPath.webPath, urlSplit[0], urlSplit[1], req, res);
       return true;

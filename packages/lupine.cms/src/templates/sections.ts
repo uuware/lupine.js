@@ -21,15 +21,15 @@ const ITEMS = [
   { label: t('博客', 'Blog'), link: '/blog' },
   { label: t('关于', 'About'), link: '/about' },
 ];
-/** a Menu block: its items are edited as a list */
+/** a Menu block: the menu main of the site (Site › Menus); its own items when the site has none */
 const menuBlock = (o: { direction?: 'row' | 'column'; collapse?: string; gap?: number }, style: Record<string, any> = {}, name = 'Menu') =>
-  n('Menu', { items: ITEMS, direction: o.direction || 'row', collapse: o.collapse || 'none', gap: o.gap ?? 20 }, null, { name, style: Object.keys(style).length ? { base: style } : undefined });
+  n('Menu', { menu: 'main', items: ITEMS, direction: o.direction || 'row', collapse: o.collapse || 'none', gap: o.gap ?? 20 }, null, { name, style: Object.keys(style).length ? { base: style } : undefined });
 const para = (zh: string, en: string, style: object = {}) => n('Text', { text: t(zh, en) }, null, { style: { base: { color: '$textSecondary', ...style } } });
 
 const sideMenu = (): CmsNode =>
   n('Box', null, [
     n('Heading', { text: t('菜单', 'Menu'), level: 6 }, null, { style: { base: { color: '$textSecondary', marginBottom: 4 } } }),
-    menuBlock({ direction: 'column' }, { fontSize: 15 }),
+    n('SideMenu', { menu: 'main', items: ITEMS }, null, { style: { base: { fontSize: 15 } } }),
   ], { name: 'Side menu', style: { base: { gap: 2, padding: 16, backgroundColor: '$sidebar', borderRadius: 8 } } });
 
 const body = (): CmsNode =>

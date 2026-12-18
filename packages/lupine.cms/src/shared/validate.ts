@@ -2,7 +2,7 @@
 // page is published. Without the blocks' schemas (the server) only the structure is checked.
 
 import { check } from './expr';
-import { ActionDef, CmsNode, isExpr, isObject, PageDoc } from './model';
+import { ActionDef, CmsNode, DOC_KINDS, isExpr, isObject, PageDoc } from './model';
 import { checkPath, ID_PATTERN } from './routes';
 import type { BlockSchema } from '../blocks/registry';
 
@@ -14,7 +14,7 @@ export interface Problem {
   field?: string;
 }
 
-const ACTIONS = new Set(['go', 'back', 'open', 'toast', 'set', 'lang', 'call', 'form.submit', 'reload', 'member.logout', 'flow.run']);
+const ACTIONS = new Set(['go', 'back', 'open', 'toast', 'set', 'list', 'lang', 'call', 'form.submit', 'reload', 'member.logout', 'flow.run', 'csv', 'print']);
 /** a document is at most this long (JSON) */
 export const MAX_DOC_LENGTH = 2_000_000;
 
@@ -25,7 +25,7 @@ export const validateDoc = (doc: PageDoc, opts: { schemas?: BlockSchema[]; langs
   if (!isObject(doc)) return [{ level: 'error', code: 'not_a_document', message: 'The document is not an object.' }];
   if (typeof doc.schemaVersion !== 'number') err('no_version', 'schemaVersion is missing.');
   if (typeof doc.id !== 'string' || !ID_PATTERN.test(doc.id)) err('bad_id', `The id "${doc.id}" is not valid.`);
-  if (!['page', 'frame', 'global'].includes(doc.kind)) err('bad_kind', `The kind "${doc.kind}" is not valid.`);
+  if (!DOC_KINDS.includes(doc.kind)) err('bad_kind', `The kind "${doc.kind}" is not valid.`);
   if (doc.kind === 'page' && doc.path !== undefined && doc.path !== '') {
     const p = checkPath(doc.path, opts.langs);
     if (p) err(`path_${p}`, `The path "${doc.path}" is not valid (${p}).`);
@@ -99,6 +99,13 @@ export const validateDoc = (doc: PageDoc, opts: { schemas?: BlockSchema[]; langs
         if (!isObject(x) || typeof x.node !== 'string' || typeof x.prop !== 'string') err('bad_exposed', `exposed.${name} is not valid.`);
         else if (!ids.has(x.node)) warn('exposed_gone', `"${name}" (that pages may change) is of a block that is not there any more.`);
       }
+  }
+  if (doc.adminMenu !== undefined) {
+    const m = doc.adminMenu;
+    if (doc.kind !== 'page') err('bad_admin_menu', 'Only a page may be in the admin menu.');
+    else if (!isObject(m)) err('bad_admin_menu', 'adminMenu is not an object.');
+    else if (m.order !== undefined && typeof m.order !== 'number') err('bad_admin_menu', 'adminMenu.order: a number.');
+    else if (!doc.path) warn('admin_menu_no_path', 'A page in the admin menu needs an address.');
   }
   if (doc.kind === 'page' && h1 > 1) warn('many_h1', 'More than one H1 heading: a page has one main title.');
   return out;

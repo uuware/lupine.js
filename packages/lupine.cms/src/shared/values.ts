@@ -1,4 +1,5 @@
 import { evaluate, getPath, template } from './expr';
+import { cmsText, isCodeText, localized } from './i18n';
 import { I18nText, isBind, isExpr, isI18n, isObject, isTextRef, langKey, langText, Value } from './model';
 
 /** what a value is resolved with: the language (and the default one), the data in scope, the site's texts */
@@ -37,6 +38,8 @@ export const resolveValue = (v: Value | undefined, s: ValueScope): unknown => {
     return t ? template(pickText(t, s.lang, s.defaultLang), s.scope) : v.$t;
   }
   if (isI18n(v)) return template(pickText(v, s.lang, s.defaultLang), s.scope);
+  // a text of the code (the default of a block's field): in the language
+  if (isCodeText(v)) return template(cmsText(v.$key, v.en ?? '', s.lang), s.scope);
   if (isObject(v)) {
     const out: { [key: string]: unknown } = {};
     for (const k of Object.keys(v)) out[k] = resolveValue((v as any)[k], s);
@@ -67,12 +70,14 @@ export const resolveText = (v: Value | undefined, s: ValueScope): string => {
 export const textIn = (v: Value | undefined, lang: string): string => {
   if (typeof v === 'string') return v;
   if (isI18n(v)) return langText(v as I18nText, lang) ?? '';
+  if (isCodeText(v)) return cmsText(v.$key, v.en ?? '', lang);
   if (typeof v === 'number' || typeof v === 'boolean') return String(v);
   return '';
 };
 
 /** sets the text of one language in a value (a plain string becomes { <lang>: text } when other languages exist) */
 export const withText = (v: Value | undefined, lang: string, text: string, defaultLang: string): Value => {
+  if (isCodeText(v)) v = localized(v, lang === defaultLang ? [lang] : [defaultLang, lang]);
   if (isI18n(v)) return { ...v, [langKey(v, lang) ?? lang]: text };
   if (typeof v === 'string' && v !== '' && lang !== defaultLang) return { [defaultLang]: v, [lang]: text };
   if (lang !== defaultLang) return { [lang]: text };

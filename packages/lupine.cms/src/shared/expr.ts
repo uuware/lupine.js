@@ -9,13 +9,15 @@ type Node =
   | { k: 'bin'; op: string; a: Node; b: Node }
   | { k: 'cond'; c: Node; a: Node; b: Node }
   | { k: 'call'; name: string; args: Node[] }
-  | { k: 'list'; items: Node[] };
+  | { k: 'list'; items: Node[] }
+  | { k: 'obj'; keys: string[]; values: Node[] }
+  | { k: 'member'; o: Node; key: string | Node };
 
 type Tok = { t: 'num' | 'str' | 'id' | 'op' | 'end'; v: string; at: number };
 
 export class ExprError extends Error {}
 
-const OPS = ['===', '!==', '==', '!=', '<=', '>=', '&&', '||', '??', '<', '>', '+', '-', '*', '/', '%', '!', '?', ':', '(', ')', '[', ']', ',', '.'];
+const OPS = ['===', '!==', '==', '!=', '<=', '>=', '&&', '||', '??', '<', '>', '+', '-', '*', '/', '%', '!', '?', ':', '(', ')', '[', ']', '{', '}', ',', '.'];
 
 const tokenize = (src: string): Tok[] => {
   const out: Tok[] = [];
@@ -73,7 +75,24 @@ const parse = (src: string): Node => {
     const t = next();
     if (t.v !== v || (t.t !== 'op' && t.t !== 'id')) throw new ExprError(`expected '${v}' at ${t.at}`);
   };
+  // a value, then .name or [expr] after it: lookup(list, 'id', 3).price, (a ?? b).name, [1, 2][0]
   const primary = (): Node => {
+    let n = atom();
+    if (n.k === 'path') return n;
+    for (;;) {
+      if (peek().v === '.' && peek().t === 'op') {
+        next();
+        const k = next();
+        if (k.t !== 'id' && k.t !== 'num') throw new ExprError(`expected a name at ${k.at}`);
+        n = { k: 'member', o: n, key: k.v };
+      } else if (peek().v === '[' && peek().t === 'op') {
+        next();
+        n = { k: 'member', o: n, key: expr() };
+        expect(']');
+      } else return n;
+    }
+  };
+  const atom = (): Node => {
     const t = next();
     if (t.t === 'num') return { k: 'lit', v: Number(t.v) };
     if (t.t === 'str') return { k: 'lit', v: t.v };
@@ -90,6 +109,27 @@ const parse = (src: string): Node => {
       }
       expect(']');
       return { k: 'list', items };
+    }
+    if (t.t === 'op' && t.v === '{') {
+      // { id: item.id, 'the name': x, qty } (a name alone: its value of the scope)
+      const keys: string[] = [];
+      const values: Node[] = [];
+      if (peek().v !== '}') {
+        do {
+          if (peek().v === '}') break;
+          const k = next();
+          if (k.t !== 'id' && k.t !== 'str' && k.t !== 'num') throw new ExprError(`expected a name at ${k.at}`);
+          if (BLOCKED.has(k.v)) throw new ExprError(`${k.v} is not a name`);
+          keys.push(k.v);
+          if (peek().v === ':' && peek().t === 'op') {
+            next();
+            values.push(expr());
+          } else if (k.t === 'id') values.push({ k: 'path', parts: [k.v] });
+          else throw new ExprError(`expected ':' at ${peek().at}`);
+        } while (peek().v === ',' && next());
+      }
+      expect('}');
+      return { k: 'obj', keys, values };
     }
     if (t.t === 'id') {
       if (t.v === 'true') return { k: 'lit', v: true };
@@ -181,6 +221,26 @@ export const getPath = (scope: unknown, path: string): unknown => {
 
 const num = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0);
 const str = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+/**
+ * a Markdown text as plain text (a description of a page, a feed): blocks of code, pictures and tags away, the text of
+ * links, the marks of titles, lists, quotes, bold and code away; at most n characters (n > 0: … at the end)
+ */
+export const plainText = (v: unknown, n = 0) => {
+  let s = str(v)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
+    .replace(/^\s*([-*_]\s*){3,}$/gm, ' ')
+    .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
+    .replace(/(^|[^\w*])\*(\S(?:.*?\S)?)\*(?!\w)/g, '$1$2')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (n > 0 && s.length > n) s = `${s.slice(0, n - 1).trimEnd()}…`;
+  return s;
+};
 const pad = (n: number) => String(n).padStart(2, '0');
 const toDate = (v: unknown) => (v instanceof Date ? v : typeof v === 'number' ? new Date(v) : new Date(String(v)));
 /** a day (2026-12-15, 2026-12, or a date and time: its local day), at 0:00 UTC so that adding days never meets a clock change */
@@ -256,6 +316,17 @@ export const FUNCTIONS: { [name: string]: (...a: any[]) => unknown } = {
     const y = day(b);
     return x && y ? Math.round((y.getTime() - x.getTime()) / 86400000) : 0;
   },
+  /** a time n minutes later (earlier when n < 0): addMinutes(input.start, service.duration) is when it ends */
+  addMinutes: (v, n) => {
+    const d = toDate(v);
+    return Number.isNaN(d.getTime()) ? '' : new Date(d.getTime() + num(n) * 60000).toISOString();
+  },
+  /** the minutes from a to b (b - a; times): minutes(now(), record.start) >= 120 is two hours before it at least */
+  minutes: (a, b) => {
+    const x = toDate(a).getTime();
+    const y = toDate(b).getTime();
+    return Number.isFinite(x) && Number.isFinite(y) ? Math.round((y - x) / 60000) : 0;
+  },
   /** the first day of the month of a day, or of 2026-12 (today's month without an argument) */
   monthStart: (v) => {
     const d = day(v === undefined ? FUNCTIONS.today() : v);
@@ -304,19 +375,88 @@ export const FUNCTIONS: { [name: string]: (...a: any[]) => unknown } = {
     });
   },
   keys: (v) => (isObj(v) ? Object.keys(v) : []),
+  // with an expression for each item (a text: 'price * qty'), which sees the item's fields, item, index and the rest
+  // of the scope; worked out in evaluateNode (EACH)
+  map: () => [],
+  filter: () => [],
+  find: () => undefined,
+  sumOf: () => 0,
+  countOf: () => 0,
+  /** words of a text: Chinese, Japanese characters one by one (with their punctuation), other words by spaces */
+  wordCount: (v) => wordCount(str(v)),
+  /** stars of a rating: stars(3.6) → '★★★★☆' (rounded), stars(2, 3) → '★★☆' */
+  stars: (v, max = 5) => {
+    const m = Math.max(1, Math.min(10, Math.round(num(max))));
+    const k = Math.max(0, Math.min(m, Math.round(num(v))));
+    return '★'.repeat(k) + '☆'.repeat(m - k);
+  },
+  /** a Markdown text as plain text, at most n characters: plain(record.body, 160) (a description of the page) */
+  plain: (v, n) => plainText(v, Math.max(0, Math.round(num(n)))),
+  /** a number in short: 950, 1.2k, 34k, 1.5M */
+  short: (v) => {
+    const n = num(v);
+    const a = Math.abs(n);
+    const cut = (x: number) => String(Math.round(x * 10) / 10);
+    return a >= 1e6 ? `${cut(n / 1e6)}M` : a >= 1e3 ? `${a >= 1e4 ? Math.round(n / 1e3) : cut(n / 1e3)}k` : String(Math.round(n));
+  },
+  /** an address from a text: a-z, 0-9 and - ('Alice in Wonderland' → 'alice-in-wonderland'; nothing of Chinese) */
+  slug: (v, max = 60) =>
+    str(v).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, Math.max(1, num(max))).replace(/-+$/, ''),
+  /** has Chinese or Japanese characters (a text to indent, to count by characters) */
+  cjk: (v) => /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/.test(str(v).slice(0, 2000)),
+  /** the lines of a text that have something, without the spaces at their ends (the paragraphs of a chapter) */
+  lines: (v) => str(v).split(/\r?\n/).map((l) => l.replace(/^[\s\u3000]+|[\s\u3000]+$/g, '')).filter(Boolean).slice(0, 20000),
+  // the text of a value in the language of the page ({ zh, en } → its zh or en); worked out in evaluateNode (it reads lang)
+  tr: (v) => trOf(v, undefined),
+  sortBy: (list, key, desc) => {
+    if (!Array.isArray(list)) return [];
+    const k = str(key);
+    const out = [...list].sort((a, b) => {
+      const x = getProp(a, k) as any;
+      const y = getProp(b, k) as any;
+      return x === y ? 0 : x === undefined || x === null ? 1 : y === undefined || y === null ? -1 : x < y ? -1 : 1;
+    });
+    return desc ? out.reverse() : out;
+  },
+  /** the first item whose key is value (or undefined) */
+  lookup: (list, key, value) => (Array.isArray(list) ? list.find((x) => same(getProp(x, str(key)), value)) : undefined),
   range: (a, b) => {
     const from = b === undefined ? 0 : num(a);
     const to = Math.min(from + 1000, b === undefined ? num(a) : num(b));
     return Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
   },
 };
+/** words of a text: Chinese, Japanese characters one by one (and their punctuation), other words by spaces */
+export function wordCount(text: string): number {
+  const han = (text.match(/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/g) || []).length;
+  const punct = han ? (text.match(/[\u3001-\u303f\uff01-\uff60\u201c\u201d\u2018\u2019\u2014\u2026\u00b7]/g) || []).length : 0;
+  const latin = (text.replace(/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/g, ' ').match(/[A-Za-z0-9]+(?:['\u2019-][A-Za-z0-9]+)*/g) || []).length;
+  return han + punct + latin;
+}
+/** a text in each language ({ zh: '…', en: '…' }) → the one of lang (zh-CN: zh), else the first; anything else as a text */
+function trOf(v: unknown, lang: unknown): string {
+  if (!isObj(v)) return v === undefined || v === null ? '' : String(v);
+  const l = String(lang ?? '').toLowerCase();
+  const keys = Object.keys(v);
+  const k = keys.find((x) => x.toLowerCase() === l) ?? keys.find((x) => x.toLowerCase() === l.split('-')[0]) ?? keys.find((x) => typeof v[x] === 'string' && v[x] !== '');
+  return k === undefined ? '' : String(v[k] ?? '');
+}
+/** the functions that work out an expression for each item of a list */
+const EACH: { [name: string]: (items: unknown[], at: (item: unknown, index: number) => unknown) => unknown } = {
+  map: (items, at) => items.map(at),
+  filter: (items, at) => items.filter((x, i) => !!at(x, i)),
+  find: (items, at) => items.find((x, i) => !!at(x, i)),
+  sumOf: (items, at) => items.reduce((s: number, x, i) => s + num(at(x, i)), 0),
+  countOf: (items, at) => items.filter((x, i) => !!at(x, i)).length,
+};
 function isObj(v: unknown): v is { [k: string]: unknown } {
   return !!v && typeof v === 'object' && !Array.isArray(v);
 }
 
 /** equal; a number and a string of it too (a field of a form is a string: params.id == 12) */
+// null and a value that isn't there are the same (item.price != null: the item has a price); a number and its text too
 const same = (a: unknown, b: unknown) =>
-  a === b || (((typeof a === 'number' && typeof b === 'string') || (typeof a === 'string' && typeof b === 'number')) && a !== '' && b !== '' && String(a) === String(b));
+  a === b || (a == null && b == null) || (((typeof a === 'number' && typeof b === 'string') || (typeof a === 'string' && typeof b === 'number')) && a !== '' && b !== '' && String(a) === String(b));
 
 const evaluateNode = (n: Node, scope: unknown): unknown => {
   switch (n.k) {
@@ -324,6 +464,15 @@ const evaluateNode = (n: Node, scope: unknown): unknown => {
       return n.v;
     case 'list':
       return n.items.map((x) => evaluateNode(x, scope));
+    case 'member': {
+      const o = evaluateNode(n.o, scope);
+      return getProp(o, typeof n.key === 'string' ? n.key : (evaluateNode(n.key, scope) as any));
+    }
+    case 'obj': {
+      const out: { [k: string]: unknown } = {};
+      n.keys.forEach((k, i) => (out[k] = evaluateNode(n.values[i], scope)));
+      return out;
+    }
     case 'path': {
       let v: unknown = scope;
       for (const part of n.parts) v = getProp(v, typeof part === 'string' ? part : (evaluateNode(part, scope) as any));
@@ -335,8 +484,19 @@ const evaluateNode = (n: Node, scope: unknown): unknown => {
     }
     case 'cond':
       return evaluateNode(n.c, scope) ? evaluateNode(n.a, scope) : evaluateNode(n.b, scope);
-    case 'call':
+    case 'call': {
+      const each = EACH[n.name];
+      if (each) {
+        const list = evaluateNode(n.args[0], scope);
+        const src = n.args[1] ? str(evaluateNode(n.args[1], scope)) : 'item';
+        const items = Array.isArray(list) ? list.slice(0, 5000) : [];
+        // the item's fields first, then item and index, then what is around
+        const at = (item: unknown, index: number) => evaluateNode(compile(src), { ...(isObj(scope) ? scope : {}), ...(isObj(item) ? item : {}), item, index });
+        return each(items, at);
+      }
+      if (n.name === 'tr') return trOf(evaluateNode(n.args[0], scope), isObj(scope) ? scope.lang : undefined);
       return FUNCTIONS[n.name](...n.args.map((x) => evaluateNode(x, scope)));
+    }
     case 'bin': {
       if (n.op === '&&') return evaluateNode(n.a, scope) && evaluateNode(n.b, scope);
       if (n.op === '||') return evaluateNode(n.a, scope) || evaluateNode(n.b, scope);
@@ -417,6 +577,8 @@ export const roots = (src: string): string[] => {
     else if (n.k === 'cond') (walk(n.c), walk(n.a), walk(n.b));
     else if (n.k === 'call') n.args.forEach(walk);
     else if (n.k === 'list') n.items.forEach(walk);
+    else if (n.k === 'obj') n.values.forEach(walk);
+    else if (n.k === 'member') (walk(n.o), typeof n.key !== 'string' && walk(n.key));
   };
   try {
     walk(compile(src));

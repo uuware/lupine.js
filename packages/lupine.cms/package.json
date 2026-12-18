@@ -12,6 +12,9 @@
   "description": "A CMS for lupine.js: pages as JSON documents made in a designer, rendered by lupine native on the web (SSR), iOS, Android, macOS, Windows and mini programs; blocks, actions and hooks in code.",
   "main": "src/index.ts",
   "types": "src/index.ts",
+  "bin": {
+    "lupine-cms": "./bin/lupine-cms.mjs"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api/index.ts",
@@ -22,6 +25,7 @@
   },
   "files": [
     "src",
+    "bin",
     "!src/**/*.test.ts",
     "!src/**/*.test.tsx",
     "README.md",

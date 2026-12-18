@@ -8,7 +8,7 @@ import { CmsApp, setCmsServer } from 'lupine.cms';
 // 10.0.2.2); a release build without it has no server. The pages it saw are kept for when it is offline.
 if (Platform.OS !== 'web') {
   const port = webEnv('API_PORT', 11080);
-  const local = process.env.NODE_ENV === 'production' ? '' : `http://${Platform.OS === 'android' ? '10.0.2.2' : 'lupine-template-cms-starter.app.localhost'}:${port}`;
+  const local = process.env.NODE_ENV === 'production' ? '' : `http://${Platform.OS === 'android' ? '10.0.2.2' : 'cms-starter.app.localhost'}:${port}`;
   const server = webEnv('API_BASE_URL', '') || local;
   if (!server) console.error('[lupine-template-cms-starter] no server: WEB.API_BASE_URL of the env file of the build (lupine-native --env=.env.mobile)');
   setCmsServer(server);

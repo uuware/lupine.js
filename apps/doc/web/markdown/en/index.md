@@ -30,6 +30,8 @@ nav:
     link: /en/native/overview
   - text: Server
     link: /en/lupine.api/overview
+  - text: CMS
+    link: /en/cms/overview
   - text: Demo
     link: /demo
     target: _blank
@@ -43,9 +45,13 @@ sidebar:
   - submenu: /en/native-components
   - submenu: /en/lupine.api
   - submenu: /en/lupine.press
+  - submenu: /en/cms
   - text: Articles
     items:
       - /en/articles/introduce-lupine.js
+      - /en/articles/lupine-cms
+      - /en/articles/lupine-cms-apps
+      - /en/articles/lupine-cms-logic
       - /en/articles/cross-platform-app
       - /en/articles/lupine-native-5-platforms
       - /en/articles/components-tour

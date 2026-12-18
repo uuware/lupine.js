@@ -34,6 +34,8 @@ export const zhHans: LnTexts = {
     loading: '加载中…',
     noMore: '没有更多了',
     perPage: '{n} 条/页',
+    goTo: '跳至',
+    goToEnd: '页',
     uploading: '上传中…',
     retry: '重试',
     months: '1月,2月,3月,4月,5月,6月,7月,8月,9月,10月,11月,12月',

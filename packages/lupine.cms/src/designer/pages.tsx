@@ -6,21 +6,25 @@ import { createSignal, onMount } from 'lupine.web';
 import { ID_PATTERN } from '../shared/routes';
 import { call, PageInfo, Schedule } from './store';
 import { openSchedule, scheduleOld, scheduleText } from './schedule';
-import { designerLang, ModalHost, openModal, panelCss, Row, T } from './ui';
+import { askSure, designerLang, MenuHost, MenuItem, ModalHost, openMenu, openModal, panelCss, Row, T, Tabs, tell } from './ui';
+import { Column, ListTable } from './list-table';
 import { labelOf } from '../blocks/registry';
 import { PAGE_TEMPLATES } from '../templates/pages';
 import { openSiteSettingsFor } from './site';
 import { openMediaLibrary } from './media';
+import { openStaticExport } from './static-export';
+import { exportParts, openPartsExport } from './export-parts';
 
 export interface PagesOptions {
   /** the designer: ?id= is added */
   designUrl?: string;
 }
 
-const KINDS: { kind: PageInfo['kind']; label: () => string; hint: () => string }[] = [
-  { kind: 'page', label: () => T('pages.pages', 'Pages'), hint: () => T('pages.pagesWithAnAddress', 'Pages with an address') },
-  { kind: 'frame', label: () => T('pages.frames', 'Frames'), hint: () => T('pages.whatIsAroundPages', 'What is around pages: header, menus, footer. The page goes into its Slot.') },
-  { kind: 'global', label: () => T('pages.globalBlocks', 'Global blocks'), hint: () => T('pages.partsThatPagesShare', 'Parts that pages share: change once, changed everywhere.') },
+const KINDS: { kind: PageInfo['kind']; one: () => string; label: () => string; hint: () => string }[] = [
+  { kind: 'page', one: () => T('pages.page', 'Page'), label: () => T('pages.pages', 'Pages'), hint: () => T('pages.pagesWithAnAddress', 'Pages with an address') },
+  { kind: 'frame', one: () => T('pages.frame', 'Frame'), label: () => T('pages.frames', 'Frames'), hint: () => T('pages.whatIsAroundPages', 'What is around pages: header, menus, footer. The page goes into its Slot.') },
+  { kind: 'global', one: () => T('pages.globalBlock', 'Global block'), label: () => T('pages.globalBlocks', 'Global blocks'), hint: () => T('pages.partsThatPagesShare', 'Parts that pages share: change once, changed everywhere.') },
+  { kind: 'card', one: () => T('pages.card', 'Card'), label: () => T('pages.cards', 'Cards'), hint: () => T('pages.cardsHint', 'How a List shows each item (its data: item); a List or a record chooses one.') },
 ];
 
 /** a time of the server as a short local one: 12-14 21:06 (another year: 2025-12-14) */
@@ -38,6 +42,22 @@ export const CmsPagesPanel = (p: PagesOptions = {}) => {
   const [site, setSite] = createSignal<any>({ langs: ['en'] });
   const [error, setError] = createSignal('');
   const [q, setQ] = createSignal('');
+  // the list shown (a tab: pages, frames or global blocks); kept in the browser (and each list's sort and page size)
+  const kept = (key: string, fallback: string) => {
+    try {
+      return localStorage.getItem(key) || fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  const keep = (key: string, value: string) => {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // no storage: only for now
+    }
+  };
+  const [tab, setTab] = createSignal<PageInfo['kind']>(KINDS.some((k) => k.kind === kept('cms.pages.tab', '')) ? (kept('cms.pages.tab', '') as PageInfo['kind']) : 'page');
   const [schedules, setSchedules] = createSignal<Schedule[]>([]);
   const reload = async () => {
     const r = await call('admin/pages');
@@ -51,11 +71,27 @@ export const CmsPagesPanel = (p: PagesOptions = {}) => {
   const schedule = (x: PageInfo, action: Schedule['action']) =>
     openSchedule({ id: x.id, action, schedules: schedules().filter((s) => s.page_id === x.id), rev: () => x.rev, done: () => void reload() });
   const design = (id: string) => window.open(`${designUrl}?id=${encodeURIComponent(id)}`, `cms-${id}`);
-  const act = async (path: string, body: object, confirmText?: string) => {
-    if (confirmText && !confirm(confirmText)) return;
+  /** a call of the server (publish, delete …), asked first when sure is given */
+  const act = async (path: string, body: object, sure?: { text: string; okText: string; destructive?: boolean }) => {
+    if (sure && !(await askSure(sure.text, { okText: sure.okText, destructive: sure.destructive }))) return;
     const r = await call(path, body);
-    if (r.status !== 'ok') alert(r.message || r.code);
+    if (r.status !== 'ok') void tell(r.message || r.code);
     await reload();
+  };
+  /** the menu of ⋯: more of what a page can do */
+  const more = (x: PageInfo, e: any) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const items: MenuItem[] = [
+      { label: T('pages.publishAtATime', 'Publish at a time…'), onClick: () => schedule(x, 'publish') },
+      ...(x.pub_rev || schedules().some((s) => s.page_id === x.id && s.action === 'publish') ? [{ label: T('pages.takeOfflineAtA', 'Take offline at a time…'), onClick: () => schedule(x, 'unpublish') }] : []),
+      null,
+      { label: T('pages.copy', 'Copy'), onClick: () => create(x.kind, x) },
+      ...(x.kind === 'page' && !x.id.includes(':') ? site().langs.slice(1).map((l: string) => ({ label: T('pages.copyForLang', 'Copy for {lang}', { lang: l }), onClick: () => create(x.kind, x, l) })) : []),
+      { label: T('pages.export', 'Export'), onClick: () => void exportParts('pages', [x.id]) },
+      null,
+      { label: T('pages.delete', 'Delete'), danger: true, onClick: () => void act('admin/page/delete', { id: x.id }, { text: T('pages.deleteId', 'Delete {id}?', { id: x.id }), okText: T('pages.delete', 'Delete'), destructive: true }) },
+    ];
+    openMenu(Math.max(4, r.right - 220), r.bottom + 4, items);
   };
   const status = (x: PageInfo) =>
     !x.pub_rev ? <span class='cms-tag draft'>{T('pages.draft', 'Draft')}</span> : x.pub_rev !== x.rev ? <span class='cms-tag changed'>{T('pages.publishedChanged', 'Published · changed')}</span> : <span class='cms-tag live'>{T('pages.published', 'Published')}</span>;
@@ -129,78 +165,92 @@ export const CmsPagesPanel = (p: PagesOptions = {}) => {
   return (
     <div css={panelCss} class='cms-pages'>
       <div class='cms-line' style='padding:10px;gap:8px;flex-wrap:wrap'>
-        <button class='cms-btn primary' onClick={() => create('page')}>+ {T('pages.page', 'Page')}</button>
-        <button class='cms-btn' onClick={() => create('frame')}>+ {T('pages.frame', 'Frame')}</button>
-        <button class='cms-btn' onClick={() => create('global')}>+ {T('pages.globalBlock', 'Global block')}</button>
+        {() => <button class='cms-btn' data-testid='cms-pages-new' onClick={() => create(tab())}>+ {KINDS.find((k) => k.kind === tab())!.one()}</button>}
         <span class='cms-grow'></span>
         <input class='cms-input' style='max-width:220px' placeholder={T('pages.search', 'Search…')} onInput={(e: any) => setQ(e.target.value.toLowerCase())} />
         <button class='cms-btn' onClick={() => openMediaLibrary()}>{T('pages.media', 'Media')}</button>
+        <button class='cms-btn' title={T('pages.exportFilesHint', 'Pages as files for GitHub Pages and other hosts without a server')} onClick={() => openStaticExport(pages(), site())}>
+          {T('pages.exportFiles', 'Export as a static site')}
+        </button>
+        <button
+          class='cms-btn'
+          title={T('pages.exportHint', 'Pages in a file, to import in Site › Export / import')}
+          onClick={() => openPartsExport('pages', KINDS.flatMap((k) => pages().filter((x) => x.kind === k.kind).map((x) => ({ id: x.id, label: x.title || x.id, hint: [k.one(), x.id, x.path].filter(Boolean).join(' · ') }))))}
+        >
+          {T('pages.exportSome', 'Export…')}
+        </button>
         <button class='cms-btn' onClick={() => openSiteSettingsFor(site, async (s) => setSite(s))}>{T('pages.siteSettings', 'Site settings')}</button>
         <button class='cms-btn' onClick={() => void reload()}>↻</button>
       </div>
       <div class='cms-error' style='padding:0 10px'>{error}</div>
-      {() =>
-        KINDS.map((k) => {
-          const list = pages().filter((x) => x.kind === k.kind && (!q() || `${x.id} ${x.path} ${x.title}`.toLowerCase().includes(q())));
-          return (
-            <div style='padding:0 10px 16px'>
-              <div class='cms-kind'>
-                <b>{k.label()}</b> <span class='cms-hint'>{k.hint()}</span>
+      {() => {
+        const found = (kind: string) => pages().filter((x) => x.kind === kind && (!q() || `${x.id} ${x.path} ${x.title}`.toLowerCase().includes(q())));
+        const counts = Object.fromEntries(KINDS.map((k) => [k.kind, found(k.kind).length]));
+        return (
+          <Tabs
+            class='left'
+            tabs={KINDS.map((k) => ({ key: k.kind, label: `${k.label()} ${counts[k.kind]}` }))}
+            active={tab} onChange={(k) => (setTab(k as PageInfo['kind']), keep('cms.pages.tab', k))}
+          />
+        );
+      }}
+      {() => {
+        // a tab: its own table (its columns; its sort and page size kept)
+        const k = KINDS.find((x) => x.kind === tab())!;
+        const rows = () => pages().filter((x) => x.kind === k.kind && (!q() || `${x.id} ${x.path} ${x.title}`.toLowerCase().includes(q())));
+        const columns: Column<PageInfo>[] = [
+          {
+            key: 'title', title: T('pages.title', 'Title'), flex: 2, minWidth: 160, sortable: true, value: (x) => x.title || x.id,
+            render: (x) => (
+              <div>
+                <a class='cms-link' onClick={() => design(x.id)}>{x.title || x.id}</a>
+                <div class='cms-hint cms-code'>{x.id}</div>
               </div>
-              {list.length ? (
-                <table class='cms-table'>
-                  {list.map((x) => (
-                    <tr>
-                      <td style='width:30%'>
-                        <a class='cms-link' onClick={() => design(x.id)}>{x.title || x.id}</a>
-                        <div class='cms-hint cms-code'>{x.id}</div>
-                      </td>
-                      <td class='cms-code'>{x.path || ''}</td>
-                      <td>
-                        {status(x)}
-                        {schedules()
-                          .filter((s) => s.page_id === x.id)
-                          .map((s) => (
-                            <div style='margin-top:3px'>
-                              <span class={`cms-sched${scheduleOld(s, x.rev) ? ' old' : ''}`} title={scheduleOld(s, x.rev) ? T('pages.revisionThen', 'Revision {rev} is published then: later changes are not in it', { rev: s.rev }) : s.created_by} onClick={() => schedule(x, s.action)}>
-                                {scheduleText(s)}
-                              </span>
-                            </div>
-                          ))}
-                      </td>
-                      <td class='cms-hint'>{when(x.updated_at)} · {x.updated_by}</td>
-                      <td style='text-align:right;white-space:nowrap'>
-                        <button class='cms-btn small primary' onClick={() => design(x.id)}>{T('pages.design', 'Design')}</button>{' '}
-                        {x.kind === 'page' && x.pub_rev && x.path && !x.path.includes(':') ? <a class='cms-btn small' href={x.path} target='_blank'>↗</a> : null}{' '}
-                        {x.pub_rev !== x.rev ? <button class='cms-btn small' onClick={() => act('admin/page/publish', { id: x.id })}>{T('pages.publish', 'Publish')}</button> : null}{' '}
-                        {x.pub_rev ? <button class='cms-btn small' onClick={() => act('admin/page/unpublish', { id: x.id }, T('pages.takeItBackVisitors', 'Take it back? Visitors will not see it.'))}>{T('pages.unpublish', 'Unpublish')}</button> : null}{' '}
-                        <select class='cms-input' style='width:auto;height:24px;display:inline-block;font-size:12px' onChange={(e: any) => {
-                          const v = e.target.value;
-                          e.target.value = '';
-                          if (v === 'copy') create(x.kind, x);
-                          else if (v === 'publish-at' || v === 'unpublish-at') schedule(x, v === 'publish-at' ? 'publish' : 'unpublish');
-                          else if (v === 'delete') void act('admin/page/delete', { id: x.id }, T('pages.deleteId', 'Delete {id}?', { id: x.id }));
-                          else if (v.startsWith('lang:')) create(x.kind, x, v.slice(5));
-                        }}>
-                          <option value=''>⋯</option>
-                          <option value='publish-at'>{T('pages.publishAtATime', 'Publish at a time…')}</option>
-                          {x.pub_rev || schedules().some((s) => s.page_id === x.id && s.action === 'publish') ? <option value='unpublish-at'>{T('pages.takeOfflineAtA', 'Take offline at a time…')}</option> : null}
-                          <option value='copy'>{T('pages.copy', 'Copy')}</option>
-                          {x.kind === 'page' && !x.id.includes(':') ? site().langs.slice(1).map((l: string) => <option value={`lang:${l}`}>{T('pages.copyForLang', 'Copy for {lang}', { lang: l })}</option>) : null}
-                          <option value='delete'>{T('pages.delete', 'Delete')}</option>
-                        </select>
-                      </td>
-                    </tr>
+            ) as any,
+          },
+          ...(k.kind === 'page' ? [{ key: 'path', title: T('pages.path', 'Path'), flex: 1.4, minWidth: 120, sortable: true, render: (x: PageInfo) => (<span class='cms-code'>{x.path || ''}</span>) as any }] : []),
+          {
+            key: 'status', title: T('pages.status', 'Status'), width: 150, sortable: true, value: (x) => (!x.pub_rev ? 0 : x.pub_rev !== x.rev ? 1 : 2),
+            render: (x) => (
+              <div>
+                {status(x)}
+                {schedules()
+                  .filter((s) => s.page_id === x.id)
+                  .map((s) => (
+                    <div style='margin-top:3px'>
+                      <span class={`cms-sched${scheduleOld(s, x.rev) ? ' old' : ''}`} title={scheduleOld(s, x.rev) ? T('pages.revisionThen', 'Revision {rev} is published then: later changes are not in it', { rev: s.rev }) : s.created_by} onClick={() => schedule(x, s.action)}>
+                        {scheduleText(s)}
+                      </span>
+                    </div>
                   ))}
-                </table>
-              ) : (
-                <div class='cms-hint' style='padding:8px 0'>{T('pages.noneYet', 'None yet.')}</div>
-              )}
+              </div>
+            ) as any,
+          },
+          { key: 'updated_at', title: T('pages.updated', 'Updated'), width: 170, sortable: true, render: (x) => (<span class='cms-hint'>{when(x.updated_at)} · {x.updated_by}</span>) as any },
+          {
+            key: 'actions', title: '', width: 290, align: 'right',
+            render: (x) => (
+              <div style='white-space:nowrap'>
+                {x.kind === 'page' && x.pub_rev && x.path && !x.path.includes(':') ? <a class='cms-btn small' href={x.path} target='_blank' title={T('pages.openIt', 'Open it')}>↗</a> : null}{' '}
+                <button class='cms-btn small primary' onClick={() => design(x.id)}>{T('pages.design', 'Design')}</button>{' '}
+                {x.pub_rev !== x.rev ? <button class='cms-btn small' onClick={() => act('admin/page/publish', { id: x.id })}>{T('pages.publish', 'Publish')}</button> : null}{' '}
+                {x.pub_rev ? <button class='cms-btn small' onClick={() => act('admin/page/unpublish', { id: x.id }, { text: T('pages.takeItBackVisitors', 'Take it back? Visitors will not see it.'), okText: T('pages.unpublish', 'Unpublish') })}>{T('pages.unpublish', 'Unpublish')}</button> : null}{' '}
+                <button class='cms-btn small cms-page-more' title={T('pages.more', 'More')} onClick={(e: any) => more(x, e)}>⋯</button>
+              </div>
+            ) as any,
+          },
+        ];
+        return (
+          <div style='padding:0 10px 16px'>
+            <div class='cms-kind'>
+              <span class='cms-hint'>{k.hint()}</span>
             </div>
-          );
-        })
-      }
+            <ListTable id={`pages-${k.kind}`} columns={columns} rows={rows} empty={T('pages.noneYet', 'None yet.')} />
+          </div>
+        );
+      }}
       <ModalHost />
+      <MenuHost />
     </div>
   );
 };

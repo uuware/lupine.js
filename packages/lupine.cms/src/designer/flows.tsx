@@ -16,7 +16,10 @@ import { labelOf } from '../blocks/registry';
 import { call, CollectionInfo } from './store';
 import { FilterEditor } from './filter';
 import { insertAt } from './fields';
-import { closeModal, designerLang, ModalHost, openModal, panelCss, Row, T } from './ui';
+import { askName, askSure, closeModal, designerLang, ModalHost, openModal, panelCss, Row, saveChecked, T, tell } from './ui';
+import { Column, ListTable } from './list-table';
+import { when } from './pages';
+import { exportParts, openPartsExport } from './export-parts';
 
 export interface FlowInfo {
   name: string;
@@ -144,6 +147,9 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
   const [envs, setEnvs] = createSignal<string[]>([]);
   const [colls, setColls] = createSignal<CollectionInfo[]>([]);
   const [current, setCurrent] = createSignal<string | null>(null);
+  // the search of the list and the page of it that is shown
+  const [q, setQ] = createSignal('');
+  const found = () => list().filter((f) => !q() || `${f.name} ${labelOf(f.def?.label, designerLang())}`.toLowerCase().includes(q()));
   const [def, setDef] = createSignal<FlowDef | null>(null);
   const [version, setVersion] = createSignal(0);
   const [versions, setVersions] = createSignal<{ version: number; created_at: string; created_by: string }[]>([]);
@@ -164,8 +170,10 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
     setList(r.flows as FlowInfo[]);
     return true;
   };
+  /** the changes that are not saved may go (asked) */
+  const mayDrop = async () => !dirty() || (await askSure(T('flows.dropTheChangesThat', 'Drop the changes that are not saved?'), { okText: T('ui.drop', 'Drop them'), destructive: true }));
   const select = async (name: string) => {
-    if (dirty() && !confirm(T('flows.dropTheChangesThat', 'Drop the changes that are not saved?'))) return;
+    if (!(await mayDrop())) return;
     const r = await call(`admin/flow?name=${encodeURIComponent(name)}`);
     if (r.status !== 'ok') return setError(r.message || r.code);
     setCurrent(name);
@@ -203,38 +211,56 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
     setSteps((l) => mapSteps(l, (s) => (s.id === id ? { ...s, opts: clean({ ...(s.opts || {}), [name]: v as any }) } : s)), structural);
   const stepNow = (id: string) => findStep(def()?.steps || [], id);
 
-  const create = () => {
-    const name = prompt(T('flows.theNameOfThe', 'The name of the flow (a-z, 0-9, _, -), e.g. contact:'))?.trim();
-    if (!name) return;
-    if (!FLOW_NAME.test(name)) return alert(T('flows.theNameHasA', 'The name has a-z, 0-9, _ and -.'));
-    if (list().some((f) => f.name === name)) return alert(T('flows.thereIsAFlow', 'There is a flow with this name.'));
-    openModal({
-      title: T('flows.startFrom', 'Start from'),
-      body: (
-        <div>
-          {TEMPLATES.map((t) => (
-            <button class='cms-btn' style='display:block;width:100%;text-align:left;margin-bottom:6px' onClick={() => {
-              closeModal();
-              setCurrent(name);
-              setDef(t.make(name));
-              setVersion(0);
-              setVersions([]);
-              setDirty(true);
-              setError('');
-              setTab('steps');
-              opened.clear();
-              bump();
-            }}>{T(`flows.template.${t.key}`, t.label)}</button>
-          ))}
-        </div>
+  /** a new flow: its name (checked while it is typed) and what it starts from, in one window */
+  const create = async () => {
+    if (!(await mayDrop())) return;
+    const [from, setFrom] = createSignal(TEMPLATES[0].key);
+    askName({
+      title: T('flows.newFlow', 'New flow'),
+      label: T('flows.name', 'Name'),
+      hint: T('flows.nameRules', 'a-z, 0-9, _ and -: contact, order-paid. Forms and buttons call it by this name.'),
+      placeholder: 'contact',
+      check: (name) =>
+        !name
+          ? T('flows.nameFirst', 'A name first.')
+          : !FLOW_NAME.test(name)
+            ? T('flows.theNameHasA', 'The name has a-z, 0-9, _ and -.')
+            : list().some((f) => f.name === name)
+              ? T('flows.thereIsAFlow', 'There is a flow with this name.')
+              : '',
+      more: () => (
+        <Row label={T('flows.startFrom', 'Start from')} wide>
+          <div class='cms-choices'>
+            {TEMPLATES.map((t) => (
+              <label class={() => `cms-choice${from() === t.key ? ' on' : ''}`}>
+                <input type='radio' name='cms-flow-from' checked={from() === t.key} onChange={() => setFrom(t.key)} />
+                <span>{T(`flows.template.${t.key}`, t.label)}</span>
+              </label>
+            ))}
+          </div>
+        </Row>
       ),
+      okText: T('flows.make', 'Make it'),
+      done: (name) => {
+        const t = TEMPLATES.find((x) => x.key === from()) || TEMPLATES[0];
+        setCurrent(name);
+        setDef(t.make(name));
+        setVersion(0);
+        setVersions([]);
+        setDirty(true);
+        setError('');
+        setTab('steps');
+        opened.clear();
+        bump();
+      },
     });
   };
 
   const save = async () => {
     const d = def();
     if (!d) return;
-    const r = await call('admin/flow/save', { def: d, version: version() });
+    // saved by someone else after it was opened here: asked whether to overwrite
+    const r = await saveChecked((base?: number) => call('admin/flow/save', { def: d, version: base ?? version() }), (x) => x.version);
     if (r.status !== 'ok') return setError(r.message || r.code);
     setVersion(r.version);
     setDirty(false);
@@ -245,7 +271,11 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
   };
   const remove = async () => {
     const d = def();
-    if (!d || !confirm(T('flows.deleteTheFlowName', 'Delete the flow {name}? (its versions, runs and waiting jobs too)', { name: d.name }))) return;
+    if (!d) return;
+    const sure = version()
+      ? await askSure(T('flows.deleteTheFlowName', 'Delete the flow {name}? (its versions, runs and waiting jobs too)', { name: d.name }), { okText: T('flows.delete', 'Delete'), destructive: true })
+      : await askSure(T('flows.dropTheNewFlow', 'Drop the new flow {name}? It is not saved yet.', { name: d.name }), { okText: T('ui.drop', 'Drop it'), destructive: true });
+    if (!sure) return;
     if (version()) {
       const r = await call('admin/flow/delete', { name: d.name });
       if (r.status !== 'ok') return setError(r.message || r.code);
@@ -258,7 +288,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
   const loadVersion = async (v: number) => {
     const d = def();
     if (!d || !v) return;
-    if (dirty() && !confirm(T('flows.dropTheChangesThat', 'Drop the changes that are not saved?'))) return;
+    if (!(await mayDrop())) return;
     const r = await call(`admin/flow?name=${encodeURIComponent(d.name)}&version=${v}`);
     if (r.status !== 'ok') return setError(r.message || r.code);
     setDef(r.def);
@@ -281,7 +311,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
     const out: string[] = ['input'];
     if (d.input?.length) for (const f of d.input) out.push(`input.${f.name}`);
     for (const f of inputFields()) out.push(`input.${f.name}`);
-    if (d.trigger.type === 'record.after' || d.trigger.type === 'record.before') out.push('input.id', 'trigger.action', 'trigger.collection', 'trigger.id');
+    if (d.trigger.type === 'record.after' || d.trigger.type === 'record.before') out.push('input.id', 'trigger.action', 'trigger.collection', 'trigger.id', 'trigger.old');
     if (d.trigger.type === 'webhook') out.push('trigger.query', 'trigger.headers', 'trigger.body');
     out.push('user.id', 'user.name', 'now');
     for (const e of envs()) out.push(`env.${e}`);
@@ -621,7 +651,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
       );
     const later = def()?.trigger.type === 'record.after' || def()?.trigger.type === 'schedule';
     return (
-      <div class='cms-step' style={`border:1px solid var(--cms-line);border-left:3px solid ${colorOf(a?.group || 'other')};border-radius:6px;background:#fff;margin-bottom:6px;${s.off ? 'opacity:.55' : ''}`}>
+      <div class='cms-step' style={`border:1px solid var(--cms-line);border-left:3px solid ${colorOf(a?.group || 'other')};border-radius:6px;background:var(--cms-bg);margin-bottom:6px;${s.off ? 'opacity:.55' : ''}`}>
         <div class='cms-line cms-step-head' style='padding:6px 8px;gap:6px;cursor:pointer' onClick={toggle}>
           <span style='width:12px;color:var(--cms-muted)'>{open ? '▾' : '▸'}</span>
           <b>{a ? labelOf(a.label, designerLang()) : s.type}</b>
@@ -656,7 +686,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
                 <input class='cms-input cms-code' value={s.id} onChange={(e: any) => {
                   const id = e.target.value.trim();
                   const all = def()?.steps || [];
-                  if (!/^[a-z_][a-z0-9_]{0,39}$/.test(id) || findStep(all, id)) return void (e.target.value = s.id, alert(T('flows.nameAZ0', 'Name: a-z 0-9 _, not used')));
+                  if (!/^[a-z_][a-z0-9_]{0,39}$/.test(id) || findStep(all, id)) return void ((e.target.value = s.id), tell(T('flows.nameAZ0', 'Name: a-z 0-9 _, not used')));
                   opened.delete(s.id);
                   opened.add(id);
                   patchStep(s.id, { id }, true);
@@ -732,7 +762,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
     const setTrigger = (patch: Partial<FlowDef['trigger']>, structural = false) => change((x) => ({ ...x, trigger: clean({ ...x.trigger, ...patch }) as FlowDef['trigger'] }), structural);
     const recordish = t.type === 'record.before' || t.type === 'record.after';
     return (
-      <div style='border:1px solid var(--cms-line);border-radius:6px;padding:8px 10px;margin:8px 0 12px;background:#fafafb'>
+      <div style='border:1px solid var(--cms-line);border-radius:6px;padding:8px 10px;margin:8px 0 12px;background:var(--cms-soft)'>
         <Row label={T('flows.label', 'Label')}>
           <input class='cms-input' value={labelOf(d.label, designerLang())} onInput={(e: any) =>
             change((x) => ({ ...x, label: { ...(isObject(x.label) ? (x.label as I18nText) : {}), [designerLang()]: e.target.value } }))} />
@@ -766,6 +796,12 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
                   </label>
                 ))}
               </div>
+            </Row>
+            <Row label={T('flows.onlyWhen', 'Only when')} hint={T('flows.onlyWhenHint', "An expression of input (the record) and trigger.old (before a change): input.status == 'done' && trigger.old.status != 'done'")}>
+              <input class='cms-input cms-code' value={typeof t.when === 'object' && t.when && '$expr' in (t.when as any) ? (t.when as any).$expr : ''} onInput={(e: any) => {
+                const v = String(e.target.value).trim();
+                setTrigger({ when: v ? { $expr: v } : undefined });
+              }} />
             </Row>
           </>
         ) : null}
@@ -824,8 +860,8 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
         <div class='cms-line'>
           <input class='cms-input cms-code cms-hook-url' readonly value={() => url()} placeholder={() => note()} onFocus={(e: any) => e.target.select()} />
           <button class='cms-btn small' disabled={() => !key()} onClick={() => void navigator.clipboard?.writeText(url())}>{T('flows.copy', 'Copy')}</button>
-          <button class='cms-btn small' disabled={() => !key()} title={T('flows.theOldAddressStops', 'The old address stops working')} onClick={() => {
-            if (confirm(T('flows.aNewKeyThe', 'A new key? The old address stops working at once.'))) void load(true);
+          <button class='cms-btn small' disabled={() => !key()} title={T('flows.theOldAddressStops', 'The old address stops working')} onClick={async () => {
+            if (await askSure(T('flows.aNewKeyThe', 'A new key? The old address stops working at once.'), { okText: T('flows.newKey', 'New key'), destructive: true })) void load(true);
           }}>{T('flows.newKey', 'New key')}</button>
         </div>
       </Row>
@@ -845,7 +881,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
       {(q.steps || []).map((x) => (
         <tr>
           <td class='cms-code'>{`${x.id} `}<span class='cms-hint'>{labelOf(info(x.type)?.label, designerLang()) || x.type}</span></td>
-          <td><span style={`color:${STATUS_COLOR[x.status] || '#333'};font-weight:600`}>{STATUS_LABEL[x.status] ? T(`flows.status.${x.status}`, STATUS_LABEL[x.status]) : x.status}</span></td>
+          <td><span style={`color:${STATUS_COLOR[x.status] || 'var(--cms-text)'};font-weight:600`}>{STATUS_LABEL[x.status] ? T(`flows.status.${x.status}`, STATUS_LABEL[x.status]) : x.status}</span></td>
           <td style='text-align:right'>{String(x.ms ?? '')}</td>
           <td class='cms-code' style='word-break:break-all' title={x.error || JSON.stringify(x.output ?? '')}>{x.error ? <span class='cms-error'>{short(x.error, 120)}</span> : short(x.output, 120)}</td>
         </tr>
@@ -951,7 +987,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
                 {failed.map((j) => (
                   <tr>
                     <td>{`#${j.id}`}</td>
-                    <td style={`color:${j.status === 'failed' ? '#e5383b' : '#6b6b70'}`}>{j.status}</td>
+                    <td style={`color:${j.status === 'failed' ? 'var(--cms-red)' : 'var(--cms-muted)'}`}>{j.status}</td>
                     <td>{`${T('flows.tries', 'tries')} ${j.attempts}`}</td>
                     <td>{j.run_at.replace('T', ' ').slice(0, 19)}</td>
                     <td class='cms-error'>{j.error ? `${j.error.step ? j.error.step + ': ' : ''}${j.error.message || j.error.code}` : ''}</td>
@@ -983,7 +1019,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
               {runs().map((r) => (
                 <tr style='cursor:pointer' onClick={() => void show(r.id)}>
                   <td>{r.started_at.replace('T', ' ').slice(0, 19)}</td>
-                  <td><span style={`color:${STATUS_COLOR[r.status] || '#333'};font-weight:600`}>{STATUS_LABEL[r.status] ? T(`flows.status.${r.status}`, STATUS_LABEL[r.status]) : r.status}</span></td>
+                  <td><span style={`color:${STATUS_COLOR[r.status] || 'var(--cms-text)'};font-weight:600`}>{STATUS_LABEL[r.status] ? T(`flows.status.${r.status}`, STATUS_LABEL[r.status]) : r.status}</span></td>
                   <td>{`${r.trig} · ${r.mode} · v${r.version}`}</td>
                   <td>{r.who}</td>
                   <td style='text-align:right'>{String(r.ms)}</td>
@@ -1004,22 +1040,39 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
       <div class='cms-split-list'>
         <div class='cms-line' style='padding:10px;gap:6px'>
           <b class='cms-grow'>{T('flows.flows', 'Flows')}</b>
-          <button class='cms-btn small primary' onClick={create}>+ {T('flows.new', 'New')}</button>
+          <button class='cms-btn small' onClick={() => void create()}>+ {T('flows.new', 'New')}</button>
           <button class='cms-btn small' onClick={() => void reload()}>↻</button>
         </div>
-        <div style='overflow:auto;flex:1'>
-          {() =>
-            list().map((f) => (
-              <div class='cms-line' style={() => `padding:6px 10px;cursor:pointer;justify-content:space-between;${current() === f.name ? 'background:#e8f1ff' : ''}`} onClick={() => void select(f.name)}>
-                <span>{labelOf(f.def?.label, designerLang()) || f.name}</span>
-                <span class='cms-hint'>
-                  {f.failedJobs ? <span style='color:#e5383b'>{`${f.failedJobs}✕ `}</span> : null}
-                  {f.last ? <span style={`color:${STATUS_COLOR[f.last.status] || '#999'}`}>● </span> : null}
-                  {f.def ? T(`flows.triggerShort.${f.def.trigger.type}`, TRIGGER_SHORT[f.def.trigger.type] || f.def.trigger.type) : ''}
-                </span>
-              </div>
-            ))
-          }
+        <div class='cms-line' style='padding:0 10px 6px;gap:6px'>
+          <input class='cms-input' placeholder={T('pages.search', 'Search…')} onInput={(e: any) => setQ(e.target.value.toLowerCase())} />
+          <button
+            class='cms-btn'
+            title={T('flows.exportHint', 'Flows in a file, to import in Site › Export / import')}
+            onClick={() => openPartsExport('flows', list().map((f) => ({ id: f.name, label: labelOf(f.def?.label, designerLang()) || f.name, hint: f.name })), current() ? [current()!] : [])}
+          >
+            {T('flows.exportSome', 'Export…')}
+          </button>
+        </div>
+        <div class='cms-split-rows'>
+          <ListTable
+            id='flows' narrow rows={found} rowKey={(f) => f.name} active={current} onRowPress={(f) => void select(f.name)}
+            columns={[
+              {
+                key: 'name', title: T('flows.flow', 'Flow'), sortable: true, value: (f) => labelOf(f.def?.label, designerLang()) || f.name,
+                render: (f) => (
+                  <div>
+                    <div>{labelOf(f.def?.label, designerLang()) || f.name}</div>
+                    <div class='cms-hint'>
+                      {f.failedJobs ? <span style='color:#e5383b'>{`${f.failedJobs}✕ `}</span> : null}
+                      {f.last ? <span style={`color:${STATUS_COLOR[f.last.status] || 'var(--cms-muted)'}`}>● </span> : null}
+                      {f.def ? T(`flows.triggerShort.${f.def.trigger.type}`, TRIGGER_SHORT[f.def.trigger.type] || f.def.trigger.type) : ''}
+                    </div>
+                  </div>
+                ) as any,
+              },
+              { key: 'updated_at', title: T('pages.updated', 'Updated'), width: 96, sortable: true, render: (f) => (<span class='cms-hint'>{when(f.updated_at)}</span>) as any },
+            ] as Column<FlowInfo>[]}
+          />
           {() => (list().length ? null : <div class='cms-hint' style='padding:10px'>{T('flows.noFlowsYetA', 'No flows yet. A flow is steps on the server: check and save a form, mail after a record was written, tidy data at night …')}</div>)}
         </div>
       </div>
@@ -1043,7 +1096,8 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
                     {versions().map((v) => <option value={String(v.version)} selected={v.version === version()}>{`v${v.version} · ${v.created_at.slice(0, 16).replace('T', ' ')} · ${v.created_by}`}</option>)}
                   </select>
                 ) : null}
-                <button class='cms-btn small' onClick={() => void remove()}>{T('flows.delete', 'Delete')}</button>
+                <button class='cms-btn small' disabled={!version()} title={T('flows.exportOneHint', 'This flow in a file, to import in Site › Export / import')} onClick={() => void exportParts('flows', [d.name])}>{T('flows.exportOne', 'Export')}</button>
+                <button class='cms-btn small' style='color:var(--cms-red)' onClick={() => void remove()}>{T('flows.delete', 'Delete')}</button>
                 <button class='cms-btn small primary' disabled={() => !dirty()} onClick={() => void save()}>{T('flows.save', 'Save')}</button>
               </div>
               <div class='cms-error' style='padding:4px 12px'>{error}</div>

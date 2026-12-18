@@ -39,7 +39,7 @@ console.log(t('home.title', 'Home')); // 当前的文字："Home" 或 "首页"
 | `addTexts(code, texts)` | 某种语言的文字：分组（`{ home: { title: '...' } }`）、更深的分组，或带点的键（`{ 'home.title': '...' }`）。多次调用会累加；同一个键再写一次会替换 |
 | `setLanguages(list)` | 可选的语言：代码（`'en'`）或 `{ code, name }`。第一个是后备语言。在显示任何内容之前调用一次 |
 | `lang()` | 当前语言，`setLanguages` 中的一个（是 signal） |
-| `setLang(code)` | 用户的选择：会被保存，所有 `tr` 都跟着变 |
+| `setLang(code)` | 用户的选择：会被保存，所有 `tr` 都跟着变；`setLang(code, { keep: false })`：只是现在用（比如后台这样有自己语言的工具，不改变网站记住的语言） |
 | `languages` | `setLanguages` 给出的 `[{ code, name }]`，用于语言选择 |
 | `hasText(key, code?)` | 这种语言里有没有这个键的文字 |
 | `languageNames`、`languageName(code)` | 各语言用自己的文字写的名字：`'简体中文'`、`'日本語'` … |

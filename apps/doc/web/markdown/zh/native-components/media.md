@@ -245,7 +245,7 @@ export const Article = () => (
 );
 ```
 
-`Markdown` 用平台的控件显示标题、列表、任务、粗体、斜体、链接、行内代码和代码块（由 `CodeBlock` 着色）、图片、引用和表格。`Html` 只显示构成文字的部分，样式和脚本会被忽略。两者都接受 `fontSize`、`onLink`（默认 `openURL`）、`image(src)`（文中图片的地址）和 `style`。`parseMarkdown` 和 `parseHtml` 返回不带界面的块。
+`Markdown` 用平台的控件显示标题、列表、任务、粗体、斜体、链接、行内代码和代码块（由 `CodeBlock` 着色）、图片、引用和表格。文中的 HTML 也能识别：`<img>` 和它的 `width`（`200`、`50%`；最宽到正文宽度），同一行或表格单元格里的几张图片并排显示，`<b>`、`<i>`、`<a>`、`<sub>`（小字说明）、`<br>`，以及 `<table>`、`<div>` 这样的块（到空行为止）。`Html` 只显示构成文字的部分，样式和脚本会被忽略。两者都接受 `fontSize`、`onLink`（默认 `openURL`）、`image(src)`（文中图片的地址）和 `style`。`parseMarkdown` 和 `parseHtml` 返回不带界面的块；一行里的图片是带 `image`（`src`、`alt`、`width`）的片段，单独的图片是 `image` 块。
 
 ## 代码
 

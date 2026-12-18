@@ -1,7 +1,7 @@
 // Writing documents in code: n('Heading', { text: 'Hi' }) instead of the JSON of a node. Ids are made from the type
 // (heading1, heading2 …), unique within the document being written (start() for each document).
 
-import type { ActionDef, CmsNode, I18nText, PageDoc, StyleSet, Value, Visibility } from '../shared/model';
+import type { ActionDef, CmsNode, I18nText, MenuItemProps, PageDoc, StyleSet, Value, Visibility } from '../shared/model';
 import { SCHEMA_VERSION } from '../shared/model';
 
 let seq: { [type: string]: number } = {};
@@ -53,3 +53,37 @@ export const doc = (id: string, kind: PageDoc['kind'], root: CmsNode, extra: Par
   ...extra,
   root: { ...root, id: 'root' },
 });
+
+// ---- menus of the site (Site › Menus)
+
+/** an item of a menu: to a path (url; pagesLinked makes it a page by its id), or as the props say; items: under it */
+export const mi = (label: I18nText | string | null, o: Partial<MenuItemProps> & { items?: CmsNode[]; id?: string } = {}): CmsNode => {
+  const { items, id, ...props } = o;
+  return { id: id || idOf('MenuItem'), type: 'MenuItem', props: { ...(label ? { label } : {}), ...(props as { [key: string]: Value }) }, slots: { default: items || [] } };
+};
+/** a menu (start() first) */
+export const menuDoc = (id: string, title: I18nText | string, items: CmsNode[]): PageDoc => doc(id, 'menu', { id: 'root', type: 'MenuRoot', slots: { default: items } }, { meta: { title } });
+
+/**
+ * The items of the menus that go to the path of a page (without params): to that page by its id (the menu follows
+ * when the page gets another path). Other paths stay addresses.
+ */
+export const pagesLinked = (docs: PageDoc[]): PageDoc[] => {
+  const byPath = new Map<string, string>();
+  for (const d of docs) if (d.kind === 'page' && d.path && !d.id.includes(':') && !d.path.includes(':') && !d.path.includes('*')) byPath.set(d.path, d.id);
+  const fix = (node: CmsNode): CmsNode => {
+    const p = (node.props || {}) as MenuItemProps;
+    const kids = node.slots?.default?.map(fix);
+    let props = node.props;
+    if (node.type === 'MenuItem' && (p.to === 'url' || (!p.to && p.url))) {
+      const [path, hash] = String(p.url || '').split('#');
+      const id = byPath.get(path);
+      if (id) {
+        const { url, ...rest } = p;
+        props = { ...(rest as { [key: string]: Value }), to: 'page', page: id, ...(hash ? { hash } : {}) };
+      }
+    }
+    return { ...node, ...(props ? { props } : {}), ...(kids ? { slots: { ...node.slots, default: kids } } : {}) };
+  };
+  return docs.map((d) => (d.kind === 'menu' ? { ...d, root: fix(d.root) } : d));
+};

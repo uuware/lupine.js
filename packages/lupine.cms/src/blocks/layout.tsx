@@ -1,6 +1,6 @@
 // The blocks that lay out others: the page, sections, boxes, columns, grids, scrolling parts, the frame's slot.
 
-import { insets, media, MediaValue, MediaValues, Platform, ScrollView, Size, Text, View } from 'lupine.native.core';
+import { createSignal, gesture, insets, media, MediaValue, MediaValues, onMount, Platform, ScrollView, serverRequest, Size, Text, View } from 'lupine.native.core';
 import { col } from 'lupine.native.components';
 import * as icons from 'lupine.core/icons';
 import { defineBlock, FieldDef } from './registry';
@@ -8,7 +8,8 @@ import { hrefOf, num, slotOrDrop } from './common';
 import type { BlockArgs } from '../render/args';
 import type { CmsNode, I18nText } from '../shared/model';
 import { cmsText, L } from '../shared/i18n';
-import { colorValue } from '../render/style';
+import { colorValue, swatchNow } from '../render/style';
+import { stopsOf } from '../shared/swatches';
 
 
 /** below this width the columns are below each other */
@@ -30,7 +31,27 @@ const split = (style: { [key: string]: unknown }) => {
   return { outer, inner };
 };
 
-const pressable = (b: BlockArgs) => ({ testID: b.testID, href: hrefOf(b), onPress: b.on('press') });
+/**
+ * The press of a box: its link and its event; a box that does something gets a little smaller while a finger is on
+ * it (0.97, back when it goes or moves away; a music app's cards), not in the designer. Spread on the View and put `scale`
+ * in its style.
+ */
+const pressable = (b: BlockArgs) => {
+  const href = hrefOf(b);
+  const onPress = b.on('press');
+  if ((!href && !onPress) || b.ctx.editing) return { testID: b.testID, href, onPress, scale: {} };
+  const [down, setDown] = createSignal(false);
+  return {
+    testID: b.testID, href, onPress, transition: 140,
+    onTouch: gesture({ onStart: () => setDown(true), onPan: (g) => Math.hypot(g.dx, g.dy) > 8 && setDown(false), onEnd: () => setDown(false) }),
+    scale: { scale: () => (down() ? 0.97 : 1) },
+  };
+};
+/** a View that may be pressed (see pressable) */
+const PressView = (p: { b: BlockArgs; style: any; children?: any }) => {
+  const { scale, ...props } = pressable(p.b);
+  return <View {...props} style={{ ...p.style, ...scale }}>{p.children}</View>;
+};
 
 /**
  * An app draws under the status bar (and the home indicator): the outer page leaves room for them. Their color: the
@@ -63,7 +84,11 @@ defineBlock({
     { name: 'bottom', label: L('blocks.fixedBottom', 'Fixed bottom') },
   ],
   defaults: { style: { base: { backgroundColor: '$bg' } } },
+  // open: once the page is shown (in the browser or the app, not on the server): a bookmark, a flow that marks it read
+  events: ['open'],
   render: (b) => {
+    const opened = b.on('open');
+    if (opened && !serverRequest()) onMount(() => opened());
     // the page inside its frame: a box, the frame scrolls
     if (b.ctx.inFrame)
       return (
@@ -128,9 +153,9 @@ defineBlock({
     const { outer, inner } = split(b.view as any);
     const full = b.get('width') === 'full';
     return (
-      <View {...pressable(b)} style={{ alignSelf: 'stretch', ...outer }}>
+      <PressView b={b} style={{ alignSelf: 'stretch', ...outer }}>
         <View style={{ width: '100%', maxWidth: full ? '100%' : num(b.get('maxWidth'), 1200), alignSelf: 'center', ...inner }}>{slotOrDrop(b)}</View>
-      </View>
+      </PressView>
     );
   },
 });
@@ -142,7 +167,7 @@ defineBlock({
   icon: icons.square,
   slots: ['default'],
   events: ['press'],
-  render: (b) => <View {...pressable(b)} style={b.view}>{slotOrDrop(b)}</View>,
+  render: (b) => <PressView b={b} style={b.view}>{slotOrDrop(b)}</PressView>,
 });
 
 defineBlock({
@@ -153,7 +178,7 @@ defineBlock({
   slots: [{ name: 'default', direction: 'row' }],
   events: ['press'],
   defaults: { style: { base: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' } } },
-  render: (b) => <View {...pressable(b)} style={b.view}>{slotOrDrop(b)}</View>,
+  render: (b) => <PressView b={b} style={b.view}>{slotOrDrop(b)}</PressView>,
 });
 
 defineBlock({
@@ -206,7 +231,7 @@ defineBlock({
     const size = width
       ? { width: byWidth<Size>(from, 'auto', width), flexGrow: 0, flexShrink: 0 }
       : { flexGrow: byWidth(from, 0, share), flexBasis: byWidth<Size>(from, 'auto', 0), flexShrink: byWidth(from, 0, 1) };
-    return <View {...pressable(b)} style={{ ...size, ...b.view } as any}>{slotOrDrop(b)}</View>;
+    return <PressView b={b} style={{ ...size, ...b.view }}>{slotOrDrop(b)}</PressView>;
   },
 });
 
@@ -283,6 +308,112 @@ defineBlock({
   icon: icons.minus,
   defaults: { style: { base: { height: 1, backgroundColor: '$separator', marginVertical: 8 } } },
   render: (b) => <View testID={b.testID} style={b.view} />,
+});
+
+// ---- a decorative line (under the title of a group): its colors are those of a swatch
+
+const DECO_KINDS: [string, string][] = [
+  ['solid', 'Solid'],
+  ['gradient', 'Gradient'],
+  ['fade', 'Fading out'],
+  ['glow', 'Glowing'],
+  ['neon', 'Neon (its colors in turn)'],
+  ['laser', 'Laser (a light runs along)'],
+  ['shine', 'Gradient with a shine'],
+  ['wave', 'Moving stripes'],
+  ['bands', 'Moving bands'],
+  ['dots', 'Dots'],
+  ['dashes', 'Dashes'],
+];
+
+defineBlock({
+  type: 'Deco',
+  label: L('blocks.deco', 'Decorative line'),
+  category: 'layout',
+  icon: icons.sparkles ?? icons.minus,
+  fields: [
+    { name: 'kind', type: 'select', label: L('blocks.decoKind', 'Kind'), default: 'gradient', bindable: true, options: DECO_KINDS.map(([value, english]) => ({ value, label: L(`blocks.deco.${value}`, english) })) },
+    { name: 'swatch', type: 'swatch', label: L('blocks.decoColors', 'Colors (of a swatch)'), default: '', bindable: true, hint: L('blocks.decoColorsHint', 'None: the color of the site') },
+    { name: 'height', type: 'number', label: L('blocks.decoHeight', 'Height'), default: 4, min: 1, max: 24 },
+    { name: 'length', type: 'plain', label: L('blocks.decoLength', 'Length'), default: '100%', hint: L('blocks.decoLengthHint', '100%, 40%, or points: 64') },
+    { name: 'move', type: 'switch', label: L('blocks.decoMove', 'Moves'), default: true },
+  ],
+  render: (b) => {
+    const h = Math.max(1, Math.min(24, num(b.get('height'), 4)));
+    const len = String(b.get('length') || '100%');
+    const width = /^\d+(\.\d+)?$/.test(len) ? Number(len) : len;
+    const move = b.get('move') !== false && !b.ctx.editing;
+    const [w, setW] = createSignal(0);
+    const colors = (): string[] => {
+      const look = swatchNow(b.get('swatch'), b.ctx.site);
+      const list = look ? stopsOf(look.image || look.color || '') : [];
+      const primary = colorValue('$primary', b.ctx.site);
+      return list.length ? list : [String(typeof primary === 'function' ? primary() : primary)];
+    };
+    const at = (i: number) => () => colors()[Math.min(i, colors().length - 1)];
+    const grad = (list: string[]) => `linear-gradient(90deg, ${(list.length > 1 ? list : [list[0], list[0]]).join(', ')})`;
+    const box = { height: h, borderRadius: h / 2, width: width as any, overflow: 'hidden' as const };
+    const fill = { position: 'absolute' as const, top: 0, bottom: 0, left: 0, right: 0, borderRadius: h / 2 };
+    const sweep = (color: string | (() => string), ms: number) => (
+      <View
+        repeat={() => (move && w() ? { prop: 'translateX', from: -w() * 0.35, to: w(), duration: ms } : null)}
+        style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: '30%', backgroundColor: color as any, opacity: 0.9 }}
+      />
+    );
+    const tiles = (stripes: boolean) => {
+      const tile = stripes ? 20 : 40;
+      const css = () => {
+        const [a, c = a, d = c] = colors();
+        return stripes ? `linear-gradient(120deg, ${a} 0%, ${a} 50%, ${c} 50%, ${c} 75%, ${d} 75%, ${d} 100%)` : `linear-gradient(90deg, ${a} 0%, ${c} 33%, ${d} 66%, ${a} 100%)`;
+      };
+      return (
+        <View repeat={move ? { prop: 'translateX', from: -tile, to: 0, duration: 1500 } : null} style={{ flexDirection: 'row', position: 'absolute', top: 0, bottom: 0, left: 0, width: tile * 100 }}>
+          {Array.from({ length: 100 }, () => <View style={{ width: tile, height: h, backgroundImage: css as any }} />)}
+        </View>
+      );
+    };
+    const marks = (dash: boolean) => (
+      <View style={{ flexDirection: 'row', gap: dash ? h * 2 : h, position: 'absolute', top: 0, left: 0 }}>
+        {Array.from({ length: 120 }, (_, i) => <View style={{ width: dash ? h * 4 : h, height: h, borderRadius: h / 2, backgroundColor: at(i % 3) as any }} />)}
+      </View>
+    );
+    const inner = (kind: string) => {
+      switch (kind) {
+        case 'solid':
+          return <View style={{ ...fill, backgroundColor: at(0) as any }} />;
+        case 'fade':
+          return <View style={{ ...fill, backgroundImage: (() => `linear-gradient(90deg, ${colors()[0]}, ${colors()[0]}00)`) as any }} />;
+        case 'glow':
+          return <View style={{ ...fill, backgroundColor: at(0) as any, boxShadow: (() => `0 0 ${h * 2}px ${colors()[0]}`) as any }} />;
+        case 'neon':
+          return [0, 1, 2].map((i) => (
+            <View
+              repeat={move && i > 0 ? { prop: 'opacity', from: 0, to: 1, duration: 1000, alternate: true, offset: i === 2 ? 1000 : 0, rest: i === 2 ? 1000 : 0 } : null}
+              style={{ ...fill, backgroundColor: at(i) as any, boxShadow: (() => `0 0 ${h * 2}px ${colors()[Math.min(i, colors().length - 1)]}`) as any }}
+            />
+          ));
+        case 'laser':
+          return [<View style={{ ...fill, backgroundColor: colorValue('$separator', b.ctx.site, b.ctx.on) as any }} />, sweep(at(0), 2000)];
+        case 'shine':
+          return [<View style={{ ...fill, backgroundImage: (() => grad(colors())) as any }} />, sweep('rgba(255,255,255,0.55)', 3000)];
+        case 'wave':
+          return tiles(true);
+        case 'bands':
+          return tiles(false);
+        case 'dots':
+          return marks(false);
+        case 'dashes':
+          return marks(true);
+      }
+      return <View style={{ ...fill, backgroundImage: (() => grad(colors())) as any }} />;
+    };
+    const align = (b.view as any).alignSelf ? {} : { alignSelf: 'flex-start' as const };
+    return (
+      <View testID={b.testID} onLayout={(e) => setW(e.width)} style={{ ...box, ...align, ...b.view }}>
+        {() => inner(String(b.get('kind') || 'gradient'))}
+      </View>
+    );
+  },
 });
 
 defineBlock({

@@ -1,0 +1,134 @@
+<h1 id="开发者"><a class="header-anchor" href="#开发者">#</a>开发者</h1><p>编辑者要做的事设计器都能做。网站还需要更多时，用代码来加：自己的区块、按钮调用的函数、页面的数据、流程的步骤、记录的钩子。它们在设计器里和内置的放在一起。</p>
+<h2 id="组成部分"><a class="header-anchor" href="#组成部分">#</a>组成部分</h2><table>
+<thead>
+<tr>
+<th>导入</th>
+<th>用在哪里</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lupine.cms</code></td>
+<td>网站、应用</td>
+<td><code>CmsApp</code>（每个路径都是一个页面）、<code>CmsView</code>（在自己的界面里显示一个页面）、<code>setCmsServer</code>、<code>defineBlock</code>、<code>defineFunction</code>、<code>cmsStaticBase</code></td>
+</tr>
+<tr>
+<td><code>lupine.cms/api</code></td>
+<td>服务器</td>
+<td><code>CmsApi</code>（<code>/api/cms</code> 下的路由）、<code>defineData</code>、<code>defineAction</code>、<code>onRecord</code></td>
+</tr>
+<tr>
+<td><code>lupine.cms/designer</code></td>
+<td>后台</td>
+<td><code>addCmsAdmin()</code>（后台菜单里的 网站）、<code>cmsDesignPage()</code>（设计器）</td>
+</tr>
+<tr>
+<td><code>lupine.cms/canvas</code></td>
+<td>网站的一个页面</td>
+<td><code>startCanvas()</code>：正在编辑的页面，和访客看到的一样</td>
+</tr>
+<tr>
+<td><code>lupine.cms/templates</code></td>
+<td>服务器</td>
+<td><code>starterBundle()</code>（示例网站）、页面模板</td>
+</tr>
+</tbody></table>
+<h2 id="设置"><a class="header-anchor" href="#设置">#</a>设置</h2><p>CMS Starter 已经全部设置好了；在别的应用里：</p>
+<pre><code class="language-ts">// 服务器（api/）
+import { CmsApi } from &#39;lupine.cms/api&#39;;
+import { starterBundle } from &#39;lupine.cms/templates&#39;;
+
+// langs：默认语言放第一个；seedBundle：新网站（空数据库）一开始的内容
+router.use(&#39;/cms&#39;, new CmsApi({ langs: [&#39;en&#39;, &#39;zh&#39;], members: true, seedBundle: starterBundle, mail: (m) =&gt; sendMail(m) }).getRouter());
+</code></pre>
+<pre><code class="language-tsx">// 网站和应用（同一个组件）；原生应用需要服务器的地址
+import { CmsApp, setCmsServer } from &#39;lupine.cms&#39;;
+
+if (Platform.OS !== &#39;web&#39;) setCmsServer(&#39;https://example.com&#39;);
+export const App = () =&gt; &lt;CmsApp /&gt;;
+</code></pre>
+<pre><code class="language-tsx">// 后台（web/src/admin），以及 /cms-canvas 下设计器的画布
+import { addCmsAdmin, cmsDesignPage } from &#39;lupine.cms/designer&#39;;
+addCmsAdmin();
+pageRouter.use(&#39;/admin/cms&#39;, cmsDesignPage());
+
+import { startCanvas } from &#39;lupine.cms/canvas&#39;;
+startCanvas();
+</code></pre>
+<p>CMS Starter 的原生应用从构建时 env 文件的 <code>WEB.API_BASE_URL</code>（或 <code>&lt;app&gt;.WEB.API_BASE_URL</code>）取服务器的地址：应用商店的版本用 <code>--env=.env.mobile</code>。</p>
+<h2 id="区块和函数"><a class="header-anchor" href="#区块和函数">#</a>区块和函数</h2><pre><code class="language-tsx">// 一个区块（在应用和画布里都要导入）
+defineBlock({
+  type: &#39;Price&#39;,
+  label: L(&#39;shop.price&#39;, &#39;Price&#39;),
+  category: &#39;app&#39;,
+  fields: [{ name: &#39;cents&#39;, type: &#39;number&#39;, label: &#39;Cents&#39; }],
+  render: (b) =&gt; &lt;Text testID={b.testID} style={b.style}&gt;{() =&gt; `$${(Number(b.get(&#39;cents&#39;)) / 100).toFixed(2)}`}&lt;/Text&gt;,
+});
+
+// 按钮可以调用的函数（动作&quot;调用应用的函数&quot;）
+defineFunction(&#39;cart.add&#39;, (args, ctx) =&gt; cart.add(String(args.id)));
+</code></pre>
+<h2 id="数据-流程步骤-钩子"><a class="header-anchor" href="#数据-流程步骤-钩子">#</a>数据、流程步骤、钩子</h2><pre><code class="language-ts">// 页面可以取的数据（数据源&quot;应用的函数&quot;）；ctx：req、lang、params、user（null：没登录），
+// editor（设计器里的编辑者：给他看页面给目标访客显示的内容）
+defineData(&#39;news.latest&#39;, async (args, ctx) =&gt; latestNews(5));
+defineData(&#39;shop.stats&#39;, async (args, ctx) =&gt; (ctx.editor || ctx.user?.roles?.includes(&#39;staff&#39;) ? statsOfToday() : null));
+
+// 流程可以用的一个步骤
+defineAction({ type: &#39;sms.send&#39;, label: &#39;Send an SMS&#39;, group: &#39;message&#39;, mode: &#39;save&#39;, options: [{ name: &#39;to&#39;, type: &#39;text&#39;, label: &#39;To&#39; }], run: (o) =&gt; sms(o.to) });
+
+// 和后台写的步骤一样的工具：cmsOf(ctx, step).records、.db、.config……
+defineAction({ type: &#39;stock.low&#39;, label: &#39;库存不足&#39;, group: &#39;data&#39;, run: async (o, ctx, step) =&gt; (await cmsOf(ctx, step).records.count(&#39;product&#39;, { stock: { _lt: 5 } })) &gt; 0 });
+
+// 集合的记录写入前后（由表单、设计器或接口写入）
+onRecord(&#39;order&#39;, { before: (e) =&gt; { e.data.total = totalOf(e.data); } });
+</code></pre>
+<h2 id="表达式"><a class="header-anchor" href="#表达式">#</a>表达式</h2><p>绑定的值、条件和流程步骤的值都是表达式（写在文字里的 <code>{{ }}</code>）：名字（<code>item.title</code>、<code>input.email</code>、<code>steps.save.id</code>）、<code>+ - * / %</code>、比较、<code>&amp;&amp; || ! ??</code>、<code>a ? b : c</code>、列表 <code>[1, 2]</code>，以及下面这些函数（只有这些）：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>文字</td>
+<td><code>len upper lower trim concat join split slice replace contains startsWith endsWith string</code></td>
+</tr>
+<tr>
+<td>数字</td>
+<td><code>number round floor ceil abs min max sum fixed money</code></td>
+</tr>
+<tr>
+<td>日期</td>
+<td><code>date(v, &#39;YYYY/MM/DD HH:mm&#39;)</code>、<code>now()</code>、<code>today()</code>、<code>addDays(day, n)</code>、<code>days(a, b)</code>、<code>monthStart(day)</code>、<code>monthEnd(day)</code>（日期：<code>2026-12-15</code>；月份：<code>2026-12</code>）</td>
+</tr>
+<tr>
+<td>列表</td>
+<td><code>first last pluck where without append unique keys range</code>：没有重复的值写成 <code>len(unique(input.rows, &#39;code&#39;)) == len(input.rows)</code></td>
+</tr>
+<tr>
+<td>其他</td>
+<td><code>if default empty boolean code(n)</code>（随机码）</td>
+</tr>
+</tbody></table>
+<p>用代码写的流程里，条件（检查或 <code>if</code> 的 <code>cond</code>、步骤的 <code>when</code>）要写成 <code>{ $expr: &#39;input.n &gt; 1&#39; }</code> 或 <code>&#39;{{ input.n &gt; 1 }}&#39;</code>。普通文字永远是真，所以保存流程时会被拒绝。</p>
+<p>页面里可用的名字：<code>params</code>（地址参数）、<code>state</code>（页面的值）、<code>user</code>（会员）、<code>lang</code>、<code>path</code>、按名字使用的数据源、列表里的 <code>item</code>。流程里有 <code>input</code>、<code>steps</code>、<code>vars</code>、<code>user</code>、<code>env</code>。</p>
+<h2 id="多语言"><a class="header-anchor" href="#多语言">#</a>多语言</h2><p>设计器、区块、流程步骤和访客看到的内容（字段的错误、表单的回答、账号表单）有英文和中文。代码里每段文字有一个 key 和它的英文；一种语言是一个文件，列出 key 和对应的文字，缺少的 key 显示英文：</p>
+<pre><code class="language-ts">T(&#39;pages.deleteId&#39;, &#39;Delete {id}?&#39;, { id })                 // 设计器
+cmsText(&#39;site.noSuchPage&#39;, &#39;There is no such page.&#39;, lang)  // 访客看到的
+label: L(&#39;blocks.gap&#39;, &#39;Gap&#39;)                              // 区块或流程步骤的标签
+</code></pre>
+<p>加一种语言：复制 lupine.cms 的 <code>src/i18n/zh-site.ts</code>（访客看到的）和 <code>src/i18n/zh-designer.ts</code>（设计器），翻译里面的文字（每个 key 旁边都有它的英文），然后添加：</p>
+<pre><code class="language-ts">import { addCmsTexts } from &#39;lupine.cms&#39;;
+addCmsTexts(&#39;ja&#39;, jaSite);       // 在应用里（也在后台页面里）
+addCmsTexts(&#39;ja&#39;, jaDesigner);   // 在后台页面和画布里
+addCmsAdmin({ lang: &#39;ja&#39; });     // 日文的设计器
+</code></pre>
+<h2 id="导出的网站"><a class="header-anchor" href="#导出的网站">#</a>导出的网站</h2><p><a href="javascript:lpPressLoad('/zh/cms/static')">导出为静态网站</a> 的页面放在托管上的某个文件夹里。应用要带着这个文件夹来解析地址：</p>
+<pre><code class="language-tsx">import { router } from &#39;lupine.native.components&#39;;
+import { cmsStaticBase } from &#39;lupine.cms&#39;;
+
+// 有服务器的网站上是 &#39;&#39;；导出的文件里是 &#39;/my-project&#39;
+export const followAddress = () =&gt; router.followUrl({ base: cmsStaticBase() || &#39;&#39; });
+</code></pre>
+<p>CMS Starter 把它写在 <code>app/src/index.web.tsx</code> 里。</p>

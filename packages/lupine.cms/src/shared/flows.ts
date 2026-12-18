@@ -18,6 +18,9 @@ export interface FlowTrigger {
   /** record.*: the collection ('*': all) and the writes (none: all of them) */
   collection?: string;
   actions?: ('create' | 'update' | 'delete')[];
+  /** record.*: only when this is true; it sees input (the record) and trigger.old (before an update or a delete):
+   * { $expr: "input.status == 'done' && trigger.old.status != 'done'" } */
+  when?: Value;
   /** schedule: every this many minutes (5 at least), or every day at 'HH:MM' (the server's time) */
   every?: number;
   at?: string;
@@ -98,6 +101,24 @@ export interface ActionInfo {
   /** the steps inside: if (then, else), loop */
   nested?: 'if' | 'loop' | 'switch' | 'case';
   hint?: I18nText | string;
+  /** where it comes from: lupine.cms, the app's code (defineAction), or a step of code that devadmin wrote (Steps) */
+  source?: 'built-in' | 'app' | 'code';
+}
+
+/** a step written in code by devadmin (Site › Steps; api/code-steps.ts): the body of an async function (opts, ctx, lib) */
+export interface CodeStep {
+  /** a-z 0-9 _ - with one or two dots: text.slug, my.points */
+  type: string;
+  label?: I18nText | string;
+  hint?: I18nText | string;
+  /** where the designer lists it: check, record, logic, message, data, other */
+  group?: string;
+  /** when it runs: any (default), check, save, init */
+  mode?: StepMode;
+  options?: OptionDef[];
+  code: string;
+  updated_at?: string;
+  updated_by?: string;
 }
 
 // ---- checks of a definition
@@ -195,6 +216,7 @@ export const newStepId = (steps: FlowStep[], type: string) => {
  * The value of an option: '{{ x }}' alone is the value of x itself (an object, a list, a number), other strings are
  * texts with the {{ }} parts filled in; $expr, $bind, lists and objects as in pages.
  */
+const LANG_KEY = /^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i;
 export const flowValue = (v: Value | undefined, scope: { [name: string]: unknown }): unknown => {
   if (typeof v === 'string') {
     const m = /^\s*\{\{([\s\S]+?)\}\}\s*$/.exec(v);
@@ -204,7 +226,10 @@ export const flowValue = (v: Value | undefined, scope: { [name: string]: unknown
   if (Array.isArray(v)) return v.map((x) => flowValue(x, scope));
   if (isObject(v) && !('$expr' in v) && !('$bind' in v) && !('$t' in v)) {
     const out: { [key: string]: unknown } = {};
-    for (const k of Object.keys(v)) out[k] = flowValue((v as any)[k], scope);
+    const keys = Object.keys(v);
+    // a text in languages ({ zh: '…', en: '…' }): each is worked out in its language (tr() in it)
+    const langs = keys.length > 1 && keys.every((k) => LANG_KEY.test(k) && typeof (v as any)[k] === 'string');
+    for (const k of keys) out[k] = flowValue((v as any)[k], langs ? { ...scope, lang: k } : scope);
     return out;
   }
   return resolveValue(v, { lang: '', defaultLang: '', scope });

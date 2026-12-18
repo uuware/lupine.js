@@ -1,0 +1,134 @@
+<h1 id="for-developers"><a class="header-anchor" href="#for-developers">#</a>For developers</h1><p>The designer covers what editors do. Code adds what a site needs beyond it: blocks of its own, functions for buttons, data for pages, steps for flows, hooks on records. They appear in the designer next to the built-in ones.</p>
+<h2 id="the-parts"><a class="header-anchor" href="#the-parts">#</a>The parts</h2><table>
+<thead>
+<tr>
+<th>Import</th>
+<th>Where</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lupine.cms</code></td>
+<td>the site, the apps</td>
+<td><code>CmsApp</code> (every path is a page), <code>CmsView</code> (one page inside your own screens), <code>setCmsServer</code>, <code>defineBlock</code>, <code>defineFunction</code>, <code>cmsStaticBase</code></td>
+</tr>
+<tr>
+<td><code>lupine.cms/api</code></td>
+<td>the server</td>
+<td><code>CmsApi</code> (the routes under <code>/api/cms</code>), <code>defineData</code>, <code>defineAction</code>, <code>onRecord</code></td>
+</tr>
+<tr>
+<td><code>lupine.cms/designer</code></td>
+<td>the admin</td>
+<td><code>addCmsAdmin()</code> (Site in the menu of the admin), <code>cmsDesignPage()</code> (the designer)</td>
+</tr>
+<tr>
+<td><code>lupine.cms/canvas</code></td>
+<td>a page of the site</td>
+<td><code>startCanvas()</code>: the page being edited, as visitors see it</td>
+</tr>
+<tr>
+<td><code>lupine.cms/templates</code></td>
+<td>the server</td>
+<td><code>starterBundle()</code> (the starter site), page templates</td>
+</tr>
+</tbody></table>
+<h2 id="set-up"><a class="header-anchor" href="#set-up">#</a>Set up</h2><p>The CMS Starter has all of it; in another app:</p>
+<pre><code class="language-ts">// the server (api/)
+import { CmsApi } from &#39;lupine.cms/api&#39;;
+import { starterBundle } from &#39;lupine.cms/templates&#39;;
+
+// languages: the default first; seedBundle: what a new site (an empty database) starts with
+router.use(&#39;/cms&#39;, new CmsApi({ langs: [&#39;en&#39;, &#39;zh&#39;], members: true, seedBundle: starterBundle, mail: (m) =&gt; sendMail(m) }).getRouter());
+</code></pre>
+<pre><code class="language-tsx">// the site and the app (the same component); a native app needs the address of the server
+import { CmsApp, setCmsServer } from &#39;lupine.cms&#39;;
+
+if (Platform.OS !== &#39;web&#39;) setCmsServer(&#39;https://example.com&#39;);
+export const App = () =&gt; &lt;CmsApp /&gt;;
+</code></pre>
+<pre><code class="language-tsx">// the admin (web/src/admin), and the canvas of the designer at /cms-canvas
+import { addCmsAdmin, cmsDesignPage } from &#39;lupine.cms/designer&#39;;
+addCmsAdmin();
+pageRouter.use(&#39;/admin/cms&#39;, cmsDesignPage());
+
+import { startCanvas } from &#39;lupine.cms/canvas&#39;;
+startCanvas();
+</code></pre>
+<p>The native apps of the CMS Starter take the address of the server from <code>WEB.API_BASE_URL</code> (or <code>&lt;app&gt;.WEB.API_BASE_URL</code>) of the env file they are built with: <code>--env=.env.mobile</code> for the stores.</p>
+<h2 id="blocks-and-functions"><a class="header-anchor" href="#blocks-and-functions">#</a>Blocks and functions</h2><pre><code class="language-tsx">// a block (import it in the app and in the canvas)
+defineBlock({
+  type: &#39;Price&#39;,
+  label: L(&#39;shop.price&#39;, &#39;Price&#39;),
+  category: &#39;app&#39;,
+  fields: [{ name: &#39;cents&#39;, type: &#39;number&#39;, label: &#39;Cents&#39; }],
+  render: (b) =&gt; &lt;Text testID={b.testID} style={b.style}&gt;{() =&gt; `$${(Number(b.get(&#39;cents&#39;)) / 100).toFixed(2)}`}&lt;/Text&gt;,
+});
+
+// a function that a button may call (the action &quot;Call the app&#39;s function&quot;)
+defineFunction(&#39;cart.add&#39;, (args, ctx) =&gt; cart.add(String(args.id)));
+</code></pre>
+<h2 id="data-flow-steps-hooks"><a class="header-anchor" href="#data-flow-steps-hooks">#</a>Data, flow steps, hooks</h2><pre><code class="language-ts">// data that a page may take (a data source &quot;Function&quot;); ctx: req, lang, params, user (null: not signed in),
+// editor (an editor in the designer: show them what the page shows to the people it is for)
+defineData(&#39;news.latest&#39;, async (args, ctx) =&gt; latestNews(5));
+defineData(&#39;shop.stats&#39;, async (args, ctx) =&gt; (ctx.editor || ctx.user?.roles?.includes(&#39;staff&#39;) ? statsOfToday() : null));
+
+// a step that flows may use
+defineAction({ type: &#39;sms.send&#39;, label: &#39;Send an SMS&#39;, group: &#39;message&#39;, mode: &#39;save&#39;, options: [{ name: &#39;to&#39;, type: &#39;text&#39;, label: &#39;To&#39; }], run: (o) =&gt; sms(o.to) });
+
+// the same tools as a step written in the admin: cmsOf(ctx, step).records, .db, .config …
+defineAction({ type: &#39;stock.low&#39;, label: &#39;Low stock&#39;, group: &#39;data&#39;, run: async (o, ctx, step) =&gt; (await cmsOf(ctx, step).records.count(&#39;product&#39;, { stock: { _lt: 5 } })) &gt; 0 });
+
+// before and after a record of a collection is written (by a form, the designer or the API)
+onRecord(&#39;order&#39;, { before: (e) =&gt; { e.data.total = totalOf(e.data); } });
+</code></pre>
+<h2 id="expressions"><a class="header-anchor" href="#expressions">#</a>Expressions</h2><p>Bound values, conditions and the values of flow steps are expressions (<code>{{ }}</code> inside a text): names (<code>item.title</code>, <code>input.email</code>, <code>steps.save.id</code>), <code>+ - * / %</code>, comparisons, <code>&amp;&amp; || ! ??</code>, <code>a ? b : c</code>, lists <code>[1, 2]</code>, and these functions only:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>text</td>
+<td><code>len upper lower trim concat join split slice replace contains startsWith endsWith string</code></td>
+</tr>
+<tr>
+<td>numbers</td>
+<td><code>number round floor ceil abs min max sum fixed money</code></td>
+</tr>
+<tr>
+<td>days</td>
+<td><code>date(v, &#39;YYYY/MM/DD HH:mm&#39;)</code>, <code>now()</code>, <code>today()</code>, <code>addDays(day, n)</code>, <code>days(a, b)</code>, <code>monthStart(day)</code>, <code>monthEnd(day)</code> (a day: <code>2026-12-15</code>; a month: <code>2026-12</code>)</td>
+</tr>
+<tr>
+<td>lists</td>
+<td><code>first last pluck where without append unique keys range</code>: no value twice is <code>len(unique(input.rows, &#39;code&#39;)) == len(input.rows)</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td><code>if default empty boolean code(n)</code> (a random code)</td>
+</tr>
+</tbody></table>
+<p>In a flow written in code, a condition (<code>cond</code> of a check or an <code>if</code>, <code>when</code> of a step) is <code>{ $expr: &#39;input.n &gt; 1&#39; }</code> or <code>&#39;{{ input.n &gt; 1 }}&#39;</code>. A plain text would always be true, so saving the flow refuses it.</p>
+<p>The names a page has: <code>params</code> (of the address), <code>state</code> (values of the page), <code>user</code> (the member), <code>lang</code>, <code>path</code>, the data sources by their names, <code>item</code> inside a List. A flow has <code>input</code>, <code>steps</code>, <code>vars</code>, <code>user</code>, <code>env</code>.</p>
+<h2 id="languages"><a class="header-anchor" href="#languages">#</a>Languages</h2><p>The designer, the blocks, the flow steps and what visitors see (errors of fields, answers of forms, the account forms) are in English and Chinese. In the code each text has a key and its English; a language is a file of the keys and their texts, and a key that it lacks shows the English:</p>
+<pre><code class="language-ts">T(&#39;pages.deleteId&#39;, &#39;Delete {id}?&#39;, { id })                 // the designer
+cmsText(&#39;site.noSuchPage&#39;, &#39;There is no such page.&#39;, lang)  // what visitors see
+label: L(&#39;blocks.gap&#39;, &#39;Gap&#39;)                              // a label of a block or a flow step
+</code></pre>
+<p>Another language: copy <code>src/i18n/zh-site.ts</code> (what visitors see) and <code>src/i18n/zh-designer.ts</code> (the designer) of lupine.cms, translate the texts (the English of each key is beside it), and add them:</p>
+<pre><code class="language-ts">import { addCmsTexts } from &#39;lupine.cms&#39;;
+addCmsTexts(&#39;ja&#39;, jaSite);       // in the app (and in the admin page)
+addCmsTexts(&#39;ja&#39;, jaDesigner);   // in the admin page and the canvas
+addCmsAdmin({ lang: &#39;ja&#39; });     // the designer in Japanese
+</code></pre>
+<h2 id="an-exported-site"><a class="header-anchor" href="#an-exported-site">#</a>An exported site</h2><p>The pages of <a href="javascript:lpPressLoad('/en/cms/static')">Export as a static site</a> are in a folder of their host. The app follows the address with that folder:</p>
+<pre><code class="language-tsx">import { router } from &#39;lupine.native.components&#39;;
+import { cmsStaticBase } from &#39;lupine.cms&#39;;
+
+// &#39;&#39; on a site with its server; &#39;/my-project&#39; in the files of an export
+export const followAddress = () =&gt; router.followUrl({ base: cmsStaticBase() || &#39;&#39; });
+</code></pre>
+<p>The CMS Starter has it in <code>app/src/index.web.tsx</code>.</p>

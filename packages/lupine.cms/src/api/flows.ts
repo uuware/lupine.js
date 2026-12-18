@@ -14,18 +14,17 @@ import { DataError, getCollection, onRecord, RecordEvent, Who } from './collecti
 import { getSetting, setSetting } from './store';
 import type { CmsUser } from './route';
 import type { RecordErrors } from '../shared/collections';
-import {
-  ActionInfo, checkFlow, findStep, FlowDef, FlowProblem, FlowStep, flowValue, forLog, OptionDef, RunMode, runsIn, StepMode,
-} from '../shared/flows';
-import { isObject } from '../shared/model';
+import { ActionInfo, checkFlow, findStep, FlowDef, FlowProblem, FlowStep, flowValue, forLog, OptionDef, RunMode, runsIn, StepMode, walkSteps } from '../shared/flows';
+import { isObject, Value } from '../shared/model';
 
 export class FlowError extends Error {
-  constructor(public status: number, public code: string, message: string, public errors?: RecordErrors) {
+  constructor(public status: number, public code: string, message: string, public errors?: RecordErrors, public extra?: { [key: string]: unknown }) {
     super(message);
   }
 }
 /** the stop action: the run ends, and it went right */
 class Stop {}
+export const isStop = (e: unknown) => e instanceof Stop;
 
 export interface MailMessage {
   to: string[];
@@ -80,9 +79,20 @@ export interface ActionDef extends ActionInfo {
 }
 const actions = new Map<string, ActionDef>();
 /** an action that flows may use (the app's too): defineAction({ type: 'sms.send', label, group, options, mode, run }) */
-export const defineAction = (a: ActionDef) => void actions.set(a.type, a);
+export const defineAction = (a: ActionDef) => void actions.set(a.type, { ...a, source: a.source || 'app' });
+/** an action taken away (a step of code that was deleted) */
+export const removeAction = (type: string) => actions.delete(type);
+export const getAction = (type: string) => actions.get(type);
 export const actionInfos = (): ActionInfo[] => [...actions.values()].map(({ run, ...info }) => info);
 export const actionTypes = () => new Set(actions.keys());
+
+/**
+ * Before the actions are used (a run, a save, the list for the designer): the steps of code that devadmin wrote
+ * (code-steps.ts) are loaded again when another process changed them.
+ */
+let syncActions: () => Promise<void> = async () => undefined;
+export const setActionsSync = (fn: () => Promise<void>) => void (syncActions = fn);
+export const actionsReady = () => syncActions();
 
 // ---- a run
 
@@ -165,7 +175,9 @@ const optsOf = (a: ActionDef, s: FlowStep, scope: RunScope) => {
   for (const o of a.options) {
     const v = s.opts?.[o.name];
     out[o.name] = o.raw ? v : flowValue(v, scope);
-    if (o.required && (out[o.name] === undefined || out[o.name] === null || out[o.name] === ''))
+    // a condition is needed as it is written: what it works out to may be anything (undefined: false)
+    const given = o.type === 'expr' ? v : out[o.name];
+    if (o.required && (given === undefined || given === null || given === ''))
       throw new FlowError(500, 'bad_step', `${s.id}: ${o.name} is needed.`);
   }
   return out;
@@ -248,17 +260,22 @@ const runStep = async (st: RunState, s: FlowStep) => {
       const items = Array.isArray(list) ? list.slice(0, LOOP_MAX) : [];
       const as = typeof s.opts?.as === 'string' && /^[A-Za-z_]\w{0,30}$/.test(s.opts.as) ? s.opts.as : 'item';
       const keep = { item: st.scope[as], index: st.scope.index };
+      // collect: a value worked out after the steps of each item ('{{ { product: item.id, sum: item.qty * steps.p.price } }}'):
+      // the loop gives the list of them (otherwise how many items)
+      const collect = s.opts?.collect;
+      const collected: unknown[] = [];
       try {
         for (let i = 0; i < items.length; i++) {
           st.scope[as] = items[i];
           st.scope.index = i;
           await runSteps(st, s.steps || []);
+          if (collect !== undefined && collect !== '') collected.push(flowValue(collect as Value, st.scope));
         }
       } finally {
         st.scope[as] = keep.item;
         st.scope.index = keep.index;
       }
-      out = items.length;
+      out = collect !== undefined && collect !== '' ? collected : items.length;
     } else out = await a.run!(optsOf(a, s, st.scope), ctxOf(st), s);
     st.scope.steps[s.id] = out;
     entry.output = forLog(out);
@@ -288,6 +305,7 @@ const runStep = async (st: RunState, s: FlowStep) => {
  * running already (it started this run, through a record it wrote) is not run again inside it.
  */
 export const runFlow = async (def: FlowDef, o: RunOptions): Promise<RunResult> => {
+  await actionsReady();
   const outer = chain.getStore() || [];
   if (outer.includes(def.name)) return { ok: false, status: 409, code: 'loop', message: `${def.name} is running already (it would run itself).`, steps: [] };
   if (outer.length >= 6) return { ok: false, status: 500, code: 'too_deep', message: 'Flows inside flows: 6 at most.', steps: [] };
@@ -420,15 +438,48 @@ export const listFlows = async () => {
 };
 
 /** saves a flow as a new version (version: the one it was edited from; 0: a new flow) */
+/**
+ * Conditions written as a text in code ({ cond: 'input.n > 1' }): a text is always true. An expression is
+ * { $expr: 'input.n > 1' } or '{{ input.n > 1 }}' (the designer writes the first).
+ */
+const textConditions = (def: FlowDef) => {
+  const out: { step: string; message: string }[] = [];
+  if (!Array.isArray(def?.steps)) return out;
+  const text = (v: unknown) => typeof v === 'string' && !!v.trim() && !/^\s*\{\{[\s\S]*\}\}\s*$/.test(v);
+  walkSteps(def.steps, (s) => {
+    const say = (name: string, v: unknown) => out.push({ step: String(s.id), message: `${name} is an expression: { $expr: ${JSON.stringify(v)} } (a text is always true).` });
+    if (text(s?.when)) say('when', s.when);
+    for (const o of actions.get(s?.type)?.options || []) if (o.type === 'expr' && text(s.opts?.[o.name])) say(o.name, s.opts![o.name]);
+  });
+  return out;
+};
+
+/** options that a step must have and doesn't (a value of a template that comes out empty is found when it runs) */
+const missingOptions = (def: FlowDef) => {
+  const out: { step: string; message: string }[] = [];
+  if (!Array.isArray(def?.steps)) return out;
+  walkSteps(def.steps, (s) => {
+    if (!isObject(s) || s.off) return;
+    const missing = (actions.get(s.type)?.options || []).filter((o) => o.required && [undefined, null, ''].includes(s.opts?.[o.name] as any)).map((o) => o.name);
+    if (missing.length) out.push({ step: String(s.id), message: `${missing.join(', ')} ${missing.length > 1 ? 'are' : 'is'} needed.` });
+  });
+  return out;
+};
+
 export const saveFlow = async (def: FlowDef, version: number, user: string): Promise<number> => {
-  const problems = checkFlow(def, actionTypes());
+  await actionsReady();
+  const problems = problemsOf(def);
   if (problems.length) throw new FlowError(400, 'bad_flow', problems.map((p) => (p.step ? `${p.step}: ${p.message}` : p.message)).join(' '), undefined);
   const d = await db();
   const json = JSON.stringify(def);
   const next = version + 1;
   if (version > 0) {
     const r = await d.execute('UPDATE $__cms_flow SET def = ?, version = ?, updated_at = ?, updated_by = ? WHERE name = ? AND version = ?', [json, next, now(), user, def.name, version]);
-    if (!changed(r)) throw new FlowError(409, 'conflict', 'Someone else saved this flow. Load it again.');
+    if (!changed(r)) {
+      // saved after it was opened here: when and by whom (saved again with that version: overwritten)
+      const row = (await d.select<{ version: number; updated_at: string; updated_by: string }>('SELECT version, updated_at, updated_by FROM $__cms_flow WHERE name = ?', [def.name]))[0];
+      throw new FlowError(409, 'conflict', 'Someone else saved this flow after you opened it.', undefined, row ? { version: row.version, at: row.updated_at, by: row.updated_by } : undefined);
+    }
   } else {
     const there = await d.select('SELECT name FROM $__cms_flow WHERE name = ?', [def.name]);
     if (there.length) throw new FlowError(409, 'exists', `There is a flow ${def.name} already.`);
@@ -487,7 +538,11 @@ export const flowVersion = async (name: string, version: number): Promise<FlowDe
   }
 };
 
-export const problemsOf = (def: FlowDef): FlowProblem[] => checkFlow(def, actionTypes());
+/** what is wrong with a definition: its shape, conditions that are texts, options that are missing */
+export const problemsOf = (def: FlowDef): FlowProblem[] => {
+  const shape = checkFlow(def, actionTypes());
+  return shape.length ? shape : [...textConditions(def), ...missingOptions(def)];
+};
 
 // ---- the log of runs
 
@@ -660,10 +715,14 @@ const recordFlows = async (when: 'record.before' | 'record.after', e: RecordEven
     if (t?.type !== when) continue;
     if (t.collection !== '*' && t.collection !== e.collection.name) continue;
     if (t.actions?.length && !t.actions.includes(e.action)) continue;
+    if (t.when !== undefined && t.when !== '' && !flowValue(t.when, { input: e.data, trigger: triggerOf(e) })) continue;
     out.push(def);
   }
   return out;
 };
+
+/** what a record flow knows of the write: trigger.collection, action, id, old (the record before an update or delete) */
+const triggerOf = (e: RecordEvent) => ({ collection: e.collection.name, action: e.action, id: e.id, ...(e.old ? { old: e.old } : {}) });
 
 let hooked = false;
 /** record flows run from the hooks of collections (every way a record is written) */
@@ -673,7 +732,7 @@ export const hookFlows = () => {
   onRecord('*', {
     before: async (e) => {
       for (const def of await recordFlows('record.before', e)) {
-        const r = await runFlow(def, { input: e.data, who: { user: e.who.user, editor: true }, trigger: { collection: e.collection.name, action: e.action, id: e.id }, via: 'record.before' });
+        const r = await runFlow(def, { input: e.data, who: { user: e.who.user, editor: true }, trigger: triggerOf(e), via: 'record.before' });
         if (r.code === 'loop') continue;
         if (!r.ok) throw new DataError(r.status && r.status < 500 ? r.status : 400, r.code || 'rejected', r.message || 'Refused.', r.errors);
         // what it answers is written with the record
@@ -685,7 +744,7 @@ export const hookFlows = () => {
       const running = chain.getStore() || [];
       for (const def of await recordFlows('record.after', e))
         if (!running.includes(def.name))
-          await enqueue(def.name, e.data, { who: e.who, trigger: { collection: e.collection.name, action: e.action, id: e.id }, via: 'record.after' });
+          await enqueue(def.name, e.data, { who: e.who, trigger: triggerOf(e), via: 'record.after' });
     },
   });
 };

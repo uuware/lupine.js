@@ -8,6 +8,7 @@ import { labelOf } from '../blocks/registry';
 import type { DragInfo } from '../canvas/protocol';
 import type { CmsNode } from '../shared/model';
 import { langText } from '../shared/model';
+import { cmsText, isCodeText } from '../shared/i18n';
 import { find } from '../shared/tree';
 import { SECTIONS } from '../templates/sections';
 import { canPlace, ds, hover, insertBlock, moveNode, node, scrollTo, select } from './store';
@@ -113,7 +114,7 @@ const shapeOf = (n: CmsNode, lang: string): string => {
 /** a few words of a node's text, to tell nodes of one type apart */
 const preview = (n: CmsNode, lang: string): string => {
   const v: any = n.props?.text ?? n.props?.title;
-  const s = typeof v === 'string' ? v : v && typeof v === 'object' ? langText(v, lang) ?? v.$expr ?? Object.values(v)[0] : '';
+  const s = typeof v === 'string' ? v : isCodeText(v) ? cmsText(v.$key, v.en ?? '', lang) : v && typeof v === 'object' ? langText(v, lang) ?? v.$expr ?? Object.values(v)[0] : '';
   return String(s || '').replace(/[|{}\[\];,\n]/g, ' ').slice(0, 30);
 };
 
@@ -277,7 +278,7 @@ export const Layers = () => {
         return v ? (
           <div class='cms-hint' style='padding:2px 10px 6px'>
             {T('layers.ofRevision', 'The layers of revision {rev}. Later: ', { rev: v.rev })}
-            <b style='color:#d1242f'>−</b> {T('layers.removed', 'removed')} <b style='color:#9a6700'>~</b> {T('layers.changed', 'changed')} <b style='color:var(--cms-blue)'>↕</b> {T('layers.moved', 'moved')}
+            <b style='color:var(--cms-red)'>−</b> {T('layers.removed', 'removed')} <b style='color:var(--cms-yellow)'>~</b> {T('layers.changed', 'changed')} <b style='color:var(--cms-blue)'>↕</b> {T('layers.moved', 'moved')}
           </div>
         ) : null;
       }}

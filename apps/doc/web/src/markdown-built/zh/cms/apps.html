@@ -1,0 +1,115 @@
+<h1 id="做应用"><a class="header-anchor" href="#做应用">#</a>做应用</h1><p>应用通常要写代码的地方，在 lupine.cms 里大多是一个设置：一个字段、一个数据源、一个区块或一个流程步骤。这一页按应用的需要把它们列出来。每一项都可以在设计器里（数据、流程、区块）设置，也可以写在模板文件里。</p>
+<p>下面这些应用就是用它们做的，网页、iOS、Android、macOS 和 Windows 是同一套页面：</p>
+<table>
+<thead>
+<tr>
+<th>应用</th>
+<th>类似</th>
+<th>用到的</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>读书</td>
+<td>微信读书、起点</td>
+<td>汇总出章节数、最新一章，带星级的书评，收藏的书有新章节时通知，收藏最多</td>
+</tr>
+<tr>
+<td>点餐</td>
+<td>瑞幸、星巴克</td>
+<td>设备上的购物车，凭单号看订单（访客也实时更新），后厨实时更新，&quot;可以取餐了&quot;的通知，优惠码（满减、打折、有效期、次数），在线付款，小票打印，再来一单</td>
+</tr>
+<tr>
+<td>团队任务</td>
+<td>Trello、Asana</td>
+<td>规则里的团队，看板，日历，带 @ 的评论，通知，上传文件</td>
+</tr>
+<tr>
+<td>预约</td>
+<td>Fresha、Calendly</td>
+<td>按工作时间算可约时段，不能重复预约，一天的日程</td>
+</tr>
+<tr>
+<td>记账</td>
+<td>随手记</td>
+<td>只看自己的记录，按月合计，图表，没网也能记，每月自动记一笔</td>
+</tr>
+<tr>
+<td>问答</td>
+<td>Stack Overflow</td>
+<td>会员写 Markdown，一人一票，标签，频率限制，sitemap</td>
+</tr>
+<tr>
+<td>发票</td>
+<td>Zoho Invoice</td>
+<td>发票的明细行，状态允许的变化，修改历史，打印</td>
+</tr>
+<tr>
+<td>博客（CMS Starter）</td>
+<td>WordPress、Ghost</td>
+<td>标签，搜索，等管理员审核的评论，RSS，订阅通讯</td>
+</tr>
+</tbody></table>
+<h2 id="统计和图表"><a class="header-anchor" href="#统计和图表">#</a>统计和图表</h2><p>数据源 <strong>计数和合计</strong>（<code>aggregate</code>）把记录分组再算：</p>
+<pre><code class="language-json">{ &quot;from&quot;: &quot;aggregate&quot;, &quot;collection&quot;: &quot;order&quot;, &quot;filter&quot;: { &quot;status&quot;: &quot;paid&quot; },
+  &quot;group&quot;: [&quot;created_at:day&quot;], &quot;measures&quot;: { &quot;orders&quot;: &quot;count&quot;, &quot;sales&quot;: &quot;sum:total&quot; } }
+</code></pre>
+<p>时间可以按 <code>hour</code>、<code>day</code>、<code>week</code>、<code>month</code>、<code>year</code> 分组；算法有 <code>count</code>、<code>sum:f</code>、<code>avg:f</code>、<code>min:f</code>、<code>max:f</code>、<code>distinct:f</code>；标签字段按每个标签分组（<code>tags:each</code>）。<strong>图表</strong> 区块把这些行画出来：柱状、条形、折线、面积、饼图、环形。集合的规则照样起作用，所以会员算出来的只是自己记录的合计。</p>
+<h2 id="算出来的字段"><a class="header-anchor" href="#算出来的字段">#</a>算出来的字段</h2><ul>
+<li><code>compute</code> 每次保存时用本条记录算出这个字段：<code>wordCount(body)</code>、<code>slug || slug(title)</code>、<code>sumOf(lines, &#39;qty * price&#39;)</code>。</li>
+<li><code>rollup</code> 用别的记录汇总，那些记录变了它也跟着变：<code>chapter.book count</code>（几章）、<code>chapter.book last title by n</code>（最新一章）、带条件的 <code>invoice.customer sum total</code>（顾客欠多少）。</li>
+<li>写入时用 <code>{ &quot;points&quot;: { &quot;_inc&quot;: 5 } }</code>，不用先读就能给数字加上一个值。</li>
+</ul>
+<h2 id="实时数据和通知"><a class="header-anchor" href="#实时数据和通知">#</a>实时数据和通知</h2><ul>
+<li>数据源勾上 <strong>实时</strong>（<code>live: true</code>），服务器上这个集合变了，页面就重新加载：后厨的订单、看板、评论。流程的结果用 <code>live: [&#39;orders&#39;]</code> 跟着它读的集合更新。</li>
+<li>流程步骤 <strong>通知会员</strong>（<code>notify</code>）给会员（<code>{{ record.created_by }}</code>、id 或记录）留一条通知，有标题、正文和链接，需要时也发邮件。<strong>NoticeBell</strong> 区块显示未读数，<strong>NoticeList</strong> 列出通知。</li>
+</ul>
+<h2 id="评论-标签和搜索"><a class="header-anchor" href="#评论-标签和搜索">#</a>评论、标签和搜索</h2><ul>
+<li>集合打开 <strong>评论</strong> 后，它的记录就能评论：谁可以写，1 到 5 星的评分，审核（新评论等版主显示后才出现），@名字 提到某人。<strong>Comments</strong> 区块把评论显示在记录下面。</li>
+<li><strong>标签</strong> 字段保存一组词；<code>{ tags: { _has: &#39;js&#39; } }</code> 查出带某个标签的记录。</li>
+<li>数据源的 <code>search: { q: { $bind: &#39;params.q&#39; }, fields: [&#39;title&#39;, &#39;body&#39;] }</code> 按词查找；<code>neighbors</code> 给出前一条和后一条（章节）。</li>
+<li>集合的 <code>limit: { max: 5, minutes: 10 }</code>：会员多久能写几条；<code>uniqueTogether: [[&#39;created_by&#39;, &#39;post&#39;]]</code>：一人一票。</li>
+</ul>
+<h2 id="团队和自己的记录"><a class="header-anchor" href="#团队和自己的记录">#</a>团队和自己的记录</h2><ul>
+<li>规则可以按别的记录过滤：<code>{ &quot;team&quot;: { &quot;_in&quot;: { &quot;from&quot;: &quot;team_member&quot;, &quot;field&quot;: &quot;team&quot;, &quot;filter&quot;: { &quot;member&quot;: &quot;$USER&quot; } } } }</code>，就是会员所在团队的记录。</li>
+<li><code>{ roles: [&#39;login&#39;], filter: { created_by: &#39;$USER&#39; } }</code> 让会员只看到自己的记录；定时流程用 <code>owner</code> 替会员写一条。</li>
+<li>表单勾上 <strong>没网也能提交</strong>（<code>offline</code>），新记录先存在设备上，有网时再发出去。</li>
+</ul>
+<h2 id="预约"><a class="header-anchor" href="#预约">#</a>预约</h2><ul>
+<li>数据源 <strong>可预约时段</strong>（<code>slots</code>）给出一天里还能约的时间：按工作时间、服务时长切开，去掉已经约了的。</li>
+<li>集合的 <strong>时间不能重叠</strong>（<code>noOverlap</code>）拒绝同一时间的第二个预约，两个人同时约也一样。</li>
+<li><strong>Schedule</strong>（一天，每人一列）、<strong>Calendar</strong>（月、周、日）和 <strong>Board</strong>（每个状态一列，卡片可拖动）区块显示它们。</li>
+</ul>
+<h2 id="发票-明细行-允许的变化-历史-打印"><a class="header-anchor" href="#发票-明细行-允许的变化-历史-打印">#</a>发票：明细行、允许的变化、历史、打印</h2><ul>
+<li><strong>明细行</strong> 字段（<code>lines</code>）按列保存多行（品名、数量、单价……）；表单里每行一排输入框，有 × 和 + 添加一行。</li>
+<li>选项字段的 <code>transitions</code> 规定值可以变成什么：<code>{ &#39;&#39;: [&#39;draft&#39;], draft: [&#39;sent&#39;, &#39;void&#39;], sent: [&#39;paid&#39;, &#39;void&#39;] }</code>。会员、管理员和流程都要遵守。</li>
+<li><code>history: true</code> 记下记录的每次修改（谁、什么时候、改之前和之后的值）；数据源 <code>{ from: &#39;history&#39;, collection, id }</code> 把它显示在页面上。</li>
+<li>动作 <strong>打印页面</strong>（<code>print</code>）打印当前页；有 <code>when: !printing</code> 的部分（菜单、按钮）不打印。</li>
+</ul>
+<h2 id="搜索引擎和订阅"><a class="header-anchor" href="#搜索引擎和订阅">#</a>搜索引擎和订阅</h2><ul>
+<li><code>/sitemap.xml</code> 列出谁都能看的页面，每种语言一份；记录的页面（<code>/blog/:id</code>）加上 <code>sitemap: { collection, filter }</code> 后，每条记录一个地址。</li>
+<li><code>/rss.xml</code> 是网站 <code>rss</code> 设置的订阅源（<code>{ collection, filter, link: &#39;/blog/{id}&#39;, titleField, textField }</code>）；<code>/robots.txt</code> 指向 sitemap。<code>cmsSeoRoutes(router)</code> 把它们放在网站根目录。</li>
+<li>页面的 <code>meta</code>（标题、描述、图片、<code>type: &#39;article&#39;</code>）也是分享链接时显示的信息。</li>
+<li>订阅通讯就是一个保存邮箱的集合，加一个谁都能运行的表单流程（CMS Starter 的博客里有）：检查邮箱，再按邮箱 <strong>保存记录</strong>，同一个邮箱只存一次。</li>
+</ul>
+<h2 id="付款"><a class="header-anchor" href="#付款">#</a>付款</h2><ul>
+<li>流程步骤 <strong>发起付款</strong>（<code>payment.create</code>）：金额从订单里取（不信页面传来的），付款内容，付的是哪条记录，付款成功后运行的流程，付完回到哪个路径。它给出付款地址，页面打开它（<code>flow.run</code> 后 <code>open</code> <code>{{result.url}}</code>）。</li>
+<li>付款成功后，那个流程以服务器身份运行一次（把订单标成已付款、通知会员）；失败或取消时什么都不运行。</li>
+<li>支付方（微信支付、支付宝、Stripe……）是应用里的几行代码（<code>definePaymentProvider</code>）加 <code>.env</code> 的 <code>CMS_PAYMENT</code>。开发时由服务器上的测试页代替（付款、失败、取消），不用商户账号就能把整个流程走一遍。点餐应用的订单就是这样付款的。</li>
+</ul>
+<h2 id="表单和机器人"><a class="header-anchor" href="#表单和机器人">#</a>表单和机器人</h2><ul>
+<li>集合的 <code>limit</code> 规定会员多久能写几条。</li>
+<li>网页上每个表单都有一个看不见的字段（honeypot）：机器人把所有字段都填上时，服务器回答&quot;成功&quot;，但什么都不写。</li>
+</ul>
+<h2 id="单号-购物车和设备"><a class="header-anchor" href="#单号-购物车和设备">#</a>单号、购物车和设备</h2><ul>
+<li><code>key</code> 凭记录自己的密码读一条记录（查订单、桌上的二维码），不用账号。</li>
+<li><code>local.x</code> 保存在设备上，每个页面都能读；<strong>列表</strong> 动作往里加、拿出、清空（购物车）。</li>
+<li><strong>Choice</strong>、<strong>QrCode</strong>、<strong>Shortcut</strong>（按键）、带占位的 <strong>Image</strong>、卡片和背景：见 <a href="javascript:lpPressLoad('/zh/cms/designer')">设计器</a>。</li>
+</ul>
+<h2 id="不写代码的测试"><a class="header-anchor" href="#不写代码的测试">#</a>不写代码的测试</h2><p><code>cmsTestSite(bundle)</code>（<code>lupine.cms/api</code>）把应用的模板写进内存里的数据库；测试以访客、会员或员工的身份运行流程、打开页面：</p>
+<pre><code class="language-ts">const site = await cmsTestSite(await shopSite());
+const r = await site.flow(&#39;place_order&#39;, { name: &#39;Ann&#39;, items: [{ product: 9, qty: 1 }] }, { id: &#39;m1&#39;, roles: [&#39;member&#39;] });
+const order = await site.page(`/o/${r.output.code}`);
+const map = await site.seo(&#39;sitemap&#39;);
+await site.close();
+</code></pre>
+<p>用 <code>npm test</code>（<code>node --test</code>）运行。每一项的完整设置见 lupine.cms 的 README。</p>

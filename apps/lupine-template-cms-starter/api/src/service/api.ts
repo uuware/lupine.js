@@ -46,7 +46,7 @@ export class Api implements IApiBase {
     });
 
     this.router.use('/admin', new AdminApi().getRouter());
-    this.router.use('/cms', new CmsApi({ langs: ['zh', 'en'], seedBundle: siteFile }).getRouter());
+    this.router.use('/cms', new CmsApi({ langs: ['zh', 'en'], members: true, seedBundle: siteFile }).getRouter());
     this.router.use('*', async (req: ServerRequest, res: ServerResponse) => {
       ApiHelper.sendJson(req, res, { status: 'error', code: 'not_found', message: 'No such route.' } as any, 404);
       return true;

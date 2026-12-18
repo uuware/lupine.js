@@ -5,6 +5,18 @@ import type { CmsTexts } from '../shared/i18n';
 
 export const zhDesigner: CmsTexts = {
   bundle: {
+    dangerZone: '危险区域', // Danger zone
+    resetTitle: '恢复默认模板', // Put back the default template
+    resetText: '删除网站现在的全部内容：页面、框架、全局区块、集合和记录、流程和运行记录、代码步骤、媒体文件和网站设置；然后导入应用最初的默认模板和数据，和新网站一样。会员账号保留。', // Deletes everything of the site now: … The accounts of members stay.
+    resetDevadmin: '只有 devadmin 可以做。', // Only devadmin may do this.
+    resetButton: '恢复默认模板…', // Put back the default…
+    resetSure1: '导入初始模板将删除当前所有数据，并且不可恢复。是否继续？', // Putting back the default template deletes all the data of the site now, and it can't be undone. Go on?
+    resetGoOn: '继续', // Go on
+    resetTitle2: '再次确认', // Sure?
+    resetSure2: '删除后将不能恢复，最好在开始之前先备份（上面的「导出」）。现在删除全部内容并导入默认模板吗？', // Once deleted, it can't be brought back. Export a copy first (above) if you may need it. Delete everything and put back the default template now?
+    resetDelete: '删除并恢复默认', // Delete and put it back
+    resetting: '正在删除，然后导入默认模板…', // Deleting, then putting back the default template…
+    'kind.step': '步骤', // Step
     theFileWithoutMedia: '文件（不算媒体）有 {size}，超过一次能传的：分开导出（比如记录单独导出）', // The file (without media) is {size}, more than one request takes: export it in parts (records alone, say)
     mediaIN: '媒体 {i} / {n}', // Media {i} / {n}
     tooBig: '文件太大', // Too big
@@ -49,8 +61,26 @@ export const zhDesigner: CmsTexts = {
     'action.replace': '替换', // Replaced
     'action.keep': '保留', // Kept
     'action.error': '错误', // Error
+    nKept: '另外 {n} 项保持不变', // {n} others kept as they are
+    'kind.package': '包', // Package
+    'action.remove': '删除', // Removed
+    'note.keptRecords': '新版本里没有了，但还有记录：请在这里自己删除', // not in the release, but it has records: delete it here yourself
   },
   collections: {
+    uploads: '上传', // Uploads
+    uploadsHint: '访客在表单里可以上传的类型，比如 .pdf,.docx（空：{list}）；最大多少 MB（最多 4.8）', // Kinds that visitors may upload in a form, such as .pdf,.docx (empty: {list}); the largest in MB (at most 4.8)
+    open: '打开', // Open
+    manage: '后台：全部记录、添加、修改、发布、删除（在后台菜单里，带流程）', // Admin: all, add one, change, publish, delete (in the admin menu; with its flows)
+    adminAddress: '后台地址', // Admin address
+    adminAddressHint: '空：/manage 加上地址', // Empty: /manage and the address
+    publish: '发布', // Publish
+    publishThem: '马上发布这些页面（后台菜单只显示已发布的页面）', // Publish the pages at once (the admin menu shows published pages)
+    flow: '流程', // Flow
+    collection: '集合', // Collection
+    exportSome: '导出…', // Export…
+    exportHint: '把集合（也可以带记录）存成一个文件，在「导出 / 导入」里导入', // Collections in a file (their records too, if you like), to import in Site › Export / import
+    exportOne: '导出', // Export
+    exportOneHint: '把这个集合和它的记录存成一个文件，在「导出 / 导入」里导入', // This collection and its records in a file, to import in Site › Export / import
     dropTheChangesThat: '有没保存的修改，放弃？', // Drop the changes that are not saved?
     theNameOfThe: '集合的名字（a-z、0-9、_，字母开头），例如 news：', // The name of the collection (a-z, 0-9, _, a letter first), e.g. news:
     theNameHasA: '名字只能有 a-z、0-9 和 _，字母开头。', // The name has a-z, 0-9 and _ (a letter first).
@@ -70,10 +100,85 @@ export const zhDesigner: CmsTexts = {
     required: '必填', // Required
     noTwoRecordsWith: '不能和别的记录重复', // No two records with the same value
     unique: '唯一', // Unique
+    transitions: '允许的变更', // Allowed changes
+    transitionsHint: 'JSON：每个值可以变成哪些值；"" 表示新记录可用的初始值（留空：任意变更）', // JSON: the values it may go to from each value; "" those a new record starts with (empty: any change)
+    columns: '列', // Columns
+    columnsHint: 'JSON：每列 { name, type（text、int、number、date、select）, label, required, options, min, max, width }', // JSON: each { name, type (text, int, number, date, select), label, required, options, min, max, width }
+    history: '历史', // History
+    historyHint: '记下每条记录改了什么、谁改的、什么时候改的（页面的数据源“记录的变更”显示它）', // Keep what changed in each record, by whom and when (the data source History of a page shows it)
+    historyOn: '保留记录的变更', // Keep the changes of records
+    historyFields: '只记这些字段（留空：全部）', // Only these fields (empty: all)
+    index: '索引', // Index
+    indexHint: '按它过滤或排序的列表在记录很多时也快（引用字段自带索引）', // Lists filtered or sorted by it stay fast with many records (references have one by themselves)
     field: '字段', // Field
     everyRecordHasFields: '每条记录都有：{fields}', // Every record has: {fields}
     sign2: '、', // ,
-    aSavedFieldKeeps: '已保存的字段不能改名（会丢数据）', // A saved field keeps its name (its data)
+    renameHint: '改了名：应用到表时，表里的列一起改名，值会保留', // Renamed, its column is renamed when it is applied to the table: the values stay
+    pendingChange: '{name}（类型、范围）', // {name} (type, limits)
+    onlyTable: '只在表里', // Only in the table
+    removed: '已从定义删除', // Removed from the definition
+    saveHint: '只保存定义；表要点“应用到表”才会改', // Saves the definition; the table changes only with Apply
+    saveFirst: '先保存', // Save first
+    table: '表', // Table
+    tableN: '表（{n} 处改动）', // Table ({n} changes)
+    apply: '应用到表', // Apply to the table
+    pendingText: '已保存，还没应用到表：{list}', // Saved, not applied to the table yet: {list}
+    discard: '放弃这些改动', // Drop these changes
+    discardQ: '放弃已保存但还没应用的改动（{list}）吗？定义会回到表现在对应的那个。', // Drop the saved changes that are not applied ({list})? The definition goes back to the one the table follows.
+    ap: {
+      intro: '应用会按已保存的定义这样改表：', // Apply changes the table so that it follows the saved definition:
+      introDirty: '表和正在编辑的定义比较（先保存，再应用）：', // The table against what is being edited (save it, then apply):
+      quiet: '范围或选项：现有的值都合适', // Limits or choices: the values there fit
+      renameHint: '改名的字段值会保留。用到旧名的页面、流程和代码要手动改。', // Renamed fields keep their values. Pages, flows and code that use the old names must be changed by hand.
+      repeated: '不能应用：{list} 有重复的值（唯一）。先让它们不同。', // Not possible: {list} have values that are there more than once (unique). Make them differ first.
+      loses: '有些改动会丢数据。会先把表留作备份（{table}__bak_…），可以在下面恢复。', // Some changes lose data. The table is kept as a backup first ({table}__bak_…): it can be restored below.
+      typeName: '输入 {name} 来确认应用', // Type {name} to apply
+    },
+    wasName: '原名 {name}', // was {name}
+    compare: '重新比较', // Compare again
+    nRecords: '{n} 条记录', // {n} records
+    copy: '复制', // Copy
+    dangerZone: '危险操作', // Danger zone
+    downloadAll: '下载全部记录（CSV）', // Download all records (CSV)
+    uploadCsv: '上传记录（CSV）…', // Upload records (CSV)…
+    rebuildDots: '按定义重建表…', // Rebuild the table by the definition…
+    dangerHint: '重建时旧表会作为备份留在数据库里（下面可以恢复），所以不必为此先下载；CSV 是留底或用表格软件编辑用的副本。CSV 里带 id 的行修改那条记录，其他行是新记录。', // A rebuild keeps the old table as a backup in the database (restore it below), so a download is not needed for it; a CSV is a copy to keep or to edit in a spreadsheet. A row of a CSV with an id changes that record, others are new.
+    backups: '表的备份', // Backups of the table
+    noBackups: '没有。', // None.
+    rebuildSteps: '按已保存的定义建一张新表，把 {n} 条记录复制过去（id、时间和操作人都保留）。现在的表留作备份，可以在下面恢复。', // A new table is made by the saved definition and the {n} records are copied into it (ids, dates and who stay). The table as it is now is kept as a backup: it can be restored below.
+    rebuild: '重建', // Rebuild
+    restoreQ: '把 {backup}（{n} 条记录）恢复成 {name} 的表吗？现在的表会变成一个备份。', // Make {backup} ({n} records) the table of {name} again? The table as it is now becomes a backup.
+    restore: '恢复', // Restore
+    dropBackupQ: '删除备份 {backup}（{n} 条记录）吗？不能撤销。', // Delete the backup {backup} ({n} records)? This can't be undone.
+    tbl: {
+      noTable: '没有表', // There is no table
+      missing: '缺列（定义里有这个字段）', // No column (a field of the definition)
+      extra: '多出的列（不是字段）', // A column that is no field
+      type: '类型不同：{actual} → {expected}', // Another type: {actual} → {expected}
+      values: '有不是 {type} 的值', // Values that are no {type}
+      noIndex: '设了唯一，但没有唯一索引', // Unique, without its unique index
+      extraIndex: '字段不是唯一的，却有唯一索引', // A unique index of a field that is not unique
+      rename: '表里的列叫 {from}：会改名（值保留）', // The column is {from}: renamed (the values stay)
+      repeated: '有重复的值：先让它们不同', // Values are there more than once: make them differ first
+      unfit: '{all} 个值里有 {n} 个不合适：会变成空', // {n} of {all} values don't fit: they would be empty
+      filled: '{n} 条记录有值：会丢掉', // {n} records have values: they would go
+      field: '字段 / 列', // Field / column
+      difference: '差别', // Difference
+      sqlByHand: 'SQL（手动执行）', // SQL (to run by hand)
+      safe: '安全：不丢数据', // Safe: nothing is lost
+      unsafe: '会丢数据', // Data would be lost
+      noSql: '改掉这些值，或者重建（它们会变成空）', // Change the values, or rebuild (they become empty)
+    },
+    rb: {
+      kept: '原样复制', // Copied
+      added: '新加（空）', // New, empty
+      converted: '转换', // Converted
+      unfit: '丢 {n} 个', // {n} lost
+      lost: '丢掉（只在备份里）', // Lost (only in the backup)
+      values: '{n} 个值', // {n} values
+      repeated: '不能重建：{list} 有重复的值（唯一）。', // Not possible: {list} have values that are there more than once (unique).
+      typeName: '输入 {name} 来确认重建', // Type {name} to rebuild
+    },
     moreHintDefaultLimits: '更多：提示、默认值、范围、选项、关联', // More: hint, default, limits, choices, reference
     removeTheField: '删除字段', // Remove the field
     hint: '提示', // Hint
@@ -156,6 +261,9 @@ export const zhDesigner: CmsTexts = {
     'kind.datetime': '日期时间', // Date and time
     'kind.select': '选项', // Choice
     'kind.image': '图片', // Picture
+    'kind.file': '文件', // File
+    'kind.card': '卡片', // Card
+    'kind.swatch': '背景（色板）', // Background (swatch)
     'kind.email': '邮箱', // Email
     'kind.url': '网址', // Web address
     'kind.ref': '关联', // Reference
@@ -169,6 +277,34 @@ export const zhDesigner: CmsTexts = {
     'actionHint.create': '新建记录（表单）', // Add records (forms)
     'actionHint.update': '修改记录', // Change records
     'actionHint.delete': '删除记录', // Delete records
+    newCollection: '新建集合', // New collection
+    nameRules: 'a-z、0-9 和 _，以字母开头：news、products、messages。以后不能改。', // a-z, 0-9 and _, a letter first: news, products, messages. It stays as it is.
+    nameFirst: '请先填名字。', // A name first.
+    dropTheNewCollection: '放弃新集合 {name}？它还没有保存。', // Drop the new collection {name}? It is not saved yet.
+    deleteAll: '全部删除', // Delete all
+    remove: '删除', // Remove
+    rollup: '计算自', // Worked out from
+    rollupHint: '指向这里的另一个集合的记录：chapter.book count、vote.answer sum value（不填：和普通字段一样写入）', // The records of another collection that point here: chapter.book count, vote.answer sum value (empty: written like any field)
+    rollupHint2: '指向这里的另一个集合的记录：chapter.book count、vote.answer sum value、chapter.book last title by n（不填：和普通字段一样写入）', // The records of another collection that point here: chapter.book count, vote.answer sum value, chapter.book last title by n (empty: written like any field)
+    comments: '评论', // Comments
+    commentsHint: '会员可以评论记录（评论区块）；通知会告诉记录相关的人', // Members comment on a record (the Comments block); a notice tells the people of the record
+    commentsOn: '记录可以评论', // Records have comments
+    commentsRating: '带评分（1–5 星）', // With a rating (1–5 stars)
+    commentsModerate: '新评论要审核后显示', // New comments wait for a moderator
+    commentsRoles: '谁能写（角色；login：所有会员）', // Who may write (roles; login: every member)
+    commentsModerators: '审核人（角色；编辑总是可以）', // Moderators (roles; editors always)
+    commentsNotify: '通知这些字段里的会员', // Tell the members in these fields
+    commentsLink: '通知点了去哪', // A notice goes to
+    noOverlap: '时间不能重叠', // Times may not overlap
+    noOverlapHint: '预约：同一员工的新预约和已有的时间重叠就拒绝（服务器上一个一个检查）', // Bookings: a new one that meets another of the same staff is refused (one at a time on the server)
+    noOverlapOn: '时间和别的记录重叠时拒绝', // Refuse a record whose time meets another
+    noOverlapStartEnd: '开始 | 结束（日期或时间字段）', // Start | end (date or time fields)
+    noOverlapSame: '只和这些字段相同的比（空：所有记录）', // Only with the same (fields; empty: any two)
+    noOverlapUnless: '不算在内的（JSON 筛选）', // Those that don't count (JSON filter)
+    'action.export': '下载', // Download
+    'actionHint.export': '把记录下载成 CSV（页面的动作）', // Download records as CSV (the action of a page)
+    'kind.tags': '标签（一组词）', // Tags (a list of words)
+    'kind.lines': '明细行（如发票的行）', // Rows (an invoice's lines)
   },
   data: {
     theNameNameWon: '名字 {name} 不行：字母、数字和 _', // The name {name} won't do: letters, digits and _
@@ -214,6 +350,44 @@ export const zhDesigner: CmsTexts = {
     aFlow: '流程', // A flow
     anObjectIsNeeded: '需要一个对象', // An object is needed
     ok: '确定', // OK
+    oneByKey: '一条：用地址里它自己的代码，谁有代码谁能看（/o/:code）', // One: by a code of its own in the address, for whoever has it (/o/:code)
+    keyField: '代码字段', // Its code
+    keyFieldHint: '唯一且别人猜不到的字段（流程的 code(16)）：以服务器身份读取，不受集合规则限制', // A unique field whose values nobody can guess (code(16) of a flow): the record is read as the server, without the rules of the collection
+    onlyFields: '只给这些字段', // Only these fields
+    onlyFieldsHint: '有代码的人能看到的：字段, 字段 …', // What whoever has the code sees: field, field …
+    search: '搜索', // Search
+    searchHint: '地址里的词（?q=）出现在这些字段之一：q | title, author', // Words of the address (?q=) in any of these fields: q | title, author
+    neighbors: '上一条和下一条', // Before and after
+    neighborsHint: '按一个字段排的 prev 和 next，限定在另一个字段的同一值内：n | book（一本书的章节）', // prev and next by a field, within the same value of another: n | book (the chapters of a book)
+    groupBy: '分组', // Group by
+    groupByHint: '字段；时间可按 day、week、month、year：status, created_at:day。不填：全部算一行', // Fields; a time by day, week, month, year: status, created_at:day. Empty: one row of the whole
+    measures: '计算', // Work out
+    measuresHint: '名字 = count | sum:字段 | avg:字段 | min:字段 | max:字段 | distinct:字段，一行一个', // name = count | sum:field | avg:field | min:field | max:field | distinct:field, one a line
+    aggregateSortHint: '按分组或计算的结果：-sales', // By a group or what is worked out: -sales
+    atMost: '最多', // At most
+    countsAndSums: '集合的计数和合计', // Counts and sums of a collection
+    countsAndSums2: '计数和合计', // Counts and sums
+    live: '实时', // Live
+    liveHint: '服务器上集合有变化（别人的操作）就重新加载', // Loaded again when the collection changes on the server (what others do)
+    slotsDay: '日期', // Day
+    slotsDayHint: '=params.day（地址里的 YYYY-MM-DD）；空：今天', // =params.day (YYYY-MM-DD in the address); empty: today
+    slotsHours: '工作时间', // Hours of work
+    slotsHoursHint: '每天 09:00-12:00, 13:00-18:00，或者一个字段：{ mon: \'09:00-18:00\', sat: \'10:00-14:00\', \'2026-12-25\': \'\' }：=staff.hours', // 09:00-12:00, 13:00-18:00 every day, or a field with { mon: '09:00-18:00', … }: =staff.hours
+    slotsDuration: '时长（分钟）', // Minutes long
+    slotsStep: '每隔几分钟一个开始时间', // A start every … minutes
+    slotsLead: '至少提前几分钟', // Not sooner than … minutes
+    slotsAll: '已约的也列出', // The booked ones too
+    slotsAllHint: 'free: false（时间表）；否则只列空闲的', // free: false (a timetable); else only the free ones
+    slotsTaken: '已约的记录在', // Booked in
+    slotsTakenHint: '占用时间的集合记录（以服务器身份读，只用时间）', // The records of a collection that take a time (read as the server: only their times)
+    none: '（无）', // (none)
+    slotsStartEnd: '它的开始 | 结束', // Its start | end
+    slotsFilterHint: '这位员工的、没取消的：{ staff: =params.staff, status: { _neq: cancelled } }', // Those of this staff, not cancelled: …
+    slots: '可预约的时段', // Times that may be booked
+    slots2: '可预约时段', // Times to book
+    history: '记录的变更', // The changes of a record
+    historyHint: '保留记录历史的集合', // One that keeps the history of its records
+    historyId: '哪条记录', // Of the record
   },
   events: {
     goToAPage: '打开页面', // Go to a page
@@ -262,8 +436,35 @@ export const zhDesigner: CmsTexts = {
     thisBlockHasNo: '这个元素没有事件。按钮、链接等才有。', // This block has no events: buttons and links have.
     addAnAction: '+ 添加动作…', // + Add an action…
     theActionsRunOne: '动作依次执行。链接字段（如按钮的“链接”）和这里的“打开页面”效果一样。', // The actions run one after another. A link field (the link of a button) is the same as Go to a page.
+    changeAList: '修改列表（购物车、已选项）', // Change a list (a cart, things picked)
+    nameHint: 'count（页面的 state.count），或 local.size：保存在设备上，所有页面可用', // count (state.count of the page), or local.size: kept on the device for every page
+    list: '列表', // List
+    listHint: 'local.cart（保存在设备上），或 picked（页面的 state）', // local.cart (kept on the device), or picked (state of the page)
+    listOp: '操作', // What
+    listAdd: '添加（相同的累加）', // Add (the same one adds up)
+    listToggle: '添加或移除', // Add or take out
+    listUpdate: '修改一项', // Change one
+    listRemove: '移除一项', // Remove one
+    listClear: '清空', // Empty it
+    item: '项', // Item
+    itemHint: '表达式：{ id: item.id, qty: 1 }；修改：要改的值', // An expression: { id: item.id, qty: 1 }; update: the values that change
+    sameBy: '按这些字段判断相同', // The same by
+    sameByHint: '两项相同的字段：id, options', // Fields that make two items the same: id, options
+    addsUp: '累加字段', // Adds up
+    addsUpHint: '添加相同项时累加的字段（qty）；0 或更少：移除', // The field that adds up when the same item is added (qty); 0 or less: taken out
+    index: '或按位置', // Or by its place
+    csv: '下载记录（CSV）', // Download records (CSV)
+    print: '打印页面', // Print the page
+    collection: '集合', // Collection
+    csvHint: '由集合的“下载”规则决定谁可以（会员：自己的记录）', // Its rules of export say who may (a member: their own records)
+    filter: '只要', // Only
+    csvFilterHint: 'JSON，每个字段一个值；值可以用 {{ }}：{"month": "{{params.month}}"}', // JSON, a value for each field; values may use {{ }}: {"month": "{{params.month}}"}
+    filterJson: '只要（JSON）', // Only (JSON)
+    fileName: '文件名', // File name
   },
   fields: {
+    noCard: '（无）', // (none)
+    noSwatch: '无', // None
     insertDataOfThe: '插入数据（页面的数据、地址参数、列表的 item）', // Insert data (of the page, the address, the item of a list)
     data: '数据', // Data
     anExpressionOrData: '用表达式或数据（如 item.name）', // An expression or data (item.name)
@@ -286,6 +487,10 @@ export const zhDesigner: CmsTexts = {
     orAColorOf: '或者自己选一个颜色', // or a color of your own
     icon: '图标', // Icon
     searchHomeArrowUser: '搜索：home, arrow, user …', // Search: home, arrow, user …
+    ownItems: '（区块自己的几项）', // (its own items)
+    menus: '菜单', // Menus
+    swatchDark: '深色模式时（×：相同）', // In dark mode (× : the same)
+    swatchSame: '相同', // The same
   },
   filter: {
     yes: '是', // yes
@@ -316,6 +521,11 @@ export const zhDesigner: CmsTexts = {
     changedBy: '修改者', // Changed by
   },
   flows: {
+    flow: '流程', // Flow
+    exportSome: '导出…', // Export…
+    exportHint: '把流程存成一个文件，在「导出 / 导入」里导入', // Flows in a file, to import in Site › Export / import
+    exportOne: '导出', // Export
+    exportOneHint: '把这个流程存成一个文件，在「导出 / 导入」里导入', // This flow in a file, to import in Site › Export / import
     dropTheChangesThat: '有没保存的修改，放弃？', // Drop the changes that are not saved?
     theNameOfThe: '流程的名字（a-z、0-9、_、-），例如 contact：', // The name of the flow (a-z, 0-9, _, -), e.g. contact:
     theNameHasA: '名字只能有 a-z、0-9、_ 和 -。', // The name has a-z, 0-9, _ and -.
@@ -458,14 +668,25 @@ export const zhDesigner: CmsTexts = {
     'status.skip': '跳过', // skipped
     'status.invalid': '检查没过', // not valid
     'status.error': '出错', // failed
+    newFlow: '新建流程', // New flow
+    name: '名字', // Name
+    nameRules: 'a-z、0-9、_ 和 -：contact、order-paid。表单和按钮用这个名字调用它。', // a-z, 0-9, _ and -: contact, order-paid. Forms and buttons call it by this name.
+    nameFirst: '请先填名字。', // A name first.
+    make: '新建', // Make it
+    dropTheNewFlow: '放弃新流程 {name}？它还没有保存。', // Drop the new flow {name}? It is not saved yet.
+    onlyWhenHint: 'input（记录）和 trigger.old（修改前）的表达式：input.status == \'done\' && trigger.old.status != \'done\'', // An expression of input (the record) and trigger.old (before a change): input.status == 'done' && trigger.old.status != 'done'
   },
   designer: {
+    steps: '步骤', // Steps
+    manage: '管理', // Manage
     site: '网站', // Site
     pages: '页面', // Pages
     data: '数据', // Data
     flows: '流程', // Flows
     members: '会员', // Members
     exportImport: '导出 / 导入', // Export / import
+    menus: '菜单', // Menus
+    packages: '包', // Packages
   },
   layers: {
     layout: '布局', // Layout
@@ -521,7 +742,6 @@ export const zhDesigner: CmsTexts = {
     save: '保存', // Save
     deleteTheMember: '删除会员', // Delete the member
     delete: '删除', // Delete
-    membersAreOffOn: '这个网站没有开会员：服务器上 new CmsApi({ members: true })。', // Members are off on this site: new CmsApi({ members: true }) on the server.
     emailOrName: '邮箱或名字', // Email or name
     search: '搜索', // Search
     signedUp: '注册', // Signed up
@@ -531,8 +751,18 @@ export const zhDesigner: CmsTexts = {
     switchOn: '启用', // Switch on
     deleteEmail: '删除 {email}？他保存的记录留着（created_by 是 m{id}）。', // Delete {email}? The records they saved stay (created_by m{id}).
     inAll: '共 {n} 个', // {n} in all
+    offTitle: '这个网站没有开启会员。', // Members are switched off on this site.
+    offHow: '访客不能注册和登录，这里也不能新建会员。开启的方法：在应用的 api/src/service/api.ts 里写', // Visitors can not sign up or sign in, and no member can be made here. To switch them on: in api/src/service/api.ts of the app,
+    offThen: '，然后重新构建并启动服务器。', // , then build and start the server again.
   },
   menu: {
+    saveAsGlobal: '存成全局区块…', // Save as a global block…
+    saveAsGlobalTitle: '存成全局区块', // Save as a global block
+    saveAsGlobalHint: '字母、数字、- _ .。页面从区块里的「全局区块」放进去；改一次，用到它的页面都变。', // Letters, digits, - _ . …
+    idTaken: '已经有这个 id 的页面', // There is a page with this id
+    useItHere: '这里', // Here
+    useItHereHint: '这里换成这个全局区块', // Put the global block here instead of this block
+    save: '保存', // Save
     duplicate: '复制一份', // Duplicate
     copy: '复制', // Copy
     cut: '剪切', // Cut
@@ -550,6 +780,12 @@ export const zhDesigner: CmsTexts = {
     delete: '删除', // Delete
   },
   editor: {
+    saveAs: '另存为…', // Save as…
+    saveAsTitle: '把 {id} 另存为', // Save {id} as
+    saveAsPage: '存成页面…', // Save as a page…
+    saveAsMenu: '另存为副本、框架或全局区块', // Save as a copy, a frame or a global block
+    saveAsHint: '副本包含还没保存的修改；这一个保持上次保存的样子。保存后在这里打开副本。', // The copy has what is not saved yet; this one stays as it was saved. The copy is opened here.
+    saveAndOpen: '保存并打开', // Save and open
     phone: '手机', // Phone
     tablet: '平板', // Tablet
     laptop: '电脑', // Laptop
@@ -631,6 +867,21 @@ export const zhDesigner: CmsTexts = {
     selected: '已选 {n} 个', // {n} selected
   },
   pages: {
+    card: '卡片', // Card
+    cards: '卡片', // Cards
+    cardsHint: '列表怎样显示每一项（它的数据：item）；由列表或记录选择用哪一个。', // How a List shows each item (its data: item); a List or a record chooses one.
+    status: '状态', // Status
+    updated: '更新', // Updated
+    saveAsFrame: '存成框架…', // Save as a frame…
+    saveAsGlobal: '存成全局区块…', // Save as a global block…
+    saveAsFrameTitle: '把 {id} 存成框架', // Save {id} as a frame
+    saveAsGlobalTitle: '把 {id} 存成全局区块', // Save {id} as a global block
+    saveAsPageTitle: '把 {id} 存成页面', // Save {id} as a page
+    asFrameHint: '复制成一个框架（页面外面的部分）。页面放进去的位置是「页面内容」（Slot）：没有的话加在最后，再把它拖到该放的地方。页面在「框架」里选它。', // A copy of it as a frame …
+    asGlobalHint: '把里面的内容复制成一个全局区块：页面从区块里的「全局区块」放进去；改一次，用到它的页面都变。', // A copy of what is in it as a global block …
+    export: '导出', // Export
+    exportSome: '导出…', // Export…
+    exportHint: '把页面存成一个文件，在「导出 / 导入」里导入', // Pages in a file, to import in Site › Export / import
     pages: '页面', // Pages
     pagesWithAnAddress: '有地址的页面', // Pages with an address
     frames: '框架', // Frames
@@ -669,8 +920,54 @@ export const zhDesigner: CmsTexts = {
     revisionThen: '到时发布的是版本 {rev}，之后的修改不在里面', // Revision {rev} is published then: later changes are not in it
     deleteId: '删除 {id}？', // Delete {id}?
     copyForLang: '{lang} 语言副本', // Copy for {lang}
+    more: '更多', // More
+    openIt: '打开页面', // Open it
+    exportFiles: '导出为静态网站', // Export as a static site
+    exportFilesHint: '把页面导出为静态网站的文件，放到 GitHub Pages 等没有服务器的地方', // Pages as files for GitHub Pages and other hosts without a server
+    deleteName: '删除 {name}？', // Delete {name}?
+  },
+  exportParts: {
+    pages: '导出页面', // Export pages
+    collections: '导出集合', // Export collections
+    flows: '导出流程', // Export flows
+    download: '下载（{n}）', // Download ({n})
+    nothing: '至少选一个。', // Choose at least one.
+    what: '「导出 / 导入」格式的文件：在那里导入，这个服务器或别的服务器都可以。', // A file in the format of Site › Export / import: import it there, on this server or another one.
+    chosen: '选了 {n} 个', // {n} chosen
+    records: '带上它们的记录', // With their records
+  },
+  static: {
+    title: '导出为静态网站', // Export as a static site
+    export: '导出', // Export
+    what: '把页面导出为文件，给没有服务器的地方用，比如 GitHub Pages：一个 zip，每个页面一个 index.html，加上网站的脚本和媒体文件。把里面的内容放到那里提供网页的文件夹（GitHub：仓库的 docs/，或者 gh-pages 分支）。', // The pages as files for a host without a server, such as GitHub Pages: …
+    folder: '文件夹', // Folder
+    folderHint: '网站在那里的位置：仓库的 GitHub Pages 是 /<仓库名>；自己的域名或 <用户名>.github.io 就空着', // Where the site is on its host: …
+    languages: '语言', // Languages
+    pages: '页面', // Pages
+    all: '全选', // all
+    none: '全不选', // none
+    hasParams: '带参数的地址：它有很多页', // An address with parameters: it has many pages
+    notPublished: '还没有发布', // Not published
+    follow: '也导出这些页面链接到的带参数的页面（比如列表里的每篇文章）', // Also the pages with parameters that these pages link to (each article of a list)
+    serverOnly: '表单、登录和会变的列表需要服务器：导出的文件里显示的是导出时的样子，提交不了。', // Forms, sign-in and lists that change need the server: …
+    nothing: '请选择页面和语言。', // Choose pages and languages.
+    page: '第 {n} / {all} 页：{address}', // Page {n} of {all}: {address}
+    file: '第 {n} / {all} 个文件：{name}', // File {n} of {all}: {name}
+    problems: '导出了，但下面这些没有包括进去：', // Exported, but these were left out:
   },
   panels: {
+    card: '卡片', // Card
+    cardSample: '预览用的数据', // Shown here with
+    cardSampleHint: '这里用这个集合的第一条记录作为 item（列表里显示它自己的每一项）', // The first record of this collection is its item here (a List shows its own items)
+    noSample: '（无记录）', // (no record)
+    adminMenu: '后台菜单', // In the admin menu
+    showInTheAdmin: '放在后台菜单', // Show in the admin
+    adminMenuHint: '显示在后台菜单的「管理」下面，点开就是这个页面。只有管理员能看（除非「谁能看」另外设置）。只显示已发布的页面。', // Under Manage in the admin menu …
+    menuText: '菜单文字', // Text in the menu
+    emptyTheTitle: '空：页面的标题', // Empty: the title of the page
+    menuIcon: '图标', // Icon
+    menuOrder: '顺序', // Order
+    smallerFirst: '小的在前', // Smaller first
     pagesCanChangeThis: '页面里可以改这一项（再点一下取消）', // Pages can change this (press to stop)
     letThePagesThat: '让用到这个全局块的页面可以改这一项', // Let the pages that use this global block change this
     globalBlock: '全局块', // Global block
@@ -743,6 +1040,12 @@ export const zhDesigner: CmsTexts = {
     setNow: '现在定的是 {at}（{by}）。', // Set now: {at} ({by}).
   },
   siteSettings: {
+    swatches: '色板', // Swatches
+    swatchesHint: '背景和上面的文字颜色：{ "brand": { "light": "linear-gradient(135deg, #f97316, #db2777)", "dark": "#7c2d12", "text": "#fff" } }', // Backgrounds with their texts: …
+    palettes: '配色方案', // Palettes
+    palettesHint: '另外几套颜色和色板：{ "warm": { "label": "暖色", "colors": { "brand": "#ea580c" }, "swatches": { … } } }；设备可以选一个（set local.palette）', // Other sets of colors and swatches: …
+    palette: '配色方案', // Palette
+    paletteHint: '设备没有选择时用这个', // Shown when the device has chosen none
     anObjectIsNeeded: '需要一个对象', // An object is needed
     edit: '编辑…', // Edit…
     siteSettings: '网站设置', // Site settings
@@ -757,6 +1060,8 @@ export const zhDesigner: CmsTexts = {
     save: '保存', // Save
   },
   style: {
+    swatch: '色板', // Swatch
+    swatchHint: '网站的一个背景和它的文字颜色：里面的内容都用它的颜色', // A background of the site with its text: what is inside takes its colors
     allWidths: '全部宽度', // All widths
     n768Tablet: '≥768 平板', // ≥768 tablet
     n992Laptop: '≥992 电脑', // ≥992 laptop
@@ -848,11 +1153,60 @@ export const zhDesigner: CmsTexts = {
     numbersArePixels50: '数字是像素；也可以写 50%、auto。颜色可以用主题颜色（$primary），会随深色模式变化。', // Numbers are pixels; 50% and auto work too. Theme colors ($primary) follow dark mode.
   },
   ui: {
+    nRows: '共 {n} 个', // {n} in all
     cancel: '取消', // Cancel
     ok: '确定', // OK
     clear: '清除', // Clear
+    drop: '放弃', // Drop them / Drop it
+    overwriteQ: '它在 {at} 被 {by} 保存过（在你打开之后）。用这里的内容覆盖吗？', // It was saved at {at} by {by}, after you opened it here. Overwrite that with what is here?
+    savedMeanwhile: '别人保存过', // Saved by someone else
+    overwrite: '覆盖', // Overwrite
+    save: '保存', // Save
+    delete: '删除', // Delete
   },
   blocks: {
+    layout: '排列', // Layout
+    'layout.grid': '网格（按宽度分列）', // Grid (columns by width)
+    'layout.wide': '上下排列', // One under another
+    'layout.list': '列表（中间有分隔线）', // A list with lines between
+    'layout.rank': '排行榜（1、2、3 …）', // A ranking (1, 2, 3 …)
+    'layout.scroll': '横向滚动一行', // A row that scrolls
+    'layout.scroll2': '横向滚动两行', // Two rows that scroll
+    'layout.scroll3': '三个一组横向滚动', // Lists of three that scroll
+    'layout.feature': '大图横向滚动', // Big ones that scroll
+    'layout.bento': '一大几小', // One big, then smaller
+    'layout.columns': '分栏（一栏内上下排列）', // Columns, one item under another
+    'layout.icons': '居中小图标', // Small ones in the middle
+    'layout.chips': '并排（按内容宽度）', // Side by side, as wide as they are
+    itemWidth: '每项宽度', // Width of an item
+    itemWidthHint: '0：用排列的默认值（滚动的行、图标）', // 0: of the layout (rows that scroll, icons)
+    card: '卡片', // Card
+    cardHint: '每一项用的卡片（网站 › 卡片）；不选：用“每一项”里的区块', // A card for each item (Site › Cards); none: the blocks of Each item
+    cardProps: '卡片的值', // Values of the card
+    cardPropsHint: '卡片允许修改的属性：{ "showPrice": false }', // The props that the card lets change: { "showPrice": false }
+    cardSwatch: '每一项的背景', // Background of each item
+    cardRadius: '每一项的圆角', // Corners of each item
+    cardPadding: '每一项的内边距', // Space inside each item
+    cardPaddingHint: '每一项有背景时', // With a background of each item
+    deco: '装饰线', // Decorative line
+    decoKind: '样式', // Kind
+    'deco.solid': '实线', // Solid
+    'deco.gradient': '渐变', // Gradient
+    'deco.fade': '两端淡出', // Fading out
+    'deco.glow': '发光', // Glowing
+    'deco.neon': '霓虹（颜色轮换）', // Neon (its colors in turn)
+    'deco.laser': '激光（光点跑过）', // Laser (a light runs along)
+    'deco.shine': '渐变加闪光', // Gradient with a shine
+    'deco.wave': '流动条纹', // Moving stripes
+    'deco.bands': '流动色带', // Moving bands
+    'deco.dots': '圆点', // Dots
+    'deco.dashes': '虚线', // Dashes
+    decoColors: '颜色（色板）', // Colors (of a swatch)
+    decoColorsHint: '不选：网站的主色', // None: the color of the site
+    decoHeight: '高度', // Height
+    decoLength: '长度', // Length
+    decoLengthHint: '100%、40%，或数值：64', // 100%, 40%, or points: 64
+    decoMove: '动起来', // Moves
     heading: '标题', // Heading
     text: '文字', // Text
     level: '级别', // Level
@@ -899,6 +1253,20 @@ export const zhDesigner: CmsTexts = {
     atMost: '最多显示', // At most
     pageLinks: '分页链接', // Page links
     whenTheDataHas: '数据有多页时（?page=2）', // When the data has more pages (?page=2)
+    pagerLinks: '‹ 上一页  2 / 5  下一页 ›（搜索引擎能跟着走）', // ‹ Previous  2 / 5  Next › (search engines follow them)
+    pagerNumbers: '页码', // Page numbers
+    pagerNone: '不显示（或者用「换页」区块）', // None (or a Pager block)
+    pager: '换页', // Pages
+    pagerDataHint: '和列表用同一份数据（记录的数据源）：换的是它的页', // The same data as the List (a data source of records): its pages
+    pagerCompact: '‹ 2 / 5 ›（窄）', // ‹ 2 / 5 › (narrow)
+    pagerJump: '跳到第几页的输入框', // A box to go to a page
+    pagerSizes: '每页几条', // How many on a page
+    pagerSizesHint: '可选的条数，如 10, 30, 50（?size=）；空：按数据源', // Choices, as 10, 30, 50 (?size=); empty: as the data source says
+    pagerAlways: '只有一页也显示', // Also with one page
+    align: '对齐', // Align
+    left: '左', // Left
+    center: '居中', // Center
+    right: '右', // Right
     eachItem: '每一项', // Each item
     whenThereIsNone: '没有数据时', // When there is none
     form: '表单', // Form
@@ -1028,6 +1396,318 @@ export const zhDesigner: CmsTexts = {
     dropEachItem: '+ 每一项（用 item 取数据）', // + each item (its data: item)
     dropFixedTop: '+ 固定顶部', // + fixed top
     dropFixedBottom: '+ 固定底部', // + fixed bottom
+    siteMenu: '网站的菜单', // Menu of the site
+    siteMenuHint: '网站 › 菜单。不选：用下面这几项。', // Site › Menus. None: the items below.
+    levels: '显示几级', // Levels shown
+    links: '文字链接', // Links
+    buttons: '按钮', // Buttons
+    panelWidth: '面板宽度', // Width of a panel
+    panelWidthHint: '打开全局块（大菜单）的项', // An item that opens a global block (a mega menu)
+    sideMenu: '侧边菜单', // Side menu
+    docs: '文档', // Docs
+    gettingStarted: '入门', // Getting started
+    whichItems: '显示哪些', // Which items
+    allItems: '全部', // All
+    theCurrentSection: '当前栏目下面的', // Those below the current top item
+    showTitle: '上面加标题', // A title above
+    openAll: '所有层都展开', // All levels open
+    filled: '当前项填色', // The current one filled
+    aLineAtTheSide: '旁边一条线', // A line at the side
+    footerMenu: '页脚菜单', // Footer menu
+    contact: '联系我们', // Contact
+    help: '帮助', // Help
+    faq: '常见问题', // FAQ
+    columnWidth: '每栏宽度', // Width of a column
+    titleColor: '标题颜色', // Color of the titles
+    menuButton: '带菜单的按钮', // Button with a menu
+    more: '更多', // More
+    menuOpensAt: '菜单出现在', // The menu opens at
+    theLeft: '左边', // The left
+    theRight: '右边', // The right
+    menuWidth: '菜单宽度', // Width of the menu
+    breadcrumb: '面包屑', // Breadcrumb
+    homeText: '首页', // The home page
+    homeTextHint: '空着：不显示', // Empty: not shown
+    separator: '分隔', // Between
+    showCurrent: '最后显示当前页', // The current page at the end
+    langSwitch: '语言切换', // Languages
+    aButtonWithAMenu: '按钮加下拉', // A button with a menu
+    shown: '显示', // Shown
+    langNames: '名称（English、中文）', // Names (English, 中文)
+    langCodes: '代码（EN、ZH）', // Codes (EN, ZH)
+    menuItem: '菜单项', // Menu item
+    withoutPicture: '没有图片时', // Without a picture
+    withoutPictureHint: '没有图片时，在专属颜色上显示一段文字（书名、人名）', // A text on a color of its own (the title of a book, a name) when there is no picture
+    withoutPictureSmall: '小字', // Its small text
+    qrCode: '二维码', // QR code
+    qrValue: '地址或文字', // Address or text
+    itemAlsoCalled: '每一项也叫', // Each is also called
+    itemAlsoCalledHint: '给每一项起个名字（product）：里面的列表仍能用 product.name', // A name for the item (product): a list inside it still sees product.name
+    choice: '选择', // Choice
+    keptAs: '保存为', // Kept as
+    keptAsHint: 'size（页面的 state.size）、local.size（保存在设备上，所有页面可用）；在列表里：size_{{item.id}}', // size (state.size of the page), local.size (on the device for every page); in a list: size_{{item.id}}
+    chips: '标签', // Chips
+    segmented: '分段', // Segments
+    stepper: '数字加减', // A number with − and +
+    switch: '开关', // On or off
+    options: '选项', // Options
+    optionsHint: '值的列表或 { value, label }，或记录（item.specs、data.sizes）', // A list of values or { value, label }, or records (item.specs, data.sizes)
+    valueField: '记录的值字段', // Value of a record
+    labelField: '记录的显示字段', // Label of a record
+    choiceStartHint: '不填：第一个选项（数字加减：最小值）', // Empty: the first option (a stepper: min)
+    min: '最小', // Least
+    max: '最大', // Most
+    shortcut: '键盘按键', // Key of the keyboard
+    key: '按键', // Key
+    keyHint: 'ArrowLeft、ArrowRight、ArrowUp、ArrowDown、Enter、Escape、一个字母（j、k）、/ ……', // ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Enter, Escape, a letter (j, k), / …
+    board: '看板', // Board
+    boardAdd: '列上的 + 去哪', // The + of a column goes to
+    boardAddHint: '/tasks/new?status={column}（空：没有 +）', // /tasks/new?status={column} (none: no +)
+    boardCard: '每张卡片', // Each card
+    boardCollectionHint: '移动卡片后保存到哪', // Where a moved card is saved
+    boardColumns: '各列', // Columns
+    boardColumnsHint: '代替选项：[{ "id": "todo", "title": "待办", "color": "#888", "limit": 5 }]', // Instead of the options: [{ "id": "todo", "title": "To do", "color": "#888", "limit": 5 }]
+    boardField: '分列字段', // Column field
+    boardFieldHint: '一个选项字段：每个选项一列', // A select field: a column for each of its options
+    boardItemsHint: '记录：{{ tasks }}（页面的数据源）', // The records: {{ tasks }} (a data source of the page)
+    boardLink: '点卡片去哪', // A card goes to
+    boardLinkHint: '/tasks/{id}（{ } 里是记录的值）', // /tasks/{id} (the values of the record in { })
+    boardLocked: '卡片不能移出的列', // Cards stay in
+    boardLockedHint: '这些列的卡片不能移走：done', // Columns whose cards may not leave: done
+    boardOrder: '排序字段', // Order field
+    boardOrderHint: '数字字段，记住在列里的位置（空：不记）', // A number field for the place in a column (none: not kept)
+    calendar: '日历', // Calendar
+    calendarAdd: '点空白日子去哪', // An empty day goes to
+    calendarAddHint: '/events/new?start={date}（空：不做什么）', // /events/new?start={date} (none: nothing)
+    calendarCollectionHint: '拖动事件后保存到哪（空：不能拖）', // Where a dragged event is saved (none: they are not dragged)
+    calendarColor: '颜色字段', // Color field
+    calendarDay: '日', // Day
+    calendarEnd: '结束字段', // End field
+    calendarEndHint: '空：一小时（日期则一天）', // None: an hour (a day for a date)
+    calendarItemsHint: '记录：{{ events }}（页面的数据源）', // The records: {{ events }} (a data source of the page)
+    calendarLink: '点事件去哪', // An event goes to
+    calendarList: '列表', // List
+    calendarMonth: '月', // Month
+    calendarPlace: '地点字段', // Place field
+    calendarStart: '开始字段', // Start field
+    calendarStartHint: '日期（整天）或日期时间', // A date (a whole day) or a datetime
+    calendarView: '先显示', // First view
+    calendarViews: '可切换的视图', // Views
+    calendarWeek: '周', // Week
+    height: '高度', // Height
+    monday: '周一', // Monday
+    sunday: '周日', // Sunday
+    titleField: '标题字段', // Title field
+    weekStart: '每周从哪天开始', // Weeks start on
+    comments: '评论', // Comments
+    commentsCollectionHint: '开了评论的集合（数据 › 集合 › 评论）', // One with comments (Data › the collection › Comments)
+    commentsLogin: '登录页', // Sign in at
+    commentsRecord: '哪条记录', // The record
+    commentsRecordHint: '它的 id：{{ record.id }}', // Its id: {{ record.id }}
+    iconSize: '大小', // Size
+    noticeBell: '通知铃铛', // Notice bell
+    noticeBellTo: '点了去哪', // Goes to
+    noticeList: '通知', // Notices
+    shimmer: '加载时显示闪光', // Shimmer until it comes
+    shimmerHint: '图片加载时显示灰色方块和划过的光（卡片的封面）', // A gray box with a band of light going over it while the picture loads (the covers of cards)
+    'layout.iconGrid': '一行五个，每页十个可滑动（金刚区）', // Five a row, pages of ten that slide
+    chart: '图表', // Chart
+    chartDataHint: '数据行：{{ byMonth }}（集合按字段的计数和合计）', // Rows: {{ byMonth }} (counts and sums of a collection, by a field)
+    chartKind: '类型', // Kind
+    chartColumn: '柱状', // Columns
+    chartBar: '条形', // Bars
+    chartLine: '折线', // Lines
+    chartArea: '面积', // Areas
+    chartPie: '饼图', // Pie
+    chartDonut: '环形', // Donut
+    chartBars: '条形列表', // A list of bars
+    chartLabel: '名称字段', // Label field
+    chartLabelHint: '每行叫什么：数据的分组（created_at、category）', // What each row is called: a group of the data (created_at, category)
+    chartValues: '数值字段', // Value fields
+    chartValuesHint: '一个或几个：income, spending（每个一组；饼图用第一个）', // One or more: income, spending (a series each; a pie: the first)
+    chartNames: '各组的名字', // Names of the series
+    chartNamesHint: '收入, 支出（默认用字段名）；有“分组字段”时：in: 收入, out: 支出', // Income, Spending (default: the fields); with a series field: in: Income, out: Spending
+    chartSeries: '分组字段', // Series field
+    chartSeriesHint: '按两个字段汇总的行（月份和类型）：每种类型一组；数值字段是合计', // Rows of an aggregate by two fields (month and kind): a series for each kind; the value field: the sum
+    chartColors: '颜色', // Colors
+    chartColorsHint: '#16a34a, $brand（默认用图表的颜色）', // #16a34a, $brand (default: those of the charts)
+    chartPrefix: '数字前面', // Before the numbers
+    chartDecimals: '小数位', // Decimals
+    chartStacked: '堆叠', // Stacked
+    chartShowValues: '显示数字', // Numbers on it
+    chartEmpty: '没有数据时', // Without data
+    formOffline: '没网也能提交', // Also without a connection
+    formOfflineHint: '新记录先存在设备上（local.outbox），联网后再发送', // A new record is kept on the device (local.outbox) and sent when there is a connection
+    schedule: '日程（按天）', // Schedule of a day
+    scheduleItemsHint: '这一天的记录：{{ bookings }}（页面的数据源）', // The records of the day: {{ bookings }} (a data source of the page)
+    scheduleResources: '列', // Columns
+    scheduleResourcesHint: '员工、房间…：{{ staff }}；没有就是一列', // The staff, the rooms …: {{ staff }}; none: one column
+    scheduleResourceField: '分列的字段', // Field of the column
+    scheduleResourceFieldHint: '记录里指明它在哪一列的字段（引用）', // The field of a record that names its column (a ref)
+    scheduleResourceTitle: '列标题字段', // Title of a column
+    scheduleDay: '日期', // Day
+    scheduleDayHint: 'YYYY-MM-DD（地址里的 ?day=）；空：今天', // YYYY-MM-DD (the address: ?day=); empty: today
+    scheduleSub: '第二行字段', // Second line field
+    scheduleFrom: '从（几点）', // From (hour)
+    scheduleTo: '到（几点）', // To (hour)
+    scheduleHourHeight: '一小时的高度', // Height of an hour
+    scheduleStep: '空闲时段每隔几分钟', // A free time every … minutes
+    scheduleAdd: '点空闲时段去', // A free time goes to
+    scheduleAddHint: '/book?staff={resource}&start={start}（还有 {date}、{time}；空：不能点）', // /book?staff={resource}&start={start} ({date}, {time} too; none: nothing)
+    scheduleDays: '前一天和后一天', // The day before and after
+  },
+  menus: {
+    dropChanges: '放弃这个菜单的修改吗？', // Drop the changes of this menu?
+    deleteWithSub: '删除这一项和它下面的项吗？', // Delete this item and the items under it?
+    saved: '已保存（草稿：发布后访客才看到）。', // Saved (a draft: Publish makes it the one visitors see).
+    published: '已发布：访客现在看到的就是它。', // Published: visitors see it now.
+    newMenu: '新建菜单', // New menu
+    id: 'ID', // Id
+    idHint: '字母、数字、- 和 _：main、footer-menu、docs。区块用它来指定菜单。', // Letters, digits, - and _: main, footer, docs. Blocks name the menu by it.
+    idFirst: '先填 ID。', // An id first.
+    badId: '字母、数字、- 和 _。', // Letters, digits, - and _.
+    idTaken: '已经有这个 ID 的页面或菜单。', // There is a page or a menu with this id.
+    noLangLeft: '每种语言都已经有副本了（或者网站只有一种语言）。', // Every language has its copy already (or the site has one language).
+    langCopy: '某种语言的副本', // A copy for a language
+    langCopyHint: '一般每一项的文字分语言填就够了。副本是这种语言单独的一份菜单（项目可以不同），这种语言的访客看到它。', // Usually the texts of each item are enough. A copy is a menu of its own for that language (other items): visitors in that language see it instead.
+    deleteQ: '删除菜单 {id} 吗？用它的区块会改为显示它们自己的几项。', // Delete the menu {id}? Blocks that show it show their own items then.
+    title: '菜单名称', // The name of the menu
+    addPages: '添加页面', // Add pages
+    addPagesHint: '每个选中的页面成为一项（文字是页面标题，可以再改）。地址里有 :id 的要在项上填值。', // Each page chosen is an item (its title, which can be changed). An address with :id needs a value: set it on the item.
+    add: '添加', // Add
+    noPageYet: '还没选页面', // no page yet
+    records: '记录', // Records
+    signsOut: '退出登录', // signs out
+    noLink: '（不链接）', // (no link)
+    noText: '（没有文字）', // (no text)
+    guestsShort: '未登录', // not signed in
+    membersShort: '已登录', // signed in
+    panelShort: '面板', // panel
+    offShort: '停用', // off
+    up: '上移', // Up
+    down: '下移', // Down
+    outdent: '移出上一项（升一级）', // Out of the item above (a level up)
+    indent: '放进上一项（成为子项）', // Into the item above (a sub item)
+    addSub: '加子项', // A sub item
+    copy: '复制一份', // A copy
+    delete: '删除', // Delete
+    empty: '还没有项目：+ 项目，或者 + 页面… 一次选几个页面。', // No items yet: + Item, or + Pages… to take some pages at once.
+    pickRecord: '{c} 的一条记录', // A record of {c}
+    pickRecordShort: '选一条记录…', // a record…
+    choosePage: '（选一个页面）', // (choose a page)
+    chooseItem: '选一项来修改。', // Choose an item to change it.
+    text: '文字', // Text
+    textHint: '每种语言一份；{{user.name}} 显示数据（登录的人）', // In each language; {{user.name}} shows data (who is signed in)
+    goesTo: '链接到', // Goes to
+    toPage: '页面', // A page
+    toUrl: '地址', // An address
+    toRecords: '集合的记录（每条一项）', // The records of a collection (an item each)
+    toNone: '不链接（下面各项的标题）', // Nowhere (a title of the items under it)
+    toLogout: '退出登录', // Sign out
+    page: '页面', // Page
+    paramHint: '地址里的值（/news/12 的 12）；{{params.id}} 用当前页面的值', // The value in the address (/news/12: 12); {{params.id}} takes the one of the page shown
+    query: '? 后面', // After ?
+    hash: '# 后面', // After #
+    hashHint: '页面上的位置（锚点）', // A place on the page (its anchor)
+    url: '地址', // Address
+    urlHint: '/about，或者 https://…', // /about, or https://…
+    collection: '集合', // Collection
+    chooseCollection: '（选一个集合）', // (choose a collection)
+    howMany: '几条', // How many
+    orderBy: '排序', // In the order of
+    defaultOrder: '（集合默认的）', // (the collection's)
+    textField: '文字取自', // Text from
+    titleField: '（标题字段）', // (the title field)
+    filter: '只要这些', // Only these
+    filterHint: '条件（JSON）：{"status":"published"}', // A filter (JSON): {"status":"published"}
+    recordPage: '记录的页面', // The page of a record
+    recordParam: 'id 填到', // Its id goes into
+    recordsHint: '有文字时这一项展开是这些记录；没有文字时记录直接替代这一项。', // With a text this item opens to the records; without one the records are items in its place.
+    newWindow: '新窗口打开', // In a new window
+    icon: '图标', // Icon
+    changeIcon: '换一个…', // Change…
+    chooseIcon: '选择…', // Choose…
+    description: '下面一行说明', // A line under it
+    descriptionHint: '在下拉、侧边菜单、面板里显示', // Shown in a dropdown, a side menu, a panel
+    badge: '角标', // Badge
+    badgeHint: '旁边的短文字：新、3', // A short text beside it: New, 3
+    whoSees: '谁能看到', // Who sees it
+    everybody: '所有人', // Everybody
+    guests: '只有没登录的', // Only those not signed in
+    members: '只有登录的', // Only those signed in
+    roles: '角色', // With a role
+    rolesHint: '只给有这些角色之一的人（逗号分开）：admin, vip', // Only with one of these roles (a comma between): admin, vip
+    panel: '打开面板', // Opens a panel
+    panelHint: '打开这一项时显示一个全局块（大菜单），代替下面的项', // A global block shown when the item is opened (a mega menu), instead of the items under it
+    noPanel: '（不打开面板）', // (no panel)
+    off: '停用', // Switched off
+    offHint: '保留在这里，不显示', // Kept here, not shown
+    preview: '访客看到的（已保存的）', // As a visitor sees it (saved)
+    previewHint: '没发布的页面、缺少值的链接，访客看不到。', // Items of pages that are not published, or without a value they need, are not shown to visitors.
+    previewEmpty: '（没有）', // (nothing)
+    menus: '菜单', // Menus
+    new: '新建', // New
+    noMenusYet: '还没有菜单。菜单做一次，页面上的区块（页头、侧边、页脚）来显示它。', // No menus yet. A menu is made once and shown by blocks on pages: the header, a side, the footer.
+    menu: '菜单', // Menu
+    chooseOrMake: '选一个菜单，或者新建一个（+ 新建）。', // Choose a menu, or make one (+ New).
+    rename: '名称（每种语言）', // The name (in each language)
+    changedSince: '发布后有修改', // changed since published
+    publishedState: '已发布', // published
+    draft: '草稿', // draft
+    langCopyShort: '语言副本…', // Language copy…
+    deleteMenu: '删除', // Delete
+    save: '保存', // Save
+    publish: '发布', // Publish
+    item: '项目', // Item
+    pagesMany: '页面…', // Pages…
+    recordsItem: '记录', // Records
+  },
+  stepsPanel: {
+    step: '步骤', // Step
+    source: '来源', // Source
+    steps: '步骤', // Steps
+    new: '新建', // New
+    ofCode: '这里写的', // Written here
+    ofTheApp: '应用代码里的', // Of the app (code)
+    ofLupineCms: 'lupine.cms 自带', // Of lupine.cms
+    srcCode: '这里写的', // Here
+    srcApp: '应用代码', // App code
+    srcBuiltIn: 'lupine.cms', // lupine.cms
+    noneYet: '还没有：「+ 新建」写一个。', // None yet: + New writes one.
+    chooseOrWrite: '选一个步骤，或者写一个新的（+ 新建）：流程需要的事情没有合适的步骤时，写几行代码就有了。', // Choose a step, or write a new one …
+    leaveUnsaved: '这个步骤还没保存，要离开吗？', // The step is not saved. Leave it?
+    savedItIsIn: '已保存：流程里马上就能用。', // Saved: flows may use it now.
+    deleteSure: '删除步骤 {type}？用到它的流程会在这一步出错。', // Delete the step {type}? …
+    delete: '删除', // Delete
+    save: '保存', // Save
+    saveFirst: '先保存：测试运行的是保存后的步骤。', // Save it first: the test runs the saved step.
+    notJson: '选项和输入要是 JSON。', // The options and the input: JSON.
+    optName: '名字', // Name
+    optKind: '类型', // Kind
+    optLabel: '显示名', // Label
+    optRequired: '必填', // Needed
+    optRequiredHint: '没填的话流程不能保存', // A flow is not saved without it
+    optRaw: '原样', // As written
+    optRawHint: '原样传入（不解析 {{ }}），由代码自己读', // Given as written …
+    addOption: '选项', // Option
+    type: '类型', // Type
+    typeHint: 'a-z 0-9 _ -，带一个点：text.slug、shop.points', // a-z 0-9 _ - with a dot …
+    label: '在流程里的名字', // Name in Flows
+    hint: '做什么', // What it does
+    group: '分组', // Group
+    whenItRuns: '什么时候运行', // When it runs
+    whenHint: 'any：每次；check：只检查时也运行；save：只在保存时（写入）；init：页面或表单打开时', // any: always; …
+    options: '选项', // Options
+    optionsHint: '在流程里这个步骤要填的内容（代码里是 opts.<名字>）', // What the step asks for in Flows …
+    code: '代码', // Code
+    whatTheCodeGets: '代码能用什么', // What the code gets
+    appStepHint: '应用代码里的步骤（defineAction）：在代码里修改。', // A step of the app's code …
+    builtInHint: 'lupine.cms 自带的步骤。', // A step of lupine.cms.
+    test: '测试', // Test
+    testHint: '在一个只有这一步的流程里运行保存后的步骤。check：不写入（save 模式的步骤跳过）；save：真的运行。', // Runs the saved step …
+    testOptions: '选项（JSON）', // Options (JSON)
+    testInput: '流程的输入（JSON）', // Input of the flow (JSON)
+    run: '运行', // Run
   },
   steps: {
     message: '错误提示', // Message
@@ -1109,7 +1789,7 @@ export const zhDesigner: CmsTexts = {
     flow: '流程', // Flow
     itsInput: '给它的输入', // Its input
     sendAMail: '发邮件', // Send a mail
-    theAppGivesThe: '应用要提供发信的方式（CmsApi 的 mail）', // The app gives the way to send (mail of CmsApi)
+    theAppGivesThe2: '.env 的 CMS_MAIL（smtps://用户:密码@主机:465），或 CmsApi 的 mail', // CMS_MAIL of the .env (smtps://user:password@host:465), or the mail option of CmsApi
     to: '收件人', // To
     commasBetweenEnvSite: '逗号分开；{{env.SITE_MAIL}}', // Commas between; {{env.SITE_MAIL}}
     subject: '标题', // Subject
@@ -1129,5 +1809,124 @@ export const zhDesigner: CmsTexts = {
     headers: '请求头', // Headers
     bodyJson: '内容（JSON）', // Body (JSON)
     timeOutSeconds: '超时（秒）', // Time out (seconds)
+    aggregateRecords: '统计记录（计数、求和）', // Count and sum records
+    aggregateHint: '不分组：一个对象（{ orders: 3, sales: 42 }）；分组：一个列表，每组一行', // Without groups: one object ({ orders: 3, sales: 42 }); with groups: a list, a row a group
+    groupBy: '分组', // Group by
+    measures: '计算', // Work out
+    sort: '排序', // Sort
+    limit: '最多', // At most
+    collect: '收集成列表', // Gives the list of
+    collectHint: '每次之后的值：{{ { id: item.id, sum: item.qty * item.price } }}（不填：次数）', // {{ { id: item.id, sum: item.qty * item.price } }} after each (none: how many)
+    textSections: '把文字分成章节', // Cut a text into sections
+    textSectionsHint: '一本书、一份手册：在标题行处切开（"第X章"、"Chapter N"，或一个规则），没有标题就按长度切。得到 { title, vol, body, words } 的列表', // A book, a manual: at the lines that are titles ("第X章", "Chapter N", or a pattern), else by length. A list of { title, vol, body, words }
+    titlePattern: '标题（正则表达式）', // Titles (a regular expression)
+    titlePatternHint: '空：第X章、第X回、Chapter N、序章……；^The [A-Z]', // Empty: 第X章, 第X回, Chapter N, Preface … ; ^The [A-Z]
+    partSize: '没有标题时：每部分的字数', // Without titles: characters a part
+    notify: '通知会员', // Tell members (a notice)
+    notifyHint: '给每个会员一条通知（网站的铃铛），需要时也发邮件；不发给运行流程的人', // A notice for each member (the bell of the site), and a mail when asked; not to who runs the flow
+    notifyLink: '点了去哪', // Where it goes
+    notifyLinkHint: '/tasks/{{record.id}}', // /tasks/{{record.id}}
+    notifyMail: '也发邮件', // Also by mail
+    notifyMailHint: '网站能发邮件时（CMS_MAIL）', // When the site sends mail (CMS_MAIL)
+    notifyMe: '也发给运行它的人', // Also to who runs it
+    paymentCreate: '发起付款', // Ask for a payment
+    paymentCreateHint: '给出付款的地址（{{steps.pay.url}}：页面打开它）；付款成功后，以服务器身份运行指定的流程', // Gives the address where it is paid ({{steps.pay.url}}: the page opens it); when it is paid, the flow runs as the server
+    paymentAmount: '金额', // Amount
+    paymentTitle: '付款内容', // What it is for
+    paymentTitleHint: '订单 {{steps.order.code}}', // Order {{steps.order.code}}
+    paymentCurrency: '币种', // Currency
+    paymentCollection: '付款对应的记录：集合', // The record it pays: collection
+    paymentId: '付款对应的记录：id', // The record it pays: id
+    paymentFlow: '付款成功后运行的流程', // Flow when it is paid
+    paymentFlowHint: '它的输入：payment、collection、id', // Its input: payment, collection, id
+    paymentBack: '付款后回到（路径）', // Back to (a path)
+    paymentLang: '付款内容的语言', // Language of the title
+    notifyTitle: '标题', // Title
+    notifyTo: '会员', // Members
+    notifyToHint: '{{record.assignee}}、id 列表（m12）、带 id 的记录', // {{record.assignee}}, a list of ids (m12), records with their ids
+    owner: '谁的记录', // Whose record
+    ownerHint: '会员号（{{item.created_by}}）：记录属于这个会员（created_by），和会员自己建的一样；默认是运行流程的人', // A member id ({{item.created_by}}): the record is theirs (created_by), as if they made it; default: who runs the flow
+  },
+  packages: {
+    package: '包', // Package
+    newPackage: '新建包', // New package
+    name: '名字', // Name
+    nameHint: 'a-z、0-9、_ 和 -：shop、blog、core', // a-z, 0-9, _ and -: shop, blog, core
+    label: '显示名', // Label
+    version: '版本', // Version
+    versionHint: '下一次导出或发布的版本（1.0.0、2026-12-19……）；正式站会列出它的发布记录', // What the next export or release is (1.0.0, 2026-12-19 …); the live site lists its releases
+    description: '说明', // Description
+    requires: '依赖', // Needs
+    requiresHint: '正式站上要先有的包：这个包引用的东西可以在它们里面', // Packages that must be on the live site first: what this one points to may be in them
+    noOther: '没有别的包', // No other package
+    records: '一起发布的记录', // Records that go with it
+    recordsHint: '分类、配置……：只写进正式站上还是空的集合', // Categories, settings …: written where the collection is empty on the live site
+    noCollections: '包里没有集合', // No collection in it
+    site: '网站设置', // Settings of the site
+    siteHint: '一起发布：语言、文案、颜色（正式站只补上缺少的）', // Go with it: languages, texts, colors (the live site gets what it lacks)
+    badName: '名字：a-z、0-9、_ 和 -，以字母开头', // The name: a-z, 0-9, _ and -, starting with a letter
+    deleteSure: '删除包 {name}？里面的东西不会删除，会移到草稿区。', // Delete the package {name}? What is in it stays and goes to the draft area.
+    target: '正式站', // Live site
+    newTarget: '添加正式站', // New live site
+    address: '地址', // Address
+    addressHint: '正式站的地址：https://shop.example.com', // Of the live site: https://shop.example.com
+    key: '钥匙', // Key
+    keyKept: '空：保留原来的', // Empty: the one it has stays
+    keyHint: '正式站 .env 里的 CMS_RELEASE_KEY（至少 16 个字符）。保存在这个站点上，之后不再显示', // CMS_RELEASE_KEY in the .env of the live site (16 characters at least). Kept on this site, never shown again
+    removeTargetSure: '删除正式站 {name}（和它的钥匙）？', // Forget the live site {name} (and its key)?
+    comparing: '正在和 {target} 比较……', // Comparing with {target}…
+    releaseOf: '{name} {version} 发布到 {target}', // {name} {version} on {target}
+    releaseSure: '现在把 {name} {version} 发布到 {target}？列为"删除"的会在那里删掉。', // Release {name} {version} on {target} now? What is listed as removed is deleted there.
+    release: '发布', // Release
+    releasing: '正在发布……', // Releasing…
+    releasedOn: '已发布到 {target}', // Released on {target}
+    releaseTo: '把 {name} 发布到', // Release {name} to
+    compare: '比较', // Compare
+    notAPackage: '不是包的文件（包 › 导出）', // Not the file of a package (Packages › Export)
+    fileHere: '{name} {version}（文件）发布到这个站点', // {name} {version} (a file) on this site
+    releaseHereSure: '把 {name} {version} 发布到这个站点？列为"删除"的会删掉。', // Release {name} {version} on this site? What is listed as removed is deleted.
+    releasedHere: '已发布到这个站点', // Released on this site
+    moveTo: '把选中的移到……', // Move the chosen to…
+    draftArea: '草稿区', // Draft area
+    'problem.draft': '在草稿区里', // is in the draft area
+    'problem.other': '在别的包里', // is in another package
+    'problem.missing': '不存在（会被忽略）', // is not there (left out)
+    checkOf: '检查 {name}', // Check of {name}
+    noProblems: '引用的东西都在包里，或者在它依赖的包里。', // Everything it points to is in it or in a package it needs.
+    pointsTo: '引用', // points to
+    addToIt: '放进 {name}', // Put it in {name}
+    needIt: '依赖 {name}', // Needs {name}
+    neverPublished: '从没发布过（按草稿发布）：{list}', // Never published (they go as drafts): {list}
+    mediaUsed: '一起带上的媒体文件：{n}', // Media files with it: {n}
+    intro: '每个页面、框架、全局块、菜单、集合、流程和代码步骤都属于一个包，或者在草稿区。包作为一个整体导出和发布；草稿区（复制的、试做的）永远不会。发布时新增和替换改过的，删除包里已经没有的；正式站的记录保留。', // Each page, frame, global block, menu, collection, flow and step of code is in a package, or in the draft area. A package is exported or released as a whole; the draft area (copies, tries) never is. A release adds and replaces what changed and removes what the package no longer has; the records of the live site stay.
+    newGoTo: '新建的东西放进', // New things go to
+    copiesDraft: '（复制的放进草稿区）', // (copies go to the draft area)
+    releaseFile: '发布一个文件到这里……', // Release a file here…
+    items: '项数', // Items
+    lastRelease: '这里最近一次发布', // Last release here
+    settings: '设置', // Settings
+    check: '检查', // Check
+    export: '导出', // Export
+    releaseDots: '发布……', // Release…
+    none: '还没有包：所有东西都在草稿区。', // No package yet: everything is in the draft area.
+    fixFirst: '先修正出错的：有错误时什么都不会写入。', // Fix what has errors first: nothing is written while there are any.
+    contents: '包里有什么', // What is in them
+    all: '全部', // All
+    nChosen: '选中 {n} 项', // {n} chosen
+    toDraft: '移到草稿区', // To the draft area
+    chooseAll: '全选显示的', // All shown
+    kindCol: '类型', // Kind
+    followsPage: '{name}（跟着它的页面）', // {name} (as its page)
+    targets: '正式站', // Live sites
+    targetsHint: '发布到哪里。正式站用它 .env 里 CMS_RELEASE_KEY 的钥匙接收发布；命令行 lupine-cms release <文件> --to=<地址> 也一样。', // Where releases go. The live site takes them with the key of CMS_RELEASE_KEY in its .env; lupine-cms release <file> --to=<address> does the same from a command line.
+    hasKey: '已保存钥匙', // key kept
+    noKey: '没有钥匙', // no key
+    'kind.page': '页面', // Page
+    'kind.frame': '框架', // Frame
+    'kind.global': '全局块', // Global block
+    'kind.menu': '菜单', // Menu
+    'kind.collection': '集合', // Collection
+    'kind.flow': '流程', // Flow
+    'kind.step': '代码步骤', // Step of code
   },
 };

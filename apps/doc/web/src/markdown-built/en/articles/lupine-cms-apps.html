@@ -1,0 +1,129 @@
+<h1 id="eight-apps-no-page-code-what-we-built-with-lupine-cms"><a class="header-anchor" href="#eight-apps-no-page-code-what-we-built-with-lupine-cms">#</a>Eight apps, no page code: what we built with lupine.cms</h1><p><img src="/lupine.js/assets/doc/cms-articles/cms-apps-grid.png" alt="Eight apps built with lupine.cms"></p>
+<p>Every CMS can make a blog. The question is what happens at the first thing that is not a page: a cart, a booking that must not clash with another, a total that has to be right, a screen in the kitchen that changes when an order comes in.</p>
+<p>To find out, we took eight kinds of apps that people use every day and rebuilt each one with <a href="https://uuware.github.io/lupine.js/en/articles/lupine-cms">lupine.cms</a>, side by side with the real thing:</p>
+<table>
+<thead>
+<tr>
+<th>Our app</th>
+<th>Like</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Coffee shop</td>
+<td>Luckin, Starbucks</td>
+</tr>
+<tr>
+<td>Q&amp;A forum</td>
+<td>Stack Overflow</td>
+</tr>
+<tr>
+<td>Bookings</td>
+<td>Fresha, Calendly</td>
+</tr>
+<tr>
+<td>Money book</td>
+<td>Money Manager</td>
+</tr>
+<tr>
+<td>Team tasks</td>
+<td>Trello, Asana</td>
+</tr>
+<tr>
+<td>Invoices</td>
+<td>Zoho Invoice</td>
+</tr>
+<tr>
+<td>Books</td>
+<td>WeChat Read, Qidian</td>
+</tr>
+<tr>
+<td>Card gallery</td>
+<td>the home screens of app stores</td>
+</tr>
+</tbody></table>
+<p>The rule was strict: <strong>no page code</strong>. Each app is one site of pages, collections, rules and flows: what the designer saves, kept as a template file of 460 to 1,200 lines. The app that runs it is the same small shell for all of them. Whenever an app needed something the CMS could not do, we did not write it into the app; we added it to the CMS, as a setting that every site can use.</p>
+<p>The screenshots below are from the apps themselves: from their automated test runs on an Android phone and the iOS Simulator, and from the same pages on the web. They are the same pages everywhere.</p>
+<h2 id="the-coffee-shop"><a class="header-anchor" href="#the-coffee-shop">#</a>The coffee shop</h2><p><img src="/lupine.js/assets/doc/cms-articles/cms-shop-journey.png" alt="Ordering a coffee: menu, options, cart with a coupon, pickup number, receipt, the board of numbers"></p>
+<p>The biggest of the eight, and the one that pushed the CMS hardest. A customer:</p>
+<ol>
+<li>picks from the <strong>menu</strong>; a drink with options (size, temperature, milk, sugar) opens a sheet to choose them;</li>
+<li>reviews the <strong>cart</strong>, which lives on the device, not on the server, and can type a <strong>coupon</strong>: money off from a total, a percent off, valid between two days, so many uses;</li>
+<li>gets a <strong>pickup number</strong> on a page that <strong>updates by itself</strong> while the order is made. It works for guests too, who only have the order&#39;s secret code;</li>
+<li>can <strong>pay online</strong>, and print a <strong>receipt</strong>.</li>
+</ol>
+<p>At a table, the customer scans the table&#39;s QR code and the order goes to that table. Staff have a <strong>kitchen board</strong> that fills as orders come in, today&#39;s orders, sold-out switches, the tables&#39; QR codes, and a screen for the counter with the numbers being made and ready. When an order is ready, the member gets a <strong>notice</strong>. Members also see their past orders, collect points and can <strong>order again</strong> in one press.</p>
+<p>The coupon check, the payment and the live pickup number are all flows and settings; how they work is in the next article, <a href="https://uuware.github.io/lupine.js/en/articles/lupine-cms-logic">Business logic without a backend</a>.</p>
+<h2 id="the-q-a-forum"><a class="header-anchor" href="#the-q-a-forum">#</a>The Q&amp;A forum</h2><p><img src="/lupine.js/assets/doc/cms-articles/cms-app-forum.png" alt="The Q&amp;A forum: questions, a question with answers and votes, asking a question"></p>
+<p>Members ask in <strong>Markdown</strong> (a toolbar and a preview) with <strong>tags</strong>. Others answer, <strong>vote</strong> up or down (once each) and comment. The asker accepts the best answer, and votes and accepted answers give <strong>reputation</strong>. Visitors read questions by newest, by votes or without answers, browse tags and search.</p>
+<p>Moderation is built from the same parts: members report posts, three open reports hide a post until a moderator looks at it, and a member may write at most 6 posts in 10 minutes. Search engines get a sitemap with every question.</p>
+<h2 id="bookings"><a class="header-anchor" href="#bookings">#</a>Bookings</h2><p><img src="/lupine.js/assets/doc/cms-articles/cms-app-booking.png" alt="Bookings: services, free times of a day, my bookings"></p>
+<p>A hair salon. A member picks a service, a stylist and a day, and sees only the <strong>free times</strong>: the stylist&#39;s working hours, cut by the length of the service, minus what is booked. A time is <strong>never booked twice</strong>: the server refuses a booking that overlaps another one of the same stylist, also when two people press at the same moment. Members cancel up to two hours before; stylists see their day on a <strong>schedule</strong> with a column each; the evening before, every member is reminded.</p>
+<h2 id="the-money-book"><a class="header-anchor" href="#the-money-book">#</a>The money book</h2><p><img src="/lupine.js/assets/doc/cms-articles/cms-app-money.png" alt="The money book: a month with charts, a new entry, budgets"></p>
+<p>A personal book of what one spent and earned. The month page has the totals, the last six months as columns and the spending by category as a donut, all from one data source that groups and sums. Categories have <strong>budgets</strong>. <strong>Recurring entries</strong> (the rent on the 1st) are written by the server every month. An entry made <strong>offline</strong> is kept on the phone and sent when the connection is back. A member&#39;s records are theirs alone, by one rule: <code>{ created_by: &#39;$USER&#39; }</code>. It holds for the pages, the charts and the CSV download.</p>
+<h2 id="team-tasks"><a class="header-anchor" href="#team-tasks">#</a>Team tasks</h2><p><img src="/lupine.js/assets/doc/cms-articles/cms-app-tasks.png" alt="Team tasks: the board, a task with comments, the calendar"></p>
+<p>A member makes a team and shares its code. Tasks sit on a <strong>board</strong>, with a column per status: a card is held and dragged to another column and saved. They also sit on a <strong>calendar</strong>, where dragging changes the due day. Comments have replies and <strong>@mentions</strong>, assignees are told, and a bell shows what is new. The board, the bell and the comments are <strong>live</strong>: what the others do shows up without a reload. Which records a member sees is one rule that reads the team memberships.</p>
+<h2 id="invoices"><a class="header-anchor" href="#invoices">#</a>Invoices</h2><p><img src="/lupine.js/assets/doc/cms-articles/cms-app-invoice.png" alt="Invoices: what is owed, an invoice with its lines, printing"></p>
+<p>For a freelancer or a small business. An invoice has <strong>lines</strong> (item, quantity, price), and the server works out the subtotal, the tax and the total. Its status only goes the <strong>allowed ways</strong> (draft → sent → paid, or void), and only a draft can be changed. Every change is kept in its <strong>history</strong>. The invoice page <strong>prints</strong> as the invoice itself, without the menu or buttons. The first page shows what is owed, what is overdue and what was paid this month.</p>
+<h2 id="books"><a class="header-anchor" href="#books">#</a>Books</h2><p><img src="/lupine.js/assets/doc/cms-articles/cms-app-book.png" alt="Books: the shelf, a book, the reader"></p>
+<p>Books in chapters with a reader that has its own settings, a shelf that remembers where the member stopped, books for members only, reviews with stars, and a notice when a kept book gets a new chapter. The number of chapters and the latest chapter of a book are <strong>rollups</strong>: fields that the CMS keeps right when chapters are added or removed. An admin imports a whole text and the CMS cuts it into chapters.</p>
+<h2 id="the-card-gallery"><a class="header-anchor" href="#the-card-gallery">#</a>The card gallery</h2><p><img src="/lupine.js/assets/doc/cms-articles/cms-app-cards.png" alt="The card gallery: groups of cards in different layouts"></p>
+<p>A home screen made of groups, like an app store&#39;s: a grid, a row that scrolls, a ranking, bento, icons, chips. Each group is a <strong>record</strong> that says its layout, which of the 26 starter cards it uses, its background and the decorative line under its title. An admin rearranges the whole home page in a form, not in the designer. A palette chosen in the header recolors the whole site and is kept on the device.</p>
+<h2 id="what-the-apps-taught-the-cms"><a class="header-anchor" href="#what-the-apps-taught-the-cms">#</a>What the apps taught the CMS</h2><p>Each app ran into something a plain CMS does not have. Each of those became a setting of lupine.cms, so the next site gets it for free:</p>
+<table>
+<thead>
+<tr>
+<th>An app needed</th>
+<th>lupine.cms now has</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>a cart, a table&#39;s QR code</td>
+<td>values kept on the device (<code>local.x</code>), records read by a secret code (<code>key</code>)</td>
+</tr>
+<tr>
+<td>order status for guests, a kitchen board</td>
+<td><strong>live</strong> data sources: a page loads again when its collection changes</td>
+</tr>
+<tr>
+<td>&quot;your coffee is ready&quot;</td>
+<td>the flow step <strong>notify</strong>, the blocks NoticeBell and NoticeList</td>
+</tr>
+<tr>
+<td>coupons, payments</td>
+<td>rule checks in flows, <code>_inc</code> counters, <code>payment.create</code> with a provider of a few lines</td>
+</tr>
+<tr>
+<td>charts of a month</td>
+<td>the data source <strong>aggregate</strong>: group by day, week, month; count, sum, average</td>
+</tr>
+<tr>
+<td>chapters, what a customer owes</td>
+<td><strong>rollup</strong> fields that stay right</td>
+</tr>
+<tr>
+<td>no double booking</td>
+<td><strong>free times</strong> (<code>slots</code>) and <strong>no overlap</strong> of a collection</td>
+</tr>
+<tr>
+<td>invoices that can&#39;t be rewritten</td>
+<td>allowed <strong>transitions</strong> of a status, <strong>history</strong> of every change, <strong>print</strong></td>
+</tr>
+<tr>
+<td>a forum</td>
+<td>one vote each (<code>uniqueTogether</code>), limits of how often, tags, search, sitemap, RSS</td>
+</tr>
+<tr>
+<td>a money book on the subway</td>
+<td>forms that work <strong>offline</strong></td>
+</tr>
+</tbody></table>
+<h2 id="how-we-know-they-work"><a class="header-anchor" href="#how-we-know-they-work">#</a>How we know they work</h2><p>Every app has two kinds of tests, and neither needs page code:</p>
+<ul>
+<li><strong>Server tests</strong>: <code>cmsTestSite(bundle)</code> loads the app&#39;s site into a database in memory, and <code>node --test</code> runs its flows and opens its pages as a guest, a member or the staff. The shop&#39;s test, for example, places orders with each coupon, checks that a used-up or expired coupon is refused, pays an order and prints its receipt.</li>
+<li><strong>Device tests</strong>: the real app is built, installed and driven on an Android phone and the iOS Simulator: it presses buttons, types into forms and checks what the screen shows. The coffee shop alone has 48 checks, from the first coffee to the kitchen board. The screenshots in this article are from these runs.</li>
+</ul>
+<h2 id="what-s-next"><a class="header-anchor" href="#what-s-next">#</a>What&#39;s next</h2><p>The apps look different, but they are made of the same few ideas: collections with rules, flows with steps, and data sources that can be live. The next article opens up the coffee shop to show them: <a href="https://uuware.github.io/lupine.js/en/articles/lupine-cms-logic">Business logic without a backend: flows, rules, live pages and payments</a>.</p>
+<ul>
+<li>The first article: <a href="https://uuware.github.io/lupine.js/en/articles/lupine-cms">lupine.cms: design a page in the browser, get the web site and the apps</a></li>
+<li>Documentation: <a href="https://uuware.github.io/lupine.js/en/cms/apps">Building apps with lupine.cms</a></li>
+</ul>

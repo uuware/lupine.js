@@ -1,6 +1,6 @@
-// Blocks to find one's way and to show more in less space: a menu (a row or a column; a ☰ button on narrow screens),
-// tabs, an accordion, a carousel. In the designer's canvas, tabs and slides show the part that has the selection and
-// accordions are open, so that everything in them can be edited.
+// Blocks to show more in less space: tabs, an accordion, a carousel (the menus are in menus.tsx). In the designer's
+// canvas, tabs and slides show the part that has the selection and accordions are open, so that everything in them can
+// be edited.
 
 import { createSignal, Handle, media, onCleanup, ScrollView, Text, View } from 'lupine.native.core';
 import { Carousel, col, Collapse, Icon, showPopover, theme, webHref } from 'lupine.native.components';
@@ -9,7 +9,7 @@ import type { CmsNode, Value } from '../shared/model';
 import { allIds } from '../shared/tree';
 import { resolveText } from '../shared/values';
 import type { BlockArgs } from '../render/args';
-import { editSelection, scopeOf } from '../render/context';
+import { editSelection, scopeOf, shownDoc } from '../render/context';
 import { navigator, pathIn } from '../render/nav';
 import { colorValue } from '../render/style';
 import { defineBlock, FieldDef } from './registry';
@@ -35,128 +35,6 @@ const selectedIn = (parts: CmsNode[]): number => {
 
 /** the text of a prop of a child node (the title of a tab) */
 const textOf = (b: BlockArgs, node: CmsNode, name: string, fallback: Value) => resolveText((node.props?.[name] ?? fallback) as Value, scopeOf(b.ctx));
-
-// ---- menu
-
-const LINK_FIELDS: FieldDef[] = [
-  { name: 'label', type: 'text', label: L('blocks.text', 'Text'), default: L('blocks.item', 'Item') },
-  { name: 'link', type: 'link', label: L('blocks.goesTo', 'Goes to'), default: '/' },
-];
-interface MenuRow {
-  label?: unknown;
-  link?: string;
-  icon?: unknown;
-  children?: MenuRow[];
-}
-
-defineBlock({
-  type: 'Menu',
-  label: L('blocks.menu', 'Menu'),
-  category: 'navigation',
-  icon: icons.menu,
-  styleKind: 'text',
-  fields: [
-    {
-      name: 'items', type: 'list', label: L('blocks.items', 'Items'),
-      default: [{ label: L('blocks.home', 'Home'), link: '/' }, { label: L('blocks.blog', 'Blog'), link: '/blog' }, { label: L('blocks.about', 'About'), link: '/about' }],
-      fields: [...LINK_FIELDS, { name: 'icon', type: 'icon', label: L('blocks.icon', 'Icon') }, { name: 'children', type: 'list', label: L('blocks.subItems', 'Sub items'), fields: LINK_FIELDS }],
-    },
-    { name: 'direction', type: 'select', label: L('blocks.direction', 'Direction'), default: 'row', options: [{ value: 'row', label: L('blocks.inARow', 'In a row') }, { value: 'column', label: L('blocks.inAColumn', 'In a column') }] },
-    {
-      name: 'collapse', type: 'select', label: L('blocks.onNarrowScreens', 'On narrow screens'), default: 'none',
-      options: [
-        { value: 'none', label: L('blocks.alwaysShown', 'Always shown') },
-        { value: 'mobileAbove', label: L('blocks.aButtonOnPhones', 'A ☰ button on phones (< 768)') },
-        { value: 'tabletAbove', label: L('blocks.aButtonBelow992', 'A ☰ button below 992') },
-      ],
-    },
-    { name: 'gap', type: 'number', label: L('blocks.gap', 'Gap'), default: 20 },
-    { name: 'activeColor', type: 'color', label: L('blocks.colorOfTheCurrent', 'Color of the current page'), default: '$primary' },
-  ],
-  render: (b) => {
-    const items = (b.get<MenuRow[]>('items') || []).filter((x) => x && typeof x === 'object');
-    const row = b.get('direction') !== 'column';
-    const gap = num(b.get('gap'), 20);
-    const collapse = String(b.get('collapse') || 'none');
-    const active = colorValue(b.get<string>('activeColor') || '$primary', b.ctx.site);
-    const here = b.ctx.path;
-    const isHere = (link?: string) => !!link && (here === link || (link !== '/' && here.startsWith(link + '/')));
-    const base = { fontSize: 15, color: '$text' };
-    const text = (label: unknown, link?: string, small = false) => ({
-      ...b.style,
-      fontSize: small ? 14 : (b.style as any).fontSize ?? base.fontSize,
-      color: isHere(link) ? active : (b.style as any).color ?? colorValue(base.color, b.ctx.site),
-      ...(isHere(link) ? { fontWeight: '600' } : null),
-    });
-    const go = (link?: string) => (b.ctx.editing || !link ? undefined : () => navigator.go(pathIn(link, b.ctx.lang, b.ctx.site)));
-    const href = (link?: string) => (b.ctx.editing || !link ? undefined : webHref(pathIn(link, b.ctx.lang, b.ctx.site)));
-    // an item; done: what closes the panel it is in (before it goes to its page)
-    const entry = (it: MenuRow, o: { small?: boolean; column?: boolean; done?: () => void } = {}) => {
-      const icon = iconOf(it.icon);
-      const to = go(it.link);
-      return (
-        <View href={href(it.link)} onPress={to && (() => (o.done?.(), to()))} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: o.column ? 6 : 4 }}>
-          {icon ? <Icon name={icon} size={16} color={isHere(it.link) ? (active as any) : col('textSecondary')} /> : null}
-          <Text style={text(it.label, it.link, o.small) as any}>{String(it.label ?? '')}</Text>
-        </View>
-      );
-    };
-    const kidsOf = (it: MenuRow) => (it.children || []).filter((x) => x && typeof x === 'object');
-    // a sub menu: below the item in a column; in a row, a panel over the page that a press opens
-    // (in the overlay at the root: a view can't be drawn over what comes after its parent)
-    const item = (it: MenuRow, column: boolean, done?: () => void) => {
-      const kids = kidsOf(it);
-      if (!kids.length) return entry(it, { column, done });
-      if (column)
-        return (
-          <View>
-            {entry(it, { column, done })}
-            <View style={{ paddingLeft: 14, gap: 2 }}>{kids.map((k) => entry(k, { small: true, column, done }))}</View>
-          </View>
-        );
-      let own: Handle | undefined;
-      const open = () =>
-        own && showPopover(rectOf(own), (close) => <View style={{ gap: 2 }}>{kids.map((k) => entry(k, { small: true, column: true, done: close }))}</View>, { arrow: false, align: 'start', width: 200, testID: 'cms-submenu' });
-      return (
-        <View ref={(h: Handle) => (own = h)} onPress={b.ctx.editing ? undefined : open} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-          {entry({ ...it, link: undefined })}
-          <Icon name={icons.chevronDown} size={14} color={col('textTertiary')} />
-        </View>
-      );
-    };
-    const list = (dir: 'row' | 'column', done?: () => void) => (
-      <View style={{ flexDirection: dir, flexWrap: dir === 'row' ? 'wrap' : 'nowrap', alignItems: dir === 'row' ? 'center' : 'stretch', gap: dir === 'row' ? gap : 2 }}>
-        {items.map((it) => item(it, dir === 'column', done))}
-      </View>
-    );
-    if (collapse !== 'mobileAbove' && collapse !== 'tabletAbove') return <View testID={b.testID} style={b.view}>{list(row ? 'row' : 'column')}</View>;
-    // narrow: a ☰ button; its panel has the items below each other
-    const [open, setOpen] = createSignal(false);
-    let own: Handle | undefined;
-    let shut: (() => void) | null = null;
-    // (a finger on ☰ while it is open lands on the panel's mask, which closes it; a press from code closes it here)
-    const toggle = () => {
-      if (shut) return shut();
-      if (!own) return;
-      setOpen(true);
-      shut = showPopover(rectOf(own), (close) => list('column', close), {
-        arrow: false, align: 'end', width: 240, testID: 'cms-menu-panel',
-        onClose: () => ((shut = null), setOpen(false)),
-      });
-    };
-    onCleanup(() => shut?.());
-    return (
-      <View testID={b.testID} style={b.view}>
-        <View style={{ display: media({ base: 'none', [collapse]: 'flex' }) as any }}>{list(row ? 'row' : 'column')}</View>
-        <View style={{ display: media({ base: 'flex', [collapse]: 'none' }) as any, alignItems: 'flex-end' }}>
-          <View ref={(h: Handle) => (own = h)} testID='cms-menu-toggle' onPress={b.ctx.editing ? undefined : toggle} style={{ padding: 6 }}>
-            <Icon name={() => (open() ? icons.x : icons.menu)} size={24} color={col('text')} />
-          </View>
-        </View>
-      </View>
-    );
-  },
-});
 
 // ---- tabs
 
@@ -336,5 +214,44 @@ defineBlock({
         style={b.view as any}
       />
     );
+  },
+});
+
+// A key of the keyboard (on the web, and the desktops that have one): its actions, while the page is shown. Nothing to
+// see (in the designer a small label). Not while a field is being typed in, nor with Ctrl, Alt or ⌘.
+defineBlock({
+  type: 'Shortcut',
+  label: L('blocks.shortcut', 'Key of the keyboard'),
+  category: 'navigation',
+  icon: icons.keyboard ?? icons.command ?? icons.link,
+  fields: [
+    {
+      name: 'key', type: 'plain', label: L('blocks.key', 'Key'), default: 'ArrowRight',
+      hint: L('blocks.keyHint', 'ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Enter, Escape, a letter (j, k), / …'),
+    },
+  ],
+  events: ['press'],
+  render: (b) => {
+    if (b.ctx.editing)
+      return (
+        <View testID={b.testID} style={{ alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4, borderWidth: 1, borderColor: col('separator'), ...b.view }}>
+          <Text style={{ fontSize: 11, color: col('textTertiary') }}>{() => `⌨ ${String(b.get('key') || '')}`}</Text>
+        </View>
+      );
+    const run = b.on('press');
+    // the browser's document (no DOM types here: lupine.native)
+    const doc = (globalThis as any).document;
+    if (!run || !doc?.addEventListener) return null;
+    const key = (e: any) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable) return;
+      if (String(e.key) !== String(b.get('key') || '')) return;
+      // only the page on top (pages under it stay mounted in an app)
+      if (b.ctx.pageId && shownDoc() && shownDoc() !== b.ctx.pageId) return;
+      e.preventDefault?.();
+      run();
+    };
+    doc.addEventListener('keydown', key);
+    onCleanup(() => doc.removeEventListener('keydown', key));
+    return null;
   },
 });

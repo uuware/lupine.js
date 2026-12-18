@@ -5,8 +5,8 @@ import type { CollectionField, FormCollection } from './collections';
 import type { I18nText } from './model';
 import { L } from './i18n';
 
-export type AccountForm = 'login' | 'register' | 'password' | 'profile';
-export const ACCOUNT_FORMS: AccountForm[] = ['login', 'register', 'password', 'profile'];
+export type AccountForm = 'login' | 'register' | 'password' | 'profile' | 'forgot' | 'reset';
+export const ACCOUNT_FORMS: AccountForm[] = ['login', 'register', 'password', 'profile', 'forgot', 'reset'];
 
 const email: CollectionField = { name: 'email', type: 'email', label: L('account.email', 'Email'), required: true, max: 200 };
 const password: CollectionField = { name: 'password', type: 'text', label: L('account.password', 'Password'), required: true, secret: true, min: 8, max: 200 };
@@ -18,6 +18,9 @@ const FIELDS: { [k in AccountForm]: CollectionField[] } = {
   register: [name, email, password, password2],
   password: [{ ...password, name: 'old', label: L('account.passwordNow', 'The password now'), min: undefined }, { ...password, label: L('account.newPassword', 'The new password') }, password2],
   profile: [name],
+  // a forgotten password: the email (a code goes to it), then the code and a new password
+  forgot: [email],
+  reset: [email, { name: 'code', type: 'text', label: L('account.code', 'The code from the mail'), required: true, min: 6, max: 12 }, { ...password, label: L('account.newPassword', 'The new password') }, password2],
 };
 
 export const ACCOUNT_LABELS: { [k in AccountForm]: I18nText } = {
@@ -25,6 +28,8 @@ export const ACCOUNT_LABELS: { [k in AccountForm]: I18nText } = {
   register: L('account.signUp', 'Sign up'),
   password: L('account.changePassword', 'Change the password'),
   profile: L('account.theAccount', 'The account'),
+  forgot: L('account.forgot', 'Forgot the password'),
+  reset: L('account.reset', 'A new password'),
 };
 
 /** the fields of an account form, as a collection of a form */

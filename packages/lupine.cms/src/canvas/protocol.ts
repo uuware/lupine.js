@@ -2,13 +2,13 @@
 // lupine.native on the web, as visitors see it). Both are pages of the same site.
 
 import type { BlockSchema } from '../blocks/registry';
-import type { CmsNode, PageDoc, SiteInfo } from '../shared/model';
+import type { CmsNode, MenuView, PageDoc, SiteInfo } from '../shared/model';
 import type { FormCollection } from '../shared/collections';
 
 /** designer → canvas */
 export type ToCanvas =
   | {
-      type: 'load'; doc: PageDoc; frame?: PageDoc; globals: { [id: string]: PageDoc }; site: SiteInfo; lang: string; data: { [name: string]: unknown }; params: { [name: string]: string };
+      type: 'load'; doc: PageDoc; frame?: PageDoc; globals: { [id: string]: PageDoc }; menus?: { [id: string]: MenuView }; site: SiteInfo; lang: string; data: { [name: string]: unknown }; params: { [name: string]: string };
       collections?: { [name: string]: FormCollection };
     }
   | { type: 'doc'; doc: PageDoc }

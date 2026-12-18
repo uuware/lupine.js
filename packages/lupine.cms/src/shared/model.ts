@@ -2,6 +2,7 @@
 // used by the renderer (every platform), the designer (the web) and the API (the server).
 
 import type { FormCollection } from './collections';
+import type { Palette, Swatch } from './swatches';
 
 /** the version of the document format; documents of older versions are upgraded when they are read (migrate.ts) */
 export const SCHEMA_VERSION = 1;
@@ -35,12 +36,18 @@ export type StyleSet = { [b in Breakpoint]?: StyleProps } & { pressed?: StylePro
 export type Visibility = { [b in Breakpoint]?: boolean };
 
 /** what an event does: a list of these, one after another (actions.ts) */
-export type ActionDef =
+export type ActionDef = (
   | { action: 'go'; to: Value; replace?: boolean }
   | { action: 'back' }
   | { action: 'open'; url: Value }
   | { action: 'toast'; text: Value; kind?: 'info' | 'success' | 'error' }
+  /** name: x (state.x of the page), or local.x (kept on the device for every page: a cart, the size of the letters) */
   | { action: 'set'; name: string; value: Value }
+  /**
+   * changes a list of the state or of the device (name: state.picked, local.cart): add an item (the same one, by key,
+   * adds up sum), toggle it, remove or update one (by key and item, or index), clear
+   */
+  | { action: 'list'; name: string; op: 'add' | 'remove' | 'update' | 'clear' | 'toggle'; item?: Value; key?: string[]; sum?: string; index?: Value; max?: number }
   | { action: 'lang'; lang: Value }
   | { action: 'call'; name: string; args?: { [key: string]: Value } }
   /** sends the Form around the block (the next actions run only when it was saved) */
@@ -49,7 +56,21 @@ export type ActionDef =
   | { action: 'reload' }
   /** signs the member out (the pages are loaded again) */
   | { action: 'member.logout' }
-  | { action: 'flow.run'; flow: string; mode?: 'check' | 'save'; input?: { [key: string]: Value }; onSuccess?: ActionDef[]; onError?: ActionDef[]; confirm?: Value };
+  /**
+   * the records of a collection as a CSV file (by its rules of export: a member, their own): shared (a phone) or
+   * downloaded (a computer); filter: { field: value }, values may be {{ }}
+   */
+  /**
+   * prints the page: in the browser without what is shown only when `!printing` (a header, the buttons); in an app the
+   * page opens in the browser with ?print=1 (printing is true there too)
+   */
+  | { action: 'print' }
+  | { action: 'csv'; collection: string; filter?: { [field: string]: Value }; name?: Value }
+  | { action: 'flow.run'; flow: string; mode?: 'check' | 'save'; input?: { [key: string]: Value }; onSuccess?: ActionDef[]; onError?: ActionDef[]; confirm?: Value }
+) & {
+  /** done only when this is true ('user': only for who is signed in); otherwise skipped, the next ones go on */
+  if?: Value;
+};
 
 export interface CmsNode {
   /** stable: the designer, the revisions and the style classes know a node by it */
@@ -77,7 +98,7 @@ export interface CmsNode {
 }
 
 /** where the data of a page comes from: fetched on the server before the page is rendered (search engines see it) */
-export type DataSource =
+export type DataSource = (
   | { from: 'static'; value: Value }
   | {
       from: 'collection';
@@ -90,6 +111,8 @@ export type DataSource =
       limit?: number;
       /** the page number (from 1), usually {$bind:'params.page'} (?page=2) */
       page?: Value;
+      /** how many on a page instead of limit (default ?size= of the address: a Pager's choice; at most 200) */
+      size?: Value;
       /** one record: by its id ({$bind:'params.id'}), or the first of the filter */
       id?: Value;
       one?: boolean;
@@ -98,17 +121,173 @@ export type DataSource =
       expand?: string[];
       /** no record (one, id): the page is 'not found' (404) */
       notFound?: boolean;
+      /** words to look for in these fields (any of them contains each word): { q: {$bind:'params.q'}, fields: ['title', 'author'] } */
+      search?: { q: Value; fields: string[] };
+      /**
+       * one record by a unique field whose value is a secret of its own (the code of an order, the token of a table),
+       * read as the server: whoever has the value sees the fields of `fields` (required), even without the right to
+       * list the collection
+       */
+      key?: { field: string; value: Value };
+      /** one record: the records before and after it by a field (prev, next: { id, title, <by> }), within those with the
+       * same value of another field (the chapters of the same book) */
+      neighbors?: { by: string; within?: string };
+      /**
+       * read as the server, not as the visitor (the page decides what it shows: the text of a chapter for members, with
+       * `when`): only for what the page itself asks; the rules of the collection don't apply
+       */
+      server?: boolean;
+      /** one record: a view is added to this field of it (int: hits), written every half minute (not for editors) */
+      count?: string;
+    }
+  | {
+      from: 'aggregate';
+      collection: string;
+      filter?: unknown;
+      /** fields; a time by day, week, month, year, hour: 'created_at:day' */
+      group?: string[];
+      /** { orders: 'count', sales: 'sum:total', mean: 'avg:total', most: 'max:total', people: 'distinct:created_by' } */
+      measures?: { [name: string]: string };
+      sort?: string[];
+      limit?: number;
+      expand?: string[];
+    }
+  | {
+      /**
+       * the times that may be booked on a day: the hours of work in starts every `step` minutes, each `duration`
+       * minutes long, without what is booked already and what is too soon; { day, items: [{ start, end, time, free }],
+       * free } (server time)
+       */
+      from: 'slots';
+      /** 'YYYY-MM-DD', usually {$bind:'params.day'} (default today) */
+      day?: Value;
+      /** '09:00-12:00, 13:00-18:00', or { mon: '09:00-18:00', sat: '10:00-14:00', '2026-12-25': '' }: {$bind:'staff.hours'} */
+      hours: Value;
+      /** minutes: {$bind:'service.duration'} */
+      duration: Value;
+      /** minutes between two starts (default 15) */
+      step?: Value;
+      /** not before now + these minutes */
+      lead?: Value;
+      /** the booked ones too (free: false) */
+      all?: boolean;
+      /** what is booked: records of a collection (read as the server, only their times), within the filter */
+      taken?: { collection: string; start: string; end: string; filter?: unknown };
     }
   | { from: 'flow'; flow: string; input?: { [key: string]: Value } }
+  | {
+      /**
+       * the changes of a record, newest first (its collection keeps history): [{ id, action, at, by: { id, name },
+       * changes: [{ field, label, from, to }], text }] with the labels and options in the page's language; null when
+       * the visitor may not get the record
+       */
+      from: 'history';
+      collection: string;
+      /** {$bind:'params.id'} */
+      id: Value;
+      /** default 50 */
+      limit?: number;
+    }
   | {
       from: 'call';
       name: string;
       args?: { [key: string]: Value };
       /** the function gives nothing (null): the page is 'not found' (404) */
       notFound?: boolean;
-    };
+    }
+) & {
+  /** fetched only when this is true (of the visitor, params and the sources before it); otherwise null, never 404 */
+  when?: Value;
+  /**
+   * the page loads its data again when the collection changes on the server (others' work): true (collection,
+   * aggregate), or the collections it follows (a flow's answer: ['orders'])
+   */
+  live?: boolean | string[];
+};
 
-export type DocKind = 'page' | 'frame' | 'global';
+/** card: a global block that a List shows for each of its items (its data: item), chosen by id (also from the data) */
+export type DocKind = 'page' | 'frame' | 'global' | 'menu' | 'card';
+export const DOC_KINDS: readonly DocKind[] = ['page', 'frame', 'global', 'menu', 'card'];
+
+/**
+ * A menu of the site (a doc of kind menu): its root is a MenuRoot, its items are MenuItem nodes (an item's sub
+ * menu: its slot default). Blocks name it (Menu, SideMenu, FooterMenu, MenuButton, Breadcrumb: prop menu); the
+ * server sends it resolved for the visitor (MenuView). The props of a MenuItem:
+ */
+export interface MenuItemProps {
+  label?: Value;
+  /** where it goes (default page) */
+  to?: 'page' | 'url' | 'records' | 'none' | 'logout';
+  /** to page: the id of the page, the values of its params (/news/:id), a query (a=1&b=2), an anchor */
+  page?: string;
+  params?: { [name: string]: Value };
+  query?: string;
+  hash?: string;
+  /** to url: a path of the site (/about) or an address (https://…) */
+  url?: string;
+  /** to records: an item for each record of a collection (its sub menu, or in its place when it has no label) */
+  collection?: string;
+  filter?: unknown;
+  sort?: string[];
+  limit?: number;
+  /** the field shown (default the collection's title field) */
+  labelField?: string;
+  /** the page of a record and the param that gets its id (default id) */
+  recordPage?: string;
+  recordParam?: string;
+  newWindow?: boolean;
+  icon?: Value;
+  /** a line under the label (a mega menu, a side menu) */
+  description?: Value;
+  /** a short text beside it: New, 3 */
+  badge?: Value;
+  /** who sees it: everybody (default), only visitors not signed in, only those signed in */
+  show?: 'all' | 'guests' | 'members';
+  /** and only with one of these roles */
+  roles?: string[];
+  /** a global block shown when the item is opened (a mega menu) instead of its sub menu */
+  panel?: string;
+}
+
+/** an item of a menu as a visitor gets it: the text in their language, the address worked out */
+export interface MenuLink {
+  id: string;
+  label: string;
+  /** a path of the site without the language ('/news/12'), or an address (external) */
+  href?: string;
+  external?: boolean;
+  newWindow?: boolean;
+  /** what it does instead of going somewhere */
+  action?: 'logout';
+  icon?: unknown;
+  description?: string;
+  badge?: string;
+  /** a global block (in RouteResult.globals) */
+  panel?: string;
+  /** the page shown is this item's */
+  active?: boolean;
+  /** the page shown is this item's or below it */
+  trail?: boolean;
+  items: MenuLink[];
+}
+export interface MenuView {
+  id: string;
+  title?: string;
+  items: MenuLink[];
+}
+
+/** a page in the menu of the admin (Manage › Blog …) */
+export interface AdminMenu {
+  /** the text of the menu (none: the title of the page) */
+  label?: I18nText | string;
+  /** an icon of lupine.core/icons: file, image, chat, database … */
+  icon?: string;
+  /** smaller first (then by the text) */
+  order?: number;
+}
+/** who may see a page: its access, or (a page of the admin's menu) admins */
+export const accessOf = (doc: PageDoc): PageDoc['access'] =>
+  doc.access && (doc.access.login || doc.access.roles?.length) ? doc.access : doc.adminMenu ? { roles: ['admin'] } : doc.access;
 
 export interface PageDoc {
   schemaVersion: number;
@@ -118,10 +297,23 @@ export interface PageDoc {
   path?: string;
   /** page: the frame around it (a doc of kind frame with a Slot block) */
   frame?: string;
-  meta?: { title?: Value; description?: Value; image?: Value };
+  /** what a search engine and a link's preview show: type 'article' for a post (default 'website') */
+  meta?: { title?: Value; description?: Value; image?: Value; type?: Value };
+  /**
+   * /sitemap.xml: a page anyone may see is in it (false: not); a page of a record (/q/:id) lists the records that a
+   * visitor may see: { collection: 'question', filter: { hidden: false } } (its :id from each record's id)
+   */
+  sitemap?: false | { collection: string; filter?: any; limit?: number };
   data?: { [name: string]: DataSource };
   /** who may see it: signed in, or with one of these roles (the app's accounts: the auth hook of the API) */
   access?: { login?: boolean; roles?: string[] };
+  /**
+   * page: an entry of the admin's menu (Manage): the page opens in the admin. A page in the menu is for admins only
+   * (access: roles admin) unless its access says otherwise.
+   */
+  adminMenu?: AdminMenu;
+  /** card: the records of this collection show it in the designer (a List of a page shows real ones) */
+  sample?: { collection: string };
   /** global: the props of its nodes that a reference may change: 'nodeId.prop' → a name */
   exposed?: { [name: string]: { node: string; prop: string; label?: I18nText | string } };
   root: CmsNode;
@@ -142,12 +334,23 @@ export interface RouteResult {
   collections?: { [name: string]: FormCollection };
   /** who is signed in (a member, or the app's account), or null */
   user?: { id: string; name?: string; roles: string[]; email?: string } | null;
+  /** the menus of the site that the page, its frame and the global blocks show (by id) */
+  menus?: { [id: string]: MenuView };
+  /** the address of the site as it was asked for (https://example.com): site.url in values */
+  origin?: string;
+  /** the live data sources: the numbers of changes of their collections when the data was read (live.ts) */
+  live?: { [name: string]: number };
 }
 
 /** the settings of a site that the renderer needs */
 export interface SiteInfo {
   /** languages of the site, the default first: ['zh', 'en'] */
   langs: string[];
+  /**
+   * /rss.xml: the newest records of a collection that a visitor may see; link '/q/{id}' (fields of the record),
+   * titleField, textField (Markdown is made plain), dateField (default created_at)
+   */
+  rss?: { title?: I18nText | string; description?: I18nText | string; collection: string; filter?: any; limit?: number; link: string; titleField: string; textField?: string; dateField?: string };
   /** names shown in a language switcher */
   langNames?: { [lang: string]: string };
   /** texts used with $t: { key: { zh, en } } */
@@ -155,6 +358,12 @@ export interface SiteInfo {
   /** colors that styles use as '$name' (besides those of the theme: $primary, $text …); one for light and one for dark */
   colors?: { [name: string]: string | { light?: string; dark?: string } };
   name?: I18nText | string;
+  /** named backgrounds (a color or a gradient, light and dark) with the text on them: the style key swatch; besides the
+   *  built in ones (shared/swatches.ts) */
+  swatches?: { [name: string]: Swatch };
+  /** other sets of colors and swatches; local.palette (on the device) or palette chooses one */
+  palettes?: { [name: string]: Palette };
+  palette?: string;
   /** the frame of pages that name none ('none': pages without a frame) */
   defaultFrame?: string;
 }
@@ -195,7 +404,7 @@ export const newDoc = (id: string, kind: DocKind = 'page', path?: string): PageD
   id,
   kind,
   ...(kind === 'page' ? { path: path ?? `/${id}` } : {}),
-  root: { id: 'root', type: kind === 'global' ? 'Box' : 'Page', slots: { default: [] } },
+  root: { id: 'root', type: kind === 'global' || kind === 'card' ? 'Box' : kind === 'menu' ? 'MenuRoot' : 'Page', slots: { default: [] } },
 });
 
 /** an id for a node: short, letters and digits, unique enough in one document (the tree checks it) */

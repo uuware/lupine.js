@@ -9,34 +9,78 @@
 
 import { promises as fs } from 'fs';
 import { ServerResponse } from 'http';
-import { adminApiHelper, ApiHelper, ApiRouter, IApiBase, ServerRequest } from 'lupine.api';
-import { isObject, newDoc, PageDoc, SiteInfo, DocKind, SCHEMA_VERSION } from '../shared/model';
-import { checkPath, ID_PATTERN } from '../shared/routes';
+import { adminApiHelper, ApiHelper, ApiRouter, IApiBase, parseFormData, ServerRequest } from 'lupine.api';
+import { accessOf, isObject, PageDoc, SiteInfo } from '../shared/model';
+import { checkPath } from '../shared/routes';
+import { checkSwatches } from '../shared/swatches';
+import { addComment, deleteComment, editComment, listComments, setCommentStatus } from './comments';
+import { listNotices, notify, readNotices } from './notices';
+import { getPayment, mockPage, paymentProvider, settlePayment } from './payments';
+import { openLive, touch, waitForChange } from './live';
 import { errorsOf, validateDoc } from '../shared/validate';
-import { CmsUser, resolveRoute } from './route';
+import { adminMenuOf, CmsUser, resolveRoute } from './route';
+import { menuAlone } from './menus';
+import { NewPage, newPage, PageError, publishDoc, saveDoc } from './page-ops';
+import { mcpGet, mcpPost, saveBlockCatalog } from './mcp';
 import { deleteMedia, listMedia, mediaPath, putMedia, saveMedia } from './media';
+import { applyCollectionDraft, compareCollection, discardDraft, draftOf, planRebuild, saveCollectionDraft } from './collection-drafts';
 import {
-  createRecord, DataError, deleteCollection, deleteRecord, getCollection, getRecord, listCollections, listRecords, saveCollection, updateRecord, Who,
+  createRecord, DataError, deleteCollection, grantOf, deleteRecord, getCollection, getRecord, listCollections, listRecords, saveCollection, updateRecord, Who,
 } from './collections';
 import type { CollectionDef } from '../shared/collections';
 import type { FlowDef, RunMode } from '../shared/flows';
 import { TRIGGERS } from '../shared/flows';
 import {
-  actionInfos, deleteFlow, envNames, FlowError, flowTick, flowVersion, flowVersions, getFlow, getRun, hookFlows, hookKey, hookKeyIs, listFlows, listJobs, listRuns, mayRunFlow,
+  actionInfos, actionsReady, deleteFlow, envNames, FlowError, flowTick, flowVersion, flowVersions, getFlow, getRun, hookFlows, hookKey, hookKeyIs, listFlows, listJobs, listRuns, mayRunFlow,
   problemsOf, retryJob, runFlow, saveFlow, setFlowServices, FlowServices,
 } from './flows';
 import './flow-actions';
 import { exportCsv, importCsv } from './csv';
-import { changePassword, deleteMember, listMembers, login, logout, memberOf, MemberError, MemberOptions, memberOptions, memberUser, register, saveMember, saveProfile, setMemberOptions, userOf } from './members';
-import { exportBundle, importBundle, seedBundleIfEmpty } from './bundle';
+import { checkTable, dropBackup, fixTable, listBackups, rebuildTable, restoreBackup } from './tables';
+import { changePassword, deleteMember, forgotPassword, listMembers, login, logout, memberOf, MemberError, MemberOptions, memberOptions, memberUser, register, resetPassword, saveMember, saveProfile, setMemberOptions, useMemberAdmins, userOf } from './members';
+import { appEnv, setSiteMail, siteMail } from './mail';
+import { exportBundle, importBundle, resetToBundle, seedBundleIfEmpty } from './bundle';
+import { allSteps, deleteCodeStep, saveCodeStep, StepError, syncCodeSteps } from './code-steps';
+import { makeModule, ModuleInput } from './module';
+import { UPLOAD_MAX, uploadToField } from './uploads';
+import { seoRoutes } from './seo';
+import {
+  checkPackage,
+  claimNew,
+  currentPackage,
+  deletePackage,
+  exportPackage,
+  forgetItem,
+  listPackages,
+  listTargets,
+  PackageBundle,
+  packageItems,
+  packagesAt,
+  releasePackage,
+  releaseTo,
+  saveTarget,
+  savePackage,
+  setCurrentPackage,
+  setPackageOf,
+} from './packages';
+import { timingSafeEqual, createHash } from 'crypto';
 import { BUNDLE_PARTS, BundlePart, CmsBundle } from '../shared/bundle';
 import {
-  cancelSchedule, createPage, deletePage, getPage, getRevision, getSite, listPages, listRevisions, listSchedules, publishPage, saveDraft, saveSite,
+  cancelSchedule, deletePage, getPage, getRevision, getSite, listPages, listRevisions, listSchedules, saveDraft, saveSite,
   onTick, ScheduleAction, seedIfEmpty, setSchedule, setSiteDefaults, startSchedules, unpublishPage,
 } from './store';
 
-export { defineData } from './route';
-export { memberOf, memberUser, listMembers, saveMember } from './members';
+export { defineData, flushViews } from './route';
+export { memberOf, memberUser, listMembers, saveMember, useMemberAdmins } from './members';
+export { appEnv, mimeOf, outboxMail, smtpMail } from './mail';
+export type { SendMail } from './mail';
+export { makeModule } from './module';
+export { listPackages, packageItems, checkPackage, exportPackage, releasePackage, setPackageOf } from './packages';
+export type { PackageBundle } from './packages';
+export type { ModuleInput, ModulePart } from './module';
+export { listCodeSteps, saveCodeStep, deleteCodeStep, cmsOf } from './code-steps';
+export type { CmsStepApi } from './code-steps';
+export type { CodeStep } from '../shared/flows';
 export type { Member, MemberOptions } from './members';
 export { listMedia, saveMedia, deleteMedia } from './media';
 export type { MediaFile } from './media';
@@ -44,9 +88,19 @@ export type { CmsUser, DataContext, DataFunction } from './route';
 export { getSite, listPages, getPage, publishPage, saveDraft, createPage, listSchedules, runSchedules } from './store';
 export type { Schedule, ScheduleAction } from './store';
 export { listCollections, getCollection, saveCollection, listRecords, getRecord, createRecord, updateRecord, deleteRecord, DataError, onRecord } from './collections';
+export { notify, listNotices, readNotices } from './notices';
+export { definePaymentProvider, createPayment, settlePayment, getPayment, paymentProvider, shownPayment } from './payments';
+export type { Payment, PaymentProvider, PaymentStatus } from './payments';
+export { sitemapXml, rssXml, robotsTxt, cmsSeoRoutes } from './seo';
+export { touch } from './live';
+export { listComments, addComment } from './comments';
 export type { Who, ListQuery, RecordEvent, RecordHook } from './collections';
 export { defineAction, runFlow, getFlow, listFlows, saveFlow, FlowError, enqueue, runJobs } from './flows';
-export { exportBundle, importBundle, seedBundleIfEmpty } from './bundle';
+export { exportBundle, importBundle, resetToBundle, seedBundleIfEmpty } from './bundle';
+export { cmsTestSite } from './testing';
+export { splitSections, cleanText } from './text-sections';
+export type { TextSection } from './text-sections';
+export type { CmsTestSite } from './testing';
 export type { CmsBundle, BundleResult, BundleItem } from '../shared/bundle';
 export type { ActionDef, FlowContext, FlowServices, MailMessage, RunResult } from './flows';
 export type { FlowDef, FlowStep, FlowTrigger, FlowInput } from '../shared/flows';
@@ -62,6 +116,11 @@ export interface CmsApiOptions {
    * true, or { signup: false } (only editors add them), { roles: ['reader'] } (of a new member)
    */
   members?: boolean | MemberOptions;
+  /**
+   * Members with these roles sign in to the admin (/admin) with their email and password, as the app's admin (default
+   * ['admin'] when there are members; false: none). An editor gives a member the role in Members.
+   */
+  memberAdmins?: string[] | false;
   /** the visitor's account, for pages that need one (access); default: the member signed in (members), or nobody */
   currentUser?: (req: ServerRequest) => Promise<CmsUser | null>;
   /** may edit pages; default: signed in to the admin of lupine.api (devadmin, or the app's admin) */
@@ -70,8 +129,14 @@ export interface CmsApiOptions {
   seed?: () => { docs: PageDoc[]; site?: Partial<SiteInfo> };
   /** a new site (no page, collection or flow yet) from a file of an export (pages, collections, records, flows, media) */
   seedBundle?: () => CmsBundle | Promise<CmsBundle>;
-  /** how flows send mail (mail.send): the app's SMTP or service */
+  /** how the site sends mail (mail.send, codes to reset a password): the app's own; none: CMS_MAIL of the .env */
   mail?: FlowServices['mail'];
+  /**
+   * MCP for AI agents at /api/cms/mcp: they read and write pages, collections and flows with the key of lupine.api's
+   * clients (a token of Access tokens, or DEV_ADMIN_USER:password). Default: on with NODE_ENV=development (as debug),
+   * off otherwise; true: on in production too.
+   */
+  mcp?: boolean;
 }
 
 type Answer = { [key: string]: unknown };
@@ -82,10 +147,18 @@ const send = (req: ServerRequest, res: ServerResponse, answer: Answer, httpStatu
 const ok = (req: ServerRequest, res: ServerResponse, data: Answer = {}) => send(req, res, { status: 'ok', code: 'ok', message: 'OK.', ...data });
 const fail = (req: ServerRequest, res: ServerResponse, httpStatus: number, code: string, message: string, data: Answer = {}) =>
   send(req, res, { status: 'error', code, message, ...data }, httpStatus);
+/** the honeypot of a form (_hp: a field people don't see) was filled: a bot; it is told ok and nothing is written */
+const caught = (req: ServerRequest) => {
+  const v = body(req)._hp;
+  if (typeof v !== 'string' || !v.trim()) return false;
+  return true;
+};
 const body = (req: ServerRequest): { [key: string]: any } => {
   const data = req.locals.json();
   return data && typeof data === 'object' && !Array.isArray(data) ? (data as { [key: string]: any }) : {};
 };
+/** the waiting live request of each page or app (its client id): a new one ends the one before */
+const livePolls = new Map<string, { replaced: boolean }>();
 const q = (req: ServerRequest, name: string) => req.locals.query?.get(name) ?? undefined;
 const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : typeof v === 'string' && v ? v.split(',').map((x) => x.trim()).filter(Boolean) : undefined);
 const json = (v: string | undefined) => {
@@ -95,13 +168,6 @@ const json = (v: string | undefined) => {
   } catch {
     throw new DataError(400, 'bad_filter', 'The filter is not JSON.');
   }
-};
-
-/** the page of another id at the address (language copies, en:about, share the address of their page) */
-const langOf = (id: string) => (id.includes(':') ? id.split(':')[0] : '');
-const pathTaken = async (id: string, kind: string, path: string | undefined) => {
-  if (kind !== 'page' || !path) return null;
-  return (await listPages()).find((p) => p.kind === 'page' && p.path === path && p.id !== id && langOf(p.id) === langOf(id))?.id ?? null;
 };
 
 /** records that visitors add (a form for everybody): at most this many a minute from one address */
@@ -155,6 +221,9 @@ const editorHint = (res: ServerResponse) => {
   res.setHeader('Set-Cookie', now === undefined ? hint : [...(Array.isArray(now) ? now : [String(now)]), hint]);
 };
 
+/** the checks of a session send nothing: for a check outside of a request of the admin (the visitor's account) */
+const NO_RESPONSE = { headersSent: true, setHeader: () => undefined, getHeader: () => undefined, end: () => undefined, writeHead: () => undefined } as unknown as ServerResponse;
+
 /** the editor of lupine.api's admin: devadmin or the app's admin */
 const adminUser = async (req: ServerRequest, res: ServerResponse): Promise<CmsUser | null> => {
   const level = await adminApiHelper.getLoginLevel(req, res);
@@ -175,13 +244,21 @@ export class CmsApi implements IApiBase {
     const members = !!options.members;
     if (members) setMemberOptions(options.members === true ? {} : (options.members as MemberOptions));
     const appUser = options.currentUser;
-    // a member signed in, otherwise the app's account
-    this.currentUser = members ? async (req) => (await memberUser(req)) || (appUser ? await appUser(req) : null) : appUser || (async () => null);
     this.canEdit = options.canEdit || adminUser;
+    // a member signed in, otherwise the app's account, otherwise the admin of lupine.api (devadmin, the app's admin:
+    // the pages for admins, the admin's menu)
+    const editorOf = this.canEdit;
+    const asAdmin = async (req: ServerRequest) => editorOf(req, NO_RESPONSE).catch(() => null);
+    const own = members ? async (req: ServerRequest) => (await memberUser(req)) || (appUser ? await appUser(req) : null) : appUser || (async () => null);
+    this.currentUser = async (req) => (await own(req)) || (await asAdmin(req));
+    if (members && options.memberAdmins !== false) useMemberAdmins(options.memberAdmins || ['admin']);
+    // early, the database may not be open yet: a flow (actionsReady) loads them again before it runs
+    void syncCodeSteps().catch(() => undefined);
     const r = this.router;
     const seed = options.seed;
     const seedBundle = options.seedBundle;
     if (options.mail) setFlowServices({ mail: options.mail });
+    setSiteMail(options.mail);
     hookFlows();
     onTick('flows', flowTick);
     startSchedules();
@@ -219,10 +296,17 @@ export class CmsApi implements IApiBase {
       if (draft && !(await this.canEdit(req, res))) return fail(req, res, 401, 'sign_in', 'Sign in to see drafts.');
       const { route: result, site, personal } = await resolveRoute({ path: q(req, 'path') || '/', id: q(req, 'id'), lang: q(req, 'lang'), draft }, req, this.currentUser);
       // public pages may be cached a little by browsers; drafts, pages for members and what depends on the account never
-      const open = !draft && !personal && result.status === 200 && !result.page?.access;
+      const open = !draft && !personal && result.status === 200 && !(result.page && accessOf(result.page));
       return send(req, res, { status: 'ok', code: 'ok', message: 'OK.', route: result, site }, 200, open ? 'public, max-age=10' : 'no-store');
     }));
     r.get('/site', route(async (req, res) => ok(req, res, { site: await getSite() })));
+    // a menu of the site for the visitor (an app's own navigation): ?id=main&path=/en/news (the active item)&lang=
+    r.get('/menu', route(async (req, res) => {
+      const user = await this.currentUser(req);
+      const { menu, panels } = await menuAlone(q(req, 'id') || '', { path: q(req, 'path'), lang: q(req, 'lang') }, user);
+      if (!menu) return fail(req, res, 404, 'no_menu', 'No such menu.');
+      return send(req, res, { status: 'ok', code: 'ok', message: 'OK.', menu, panels }, 200, user ? 'no-store' : 'public, max-age=10');
+    }));
     // the uploaded files (their names never change: kept by browsers for a while)
     r.get('/media', route(async (req, res) => {
       const url = String(req.locals.urlWithoutQuery || '');
@@ -254,10 +338,11 @@ export class CmsApi implements IApiBase {
       });
     r.get('/member/me', member(async (req, res) => {
       const m = await memberOf(req);
-      return ok(req, res, { user: m ? userOf(m) : null, signup: memberOptions().signup });
+      return ok(req, res, { user: m ? userOf(m) : null, signup: memberOptions().signup, reset: !!siteMail() });
     }));
     r.post('/member/register', member(async (req, res) => {
       if (tooMany(req)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
+      if (caught(req)) return ok(req, res, {});
       return ok(req, res, await register(req, body(req)));
     }));
     r.post('/member/login', member(async (req, res) => ok(req, res, await login(req, body(req)))));
@@ -266,6 +351,15 @@ export class CmsApi implements IApiBase {
       return ok(req, res);
     }));
     r.post('/member/password', member(async (req, res) => ok(req, res, await changePassword(req, body(req)))));
+    // a forgotten password: a code by mail ({ email, lang }), then { email, code, password, password2 }
+    r.post('/member/forgot', member(async (req, res) => {
+      if (caught(req)) return ok(req, res, {});
+      const b = body(req);
+      const site = await getSite();
+      const lang = typeof b.lang === 'string' && site.langs.some((l) => l.toLowerCase() === b.lang.toLowerCase()) ? b.lang : site.langs[0];
+      return ok(req, res, await forgotPassword(req, b, lang));
+    }));
+    r.post('/member/reset', member(async (req, res) => ok(req, res, await resetPassword(req, body(req)))));
     r.post('/member/profile', member(async (req, res) => ok(req, res, await saveProfile(req, body(req)))));
 
     // ---- editors
@@ -279,6 +373,19 @@ export class CmsApi implements IApiBase {
       });
 
     r.get('/admin/me', editor(async (req, res, user) => ok(req, res, { user })));
+    // a menu as the designer's canvas shows it (the drafts): ?id=main&lang=en&page=about&params={"id":"3"} (the item
+    // of that page is active), or &path=/about
+    r.get('/admin/menu/view', editor(async (req, res, user) => {
+      let params: { [name: string]: string } | undefined;
+      try {
+        const p = JSON.parse(q(req, 'params') || '{}');
+        if (isObject(p)) params = Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v)]));
+      } catch {
+        params = undefined;
+      }
+      const { menu, panels } = await menuAlone(q(req, 'id') || '', { path: q(req, 'path'), lang: q(req, 'lang'), draft: true, pageId: q(req, 'page') || undefined, params }, user);
+      return menu ? ok(req, res, { menu, panels }) : fail(req, res, 404, 'no_menu', 'No such menu.');
+    }));
     r.get('/admin/pages', editor(async (req, res) => ok(req, res, { pages: await listPages(), site: await getSite(), schedules: await listSchedules() })));
     r.get('/admin/page', editor(async (req, res) => {
       const page = await getPage(q(req, 'id') || '');
@@ -286,66 +393,37 @@ export class CmsApi implements IApiBase {
       const { published, ...rest } = page;
       return ok(req, res, { page: { ...rest, isPublished: !!published, changed: !!published && page.rev !== page.pub_rev }, schedules: await listSchedules(page.id) });
     }));
+    const pageFail = (req: ServerRequest, res: ServerResponse, e: unknown) => {
+      if (e instanceof PageError) return fail(req, res, e.status, e.code, e.message, e.data);
+      throw e;
+    };
     r.post('/admin/page/create', editor(async (req, res, user) => {
-      const b = body(req);
-      const id = String(b.id || '');
-      const kind = (['page', 'frame', 'global'].includes(b.kind) ? b.kind : 'page') as DocKind;
-      if (!ID_PATTERN.test(id)) return fail(req, res, 400, 'bad_id', 'The id may have letters, digits, - _ . (and a language: en:home).');
-      if (await getPage(id)) return fail(req, res, 409, 'id_taken', 'There is a page with this id.');
-      const site = await getSite();
-      let doc: PageDoc;
-      if (b.copyOf) {
-        const from = await getPage(String(b.copyOf));
-        if (!from) return fail(req, res, 404, 'no_page', 'No page to copy.');
-        doc = { ...from.draft, id };
-        if (kind === 'page' && b.path !== undefined) doc.path = String(b.path);
-      } else if (isObject(b.doc)) {
-        // a template: its root (and a frame: 'none' for pages with their own header)
-        const from = b.doc as Partial<PageDoc>;
-        doc = {
-          ...newDoc(id, kind, b.path === undefined ? undefined : String(b.path)),
-          ...(isObject(from.root) ? { root: from.root } : {}),
-          ...(typeof from.frame === 'string' && kind === 'page' ? { frame: from.frame } : {}),
-          // pages of a collection (the CRUD generator): their data and meta
-          ...(isObject(from.data) ? { data: from.data } : {}),
-          ...(isObject(from.meta) ? { meta: from.meta } : {}),
-          ...(isObject(from.access) ? { access: from.access } : {}),
-        };
-      } else doc = newDoc(id, kind, b.path === undefined ? undefined : String(b.path));
-      if (b.title) doc.meta = { ...(doc.meta || {}), title: b.title };
-      const problems = errorsOf(validateDoc(doc, { langs: site.langs }));
-      if (problems.length) return fail(req, res, 400, problems[0].code, problems[0].message, { problems });
-      const taken = await pathTaken(id, kind, doc.path);
-      if (taken) return fail(req, res, 409, 'path_taken', `${doc.path} is the address of ${taken}.`, { page: taken });
-      await createPage(doc, user.name || user.id);
-      return ok(req, res, { page: await getPage(id) });
+      try {
+        const b = body(req) as NewPage;
+        const doc = await newPage(b, user.name || user.id);
+        // a copy stays in the draft area; something new goes to the package of new things
+        if (!b.copyOf && !b.copy) await claimNew('page', doc.id);
+        return ok(req, res, { page: await getPage(doc.id) });
+      } catch (e) {
+        return pageFail(req, res, e);
+      }
     }));
     r.post('/admin/page/save', editor(async (req, res, user) => {
       const b = body(req);
-      const doc = b.doc as PageDoc;
-      if (!isObject(doc) || typeof b.rev !== 'number') return fail(req, res, 400, 'bad_request', 'doc and rev are needed.');
-      const site = await getSite();
-      const problems = errorsOf(validateDoc(doc, { langs: site.langs }));
-      if (problems.length) return fail(req, res, 400, problems[0].code, problems[0].message, { problems });
-      const taken = await pathTaken(doc.id, doc.kind, doc.path);
-      if (taken) return fail(req, res, 409, 'path_taken', `${doc.path} is the address of ${taken}.`, { page: taken });
-      const rev = await saveDraft({ ...doc, schemaVersion: SCHEMA_VERSION }, b.rev, user.name || user.id);
-      if (rev === null) {
-        const now = await getPage(doc.id);
-        if (!now) return fail(req, res, 404, 'no_page', 'No such page.');
-        return fail(req, res, 409, 'conflict', 'Someone else saved this page. Load it again.', { rev: now.rev, by: now.updated_by, at: now.updated_at });
+      if (!isObject(b.doc) || typeof b.rev !== 'number') return fail(req, res, 400, 'bad_request', 'doc and rev are needed.');
+      try {
+        return ok(req, res, { rev: (await saveDoc(b.doc as PageDoc, b.rev, user.name || user.id)).rev });
+      } catch (e) {
+        return pageFail(req, res, e);
       }
-      return ok(req, res, { rev });
     }));
     r.post('/admin/page/publish', editor(async (req, res, user) => {
       const b = body(req);
-      const page = await getPage(String(b.id || ''));
-      if (!page) return fail(req, res, 404, 'no_page', 'No such page.');
-      if (typeof b.rev === 'number' && b.rev !== page.rev) return fail(req, res, 409, 'conflict', 'The page was changed after it was saved here. Load it again.');
-      const site = await getSite();
-      const problems = errorsOf(validateDoc(page.draft, { langs: site.langs }));
-      if (problems.length) return fail(req, res, 400, problems[0].code, problems[0].message, { problems });
-      return ok(req, res, { rev: await publishPage(page.id, user.name || user.id, String(b.note || '')) });
+      try {
+        return ok(req, res, { rev: await publishDoc(String(b.id || ''), typeof b.rev === 'number' ? b.rev : undefined, user.name || user.id, String(b.note || '')) });
+      } catch (e) {
+        return pageFail(req, res, e);
+      }
     }));
     // publish (a copy of the draft as it is now) or take offline at a time: { id, action, at (ISO), rev?, note? }
     r.post('/admin/page/schedule', editor(async (req, res, user) => {
@@ -379,7 +457,12 @@ export class CmsApi implements IApiBase {
       return ok(req, res, { schedules: await listSchedules(id) });
     }));
     r.post('/admin/page/unpublish', editor(async (req, res) => ok(req, res, { done: await unpublishPage(String(body(req).id || '')) })));
-    r.post('/admin/page/delete', editor(async (req, res) => ok(req, res, { done: await deletePage(String(body(req).id || '')) })));
+    r.post('/admin/page/delete', editor(async (req, res) => {
+      const id = String(body(req).id || '');
+      const done = await deletePage(id);
+      if (done) await forgetItem('page', id);
+      return ok(req, res, { done });
+    }));
     r.get('/admin/revisions', editor(async (req, res) => ok(req, res, { revisions: await listRevisions(q(req, 'id') || '') })));
     r.get('/admin/revision', editor(async (req, res) => {
       const doc = await getRevision(q(req, 'id') || '', Number(q(req, 'rev')));
@@ -397,6 +480,8 @@ export class CmsApi implements IApiBase {
       const site = body(req).site as SiteInfo;
       if (!isObject(site) || !Array.isArray(site.langs) || !site.langs.length || site.langs.some((l) => typeof l !== 'string' || !/^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$/.test(l)))
         return fail(req, res, 400, 'bad_site', 'The languages are not valid.');
+      const wrong = checkSwatches(site);
+      if (wrong) return fail(req, res, 400, 'bad_site', wrong);
       await saveSite(site);
       return ok(req, res, { site: await getSite() });
     }));
@@ -415,11 +500,14 @@ export class CmsApi implements IApiBase {
       const result = await putMedia(q(req, 'name') || '', data);
       return 'error' in result ? fail(req, res, 400, result.error, result.message) : ok(req, res, { exists: 'exists' in result });
     }));
-    // the site in one file: ?parts=site,pages,collections,records,flows,media (a download)
-    r.get('/admin/bundle', editor(async (req, res) => {
-      const parts = (list(q(req, 'parts')) || BUNDLE_PARTS).filter((p): p is BundlePart => (BUNDLE_PARTS as string[]).includes(p));
+    // the site in one file: ?parts=site,pages,collections,records,flows,media (a download); a POST of
+    // { parts, pages, collections, flows }: only those pages, collections and flows (lists too long for an address)
+    const exported = editor(async (req, res) => {
+      const b = req.method === 'POST' ? body(req) : {};
+      const names = (v: unknown) => (Array.isArray(v) ? v.map(String) : undefined);
+      const parts = ((Array.isArray(b.parts) ? b.parts.map(String) : list(q(req, 'parts'))) || BUNDLE_PARTS).filter((p): p is BundlePart => (BUNDLE_PARTS as string[]).includes(p));
       try {
-        const text = JSON.stringify(await exportBundle(parts));
+        const text = JSON.stringify(await exportBundle(parts, { pages: names(b.pages), collections: names(b.collections), flows: names(b.flows) }));
         res.writeHead(200, {
           'Content-Type': 'application/json; charset=utf-8',
           'Content-Disposition': `attachment; filename="site-${new Date().toLocaleDateString('sv')}.cms.json"`,
@@ -431,18 +519,118 @@ export class CmsApi implements IApiBase {
         if (e instanceof DataError) return fail(req, res, e.status, e.code, e.message);
         throw e;
       }
-    }));
+    });
     // { bundle, replace, write } (write false: only checked)
     r.post('/admin/bundle/import', editor(async (req, res, user) => {
       const b = body(req);
       try {
-        return ok(req, res, { result: await importBundle(b.bundle as CmsBundle, { replace: b.replace === true, write: b.write === true, user: user.name || user.id }) });
+        return ok(req, res, { result: await importBundle(b.bundle as CmsBundle, { replace: b.replace === true, write: b.write === true, user: user.name || user.id, code: user.roles?.includes('devadmin') }) });
       } catch (e) {
         if (e instanceof DataError) return fail(req, res, e.status, e.code, e.message);
         throw e;
       }
     }));
+    // the default template of the app (seedBundle, or the pages of seed): is there one
+    const defaultBundle = async (): Promise<CmsBundle | null> => {
+      if (seedBundle) return seedBundle();
+      if (seed) {
+        const s = seed();
+        return { lupineCms: 1, ...(s.site ? { site: { ...(await getSite()), ...s.site } } : {}), pages: s.docs.map((draft) => ({ draft, published: 'draft' as const })) };
+      }
+      return null;
+    };
+    r.get('/admin/bundle/reset', editor(async (req, res) => ok(req, res, { available: !!(seedBundle || seed) })));
+    // { confirm: 'reset' }: everything deleted, then the default template (devadmin only; members stay)
+    r.post('/admin/bundle/reset', editor(async (req, res, user) => {
+      if (!user.roles?.includes('devadmin')) return fail(req, res, 403, 'devadmin_only', 'Only devadmin may do this.');
+      if (body(req).confirm !== 'reset') return fail(req, res, 400, 'not_confirmed', 'Send confirm: "reset".');
+      const bundle = await defaultBundle();
+      if (!bundle) return fail(req, res, 404, 'no_template', 'This app has no default template (seedBundle).');
+      try {
+        return ok(req, res, { result: await resetToBundle(bundle, { user: user.name || user.id, code: true }) });
+      } catch (e) {
+        if (e instanceof DataError) return fail(req, res, e.status, e.code, e.message);
+        throw e;
+      }
+    }));
+    // after /admin/bundle/import and /reset: an address matches the first route that it starts with
+    r.get('/admin/bundle', exported);
+    r.post('/admin/bundle', exported);
     r.post('/admin/media/delete', editor(async (req, res) => ok(req, res, { done: await deleteMedia(String(body(req).name || '')) })));
+    // the blocks and functions that the designer's canvas has (the server doesn't load the blocks): for agents (mcp.ts)
+    r.post('/admin/blocks', editor(async (req, res) => {
+      const b = body(req);
+      if (!Array.isArray(b.schemas)) return fail(req, res, 400, 'bad_request', 'schemas are needed.');
+      return ok(req, res, { changed: await saveBlockCatalog(b.schemas, Array.isArray(b.functions) ? b.functions : []) });
+    }));
+    // the pages of the admin's menu (Manage) that this account may open
+    r.get('/admin/menu', editor(async (req, res, user) => ok(req, res, { items: await adminMenuOf(user) })));
+    // a module: the collection, the visitors' and the admin's pages, their flows (ModuleInput)
+    r.post('/admin/module/make', editor(async (req, res, user) => {
+      const b = body(req) as ModuleInput;
+      if (!b.collection || !b.base || !b.id) return fail(req, res, 400, 'bad_request', 'collection, base and id are needed.');
+      try {
+        const made = await makeModule(b, user.name || user.id);
+        for (const part of made.parts) if (part.ok) await claimNew(part.kind, part.name);
+        return ok(req, res, made);
+      } catch (e) {
+        if (e instanceof DataError) return fail(req, res, e.status, e.code, e.message);
+        throw e;
+      }
+    }));
+    // ---- packages (packages.ts): what is in each, the check, the export, releases
+    const pkgFail = (req: ServerRequest, res: ServerResponse, e: unknown) => {
+      if (e instanceof DataError) return fail(req, res, e.status, e.code, e.message, (e.extra || {}) as Answer);
+      throw e;
+    };
+    const pkgRoute = (fn: (req: ServerRequest, res: ServerResponse, user: CmsUser) => Promise<boolean>) =>
+      editor(async (req, res, user) => {
+        try {
+          return await fn(req, res, user);
+        } catch (e) {
+          return pkgFail(req, res, e);
+        }
+      });
+    r.get('/admin/packages', pkgRoute(async (req, res) =>
+      ok(req, res, { packages: await listPackages(), items: await packageItems(), current: await currentPackage(), targets: await listTargets() })));
+    // { package, isNew }
+    r.post('/admin/package/save', pkgRoute(async (req, res, user) => ok(req, res, { package: await savePackage(body(req).package as any, user.name || user.id, body(req).isNew === true) })));
+    r.post('/admin/package/delete', pkgRoute(async (req, res) => ok(req, res, { done: await deletePackage(String(body(req).name || '')) })));
+    // { items: [{ kind, name }], package (null: the draft area) }
+    r.post('/admin/package/move', pkgRoute(async (req, res) => {
+      const b = body(req);
+      if (!Array.isArray(b.items)) return fail(req, res, 400, 'bad_request', 'items are needed.');
+      return ok(req, res, { done: await setPackageOf(b.items as any, typeof b.package === 'string' && b.package ? b.package : null) });
+    }));
+    r.post('/admin/package/current', pkgRoute(async (req, res) => ok(req, res, { current: await setCurrentPackage(String(body(req).name || '')) })));
+    r.get('/admin/package/check', pkgRoute(async (req, res) => ok(req, res, { check: await checkPackage(String(q(req, 'name') || '')) })));
+    r.get('/admin/package/export', pkgRoute(async (req, res) => {
+      const b = await exportPackage(String(q(req, 'name') || ''));
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${b.package.name}-${b.package.version.replace(/[^\w.-]/g, '_')}.cms.json"`,
+        'Cache-Control': 'no-store',
+      });
+      res.end(JSON.stringify(b));
+      return true;
+    }));
+    // a package file released on this site: { bundle, write } (the media sent first: admin/media/put)
+    r.post('/admin/package/import', pkgRoute(async (req, res, user) => {
+      const b = body(req);
+      return ok(req, res, { result: await releasePackage(b.bundle as PackageBundle, { write: b.write === true, user: user.name || user.id, code: user.roles?.includes('devadmin') }) });
+    }));
+    // where releases go: { target: { name, url, key }, remove }
+    r.post('/admin/package/targets', pkgRoute(async (req, res) => {
+      const b = body(req);
+      return ok(req, res, { targets: await saveTarget(b.target as any, b.remove === true) });
+    }));
+    r.get('/admin/package/target', pkgRoute(async (req, res) => ok(req, res, { packages: await packagesAt(String(q(req, 'name') || '')) })));
+    // { name, target, write }: compared on the target (write false), or released there
+    r.post('/admin/package/release', pkgRoute(async (req, res) => {
+      const b = body(req);
+      return ok(req, res, { result: await releaseTo(String(b.name || ''), String(b.target || ''), b.write === true) });
+    }));
+
     r.get('/admin/check-path', editor(async (req, res) => {
       const site = await getSite();
       const problem = checkPath(q(req, 'path') || '', site.langs);
@@ -460,7 +648,7 @@ export class CmsApi implements IApiBase {
           try {
             return await fn(req, res, def, who);
           } catch (e) {
-            if (e instanceof DataError) return fail(req, res, e.status, e.code, e.message, e.errors ? { errors: e.errors } : {});
+            if (e instanceof DataError) return fail(req, res, e.status, e.code, e.message, { ...(e.extra || {}), ...(e.errors ? { errors: e.errors } : {}) });
             throw e;
           }
         });
@@ -474,13 +662,131 @@ export class CmsApi implements IApiBase {
       // { c, data }
       r.post(`${prefix}/create`, handle(async (req, res, def, who) => {
         if (!who.editor && tooMany(req)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
+        if (!who.editor && caught(req)) return ok(req, res, { item: {} });
         return ok(req, res, { item: await createRecord(def, isObject(body(req).data) ? body(req).data : {}, who) });
       }));
-      // { c, id, data }
-      r.post(`${prefix}/update`, handle(async (req, res, def, who) => ok(req, res, { item: await updateRecord(def, Number(body(req).id), isObject(body(req).data) ? body(req).data : {}, who) })));
+      // { c, id, data, base? } (base: its updated_at when it was opened: refused when it was saved after that)
+      r.post(`${prefix}/update`, handle(async (req, res, def, who) => {
+        const b = body(req);
+        return ok(req, res, { item: await updateRecord(def, Number(b.id), isObject(b.data) ? b.data : {}, who, typeof b.base === 'string' ? b.base : undefined) });
+      }));
       r.post(`${prefix}/delete`, handle(async (req, res, def, who) => ok(req, res, { done: await deleteRecord(def, Number(body(req).id), who) })));
+      // ?c=&filter= : the records as CSV, by the rules of export (a member: their own, the fields it allows)
+      r.get(`${prefix}/csv`, handle(async (req, res, def, who) => {
+        const text = await exportCsv(def, who, json(q(req, 'filter')));
+        res.writeHead(200, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="${def.name}-${new Date().toLocaleDateString('sv')}.csv"`,
+          'Cache-Control': 'no-store',
+        });
+        res.end(text);
+        return true;
+      }));
     };
     data('/data', async (req) => ({ user: await this.currentUser(req) }));
+
+    // ---- comments on records (comments.ts): ?c=&id= (the record), the rules of the collection's comments
+    const commentRoute = (fn: (req: ServerRequest, res: ServerResponse, def: CollectionDef, who: Who) => Promise<boolean>) =>
+      route(async (req, res) => {
+        const def = await getCollection(String(q(req, 'c') || body(req).c || ''));
+        if (!def) return fail(req, res, 404, 'no_collection', 'No such collection.');
+        try {
+          return await fn(req, res, def, { user: await this.currentUser(req) });
+        } catch (e) {
+          if (e instanceof DataError) return fail(req, res, e.status, e.code, e.message, e.errors ? { errors: e.errors } : undefined);
+          throw e;
+        }
+      });
+    r.get('/comments', commentRoute(async (req, res, def, who) => ok(req, res, await listComments(def, Number(q(req, 'id')), who, { limit: Number(q(req, 'limit')) || undefined, before: Number(q(req, 'before')) || undefined }))));
+    // { c, id, body, rating?, parent?, lang? }
+    r.post('/comment', commentRoute(async (req, res, def, who) => {
+      const b = body(req);
+      return ok(req, res, { item: await addComment(def, Number(b.id), b, who, { lang: typeof b.lang === 'string' ? b.lang : undefined }) });
+    }));
+    r.post('/comment/edit', commentRoute(async (req, res, def, who) => ok(req, res, { item: await editComment(def, Number(body(req).comment), body(req).body, who) })));
+    r.post('/comment/delete', commentRoute(async (req, res, def, who) => ok(req, res, { done: await deleteComment(def, Number(body(req).comment), who) })));
+    r.post('/comment/status', commentRoute(async (req, res, def, who) => ok(req, res, { done: await setCommentStatus(def, Number(body(req).comment), body(req).status, who, { lang: body(req).lang }) })));
+
+    // ---- notices of the member who asks (notices.ts)
+    r.get('/notices', route(async (req, res) => {
+      const user = await this.currentUser(req);
+      if (!user) return fail(req, res, 401, 'sign_in', 'Sign in first.');
+      return ok(req, res, await listNotices(user.id, { limit: q(req, 'limit') === '0' ? 0 : Number(q(req, 'limit')) || undefined, before: Number(q(req, 'before')) || undefined, lang: q(req, 'lang') || undefined }));
+    }));
+    // { ids? } (none: all)
+    r.post('/notices/read', route(async (req, res) => {
+      const user = await this.currentUser(req);
+      if (!user) return fail(req, res, 401, 'sign_in', 'Sign in first.');
+      const ids = body(req).ids;
+      return ok(req, res, { done: await readNotices(user.id, Array.isArray(ids) ? ids : undefined) });
+    }));
+
+    // ---- live (live.ts): ?names=task,comment:task,$notice&since={"task":3} → { changes } when one grew (or after 25 s)
+    r.get('/live', route(async (req, res) => {
+      const user = await this.currentUser(req);
+      const who: Who = { user };
+      const asked = String(q(req, 'names') || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20);
+      // the names they may follow: collections they may list or get, their comments, their own notices
+      const names: [string, string][] = [];
+      for (const a of asked) {
+        if (a === '$notice') {
+          if (user) names.push([a, `notice:${user.id}`]);
+          continue;
+        }
+        // a record that the page read by its secret: its signed name
+        const own = a.includes('.') ? await openLive(a) : null;
+        if (own) {
+          names.push([a, own]);
+          continue;
+        }
+        const coll = a.startsWith('comment:') ? a.slice(8) : a;
+        const def = await getCollection(coll);
+        if (def && (grantOf(def, 'list', who) || grantOf(def, 'get', who)) && (a === coll || def.comments)) names.push([a, a]);
+      }
+      let since: { [k: string]: number } = {};
+      try {
+        since = JSON.parse(String(q(req, 'since') || '{}')) || {};
+      } catch {
+        since = {};
+      }
+      let gone = false;
+      req.on?.('close', () => (gone = true));
+      // the same page or app asks again (other names): the request that waited ends now (its connection is free)
+      const client = String(q(req, 'client') || '');
+      const mine = { replaced: false };
+      if (/^[A-Za-z0-9]{8,40}$/.test(client)) {
+        const before = livePolls.get(client);
+        if (before) before.replaced = true;
+        livePolls.set(client, mine);
+      }
+      const inner = Object.fromEntries(names.filter(([a]) => typeof since[a] === 'number').map(([a, n]) => [n, Number(since[a])]));
+      const now = await waitForChange(names.map(([, n]) => n), inner, Number(q(req, 'wait')) || undefined, () => gone || mine.replaced);
+      if (livePolls.get(client) === mine) livePolls.delete(client);
+      return ok(req, res, { changes: Object.fromEntries(names.map(([a, n]) => [a, now[n]])) });
+    }));
+
+    // a picture or a file into a field (uploads.ts): ?c=<collection>&f=<field>, a form post (its part file, as
+    // formUpload of lupine.native.components sends it) or the bytes alone (&name=<file name>) → { url, name, size }
+    const uploads = new Map<string, { at: number; n: number }>();
+    r.post('/upload', route(async (req, res) => {
+      if (tooMany(req, uploads, 30)) return fail(req, res, 429, 'too_many', 'Too many uploads: wait a minute.');
+      const def = await getCollection(String(q(req, 'c') || ''));
+      if (!def) return fail(req, res, 404, 'no_collection', 'No such collection.');
+      let filename = String(q(req, 'name') || '');
+      let data: Buffer | undefined = req.locals.body;
+      if (String(req.headers['content-type'] || '').startsWith('multipart/form-data')) {
+        try {
+          const form = await parseFormData(req as any, req.locals.body || Buffer.alloc(0), { allowAllMimeTypes: true, maxFileSize: UPLOAD_MAX, maxBodySize: 5 * 1024 * 1024 });
+          const file = form.files.file || Object.values(form.files)[0];
+          filename = file?.filename || filename;
+          data = file?.data;
+        } catch (e) {
+          return fail(req, res, 400, 'bad_form', (e as Error)?.message || 'Not a form.');
+        }
+      }
+      const r2 = await uploadToField(def, String(q(req, 'f') || ''), filename, data, { user: await this.currentUser(req) });
+      return 'url' in r2 ? ok(req, res, { ...r2 }) : fail(req, res, r2.status, r2.code, r2.message);
+    }));
     data('/admin/data', async (req, res) => {
       const user = await this.canEdit(req, res);
       return user ? { user, editor: true } : null;
@@ -511,16 +817,78 @@ export class CmsApi implements IApiBase {
 
     // ---- collections (editors)
     const refusal = (req: ServerRequest, res: ServerResponse, e: unknown) => {
-      if (e instanceof DataError) return fail(req, res, e.status, e.code, e.message, e.errors ? { errors: e.errors } : {});
+      if (e instanceof DataError) return fail(req, res, e.status, e.code, e.message, { ...(e.extra || {}), ...(e.errors ? { errors: e.errors } : {}) });
       throw e;
     };
-    r.get('/admin/collections', editor(async (req, res) => ok(req, res, { collections: await listCollections() })));
-    // { def, rev } (rev 0: a new one)
+    // each with its draft (saved, not yet applied to the table) and what of it waits
+    r.get('/admin/collections', editor(async (req, res) => {
+      const list = await listCollections();
+      return ok(req, res, { collections: await Promise.all(list.map(async (c) => ({ ...c, draft: (await draftOf(c.name)) || undefined }))) });
+    }));
+    // { def, rev } (rev 0: a new one); draft: Save of the designer (the table is not changed: Apply; collection-drafts.ts)
     r.post('/admin/collection/save', editor(async (req, res, user) => {
       const b = body(req);
       if (!isObject(b.def) || typeof b.rev !== 'number') return fail(req, res, 400, 'bad_request', 'def and rev are needed.');
       try {
-        return ok(req, res, { rev: await saveCollection(b.def as CollectionDef, b.rev, user.name || user.id) });
+        const renames = isObject(b.renames) ? (b.renames as { [to: string]: string }) : undefined;
+        if (b.rev === 0) await claimNew('collection', String((b.def as CollectionDef).name || ''));
+        if (b.draft === true) return ok(req, res, await saveCollectionDraft(b.def as CollectionDef, b.rev, user.name || user.id, renames));
+        const rev = await saveCollection(b.def as CollectionDef, b.rev, user.name || user.id, { renames, keep: b.keep === true });
+        // what the table didn't follow (keep): the differences to see in the Table tab
+        const def = await getCollection((b.def as CollectionDef).name);
+        const differences = b.keep === true && def ? (await checkTable(def)).problems.length : 0;
+        return ok(req, res, { rev, differences });
+      } catch (e) {
+        return refusal(req, res, e);
+      }
+    }));
+    // { name, rev, force?, rebuild? }: the table follows the saved definition (force: also what loses data, the table
+    // backed up first; rebuild: rebuilt by it, backed up)
+    r.post('/admin/collection/apply', editor(async (req, res, user) => {
+      const b = body(req);
+      if (typeof b.rev !== 'number') return fail(req, res, 400, 'bad_request', 'name and rev are needed.');
+      try {
+        return ok(req, res, await applyCollectionDraft(String(b.name || ''), b.rev, user.name || user.id, b.force === true, b.rebuild === true));
+      } catch (e) {
+        return refusal(req, res, e);
+      }
+    }));
+    // { name }: the draft goes (the applied definition stays)
+    r.post('/admin/collection/discard', editor(async (req, res) => ok(req, res, { done: await discardDraft(String(body(req).name || '')) })));
+    // { def, renames }: the table against a definition being edited
+    r.post('/admin/collection/compare', editor(async (req, res) => {
+      const b = body(req);
+      try {
+        return ok(req, res, { check: await compareCollection(b.def as CollectionDef, isObject(b.renames) ? (b.renames as { [to: string]: string }) : {}) });
+      } catch (e) {
+        return refusal(req, res, e);
+      }
+    }));
+    // the table against the definition: ?c= ; { c } fix: the changes that lose nothing; { c } rebuild (?plan: what it does)
+    r.get('/admin/collection/table', editor(async (req, res) => {
+      const def = await getCollection(String(q(req, 'c') || ''));
+      if (!def) return fail(req, res, 404, 'no_collection', 'No such collection.');
+      try {
+        return ok(req, res, { check: await checkTable(def), backups: await listBackups(def.name) });
+      } catch (e) {
+        return refusal(req, res, e);
+      }
+    }));
+    r.post('/admin/collection/table', editor(async (req, res) => {
+      const b = body(req);
+      const def = await getCollection(String(b.c || ''));
+      if (!def) return fail(req, res, 404, 'no_collection', 'No such collection.');
+      try {
+        if (b.action === 'fix') return ok(req, res, { check: await fixTable(def) });
+        if (b.action === 'plan') return ok(req, res, { plan: await planRebuild(def.name) });
+        // a rebuild: the name typed again
+        if (b.action === 'rebuild') {
+          if (b.confirm !== def.name) return fail(req, res, 400, 'confirm', 'Type the name of the collection to rebuild its table.');
+          return ok(req, res, { done: await rebuildTable(def) });
+        }
+        if (b.action === 'restore') return ok(req, res, { done: await restoreBackup(def, String(b.backup || '')) });
+        if (b.action === 'drop') return ok(req, res, { done: await dropBackup(def.name, String(b.backup || '')) });
+        return fail(req, res, 400, 'bad_request', 'action: fix, plan, rebuild, restore or drop.');
       } catch (e) {
         return refusal(req, res, e);
       }
@@ -529,7 +897,9 @@ export class CmsApi implements IApiBase {
     r.post('/admin/collection/delete', editor(async (req, res) => {
       const b = body(req);
       try {
-        return ok(req, res, { done: await deleteCollection(String(b.name || ''), b.force === true) });
+        const done = await deleteCollection(String(b.name || ''), b.force === true);
+        if (done) await forgetItem('collection', String(b.name || ''));
+        return ok(req, res, { done });
       } catch (e) {
         return refusal(req, res, e);
       }
@@ -566,10 +936,44 @@ export class CmsApi implements IApiBase {
 
     // ---- flows: visitors run those of forms and buttons that their access allows; editors everything
     const flowFail = (req: ServerRequest, res: ServerResponse, e: unknown) => {
-      if (e instanceof FlowError || e instanceof DataError) return fail(req, res, e.status, e.code, e.message, e.errors ? { errors: e.errors } : {});
+      if (e instanceof FlowError || e instanceof DataError) return fail(req, res, e.status, e.code, e.message, { ...(e.extra || {}), ...(e.errors ? { errors: e.errors } : {}) });
       throw e;
     };
     // { flow, input, mode: 'check' | 'save' }
+    // ---- releases from another site (its Packages › Release, or lupine-cms release): with the key of CMS_RELEASE_KEY
+    const releaseCalls = new Map<string, { at: number; n: number }>();
+    const releaseKeyOk = (req: ServerRequest) => {
+      const want = appEnv('CMS_RELEASE_KEY') || '';
+      const got = String(req.headers['x-cms-release-key'] || '');
+      if (want.length < 16 || !got) return false;
+      const h = (s: string) => createHash('sha256').update(s).digest();
+      return timingSafeEqual(h(want), h(got));
+    };
+    const released = (fn: (req: ServerRequest, res: ServerResponse) => Promise<boolean>) =>
+      route(async (req, res) => {
+        if (!appEnv('CMS_RELEASE_KEY')) return fail(req, res, 404, 'no_releases', 'This site takes no releases (CMS_RELEASE_KEY).');
+        if (tooMany(req, releaseCalls, 120)) return fail(req, res, 429, 'too_many', 'Too many requests: wait a minute.');
+        if (!releaseKeyOk(req)) return fail(req, res, 403, 'bad_key', 'The key is not this site\'s (CMS_RELEASE_KEY).');
+        try {
+          return await fn(req, res);
+        } catch (e) {
+          return pkgFail(req, res, e);
+        }
+      });
+    r.get('/release/packages', released(async (req, res) => ok(req, res, { packages: await listPackages() })));
+    r.post('/release/media', released(async (req, res) => {
+      const b = body(req);
+      const name = String(b.name || '');
+      if (!mediaPath(name) || typeof b.data !== 'string') return fail(req, res, 400, 'bad_request', 'name and data (base64) are needed.');
+      const r2 = await putMedia(name, Buffer.from(b.data, 'base64'));
+      if ('error' in r2) return fail(req, res, 400, 'bad_media', r2.message);
+      return ok(req, res, { done: true });
+    }));
+    r.post('/release', released(async (req, res) => {
+      const b = body(req);
+      return ok(req, res, { result: await releasePackage(b.bundle as PackageBundle, { write: b.write === true, user: 'release', code: true }) });
+    }));
+
     r.post('/flow/run', route(async (req, res) => {
       const b = body(req);
       const def = await getFlow(String(b.flow || ''));
@@ -579,6 +983,7 @@ export class CmsApi implements IApiBase {
       const who: Who = editorUser ? { user: editorUser, editor: true } : { user };
       if (!mayRunFlow(def, who)) return fail(req, res, user ? 403 : 401, user ? 'forbidden' : 'sign_in', 'You may not run this.');
       const mode: RunMode = b.mode === 'check' ? 'check' : 'save';
+      if (!who.editor && mode === 'save' && caught(req)) return ok(req, res, { output: null });
       if (!who.editor && mode === 'save' && tooMany(req)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
       const r = await runFlow(def, { input: isObject(b.input) ? b.input : {}, mode, who, via: def.trigger.type });
       if (r.ok) return ok(req, res, { output: r.output ?? null });
@@ -614,19 +1019,91 @@ export class CmsApi implements IApiBase {
       if (r.ok) return ok(req, res, { output: r.output ?? null });
       return fail(req, res, r.status && r.status < 500 ? r.status : 500, r.code || 'error', r.status && r.status < 500 ? r.message || '' : 'The flow failed.', r.errors ? { errors: r.errors } : {});
     }));
+    // ---- payments (payments.ts): the page of the mock provider, the calls of a provider, how one went
+    const mockOn = () => paymentProvider()?.name === 'mock';
+    r.get('/pay/mock', route(async (req, res) => {
+      const p = mockOn() ? await getPayment(String(q(req, 't') || '')) : null;
+      if (!p || p.provider !== 'mock') return fail(req, res, 404, 'no_payment', 'No such payment.');
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(mockPage(p));
+      return true;
+    }));
+    // { t, result: paid | failed | cancelled }: { back } (where the payer goes)
+    r.post('/pay/mock', route(async (req, res) => {
+      const b = body(req);
+      const p = mockOn() ? await getPayment(String(b.t || '')) : null;
+      if (!p || p.provider !== 'mock') return fail(req, res, 404, 'no_payment', 'No such payment.');
+      const status = b.result === 'paid' || b.result === 'failed' || b.result === 'cancelled' ? b.result : null;
+      if (!status) return fail(req, res, 400, 'bad_result', 'paid, failed or cancelled.');
+      const after = await settlePayment(p.token, status);
+      return ok(req, res, { status: after?.status, back: p.back });
+    }));
+    r.post('/pay/notify', route(async (req, res) => {
+      const url = String(req.locals.urlWithoutQuery || '');
+      const provider = paymentProvider();
+      const name = url.slice(url.lastIndexOf('/notify/') + 8);
+      if (!provider?.notify || provider.name !== name) return fail(req, res, 404, 'no_provider', 'No such provider.');
+      const said = await provider.notify(req);
+      if (!said) return fail(req, res, 400, 'bad_notify', 'Not a call of the provider.');
+      const p = await getPayment(said.token);
+      if (!p || p.provider !== name) return fail(req, res, 404, 'no_payment', 'No such payment.');
+      await settlePayment(p.token, said.status, said.ref);
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(said.answer ?? 'ok');
+      return true;
+    }));
     r.get('/admin/flows', editor(async (req, res) => ok(req, res, { flows: await listFlows() })));
-    r.get('/admin/flow/actions', editor(async (req, res) => ok(req, res, { actions: actionInfos(), triggers: TRIGGERS, env: envNames() })));
+    r.get('/admin/flow/actions', editor(async (req, res) => {
+      await actionsReady();
+      return ok(req, res, { actions: actionInfos(), triggers: TRIGGERS, env: envNames() });
+    }));
+
+    // ---- steps of code (devadmin): Site › Steps
+    const devadmin = (handler: (req: ServerRequest, res: ServerResponse, user: CmsUser) => Promise<boolean>) =>
+      editor(async (req, res, user) => {
+        if (!user.roles?.includes('devadmin')) return fail(req, res, 403, 'devadmin_only', 'Only devadmin may do this.');
+        try {
+          return await handler(req, res, user);
+        } catch (e) {
+          if (e instanceof StepError) return fail(req, res, e.status, e.code, e.message, e.extra || {});
+          throw e;
+        }
+      });
+    r.get('/admin/steps', editor(async (req, res, user) => ok(req, res, { steps: await allSteps(), mayWrite: !!user.roles?.includes('devadmin') })));
+    // { step, oldType? }
+    r.post('/admin/step/save', devadmin(async (req, res, user) => {
+      const b = body(req);
+      if (!isObject(b.step)) return fail(req, res, 400, 'bad_request', 'step is needed.');
+      const oldType = typeof b.oldType === 'string' ? b.oldType : undefined;
+      const step = await saveCodeStep(b.step as any, user.name || user.id, oldType, typeof b.base === 'string' ? b.base : undefined);
+      if (oldType && oldType !== step.type) await forgetItem('step', oldType, step.type);
+      else if (!oldType) await claimNew('step', step.type);
+      return ok(req, res, { step });
+    }));
+    r.post('/admin/step/delete', devadmin(async (req, res) => {
+      const type = String(body(req).type || '');
+      const done = await deleteCodeStep(type);
+      if (done) await forgetItem('step', type);
+      return ok(req, res, { done });
+    }));
     // { def, version } (version 0: a new one): a new version
     r.post('/admin/flow/save', editor(async (req, res, user) => {
       const b = body(req);
       if (!isObject(b.def) || typeof b.version !== 'number') return fail(req, res, 400, 'bad_request', 'def and version are needed.');
       try {
-        return ok(req, res, { version: await saveFlow(b.def as FlowDef, b.version, user.name || user.id) });
+        const version = await saveFlow(b.def as FlowDef, b.version, user.name || user.id);
+        if (b.version === 0) await claimNew('flow', String((b.def as FlowDef).name || ''));
+        return ok(req, res, { version });
       } catch (e) {
         return flowFail(req, res, e);
       }
     }));
-    r.post('/admin/flow/delete', editor(async (req, res) => ok(req, res, { done: await deleteFlow(String(body(req).name || '')) })));
+    r.post('/admin/flow/delete', editor(async (req, res) => {
+      const name = String(body(req).name || '');
+      const done = await deleteFlow(name);
+      if (done !== false) await forgetItem('flow', name);
+      return ok(req, res, { done });
+    }));
     // { def (saved or not), input, mode }: run by the editor, with each step's log
     r.post('/admin/flow/test', editor(async (req, res, user) => {
       const b = body(req);
@@ -674,6 +1151,15 @@ export class CmsApi implements IApiBase {
         return flowFail(req, res, e);
       }
     }));
+
+    // ---- AI agents (MCP): their own key (Authorization: Bearer …), not the admin's cookie
+    if (options.mcp ?? process.env.NODE_ENV === 'development') {
+      r.post('/mcp', route(mcpPost));
+      r.get('/mcp', route(mcpGet));
+    }
+
+    // ---- for search engines: /sitemap.xml, /rss.xml, /robots.txt (cmsSeoRoutes puts them at the root of the site)
+    seoRoutes(r, route);
 
     r.use('*', route(async (req, res) => fail(req, res, 404, 'not_found', 'No such route.')));
   }

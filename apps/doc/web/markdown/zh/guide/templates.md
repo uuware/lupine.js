@@ -36,7 +36,7 @@ apps/my-app/
 
 ### GitHub Pages
 
-除了 CMS Starter（它的页面来自自己的服务器），其它模板在 `web/src/github-pj-name` 里都有一份用于 GitHub Pages 的副本：只有应用本身的静态网页。全栈模板在那里没有服务器，登录以及需要 API 的笔记、故事只会提示没有服务器。
+除了 CMS Starter（它的页面来自自己的服务器），其它模板在 `web/src/github-pj-name` 里都有一份用于 GitHub Pages 的副本：只有应用本身的静态网页。CMS Starter 则在后台用[导出为静态网站](../cms/static)把选中的页面放到那里。全栈模板在那里没有服务器，登录以及需要 API 的笔记、故事只会提示没有服务器。
 
 ```bash
 npm run build
@@ -168,8 +168,8 @@ npm run cp-docs      # 把 dist/server_root/my-app_web/github-pj-name 复制到 
 <table>
   <tr>
     <td><img src="/lupine.js/assets/doc/templates/cms-starter-web-1.png" width="360" alt="浏览器里的 CMS Starter：首页"><br><sub>网页</sub><br><img src="/lupine.js/assets/doc/templates/cms-starter-web-designer.png" width="360" alt="CMS Starter 的设计器：联系页面，选中了表单的一个字段"><br><sub>设计器（/admin）</sub></td>
-    <td><img src="/lupine.js/assets/doc/templates/cms-starter-macos-3-article.png" width="200" alt="macOS 上的 CMS Starter：一篇文章，深色主题"><br><sub>macOS</sub></td>
-    <td><img src="/lupine.js/assets/doc/templates/cms-starter-android-2-articles.png" width="200" alt="Android 上的 CMS Starter：文章列表"><br><sub>Android</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/cms-starter-macos-3-article-zh.png" width="200" alt="macOS 上的 CMS Starter：一篇文章，深色主题"><br><sub>macOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/cms-starter-android-2-articles-zh.png" width="200" alt="Android 上的 CMS Starter：文章列表"><br><sub>Android</sub></td>
   </tr>
 </table>
 
@@ -189,6 +189,8 @@ npm run cp-docs      # 把 dist/server_root/my-app_web/github-pj-name 复制到 
 3. 打开 `/admin`，以 `ADMIN_USER` 登录。网站 › 页面：「设计」在设计器里打开页面，「发布」把它放到网站上。
 
 想让新安装的网站一开始就是你自己的网站：在 网站 › 导出 / 导入 里下载（带上需要的记录和媒体文件），把文件放到 `api/resources`，命名为 `site.cms.json`。自己的区块、按钮调用的函数、页面的数据和流程的动作用代码写（`defineBlock`、`defineFunction`、`defineData`、`defineAction`；见应用里的 README）。原生应用从构建时 env 文件的 `WEB.API_BASE_URL` 取页面（应用商店的版本用 `.env.mobile`）。
+
+CMS 怎么用（页面、设计器、数据、流程、会员、GitHub Pages）：[lupine.cms](../cms/overview)。
 
 ## 一个项目里放多个应用
 

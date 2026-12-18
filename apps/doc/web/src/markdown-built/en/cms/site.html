@@ -1,0 +1,53 @@
+<h1 id="site-settings-media-export"><a class="header-anchor" href="#site-settings-media-export">#</a>Site settings, media, export</h1><h2 id="site-settings"><a class="header-anchor" href="#site-settings">#</a>Site settings</h2><p><strong>Site settings</strong> (Site › Pages, and the page panel of the designer):</p>
+<img src="/lupine.js/assets/doc/cms/en/site-settings.png" width="100%" alt="Site settings">
+
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Site name</td>
+<td>in each language; the title of pages ends with it</td>
+</tr>
+<tr>
+<td>Languages</td>
+<td><code>zh, en</code>: the first is the default (no prefix in the address), the others at <code>/en/...</code></td>
+</tr>
+<tr>
+<td>Default frame</td>
+<td>the frame of pages that don&#39;t choose one, or none</td>
+</tr>
+<tr>
+<td>Colors (<code>$name</code>)</td>
+<td>colors of the site, for light and dark: <code>brand: { light: &#39;#6d28d9&#39;, dark: &#39;#a78bfa&#39; }</code>. Styles use them as <code>$brand</code> and they follow the theme</td>
+</tr>
+<tr>
+<td>Shared texts (<code>$t</code>)</td>
+<td>texts used in many places (<code>readMore</code>, <code>contact</code>), in each language. A text field uses one by its name</td>
+</tr>
+<tr>
+<td>Names of the languages</td>
+<td>what the language switch shows: <code>{ zh: &#39;中文&#39;, en: &#39;English&#39; }</code></td>
+</tr>
+</tbody></table>
+<p>A language that is added to the list has no texts yet: pages show the default language until it is translated (the designer&#39;s language buttons, then each text).</p>
+<h2 id="media"><a class="header-anchor" href="#media">#</a>Media</h2><p><strong>Media</strong> is the library of files: pictures for the Picture and Carousel blocks, the share image of pages, Picture fields of collections.</p>
+<img src="/lupine.js/assets/doc/cms/en/media.png" width="100%" alt="The media library">
+
+<ul>
+<li><strong>Upload…</strong>, or drop files on it. Big photos are made 2400 pixels at most first.</li>
+<li>Search by name; <strong>Copy address</strong> gives the address of a file (<code>/api/cms/media/2026-12/hero-x7k2pq.jpg</code>) for a text or a style.</li>
+<li><strong>Delete</strong> asks first: pages that show it will miss it.</li>
+</ul>
+<p>The fields that take a picture have <strong>Choose…</strong>, which opens the library to pick one or upload one.</p>
+<h2 id="export-import"><a class="header-anchor" href="#export-import">#</a>Export / import</h2><p><strong>Site › Export / import</strong> puts the whole site in one file, to import on another server or into a new app.</p>
+<img src="/lupine.js/assets/doc/cms/en/bundle.png" width="100%" alt="Export / import">
+
+<p><strong>Export</strong>: choose what goes in (the settings and texts of the site; pages, frames, global blocks; collections with their fields and rules; the records; flows; media files), then <strong>Download the file</strong>. Accounts, keys of webhooks, the logs of runs and old versions are not in it. A big site is exported in parts (the records alone, for example). Some pages, collections or flows alone: <strong>Export…</strong> in Pages, Data and Flows (or <strong>Export</strong> of one) makes a file of the same kind.</p>
+<p><strong>Import</strong>: <strong>Choose a file…</strong>; it is checked first, and what happens to each thing is listed (add, replace, keep). <strong>Replace what has the same name</strong> replaces them, otherwise they are kept. It is written when you confirm. Records go only into collections that have none (with their ids, so references stay right).</p>
+<h3 id="back-to-the-default-template"><a class="header-anchor" href="#back-to-the-default-template">#</a>Back to the default template</h3><p>The <strong>Danger zone</strong> under Import (devadmin only) deletes everything of the site: pages, frames, global blocks, collections with their records, flows and their runs, steps written in the admin, media and the site settings. Then it imports the template a new site starts with (as below). Members stay. It asks twice; export the site first if you may need it.</p>
+<h3 id="the-site-a-new-installation-starts-with"><a class="header-anchor" href="#the-site-a-new-installation-starts-with">#</a>The site a new installation starts with</h3><p>The server can start an empty database with such a file: the CMS Starter imports <code>api/resources/site.cms.json</code> when it is there, and its starter site otherwise. To start new installations with your own site, export it and put the file there.</p>
+<p>To put pages on GitHub Pages instead (files, no server), see <a href="javascript:lpPressLoad('/en/cms/static')">Export as a static site</a>.</p>

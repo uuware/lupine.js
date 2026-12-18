@@ -43,6 +43,10 @@ const renderRef = (node: CmsNode, ctx: RenderCtx): Child => {
   return ctx.editing ? <View testID={`n:${node.id}`}>{inner}</View> : inner;
 };
 
+/** a card (a document of kind card, or a global block) with the data of ctx (item …); props: its exposed props */
+export const renderCard = (id: string, ctx: RenderCtx, props?: { [name: string]: unknown }): Child =>
+  renderRef({ id: `card:${id}`, type: '$ref', ref: id, ...(props ? { overrides: props as any } : {}) }, { ...ctx, editing: false });
+
 const Missing = (p: { node: CmsNode; text: string }) => (
   <View testID={`n:${p.node.id}`} style={{ padding: 8, borderWidth: 1, borderColor: col('error'), backgroundColor: col('errorBg') }}>
     <Text style={{ color: col('error'), fontSize: 12 }}>{p.text}</Text>

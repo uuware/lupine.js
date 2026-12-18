@@ -1,0 +1,98 @@
+<h1 id="菜单"><a class="header-anchor" href="#菜单">#</a>菜单</h1><p>后台菜单里的 <strong>菜单</strong> 管理网站的菜单：页头的主菜单、页脚的链接、文档的侧边菜单……菜单做一次，任何页面都可以用区块显示它；往菜单里加一个页面，所有显示这个菜单的地方都会出现它。</p>
+<h2 id="一个菜单"><a class="header-anchor" href="#一个菜单">#</a>一个菜单</h2><p>菜单是一棵菜单项的树。文字按网站的每种语言填写；某种语言需要不同的菜单项（不只是文字不同）时，可以给菜单做一份这种语言的副本（<strong>语言副本…</strong>）。菜单和页面一样先保存、再发布：访客看到发布的版本，设计器和预览看到保存的版本。</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>+ 菜单项</td>
+<td>在最后加一项（↑ ↓ 移动，→ 放进上一项成为子项，← 移出来，⧉ 复制，✕ 连同子项删除）</td>
+</tr>
+<tr>
+<td>+ 页面</td>
+<td>一次加好几个页面，每个一项</td>
+</tr>
+<tr>
+<td>+ 记录</td>
+<td>用集合的记录生成菜单项（最新的文章）</td>
+</tr>
+</tbody></table>
+<h2 id="菜单项"><a class="header-anchor" href="#菜单项">#</a>菜单项</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>文字</td>
+<td>每种语言一份</td>
+</tr>
+<tr>
+<td>去哪里</td>
+<td>网站的 <strong>页面</strong>、<strong>地址</strong>（<code>https://…</code>、<code>/somewhere</code>）、<strong>记录</strong>、<strong>不跳转</strong>（只用来放子项）、<strong>退出登录</strong></td>
+</tr>
+<tr>
+<td>页面</td>
+<td>页面和它地址里的值（<code>/articles/:id</code>：哪篇文章，从记录里选）；查询参数和锚点（<code>#part</code>）</td>
+</tr>
+<tr>
+<td>记录</td>
+<td>集合、几条、顺序、作为文字的字段、筛选，以及每条记录打开的页面（和接收 id 的参数）</td>
+</tr>
+<tr>
+<td>新窗口、图标、说明、徽标</td>
+<td>外观（说明：大菜单里显示在文字下面；徽标：&quot;新&quot;、数字）</td>
+</tr>
+<tr>
+<td>谁能看到</td>
+<td>所有人、只有游客、只有会员，以及角色</td>
+</tr>
+<tr>
+<td>面板</td>
+<td>在菜单项下面打开的一个全局区块：带栏目、图片的大菜单</td>
+</tr>
+<tr>
+<td>关闭</td>
+<td>隐藏，不删除</td>
+</tr>
+</tbody></table>
+<p>访客打不开的不显示：没发布的页面、只给会员的页面（对游客）、地址缺少值的页面。当前页面的菜单项会被标出来，它上面的各级也会（面包屑和侧边菜单用到）。</p>
+<h2 id="区块"><a class="header-anchor" href="#区块">#</a>区块</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>菜单</td>
+<td>一行（或一列）菜单项；子项在下面展开；窄屏上是 ☰ 按钮；样式：链接、下划线、胶囊、按钮</td>
+</tr>
+<tr>
+<td>侧边菜单</td>
+<td>一棵树，当前页面所在的部分展开；可以显示全部，或者只显示当前顶级项下面的；手机上是一个点开的条</td>
+</tr>
+<tr>
+<td>页脚菜单</td>
+<td>有子项的菜单项变成一栏（标题和它的链接）</td>
+</tr>
+<tr>
+<td>带菜单的按钮</td>
+<td>点按钮在下面打开菜单项</td>
+</tr>
+<tr>
+<td>面包屑</td>
+<td>到当前页面的各级（首页 / 文档 / 页面）</td>
+</tr>
+<tr>
+<td>语言切换</td>
+<td>网站的语言，链接或一个按钮</td>
+</tr>
+</tbody></table>
+<p>每个区块都有 <strong>网站的菜单</strong>；不选时显示区块自己的几项（在区块里填写），和有菜单之前一样。</p>
+<p>起始网站里它们也是全局区块（设计器「添加」里的 全局区块）：<strong>横向菜单</strong>（<code>nav-row</code>）、<strong>侧边菜单</strong>（<code>nav-side</code>）、<strong>页脚菜单</strong>（<code>nav-footer</code>）、<strong>面包屑</strong>（<code>nav-breadcrumb</code>）和 <strong>带菜单的按钮</strong>（<code>nav-button</code>），另外还有 <strong>页头（标志 + 菜单）</strong> 和 <strong>页脚</strong>。把它放到页面或框架上；改一次，所有用到它的页面都跟着变。</p>
+<h2 id="给开发者"><a class="header-anchor" href="#给开发者">#</a>给开发者</h2><p><code>GET /api/cms/menu?id=main&amp;path=/docs/2&amp;lang=zh</code> 返回访客看到的菜单（这种语言的文字、地址、当前项）。页面用到的菜单会和页面一起返回。</p>

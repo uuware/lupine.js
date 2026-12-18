@@ -260,7 +260,7 @@ Text ...
 <li>The address is used as it is. Put the pictures in a folder that <code>copyFiles</code> of <code>lupine.json</code> copies into the site, such as <code>web/assets</code> (served at <code>/assets/...</code>).</li>
 <li>A site in a folder (GitHub Pages) needs the folder in the path. This site keeps its pictures in <code>web/src/lupine.js/assets</code>, copies them to <code>/lupine.js/assets</code> and writes <code>/lupine.js/assets/...</code> everywhere, so the same address works on the server and on GitHub Pages.</li>
 <li>The apps on iOS, Android, macOS and Windows load pictures with a full address (<code>https://...</code>). A path of the site is not on the device; the app shows the <code>alt</code> text instead.</li>
-<li><code>width</code> of an <code>&lt;img&gt;</code> holds on the web; the app fits a picture into the width of the text.</li>
+<li><code>width</code> of an <code>&lt;img&gt;</code> (<code>240</code>, <code>240px</code>, <code>50%</code>) holds on the web and in the app, at most the width of the text. Pictures in one line, in a table or with <code>&lt;br&gt;&lt;sub&gt;a note&lt;/sub&gt;</code> under them stay side by side, smaller on a narrow screen.</li>
 </ul>
 <h2 id="code"><a class="header-anchor" href="#code">#</a>Code</h2><p>Fenced code blocks with a language:</p>
 <pre><code class="language-markdown">```tsx
@@ -297,8 +297,8 @@ import { PressApp } from &#39;lupine.press/native&#39;;
 <td>yes</td>
 </tr>
 <tr>
-<td>inline HTML (<code>&lt;img&gt;</code>, <code>&lt;table&gt;</code>, <code>&lt;br&gt;</code>)</td>
-<td>yes on the web; the app shows the text, pictures, tables and lists of it and ignores styles and scripts</td>
+<td>inline HTML (<code>&lt;img&gt;</code>, <code>&lt;table&gt;</code>, <code>&lt;br&gt;</code>, <code>&lt;sub&gt;</code>)</td>
+<td>yes on the web; the app shows the text, pictures (with their width), tables and lists of it and ignores styles and scripts</td>
 </tr>
 <tr>
 <td>GitHub alerts (<code>&gt; [!NOTE]</code>), mermaid, math, <code>:::</code> containers</td>

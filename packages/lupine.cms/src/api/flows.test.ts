@@ -6,7 +6,7 @@ import type { FlowDef } from '../shared/flows';
 import { createRecord, getRecord, listRecords, saveCollection, Who } from './collections';
 import {
   autoRunJobs, defineAction, deleteFlow, enqueue, FlowError, flowVersion, getRun, hookFlows, hookKey, hookKeyIs, listJobs, listRuns, mayRunFlow, nextTime,
-  retryJob, runFlow, runJobs, runScheduled, saveFlow, setFlowServices,
+  problemsOf, retryJob, runFlow, runJobs, runScheduled, saveFlow, setFlowServices,
 } from './flows';
 import './flow-actions';
 
@@ -317,4 +317,19 @@ test('flows: checks, writes undone, logic, record triggers, jobs, schedules', as
     assert.strictEqual((await listJobs('nightly'))[0].status, 'done');
     assert.strictEqual(typeof (await enqueue('nightly', {}, { who: ed, via: 'manual' })), 'number');
   });
+});
+
+test('a step without an option it needs is a problem before it is saved', () => {
+  const def = (opts: object, off?: boolean) =>
+    ({ name: 'f', trigger: { type: 'manual' }, steps: [{ id: 'rule', type: 'check.rule', opts, ...(off ? { off } : {}) }] }) as any;
+  assert.deepStrictEqual(problemsOf(def({ cond: { $expr: 'true' }, field: 'x', message: 'm' })), []);
+  const missing = problemsOf(def({ cond: { $expr: 'true' }, message: '' }));
+  assert.strictEqual(missing.length, 1);
+  assert.strictEqual(missing[0].step, 'rule');
+  assert.match(missing[0].message, /field, message are needed/);
+  // a step that is switched off is not run
+  assert.deepStrictEqual(problemsOf(def({}, true)), []);
+  // nested steps too
+  const nested = { name: 'g', trigger: { type: 'manual' }, steps: [{ id: 'when', type: 'if', opts: { cond: { $expr: 'true' } }, steps: [{ id: 'save', type: 'record.create', opts: {} }] }] } as any;
+  assert.ok(problemsOf(nested).some((p) => p.step === 'save' && /collection/.test(p.message)));
 });

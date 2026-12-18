@@ -3,9 +3,12 @@
 // list of the documents before.
 
 import { accountForm } from '../shared/account';
+import { localized } from '../shared/i18n';
+import { saveChecked, timeText } from './ui';
 import { createSignal } from 'lupine.web';
 import type { BlockSchema, FieldDef } from '../blocks/registry';
-import { Breakpoint, CmsNode, DataSource, isBind, isExpr, newId, PageDoc, SiteInfo, StyleProps, Value } from '../shared/model';
+import type { PendingChange } from '../shared/tables';
+import { Breakpoint, CmsNode, DataSource, isBind, isExpr, MenuView, newId, PageDoc, SiteInfo, StyleProps, Value } from '../shared/model';
 import { cloneNew, contains, duplicate, find, fixIds, insert, move, remove, siblings, unwrap, update, walk, wrap } from '../shared/tree';
 import { errorsOf, Problem, validateDoc } from '../shared/validate';
 import { Change, diffDocs } from '../shared/diff';
@@ -97,7 +100,10 @@ export interface CollectionInfo {
   count: number;
   updated_at: string;
   updated_by: string;
+  /** the applied definition (the table follows it) */
   def: CollectionDef;
+  /** saved, not yet applied: the definition, its renames ({ new: old }), what waits */
+  draft?: { def: CollectionDef; renames: { [to: string]: string }; at: string; by: string; pending: PendingChange[] };
 }
 const [collections, setCollections] = createSignal<CollectionInfo[]>([]);
 /** the flows: name, label, what starts it, its collection (forms) */
@@ -116,6 +122,7 @@ export const ds = {
 };
 
 /** the collections in a tab of their own (the designer's address with ?collections=1) */
+export const openMenus = (id?: string) => window.open(`${location.pathname}?menus=1${id ? `&m=${encodeURIComponent(id)}` : ''}`, '_blank');
 export const openCollections = (name?: string) =>
   window.open(`${location.pathname}?collections=1${name ? `&c=${encodeURIComponent(name)}` : ''}`, '_blank');
 
@@ -248,7 +255,38 @@ export const ensureGlobal = async (id: string) => {
 
 let frameWindow: any = null;
 let canvasReady = false;
-let loadedExtra: { frame?: PageDoc; globals: { [id: string]: PageDoc }; data: { [name: string]: unknown }; params: { [name: string]: string } } = { globals: {}, data: {}, params: {} };
+let loadedExtra: { frame?: PageDoc; globals: { [id: string]: PageDoc }; menus?: { [id: string]: MenuView }; data: { [name: string]: unknown }; params: { [name: string]: string } } = { globals: {}, data: {}, params: {} };
+// the language that the menus were resolved in (the server's: the site's first), and those that are not there
+let menusLang = '';
+const noMenu = new Set<string>();
+/**
+ * the menus that the page, its frame and its global blocks name, as the canvas shows them: fetched when a block was
+ * given one, or in the language chosen (all again); a menu that was changed: again (all)
+ */
+export const ensureMenus = async (all = false) => {
+  const d = doc();
+  if (!d) return;
+  const l = lang();
+  if (all || l !== menusLang) {
+    loadedExtra = { ...loadedExtra, menus: {} };
+    noMenu.clear();
+    menusLang = l;
+  }
+  const ids = new Set<string>();
+  for (const x of [d, loadedExtra.frame, ...Object.values(loadedExtra.globals)]) if (x) walk(x.root, (n) => void (typeof n.props?.menu === 'string' && n.props.menu && ids.add(n.props.menu)));
+  const want = [...ids].filter((id) => !loadedExtra.menus?.[id] && !noMenu.has(id));
+  if (!want.length) return;
+  for (const id of want) {
+    const r = await call(`admin/menu/view?id=${encodeURIComponent(id)}&lang=${encodeURIComponent(l)}&page=${encodeURIComponent(d.id)}&params=${encodeURIComponent(JSON.stringify(loadedExtra.params || {}))}`);
+    if (menusLang !== l) return;
+    if (r.status !== 'ok') {
+      noMenu.add(id);
+      continue;
+    }
+    loadedExtra = { ...loadedExtra, menus: { ...loadedExtra.menus, [id]: r.menu }, globals: { ...r.panels, ...loadedExtra.globals } };
+  }
+  sendAll();
+};
 const toCanvas = (m: ToCanvas) => frameWindow?.postMessage({ source: DESIGNER_SOURCE, ...m }, location.origin);
 export const attachCanvas = (win: any) => {
   frameWindow = win;
@@ -259,11 +297,21 @@ const sendAll = () => {
   const d = doc();
   if (!d || !canvasReady) return;
   const v = viewing();
-  toCanvas({ type: 'load', doc: v ? v.doc : d, frame: loadedExtra.frame, globals: loadedExtra.globals, site: site(), lang: lang(), data: loadedExtra.data, params: loadedExtra.params, collections: formViews() });
+  if (canvasTheme) toCanvas({ type: 'theme', name: canvasTheme });
+  toCanvas({ type: 'load', doc: v ? v.doc : d, frame: loadedExtra.frame, globals: loadedExtra.globals, menus: loadedExtra.menus, site: site(), lang: lang(), data: loadedExtra.data, params: loadedExtra.params, collections: formViews() });
   toCanvas({ type: 'select', ids: v ? [] : selected() });
   toCanvas({ type: 'preview', on: !!v || preview() });
   toCanvas({ type: 'scale', value: canvasScale });
   toCanvas({ type: 'ui', ...canvasUi });
+};
+
+/** the blocks and functions of the app, for AI agents (MCP: the server doesn't load the blocks); once, and again when they change */
+let reported = '';
+const reportBlocks = (schemas: BlockSchema[], functions: unknown) => {
+  const text = JSON.stringify({ schemas, functions });
+  if (text === reported) return;
+  reported = text;
+  void call('admin/blocks', { schemas, functions });
 };
 
 /** what the canvas says */
@@ -282,6 +330,7 @@ export const onCanvasMessage = (
     for (const s of m.schemas) map[s.type] = s;
     setSchemas(map);
     setFunctions(m.functions);
+    reportBlocks(m.schemas, m.functions);
     sendAll();
   } else if (m.type === 'select') select(m.add ? toggle(selected(), m.id) : [m.id]);
   else if (m.type === 'hover') setHovered(m.id);
@@ -337,7 +386,9 @@ export const load = async (id: string): Promise<boolean> => {
   setSchedules(a.schedules || []);
   if (r.status === 'ok') {
     setSite(r.site);
-    loadedExtra = { frame: r.route.frame, globals: r.route.globals || {}, data: r.route.data || {}, params: { ...keptParams(id), ...r.route.params } };
+    loadedExtra = { frame: r.route.frame, globals: r.route.globals || {}, menus: r.route.menus || {}, data: r.route.data || {}, params: { ...keptParams(id), ...r.route.params } };
+    menusLang = r.route.lang;
+    noMenu.clear();
     // the default language first (the texts that the others fall back to); kept when another page is opened
     if (!langChosen || !r.site.langs.includes(lang())) setLangSignal(r.site.langs[0]);
   }
@@ -350,6 +401,7 @@ export const load = async (id: string): Promise<boolean> => {
   setSaveState('saved');
   check();
   sendAll();
+  void ensureMenus();
   return true;
 };
 
@@ -371,8 +423,11 @@ export const reloadAround = async () => {
   if (!d) return;
   const r = await call(routeOf(d.id, loadedExtra.params));
   if (r.status !== 'ok') return;
-  loadedExtra = { frame: r.route.frame, globals: r.route.globals || {}, data: r.route.data || {}, params: { ...r.route.params, ...loadedExtra.params } };
+  loadedExtra = { frame: r.route.frame, globals: r.route.globals || {}, menus: r.route.menus || {}, data: r.route.data || {}, params: { ...r.route.params, ...loadedExtra.params } };
+  menusLang = r.route.lang;
+  noMenu.clear();
   sendAll();
+  void ensureMenus();
 };
 
 // The params of the address for the preview (/b/:slug/:n: a book and a chapter): the data of the page is loaded with
@@ -471,6 +526,7 @@ let timer: any;
 const changed = () => {
   const d = doc();
   if (d) toCanvas({ type: 'doc', doc: d });
+  void ensureMenus();
   setSaveState('dirty');
   check();
   clearTimeout(timer);
@@ -499,9 +555,15 @@ export const setLang = (l: string) => {
   langChosen = true;
   setLangSignal(l);
   toCanvas({ type: 'lang', lang: l });
+  void ensureMenus();
 };
 export const setBp = (b: Breakpoint) => setBpSignal(b);
-export const setTheme = (name: string) => toCanvas({ type: 'theme', name });
+// the theme of the canvas, once chosen in the toolbar: sent again when the canvas was loaded again
+let canvasTheme = '';
+export const setTheme = (name: string) => {
+  canvasTheme = name;
+  toCanvas({ type: 'theme', name });
+};
 let canvasScale = 1;
 export const setCanvasScale = (value: number) => {
   canvasScale = value;
@@ -591,13 +653,13 @@ export const makeNode = (type: string, from?: Omit<CmsNode, 'id'>): CmsNode => {
   if (from) return cloneNew({ ...(from as CmsNode), id: newId() });
   const s = schemas()[type];
   const props: { [key: string]: Value } = {};
-  for (const f of s?.fields || []) if (['text', 'longtext', 'markdown'].includes(f.type) && f.default !== undefined) props[f.name] = f.default;
+  for (const f of s?.fields || []) if (['text', 'longtext', 'markdown'].includes(f.type) && f.default !== undefined) props[f.name] = localized(f.default, site().langs);
   const node: CmsNode = { id: newId(), type, ...(Object.keys(props).length ? { props } : {}) };
   if (s?.slots.length) {
     node.slots = {};
-    for (const sl of s.slots) node.slots[sl.name] = (s.defaults?.slots?.[sl.name] || []).map((c) => cloneNew({ ...(c as CmsNode), id: newId() }));
+    for (const sl of s.slots) node.slots[sl.name] = (s.defaults?.slots?.[sl.name] || []).map((c) => cloneNew({ ...localized(c as CmsNode, site().langs), id: newId() }));
   }
-  if (s?.defaults?.props) node.props = { ...s.defaults.props, ...(node.props || {}) };
+  if (s?.defaults?.props) node.props = { ...localized(s.defaults.props, site().langs), ...(node.props || {}) };
   return node;
 };
 
@@ -811,7 +873,8 @@ export const save = async (): Promise<boolean> => {
   setSaveState('saving');
   saving = (async () => {
     const sent = d;
-    const r = await call('admin/page/save', { doc: sent, rev: p.rev });
+    // saved by someone else after it was opened here: asked whether to overwrite that (then saved over its rev)
+    const r = await saveChecked((rev?: number) => call('admin/page/save', { doc: sent, rev: rev ?? p.rev }), (x) => x.rev);
     if (r.status === 'ok') {
       setPage({ ...p, rev: r.rev, changed: true });
       // changed again while it was being saved
@@ -821,7 +884,7 @@ export const save = async (): Promise<boolean> => {
     }
     if (r.code === 'conflict') {
       setSaveState('conflict');
-      setMessage(`${r.message} (${r.by || ''} ${r.at || ''})`);
+      setMessage(`${r.message} (${r.by || ''} ${timeText(r.at)})`);
     } else {
       setSaveState('error');
       setMessage(r.message || r.code);

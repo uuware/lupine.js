@@ -4,14 +4,14 @@
 // On the server and in the first page of a browser the page waits for its data (the html is whole: search engines,
 // no flash); later pages show a spinner while they load.
 
-import { Child, createEffect, createSignal, Platform, serverRequest, setMeta, setStatus, setTitle, Show, Spinner, Text, untrack, View } from 'lupine.native.core';
+import { Child, createEffect, createSignal, onCleanup, Platform, serverRequest, setMeta, setStatus, setTitle, Show, Spinner, Text, untrack, View } from 'lupine.native.core';
 import { Button, col, Icon, OverlayHost, Pages, Route, router, syncAppearance, useShown } from 'lupine.native.components';
 import * as icons from 'lupine.core/icons';
 import { CmsNode, PageDoc, RouteResult, SiteInfo } from '../shared/model';
 import { pickText, resolveText } from '../shared/values';
-import { RenderCtx, scopeOf } from './context';
-import { cmsReloads, loadRoute, RouteAnswer, RouteRequest } from './client';
-import { appLang, followLang, setNavigator, splitLang } from './nav';
+import { RenderCtx, scopeOf, setShownDoc, shownDoc } from './context';
+import { cmsReloads, loadRoute, reloadPages, RouteAnswer, RouteRequest, watchLive } from './client';
+import { appLang, followLang, pathIn, setNavigator, splitLang } from './nav';
 import { renderDoc, renderNode } from './render';
 import { cmsText } from '../shared/i18n';
 
@@ -32,8 +32,11 @@ export const CmsPage = (p: { route: RouteResult; site: SiteInfo; editing?: boole
     state,
     setState: (name, value) => setState((s) => ({ ...s, [name]: value })),
     globals: route.globals || {},
+    menus: route.menus,
+    title: route.page?.meta?.title,
     collections: route.collections,
     user: route.user ?? null,
+    origin: route.origin, pageId: route.page?.id,
     inherit: {},
     editing: p.editing,
     refs: [],
@@ -43,7 +46,34 @@ export const CmsPage = (p: { route: RouteResult; site: SiteInfo; editing?: boole
   // the controls (a date picker: Cancel, Done, the months) speak the language of the page
   followLang(route.lang);
   if (!route.page) return p.notFound ? p.notFound() : <NotFound status={route.status} lang={route.lang} />;
+  if (!p.editing) followLiveData(route);
   return renderDoc(route.page, ctx, route.frame);
+};
+
+/** the collections of the live data sources of the page (and its frame): changed on the server, the page loads again */
+const followLiveData = (route: RouteResult) => {
+  if (serverRequest()) return;
+  const names = new Set<string>();
+  for (const doc of [route.page, route.frame]) {
+    for (const src of Object.values(doc?.data || {}) as any[]) {
+      if (!src) continue;
+      if (Array.isArray(src.live)) for (const x of src.live) typeof x === 'string' && names.add(x);
+      else if (src.live && typeof src.collection === 'string' && !src.key) names.add(src.collection);
+    }
+  }
+  // a record read by its secret (key): the signed name the server gave
+  for (const n of Object.keys(route.live || {})) if (/\.\d+\./.test(n)) names.add(n);
+  if (!names.size) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const again = () => {
+    clearTimeout(timer);
+    timer = setTimeout(reloadPages, 250);
+  };
+  const stops = [...names].map((n) => watchLive(n, again, route.live?.[n]));
+  onCleanup(() => {
+    clearTimeout(timer);
+    stops.forEach((stop) => stop());
+  });
 };
 
 const showMeta = (page: PageDoc | undefined, ctx: RenderCtx) => {
@@ -51,10 +81,19 @@ const showMeta = (page: PageDoc | undefined, ctx: RenderCtx) => {
   const name = ctx.site.name ? (typeof ctx.site.name === 'string' ? ctx.site.name : pickText(ctx.site.name, ctx.lang, ctx.defaultLang)) : '';
   const title = page?.meta?.title ? resolveText(page.meta.title, s) : '';
   setTitle(title && name && title !== name ? `${title} | ${name}` : title || name);
-  const description = page?.meta?.description ? resolveText(page.meta.description, s) : '';
-  if (description) setMeta('description', description);
+  const description = page?.meta?.description ? String(resolveText(page.meta.description, s) ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) : '';
   const image = page?.meta?.image ? resolveText(page.meta.image, s) : '';
-  if (image) setMeta('og:image', image);
+  // what search engines and the previews of a link (chats, social sites) show; a page without them: none of the last
+  setMeta('description', description || undefined);
+  setMeta('og:title', title || name || undefined);
+  setMeta('og:description', description || undefined);
+  setMeta('og:site_name', name || undefined);
+  setMeta('og:type', page?.meta?.type ? String(resolveText(page.meta.type, s) ?? '') || 'website' : 'website');
+  // crawlers need whole addresses
+  const whole = (u: string) => (/^https?:\/\//.test(u) || !ctx.origin ? u : `${ctx.origin}${u.startsWith('/') ? '' : '/'}${u}`);
+  setMeta('og:image', image ? whole(String(image)) : undefined);
+  setMeta('og:url', ctx.origin && ctx.path ? whole(pathIn(ctx.path, ctx.lang, ctx.site)) : undefined);
+  setMeta('twitter:card', image ? 'summary_large_image' : 'summary');
 };
 
 const NotFound = (p: { status: number; lang: string }) => {
@@ -200,7 +239,8 @@ export const CmsApp = (p: {
   return (
     <View style={{ flex: 1, backgroundColor: col('bg') }}>
       <Pages
-        tabs={[{ path: '/', page: () => homeTab(p.notFound) }]}
+        // the home page with a query (/?tag=js, /?q=word) is a page of its own, with that query (the tab stays the home page)
+        tabs={[{ path: '/', query: true, page: (params) => (params?.path ? watched((onPage) => <CmsRoute path={withQuery(params)} notFound={p.notFound} onPage={onPage} />) : homeTab(p.notFound)) }]}
         routes={[...(p.routes || []), { path: '*', page: (params) => watched((onPage) => <CmsRoute path={withQuery(params)} notFound={p.notFound} onPage={onPage} />) }]}
         notFound={() => watched((onPage) => <CmsRoute path={router.path()} notFound={p.notFound} onPage={onPage} />)}
       >
@@ -226,7 +266,6 @@ const homeTab = (notFound?: () => Child) => {
 // ---- editors: a button on the page that is shown, to its designer
 
 /** the document of the page that is shown */
-const [shownDoc, setShownDoc] = createSignal('');
 /** the id of the CMS document whose page is shown on top ('' before it has come); a signal */
 export const shownPage = () => shownDoc();
 /** a page of Pages that says which document it shows while it is the one shown (called while Pages creates it) */

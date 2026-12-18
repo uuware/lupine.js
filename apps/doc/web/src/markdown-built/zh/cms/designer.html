@@ -1,0 +1,263 @@
+<h1 id="设计器"><a class="header-anchor" href="#设计器">#</a>设计器</h1><p>在 网站 › 页面 里点 <strong>设计</strong>，就会在设计器里打开一个页面、框架或全局块，单独一个窗口。</p>
+<img src="/lupine.js/assets/doc/cms/zh/designer.png" width="100%" alt="设计器：左边是区块，中间是页面，右边是选中区块的面板">
+
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>左边</td>
+<td><strong>添加</strong>：区块，拖到页面上；<strong>图层</strong>：页面的树形结构</td>
+</tr>
+<tr>
+<td>中间</td>
+<td>访客看到的页面，宽度由工具栏选择</td>
+</tr>
+<tr>
+<td>右边</td>
+<td>选中的区块：<strong>内容</strong>、<strong>样式</strong>、<strong>事件</strong>；什么都没选时：页面本身</td>
+</tr>
+<tr>
+<td>底部</td>
+<td>选中区块的路径（页面 › 区段 › 标题）：点其中一个就选中它</td>
+</tr>
+</tbody></table>
+<h2 id="工具栏"><a class="header-anchor" href="#工具栏">#</a>工具栏</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>←</td>
+<td>返回页面列表</td>
+</tr>
+<tr>
+<td>中文 English</td>
+<td>正在编辑的语言（页面在这种语言下的文字）</td>
+</tr>
+<tr>
+<td>手机、平板、电脑、宽屏</td>
+<td>页面显示的宽度；修改的是这个宽度的样式（见 样式）</td>
+</tr>
+<tr>
+<td>☀ / ☾</td>
+<td>用浅色或深色主题看页面（只是预览：后台保持自己的主题）</td>
+</tr>
+<tr>
+<td>↶ ↷</td>
+<td>撤销、重做</td>
+</tr>
+<tr>
+<td>⬚</td>
+<td>透视：给每个区块画上虚线框，看出空的容器和每个区块到哪里结束</td>
+</tr>
+<tr>
+<td>预览</td>
+<td>页面可以点击：链接、按钮、表单（预览时不能编辑）</td>
+</tr>
+<tr>
+<td>历史版本</td>
+<td>发布过的版本：查看、看变化、恢复</td>
+</tr>
+<tr>
+<td>已保存 / 保存</td>
+<td>草稿在修改后过一会儿自动保存；保存（⌘S）马上保存</td>
+</tr>
+<tr>
+<td>发布 ▾</td>
+<td>发布草稿；▾：定时发布或定时下线</td>
+</tr>
+<tr>
+<td>↗</td>
+<td>网站上已发布的页面</td>
+</tr>
+</tbody></table>
+<h2 id="添加区块"><a class="header-anchor" href="#添加区块">#</a>添加区块</h2><p>把区块从 <strong>添加</strong> 拖到页面上：一条蓝线标出它放在哪里。页面里的区块也可以拖到别的位置，在 <strong>图层</strong> 里也可以拖。</p>
+<img src="/lupine.js/assets/doc/cms/zh/designer-layers.png" width="100%" alt="图层：页面的树形结构">
+
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>布局</td>
+<td>区段（页面的一条横带，内容和网站一样宽）、容器、横排、分栏、栏、网格、滚动区域、空白、分隔线、页面内容（框架里用）</td>
+</tr>
+<tr>
+<td>基础</td>
+<td>标题、文本、富文本（Markdown）、按钮、链接、图标</td>
+</tr>
+<tr>
+<td>媒体</td>
+<td>图片、轮播</td>
+</tr>
+<tr>
+<td>导航</td>
+<td>菜单、侧边菜单、页脚菜单、带菜单的按钮、面包屑、语言切换（<a href="javascript:lpPressLoad('/zh/cms/menus')">菜单</a>）、标签页、折叠面板</td>
+</tr>
+<tr>
+<td>数据</td>
+<td>列表（数据源的记录；分页链接：搜索引擎能跟着走的链接、页码，或者不显示）、换页（列表的页码，放在页面任何地方：<strong>数据</strong> 选和列表同一个数据源，可以有跳页输入框、每页几条 <code>?size=</code>）、自动刷新</td>
+</tr>
+<tr>
+<td>表单</td>
+<td>表单、字段、输入框、提交按钮</td>
+</tr>
+<tr>
+<td>现成的部分</td>
+<td>带菜单的头部、主视觉、两栏、三张卡片、布局、行动号召、底部：一次放好几个区块</td>
+</tr>
+</tbody></table>
+<p>应用可以加自己的区块（<a href="javascript:lpPressLoad('/zh/cms/code')">开发者</a>），它们也在 添加 里。</p>
+<p><strong>选中</strong>：在页面上或在图层里点一个区块。键盘：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>↑ ↓</td>
+<td>前一个、后一个区块</td>
+</tr>
+<tr>
+<td>← →</td>
+<td>外面一层的区块、里面的第一个区块</td>
+</tr>
+<tr>
+<td>Alt + ↑ ↓</td>
+<td>上移、下移</td>
+</tr>
+<tr>
+<td>Delete</td>
+<td>删除</td>
+</tr>
+<tr>
+<td>⌘C ⌘X ⌘V</td>
+<td>复制、剪切、粘贴到后面</td>
+</tr>
+<tr>
+<td>⌘D</td>
+<td>复制一份</td>
+</tr>
+<tr>
+<td>⌘Z, ⇧⌘Z</td>
+<td>撤销、重做</td>
+</tr>
+<tr>
+<td>Enter</td>
+<td>跳到区块的字段</td>
+</tr>
+<tr>
+<td>Esc</td>
+<td>取消选中</td>
+</tr>
+</tbody></table>
+<p>在区块上点鼠标右键：复制一份、复制、剪切、粘贴到后面、放进一个容器或横排、拆开（保留里面的块）、上移或下移、选中上一级、删除。</p>
+<h2 id="内容"><a class="header-anchor" href="#内容">#</a>内容</h2><p><strong>内容</strong> 里是区块的字段：标题的文字、链接的地址、图片区块的图片……</p>
+<ul>
+<li>文字字段在每种语言下各有一个值；下面的小标签（<code>zh</code> <code>en</code>）显示哪些语言已经有了。工具栏选择正在编辑的语言。</li>
+<li><strong>{{ }}</strong> 插入一个值：记录的字段（<code>{{record.title}}</code>）、列表里一项的字段（<code>{{item.name}}</code>）、地址参数（<code>{{params.id}}</code>）、登录的会员、网站的共用文字。</li>
+<li><strong>fx</strong>：整个字段是一个表达式，比如 <code>item.stock &gt; 0 ? &#39;有货&#39; : &#39;售完&#39;</code>（可用的函数：<a href="javascript:lpPressLoad('/zh/cms/code#%E8%A1%A8%E8%BE%BE%E5%BC%8F')">开发者</a>）。</li>
+<li><strong>元素设置</strong>：它的名字（显示在图层里）、<strong>显示条件</strong>（一个表达式）、<strong>在这些宽度显示</strong>（只在某些宽度显示）、<strong>关闭</strong>（保留在页面里，但不显示）、<strong>已锁定</strong>（不会被误移动或误删除）。</li>
+</ul>
+<p>什么都不选时，面板就是页面本身：它的地址、标题、描述和分享图片（给搜索引擎和分享用）、框架、<strong>谁能看</strong>（需要登录，或某些角色：<a href="javascript:lpPressLoad('/zh/cms/members')">会员</a>），以及它的 <strong>数据</strong>（<a href="javascript:lpPressLoad('/zh/cms/data#%E9%A1%B5%E9%9D%A2%E6%98%BE%E7%A4%BA%E8%AE%B0%E5%BD%95')">数据</a>）。</p>
+<img src="/lupine.js/assets/doc/cms/zh/designer-data.png" width="100%" alt="页面面板：地址、标题、框架、数据">
+
+<h2 id="样式"><a class="header-anchor" href="#样式">#</a>样式</h2><img src="/lupine.js/assets/doc/cms/zh/designer-style.png" width="100%" alt="样式：宽度、大小、间距">
+
+<p><strong>修改应用于</strong> 选择修改针对哪个宽度：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>全部宽度</td>
+<td>手机及更宽：基础样式</td>
+</tr>
+<tr>
+<td>≥768 平板、≥992 电脑、≥1400 宽屏</td>
+<td>从这个宽度开始（有自己修改的宽度会带一个圆点）</td>
+</tr>
+<tr>
+<td>按下</td>
+<td>按下时（按钮）</td>
+</tr>
+</tbody></table>
+<p>这样，电脑上一行三张卡片，在手机上就可以一张在另一张下面：分栏有 <strong>并排宽度</strong>（从多宽开始并排），其余的由各个宽度的样式来改。</p>
+<img src="/lupine.js/assets/doc/cms/zh/designer-phone.png" width="100%" alt="手机宽度下的页面">
+
+<p>分组：<strong>在父容器中</strong>、<strong>大小</strong>（宽、高、最小和最大、宽高比）、<strong>间距</strong>（外边距和内边距）、<strong>布局</strong>（方向、对齐、间距）、<strong>文字</strong>（字号、粗细、颜色、行高；容器会把它们传给里面的文字）、<strong>背景</strong>、<strong>边框和圆角</strong>（粗细、颜色、圆角）、<strong>效果</strong>（比如阴影）、<strong>位置</strong>。蓝色的标签表示有自己的值；<strong>×</strong> 清除它。</p>
+<p>颜色可以用主题颜色（<code>$text</code>、<code>$textSecondary</code>……：随浅色和深色变化）或网站的颜色（网站设置 › 颜色），这样深色主题不需要另写一套样式。</p>
+<h2 id="事件"><a class="header-anchor" href="#事件">#</a>事件</h2><p><strong>事件</strong> 规定区块被点击（按钮、链接、容器）、字段改变、表单提交或页面显示时发生什么。</p>
+<img src="/lupine.js/assets/doc/cms/zh/designer-events.png" width="100%" alt="事件：点击时，打开页面">
+
+<table>
+<thead>
+<tr>
+<th>动作</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>打开页面</td>
+<td>网站的一个页面或一个地址（和按钮的链接字段一样）</td>
+</tr>
+<tr>
+<td>返回</td>
+<td></td>
+</tr>
+<tr>
+<td>打开网址（新窗口）</td>
+<td>网站外面的地址（浏览器、邮件应用）</td>
+</tr>
+<tr>
+<td>显示提示</td>
+<td>一条提示：信息、成功、错误</td>
+</tr>
+<tr>
+<td>设置页面状态</td>
+<td>页面的一个值（<code>state.count</code>），用表达式设置（<code>state.count + 1</code>）；区块用 <code>{{state.count}}</code> 显示它</td>
+</tr>
+<tr>
+<td>切换语言</td>
+<td></td>
+</tr>
+<tr>
+<td>提交所在的表单</td>
+<td></td>
+</tr>
+<tr>
+<td>重新载入页面数据</td>
+<td></td>
+</tr>
+<tr>
+<td>运行流程（服务器上）</td>
+<td>带一个输入（<code>{&quot;id&quot;: &quot;{{item.id}}&quot;}</code>）；后面的动作只在它成功后执行。<strong>先问一句</strong> 会先确认</td>
+</tr>
+<tr>
+<td>调用应用的函数</td>
+<td>应用定义的函数（<a href="javascript:lpPressLoad('/zh/cms/code')">开发者</a>）</td>
+</tr>
+<tr>
+<td>会员退出登录</td>
+<td></td>
+</tr>
+</tbody></table>
+<p>动作依次执行。表单还有 <strong>提交成功后</strong>（得到记录）和 <strong>提交失败时</strong>（<code>error.message</code>）。</p>
+<h2 id="历史版本"><a class="header-anchor" href="#历史版本">#</a>历史版本</h2><img src="/lupine.js/assets/doc/cms/zh/designer-revisions.png" width="100%" alt="页面的历史版本">
+
+<p><strong>历史版本</strong> 列出发布过的版本：<strong>查看</strong> 显示那个版本（Esc 返回），<strong>看变化</strong> 列出不同的地方，<strong>恢复</strong> 把它重新变成草稿。</p>
+<img src="/lupine.js/assets/doc/cms/zh/designer-publish.png" width="100%" alt="发布 ▾：定时">

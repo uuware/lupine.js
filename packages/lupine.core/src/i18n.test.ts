@@ -88,6 +88,11 @@ test('texts: English in the code, nested and flat, fallbacks, params', () => {
   assert.equal(t('menu.open', 'Open'), '打开');
   // not translated: English
   assert.equal(t('home.only', 'English only'), 'English only');
+  // for now only (a tool in its own language): the choice kept stays
+  setLang('pt-BR', { keep: false });
+  assert.equal(lang(), 'pt-BR');
+  assert.equal(saved, 'zh-Hans');
+  setLang('zh-Hans');
   // a missing param stays
   assert.equal(t('home.hello', 'Hello, {name}'), '你好，{name}');
   assert.equal(hasText('home.title'), true);

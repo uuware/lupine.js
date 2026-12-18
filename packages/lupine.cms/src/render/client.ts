@@ -2,8 +2,10 @@
 // (fetchData); a browser asks its own site; an app the address of setCmsServer. What came once is kept (in memory, and
 // in the app's storage: the app shows the pages it saw when it is offline); an app may bring pages along (snapshot).
 
-import { createSignal, fetchData, Platform, serverRequest, setMeta, storage } from 'lupine.native.core';
+import { createSignal, fetchData, Platform, serverRequest, setMeta, storage, untrack } from 'lupine.native.core';
+import { reached, setOutboxSender } from './outbox';
 import type { RouteResult, SiteInfo } from '../shared/model';
+import { STATIC_META, STATIC_PAGES } from '../static/site-files.mjs';
 
 export interface RouteAnswer {
   route: RouteResult;
@@ -16,8 +18,44 @@ let server = '';
 /** the site of an app ('https://example.com'); in a browser the page's own site */
 export const setCmsServer = (url: string) => (server = url.replace(/\/+$/, ''));
 export const cmsServer = () => server;
-/** a file of the site (/api/cms/media/…, /assets/…): in an app, on the site of setCmsServer */
-export const assetUrl = (src: string) => (server && src.startsWith('/') && !src.startsWith('//') ? server + src : src);
+/** a file of the site (/api/cms/media/…, /assets/…): in an app, on the site of setCmsServer; in an exported site, in its folder */
+export const assetUrl = (src: string) => {
+  if (!src.startsWith('/') || src.startsWith('//')) return src;
+  if (server) return server + src;
+  const base = cmsStaticBase();
+  return base ? base + src : src;
+};
+
+// ---- a site exported as files (Site › Pages › Export as a static site: GitHub Pages and other hosts without a server). Its pages
+// have <meta name="lupine-cms-static" content='{"base":"/my-project"}'>; the pages that were exported are in
+// <base>/cms-pages.json (keys as queryOf), the one of an address that wasn't exported is that of "*" (not found).
+export { STATIC_META, STATIC_PAGES };
+let staticSite: { base: string } | null | undefined;
+const readStatic = () => {
+  if (staticSite !== undefined) return staticSite;
+  if (serverRequest()) return null;
+  const tag = (globalThis as any).document?.head?.querySelector(`meta[name="${STATIC_META}"]`);
+  staticSite = null;
+  if (tag) {
+    try {
+      staticSite = { base: String(JSON.parse(tag.getAttribute('content') || '{}').base || '').replace(/\/+$/, '') };
+    } catch {
+      staticSite = { base: '' };
+    }
+  }
+  return staticSite;
+};
+/** an exported site (files, no server): its folder ('' at the top of its site); null: a site with its server */
+export const cmsStaticBase = (): string | null => readStatic()?.base ?? null;
+let staticPages: Promise<{ [key: string]: RouteAnswer }> | null = null;
+const loadStatic = (key: string): Promise<RouteAnswer | undefined> => {
+  staticPages ??= fetch(`${cmsStaticBase()}/${STATIC_PAGES}`)
+    .then((r) => r.json())
+    .catch(() => ({}));
+  // not exported: the "not found" page in the language of the address (its first part), or in the default one
+  const first = /^path=%2F([a-z][a-z0-9-]*)(?:%2F|&|$)/i.exec(key)?.[1].toLowerCase();
+  return staticPages.then((pages) => pages[key] || (first ? pages[`*/${first}`] : undefined) || pages['*']);
+};
 
 // ---- the member signed in (accounts of visitors): a browser has a cookie; an app keeps the token and sends it
 const TOKEN = 'cms.member';
@@ -84,8 +122,16 @@ export const loadRoute = async (r: RouteRequest, opts: { fresh?: boolean } = {})
     if (e) memory.set(key, e);
   }
   if (!opts.fresh && !r.draft && memory.has(key)) return memory.get(key);
+  if (cmsStaticBase() !== null) {
+    const e = embedded(key) || memory.get(key) || (await loadStatic(key));
+    if (e) memory.set(key, e);
+    return e;
+  }
   try {
-    const response = await fetch(server + url, { headers: { Accept: 'application/json', ...authHeaders() }, credentials: 'include' } as any);
+    // public pages are cached for a few seconds (max-age=10) by the browser and the app's HTTP client: after the pages
+    // were loaded again (a form, a sign-in or out) the address is another one, so an older answer (a visitor's) can't come
+    const n = untrack(reloads);
+    const response = await fetch(server + url + (n ? `&v=${n}` : ''), { headers: { Accept: 'application/json', ...authHeaders() }, credentials: 'include' } as any);
     const json: any = await response.json();
     if (json?.status !== 'ok') throw new Error(json?.code || `http_${response.status}`);
     const answer: RouteAnswer = { route: json.route, site: json.site };
@@ -137,16 +183,18 @@ export interface DataAnswer {
  * Runs a flow on the server (a form's, a button's): its answer (output), or the errors of fields. check: only its
  * checks (a page that asks to confirm before it saves). Never throws.
  */
-export const cmsFlow = async (flow: string, input: unknown, mode: 'check' | 'save' = 'save'): Promise<DataAnswer> => {
+/** hp: what a form's hidden field (the honeypot) has: a person leaves it empty, a bot that fills every field doesn't */
+export const cmsFlow = async (flow: string, input: unknown, mode: 'check' | 'save' = 'save', hp = ''): Promise<DataAnswer> => {
   if (serverRequest()) return { status: 'error', code: 'server', message: '' };
   try {
     const response = await fetch(server + '/api/cms/flow/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...authHeaders() },
       credentials: 'include',
-      body: JSON.stringify({ flow, input, mode }),
+      body: JSON.stringify({ flow, input, mode, ...(hp ? { _hp: hp } : {}) }),
     } as any);
     const json: any = await response.json().catch(() => null);
+    reached();
     return json && typeof json === 'object' ? json : { status: 'error', code: `http_${response.status}`, message: '' };
   } catch (e: any) {
     return { status: 'error', code: 'offline', message: String(e?.message || e) };
@@ -174,18 +222,26 @@ export const cmsData = async (action: 'list' | 'get' | 'create' | 'update' | 'de
         : { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...authHeaders() }, credentials: 'include', body: JSON.stringify(args) }) as any,
     );
     const json: any = await response.json().catch(() => null);
+    reached();
     return json && typeof json === 'object' ? json : { status: 'error', code: `http_${response.status}`, message: '' };
   } catch (e: any) {
     return { status: 'error', code: 'offline', message: String(e?.message || e) };
   }
 };
 
+// the outbox (forms with offline): sent with these, the pages loaded again when some went
+setOutboxSender(
+  (item) => (item.flow ? cmsFlow(item.flow, item.data) : cmsData('create', { c: item.c, data: item.data })),
+  () => reloadPages(),
+);
+
 /**
  * The account of a visitor (members of the site): login { email, password }, register { name, email, password,
- * password2 }, password { old, password, password2 }, profile { name }, logout. The pages are loaded again after it
+ * password2 }, password { old, password, password2 }, profile { name }, logout, forgot { email, lang } (a code by mail),
+ * reset { email, code, password, password2 } (a new password, signed in). The pages are loaded again after it
  * (they show who is signed in). Never throws.
  */
-export const cmsMember = async (kind: 'login' | 'register' | 'password' | 'profile' | 'logout', input: { [k: string]: unknown } = {}): Promise<DataAnswer> => {
+export const cmsMember = async (kind: 'login' | 'register' | 'password' | 'profile' | 'logout' | 'forgot' | 'reset', input: { [k: string]: unknown } = {}): Promise<DataAnswer> => {
   if (serverRequest()) return { status: 'error', code: 'server', message: '' };
   try {
     const response = await fetch(server + `/api/cms/member/${kind}`, {
@@ -200,7 +256,7 @@ export const cmsMember = async (kind: 'login' | 'register' | 'password' | 'profi
       if (kind === 'logout') setMemberToken('');
       else if (typeof answer.token === 'string') setMemberToken(answer.token);
       // the pages kept in the app were someone's: not shown to another
-      if (kind === 'logout' || kind === 'login' || kind === 'register') forgetKept();
+      if (kind === 'logout' || kind === 'login' || kind === 'register' || kind === 'reset') forgetKept();
       reloadPages();
     } else if (kind === 'logout' || answer.code === 'sign_in') {
       setMemberToken('');
@@ -234,4 +290,93 @@ const forgetKept = () => {
   if (!keep) return;
   for (const key of keptKeys()) storage.set(STORE + key, null);
   storage.set(KEPT_LIST, null);
+};
+
+/** a call of the API of the CMS (GET without a body, POST with one), as the visitor. Never throws. */
+/** a text of the server (a CSV) with the session of the member; an error: its answer */
+export const cmsText = async (path: string): Promise<{ text?: string; error?: DataAnswer }> => {
+  if (serverRequest()) return { error: { status: 'error', code: 'server', message: '' } };
+  try {
+    const response = await fetch(server + path, { headers: { Accept: 'text/csv, application/json', ...authHeaders() }, credentials: 'include' } as any);
+    if (response.ok) return { text: await response.text() };
+    const json: any = await response.json().catch(() => null);
+    return { error: json && typeof json === 'object' ? json : { status: 'error', code: `http_${response.status}`, message: '' } };
+  } catch (e: any) {
+    return { error: { status: 'error', code: 'offline', message: String(e?.message || e) } };
+  }
+};
+
+export const cmsCall = async (path: string, body?: unknown): Promise<DataAnswer> => {
+  if (serverRequest()) return { status: 'error', code: 'server', message: '' };
+  try {
+    const response = await fetch(
+      server + path,
+      (body === undefined
+        ? { headers: { Accept: 'application/json', ...authHeaders() }, credentials: 'include' }
+        : { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...authHeaders() }, credentials: 'include', body: JSON.stringify(body) }) as any,
+    );
+    const json: any = await response.json().catch(() => null);
+    return json && typeof json === 'object' ? json : { status: 'error', code: `http_${response.status}`, message: '' };
+  } catch (e: any) {
+    return { status: 'error', code: 'offline', message: String(e?.message || e) };
+  }
+};
+
+// ---- live: what the pages and blocks follow (a collection, comment:<collection>, $notice), one request for all of
+// them at a time (/api/cms/live answers when a number grows, or after 25 seconds)
+const watchers = new Map<string, Set<(name: string) => void>>();
+let round = 0;
+/** who asks (this page or app): the server ends its waiting request when it asks again */
+const LIVE_CLIENT = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+/** a new request for the names now: once for the names added or removed at the same moment (a page with several) */
+let restartTimer: ReturnType<typeof setTimeout> | undefined;
+const restart = () => {
+  clearTimeout(restartTimer);
+  restartTimer = setTimeout(() => {
+    round++;
+    if (watchers.size) void liveLoop(round);
+  }, 30);
+};
+const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+/** the numbers of changes each name is known at (a page's from the data it shows) */
+const since: { [name: string]: number } = {};
+const liveLoop = async (me: number) => {
+  while (me === round && watchers.size) {
+    const names = [...watchers.keys()];
+    const known = Object.fromEntries(names.filter((n) => since[n] !== undefined).map((n) => [n, since[n]]));
+    const a = await cmsCall(`/api/cms/live?names=${encodeURIComponent(names.join(','))}&since=${encodeURIComponent(JSON.stringify(known))}&client=${LIVE_CLIENT}`);
+    if (me !== round) return;
+    if (a.status !== 'ok' || !a.changes || typeof a.changes !== 'object') {
+      await pause(5000);
+      continue;
+    }
+    const now = a.changes as { [name: string]: number };
+    for (const n of Object.keys(now)) {
+      if (since[n] !== undefined && now[n] !== since[n]) for (const fn of [...(watchers.get(n) || [])]) fn(n);
+      since[n] = now[n];
+    }
+  }
+};
+/**
+ * calls changed when the data of name changes on the server (another visitor, a flow); returns: stop. at: the number of
+ * changes the data shown is of (a page's live: a change since then is told at once), else from the next one.
+ */
+export const watchLive = (name: string, changed: (name: string) => void, at?: number): (() => void) => {
+  if (serverRequest()) return () => undefined;
+  const fresh = !watchers.has(name);
+  if (typeof at === 'number') since[name] = fresh || since[name] === undefined ? at : Math.min(since[name], at);
+  else if (fresh) delete since[name];
+  if (fresh) watchers.set(name, new Set());
+  watchers.get(name)!.add(changed);
+  // a new name: a new request (the one that waits ends: the server is told by the client id)
+  if (fresh) restart();
+  return () => {
+    const set = watchers.get(name);
+    if (!set) return;
+    set.delete(changed);
+    if (!set.size) {
+      watchers.delete(name);
+      restart();
+    }
+  };
 };

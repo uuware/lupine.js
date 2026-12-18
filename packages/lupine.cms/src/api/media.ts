@@ -2,9 +2,10 @@
 // (cms-media/2026-12/name-x7k2pq.jpg: a rebuild of the web folder doesn't touch them) and served at /api/cms/media/....
 // A name gets a few random letters, so a file never changes under its name: browsers may keep it for long.
 
-import { promises as fs } from 'fs';
+import { mkdirSync, promises as fs } from 'fs';
 import path from 'path';
 import { apiCache, resolveSafePath, sanitizeSvgContent } from 'lupine.api';
+import { FILE_EXTENSIONS, IMAGE_EXTENSIONS } from '../shared/collections';
 
 export interface MediaFile {
   /** 2026-12/hero-x7k2pq.jpg */
@@ -29,10 +30,40 @@ const TYPES: { [ext: string]: { kind: MediaFile['kind']; check: (b: Buffer) => b
   '.mp4': { kind: 'video', check: (b) => starts(b, 4, 'ftyp') },
   '.webm': { kind: 'video', check: (b) => b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 },
   '.pdf': { kind: 'file', check: (b) => starts(b, 0, '%PDF') },
+  // attachments (a member's upload, S9): office files are zip or ole2 inside; texts have no zero bytes
+  '.zip': { kind: 'file', check: (b) => starts(b, 0, 'PK\x03\x04') || starts(b, 0, 'PK\x05\x06') },
+  '.docx': { kind: 'file', check: (b) => starts(b, 0, 'PK\x03\x04') },
+  '.xlsx': { kind: 'file', check: (b) => starts(b, 0, 'PK\x03\x04') },
+  '.pptx': { kind: 'file', check: (b) => starts(b, 0, 'PK\x03\x04') },
+  '.odt': { kind: 'file', check: (b) => starts(b, 0, 'PK\x03\x04') },
+  '.ods': { kind: 'file', check: (b) => starts(b, 0, 'PK\x03\x04') },
+  '.doc': { kind: 'file', check: (b) => starts(b, 0, '\xd0\xcf\x11\xe0') },
+  '.xls': { kind: 'file', check: (b) => starts(b, 0, '\xd0\xcf\x11\xe0') },
+  '.txt': { kind: 'file', check: (b) => plainText(b) },
+  '.csv': { kind: 'file', check: (b) => plainText(b) },
+  '.md': { kind: 'file', check: (b) => plainText(b) },
+  '.mp3': { kind: 'file', check: (b) => starts(b, 0, 'ID3') || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0) },
+  '.m4a': { kind: 'file', check: (b) => starts(b, 4, 'ftyp') },
+  '.wav': { kind: 'file', check: (b) => starts(b, 0, 'RIFF') && starts(b, 8, 'WAVE') },
 };
+/** a text: no zero bytes and no markup at its start (a page in disguise) */
+function plainText(b: Buffer) {
+  const head = b.subarray(0, 8192);
+  return !head.includes(0) && !/^\s*<(!doctype|html|script|svg)/i.test(head.toString('utf8', 0, 200));
+}
+export { FILE_EXTENSIONS, IMAGE_EXTENSIONS };
 export const MEDIA_EXTENSIONS = Object.keys(TYPES);
 
-const root = () => path.join(apiCache.getAppData().dataPath, 'cms-media');
+/** the folder of the media, made when it isn't there (resolveSafePath needs it: a new site's template brings media) */
+let made = '';
+const root = () => {
+  const dir = path.join(apiCache.getAppData().dataPath, 'cms-media');
+  if (made !== dir) {
+    mkdirSync(dir, { recursive: true });
+    made = dir;
+  }
+  return dir;
+};
 const NAME = /^\d{4}-\d{2}\/[a-z0-9][a-z0-9_-]*\.[a-z0-9]+$/;
 
 /** the file of a name, or null (a name that isn't one of ours: ../, other folders) */

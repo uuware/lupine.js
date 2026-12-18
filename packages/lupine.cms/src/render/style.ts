@@ -8,6 +8,8 @@
 import { media, Style, TextStyle } from 'lupine.native.core';
 import { lightColors, theme, ThemeColors } from 'lupine.native.components';
 import { BREAKPOINTS, Breakpoint, SiteInfo, StyleProps, StyleSet, Visibility } from '../shared/model';
+import { swatchesOf, swatchLook, SwatchLook } from '../shared/swatches';
+import { localState } from './local';
 
 export const TEXT_KEYS = new Set([
   'color', 'fontSize', 'fontWeight', 'fontStyle', 'fontFamily', 'lineHeight', 'letterSpacing', 'textDecorationLine', 'textAlign', 'textGradient',
@@ -32,27 +34,98 @@ const DEFAULTS: { [key: string]: string | number } = {
 
 const themeNames = new Set(Object.keys(lightColors));
 
-/** a color of the theme or of the site ('$primary', '$brand'), else the value itself; site colors may differ in dark */
-export const colorValue = (v: unknown, site?: SiteInfo): unknown => {
+/** the palette shown: chosen on the device (local.palette), else the site's */
+export const paletteOf = (site?: SiteInfo): string | undefined => {
+  if (!site?.palettes) return undefined;
+  const own = localState().palette;
+  return typeof own === 'string' && site.palettes[own] ? own : site.palette;
+};
+
+const pairValue = (own: unknown) => {
+  if (typeof own === 'string') return own;
+  const pair = own as { light?: string; dark?: string };
+  return theme().mode === 'dark' ? pair.dark ?? pair.light : pair.light ?? pair.dark;
+};
+
+/** a color of the theme or of the site ('$primary', '$brand'), else the value itself; site colors may differ in dark
+ *  and in a palette; on: the colors on a swatch around ($text, $textSecondary … are those on it) */
+export const colorValue = (v: unknown, site?: SiteInfo, on?: () => SwatchLook | null): unknown => {
   if (typeof v !== 'string' || v[0] !== '$') return v;
   const name = v.slice(1);
+  if (on && ON_KEYS.has(name)) {
+    const plain = colorValue(v, site);
+    return () => {
+      const look = on();
+      return look ? look[name === 'border' ? 'separator' : (name as keyof SwatchLook)] : typeof plain === 'function' ? plain() : plain;
+    };
+  }
+  if (site?.palettes && Object.values(site.palettes).some((p) => p.colors?.[name] !== undefined)) {
+    return () => {
+      const p = paletteOf(site);
+      const own = (p && site.palettes![p]?.colors?.[name]) ?? site.colors?.[name];
+      if (own !== undefined) return pairValue(own);
+      return themeNames.has(name) ? theme().c[name as keyof ThemeColors] : undefined;
+    };
+  }
   const own = site?.colors?.[name];
   if (typeof own === 'string') return own;
-  if (own && typeof own === 'object') {
-    const pair = own as { light?: string; dark?: string };
-    return () => (theme().mode === 'dark' ? pair.dark ?? pair.light : pair.light ?? pair.dark);
-  }
+  if (own && typeof own === 'object') return () => pairValue(own);
   if (themeNames.has(name)) return () => theme().c[name as keyof ThemeColors];
   return undefined;
+};
+/** the colors that are those of a swatch inside it */
+const ON_KEYS = new Set(['text', 'textSecondary', 'textTertiary', 'separator', 'border']);
+
+/** a color now: '$name' resolved (theme, site, palette), else the value */
+export const colorNow = (v: string, site?: SiteInfo): string => {
+  const c = colorValue(v, site);
+  return String((typeof c === 'function' ? c() : c) ?? v);
+};
+
+/** the look of a swatch by its name now (light or dark, the palette); null: none. 'sunset/night': sunset in light
+ *  mode, night in dark mode (a swatch for each theme, as a music app's cards) */
+export const swatchNow = (name: unknown, site?: SiteInfo): SwatchLook | null => {
+  if (typeof name !== 'string' || !name) return null;
+  const dark = theme().mode === 'dark';
+  const slash = name.indexOf('/');
+  const own = slash < 0 ? name : (dark ? name.slice(slash + 1) : name.slice(0, slash)).trim();
+  if (!own) return null;
+  const s = swatchesOf(site, paletteOf(site))[own];
+  return s ? swatchLook(s, dark, (v) => colorNow(v, site)) : null;
+};
+
+/** a box painted with a swatch: its background, its text, and the colors on it for the nodes inside */
+export const swatchStyle = (name: () => unknown, site?: SiteInfo) => {
+  const look = () => swatchNow(name(), site);
+  return {
+    view: { backgroundColor: () => look()?.color ?? 'transparent', backgroundImage: () => look()?.image ?? 'none' } as Style<TextStyle>,
+    text: { color: () => look()?.text } as Style<TextStyle>,
+    on: look,
+  };
 };
 
 /** '16' → 16 (what a text field gives); '50%', 'auto', '#fff' stay */
 const plain = (v: string | number): string | number => (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : v);
 
-const valueOf = (key: string, v: string | number | undefined, site?: SiteInfo): unknown => {
+/** a value with {{ }} (fontSize '{{ local.size ?? 16 }}'): the text it gives now, followed by the style */
+export type LiveText = (text: string) => () => string;
+
+const valueOf = (key: string, v: string | number | undefined, site?: SiteInfo, live?: LiveText, on?: () => SwatchLook | null): unknown => {
   if (v === undefined || v === '') return undefined;
+  if (typeof v === 'string' && v.includes('{{') && live) {
+    const read = live(v);
+    return () => {
+      const x = read();
+      if (x === '' || x === undefined) return DEFAULTS[key];
+      if (x[0] === '$') {
+        const c = colorValue(x, site, on);
+        return typeof c === 'function' ? c() : c;
+      }
+      return plain(x);
+    };
+  }
   if (key === 'lineHeight' && (v === 0 || v === '0')) return undefined;
-  if (typeof v === 'string' && v[0] === '$') return colorValue(v, site);
+  if (typeof v === 'string' && v[0] === '$') return colorValue(v, site, on);
   return plain(v);
 };
 
@@ -61,13 +134,15 @@ export interface NodeStyle {
   view: Style<TextStyle>;
   /** the text keys of the node itself */
   text: Style<TextStyle>;
+  /** the node has a swatch: the colors on it, for the nodes inside */
+  on?: () => SwatchLook | null;
 }
 
 /**
  * A StyleSet as styles of lupine.native: each key either a value or a media() of the widths that set it. defaults:
  * the block's own values (under the node's), visible: shown or not by width.
  */
-export const toStyle = (set: StyleSet | undefined, opts: { site?: SiteInfo; defaults?: StyleSet; visible?: Visibility } = {}): NodeStyle => {
+export const toStyle = (set: StyleSet | undefined, opts: { site?: SiteInfo; defaults?: StyleSet; visible?: Visibility; live?: LiveText; on?: () => SwatchLook | null } = {}): NodeStyle => {
   const out: NodeStyle = { view: {}, text: {} };
   const by: { [b in Breakpoint]?: StyleProps } = {};
   for (const b of BREAKPOINTS) {
@@ -77,15 +152,25 @@ export const toStyle = (set: StyleSet | undefined, opts: { site?: SiteInfo; defa
   }
   const keys = new Set<string>();
   for (const b of BREAKPOINTS) for (const k of Object.keys(by[b] || {})) keys.add(k);
+  // a swatch (all widths): the background and the text, under the keys the node sets itself
+  const sw = by.base?.swatch;
+  keys.delete('swatch');
+  if (typeof sw === 'string' && sw) {
+    const read = sw.includes('{{') && opts.live ? opts.live(sw) : () => sw;
+    const st = swatchStyle(read, opts.site);
+    Object.assign(out.view, st.view);
+    Object.assign(out.text, st.text);
+    out.on = st.on;
+  }
   for (const key of keys) {
     const steps = BREAKPOINTS.filter((b) => b !== 'base' && by[b]?.[key] !== undefined && by[b]![key] !== '');
-    const base = valueOf(key, by.base?.[key], opts.site);
+    const base = valueOf(key, by.base?.[key], opts.site, opts.live, opts.on);
     let value: unknown;
     if (!steps.length) value = base;
     else {
       const values: any = { base: base !== undefined ? base : valueOf(key, DEFAULTS[key], opts.site) };
       if (values.base === undefined) continue; // a key without a known default: only where it is set … skip it
-      for (const b of steps) values[b] = valueOf(key, by[b]![key], opts.site);
+      for (const b of steps) values[b] = valueOf(key, by[b]![key], opts.site, opts.live, opts.on);
       value = media(values);
     }
     if (value === undefined) continue;

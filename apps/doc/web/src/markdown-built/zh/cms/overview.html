@@ -1,0 +1,105 @@
+<h1 id="lupine-cms"><a class="header-anchor" href="#lupine-cms">#</a>lupine.cms</h1><p><code>lupine.cms</code> 是 lupine.js 的 CMS。编辑者在浏览器里的可视化设计器中做网站的页面：放区块、填写每种语言的文字、给每种屏幕宽度设置样式、决定按钮做什么。页面不用写代码。</p>
+<p>设计器做出来的东西由 lupine native 渲染，所以一个页面同时是：</p>
+<ul>
+<li><strong>网站</strong>：服务器先渲染页面（搜索引擎能看到文字），然后在浏览器里运行；</li>
+<li><strong>应用</strong>：iOS、Android、macOS、Windows 和小程序显示同样的页面，用的是同样的区块。看过的页面会保存下来，离线时也能打开。</li>
+</ul>
+<img src="/lupine.js/assets/doc/cms/zh/site-home.png" width="100%" alt="CMS Starter 的首页">
+
+<h2 id="一个网站有什么"><a class="header-anchor" href="#一个网站有什么">#</a>一个网站有什么</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="javascript:lpPressLoad('/zh/cms/pages')">页面</a></td>
+<td>有地址的页面（<code>/about</code>）、框架（页面外面的部分：头部、菜单、底部）和全局块（各页共用的部分）。草稿和已发布的版本、历史版本、定时发布、<code>/en/...</code> 下的其他语言</td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/cms/designer')">设计器</a></td>
+<td>拖进页面的区块、它们的内容、按屏幕宽度的样式、事件（打开页面、提交表单、运行流程……）</td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/cms/data')">数据</a></td>
+<td>集合（类似数据表：文章、产品、留言）和它的字段、谁能查看和修改的权限、记录，以及为它生成的页面（列表、详情页、表单）</td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/cms/flows')">流程</a></td>
+<td>在服务器上运行的步骤：表单提交时、记录写入前后、定时，或别的服务调用时。检查、记录、邮件、请求别的服务器、条件和循环</td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/cms/members')">会员</a></td>
+<td>访客的账号：注册、登录，只给他们或某些角色看的页面和记录</td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/cms/site')">网站设置、媒体、导出</a></td>
+<td>网站的名字、语言和颜色，媒体库，把整个网站存成一个文件</td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/zh/cms/static')">导出为静态网站</a></td>
+<td>把选中的页面导出为静态文件，放到 GitHub Pages 等没有服务器的地方</td>
+</tr>
+</tbody></table>
+<p>自己的区块、函数、数据和流程步骤用代码写，在设计器里和内置的放在一起：见 <a href="javascript:lpPressLoad('/zh/cms/code')">开发者</a>。</p>
+<h2 id="从-cms-starter-开始"><a class="header-anchor" href="#从-cms-starter-开始">#</a>从 CMS Starter 开始</h2><p>最快的方式是用模板 <strong>CMS Starter</strong>：一个带示例页面的网站（首页、关于、博客、文档、后台、新闻、应用页、联系我们、优惠活动），文章（一个集合，带列表和每篇文章的页面），一个联系表单（它的流程检查留言并保存下来），还有几个页面、数据和流程一起用的例子：</p>
+<ul>
+<li><strong>示例</strong>（<code>/examples</code>）：一个页面，串起这些例子。上面的数字来自流程 <code>site-stats</code>：它是页面的数据来源，页面打开时在服务器上运行。</li>
+<li><strong>活动和报名</strong>（<code>/events</code>、<code>/events/:id</code>；集合 <code>event</code>、<code>signup</code>）：流程 <code>signup</code> 检查还有没有名额、每个邮箱只能报一次，按顺序给一个号码（E2-001），再保存报名；<code>signup-count</code> 在每次报名写入之后更新活动的 <code>taken</code>；<code>close-events</code> 每天夜里关闭已经结束的活动。</li>
+<li><strong>常见问题</strong>（<code>/faq</code>、<code>/faq/:cat</code>；集合 <code>faq</code>）：分类是页面里固定的值（静态数据来源），分类页用地址里的 <code>params.cat</code> 筛选集合。</li>
+</ul>
+<img src="/lupine.js/assets/doc/cms/zh/site-examples.png" width="100%" alt="CMS Starter 的示例页面">
+
+<img src="/lupine.js/assets/doc/cms/zh/site-event.png" width="100%" alt="一个活动和它的报名表单">
+
+<pre><code class="language-bash">npm create lupine@latest my-site
+# 选择 &quot;CMS Starter&quot;
+cd my-site
+npm install
+npm run dev
+</code></pre>
+<ol>
+<li>在 <code>.env</code> 里设置 <code>ADMIN_USER</code> / <code>ADMIN_PASS</code>（网站的编辑者）和 <code>DEV_ADMIN_USER</code> / <code>DEV_ADMIN_PASS</code>（开发者）。密码要写哈希：上方的注释里有生成哈希的命令。</li>
+<li>打开网站：表在第一次请求时建立，示例网站也会导入。</li>
+<li>打开 <code>/admin</code> 并登录。菜单 <strong>网站</strong> 里有 页面、数据、流程、会员 和 导出 / 导入。</li>
+</ol>
+<p>把同一个网站做成应用：<code>npm run native -- macos --app=&lt;应用&gt; --run</code>（还有 <code>ios</code>、<code>android</code>、<code>windows</code>）。见 <a href="javascript:lpPressLoad('/zh/guide/templates#cms-starter')">模板</a>。</p>
+<h2 id="后台"><a class="header-anchor" href="#后台">#</a>后台</h2><img src="/lupine.js/assets/doc/cms/zh/admin.png" width="100%" alt="后台：菜单里的网站，页面列表">
+
+<p>后台就是 lupine.api 的后台。编辑者（<code>ADMIN_USER</code>）看到 <strong>网站</strong>；开发者（<code>DEV_ADMIN_USER</code>）还能看到服务器的工具（数据库、日志、设置）。</p>
+<table>
+<thead>
+<tr>
+<th>网站 ›</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>页面</td>
+<td>页面、框架和全局块；<strong>设计</strong> 在设计器里打开一个（单独的窗口）</td>
+</tr>
+<tr>
+<td>数据</td>
+<td>集合和它们的记录</td>
+</tr>
+<tr>
+<td>流程</td>
+<td>服务器上的流程、试运行、运行记录</td>
+</tr>
+<tr>
+<td>会员</td>
+<td>访客的账号</td>
+</tr>
+<tr>
+<td>导出 / 导入</td>
+<td>把网站存成一个文件，或把文件导入网站</td>
+</tr>
+</tbody></table>
+<p>设计器和后台跟随后台的浅色和深色主题，语言跟随浏览器（英文和中文）。</p>
+<h2 id="接下来"><a class="header-anchor" href="#接下来">#</a>接下来</h2><ul>
+<li>做一个页面：<a href="javascript:lpPressLoad('/zh/cms/pages')">页面</a>，然后 <a href="javascript:lpPressLoad('/zh/cms/designer')">设计器</a>。</li>
+<li>在页面上显示集合的记录：<a href="javascript:lpPressLoad('/zh/cms/data')">数据</a>。</li>
+<li>表单提交时做点什么：<a href="javascript:lpPressLoad('/zh/cms/flows')">流程</a>。</li>
+<li>把项目的文档放到 GitHub Pages：<a href="javascript:lpPressLoad('/zh/cms/static')">导出为静态网站</a>。</li>
+</ul>

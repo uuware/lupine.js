@@ -7,9 +7,11 @@ import * as iconSet from 'lupine.core/icons';
 import type { FieldDef } from '../blocks/registry';
 import { labelOf } from '../blocks/registry';
 import { check } from '../shared/expr';
-import { isBind, isExpr, isI18n, isObject, isTextRef, Value } from '../shared/model';
+import { isBind, isExpr, isI18n, isObject, isTextRef, SiteInfo, Value } from '../shared/model';
 import { textIn, withText } from '../shared/values';
-import { ds, formCollectionAround, namesAround, openCollections, openFlows } from './store';
+import { localized } from '../shared/i18n';
+import { ds, ensureGlobal, formCollectionAround, namesAround, openCollections, openFlows, openMenus } from './store';
+import { Swatch, swatchesOf } from '../shared/swatches';
 import { openMediaLibrary } from './media';
 import { closeModal, designerLang, editText, iconPathOf, openModal, SvgIcon, T } from './ui';
 
@@ -159,7 +161,7 @@ export const FieldEditor = (p: {
             </div>
             <img
               src={() => (typeof p.value() === 'string' ? (p.value() as string) : '')}
-              style={() => `${typeof p.value() === 'string' && p.value() ? '' : 'display:none;'}max-width:100%;max-height:90px;border-radius:4px;object-fit:contain;background:#f3f4f6`}
+              style={() => `${typeof p.value() === 'string' && p.value() ? '' : 'display:none;'}max-width:100%;max-height:90px;border-radius:4px;object-fit:contain;background:var(--cms-hover)`}
             />
           </>
         );
@@ -178,6 +180,12 @@ export const FieldEditor = (p: {
         return <CollectionSelect value={() => (typeof p.value() === 'string' ? (p.value() as string) : '')} onChange={(v) => p.onChange(v || undefined)} />;
       case 'flow':
         return <FlowSelect value={() => (typeof p.value() === 'string' ? (p.value() as string) : '')} onChange={(v) => p.onChange(v || undefined)} only={['form']} />;
+      case 'menu':
+        return <MenuSelect value={() => (typeof p.value() === 'string' ? (p.value() as string) : '')} onChange={(v) => p.onChange(v || undefined)} />;
+      case 'card':
+        return <CardSelect value={() => (typeof p.value() === 'string' ? (p.value() as string) : '')} onChange={(v) => p.onChange(v || undefined)} />;
+      case 'swatch':
+        return <SwatchSelect value={() => (typeof p.value() === 'string' ? (p.value() as string) : '')} onChange={(v) => p.onChange(v || undefined)} />;
       case 'formField':
         return <FormFieldSelect value={() => (typeof p.value() === 'string' ? (p.value() as string) : '')} onChange={(v) => p.onChange(v || undefined)} />;
       case 'link':
@@ -185,7 +193,7 @@ export const FieldEditor = (p: {
       case 'expr':
         return <ExprInput value={() => ({ $expr: typeof p.value() === 'string' ? p.value() : exprText(p.value()) })} onChange={(v) => p.onChange(v && isExpr(v) ? v.$expr : undefined)} />;
       case 'list':
-        if (f.fields?.length) return <ListEditor field={f} value={() => (Array.isArray(p.value()) ? (p.value() as Value[]) : Array.isArray(f.default) ? (f.default as Value[]) : [])} onChange={p.onChange} />;
+        if (f.fields?.length) return <ListEditor field={f} value={() => (Array.isArray(p.value()) ? (p.value() as Value[]) : Array.isArray(f.default) ? localized(f.default as Value[], ds.site().langs) : [])} onChange={p.onChange} />;
         return (
           <button class='cms-btn' onClick={() => editText({
             title: labelOf(f.label, designerLang()), json: true, value: JSON.stringify(p.value() ?? f.default ?? null, null, 2),
@@ -238,6 +246,83 @@ const CollectionSelect = (p: { value: () => string; onChange: (v: string) => voi
     <button class='cms-btn small' title={T('fields.collections', 'Collections')} onClick={() => openCollections(p.value() || undefined)}>⋯</button>
   </div>
 );
+
+/** a menu of the site (none: the block's own items); ⋯ opens Site › Menus (in a new tab) */
+const MenuSelect = (p: { value: () => string; onChange: (v: string) => void }) => (
+  <div class='cms-line'>
+    <select class='cms-input cms-grow' onChange={(e: any) => p.onChange(e.target.value)}>
+      <option value='' selected={() => !p.value()}>{T('fields.ownItems', '(its own items)')}</option>
+      {() =>
+        ds
+          .pages()
+          .filter((x) => x.kind === 'menu' && !x.id.includes(':'))
+          .map((m) => <option value={m.id} selected={() => p.value() === m.id}>{m.title && m.title !== m.id ? `${m.title} (${m.id})` : m.id}</option>)
+      }
+      {() => (p.value() && !ds.pages().some((x) => x.id === p.value()) ? <option value={p.value()} selected>{`${p.value()} ?`}</option> : null)}
+    </select>
+    <button class='cms-btn small' title={T('fields.menus', 'Menus')} onClick={() => openMenus(p.value() || undefined)}>⋯</button>
+  </div>
+);
+
+/** a card of the site (a document of kind card); the canvas gets it at once */
+export const CardSelect = (p: { value: () => string; onChange: (v: string) => void }) => (
+  <select class='cms-input' onChange={(e: any) => {
+    p.onChange(e.target.value);
+    if (e.target.value) void ensureGlobal(e.target.value);
+  }}>
+    <option value='' selected={() => !p.value()}>{T('fields.noCard', '(none)')}</option>
+    {() =>
+      ds
+        .pages()
+        .filter((x) => x.kind === 'card' && !x.id.includes(':'))
+        .map((c) => <option value={c.id} selected={() => p.value() === c.id}>{c.title && c.title !== c.id ? `${c.title} (${c.id})` : c.id}</option>)
+    }
+    {() => (p.value() && !ds.pages().some((x) => x.id === p.value()) ? <option value={p.value()} selected>{`${p.value()} ?`}</option> : null)}
+  </select>
+);
+
+/** what a swatch looks like in the designer (a color of the theme: the designer's own color) */
+export const swatchCss = (s: Swatch | undefined) => {
+  const v = s?.light || '';
+  if (!v) return 'transparent';
+  if (v[0] === '$') return v === '$primary' ? 'var(--cms-blue)' : 'var(--cms-hover)';
+  return v;
+};
+
+/** a swatch of the site: the built in ones and the site's, as chips; a second row: another swatch in dark mode
+ *  ('sunset/night', as a music app's cards have a background for each theme) */
+export const SwatchSelect = (p: { value: () => string; onChange: (v: string) => void; site?: () => SiteInfo | undefined }) => {
+  const all = () => swatchesOf(p.site ? p.site() : ds.site());
+  const light = () => p.value().split('/')[0] || '';
+  const dark = () => p.value().split('/')[1] || '';
+  const put = (l: string, d: string) => p.onChange(l ? (d && d !== l ? `${l}/${d}` : l) : '');
+  const chips = (now: () => string, pick: (n: string) => void, none: string) => (
+    <div style='display:flex;flex-wrap:wrap;gap:4px'>
+      <button class={() => `cms-swatch${!now() ? ' on' : ''}`} title={none} style='background:transparent' onClick={() => pick('')}>×</button>
+      {() =>
+        Object.entries(all()).map(([name, sw]) => (
+          <button
+            class={() => `cms-swatch${now() === name ? ' on' : ''}`} title={`${labelOf(sw.label, designerLang()) || name} (${name})`}
+            style={`background:${swatchCss(sw)}`} onClick={() => pick(name)}
+          />
+        ))
+      }
+    </div>
+  );
+  return (
+    <div>
+      {chips(light, (n) => put(n, dark()), T('fields.noSwatch', 'None'))}
+      {() =>
+        light() ? (
+          <div style='margin-top:6px'>
+            <div class='cms-hint'>{T('fields.swatchDark', 'In dark mode (× : the same)')}</div>
+            {chips(dark, (n) => put(light(), n), T('fields.swatchSame', 'The same'))}
+          </div>
+        ) : null
+      }
+    </div>
+  );
+};
 
 /** a field of the collection of the Form around the selected block */
 const FormFieldSelect = (p: { value: () => string; onChange: (v: string) => void }) => {
@@ -296,7 +381,7 @@ const ListEditor = (p: { field: FieldDef; value: () => Value[]; onChange: (v: Va
   };
   const add = () => {
     const row: { [k: string]: Value } = {};
-    for (const f of sub) if (f.default !== undefined && f.type !== 'list') row[f.name] = f.default;
+    for (const f of sub) if (f.default !== undefined && f.type !== 'list') row[f.name] = localized(f.default, ds.site().langs);
     p.onChange([...p.value(), row]);
     setOpen(p.value().length - 1);
   };

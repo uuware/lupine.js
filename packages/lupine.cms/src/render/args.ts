@@ -9,6 +9,12 @@ import { RenderCtx, scopeOf } from './context';
 import { inheritText, NodeStyle, toStyle } from './style';
 import { runActions } from './actions';
 
+/** the test id of a node: its anchor, with {{ }} worked out once (an id does not change) */
+const anchorOf = (anchor: unknown, ctx: RenderCtx): string | undefined => {
+  if (typeof anchor !== 'string' || !anchor) return undefined;
+  return anchor.includes('{{') ? untrack(() => String(resolveText(anchor, scopeOf(ctx)) ?? '')) || undefined : anchor;
+};
+
 export interface BlockArgs {
   node: CmsNode;
   block: Block;
@@ -63,7 +69,9 @@ export const makeArgs = (
     return block.fields.find((f) => f.name === name)?.default;
   };
   const get = <T,>(name: string): T => resolveValue(raw(name), scopeOf(ctx)) as T;
-  const st: NodeStyle = toStyle(node.style, { site: ctx.site, defaults: block.defaults?.style, visible: node.visible });
+  const st: NodeStyle = toStyle(node.style, { site: ctx.site, defaults: block.defaults?.style, visible: node.visible, live: (t) => () => resolveText(t, scopeOf(ctx)), on: ctx.on });
+  // inside a swatch: its colors ($text …) for the nodes in the slots
+  const on = st.on ? { on: st.on } : {};
   const textStyle = { ...ctx.inherit, ...st.text };
   const inner = inheritText(ctx.inherit, st.text);
   return {
@@ -85,8 +93,9 @@ export const makeArgs = (
     textStyle,
     style: { ...st.view, ...textStyle },
     ownText: st.text,
-    testID: ctx.editing ? `n:${node.id}` : (node.props?.anchor as string) || undefined,
-    slot: (name = 'default', extra) => renderSlot(node.slots?.[name], { ...ctx, inherit: inner, ...extra }),
+    // an anchor may hold {{ }} (add-{{item.id}}: one for each item of a list)
+    testID: ctx.editing ? `n:${node.id}` : anchorOf(node.props?.anchor, ctx),
+    slot: (name = 'default', extra) => renderSlot(node.slots?.[name], { ...ctx, inherit: inner, ...on, ...extra }),
     hasSlot: (name = 'default') => !!node.slots?.[name]?.length,
     on: (event: string) => {
       const list = node.events?.[event];
@@ -94,7 +103,7 @@ export const makeArgs = (
       return () => void runActions(list, ctx);
     },
     has: (event: string) => !!node.events?.[event]?.length,
-    items: (name = 'default', extra) => (node.slots?.[name] || []).map((n) => renderSlot([n], { ...ctx, inherit: inner, ...extra })),
+    items: (name = 'default', extra) => (node.slots?.[name] || []).map((n) => renderSlot([n], { ...ctx, inherit: inner, ...on, ...extra })),
     render: (n, c) => renderSlot([n], c),
   };
 };

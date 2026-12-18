@@ -120,10 +120,13 @@ export const lang = (): string => {
   const data = (store.lupineI18n ||= {});
   return (data.lang ??= detect(store));
 };
-/** The user's choice: kept, and everything that shows texts follows. */
-export const setLang = (code: string) => {
+/**
+ * The user's choice: kept, and everything that shows texts follows. keep: false: for now only (a tool in its own
+ * language, such as an admin, without changing the language the site remembers).
+ */
+export const setLang = (code: string, o?: { keep?: boolean }) => {
   setLangSignal(code);
-  platform.save(code);
+  if (o?.keep !== false) platform.save(code);
 };
 
 const find = (key: string, code: string): string | undefined => resources[canonicalLanguage(code)]?.[key];

@@ -36,7 +36,7 @@ devAdminPageRouter.setFilter(checkDevAdmin);
 pageRouter.use(&#39;/admin&#39;, devAdminPageRouter);
 bindRouter(pageRouter);
 </code></pre>
-<p><code>devAdminPageRouter</code> 包含 <code>/admin/login</code>、<code>/admin/menu</code>、<code>/admin/cms</code> 和后台本身。页面跟随入口所在的目录（地址的第一段）；<code>adminFrameHelper.setBase(&#39;/tools&#39;)</code> 可以改成别的目录。</p>
+<p><code>devAdminPageRouter</code> 包含 <code>/admin/login</code> 和后台本身。页面跟随入口所在的目录（地址的第一段）；<code>adminFrameHelper.setBase(&#39;/tools&#39;)</code> 可以改成别的目录。</p>
 <h2 id="谁可以登录"><a class="header-anchor" href="#谁可以登录">#</a>谁可以登录</h2><table>
 <thead>
 <tr>
@@ -77,18 +77,8 @@ bindRouter(pageRouter);
 </tr>
 <tr>
 <td>Contents</td>
-<td>Menu List、Page List、Process List</td>
-<td>保存在数据库里的菜单、页面（<code>/admin/cms</code> 有可视化设计器）和流程</td>
-</tr>
-<tr>
-<td></td>
 <td>Virtual Albums、Public Assets</td>
-<td>上传的图片和公开文件</td>
-</tr>
-<tr>
-<td></td>
-<td>Content Data</td>
-<td>内容的导出和导入</td>
+<td>上传的图片和公开文件。网站的页面、菜单、数据和流程：<a href="https://github.com/uuware/lupine.js/tree/main/packages/lupine.cms">lupine.cms</a> 在菜单里加一个自己的分组（网站）</td>
 </tr>
 <tr>
 <td>DB</td>

@@ -77,6 +77,18 @@ export const Users = () =&gt; {
 <td>rows per page, with paging below; 0: all</td>
 </tr>
 <tr>
+<td><code>pageSizes</code> <code>jump</code> <code>compactPaging</code></td>
+<td>a choice of rows per page (e.g. <code>[20, 50, 100]</code>); a box to go to a page (default off); the paging as <code>3 / 20</code> also on a wide screen</td>
+</tr>
+<tr>
+<td><code>onChange(state)</code></td>
+<td>the page, the sort, the search, the filters and the rows per page after each change (also without <code>remote</code>: to keep them)</td>
+</tr>
+<tr>
+<td><code>active</code></td>
+<td>a function: the key of the row shown as chosen (a list beside the one opened), without check boxes</td>
+</tr>
+<tr>
 <td><code>sort</code></td>
 <td>the first sort: <code>{ key, dir: &#39;asc&#39; | &#39;desc&#39; }</code></td>
 </tr>
@@ -190,7 +202,7 @@ export const Report = () =&gt; {
 </thead>
 <tbody><tr>
 <td><code>Paging</code></td>
-<td><code>page</code>, <code>pages</code> (functions), <code>onChange</code>; <code>compact</code> shows <code>3 / 20</code>; <code>size</code>, <code>sizes</code> and <code>onSize</code> add a choice of rows per page</td>
+<td><code>page</code>, <code>pages</code> (functions), <code>onChange</code>; <code>compact</code> shows <code>3 / 20</code>; <code>size</code>, <code>sizes</code> and <code>onSize</code> add a choice of rows per page; <code>jump</code> adds a box to go to a page (default off)</td>
 </tr>
 <tr>
 <td><code>Statistic</code></td>

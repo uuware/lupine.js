@@ -1,0 +1,88 @@
+<h1 id="lupine-cms-design-a-page-in-the-browser-get-the-web-site-and-the-apps"><a class="header-anchor" href="#lupine-cms-design-a-page-in-the-browser-get-the-web-site-and-the-apps">#</a>lupine.cms: design a page in the browser, get the web site and the apps</h1><p><img src="/lupine.js/assets/doc/cms-articles/cms-cover.png" alt="lupine.cms: design pages in the browser, get the web site and the apps"></p>
+<p>A café wants a web site where people can see the menu, and an app where regulars order ahead and see when their coffee is ready. A small agency gets that request every month, and the answer is always two projects.</p>
+<ul>
+<li><strong>The site</strong> goes on WordPress or a headless CMS. Editors are happy: they change texts and pictures themselves.</li>
+<li><strong>The app</strong> is a React Native or Flutter project. Every new banner, a changed price list or one more field on the order form is a developer&#39;s ticket, a build, and a wait for the store&#39;s review.</li>
+</ul>
+<p>Low-code builders promise to fix this, but most of them give you a web view wrapped as an &quot;app&quot;, lock your data in their cloud, and stop at the first piece of logic they did not plan for.</p>
+<p><strong>lupine.cms</strong> takes another way. Its pages are not HTML templates. They are documents that <strong>lupine native</strong> renders, the same engine that draws real native screens for iOS, Android, macOS and Windows. So a page made once in the designer is:</p>
+<ul>
+<li><strong>the web site</strong>: rendered by the server first (search engines see the text), then live in the browser;</li>
+<li><strong>the apps</strong>: the same page as native views, not a web view, on iOS, Android, macOS, Windows and in mini programs.</li>
+</ul>
+<p>When the editor presses <em>Publish</em>, the site and every installed app show the new page. Nothing is compiled and nothing waits for review.</p>
+<h2 id="one-page-every-screen"><a class="header-anchor" href="#one-page-every-screen">#</a>One page, every screen</h2><p><img src="/lupine.js/assets/doc/cms-articles/cms-same-page.png" alt="The same page of the CMS Starter on the web, on macOS and on Android"></p>
+<p>This is the article page of the <strong>CMS Starter</strong> template, without any code written for it. On the left it is a web page; in the middle it is the macOS app; on the right it is the Android app. The texts, the cards, the menu and the colors come from one document in the server&#39;s database.</p>
+<p>How does that work? A page is a tree of <strong>blocks</strong> (a heading, a card, a list of records, a form …) with their texts in each language, their styles for each screen width and what their buttons do. lupine native knows how to draw every block, both as HTML and as the platform&#39;s own views:</p>
+<p><img src="/lupine.js/assets/doc/cms-articles/cms-how.png" alt="How lupine.cms works: the designer, the site in the server&#39;s database, the web and the apps"></p>
+<ul>
+<li>On the <strong>web</strong>, the server renders the page to HTML, so it loads fast and is indexed, and then the browser makes it live.</li>
+<li>The <strong>apps</strong> are one small shell that is installed from the store once. They load the pages from the server and keep the pages they have seen, so they still open without a connection.</li>
+<li><strong>Publishing</strong> changes the document on the server. The next time a page is opened, on the web or in an app, it is the new one.</li>
+</ul>
+<p>The app in the store does not change when the site changes. A new page, a new form or a new flow reaches every phone at once.</p>
+<h2 id="the-designer"><a class="header-anchor" href="#the-designer">#</a>The designer</h2><p><img src="/lupine.js/assets/doc/cms/en/designer.png" alt="The designer: blocks on the left, the page in the middle, its settings on the right"></p>
+<p>The designer runs in the browser, in the admin of the site. It has the tools editors expect:</p>
+<ul>
+<li><strong>About 50 blocks</strong>: texts, pictures, cards, tabs, menus, lists of records, forms, charts, a calendar, a board, a schedule, comments, notices … and <strong>26 ready cards</strong> for products, articles, people and prices.</li>
+<li><strong>Styles for each width</strong>: a phone, a tablet and a desktop can each have their own padding, columns and font sizes. The preview switches between them, and between the light and the dark theme.</li>
+<li><strong>Events</strong>: a button goes to a page, sends a form, runs a flow on the server, adds to a cart or opens a link.</li>
+<li><strong>Languages</strong>: each text has its value in each language of the site; <code>/en/...</code> is the English page.</li>
+<li><strong>Drafts and revisions</strong>: a page is a draft until it is published, can be published at a set time, and every save is kept. Two versions can be compared and an old one brought back.</li>
+</ul>
+<p><img src="/lupine.js/assets/doc/cms/en/designer-style.png" alt="Styles per screen width"></p>
+<h2 id="data-collections-rules-and-pages-made-for-them"><a class="header-anchor" href="#data-collections-rules-and-pages-made-for-them">#</a>Data: collections, rules and pages made for them</h2><p>A site is more than pages. The café has products, orders and tables; a forum has questions, answers and votes. In lupine.cms these are <strong>collections</strong>: like the tables of a database, with fields, checks and <strong>rules</strong> of who may list, read, create, change and delete their records.</p>
+<p><img src="/lupine.js/assets/doc/cms/en/data-fields.png" alt="The fields of a collection"></p>
+<p>A rule can be simple (&quot;anyone reads products, only staff change them&quot;) or precise:</p>
+<pre><code class="language-json">{ &quot;roles&quot;: [&quot;login&quot;], &quot;filter&quot;: { &quot;created_by&quot;: &quot;$USER&quot; } }
+</code></pre>
+<p>That one keeps the records of a money book to the member who wrote them. The rules hold everywhere: on the pages, in the apps, in the API, in exports and in charts.</p>
+<p><strong>Data › Make pages…</strong> makes the pages of a collection in one step: a list and a page for each record for visitors, a page to manage it in the admin, and the flows that save, publish and delete its records. Then they are ordinary pages, changed in the designer like any other.</p>
+<h2 id="flows-the-logic-on-the-server"><a class="header-anchor" href="#flows-the-logic-on-the-server">#</a>Flows: the logic on the server</h2><p>A form that is sent, a record that is written, a time of the night, a call from another service: each of these can start a <strong>flow</strong>. A flow is a list of steps that runs on the server with its rights: checks, records, mail, requests to other servers, conditions, loops, notices to members, payments.</p>
+<p><img src="/lupine.js/assets/doc/cms/en/flows.png" alt="Flows in the admin"></p>
+<p>This is the whole contact form of the CMS Starter: three checks, a record, an answer.</p>
+<pre><code class="language-ts">{
+  name: &#39;contact&#39;, trigger: { type: &#39;form&#39; }, access: { roles: [&#39;public&#39;] }, collection: &#39;message&#39;,
+  steps: [
+    { id: &#39;need&#39;, type: &#39;check.required&#39;, opts: { fields: [&#39;name&#39;, &#39;email&#39;, &#39;text&#39;] } },
+    { id: &#39;mail_ok&#39;, type: &#39;check.email&#39;, opts: { value: &#39;{{input.email}}&#39;, field: &#39;email&#39; } },
+    { id: &#39;short&#39;, type: &#39;check.length&#39;, opts: { value: &#39;{{input.text}}&#39;, field: &#39;text&#39;, max: 2000 } },
+    { id: &#39;save&#39;, type: &#39;record.create&#39;, opts: { collection: &#39;message&#39;, data: { name: &#39;{{input.name}}&#39;, email: &#39;{{input.email}}&#39;, text: &#39;{{input.text}}&#39; } } },
+    { id: &#39;answer&#39;, type: &#39;respond&#39;, opts: { value: &#39;{{steps.save}}&#39; } },
+  ],
+}
+</code></pre>
+<p>In the admin it is a list of steps with forms, a test run with any input, and a log of past runs. An error of a check goes back to its field in the form, in the page&#39;s language. A larger example (coupons, payments, live order status) is in the third article of this series, <a href="https://uuware.github.io/lupine.js/en/articles/lupine-cms-logic">Business logic without a backend</a>.</p>
+<h2 id="members-mail-and-notices"><a class="header-anchor" href="#members-mail-and-notices">#</a>Members, mail and notices</h2><p>With members on, visitors sign up and sign in (on the web and in the apps). Pages, menu items and records can be for guests, for members or for some roles only. A forgotten password is a code by mail. A flow can leave a <strong>notice</strong> for a member (&quot;your order is ready&quot;); the block <em>NoticeBell</em> shows how many are unread.</p>
+<h2 id="for-developers-code-where-code-helps"><a class="header-anchor" href="#for-developers-code-where-code-helps">#</a>For developers: code where code helps</h2><p>Nothing in lupine.cms stops at &quot;no code&quot;. What the designer cannot do is written in TypeScript, and it shows up in the designer next to the built-in parts:</p>
+<pre><code class="language-tsx">// a block of your own, listed among the blocks of the designer
+defineBlock({
+  type: &#39;Price&#39;,
+  label: &#39;Price&#39;,
+  category: &#39;app&#39;,
+  fields: [{ name: &#39;cents&#39;, type: &#39;number&#39;, label: &#39;Cents&#39; }],
+  render: (b) =&gt; &lt;Text style={b.style}&gt;{() =&gt; `$${(Number(b.get(&#39;cents&#39;)) / 100).toFixed(2)}`}&lt;/Text&gt;,
+});
+
+// a step that flows may use
+defineAction({ type: &#39;sms.send&#39;, label: &#39;Send an SMS&#39;, options: [{ name: &#39;to&#39;, type: &#39;text&#39;, label: &#39;To&#39; }], run: (o) =&gt; sms(o.to) });
+</code></pre>
+<p>A few more things developers get:</p>
+<ul>
+<li><strong>Packages and releases</strong>: what is made on a test site is put in a package (<code>shop-1.2.0.cms.json</code>) and released to the live site, which compares it first and keeps its records.</li>
+<li><strong>Tests</strong>: <code>cmsTestSite(bundle)</code> loads a site into a database in memory, so <code>node --test</code> can run its flows and open its pages as a visitor, a member or the staff.</li>
+<li><strong>AI agents</strong>: the site has an MCP endpoint, so Claude Code, Cursor and other agents can read and write its pages, collections and flows the way an editor does, as drafts.</li>
+<li><strong>A static export</strong>: chosen pages as plain files for GitHub Pages.</li>
+</ul>
+<h2 id="what-it-is-good-for"><a class="header-anchor" href="#what-it-is-good-for">#</a>What it is good for</h2><p>We used lupine.cms to build eight apps that look like the ones people use every day: a coffee shop with ordering, coupons and online payment, a Q&amp;A forum, bookings, a money book, team tasks, invoices, a reader for books and a gallery of cards. Each of them is one site of 460 to 1,200 lines of data (pages, collections, rules and flows) with no page code, and each runs on the web, iOS, Android, macOS and Windows. They are the subject of the next article: <a href="https://uuware.github.io/lupine.js/en/articles/lupine-cms-apps">Eight apps built with lupine.cms</a>.</p>
+<h2 id="try-it"><a class="header-anchor" href="#try-it">#</a>Try it</h2><pre><code class="language-bash">npm create lupine@latest my-site
+# choose &quot;CMS Starter&quot;
+cd my-site
+npm install
+npm run dev
+</code></pre>
+<p>Open the site, then <code>/admin</code>: <strong>Site</strong> in the menu has Pages, Data, Flows, Members and Export / import. The same site as an app: <code>npm run native -- macos --app=&lt;the app&gt; --run</code> (also <code>ios</code>, <code>android</code> and <code>windows</code>).</p>
+<ul>
+<li>Documentation: <a href="https://uuware.github.io/lupine.js/en/cms/overview">lupine.cms</a></li>
+<li>Source: <a href="https://github.com/uuware/lupine.js">github.com/uuware/lupine.js</a></li>
+</ul>

@@ -4,22 +4,27 @@
 
 import { createSignal } from 'lupine.web';
 import { isObject, SiteInfo, Value } from '../shared/model';
-import { FieldEditor } from './fields';
+import { swatchesOf, checkSwatches } from '../shared/swatches';
+import { FieldEditor, swatchCss } from './fields';
 import { call } from './store';
-import { editText, openModal, Row, T } from './ui';
+import { labelOf } from '../blocks/registry';
+import { designerLang, editText, openModal, Row, T } from './ui';
 
 export const openSiteSettingsFor = (current: () => SiteInfo, onSaved: (site: SiteInfo) => Promise<void>, framesOf?: () => { id: string; title: string }[]) => {
   let site: SiteInfo = JSON.parse(JSON.stringify(current()));
   const [error, setError] = createSignal('');
   const frames = framesOf ? framesOf() : [];
-  const json = (key: 'texts' | 'colors' | 'langNames', title: string) => (
-    <Row label={title}>
+  const json = (key: 'texts' | 'colors' | 'langNames' | 'swatches' | 'palettes', title: string, hint?: string) => (
+    <Row label={title} hint={hint}>
       <button class='cms-btn' onClick={() => editText({
         title, json: true, value: JSON.stringify(site[key] || {}, null, 2),
         onSave: (s) => {
           const v = s.trim() ? JSON.parse(s) : {};
           if (!isObject(v)) return T('siteSettings.anObjectIsNeeded', 'An object is needed');
-          site = { ...site, [key]: Object.keys(v).length ? v : undefined };
+          const next = { ...site, [key]: Object.keys(v).length ? v : undefined };
+          const wrong = checkSwatches(next);
+          if (wrong) return wrong;
+          site = next;
           // the window of the site again (editText closed it)
           setTimeout(openAgain, 0);
         },
@@ -44,6 +49,21 @@ export const openSiteSettingsFor = (current: () => SiteInfo, onSaved: (site: Sit
             </select>
           </Row>
           {json('colors', T('siteSettings.colorsName', 'Colors ($name)'))}
+          {json('swatches', T('siteSettings.swatches', 'Swatches'), T('siteSettings.swatchesHint', 'Backgrounds with their texts: { "brand": { "light": "linear-gradient(135deg, #f97316, #db2777)", "dark": "#7c2d12", "text": "#fff" } }'))}
+          <Row label=''>
+            <div style='display:flex;flex-wrap:wrap;gap:4px'>
+              {Object.entries(swatchesOf(site, site.palette)).map(([name, sw]) => (
+                <span class='cms-swatch' title={`${labelOf(sw.label, designerLang()) || name} (${name})`} style={`background:${swatchCss(sw)}`} />
+              ))}
+            </div>
+          </Row>
+          {json('palettes', T('siteSettings.palettes', 'Palettes'), T('siteSettings.palettesHint', 'Other sets of colors and swatches: { "warm": { "label": "Warm", "colors": { "brand": "#ea580c" }, "swatches": { … } } }; the device can choose one (set local.palette)'))}
+          <Row label={T('siteSettings.palette', 'Palette')} hint={T('siteSettings.paletteHint', 'Shown when the device has chosen none')}>
+            <select class='cms-input' onChange={(e: any) => (site = { ...site, palette: e.target.value || undefined })}>
+              <option value='' selected={!site.palette}>{T('siteSettings.none', 'None')}</option>
+              {Object.entries(site.palettes || {}).map(([name, p]) => <option value={name} selected={site.palette === name}>{labelOf(p.label, designerLang()) || name}</option>)}
+            </select>
+          </Row>
           {json('texts', T('siteSettings.sharedTextsT', 'Shared texts ($t)'))}
           {json('langNames', T('siteSettings.namesOfTheLanguages', 'Names of the languages'))}
           <div class='cms-error'>{error}</div>

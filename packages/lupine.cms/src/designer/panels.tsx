@@ -33,7 +33,7 @@ const FieldRow = (p: { id: string; f: FieldDef; all: FieldDef[] }) => {
   const visible = shownIf(p.id, f, p.all);
   return (
     <div data-field={f.name} style={() => (visible() ? '' : 'display:none')}>
-      <Row label={label(f.label)} hint={label(f.hint) || f.name} set={() => value() !== undefined} onClear={() => setProp(p.id, f.name, undefined)} wide={f.type === 'list' && !!f.fields} extra={ds.doc()?.kind === 'global' ? <ExposeToggle id={p.id} f={f} /> : null}>
+      <Row label={label(f.label)} hint={label(f.hint) || f.name} set={() => value() !== undefined} onClear={() => setProp(p.id, f.name, undefined)} wide={f.type === 'list' && !!f.fields} extra={ds.doc()?.kind === 'global' || ds.doc()?.kind === 'card' ? <ExposeToggle id={p.id} f={f} /> : null}>
         <FieldEditor field={f} value={value} onChange={(v) => setProp(p.id, f.name, v)} />
         {f.hint ? <div class='cms-hint'>{label(f.hint)}</div> : null}
       </Row>
@@ -264,7 +264,7 @@ export const PagePanel = () => {
   return (
     <div>
       <div class='cms-panel-title'>
-        <b>{kind === 'frame' ? T('panels.frame', 'Frame') : kind === 'global' ? T('panels.globalBlock', 'Global block') : T('panels.page', 'Page')}</b> <span class='cms-hint cms-code'>{d()?.id}</span>
+        <b>{kind === 'frame' ? T('panels.frame', 'Frame') : kind === 'global' ? T('panels.globalBlock', 'Global block') : kind === 'card' ? T('panels.card', 'Card') : T('panels.page', 'Page')}</b> <span class='cms-hint cms-code'>{d()?.id}</span>
       </div>
       {kind === 'page' ? (
         <>
@@ -306,6 +306,32 @@ export const PagePanel = () => {
                 }} />
             </Row>
           </Group>
+          <Group title={T('panels.adminMenu', 'In the admin menu')} badge={() => !!d()?.adminMenu}>
+            <Row label={T('panels.showInTheAdmin', 'Show in the admin')} hint={T('panels.adminMenuHint', 'Under Manage in the admin menu; the page opens there. Only admins see it, unless "Who may see it" says otherwise. Published pages only.')}>
+              <input type='checkbox' class='cms-admin-menu' checked={() => !!d()?.adminMenu} onChange={(e: any) => setDocField((x) => {
+                const { adminMenu, ...rest } = x;
+                return e.target.checked ? { ...rest, adminMenu: adminMenu || {}, ...(x.frame ? {} : { frame: 'none' }) } : rest;
+              })} />
+            </Row>
+            {() =>
+              d()?.adminMenu ? (
+                <>
+                  <Row label={T('panels.menuText', 'Text in the menu')} hint={T('panels.emptyTheTitle', 'Empty: the title of the page')}>
+                    <FieldEditor field={{ name: 'label', type: 'text', label: 'label', bindable: false }} value={() => (d()?.adminMenu?.label ?? '') as any}
+                      onChange={(v) => setDocField((x) => ({ ...x, adminMenu: { ...(x.adminMenu || {}), label: (v || undefined) as any } }), 'adminMenu.label')} />
+                  </Row>
+                  <Row label={T('panels.menuIcon', 'Icon')} hint='file, image, chat, database, user, calendar …'>
+                    <input class='cms-input cms-code' value={() => d()?.adminMenu?.icon || ''}
+                      onInput={(e: any) => setDocField((x) => ({ ...x, adminMenu: { ...(x.adminMenu || {}), icon: e.target.value.trim() || undefined } }), 'adminMenu.icon')} />
+                  </Row>
+                  <Row label={T('panels.menuOrder', 'Order')} hint={T('panels.smallerFirst', 'Smaller first')}>
+                    <input class='cms-input' type='number' value={() => String(d()?.adminMenu?.order ?? '')}
+                      onInput={(e: any) => setDocField((x) => ({ ...x, adminMenu: { ...(x.adminMenu || {}), order: e.target.value === '' ? undefined : Number(e.target.value) } }), 'adminMenu.order')} />
+                  </Row>
+                </>
+              ) : null
+            }
+          </Group>
           {() =>
             params().length ? (
               <Group title={T('panels.paramsForThePreview', 'Params for the preview')} open>
@@ -319,7 +345,19 @@ export const PagePanel = () => {
           }
         </>
       ) : null}
-      {kind === 'global' ? (
+      {kind === 'card' ? (
+        <Row label={T('panels.cardSample', 'Shown here with')} hint={T('panels.cardSampleHint', 'The first record of this collection is its item here (a List shows its own items)')}>
+          <select class='cms-input' onChange={(e: any) => {
+            const c = e.target.value;
+            setDocField((x) => ({ ...x, sample: c ? { collection: c } : undefined }));
+            void save().then(() => reloadAround());
+          }}>
+            <option value='' selected={() => !d()?.sample}>{T('panels.noSample', '(no record)')}</option>
+            {() => ds.collections().map((c) => <option value={c.name} selected={() => d()?.sample?.collection === c.name}>{c.name}</option>)}
+          </select>
+        </Row>
+      ) : null}
+      {kind === 'global' || kind === 'card' ? (
         <Row label={T('panels.whatAUseMay', 'What a use may change')} hint={T('panels.whereItIsUsed', 'Where it is used, these may be changed')}>
           <button class='cms-btn' onClick={() => editText({
             title: T('panels.exposedJsonNameNode', 'Exposed (JSON): name → { node, prop, label }'), json: true,
@@ -328,7 +366,7 @@ export const PagePanel = () => {
           })}>{T('panels.edit', 'Edit…')} {() => `(${Object.keys(d()?.exposed || {}).length})`}</button>
         </Row>
       ) : null}
-      {kind !== 'global' ? (
+      {kind !== 'global' && kind !== 'card' ? (
         <Row label={T('panels.data', 'Data')} hint={T('panels.fetchedOnTheServer', 'Fetched on the server before the page is shown: records of collections …')}>
           <button class='cms-btn' onClick={() => openDataSources(d()?.data, (v) => {
             setDocField((x) => ({ ...x, data: v }));

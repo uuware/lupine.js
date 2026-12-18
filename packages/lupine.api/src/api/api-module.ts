@@ -101,15 +101,12 @@ export class ApiModule implements IApiModule {
     apiCache.clearTemplateCache();
 
     if (appConfig.dbConfig.type === 'sqlite') {
-      if (!appConfig.dbConfig.sqliteConfig) {
-        appConfig.dbConfig.sqliteConfig = {};
-      }
-      const filename = appConfig.dbConfig.sqliteConfig.filename || 'sqlite3.db';
-      if (filename !== ':memory:' && !path.isAbsolute(filename)) {
-        appConfig.dbConfig.sqliteConfig.filename = path.join(appConfig.dataPath, filename);
-      } else {
-        appConfig.dbConfig.sqliteConfig.filename = filename;
-      }
+      // copies: a server may give the apps one config object, and the file of each app is in its own data folder
+      const sqliteConfig = { ...appConfig.dbConfig.sqliteConfig };
+      const filename = sqliteConfig.filename || 'sqlite3.db';
+      sqliteConfig.filename =
+        filename !== ':memory:' && !path.isAbsolute(filename) ? path.join(appConfig.dataPath, filename) : filename;
+      appConfig.dbConfig = { ...appConfig.dbConfig, sqliteConfig };
     }
 
     if (appConfig.dbConfig.type && appConfig.dbConfig.type !== 'none') {

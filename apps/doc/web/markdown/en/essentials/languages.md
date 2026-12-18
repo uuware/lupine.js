@@ -39,7 +39,7 @@ console.log(t('home.title', 'Home')); // the text now: "Home" or "首页"
 | `addTexts(code, texts)` | texts of a language: groups (`{ home: { title: '...' } }`), deeper groups, or keys with dots (`{ 'home.title': '...' }`). More calls add to them; the same key again replaces the text |
 | `setLanguages(list)` | the languages to choose from: codes (`'en'`) or `{ code, name }`. The first one is the fallback. Call it once, before anything is shown |
 | `lang()` | the current language, one of `setLanguages` (a signal) |
-| `setLang(code)` | the user's choice: kept, and every `tr` follows |
+| `setLang(code)` | the user's choice: kept, and every `tr` follows; `setLang(code, { keep: false })`: for now only (a tool in its own language, such as an admin, without changing the language the site remembers) |
 | `languages` | `[{ code, name }]` of `setLanguages`, for a picker |
 | `hasText(key, code?)` | is there a text for the key in this language |
 | `languageNames`, `languageName(code)` | names of languages in their own language: `'简体中文'`, `'日本語'` ... |

@@ -1,0 +1,115 @@
+<h1 id="building-apps"><a class="header-anchor" href="#building-apps">#</a>Building apps</h1><p>Most of what apps write code for is a setting in lupine.cms: a field, a data source, a block or a flow step. This page lists them by what an app needs. Each is set in the designer (Data, Flows, the blocks) and in the files of a template alike.</p>
+<p>These apps are made of them, each with the same pages on the web, iOS, Android, macOS and Windows:</p>
+<table>
+<thead>
+<tr>
+<th>App</th>
+<th>Like</th>
+<th>What it uses</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Books</td>
+<td>WeChat Read, Qidian</td>
+<td>chapters counted by a rollup, the latest chapter, reviews with stars, a notice when a kept book has a new chapter, the most kept</td>
+</tr>
+<tr>
+<td>Coffee shop</td>
+<td>Luckin, Starbucks</td>
+<td>a cart on the device, orders followed by their code (live, also for guests), the kitchen live, &quot;ready&quot; as a notice, coupons (money or a percent off, from a total, between two days, so many times), paying online, a receipt to print, order again</td>
+</tr>
+<tr>
+<td>Team tasks</td>
+<td>Trello, Asana</td>
+<td>teams in the rules, a board, a calendar, comments with @, notices, uploads</td>
+</tr>
+<tr>
+<td>Bookings</td>
+<td>Fresha, Calendly</td>
+<td>free times by the hours of work, no double booking, a day&#39;s schedule</td>
+</tr>
+<tr>
+<td>Money book</td>
+<td>Money Manager</td>
+<td>only one&#39;s own records, sums by month, charts, forms without a connection, entries each month</td>
+</tr>
+<tr>
+<td>Q&amp;A</td>
+<td>Stack Overflow</td>
+<td>Markdown for members, one vote each, tags, how often, the sitemap</td>
+</tr>
+<tr>
+<td>Invoices</td>
+<td>Zoho Invoice</td>
+<td>rows of an invoice, allowed changes of its status, its history, printing</td>
+</tr>
+<tr>
+<td>Blog (the CMS Starter)</td>
+<td>WordPress, Ghost</td>
+<td>tags, search, comments that wait for an admin, RSS, a newsletter</td>
+</tr>
+</tbody></table>
+<h2 id="counts-and-charts"><a class="header-anchor" href="#counts-and-charts">#</a>Counts and charts</h2><p>A data source <strong>Counts and sums</strong> (<code>aggregate</code>) groups records and works them out:</p>
+<pre><code class="language-json">{ &quot;from&quot;: &quot;aggregate&quot;, &quot;collection&quot;: &quot;order&quot;, &quot;filter&quot;: { &quot;status&quot;: &quot;paid&quot; },
+  &quot;group&quot;: [&quot;created_at:day&quot;], &quot;measures&quot;: { &quot;orders&quot;: &quot;count&quot;, &quot;sales&quot;: &quot;sum:total&quot; } }
+</code></pre>
+<p>A time groups by <code>hour</code>, <code>day</code>, <code>week</code>, <code>month</code> or <code>year</code>; the measures are <code>count</code>, <code>sum:f</code>, <code>avg:f</code>, <code>min:f</code>, <code>max:f</code>, <code>distinct:f</code>; a <code>tags</code> field groups by each tag (<code>tags:each</code>). The block <strong>Chart</strong> draws the rows: column, bar, line, area, pie, donut. The rules of the collection apply, so a member&#39;s sums are of their own records.</p>
+<h2 id="fields-that-are-worked-out"><a class="header-anchor" href="#fields-that-are-worked-out">#</a>Fields that are worked out</h2><ul>
+<li><code>compute</code> works a field out from its record on every save: <code>wordCount(body)</code>, <code>slug || slug(title)</code>, <code>sumOf(lines, &#39;qty * price&#39;)</code>.</li>
+<li><code>rollup</code> works it out from other records and keeps it right when they change: <code>chapter.book count</code> (how many chapters), <code>chapter.book last title by n</code> (the latest one), <code>invoice.customer sum total</code> with a filter (what a customer owes).</li>
+<li><code>{ &quot;points&quot;: { &quot;_inc&quot;: 5 } }</code> in a write adds to a number without reading it.</li>
+</ul>
+<h2 id="live-data-and-notices"><a class="header-anchor" href="#live-data-and-notices">#</a>Live data and notices</h2><ul>
+<li>A data source with <strong>Live</strong> (<code>live: true</code>) loads the page again when its collection changes on the server: a kitchen&#39;s orders, a board, comments. A flow&#39;s answer follows the collections it reads with <code>live: [&#39;orders&#39;]</code>.</li>
+<li>The flow step <strong>Tell members</strong> (<code>notify</code>) leaves a notice for members (<code>{{ record.created_by }}</code>, ids, or records) with a title, a text and a link, and a mail when asked. The block <strong>NoticeBell</strong> shows how many are unread, <strong>NoticeList</strong> lists them.</li>
+</ul>
+<h2 id="comments-tags-and-search"><a class="header-anchor" href="#comments-tags-and-search">#</a>Comments, tags and search</h2><ul>
+<li>A collection with <strong>Comments</strong> has comments on its records: who may write, a rating of 1 to 5 stars, moderation (new ones wait until a moderator shows them), @Name mentions. The block <strong>Comments</strong> shows them under a record.</li>
+<li>A <strong>Tags</strong> field keeps a list of words; <code>{ tags: { _has: &#39;js&#39; } }</code> finds the records with a tag.</li>
+<li><code>search: { q: { $bind: &#39;params.q&#39; }, fields: [&#39;title&#39;, &#39;body&#39;] }</code> on a data source finds records by words; <code>neighbors</code> gives the one before and after (chapters).</li>
+<li><code>limit: { max: 5, minutes: 10 }</code> of a collection: how often a member may write; <code>uniqueTogether: [[&#39;created_by&#39;, &#39;post&#39;]]</code>: one vote each.</li>
+</ul>
+<h2 id="teams-and-one-s-own-records"><a class="header-anchor" href="#teams-and-one-s-own-records">#</a>Teams and one&#39;s own records</h2><ul>
+<li>A rule may filter by other records: <code>{ &quot;team&quot;: { &quot;_in&quot;: { &quot;from&quot;: &quot;team_member&quot;, &quot;field&quot;: &quot;team&quot;, &quot;filter&quot;: { &quot;member&quot;: &quot;$USER&quot; } } } }</code>, the records of the member&#39;s teams.</li>
+<li><code>{ roles: [&#39;login&#39;], filter: { created_by: &#39;$USER&#39; } }</code> keeps a member&#39;s records to them; a scheduled flow writes one for them with <code>owner</code>.</li>
+<li>A Form with <strong>Also without a connection</strong> (<code>offline</code>) keeps a new record on the device and sends it when the connection is back.</li>
+</ul>
+<h2 id="bookings"><a class="header-anchor" href="#bookings">#</a>Bookings</h2><ul>
+<li>A data source <strong>Times to book</strong> (<code>slots</code>) gives the free times of a day: the hours of work, cut by the length of the service, without what is booked.</li>
+<li><strong>Times may not overlap</strong> (<code>noOverlap</code>) of a collection refuses a second booking of the same time, also when two come at once.</li>
+<li>The blocks <strong>Schedule</strong> (a day, a column for each person), <strong>Calendar</strong> (month, week, day) and <strong>Board</strong> (a column for each status, cards dragged) show them.</li>
+</ul>
+<h2 id="invoices-rows-allowed-changes-history-printing"><a class="header-anchor" href="#invoices-rows-allowed-changes-history-printing">#</a>Invoices: rows, allowed changes, history, printing</h2><ul>
+<li>A <strong>Rows</strong> field (<code>lines</code>) keeps rows by its columns (item, quantity, price …); the form has a row of inputs for each, × and + Add a line.</li>
+<li><code>transitions</code> of a choice says where a value may go: <code>{ &#39;&#39;: [&#39;draft&#39;], draft: [&#39;sent&#39;, &#39;void&#39;], sent: [&#39;paid&#39;, &#39;void&#39;] }</code>. Members, admins and flows are held to it.</li>
+<li><code>history: true</code> keeps each change of a record (who, when, the values before and after); the data source <code>{ from: &#39;history&#39;, collection, id }</code> shows it on a page.</li>
+<li>The action <strong>Print the page</strong> (<code>print</code>) prints it; what has <code>when: !printing</code> (the menu, the buttons) is left out.</li>
+</ul>
+<h2 id="search-engines-and-feeds"><a class="header-anchor" href="#search-engines-and-feeds">#</a>Search engines and feeds</h2><ul>
+<li><code>/sitemap.xml</code> lists the pages anyone may see, in each language; a page of records (<code>/blog/:id</code>) with <code>sitemap: { collection, filter }</code> adds one for each record.</li>
+<li><code>/rss.xml</code> is the feed of the site&#39;s <code>rss</code> (<code>{ collection, filter, link: &#39;/blog/{id}&#39;, titleField, textField }</code>); <code>/robots.txt</code> points to the sitemap. <code>cmsSeoRoutes(router)</code> serves them at the root of the site.</li>
+<li>A page&#39;s <code>meta</code> (title, description, image, <code>type: &#39;article&#39;</code>) gives the tags of a shared link too.</li>
+<li>A newsletter is a collection of addresses and a form flow anyone may run (the CMS Starter&#39;s blog has one): check the email, then <strong>Save a record</strong> by the address, so each one is kept once.</li>
+</ul>
+<h2 id="payments"><a class="header-anchor" href="#payments">#</a>Payments</h2><ul>
+<li>The flow step <strong>Ask for a payment</strong> (<code>payment.create</code>) takes the amount from the order (never from the page), what it is for, the record it pays, a flow to run when it is paid and the path to come back to. It gives the address where it is paid; the page opens it (<code>flow.run</code>, then <code>open</code> <code>{{result.url}}</code>).</li>
+<li>When it is paid, that flow runs once, as the server (it marks the order paid and tells the member); failed or cancelled, nothing runs.</li>
+<li>The provider (WeChat Pay, Alipay, Stripe …) is a few lines of the app&#39;s code (<code>definePaymentProvider</code>) and <code>CMS_PAYMENT</code> in <code>.env</code>. In development a test page of the server stands for it (Pay, Fail, Cancel), so the whole way is tried without an account. The coffee shop&#39;s orders are paid so.</li>
+</ul>
+<h2 id="forms-and-bots"><a class="header-anchor" href="#forms-and-bots">#</a>Forms and bots</h2><ul>
+<li><code>limit</code> of a collection says how often a member may write.</li>
+<li>On the web every form has a field people don&#39;t see (a honeypot): what a bot that fills every field sends is answered &quot;ok&quot; and not written.</li>
+</ul>
+<h2 id="codes-carts-and-the-device"><a class="header-anchor" href="#codes-carts-and-the-device">#</a>Codes, carts and the device</h2><ul>
+<li><code>key</code> reads one record by a secret code of its own (an order to follow, the QR code of a table), without an account.</li>
+<li><code>local.x</code> stays on the device for every page; the action <strong>List</strong> adds to it, takes out, clears (a cart).</li>
+<li><strong>Choice</strong>, <strong>QrCode</strong>, <strong>Shortcut</strong> (a key), <strong>Image</strong> with a placeholder, cards and swatches: see <a href="javascript:lpPressLoad('/en/cms/designer')">the designer</a>.</li>
+</ul>
+<h2 id="tests-without-code"><a class="header-anchor" href="#tests-without-code">#</a>Tests without code</h2><p><code>cmsTestSite(bundle)</code> (<code>lupine.cms/api</code>) writes an app&#39;s template into a database in memory; a test runs its flows and opens its pages as a visitor, a member or the staff:</p>
+<pre><code class="language-ts">const site = await cmsTestSite(await shopSite());
+const r = await site.flow(&#39;place_order&#39;, { name: &#39;Ann&#39;, items: [{ product: 9, qty: 1 }] }, { id: &#39;m1&#39;, roles: [&#39;member&#39;] });
+const order = await site.page(`/o/${r.output.code}`);
+const map = await site.seo(&#39;sitemap&#39;);
+await site.close();
+</code></pre>
+<p><code>npm test</code> runs it with <code>node --test</code>. The full settings of each part are in the README of lupine.cms.</p>

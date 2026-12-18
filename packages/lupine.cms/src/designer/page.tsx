@@ -5,7 +5,8 @@
 
 import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from 'lupine.web';
 import { labelOf } from '../blocks/registry';
-import { Breakpoint, BREAKPOINT_WIDTHS } from '../shared/model';
+import { Breakpoint, BREAKPOINT_WIDTHS, DocKind } from '../shared/model';
+import { ID_PATTERN } from '../shared/routes';
 import { find } from '../shared/tree';
 import { EventsPanel } from './events';
 import { Layers, Palette } from './left';
@@ -17,10 +18,11 @@ import { openSchedule, scheduleOld, scheduleText } from './schedule';
 import { setKnownPaths } from './fields';
 import { StylePanel } from './style-panel';
 import { when } from './pages';
-import { closeModal, designerCss, designerLang, MenuHost, MenuItem, ModalHost, openMenu, openModal, SvgIcon, T, Tabs } from './ui';
+import { closeModal, designerCss, designerLang, MenuHost, MenuItem, ModalHost, openMenu, openModal, Row, SvgIcon, T, Tabs } from './ui';
 import { openNodeMenu } from './node-menu';
 import { mediaUrl, uploadMedia } from './media';
 import * as icons from 'lupine.core/icons';
+import { themePref, themes } from 'lupine.native.components';
 
 export interface DesignerOptions {
   /** the page of the canvas (an entry of the app with startCanvas()) */
@@ -61,7 +63,11 @@ export const DesignerPage = (p: { id: string } & DesignerOptions) => {
   const [left, setLeft] = createSignal<'blocks' | 'layers'>('blocks');
   const [right, setRight] = createSignal<'content' | 'style' | 'events'>('content');
   const [view, setView] = createSignal<Breakpoint>('desktopAbove');
-  const [dark, setDark] = createSignal(false);
+  // the canvas starts with the theme of the cookie (as the admin), 'system' as the browser: the button shows that one
+  const startPref = themePref();
+  const [dark, setDark] = createSignal(
+    themes[startPref] ? themes[startPref].mode === 'dark' : startPref === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : document.documentElement.getAttribute('data-theme') === 'dark',
+  );
   // x-ray: an outline around every block (to see the empty boxes and where each one ends)
   const [xray, setXray] = createSignal(localStorage.getItem('cms-xray') === '1');
   const [stage, setStage] = createSignal({ w: 900, h: 600 });
@@ -151,6 +157,8 @@ export const DesignerPage = (p: { id: string } & DesignerOptions) => {
       }
     });
     window.addEventListener('beforeunload', (e) => {
+      // to the copy of Save as: what is not saved went into it, this one stays as it was saved
+      if (leaving) return;
       if (ds.saveState() === 'dirty' || ds.saveState() === 'saving') {
         void save();
         e.preventDefault();
@@ -173,6 +181,12 @@ export const DesignerPage = (p: { id: string } & DesignerOptions) => {
   });
 
   const selectedId = createMemo(() => ds.selected()[0] || null);
+  // its type: a block that becomes a global block ($ref, same id) gets the panel of a reference
+  const selectedType = createMemo(() => {
+    const id = selectedId();
+    const d = ds.doc();
+    return id && d ? find(d.root, id)?.node.type || '' : '';
+  });
   const crumbs = createMemo(() => {
     const d = ds.doc();
     const id = selectedId();
@@ -303,6 +317,73 @@ export const DesignerPage = (p: { id: string } & DesignerOptions) => {
   }, 20000);
   onCleanup(() => clearInterval(timer));
 
+  // ---- Save as: a copy of the document as it is now (what is not saved too), of the same kind or another; the designer
+  // then opens the copy (its kind: its title, panels, Slot …)
+  let leaving = false;
+  const saveAs = (kind: DocKind) => {
+    const d = ds.doc();
+    if (!d) return;
+    const base = d.id.replace(/^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?:/, '');
+    const other = kind !== d.kind;
+    let id = other ? `${base}-${kind === 'global' ? 'block' : kind}` : `${base}-copy`;
+    let path = kind !== 'page' ? '' : other ? `/${base}` : d.path ? `${d.path}-copy` : '';
+    // the title as it is now (in the language being edited); the copy keeps all of its languages unless it is changed here
+    const titleNow = labelOf(d.meta?.title as any, ds.lang()) || ds.page()?.title || '';
+    let title = titleNow;
+    const [err, setErr] = createSignal('');
+    openModal({
+      title: !other ? T('editor.saveAsTitle', 'Save {id} as', { id: d.id }) : kind === 'frame' ? T('pages.saveAsFrameTitle', 'Save {id} as a frame', { id: d.id }) : kind === 'global' ? T('pages.saveAsGlobalTitle', 'Save {id} as a global block', { id: d.id }) : T('pages.saveAsPageTitle', 'Save {id} as a page', { id: d.id }),
+      body: (
+        <div>
+          <div class='cms-hint' style='padding:0 10px 8px'>
+            {kind === 'frame' && other
+              ? T('pages.asFrameHint', 'A copy of it as a frame: what is around pages. Where the pages go, a Slot is put (at the end, when it has none: move it where they go). Pages choose it in their Frame.')
+              : kind === 'global' && other
+                ? T('pages.asGlobalHint', 'A copy of what is in it as a global block: the pages put it in from the blocks (Global blocks); a change of it changes them all.')
+                : ''}{' '}
+            {T('editor.saveAsHint', 'The copy has what is not saved yet; this one stays as it was saved. The copy is opened here.')}
+          </div>
+          <Row label='id' hint={T('pages.lettersDigits', 'Letters, digits, - _ .')}>
+            <input class='cms-input cms-code' value={id} onInput={(e: any) => (id = e.target.value)} ref={(el: any) => setTimeout(() => el?.select(), 30)} />
+          </Row>
+          {kind === 'page' ? (
+            <Row label={T('pages.path', 'Path')} hint='/about  /news/:id'>
+              <input class='cms-input cms-code' value={path} onInput={(e: any) => (path = e.target.value)} />
+            </Row>
+          ) : null}
+          <Row label={T('pages.title', 'Title')}>
+            <input class='cms-input' value={title} onInput={(e: any) => (title = e.target.value)} />
+          </Row>
+          <div class='cms-error' style='padding:0 10px'>{err}</div>
+        </div>
+      ),
+      okText: T('editor.saveAndOpen', 'Save and open'),
+      ok: async () => {
+        if (!ID_PATTERN.test(id)) {
+          setErr(T('pages.theIdMayHave', 'The id may have letters, digits, - _ . (a copy for a language: en:home)'));
+          return false;
+        }
+        const r = await call('admin/page/create', { id, kind, title: title && title !== titleNow ? title : undefined, path: kind === 'page' ? path || undefined : undefined, copy: d });
+        if (r.status !== 'ok') {
+          setErr(r.message || r.code);
+          return false;
+        }
+        leaving = true;
+        location.href = `${designUrl}?id=${encodeURIComponent(id)}`;
+      },
+    });
+  };
+  const saveMenu = (e: any) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const kind = ds.doc()?.kind;
+    if (!kind) return;
+    const items: MenuItem[] = [{ label: T('editor.saveAs', 'Save as…'), onClick: () => saveAs(kind) }, null];
+    if (kind !== 'frame') items.push({ label: T('pages.saveAsFrame', 'Save as a frame…'), onClick: () => saveAs('frame') });
+    if (kind !== 'global') items.push({ label: T('pages.saveAsGlobal', 'Save as a global block…'), onClick: () => saveAs('global') });
+    if (kind !== 'page') items.push({ label: T('editor.saveAsPage', 'Save as a page…'), onClick: () => saveAs('page') });
+    openMenu(r.right - 220, r.bottom + 4, items);
+  };
+
   const open = () => {
     const d = ds.doc();
     if (d?.kind === 'page' && d.path && !d.path.includes(':') && !d.path.includes('*')) window.open(d.path, '_blank');
@@ -316,7 +397,14 @@ export const DesignerPage = (p: { id: string } & DesignerOptions) => {
         </a>
         <div style='display:flex;flex-direction:column;min-width:0'>
           <span class='title'>{() => (ds.page()?.title ? `${ds.page()!.title}` : p.id)}</span>
-          <span class='sub'>{() => `${ds.doc()?.kind === 'page' ? ds.doc()?.path || T('editor.noPath', '(no path)') : ds.doc()?.kind === 'frame' ? T('editor.frame2', 'Frame') : T('editor.globalBlock2', 'Global block')} · ${p.id}`}</span>
+          <span class='sub'>
+            {() => {
+              // the kind once the document is there (not "Global block" while a page loads)
+              const d = ds.doc();
+              if (!d) return p.id;
+              return `${d.kind === 'page' ? d.path || T('editor.noPath', '(no path)') : d.kind === 'frame' ? T('editor.frame2', 'Frame') : T('editor.globalBlock2', 'Global block')} · ${p.id}`;
+            }}
+          </span>
         </div>
         <span class='cms-grow'></span>
         {() =>
@@ -352,13 +440,14 @@ export const DesignerPage = (p: { id: string } & DesignerOptions) => {
         {() => {
           const pr = problemsText();
           return pr.errors || pr.warnings ? (
-            <button class='cms-btn' style={pr.errors ? 'color:#d1242f' : 'color:#9a6700'} onClick={showProblems}>
+            <button class='cms-btn' style={pr.errors ? 'color:var(--cms-red)' : 'color:var(--cms-yellow)'} onClick={showProblems}>
               {pr.errors ? `✖ ${pr.errors}` : ''} {pr.warnings ? `⚠ ${pr.warnings}` : ''}
             </button>
           ) : null;
         }}
         <span class={() => `cms-state ${ds.saveState()}`}>{() => STATE_TEXT[ds.saveState()]()}</span>
-        <button class='cms-btn' disabled={() => ds.saveState() === 'saved' || ds.saveState() === 'saving'} onClick={() => void save()}>{T('editor.save', 'Save')}</button>
+        <button class='cms-btn cms-main-btn' data-testid='cms-save' disabled={() => ds.saveState() === 'saved' || ds.saveState() === 'saving'} onClick={() => void save()}>{T('editor.save', 'Save')}</button>
+        <button class='cms-btn cms-split' data-testid='cms-save-more' title={T('editor.saveAsMenu', 'Save as a copy, a frame or a global block')} disabled={() => !ds.doc() || !!ds.viewing()} onClick={saveMenu}>▾</button>
         {() =>
           ds.schedules().map((s) => (
             <button
@@ -406,7 +495,7 @@ export const DesignerPage = (p: { id: string } & DesignerOptions) => {
           {/* not opened: the message alone (the frame stays, hidden: the canvas keeps its connection) */}
           <div class='cms-frame-wrap' style={() => `width:${size().width * size().scale}px;height:${size().height * size().scale}px${loaded() === 'failed' ? ';display:none' : ''}`}>
             <div class='cms-frame-box' style={() => `width:${size().width}px;height:${size().height}px;transform:scale(${size().scale})`}>
-              <iframe src={canvasUrl} ref={(el: any) => ((frameEl = el), attachCanvas(el.contentWindow))} title='canvas'></iframe>
+              <iframe src={canvasUrl} data-own-theme ref={(el: any) => ((frameEl = el), attachCanvas(el.contentWindow))} title='canvas'></iframe>
             </div>
           </div>
         </div>
@@ -419,6 +508,7 @@ export const DesignerPage = (p: { id: string } & DesignerOptions) => {
             {() => {
               const id = selectedId();
               const tab = right();
+              selectedType();
               ds.schemas();
               loaded();
               return untrack(() => {

@@ -172,6 +172,9 @@ const usageTexts = ({ name, permissions = [] }) => ({
   NSMicrophoneUsageDescription: `${name} listens to what you play.`,
   NSCameraUsageDescription: `${name} takes photos that you add.`,
   NSPhotoLibraryAddUsageDescription: `${name} saves images to your photos.`,
+  // a server on the local network (a development server, a device at home): without it iOS asks nothing, and the
+  // requests to the network wait for ever
+  NSLocalNetworkUsageDescription: `${name} connects to servers on your local network.`,
   ...(permissions.includes('location') && { NSLocationWhenInUseUsageDescription: `${name} uses your location.`, NSLocationUsageDescription: `${name} uses your location.` }),
   ...(permissions.includes('biometrics') && { NSFaceIDUsageDescription: `${name} checks that it is you.` }),
   ...(permissions.includes('motion') && { NSMotionUsageDescription: `${name} follows how the device moves.` }),

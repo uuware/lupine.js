@@ -46,6 +46,9 @@ export const Users = () => {
 | `columns` `rows` `rowKey` | 列、行（可以是 signal）、行的键（默认 `row.id`） |
 | `search` | 表格上方的搜索框 |
 | `pageSize` | 每页行数，下方显示分页；0 表示全部 |
+| `pageSizes` `jump` `compactPaging` | 可选的每页行数（如 `[20, 50, 100]`）；跳到某一页的输入框（默认不显示）；宽屏上也把分页显示为 `3 / 20` |
+| `onChange(state)` | 每次变化后的页码、排序、搜索、筛选和每页行数（不用 `remote` 时也有：用来保存它们） |
+| `active` | 一个函数：显示为选中的那一行的 key（旁边打开了它的列表），不用复选框 |
 | `sort` | 初始排序：`{ key, dir: 'asc' \| 'desc' }` |
 | `selection` `selected` `onSelect` | `'single'` 或带复选框的 `'multi'` |
 | `onRowPress` | 点击某一行 |
@@ -132,7 +135,7 @@ export const Report = () => {
 
 | 名称 | 属性 |
 | --- | --- |
-| `Paging` | `page`、`pages`（函数）、`onChange`；`compact` 显示为 `3 / 20`；`size`、`sizes` 和 `onSize` 增加每页行数的选择 |
+| `Paging` | `page`、`pages`（函数）、`onChange`；`compact` 显示为 `3 / 20`；`size`、`sizes` 和 `onSize` 增加每页行数的选择；`jump` 增加跳到某一页的输入框（默认不显示） |
 | `Statistic` | `title`、`value`、`decimals`、`prefix`、`suffix`、`trend`（百分比，上升为绿色、下降为红色）、`icon`、`color`、`animate`（数到新值用的毫秒数） |
 | `Descriptions` | `items`（`label`，`value`：文字或任意内容，`span`）、`columns`、`title`、`labelWidth`（110）、`bordered` |
 

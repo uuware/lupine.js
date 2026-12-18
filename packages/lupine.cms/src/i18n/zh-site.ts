@@ -19,10 +19,14 @@ export const zhSite: CmsTexts = {
     date: '日期格式不对', // Not a date
     option: '不在可选的值里', // Not one of the choices
     unique: '这个值已经有了', // There is one with this value already
+    overlap: '这个时间已经被约了', // This time is taken already
     unknown: '没有这个字段', // No such field
     ref: '没有这条记录', // No such record
     same: '两次不一样', // Not the same
     format: '格式不对', // Not valid
+    too_many: '最多 {max} 个', // At most {max}
+    line: '第 {row} 行：{column} 不正确', // Row {row}: {column} is not valid
+    bad_transition: '不能从 {from} 变成 {to}', // Can not go from {from} to {to}
   },
   form: {
     sign_in: '请先登录。', // Sign in first.
@@ -39,6 +43,19 @@ export const zhSite: CmsTexts = {
     done: '好了', // Done.
     sent: '已提交', // Sent.
     choose: '请选择', // Choose
+    no_mail: '这个网站不能发邮件。', // This site can't send mail.
+    choosePicture: '选择图片', // Choose a picture
+    chooseFile: '选择文件', // Choose a file
+    fileTooBig: '文件超过 {mb} MB。', // The file is larger than {mb} MB.
+    badFileType: '这里不能上传这种文件（{types}）。', // Files of this kind can't be uploaded here ({types}).
+    kept: '已存在本机，联网后自动发送。', // Kept on this device: it is sent when there is a connection.
+    tagsHint: '输入后用逗号分开', // Type, then a comma
+    addLine: '添加一行', // Add a line
+    mdBold: '粗体', // bold
+    mdItalic: '斜体', // italic
+    mdLink: '链接', // link
+    mdEdit: '编辑', // Edit
+    mdPreview: '预览', // Preview
   },
   account: {
     email: '邮箱', // Email
@@ -53,6 +70,15 @@ export const zhSite: CmsTexts = {
     theAccount: '账号资料', // The account
     wrongLogin: '邮箱或密码不对', // The email or the password is wrong
     wrongPassword: '密码不对', // The password is wrong
+    forgot: '忘记密码', // Forgot the password
+    reset: '设置新密码', // A new password
+    code: '邮件里的验证码', // The code from the mail
+    codeSent: '如果这个邮箱有账号，验证码已经发过去了。', // If there is an account with this email, a code is on its way.
+    wrongCode: '验证码不对或已过期', // The code is wrong or too old
+    codeSubject: '{site}：你的验证码 {code}', // {code} is your code for {site}
+    codeLine: '设置新密码的验证码：{code}', // Your code to set a new password: {code}
+    codeMinutes: '{minutes} 分钟内有效。', // It works for {minutes} minutes.
+    codeNotYou: '如果不是你要的，不用理会这封邮件。', // If you didn't ask for it, nothing needs to be done.
   },
   site: {
     mayNotSee: '没有权限查看这个页面。', // You may not see this page.
@@ -65,5 +91,45 @@ export const zhSite: CmsTexts = {
     next: '下一页 ›', // Next ›
     yes: '是', // Yes (a cell of a table, CSV)
     no: '否', // No
+  },
+  comments: {
+    commented: '{name} 评论了「{title}」', // {name} commented on "{title}"
+    replied: '{name} 回复了「{title}」下的评论', // {name} answered on "{title}"
+    title: '评论', // Comments
+    placeholder: '写点什么…', // Write a comment
+    send: '发送', // Send
+    reply: '回复', // Reply
+    replyTo: '回复 {name}', // Reply to {name}
+    delete: '删除', // Delete
+    deleteQ: '删除这条评论？', // Delete this comment?
+    show: '显示', // Show
+    hide: '隐藏', // Hide
+    pending: '等待审核', // waiting for a moderator
+    hidden: '已隐藏', // hidden
+    none: '还没有评论。', // No comments yet.
+    signIn: '登录后评论', // Sign in to comment
+    tooMany: '太快了，请过一分钟再试。', // Too many at once: wait a minute.
+    empty: '先写点内容。', // Write something first.
+    waits: '谢谢！审核后就会显示。', // Thank you: it is shown once a moderator has seen it.
+    shownHere: '这里显示记录的评论', // the comments of the record are shown here
+    chooseCollection: '选一个开了评论的集合', // Choose a collection with comments
+  },
+  notices: {
+    title: '通知', // Notices
+    readAll: '全部已读', // All read
+    none: '没有新消息。', // Nothing new.
+    signIn: '登录后查看通知。', // Sign in to see your notices.
+    shownHere: '登录会员的通知', // The notices of the member who is signed in
+  },
+  board: {
+    forbidden: '你不能修改它。', // You may not change it.
+    needColumns: '看板：选一个集合和它的选项字段（或写出各列）', // Board: choose a collection and its select field (or write the columns)
+  },
+  blocks: {
+    chartNoData: '还没有数据', // Nothing yet
+  },
+  schedule: {
+    today: '今天', // Today
+    editing: '日程：一天的记录，按资源分列', // Schedule: the records of a day in the columns of their resource
   },
 };

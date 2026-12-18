@@ -1,0 +1,106 @@
+---
+title: 做应用
+---
+
+# 做应用
+
+应用通常要写代码的地方，在 lupine.cms 里大多是一个设置：一个字段、一个数据源、一个区块或一个流程步骤。这一页按应用的需要把它们列出来。每一项都可以在设计器里（数据、流程、区块）设置，也可以写在模板文件里。
+
+下面这些应用就是用它们做的，网页、iOS、Android、macOS 和 Windows 是同一套页面：
+
+| 应用 | 类似 | 用到的 |
+| --- | --- | --- |
+| 读书 | 微信读书、起点 | 汇总出章节数、最新一章，带星级的书评，收藏的书有新章节时通知，收藏最多 |
+| 点餐 | 瑞幸、星巴克 | 设备上的购物车，凭单号看订单（访客也实时更新），后厨实时更新，"可以取餐了"的通知，优惠码（满减、打折、有效期、次数），在线付款，小票打印，再来一单 |
+| 团队任务 | Trello、Asana | 规则里的团队，看板，日历，带 @ 的评论，通知，上传文件 |
+| 预约 | Fresha、Calendly | 按工作时间算可约时段，不能重复预约，一天的日程 |
+| 记账 | 随手记 | 只看自己的记录，按月合计，图表，没网也能记，每月自动记一笔 |
+| 问答 | Stack Overflow | 会员写 Markdown，一人一票，标签，频率限制，sitemap |
+| 发票 | Zoho Invoice | 发票的明细行，状态允许的变化，修改历史，打印 |
+| 博客（CMS Starter） | WordPress、Ghost | 标签，搜索，等管理员审核的评论，RSS，订阅通讯 |
+
+## 统计和图表
+
+数据源 **计数和合计**（`aggregate`）把记录分组再算：
+
+```json
+{ "from": "aggregate", "collection": "order", "filter": { "status": "paid" },
+  "group": ["created_at:day"], "measures": { "orders": "count", "sales": "sum:total" } }
+```
+
+时间可以按 `hour`、`day`、`week`、`month`、`year` 分组；算法有 `count`、`sum:f`、`avg:f`、`min:f`、`max:f`、`distinct:f`；标签字段按每个标签分组（`tags:each`）。**图表** 区块把这些行画出来：柱状、条形、折线、面积、饼图、环形。集合的规则照样起作用，所以会员算出来的只是自己记录的合计。
+
+## 算出来的字段
+
+- `compute` 每次保存时用本条记录算出这个字段：`wordCount(body)`、`slug || slug(title)`、`sumOf(lines, 'qty * price')`。
+- `rollup` 用别的记录汇总，那些记录变了它也跟着变：`chapter.book count`（几章）、`chapter.book last title by n`（最新一章）、带条件的 `invoice.customer sum total`（顾客欠多少）。
+- 写入时用 `{ "points": { "_inc": 5 } }`，不用先读就能给数字加上一个值。
+
+## 实时数据和通知
+
+- 数据源勾上 **实时**（`live: true`），服务器上这个集合变了，页面就重新加载：后厨的订单、看板、评论。流程的结果用 `live: ['orders']` 跟着它读的集合更新。
+- 流程步骤 **通知会员**（`notify`）给会员（`{{ record.created_by }}`、id 或记录）留一条通知，有标题、正文和链接，需要时也发邮件。**NoticeBell** 区块显示未读数，**NoticeList** 列出通知。
+
+## 评论、标签和搜索
+
+- 集合打开 **评论** 后，它的记录就能评论：谁可以写，1 到 5 星的评分，审核（新评论等版主显示后才出现），@名字 提到某人。**Comments** 区块把评论显示在记录下面。
+- **标签** 字段保存一组词；`{ tags: { _has: 'js' } }` 查出带某个标签的记录。
+- 数据源的 `search: { q: { $bind: 'params.q' }, fields: ['title', 'body'] }` 按词查找；`neighbors` 给出前一条和后一条（章节）。
+- 集合的 `limit: { max: 5, minutes: 10 }`：会员多久能写几条；`uniqueTogether: [['created_by', 'post']]`：一人一票。
+
+## 团队和自己的记录
+
+- 规则可以按别的记录过滤：`{ "team": { "_in": { "from": "team_member", "field": "team", "filter": { "member": "$USER" } } } }`，就是会员所在团队的记录。
+- `{ roles: ['login'], filter: { created_by: '$USER' } }` 让会员只看到自己的记录；定时流程用 `owner` 替会员写一条。
+- 表单勾上 **没网也能提交**（`offline`），新记录先存在设备上，有网时再发出去。
+
+## 预约
+
+- 数据源 **可预约时段**（`slots`）给出一天里还能约的时间：按工作时间、服务时长切开，去掉已经约了的。
+- 集合的 **时间不能重叠**（`noOverlap`）拒绝同一时间的第二个预约，两个人同时约也一样。
+- **Schedule**（一天，每人一列）、**Calendar**（月、周、日）和 **Board**（每个状态一列，卡片可拖动）区块显示它们。
+
+## 发票：明细行、允许的变化、历史、打印
+
+- **明细行** 字段（`lines`）按列保存多行（品名、数量、单价……）；表单里每行一排输入框，有 × 和 + 添加一行。
+- 选项字段的 `transitions` 规定值可以变成什么：`{ '': ['draft'], draft: ['sent', 'void'], sent: ['paid', 'void'] }`。会员、管理员和流程都要遵守。
+- `history: true` 记下记录的每次修改（谁、什么时候、改之前和之后的值）；数据源 `{ from: 'history', collection, id }` 把它显示在页面上。
+- 动作 **打印页面**（`print`）打印当前页；有 `when: !printing` 的部分（菜单、按钮）不打印。
+
+## 搜索引擎和订阅
+
+- `/sitemap.xml` 列出谁都能看的页面，每种语言一份；记录的页面（`/blog/:id`）加上 `sitemap: { collection, filter }` 后，每条记录一个地址。
+- `/rss.xml` 是网站 `rss` 设置的订阅源（`{ collection, filter, link: '/blog/{id}', titleField, textField }`）；`/robots.txt` 指向 sitemap。`cmsSeoRoutes(router)` 把它们放在网站根目录。
+- 页面的 `meta`（标题、描述、图片、`type: 'article'`）也是分享链接时显示的信息。
+- 订阅通讯就是一个保存邮箱的集合，加一个谁都能运行的表单流程（CMS Starter 的博客里有）：检查邮箱，再按邮箱 **保存记录**，同一个邮箱只存一次。
+
+## 付款
+
+- 流程步骤 **发起付款**（`payment.create`）：金额从订单里取（不信页面传来的），付款内容，付的是哪条记录，付款成功后运行的流程，付完回到哪个路径。它给出付款地址，页面打开它（`flow.run` 后 `open` `{{result.url}}`）。
+- 付款成功后，那个流程以服务器身份运行一次（把订单标成已付款、通知会员）；失败或取消时什么都不运行。
+- 支付方（微信支付、支付宝、Stripe……）是应用里的几行代码（`definePaymentProvider`）加 `.env` 的 `CMS_PAYMENT`。开发时由服务器上的测试页代替（付款、失败、取消），不用商户账号就能把整个流程走一遍。点餐应用的订单就是这样付款的。
+
+## 表单和机器人
+
+- 集合的 `limit` 规定会员多久能写几条。
+- 网页上每个表单都有一个看不见的字段（honeypot）：机器人把所有字段都填上时，服务器回答"成功"，但什么都不写。
+
+## 单号、购物车和设备
+
+- `key` 凭记录自己的密码读一条记录（查订单、桌上的二维码），不用账号。
+- `local.x` 保存在设备上，每个页面都能读；**列表** 动作往里加、拿出、清空（购物车）。
+- **Choice**、**QrCode**、**Shortcut**（按键）、带占位的 **Image**、卡片和背景：见 [设计器](designer)。
+
+## 不写代码的测试
+
+`cmsTestSite(bundle)`（`lupine.cms/api`）把应用的模板写进内存里的数据库；测试以访客、会员或员工的身份运行流程、打开页面：
+
+```ts
+const site = await cmsTestSite(await shopSite());
+const r = await site.flow('place_order', { name: 'Ann', items: [{ product: 9, qty: 1 }] }, { id: 'm1', roles: ['member'] });
+const order = await site.page(`/o/${r.output.code}`);
+const map = await site.seo('sitemap');
+await site.close();
+```
+
+用 `npm test`（`node --test`）运行。每一项的完整设置见 lupine.cms 的 README。

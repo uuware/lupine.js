@@ -66,6 +66,10 @@ export const setSetting = async (name: string, value: unknown) => {
   const r = await d.execute('UPDATE $__cms_setting SET value = ?, updated_at = ? WHERE name = ?', [json, now(), name]);
   if (!changed(r)) await d.insertObject('$__cms_setting', { name, value: json, updated_at: now() });
 };
+export const deleteSetting = async (name: string) => {
+  const d = await db();
+  await d.execute('DELETE FROM $__cms_setting WHERE name = ?', [name]);
+};
 
 let siteDefaults: SiteInfo = { langs: ['en'] };
 export const setSiteDefaults = (site: Partial<SiteInfo>) => (siteDefaults = { ...siteDefaults, ...site, langs: site.langs?.length ? site.langs : siteDefaults.langs });
@@ -77,6 +81,12 @@ export const getSite = async (): Promise<SiteInfo> => {
 };
 export const saveSite = async (site: SiteInfo) => {
   await setSetting('site', site);
+  await bump();
+};
+/** the settings of the site as a new site has them (those of the app's code) */
+export const resetSite = async () => {
+  const d = await db();
+  await d.execute('DELETE FROM $__cms_setting WHERE name = ?', ['site']);
   await bump();
 };
 

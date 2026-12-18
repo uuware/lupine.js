@@ -13,7 +13,7 @@ const PagingDemo = () => {
     <>
       <Paging testID='paging' page={page} pages={() => 20} onChange={setPage} />
       <Paging compact page={page} pages={() => 20} onChange={setPage} />
-      <Paging testID='paged' page={page} pages={() => Math.ceil(200 / size())} onChange={setPage} size={size} sizes={[10, 20, 50]} onSize={(n) => (setSize(n), setPage(1))} />
+      <Paging testID='paged' page={page} pages={() => Math.ceil(200 / size())} onChange={setPage} size={size} sizes={[10, 20, 50]} jump onSize={(n) => (setSize(n), setPage(1))} />
       <T kind='caption' testID='paging-value'>{() => `${page()} (${size()})`}</T>
     </>
   );

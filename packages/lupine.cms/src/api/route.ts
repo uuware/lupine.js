@@ -2,13 +2,17 @@
 // frame, the global blocks they use, the data of the page, and whether the visitor may see it.
 
 import type { ServerRequest } from 'lupine.api';
-import { CmsNode, DataSource, PageDoc, RouteResult, sameLang, SiteInfo, Value } from '../shared/model';
+import { changesOf, recordLive, signLive } from './live';
+import { slotsData } from './slots';
+import { accessOf, CmsNode, DataSource, I18nText, isObject, MenuView, PageDoc, RouteResult, sameLang, SiteInfo, Value } from '../shared/model';
+import { MenuContext, resolveMenus } from './menus';
 import { findRoute, splitLang } from '../shared/routes';
-import { resolveNamed, resolveValue, ValueScope } from '../shared/values';
+import { pickText, resolveNamed, resolveValue, ValueScope } from '../shared/values';
 import { walk } from '../shared/tree';
 import { DocSet, draftSet, getSite, publishedSet } from './store';
-import { DataError, formCollection, getCollection, getRecord, listRecords, Who } from './collections';
-import { bindFilter, Filter, FormCollection } from '../shared/collections';
+import { aggregateRecords, DataError, formCollection, getCollection, getRecord, HistoryItem, listRecords, recordHistory, Who } from './collections';
+import { db } from './db';
+import { bindFilter, CollectionDef, Filter, FormCollection } from '../shared/collections';
 import { getFlow, mayRunFlow, runFlow } from './flows';
 
 export interface CmsUser {
@@ -43,9 +47,13 @@ export interface RouteQuery {
   draft?: boolean;
 }
 
+/** the global blocks and cards a document shows; a card chosen by the data ({{ group.card }}): '*' (every card) */
 const refsOf = (root: CmsNode, out: Set<string>) =>
   walk(root, (n) => {
     if (n.type === '$ref' && n.ref) out.add(n.ref);
+    const card = n.props?.card;
+    if (typeof card === 'string' && card) out.add(card.includes('{{') ? '*' : card);
+    else if (card && typeof card === 'object') out.add('*');
   });
 
 export const resolveRoute = async (
@@ -79,9 +87,10 @@ export const resolveRoute = async (
   }
   let user: CmsUser | null = null;
   // who may see it; not for the designer (a draft by its id): the editor builds the page, with its data
-  if (!(q.draft && q.id) && page?.access && (page.access.login || page.access.roles?.length)) {
+  const access = page ? accessOf(page) : undefined;
+  if (!(q.draft && q.id) && access && (access.login || access.roles?.length)) {
     user = await currentUser(req);
-    const roles = page.access.roles || [];
+    const roles = access.roles || [];
     if (!user || (roles.length && !roles.some((r) => user!.roles?.includes(r)))) {
       status = 403;
       page = pick('403');
@@ -97,6 +106,11 @@ export const resolveRoute = async (
     return { user: ctx.user };
   };
   let data: { [name: string]: unknown } = {};
+  // the live data sources: the numbers of their collections before their data is read (the page follows from there:
+  // a change while it is read is not missed)
+  // (a record read by its secret, key: its own signed name, below)
+  const liveNames = [...new Set(Object.values(page?.data || {}).flatMap((s: any) => (!s ? [] : Array.isArray(s.live) ? s.live.filter((x: unknown) => typeof x === 'string') : s.live && typeof s.collection === 'string' && !s.key ? [s.collection] : [])))] as string[];
+  let live = liveNames.length ? await changesOf(liveNames) : undefined;
   if (page?.data) {
     const got = await loadData(page.data, ctx, who);
     data = got.data;
@@ -108,6 +122,19 @@ export const resolveRoute = async (
       data = page?.data ? (await loadData(page.data, ctx, who)).data : {};
     }
   }
+  // a live record read by its secret (an order by its code): its signed name, for whoever has the page
+  for (const [name, s] of Object.entries(page?.data || {}) as [string, any][]) {
+    const id = s?.from === 'collection' && s.key && s.live === true ? (data[name] as any)?.id : undefined;
+    if (id === undefined || id === null) continue;
+    const own = recordLive(s.collection, id);
+    live = { ...(live || {}), [await signLive(own)]: (await changesOf([own]))[own] };
+  }
+  // a card in the designer: the first record of its sample collection is its item
+  if (page?.kind === 'card' && page.sample?.collection && q.draft && q.id) {
+    const def = await getCollection(page.sample.collection);
+    const first = def ? (await listRecords(def, { limit: 1 }, { user, editor: true }).catch(() => null))?.items?.[0] : undefined;
+    if (first) data = { ...data, item: first };
+  }
   let frame: PageDoc | undefined;
   if (page && page.kind === 'page') {
     const frameId = page.frame ?? site.defaultFrame;
@@ -118,25 +145,44 @@ export const resolveRoute = async (
   if (page) refsOf(page.root, want);
   if (frame) refsOf(frame.root, want);
   // global blocks inside global blocks
-  for (let guard = 0; want.size && guard < 20; guard++) {
-    const next = new Set<string>();
-    for (const id of want) {
-      if (globals[id]) continue;
-      const g = pick(id);
-      if (!g) continue;
-      globals[id] = g;
-      refsOf(g.root, next);
+  const addGlobals = () => {
+    for (let guard = 0; want.size && guard < 20; guard++) {
+      const next = new Set<string>();
+      if (want.has('*')) {
+        want.delete('*');
+        for (const [key, d] of set.docs) if (d.kind === 'card' && !key.includes(':')) want.add(d.id);
+      }
+      for (const id of want) {
+        if (globals[id]) continue;
+        const g = pick(id);
+        if (!g || g.kind === 'menu') continue;
+        globals[id] = g;
+        refsOf(g.root, next);
+      }
+      want.clear();
+      for (const id of next) if (!globals[id]) want.add(id);
     }
-    want.clear();
-    for (const id of next) if (!globals[id]) want.add(id);
+  };
+  addGlobals();
+  // the menus that they show, for this visitor; the global blocks that their items open (mega menus), and the menus
+  // in those
+  const menus: { [id: string]: MenuView } = {};
+  const mctx: MenuContext = { set, lang, site, user, pageId: page?.id, path: split.path, params, who, editor: !!q.draft };
+  for (let guard = 0; guard < 3; guard++) {
+    const panels = new Set<string>();
+    await resolveMenus([page, frame, ...Object.values(globals)], mctx, panels, menus);
+    for (const id of panels) if (!globals[id]) want.add(id);
+    if (!want.size) break;
+    addGlobals();
   }
   // the forms: the fields of their collections that the visitor may fill in (a form that sends to a flow they may
   // run: every field; the flow decides what is saved)
   const forms = new Map<string, boolean>();
   const formsOf = (root: CmsNode) =>
     walk(root, (n) => {
-      if (n.type !== 'Form' || typeof n.props?.collection !== 'string' || !n.props.collection) return;
-      const flow = typeof n.props.flow === 'string' && n.props.flow ? n.props.flow : '';
+      if ((n.type !== 'Form' && n.type !== 'Board') || typeof n.props?.collection !== 'string' || !n.props.collection) return;
+      // a board: the options of its field are its columns, and who may move a card
+      const flow = n.type === 'Form' && typeof n.props.flow === 'string' && n.props.flow ? n.props.flow : '';
       forms.set(n.props.collection, (forms.get(n.props.collection) || false) || !!flow);
       if (flow) flowForms.add(flow);
     });
@@ -154,25 +200,87 @@ export const resolveRoute = async (
   }
   // who is signed in (pages show their name, or Sign in): the page is theirs then (not kept by browsers)
   const shown = user ? { id: user.id, name: user.name, roles: user.roles || [], ...(user.email ? { email: user.email } : {}) } : null;
-  return { route: { status, lang, path: split.path, params, page, frame, globals, data, user: shown, ...(collections ? { collections } : {}) }, site, personal: !!user };
+  return {
+    route: { status, lang, path: split.path, params, page, frame, globals, data, user: shown, origin: originOf(req), ...(live && status === 200 ? { live } : {}), ...(collections ? { collections } : {}), ...(Object.keys(menus).length ? { menus } : {}) },
+    site,
+    personal: !!user,
+  };
+};
+
+/** the address of the site as the browser or the app asked for it (behind a proxy: its X-Forwarded-*) */
+export const originOf = (req: ServerRequest) => {
+  const h = (req as any).headers || {};
+  const first = (v: unknown) => String(v || '').split(',')[0].trim();
+  const host = first(h['x-forwarded-host']) || first(h.host) || 'localhost';
+  const proto = first(h['x-forwarded-proto']) || ((req as any).socket?.encrypted ? 'https' : 'http');
+  return /^[a-zA-Z0-9.:[\]-]+$/.test(host) && /^https?$/.test(proto) ? `${proto}://${host}` : '';
+};
+
+/** a record's history for a page: the fields' labels and the options' texts in its language, and a line of text each */
+const historyShown = (def: CollectionDef, items: HistoryItem[] | null, lang: string) => {
+  if (!items) return null;
+  const text = (v: unknown) => (v == null ? '' : typeof v === 'string' ? v : isObject(v) ? pickText(v as I18nText, lang, lang) : String(v));
+  const fields = new Map(def.fields.map((f) => [f.name, f]));
+  const shown = (field: string, v: unknown) => {
+    const f = fields.get(field);
+    if (v == null || v === '') return '';
+    if (f?.options) {
+      const o = f.options.find((o) => o.value === v);
+      return o ? text(o.label ?? o.value) : String(v);
+    }
+    if (f?.type === 'bool') return v ? '✓' : '✗';
+    // lines: the first column of each (the items)
+    if (f?.type === 'lines' && Array.isArray(v)) {
+      const first = f.columns?.[0]?.name;
+      v = v.map((r) => (isObject(r) && first ? text(r[first]) : '')).filter(Boolean).join(', ');
+    }
+    const t = typeof v === 'object' ? JSON.stringify(v) : String(v);
+    return t.length > 80 ? t.slice(0, 79) + '…' : t;
+  };
+  return items.map((h) => {
+    const changes = h.changes.map((c) => ({ field: c.field, label: text(fields.get(c.field)?.label ?? c.field) || c.field, from: shown(c.field, c.from), to: shown(c.field, c.to) }));
+    return { ...h, changes, text: changes.map((c) => `${c.label}: ${c.from || '—'} → ${c.to || '—'}`).join('; ') };
+  });
 };
 
 const loadData = async (sources: { [name: string]: DataSource }, ctx: DataContext, who: () => Promise<Who>) => {
   const data: { [name: string]: unknown } = {};
   let missing = false;
+  // reads counted once the page is found (not a 404 because of a source after it)
+  const counts: [string, number, string][] = [];
   // a source sees the ones before it (a category by its slug, then the books of category.id), and the visitor (user)
-  const scope = { lang: ctx.lang, defaultLang: ctx.lang, scope: { params: ctx.params, lang: ctx.lang, user: ctx.user ? { id: ctx.user.id, name: ctx.user.name, roles: ctx.user.roles || [] } : null, data } as { [k: string]: unknown } };
+  const scope = {
+    lang: ctx.lang,
+    defaultLang: ctx.lang,
+    scope: { params: ctx.params, lang: ctx.lang, site: { url: originOf(ctx.req) }, user: ctx.user ? { id: ctx.user.id, name: ctx.user.name, roles: ctx.user.roles || [] } : null, data } as { [k: string]: unknown },
+  };
   for (const name of Object.keys(sources)) {
     const s = sources[name];
     try {
+      if (s.when !== undefined && s.when !== '' && !resolveValue(s.when, scope)) {
+        data[name] = null;
+        scope.scope[name] = null;
+        continue;
+      }
       if (s.from === 'static') data[name] = resolveValue(s.value, scope);
       else if (s.from === 'call') {
         const fn = dataFunctions.get(s.name);
         data[name] = fn ? await fn(resolveNamed(s.args, scope), ctx) : null;
         if (s.notFound && data[name] == null) missing = true;
       } else if (s.from === 'collection') {
-        data[name] = await collectionData(s, scope, await who());
-        if (s.notFound && (s.one || s.id !== undefined) && !data[name]) missing = true;
+        data[name] = await collectionData(s, scope, s.server ? SERVER : await who());
+        if (s.count && !ctx.editor && data[name] && typeof data[name] === 'object' && Number.isInteger((data[name] as any).id)) counts.push([s.collection, (data[name] as any).id, s.count]);
+        if (s.notFound && (s.one || s.id !== undefined || s.key) && !data[name]) missing = true;
+      } else if (s.from === 'aggregate') {
+        const def = await getCollection(s.collection);
+        const filter = s.filter ? (bindFilter(s.filter, (v) => resolveValue(v as Value, scope)) as Filter) : undefined;
+        data[name] = def ? await aggregateRecords(def, { filter, group: s.group, measures: s.measures, sort: s.sort, limit: s.limit, expand: s.expand }, await who()) : null;
+      } else if (s.from === 'history') {
+        const def = await getCollection(s.collection);
+        const id = Number(resolveValue(s.id, scope));
+        data[name] = def && Number.isInteger(id) ? historyShown(def, await recordHistory(def, id, await who(), s.limit), ctx.lang) : null;
+      } else if (s.from === 'slots') {
+        data[name] = await slotsData(s, (v) => resolveValue(v as Value, scope));
       } else if (s.from === 'flow') {
         // run to open a page (init): only its reading steps; logged when it fails
         const def = await getFlow(s.flow);
@@ -187,29 +295,125 @@ const loadData = async (sources: { [name: string]: DataSource }, ctx: DataContex
       // a bug, or a page that asks wrongly (a field it may not sort or filter by): the log says so
       if (!(e instanceof DataError) || e.status === 400) console.error(`cms data ${name}: ${e?.message || e}`);
       data[name] = null;
-      if ((s.from === 'collection' && s.notFound && (s.one || s.id !== undefined)) || (s.from === 'call' && s.notFound)) missing = true;
+      if ((s.from === 'collection' && s.notFound && (s.one || s.id !== undefined || s.key)) || (s.from === 'call' && s.notFound)) missing = true;
     }
   }
+  if (!missing) for (const [c, id, f] of counts) countView(c, id, f);
   return { data, missing };
 };
 
+// ---- views (a data source's count): added up here, written every half minute (not a write for every page)
+const views = new Map<string, number>();
+let viewTimer: ReturnType<typeof setInterval> | undefined;
+const countView = (collection: string, id: number, field: string) => {
+  const k = `${collection}\u0000${id}\u0000${field}`;
+  views.set(k, (views.get(k) || 0) + 1);
+  if (!viewTimer) {
+    viewTimer = setInterval(() => void flushViews(), 30000);
+    (viewTimer as any).unref?.();
+  }
+};
+/** the views counted so far, into their records (tests call it; the timer otherwise) */
+export const flushViews = async () => {
+  if (!views.size) return;
+  const all = [...views];
+  views.clear();
+  for (const [k, n] of all) {
+    const [collection, id, field] = k.split('\u0000');
+    const def = await getCollection(collection);
+    const f = def?.fields.find((x) => x.name === field);
+    if (!def || !f || (f.type !== 'int' && f.type !== 'number')) continue;
+    // not a change of the record (its updated_at stays)
+    const d = await db();
+    await d.execute(`UPDATE $__c_${def.name} SET ${d.escapeId(field)} = COALESCE(${d.escapeId(field)}, 0) + ? WHERE id = ?`, [n, Number(id)]).catch((e: any) => console.error(`cms views ${collection}.${field}: ${e?.message || e}`));
+  }
+};
+
 /** a list ({ items, total, page, pages, limit }), or one record (or null) */
+/** the server reads it all (a key data source: only the fields it names) */
+const SERVER: Who = { user: null, editor: true };
+
+/** words in any of the fields: { _and: [{ _or: [{ title: { _contains: w } }, …] }, …] } (8 words at most) */
+export const searchFilter = (q: unknown, fields: string[]): Filter | undefined => {
+  const words = String(q ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 8)
+    .map((w) => w.slice(0, 50));
+  if (!words.length || !fields.length) return undefined;
+  return { _and: words.map((w) => ({ _or: fields.slice(0, 6).map((f) => ({ [f]: { _contains: w } })) })) } as Filter;
+};
+
 const collectionData = async (s: Extract<DataSource, { from: 'collection' }>, scope: ValueScope, who: Who) => {
   const def = await getCollection(s.collection);
   if (!def) return null;
-  const filter = s.filter ? (bindFilter(s.filter, (v) => resolveValue(v as Value, scope)) as Filter) : undefined;
-  if (s.id !== undefined) {
-    const id = Number(resolveValue(s.id, scope));
-    if (!Number.isInteger(id) || id <= 0) return null;
-    const item = await getRecord(def, id, who, s.expand);
-    // the filter too (a record of another kind, not published …)
-    if (item && filter) return (await listRecords(def, { filter: { _and: [{ id }, filter] }, limit: 1, fields: ['id'] }, who)).total ? item : null;
-    return item;
+  let filter = s.filter ? (bindFilter(s.filter, (v) => resolveValue(v as Value, scope)) as Filter) : undefined;
+  if (s.key) {
+    // a secret of its own: a unique field, a value long enough, only the fields named (and the filter: a table in use)
+    const value = resolveValue(s.key.value, scope);
+    const f = def.fields.find((x) => x.name === s.key!.field);
+    const fields = (s.fields || []).filter((n) => n === 'id' || n === 'created_at' || n === 'updated_at' || def.fields.some((x) => x.name === n));
+    if (!f?.unique || !fields.length || typeof value !== 'string' || value.length < 4) return null;
+    const by = { [f.name]: value } as Filter;
+    return (await listRecords(def, { filter: filter ? ({ _and: [by, filter] } as Filter) : by, limit: 1, fields, expand: s.expand }, SERVER)).items[0] ?? null;
   }
+  if (s.search) {
+    const words = searchFilter(resolveValue(s.search.q, scope), s.search.fields || []);
+    if (words) filter = filter ? ({ _and: [filter, words] } as Filter) : words;
+  }
+  if (s.neighbors && (s.id !== undefined || s.one)) {
+    const item = (s.id !== undefined ? await idRecord(def, s, scope, filter, who) : (await listRecords(def, { filter, sort: s.sort, limit: 1, fields: s.fields, expand: s.expand }, who)).items[0]) as any;
+    if (!item) return null;
+    return { ...item, ...(await neighborsOf(def, item, s.neighbors, who)) };
+  }
+  if (s.id !== undefined) return idRecord(def, s, scope, filter, who);
   if (s.one) return (await listRecords(def, { filter, sort: s.sort, limit: 1, fields: s.fields, expand: s.expand }, who)).items[0] ?? null;
-  const limit = Math.min(Math.max(Math.floor(Number(s.limit) || 20), 1), 200);
+  // how many on a page: ?size=30 of the address (a Pager's choice), else the data source's
+  const asked = Number(s.size === undefined ? (scope.scope as any).params?.size : resolveValue(s.size, scope));
+  const limit = Math.min(Math.max(Math.floor(Number.isInteger(asked) && asked > 0 ? asked : Number(s.limit) || 20), 1), 200);
   // the page: ?page=2 of the address unless it says otherwise
   const page = Math.max(Math.floor(Number(s.page === undefined ? (scope.scope as any).params?.page : resolveValue(s.page, scope)) || 1), 1);
   const r = await listRecords(def, { filter, sort: s.sort, limit, offset: (page - 1) * limit, fields: s.fields, expand: s.expand }, who);
   return { items: r.items, total: r.total, limit, page, pages: Math.max(Math.ceil(r.total / limit), 1) };
+};
+
+const idRecord = async (def: CollectionDef, s: Extract<DataSource, { from: 'collection' }>, scope: ValueScope, filter: Filter | undefined, who: Who) => {
+  const id = Number(resolveValue(s.id, scope));
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const item = await getRecord(def, id, who, s.expand);
+  // the filter too (a record of another kind, not published …)
+  if (item && filter) return (await listRecords(def, { filter: { _and: [{ id }, filter] }, limit: 1, fields: ['id'] }, who)).total ? item : null;
+  return item;
+};
+
+/** the records just before and after one by a field (that they may list), within the same value of another */
+const neighborsOf = async (def: CollectionDef, item: { [k: string]: unknown }, n: { by: string; within?: string }, who: Who) => {
+  const value = item[n.by];
+  if (value === undefined || value === null) return { prev: null, next: null };
+  const within = n.within ? item[n.within] : undefined;
+  const base: Filter[] = n.within ? [{ [n.within]: within && typeof within === 'object' ? (within as any).id : within } as Filter] : [];
+  const fields = ['id', n.by, ...(def.titleField && def.titleField !== n.by ? [def.titleField] : [])];
+  const one = async (op: '_lt' | '_gt', sort: string) => {
+    const r = await listRecords(def, { filter: { _and: [...base, { [n.by]: { [op]: value } } as Filter] } as Filter, sort: [sort], limit: 1, fields }, who).catch(() => null);
+    const x = r?.items[0] as any;
+    return x ? { id: x.id, [n.by]: x[n.by], ...(def.titleField ? { title: x[def.titleField] } : {}) } : null;
+  };
+  return { prev: await one('_lt', '-' + n.by), next: await one('_gt', n.by) };
+};
+
+/** the pages of the admin's menu (published) that this account may open, in their order */
+export const adminMenuOf = async (user: CmsUser): Promise<{ id: string; path: string; label: I18nText | string; icon?: string; order: number }[]> => {
+  const set = await publishedSet();
+  const out: { id: string; path: string; label: I18nText | string; icon?: string; order: number }[] = [];
+  for (const d of set.docs.values()) {
+    if (d.kind !== 'page' || !d.adminMenu || !d.path || d.id.includes(':') || d.path.includes(':')) continue;
+    const access = accessOf(d);
+    const roles = access?.roles || [];
+    if (roles.length && !roles.some((r) => r === 'login' || user.roles?.includes(r))) continue;
+    const title = d.meta?.title;
+    const label = d.adminMenu.label || (typeof title === 'string' || (title && typeof title === 'object' && !('$bind' in title) && !('$expr' in title) && !('$t' in title)) ? (title as I18nText | string) : d.id);
+    out.push({ id: d.id, path: d.path, label, ...(d.adminMenu.icon ? { icon: d.adminMenu.icon } : {}), order: d.adminMenu.order ?? 100 });
+  }
+  return out.sort((a, b) => a.order - b.order || a.path.localeCompare(b.path));
 };

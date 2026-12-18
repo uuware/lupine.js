@@ -64,6 +64,7 @@ const Draggable = () =&gt; {
 <li><code>grabTouches</code>: scroll views around it don&#39;t take over; <code>&#39;x&#39;</code> or <code>&#39;y&#39;</code>: unless it moves the other way.</li>
 <li><code>onTouch</code> may also get the events of each finger: <code>(e) =&gt; e.type, e.point, e.touches</code>.</li>
 <li>Mouse and fingers are the same; for a hovering mouse on desktops there is <code>onHover</code>.</li>
+<li><code>onWheel</code> gets a mouse wheel or two fingers on a trackpad over the view (desktops and the web): <code>(e) =&gt; e.dx, e.dy</code> (pixels, as a scroll view would move) and <code>e.x, e.y</code>. The scroll views around it don&#39;t get them then.</li>
 <li>A trackpad zoom comes to <code>onTouch</code> as <code>e.type</code> <code>&#39;zoom&#39;</code> (with <code>e.scale</code>, the factor since the last one) and <code>&#39;zoomend&#39;</code>; <code>gesture</code> turns it into the same pinch as two fingers.</li>
 <li>Zoomable pictures are there already: <code>Zoomable</code> and <code>openImages</code>, see <a href="javascript:lpPressLoad('/en/native-components/media')">Media</a>.</li>
 </ul>

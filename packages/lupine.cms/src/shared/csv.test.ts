@@ -38,5 +38,8 @@ test('csv: cells of the fields, a formula guarded, values back', () => {
   assert.deepStrictEqual(valueOf(f('i18n'), '{"zh":"你好"}'), { zh: '你好' });
   assert.strictEqual(valueOf(f('i18n'), 'plain'), 'plain');
   assert.deepStrictEqual(valueOf(f('json'), '[1,2]'), [1, 2]);
+  assert.strictEqual(cellOf(f('tags'), ['js', 'web']), 'js, web');
+  assert.strictEqual(valueOf(f('tags'), 'js, web'), 'js, web');
+  assert.deepStrictEqual(valueOf(f('tags'), '["js"]'), ['js']);
   assert.strictEqual(valueOf(f('json'), 'not json'), 'not json');
 });

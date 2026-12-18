@@ -55,6 +55,10 @@ describe('collections', () => {
     const f = compileFilter({ title: 'a', views: { _gte: 2, _lt: 10 }, _or: [{ top: true }, { created_by: '$USER' }], day: { _in: ['2026-12-01', '$TODAY'] } }, fields, { quote: q, user: 'u1', now: new Date('2026-12-15T10:00:00Z') });
     assert.equal(f.sql, '("title" = ? AND "views" >= ? AND "views" < ? AND ("top" = ? OR "created_by" = ?) AND "day" IN (?, ?))');
     assert.deepEqual(f.params, ['a', 2, 10, 1, 'u1', '2026-12-01', '2026-12-15']);
+    // $TODAY is the day where the server runs (just after midnight too): a day for a date, its start for a moment
+    const early = new Date(2026, 11, 15, 0, 30);
+    const t = compileFilter({ day: '$TODAY', created_at: { _gte: '$TODAY' } }, new Set(['day', 'created_at']), { quote: q, now: early });
+    assert.deepEqual(t.params, ['2026-12-15', new Date(2026, 11, 15).toISOString()]);
     // nobody signed in: their own is nothing
     assert.equal(compileFilter({ created_by: '$USER' }, fields, { quote: q }).sql, '1=0');
     assert.equal(compileFilter({ title: { _contains: '50%_' } }, fields, { quote: q }).params[0], '%50\\%\\_%');

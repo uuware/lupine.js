@@ -283,7 +283,7 @@ export const Tools = () =&gt; (
   &lt;Button title=&#39;Window&#39; onPress={() =&gt; openWindow({ title: &#39;Tools&#39;, x: 40, y: 80, width: 300, height: 200, content: (close) =&gt; &lt;T onPress={close}&gt;Close me&lt;/T&gt; })} /&gt;
 );
 </code></pre>
-<p><code>openWindow</code> opens a window over the pages that is moved by its title and resized at its corner; the last one touched is in front. Options: <code>title</code>, <code>content(close)</code>, <code>footer</code>, <code>x</code>, <code>y</code>, <code>width</code>, <code>height</code>, <code>minWidth</code>, <code>minHeight</code>, <code>resizable</code> (default true), <code>onClose</code>. It returns a function that closes it. <code>FloatingWindow</code> (<code>visible</code> and the same options, children as content) shows one while a signal says so.</p>
+<p><code>openWindow</code> opens a window over the pages that is moved by its title and resized at its corner; the last one touched is in front. Options: <code>title</code>, <code>content(close)</code>, <code>footer</code>, <code>x</code>, <code>y</code>, <code>width</code>, <code>height</code>, <code>minWidth</code>, <code>minHeight</code>, <code>resizable</code> (default true), <code>modal</code> (the pages behind it are dimmed and can&#39;t be touched), <code>onClose</code>. It returns a function that closes it. <code>FloatingWindow</code> (<code>visible</code> and the same options, children as content) shows one while a signal says so.</p>
 <h2 id="an-overlay-of-your-own"><a class="header-anchor" href="#an-overlay-of-your-own">#</a>An overlay of your own</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { col, openOverlay } from &#39;lupine.native.components&#39;;
 

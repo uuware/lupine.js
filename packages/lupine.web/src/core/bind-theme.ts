@@ -37,12 +37,21 @@ export const updateTheme = (themeName: string, save = true) => {
   if (save) setCookie(themeCookieName, themeName);
   document.documentElement.setAttribute(themeAttributeName, themeName);
 
-  // update theme for all iframe
-  // TODO: third-party domains?
+  // the pages in iframes of this site follow (a page of the site in a tab of the admin): their CSS variables, and their
+  // own updateTheme event, which the native components of that page follow too. Not an iframe that shows a theme of
+  // its own (data-own-theme: the canvas of a designer, a preview) or one of another site (it can't be reached)
   const allIframe = document.querySelectorAll('iframe');
   for (let i = 0; i < allIframe.length; i++) {
-    if (allIframe[i].contentWindow && allIframe[i].contentWindow!.top === window) {
-      allIframe[i].contentWindow!.document.documentElement.setAttribute(themeAttributeName, themeName);
+    const frame = allIframe[i];
+    if (frame.hasAttribute('data-own-theme')) continue;
+    try {
+      const w = frame.contentWindow as (Window & typeof globalThis) | null;
+      if (!w || !w.document?.documentElement) continue;
+      w.document.documentElement.setAttribute(themeAttributeName, themeName);
+      // in the page's own turn (its timer): not inside the handler of this page, whose reactive updates are not its own
+      w.setTimeout(() => w.dispatchEvent(new w.CustomEvent(updateThemeEventName, { detail: themeName })));
+    } catch {
+      // another origin
     }
   }
 

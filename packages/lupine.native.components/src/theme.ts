@@ -32,9 +32,10 @@ const [chosen, setChosen] = createSignal<string | null>(null);
 const pref = (): string => chosen() ?? (loaded ??= saved());
 /** 'system' or the name of a theme. While the server renders a page: of that request (its cookie). */
 export const themePref = (): string => (serverRequest() ? saved() : pref());
-export const setThemePref = (name: string) => {
+/** save: false to only show a theme (a preview), the saved choice stays */
+export const setThemePref = (name: string, save = true) => {
   setChosen(name);
-  storage.set(AppKeys.theme, name);
+  if (save) storage.set(AppKeys.theme, name);
   // a page of lupine.web follows (when it has that theme): its CSS variables
   if (page && typeof page.CustomEvent === 'function') page.dispatchEvent(new page.CustomEvent('lupine-theme-pref', { detail: name }));
 };

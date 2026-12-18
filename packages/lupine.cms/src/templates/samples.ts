@@ -11,7 +11,7 @@
 
 import * as icons from 'lupine.core/icons';
 import type { CmsNode, PageDoc, SiteInfo } from '../shared/model';
-import { below, doc, from, go, n, start, t } from './build';
+import { below, doc, from, go, menuDoc, mi, n, pagesLinked, start, t } from './build';
 
 export const sampleSite: SiteInfo = {
   langs: ['zh', 'en'],
@@ -23,6 +23,8 @@ export const sampleSite: SiteInfo = {
     readMore: t('阅读更多', 'Read more'),
     contact: t('联系我们', 'Contact us'),
   },
+  // /rss.xml: the newest posts of the blog (published)
+  rss: { title: t('示例站点的博客', 'The blog of Sample Site'), collection: 'post', filter: { status: 'published' }, link: '/blog/{id}', titleField: 'title', textField: 'summary', dateField: 'date' },
 };
 
 const MENU: [string, string, string][] = [
@@ -33,7 +35,21 @@ const MENU: [string, string, string][] = [
   ['/dashboard', '后台', 'Dashboard'],
   ['/about', '关于', 'About'],
 ];
-const menuLinks = (style?: object) => MENU.map(([to, zh, en]) => n('Link', { text: t(zh, en), to }, null, { style: { base: { fontSize: 15, color: '$text', ...(style || {}) } } }));
+// ---- the menus of the site (Site › Menus): the header shows main, the footer footer
+
+const menuMain = (): PageDoc => {
+  start();
+  return menuDoc('main', t('主菜单', 'Main menu'), MENU.map(([to, zh, en]) => mi(t(zh, en), { to: 'url', url: to })));
+};
+const menuFooter = (): PageDoc => {
+  start();
+  return menuDoc('footer-menu', t('页脚菜单', 'Footer menu'), [
+    mi(t('页面', 'Pages'), { to: 'none', items: [mi(t('首页', 'Home'), { to: 'url', url: '/' }), mi(t('关于', 'About'), { to: 'url', url: '/about' })] }),
+    mi(t('帮助', 'Help'), { to: 'none', items: [mi(t('联系我们', 'Contact'), { to: 'url', url: '/contact' })] }),
+  ]);
+};
+/** the main menu (Menu block), in a row */
+const mainMenu = (style?: object) => n('Menu', { menu: 'main', gap: 20 }, null, { style: { base: { fontSize: 15, ...(style || {}) } } });
 const container = { maxWidth: 1200, width: '100%', alignSelf: 'center', paddingHorizontal: 16 };
 
 // ---- global blocks
@@ -44,14 +60,14 @@ const header = (): PageDoc => {
     n('Box', null, [
       n('Heading', { text: { $expr: "lang == 'zh' ? '示例站点' : 'Sample Site'" }, level: 4 }, null, { events: go('/'), style: { base: { color: '$brand' } } }),
       n('Box', null, null, { style: { base: { flexGrow: 1 } } }),
-      n('Row', null, menuLinks(), { visible: from('mobileAbove'), style: { base: { gap: 20, flexWrap: 'nowrap' } } }),
-      n('Button', { text: t('English', '中文'), kind: 'ghost', size: 'small' }, null, { events: { press: [{ action: 'lang', lang: { $expr: "lang == 'zh' ? 'en' : 'zh'" } }] } }),
+      n('Box', null, [mainMenu()], { visible: from('mobileAbove') }),
+      n('LangSwitch', { look: 'button' }, null, { style: { base: { fontSize: 14 } } }),
     ], { style: { base: { ...container, height: 56, flexDirection: 'row', alignItems: 'center', gap: 12 } } }),
     // phones: the menu below, sideways
-    n('Scroll', { horizontal: true }, [n('Row', null, menuLinks({ fontSize: 14 }), { style: { base: { gap: 18, paddingHorizontal: 16, paddingBottom: 10, flexWrap: 'nowrap' } } })], {
+    n('Scroll', { horizontal: true }, [n('Box', null, [n('Menu', { menu: 'main', gap: 18 }, null, { style: { base: { fontSize: 14 } } })], { style: { base: { paddingHorizontal: 16, paddingBottom: 10 } } })], {
       visible: below('mobileAbove'), style: { base: { flex: 0 } },
     }),
-  ], { style: { base: { backgroundColor: '$header', borderBottomWidth: 1, borderBottomColor: '$separator' } } }));
+  ], { style: { base: { backgroundColor: '$header', borderBottomWidth: 1, borderBottomColor: '$separator' } } }), { meta: { title: t('页头（标志 + 菜单）', 'Header (logo + menu)') } });
 };
 
 const footer = (): PageDoc => {
@@ -62,7 +78,8 @@ const footer = (): PageDoc => {
         n('Heading', { text: t('示例站点', 'Sample Site'), level: 4 }),
         n('Text', { text: t('用 lupine.cms 做的站点：网页、手机应用、桌面应用和小程序是同一套页面。', 'A site made with lupine.cms: the web, phone and desktop apps and mini programs show the same pages.') }, null, { style: { base: { color: '$textSecondary', fontSize: 14 } } }),
       ]),
-      n('Column', null, [n('Heading', { text: t('页面', 'Pages'), level: 5 }), ...menuLinks({ fontSize: 14, color: '$textSecondary' })], { style: { base: { gap: 8 } } }),
+      // the menu footer-menu: a column for each of its first items (a few links only: the whole menu is in the header)
+      n('Column', null, [n('FooterMenu', { menu: 'footer-menu', columnWidth: 140 }, null, { style: { base: { fontSize: 14 } } })]),
       n('Column', null, [
         n('Heading', { text: { $t: 'contact' }, level: 5 }),
         n('Text', { text: 'hello@example.com' }, null, { style: { base: { fontSize: 14, color: '$textSecondary' } } }),
@@ -71,7 +88,40 @@ const footer = (): PageDoc => {
     ]),
     n('Divider'),
     n('Text', { text: '© 2026 Sample Site' }, null, { id: 'copyright', style: { base: { fontSize: 13, color: '$textTertiary', textAlign: 'center' } } }),
-  ], { style: { base: { backgroundColor: '$bgSecondary', marginTop: 32 } } }), { exposed: { note: { node: 'copyright', prop: 'text', label: t('版权行', 'Copyright line') } } });
+  ], { style: { base: { backgroundColor: '$bgSecondary', marginTop: 32 } } }), { meta: { title: t('页脚', 'Footer') }, exposed: { note: { node: 'copyright', prop: 'text', label: t('版权行', 'Copyright line') } } });
+};
+
+// the menus as global blocks, to put on any page or frame (Global blocks in the designer); each shows a menu of
+// Site › Menus, chosen in its block
+const navRow = (): PageDoc => {
+  start();
+  return doc('nav-row', 'global', n('Box', null, [
+    n('Menu', { menu: 'main', look: 'underline', collapse: 'mobileAbove', gap: 24 }, null, { style: { base: { fontSize: 15 } } }),
+  ], { style: { base: { ...container, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '$separator' } } }), { meta: { title: t('横向菜单', 'Menu in a row') } });
+};
+const navSide = (): PageDoc => {
+  start();
+  return doc('nav-side', 'global', n('Box', null, [
+    n('SideMenu', { menu: 'main', look: 'line', collapse: 'mobileAbove' }),
+  ], { style: { base: { width: '100%' }, mobileAbove: { width: 240 } } }), { meta: { title: t('侧边菜单', 'Side menu') } });
+};
+const navFooter = (): PageDoc => {
+  start();
+  return doc('nav-footer', 'global', n('Box', null, [
+    n('FooterMenu', { menu: 'footer-menu', columnWidth: 160 }, null, { style: { base: { fontSize: 14 } } }),
+  ], { style: { base: { ...container, paddingVertical: 24 } } }), { meta: { title: t('页脚菜单', 'Footer menu') } });
+};
+const navBreadcrumb = (): PageDoc => {
+  start();
+  return doc('nav-breadcrumb', 'global', n('Box', null, [
+    n('Breadcrumb', { menu: 'main' }, null, { style: { base: { fontSize: 13 } } }),
+  ], { style: { base: { ...container, paddingVertical: 10 } } }), { meta: { title: t('面包屑', 'Breadcrumb') } });
+};
+const navButton = (): PageDoc => {
+  start();
+  return doc('nav-button', 'global', n('Box', null, [
+    n('MenuButton', { text: t('菜单', 'Menu'), icon: icons.menu, menu: 'main' }),
+  ], { style: { base: { flexDirection: 'row' } } }), { meta: { title: t('带菜单的按钮', 'Button with a menu') } });
 };
 
 // ---- frames
@@ -449,8 +499,11 @@ const page404 = (): PageDoc => {
 };
 
 /** every document of the sample site */
-export const sampleDocs = (): PageDoc[] => [
-  header(), footer(),
+/** the documents of the samples; their menus go to addresses (sampleDocs: to the pages of those addresses) */
+export const rawSampleDocs = (): PageDoc[] => [
+  menuMain(), menuFooter(),
+  header(), footer(), navRow(), navSide(), navFooter(), navBreadcrumb(), navButton(),
   withRefs(frameSite()), withRefs(frameDocs()), frameDashboard(), withRefs(framePortal()), frameApp(),
   pageHome(), pageAbout(), pageAboutEn(), pageBlog(), pagePost(), pageDocs(), pageDashboard(), pageNews(), pageApp(), pageContact(), pagePromo(), page404(),
 ];
+export const sampleDocs = (): PageDoc[] => pagesLinked(rawSampleDocs());

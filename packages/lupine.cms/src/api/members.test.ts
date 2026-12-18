@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { apiCache, DbHelper } from 'lupine.api';
-import { changePassword, deleteMember, listMembers, login, logout, memberOf, MemberError, register, saveMember, saveProfile, setMemberOptions } from './members';
+import { changePassword, deleteMember, forgotPassword, listMembers, login, logout, memberOf, MemberError, register, resetPassword, saveMember, saveProfile, setMemberOptions } from './members';
+import { setSiteMail } from './mail';
+import type { MailMessage } from './flows';
 
 /** a request as the members see it: headers, the cookies (set ones are kept, as a browser does) */
 const browser = (ip = '10.0.0.1') => {
@@ -109,4 +111,64 @@ test('members: too many wrong passwords wait', async (t) => {
   // one address: 30, whichever accounts
   for (let i = 0; i < 30; i++) await fails(login(browser('10.0.3.1').req(), { email: `x${i}@example.com`, password: 'wrong' }), 'wrong_login');
   await fails(login(browser('10.0.3.1').req(), { email: 'eve@example.com', password: 'wrong' }), 'too_many');
+});
+
+test('members: a forgotten password, a code by mail', async (t) => {
+  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'r_' });
+  apiCache.set(apiCache.KEYS.DB, db);
+  const sent: MailMessage[] = [];
+  t.after(async () => {
+    setSiteMail(undefined);
+    apiCache.set(apiCache.KEYS.DB, undefined);
+    await (db as any).close?.();
+  });
+  setMemberOptions({});
+  const b = browser('10.0.1.1');
+  await register(b.req(), { email: 'bo@example.com', password: 'first password', name: 'Bo' });
+  const other = browser('10.0.1.2');
+  await login(other.req(), { email: 'bo@example.com', password: 'first password' });
+
+  // no mail: no codes
+  await fails(forgotPassword(b.req(), { email: 'bo@example.com' }, 'en'), 'no_mail');
+  setSiteMail(async (m) => void sent.push(m));
+  const codeOf = async () => {
+    for (let i = 0; i < 20 && !sent.length; i++) await new Promise((r) => setTimeout(r, 5));
+    return /\b(\d{6})\b/.exec(sent[sent.length - 1].subject)![1];
+  };
+
+  // the same answer for an account and for none (no mail to the one without)
+  assert.deepStrictEqual(await forgotPassword(browser('10.0.1.3').req(), { email: 'nobody@example.com' }, 'en'), { email: 'nobody@example.com' });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(sent.length, 0);
+  assert.deepStrictEqual(await forgotPassword(b.req(), { email: 'Bo@Example.com' }, 'zh'), { email: 'bo@example.com' });
+  const code = await codeOf();
+  assert.deepStrictEqual(sent[0].to, ['bo@example.com']);
+  assert.match(sent[0].subject, /你的验证码/);
+  assert.match(sent[0].text!, new RegExp(code));
+
+  // a wrong code, a short password, then the code: a new password, every sign-in ends and this one starts
+  const wrong = code === '000000' ? '111111' : '000000';
+  await fails(resetPassword(b.req(), { email: 'bo@example.com', code: wrong, password: 'second password' }), 'invalid', 'code');
+  await fails(resetPassword(b.req(), { email: 'bo@example.com', code, password: 'short' }), 'invalid', 'password');
+  const r = await resetPassword(b.req(), { email: 'bo@example.com', code: ` ${code.slice(0, 3)} ${code.slice(3)} `, password: 'second password', password2: 'second password' });
+  assert.strictEqual(r.user.email, 'bo@example.com');
+  assert.strictEqual((await memberOf(b.req()))?.email, 'bo@example.com');
+  assert.strictEqual(await memberOf(other.req()), null);
+  await fails(login(browser('10.0.1.4').req(), { email: 'bo@example.com', password: 'first password' }), 'wrong_login');
+  await login(browser('10.0.1.4').req(), { email: 'bo@example.com', password: 'second password' });
+  // a code works once
+  await fails(resetPassword(b.req(), { email: 'bo@example.com', code, password: 'third password' }), 'invalid', 'code');
+
+  // five wrong tries end a code; a new one works
+  sent.length = 0;
+  await forgotPassword(browser('10.0.1.5').req(), { email: 'bo@example.com' }, 'en');
+  const code2 = await codeOf();
+  assert.match(sent[0].subject, /is your code/);
+  const wrong2 = code2 === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 5; i++) await fails(resetPassword(browser(`10.0.2.${i}`).req(), { email: 'bo@example.com', code: wrong2, password: 'third password' }), 'invalid', 'code');
+  await fails(resetPassword(browser('10.0.2.9').req(), { email: 'bo@example.com', code: code2, password: 'third password' }), 'invalid', 'code');
+
+  // codes asked for again and again: 3 for an email in 15 minutes
+  await forgotPassword(browser('10.0.3.1').req(), { email: 'bo@example.com' }, 'en');
+  await fails(forgotPassword(browser('10.0.3.2').req(), { email: 'bo@example.com' }, 'en'), 'too_many');
 });

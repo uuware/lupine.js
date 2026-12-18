@@ -1,0 +1,115 @@
+<h1 id="export-as-a-static-site-github-pages"><a class="header-anchor" href="#export-as-a-static-site-github-pages">#</a>Export as a static site (GitHub Pages)</h1><p>A site of lupine.cms has a server. Some sites don&#39;t need one to be read: the documentation of a project, a product page, a blog. <strong>Export as a static site</strong> saves chosen pages as files that any static host serves: GitHub Pages, Netlify, an S3 bucket, a folder of nginx.</p>
+<p>So the docs of a project can be made in the CMS alone: pages in the designer, a menu in a frame, then a zip for GitHub Pages, or the files straight into <code>docs/</code> with <a href="#from-the-command-line">one command</a>.</p>
+<p>This is not <strong>Export / import</strong> of the site: that one is a file of the site&#39;s data (pages, collections, flows) to import into another server running lupine.cms; this one is the pages as visitors see them, for a host without a server.</p>
+<h2 id="what-it-makes"><a class="header-anchor" href="#what-it-makes">#</a>What it makes</h2><ul>
+<li>each page as the server renders it (<code>docs/index.html</code>, <code>en/docs/index.html</code>): search engines read the text, and the page shows at once;</li>
+<li>the script of the site, so that the page then works as usual: links go from page to page in the browser, the theme follows the system, the language switch works;</li>
+<li>the pages as data (<code>cms-pages.json</code>), for the pages opened by a link;</li>
+<li>the media files the pages use;</li>
+<li><code>404.html</code>: the not-found page of the site, which GitHub Pages answers unknown addresses with;</li>
+<li><code>.nojekyll</code>, so that GitHub Pages serves every file as it is.</li>
+</ul>
+<p>The addresses have the folder of the site in them: GitHub Pages of a repository is at <code>https://&lt;user&gt;.github.io/&lt;repository&gt;/</code>, so its pages are <code>/&lt;repository&gt;/docs</code>.</p>
+<h2 id="export"><a class="header-anchor" href="#export">#</a>Export</h2><p><strong>Site › Pages › Export as a static site</strong>:</p>
+<img src="/lupine.js/assets/doc/cms/en/static-export.png" width="100%" alt="Export as a static site: folder, languages, pages">
+
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Folder</td>
+<td>where the site is on its host: <code>/&lt;repository&gt;</code> for GitHub Pages of a repository; empty for its own domain or <code>&lt;user&gt;.github.io</code></td>
+</tr>
+<tr>
+<td>Languages</td>
+<td>each page is exported in these (<code>/docs</code> and <code>/en/docs</code>)</td>
+</tr>
+<tr>
+<td>Pages</td>
+<td>the pages to export (published ones; a page with parameters can&#39;t be chosen: it is many pages)</td>
+</tr>
+<tr>
+<td>Also the pages with parameters that these pages link to</td>
+<td>each article of a list: the links of the chosen pages to <code>/articles/1</code>, <code>/articles/2</code> … are followed and those pages exported too</td>
+</tr>
+</tbody></table>
+<p><strong>Export</strong> downloads <code>site-files.zip</code>. The window remembers what was chosen for the next export.</p>
+<h2 id="put-it-on-github-pages"><a class="header-anchor" href="#put-it-on-github-pages">#</a>Put it on GitHub Pages</h2><ol>
+<li>Unzip it into the folder <code>docs/</code> of the repository (or into the branch <code>gh-pages</code>).</li>
+<li>Commit and push.</li>
+<li>In the settings of the repository, <strong>Pages</strong>: deploy from a branch, the branch <code>main</code> and the folder <code>/docs</code> (or <code>gh-pages</code> and <code>/</code>).</li>
+</ol>
+<p>After a change in the CMS: publish it, export again, replace the folder, push.</p>
+<p>To try it before: serve the folder with a static server under the same folder, e.g. put the files in <code>site/&lt;repository&gt;/</code> and run <code>npx serve site</code>, then open <code>http://localhost:3000/&lt;repository&gt;/</code>.</p>
+<h2 id="from-the-command-line"><a class="header-anchor" href="#from-the-command-line">#</a>From the command line</h2><p><code>lupine-cms export</code> does the same without the admin: it asks the running site for its published pages as a visitor, starting from the home page in each language and following the links, and writes them into a folder.</p>
+<pre><code class="language-bash">npx lupine-cms export --site=http://127.0.0.1:11080 --out=docs --base=/my-repository
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--site</code></td>
+<td>the running server (<code>npm run dev</code>); a name under <code>.localhost</code> is asked at this computer</td>
+</tr>
+<tr>
+<td><code>--out</code></td>
+<td>the folder (<code>docs</code> for GitHub Pages)</td>
+</tr>
+<tr>
+<td><code>--base</code></td>
+<td>where the site is on its host: <code>/&lt;repository&gt;</code>; nothing for its own domain</td>
+</tr>
+<tr>
+<td><code>--from</code></td>
+<td>the pages to start from (<code>/</code> by default, in each language); <code>--follow=0</code>: only these, not the pages they link to</td>
+</tr>
+<tr>
+<td><code>--langs</code></td>
+<td>only these languages (<code>en,zh</code>)</td>
+</tr>
+</tbody></table>
+<p>Only what an export wrote is replaced: the list is <code>.cms-export.json</code> in the folder, and the files of the last export that are gone now are deleted. Other files of the folder (the pictures of a README, say) stay. A folder whose <code>index.html</code> is not from an export (another site) is left alone unless <code>--force</code>; if it was overwritten anyway, git brings it back (<code>git checkout -- &lt;folder&gt;</code> and <code>git clean -fd &lt;folder&gt;</code>).</p>
+<p>The CMS Starter has it as a script: <code>npm run update-docs</code> writes its site into <code>docs/</code> while <code>npm run dev</code> runs.</p>
+<h2 id="what-works-and-what-doesn-t"><a class="header-anchor" href="#what-works-and-what-doesn-t">#</a>What works and what doesn&#39;t</h2><table>
+<thead>
+<tr>
+<th>Works</th>
+<th>Doesn&#39;t</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>the pages, their texts and pictures as published</td>
+<td>the pages that were not exported (they show the not-found page)</td>
+</tr>
+<tr>
+<td>links between pages, back and forward of the browser</td>
+<td>forms (sending needs the server), sign-in of members</td>
+</tr>
+<tr>
+<td>other languages (<code>/en/...</code>) and the language switch</td>
+<td>lists that change (they show what they showed at the export), search, <code>?page=2</code></td>
+</tr>
+<tr>
+<td>light and dark</td>
+<td>flows, data from the app&#39;s functions after the export</td>
+</tr>
+</tbody></table>
+<p>Export from the server the site really runs on, or from <code>npm run dev</code>: the files are a finished site either way (the reloads of development are switched off in them).</p>
+<h2 id="docs-made-with-the-cms"><a class="header-anchor" href="#docs-made-with-the-cms">#</a>Docs made with the CMS</h2><p>The CMS Starter has a page <code>/docs</code> in the frame <code>docs</code>: a menu on the left (Links in a Column of the frame), the page, and &quot;On this page&quot; on the right.</p>
+<img src="/lupine.js/assets/doc/cms/en/site-docs.png" width="100%" alt="The docs page of the CMS Starter">
+
+<p>To make the docs of a project:</p>
+<ol>
+<li>Make a page for each topic (<code>/docs/install</code>, <code>/docs/pages</code> …), with the frame <code>docs</code>. <strong>Rich text</strong> takes Markdown: headings, lists, code.</li>
+<li>Change the menu in the frame <code>docs</code>: one <strong>Link</strong> for each page.</li>
+<li>Publish them, then <strong>Export as a static site</strong> with the folder of the repository and the pages under <code>/docs</code>.</li>
+</ol>
+<p>The pages are the same in the apps of the site, and they stay editable: anybody who can open the admin changes them without touching code.</p>

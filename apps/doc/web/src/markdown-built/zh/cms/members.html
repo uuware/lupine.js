@@ -1,0 +1,43 @@
+<h1 id="会员"><a class="header-anchor" href="#会员">#</a>会员</h1><p>会员是访客的账号：他们在网站（和应用）里注册、登录，页面和记录可以只给他们看，或只给某些角色看。会员不是编辑者：编辑者登录的是后台。</p>
+<img src="/lupine.js/assets/doc/cms/zh/members.png" width="100%" alt="网站 › 会员">
+
+<p><strong>网站 › 会员</strong> 列出所有会员：邮箱、名字、角色、注册时间和最近登录。<strong>编辑</strong> 修改名字、角色或密码（改了密码，他在别处的登录都会退出）；<strong>停用</strong> 让账号不能用，但不删除；<strong>删除</strong> 会先确认（他保存的记录会留下）。</p>
+<p><strong>新会员</strong> 手动建一个：</p>
+<img src="/lupine.js/assets/doc/cms/zh/members-new.png" width="100%" alt="新会员">
+
+<h2 id="开启会员"><a class="header-anchor" href="#开启会员">#</a>开启会员</h2><p>会员是服务器上的一个选项。没开启时，页面上会说明，<strong>新会员</strong> 也不能点。开发者在 <code>api/src/service/api.ts</code> 里开启：</p>
+<pre><code class="language-ts">new CmsApi({ langs: [&#39;zh&#39;, &#39;en&#39;], members: true, seedBundle: siteFile });
+// 或者带选项
+new CmsApi({ members: { signup: false, roles: [&#39;member&#39;], days: 30 } });
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>signup</code></td>
+<td>访客可以自己注册（默认 <code>true</code>）；<code>false</code>：只有编辑者能添加会员</td>
+</tr>
+<tr>
+<td><code>roles</code></td>
+<td>新会员的角色（默认 <code>[&#39;member&#39;]</code>）</td>
+</tr>
+<tr>
+<td><code>days</code></td>
+<td>登录在最后一次使用后保持这么多天（默认 30）</td>
+</tr>
+</tbody></table>
+<p>CMS Starter 已经开启了会员。</p>
+<h2 id="在页面上注册和登录"><a class="header-anchor" href="#在页面上注册和登录">#</a>在页面上注册和登录</h2><p>设置了 <strong>或者：会员账号</strong> 的 <strong>表单</strong> 区块就是账号表单：<strong>登录</strong>、<strong>注册</strong>、<strong>修改密码</strong> 或 <strong>账号资料</strong>（名字）。它的字段会自动出现；用 <strong>提交按钮</strong> 提交。按钮的动作 <strong>会员退出登录</strong> 用来退出。</p>
+<p>在网站上，会员的登录保存在 cookie 里；应用则保存它的 token。</p>
+<h2 id="角色"><a class="header-anchor" href="#角色">#</a>角色</h2><p>角色就是一些词：<code>member</code>、<code>staff</code>、<code>vip</code>。一个会员可以有几个角色（编辑 › 角色，用逗号隔开）。角色用在三个地方：</p>
+<ul>
+<li>页面的 <strong>谁能看</strong>（设计器的页面面板）：需要登录，或某些角色。其他人看到网站的 <code>403</code> 页面（用这个 id 建一个页面：比如一段文字和一个登录表单）；</li>
+<li>集合的 <strong>权限</strong>（<a href="javascript:lpPressLoad('/zh/cms/data#%E6%9D%83%E9%99%90-%E8%B0%81%E8%83%BD%E5%81%9A%E4%BB%80%E4%B9%88')">数据</a>）：<code>login</code>（已登录）、角色，以及&quot;创建者 等于 <code>$USER</code>&quot;这样的条件（自己的记录）；</li>
+<li>流程的 <strong>谁能运行</strong>（<a href="javascript:lpPressLoad('/zh/cms/flows')">流程</a>）。</li>
+</ul>
+<p>在文字和条件里，会员是 <code>user</code>：<code>{{user.name}}</code>，<strong>显示条件</strong> 写 <code>user</code>（已登录）、<code>!user</code>（未登录）。</p>
+<h2 id="会员管理网站"><a class="header-anchor" href="#会员管理网站">#</a>会员管理网站</h2><p>有 <code>admin</code> 角色的会员（修改 › 角色：<code>member, admin</code>）用邮箱和密码在 <code>/admin</code> 登录，和 <code>.env</code> 的 <code>ADMIN_USER</code> 一样管理网站：<strong>管理</strong> 下面的页面、页面、数据、流程和会员。服务器的工具、<strong>步骤</strong> 和恢复默认模板只有 devadmin 能用。别的角色：<code>new CmsApi({ memberAdmins: [&#39;admin&#39;, &#39;editor&#39;] })</code>；<code>memberAdmins: false</code>：不用会员管理员。</p>

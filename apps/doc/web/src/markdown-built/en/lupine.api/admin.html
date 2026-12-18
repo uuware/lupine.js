@@ -36,7 +36,7 @@ devAdminPageRouter.setFilter(checkDevAdmin);
 pageRouter.use(&#39;/admin&#39;, devAdminPageRouter);
 bindRouter(pageRouter);
 </code></pre>
-<p><code>devAdminPageRouter</code> has <code>/admin/login</code>, <code>/admin/menu</code>, <code>/admin/cms</code> and the console itself. The pages follow the folder of their entry (the first part of the address); <code>adminFrameHelper.setBase(&#39;/tools&#39;)</code> sets another one.</p>
+<p><code>devAdminPageRouter</code> has <code>/admin/login</code> and the console itself. The pages follow the folder of their entry (the first part of the address); <code>adminFrameHelper.setBase(&#39;/tools&#39;)</code> sets another one.</p>
 <h2 id="who-may-sign-in"><a class="header-anchor" href="#who-may-sign-in">#</a>Who may sign in</h2><table>
 <thead>
 <tr>
@@ -77,18 +77,8 @@ bindRouter(pageRouter);
 </tr>
 <tr>
 <td>Contents</td>
-<td>Menu List, Page List, Process List</td>
-<td>menus, pages (with a visual designer at <code>/admin/cms</code>) and processes kept in the database</td>
-</tr>
-<tr>
-<td></td>
 <td>Virtual Albums, Public Assets</td>
-<td>uploaded pictures and public files</td>
-</tr>
-<tr>
-<td></td>
-<td>Content Data</td>
-<td>export and import of the contents</td>
+<td>uploaded pictures and public files. Pages, menus, data and flows of a site: <a href="https://github.com/uuware/lupine.js/tree/main/packages/lupine.cms">lupine.cms</a> adds a group of its own to the menu (Site)</td>
 </tr>
 <tr>
 <td>DB</td>

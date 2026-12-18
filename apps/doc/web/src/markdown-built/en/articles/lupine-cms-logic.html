@@ -1,0 +1,137 @@
+<h1 id="business-logic-without-a-backend-flows-rules-live-pages-and-payments-in-lupine-cms"><a class="header-anchor" href="#business-logic-without-a-backend-flows-rules-live-pages-and-payments-in-lupine-cms">#</a>Business logic without a backend: flows, rules, live pages and payments in lupine.cms</h1><p><img src="/lupine.js/assets/doc/cms-articles/cms-flow-steps.png" alt="The coupon steps of the order flow"></p>
+<p>The hard part of a coffee shop app is not the menu page. It is the four questions that every app with money in it has to answer:</p>
+<ol>
+<li><strong>Who may see what?</strong> A member sees their own orders, the staff see all of them, and a guest sees one order: the one they just placed.</li>
+<li><strong>What does the server work out itself?</strong> The price of a large iced latte with oat milk, the coupon, the total. Whatever the phone sends as a price must not count.</li>
+<li><strong>What happens when something changes?</strong> The barista marks an order ready, and the customer&#39;s screen, the kitchen board and the counter&#39;s screen should all know at once.</li>
+<li><strong>How does the money come in?</strong> Through WeChat Pay, Alipay or Stripe, exactly once, even if the provider calls twice.</li>
+</ol>
+<p>In the <a href="https://uuware.github.io/lupine.js/en/articles/lupine-cms-apps">coffee shop built with lupine.cms</a> all four are answered without a backend of its own: with <strong>rules</strong>, <strong>flows</strong>, <strong>live data sources</strong> and the <strong>payment step</strong>. This article opens it up. The snippets are the real definitions from the shop&#39;s template, the same data the designer shows as forms.</p>
+<h2 id="1-rules-who-sees-which-order"><a class="header-anchor" href="#1-rules-who-sees-which-order">#</a>1. Rules: who sees which order</h2><p>A collection carries its own rules. These are the orders:</p>
+<pre><code class="language-ts">access: {
+  // a member: their own orders (and only these fields); the staff: all
+  list: [{ roles: [&#39;login&#39;], filter: { created_by: &#39;$USER&#39; }, fields: [&#39;created_at&#39;, &#39;number&#39;, &#39;code&#39;, &#39;items&#39;, &#39;total&#39;, &#39;status&#39;] }, { roles: STAFF }],
+  get: [{ roles: [&#39;login&#39;], filter: { created_by: &#39;$USER&#39; } }, { roles: STAFF }],
+},
+</code></pre>
+<p>There is no rule for guests at all, so a guest can&#39;t list orders. But a guest who has just ordered must see their order. For that the order page reads <strong>one record by a secret</strong>:</p>
+<pre><code class="language-ts">data: { o: { from: &#39;collection&#39;, collection: &#39;orders&#39;, key: { field: &#39;code&#39;, value: bind(&#39;params.code&#39;) }, notFound: true, live: true } }
+</code></pre>
+<p>Each order gets <code>code(10)</code>, a random code of ten characters, and its page is <code>/o/&lt;code&gt;</code>. Whoever has the address sees that order and nothing else. The same pattern gives each table its QR code: <code>/t/&lt;token&gt;</code>.</p>
+<p>The rules are not a feature of the pages. They hold for every way in: the pages, the apps, the data API, CSV exports, charts and the MCP endpoint for AI agents.</p>
+<h2 id="2-flows-the-server-prices-the-cart"><a class="header-anchor" href="#2-flows-the-server-prices-the-cart">#</a>2. Flows: the server prices the cart</h2><p>The cart lives on the phone (<code>local.cart</code>), and it shows prices so the customer can see a total. When the order is sent, the flow <code>place_order</code> throws those prices away and works everything out again from the products:</p>
+<pre><code class="language-ts">{ id: &#39;products&#39;, type: &#39;record.list&#39;, opts: { collection: &#39;product&#39;, filter: { id: { _in: &#39;{{ pluck(input.items, &quot;product&quot;) }}&#39; } } } },
+{ id: &#39;lines&#39;, type: &#39;loop&#39;, opts: { list: &#39;{{input.items}}&#39;, as: &#39;line&#39;, collect: &#39;{{ { product: vars.p.id, qty: vars.qty, price: vars.unit, sum: round(vars.unit * vars.qty, 2) } }}&#39; },
+  steps: [
+    { id: &#39;p&#39;, type: &#39;set&#39;, opts: { name: &#39;p&#39;, value: &#39;{{ lookup(steps.products, &quot;id&quot;, number(line.product)) }}&#39; } },
+    { id: &#39;sold&#39;, type: &#39;check.rule&#39;, opts: { cond: expr(&#39;vars.p &amp;&amp; vars.p.on&#39;), field: &#39;items&#39;, message: t(&#39;…&#39;, &#39;Something in the cart is no longer sold: take it out&#39;) } },
+    { id: &#39;left&#39;, type: &#39;check.rule&#39;, opts: { cond: expr(&#39;!vars.p.sold_out&#39;), field: &#39;items&#39;, message: t(&#39;…&#39;, &#39;{{vars.p.name.en}} is sold out&#39;) } },
+    // … the chosen options by their place, and their prices
+    { id: &#39;unit&#39;, type: &#39;set&#39;, opts: { name: &#39;unit&#39;, value: &#39;{{ round(vars.p.price + sumOf(vars.p.specs, &quot;options[vars.k[index]].price ?? 0&quot;), 2) }}&#39; } },
+  ] },
+{ id: &#39;sub&#39;, type: &#39;set&#39;, opts: { name: &#39;sub&#39;, value: &#39;{{ round(sumOf(steps.lines, &quot;sum&quot;), 2) }}&#39; } },
+</code></pre>
+<p>A few things to notice:</p>
+<ul>
+<li><strong>Steps have ids, and later steps read earlier ones</strong>: <code>steps.products</code>, <code>steps.lines</code>. Variables (<code>vars.p</code>) are set by <code>set</code>.</li>
+<li><strong>The values are expressions</strong> in <code>{{ }}</code>: a small language with names, arithmetic, conditions and a fixed list of functions (<code>round</code>, <code>sumOf</code>, <code>lookup</code>, <code>today</code>, <code>upper</code> …). It is not JavaScript. A page or an editor can&#39;t run arbitrary code on the server through it.</li>
+<li><strong>A check fails into a field</strong>: <code>check.rule</code> with <code>field: &#39;items&#39;</code> puts its message under that field of the form, in the language of the page. The customer sees &quot;Latte is sold out&quot; where the cart is.</li>
+<li>The order then gets the <strong>next number of the day</strong> (<code>counter.next</code> with the name <code>pickup-{{today()}}</code>), is saved with its lines, and the answer gives the page the order&#39;s code.</li>
+</ul>
+<h2 id="3-coupons-a-few-more-steps"><a class="header-anchor" href="#3-coupons-a-few-more-steps">#</a>3. Coupons: a few more steps</h2><p>The picture at the top is the coupon part of the same flow. Here it is as data:</p>
+<pre><code class="language-ts">{ id: &#39;off&#39;, type: &#39;set&#39;, opts: { name: &#39;off&#39;, value: 0 } },
+{ id: &#39;coupon&#39;, type: &#39;if&#39;, opts: { cond: expr(&#39;!!trim(input.coupon)&#39;) }, steps: [
+  { id: &#39;c&#39;, type: &#39;record.get&#39;, opts: { collection: &#39;coupon&#39;, filter: { code: &#39;{{ upper(trim(input.coupon)) }}&#39;, on: true } } },
+  { id: &#39;real&#39;, type: &#39;check.rule&#39;, opts: {
+      cond: expr(&#39;!!steps.c &amp;&amp; (!steps.c.from || steps.c.from &lt;= today()) &amp;&amp; (!steps.c.to || steps.c.to &gt;= today()) &amp;&amp; (!steps.c.max_uses || steps.c.uses &lt; steps.c.max_uses)&#39;),
+      field: &#39;coupon&#39;, message: t(&#39;…&#39;, &quot;This coupon can&#39;t be used&quot;) } },
+  { id: &#39;enough&#39;, type: &#39;check.rule&#39;, opts: { cond: expr(&#39;vars.sub &gt;= (steps.c.min_total || 0)&#39;), field: &#39;coupon&#39;,
+      message: t(&#39;…&#39;, &#39;This coupon is for orders of {{steps.c.min_total}} or more&#39;) } },
+  { id: &#39;took&#39;, type: &#39;set&#39;, opts: { name: &#39;off&#39;, value: &#39;{{ round(min(vars.sub, (steps.c.amount || 0) + vars.sub * (steps.c.percent || 0) / 100), 2) }}&#39; } },
+] },
+</code></pre>
+<p>Then the order is saved with <code>total: round(vars.sub - vars.off, 2)</code>, and the coupon counts one more use:</p>
+<pre><code class="language-ts">{ id: &#39;use&#39;, type: &#39;record.update&#39;, opts: { collection: &#39;coupon&#39;, id: { $bind: &#39;steps.c.id&#39; }, data: { uses: { _inc: 1 } } } }
+</code></pre>
+<p><code>_inc</code> adds to the number in the database itself, without reading it first, so two orders at the same moment both count. The staff make coupons in the admin (Data › Coupons): <code>WELCOME5</code> takes 5 off from 20, <code>LATTE10</code> takes 10% off, and a coupon can have dates and a number of uses. No code was written for any of it.</p>
+<h2 id="4-live-pages-the-kitchen-and-the-customer-see-the-same-order"><a class="header-anchor" href="#4-live-pages-the-kitchen-and-the-customer-see-the-same-order">#</a>4. Live pages: the kitchen and the customer see the same order</h2><p><img src="/lupine.js/assets/doc/cms-articles/cms-live.png" alt="A change on the server and the pages that follow it"></p>
+<p>The barista presses <em>Ready</em> on the kitchen board. That runs a small flow, <code>order_status</code>, which updates the order and, if it belongs to a member, leaves a notice:</p>
+<pre><code class="language-ts">{ id: &#39;save&#39;, type: &#39;record.update&#39;, opts: { collection: &#39;orders&#39;, id: { $bind: &#39;input.id&#39; }, data: { status: &#39;{{input.status}}&#39; } } },
+{ id: &#39;ready&#39;, type: &#39;if&#39;, opts: { cond: expr(&quot;input.status == &#39;ready&#39; &amp;&amp; !!steps.save.created_by&quot;) }, steps: [
+  { id: &#39;tell&#39;, type: &#39;notify&#39;, opts: { to: &#39;{{steps.save.created_by}}&#39;, title: t(&#39;…&#39;, &#39;Order {{steps.save.number}} is ready&#39;), link: &#39;/o/{{steps.save.code}}&#39; } },
+] },
+</code></pre>
+<p>Nothing in it says &quot;update the screens&quot;. The screens follow on their own, because their data sources are <strong>live</strong>:</p>
+<ul>
+<li>the kitchen board lists orders by status with <code>live: true</code>;</li>
+<li>the counter&#39;s screen of numbers reads a flow with <code>live: [&#39;orders&#39;]</code>;</li>
+<li>the customer&#39;s order page reads its order with <code>live: true</code>, as shown above.</li>
+</ul>
+<p>How it works: every write to a collection counts one more change of it, in the database. A page with live data asks the server, with the numbers it has, to answer when one of them grows (or after 25 seconds). Then it loads its data again. Because the numbers are in the database, this works across all the processes of the server, and it needs nothing beyond plain HTTP.</p>
+<p>The guest&#39;s order page is the tricky one. The guest has no right to list orders, so they can&#39;t follow the whole collection. Instead the page gets a <strong>signed name</strong> of its one record, <code>orders.&lt;id&gt;.&lt;signature&gt;</code>, which only the server can make. That record&#39;s own number grows when it changes, so the guest&#39;s page follows exactly their order and learns nothing about the others.</p>
+<h2 id="5-payments-a-step-a-provider-a-flow-that-runs-once"><a class="header-anchor" href="#5-payments-a-step-a-provider-a-flow-that-runs-once">#</a>5. Payments: a step, a provider, a flow that runs once</h2><p><img src="/lupine.js/assets/doc/cms-articles/cms-payment.png" alt="Paying an order online"></p>
+<p>The order page has a <em>Pay online</em> button. It runs this flow:</p>
+<pre><code class="language-ts">{
+  name: &#39;pay_order&#39;, trigger: { type: &#39;manual&#39; }, access: { roles: [&#39;public&#39;] },
+  input: [{ name: &#39;code&#39; }, { name: &#39;lang&#39; }],
+  steps: [
+    { id: &#39;order&#39;, type: &#39;record.get&#39;, opts: { collection: &#39;orders&#39;, filter: { code: &#39;{{input.code}}&#39; } } },
+    { id: &#39;nothing&#39;, type: &#39;if&#39;, opts: { cond: expr(&quot;!steps.order || steps.order.paid || steps.order.status == &#39;cancelled&#39;&quot;) },
+      steps: [{ id: &#39;no&#39;, type: &#39;reject&#39;, opts: { message: t(&#39;…&#39;, &#39;There is nothing to pay for this order.&#39;) } }] },
+    { id: &#39;pay&#39;, type: &#39;payment.create&#39;, opts: { amount: &#39;{{steps.order.total}}&#39;, currency: &#39;CNY&#39;, title: &#39;Lupine Coffee, order {{steps.order.number}}&#39;,
+        collection: &#39;orders&#39;, id: &#39;{{steps.order.id}}&#39;, flow: &#39;order_paid&#39;, back: &#39;/o/{{steps.order.code}}&#39; } },
+    { id: &#39;answer&#39;, type: &#39;respond&#39;, opts: { value: { url: { $bind: &#39;steps.pay.url&#39; } } } },
+  ],
+}
+</code></pre>
+<p>The amount comes <strong>from the order</strong>, never from the page. The button opens the <code>url</code> it gets back: the provider&#39;s page. When the provider says the payment went through, the CMS marks the payment paid <strong>once</strong> and runs the flow it names, <code>order_paid</code>, as the server: it sets <code>paid: true</code> and tells the member. A second call from the provider changes nothing. A failed or cancelled payment runs nothing. Because the order page is live, it turns into &quot;Paid online ✓&quot; by itself.</p>
+<p>The provider is the only code, a few lines in the app:</p>
+<pre><code class="language-ts">import { definePaymentProvider } from &#39;lupine.cms/api&#39;;
+
+definePaymentProvider({
+  name: &#39;stripe&#39;,
+  // where the payer goes to pay; p.token names the payment in the provider&#39;s calls
+  start: async (p) =&gt; {
+    const session = await createCheckout({ amount: p.amount, currency: p.currency, title: p.title, token: p.token });
+    return { url: session.url, ref: session.id };
+  },
+  // POST /api/cms/pay/notify/stripe: check the signature, say how it went
+  notify: async (req) =&gt; {
+    const event = await verifyWebhook(req);
+    return event ? { token: event.token, status: event.paid ? &#39;paid&#39; : &#39;failed&#39; } : null;
+  },
+});
+</code></pre>
+<p>(<code>createCheckout</code> and <code>verifyWebhook</code> stand for the calls of the provider&#39;s SDK.) <code>CMS_PAYMENT=stripe</code> in <code>.env</code> makes it the site&#39;s. In development there is a <strong>mock provider</strong>: a page of the server with <em>Pay</em>, <em>Fail</em> and <em>Cancel</em>, so the whole way can be tried, and tested, without an account.</p>
+<h2 id="6-tests-the-whole-shop-with-node-test"><a class="header-anchor" href="#6-tests-the-whole-shop-with-node-test">#</a>6. Tests: the whole shop with <code>node --test</code></h2><p>Because a site is data, it can be loaded into a database in memory and driven like a visitor would drive it:</p>
+<pre><code class="language-ts">import { cmsTestSite } from &#39;lupine.cms/api&#39;;
+
+const site = await cmsTestSite(await shopSite());
+// price: 1 is what a cheating phone could send; the server ignores it
+const cart = [{ product: 9, qty: 1, price: 1 }, { product: 2, qty: 2, options: [1, 1], price: 1 }];
+
+const r = await site.flow(&#39;place_order&#39;, { name: &#39;Ann&#39;, items: cart, coupon: &#39; welcome5 &#39; }, null);
+const [order] = await site.records(&#39;orders&#39;, { code: r.output.code });
+assert.deepStrictEqual([order.coupon, order.discount, order.total], [&#39;WELCOME5&#39;, 5, 63]);
+
+const pay = await site.flow(&#39;pay_order&#39;, { code: order.code }, null);
+await site.pay(pay.output.url, &#39;paid&#39;);                       // the mock provider
+assert.strictEqual((await site.flow(&#39;pay_order&#39;, { code: order.code }, null)).code, &#39;rejected&#39;); // paid already
+
+await site.close();
+</code></pre>
+<p>The shop&#39;s tests also check every way a coupon must be refused (unknown, switched off, expired, not yet valid, used up, under its minimum) and that a guest can&#39;t list coupons. The same app is also driven on real phones; that is where the screenshots of these articles come from.</p>
+<h2 id="7-when-it-needs-code"><a class="header-anchor" href="#7-when-it-needs-code">#</a>7. When it needs code</h2><p>Flows cover most of what apps do, but not all. The way out is small and stays inside the CMS:</p>
+<ul>
+<li><code>defineAction</code> adds a <strong>step</strong> that every flow can use (send an SMS, call your ERP). It appears in the designer with its options.</li>
+<li>A developer can also write a step <strong>in the admin</strong>: a type, its options and the body of an async function. It runs on the server, so only the developer account can write it.</li>
+<li><code>onRecord(&#39;order&#39;, { before })</code> runs before or after a record is written, whoever writes it.</li>
+<li><code>defineData</code> gives pages data from your own code, and <code>defineBlock</code> adds a block.</li>
+</ul>
+<h2 id="8-and-an-ai-agent-can-write-the-flows"><a class="header-anchor" href="#8-and-an-ai-agent-can-write-the-flows">#</a>8. And an AI agent can write the flows</h2><p>The site has an MCP endpoint at <code>/api/cms/mcp</code>. An agent such as Claude Code or Cursor can list the collections, read a flow, write a new one and try it with <code>test_flow</code>, which writes nothing unless asked. Pages are saved as drafts for a person to publish. Since flows are data with a short list of step types, they are much easier for an agent to get right than a new backend.</p>
+<h2 id="the-point"><a class="header-anchor" href="#the-point">#</a>The point</h2><p>Rules, flows, live data and payments are four small ideas, and the coffee shop is made only of them and of pages. The same ideas run the forum, the bookings, the money book and the rest. That is what lets lupine.cms build apps rather than just sites: the logic lives where the data lives, it is checked by the server, and a change to it reaches every app the moment it is published.</p>
+<ul>
+<li>First article: <a href="https://uuware.github.io/lupine.js/en/articles/lupine-cms">lupine.cms: design a page in the browser, get the web site and the apps</a></li>
+<li>Second article: <a href="https://uuware.github.io/lupine.js/en/articles/lupine-cms-apps">Eight apps, no page code</a></li>
+<li>Documentation: <a href="https://uuware.github.io/lupine.js/en/cms/flows">Flows</a>, <a href="https://uuware.github.io/lupine.js/en/cms/data">Data</a>, <a href="https://uuware.github.io/lupine.js/en/cms/apps">Building apps</a>, <a href="https://uuware.github.io/lupine.js/en/cms/agents">AI agents</a></li>
+</ul>

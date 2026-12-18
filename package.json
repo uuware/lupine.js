@@ -112,6 +112,7 @@
     "bench:run-mac": "lupine-native macos --run --app=native-bench",
     "bench:run-exe": "lupine-native windows --run --app=native-bench",
     "cs:build": "lupine-build --env=.env.production --dev=0 --obfuscate=0 --apps=lupine-template-cms-starter",
+    "cs:update-docs": "node packages/lupine.cms/bin/lupine-cms.mjs export --site=http://cms-starter.app.localhost:11080 --out=apps/lupine-template-cms-starter/docs --base=/lupine-template-cms-starter",
     "cs:bump": "lupine-native bump --app=lupine-template-cms-starter",
     "cs:icons": "lupine-native icons --app=lupine-template-cms-starter",
     "cs:build-android": "lupine-native android --release --env=.env.mobile --app=lupine-template-cms-starter",

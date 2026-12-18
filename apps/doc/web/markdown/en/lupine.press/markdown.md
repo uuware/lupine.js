@@ -202,7 +202,7 @@ Other keys of the front matter are allowed and kept in the data, but neither `Pr
 - The address is used as it is. Put the pictures in a folder that `copyFiles` of `lupine.json` copies into the site, such as `web/assets` (served at `/assets/...`).
 - A site in a folder (GitHub Pages) needs the folder in the path. This site keeps its pictures in `web/src/lupine.js/assets`, copies them to `/lupine.js/assets` and writes `/lupine.js/assets/...` everywhere, so the same address works on the server and on GitHub Pages.
 - The apps on iOS, Android, macOS and Windows load pictures with a full address (`https://...`). A path of the site is not on the device; the app shows the `alt` text instead.
-- `width` of an `<img>` holds on the web; the app fits a picture into the width of the text.
+- `width` of an `<img>` (`240`, `240px`, `50%`) holds on the web and in the app, at most the width of the text. Pictures in one line, in a table or with `<br><sub>a note</sub>` under them stay side by side, smaller on a narrow screen.
 
 ## Code
 
@@ -227,7 +227,7 @@ The HTML is made by [marked](https://marked.js.org) with GitHub Flavored Markdow
 | tables, with alignment | yes |
 | ~~strikethrough~~, autolinks | yes |
 | blockquotes, horizontal rules | yes |
-| inline HTML (`<img>`, `<table>`, `<br>`) | yes on the web; the app shows the text, pictures, tables and lists of it and ignores styles and scripts |
+| inline HTML (`<img>`, `<table>`, `<br>`, `<sub>`) | yes on the web; the app shows the text, pictures (with their width), tables and lists of it and ignores styles and scripts |
 | GitHub alerts (`> [!NOTE]`), mermaid, math, `:::` containers | no: an alert is an ordinary blockquote with the text `[!NOTE]` |
 
 ## How the build works

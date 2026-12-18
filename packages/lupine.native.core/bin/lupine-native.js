@@ -128,12 +128,13 @@ const deliver = async (result) => {
   installer.install(platform, { adb, device: target, result, id: config.id, run: flag('run'), sh });
 };
 /**
- * The server of the app (WEB.API_BASE_URL of its env file) on this computer (http://127.0.0.1:<port>, localhost): an
- * Android phone or emulator reaches it as its own 127.0.0.1 through adb reverse. serial '': the only device.
+ * The server of the app (WEB.API_BASE_URL of its env file) on this computer (http://127.0.0.1:<port>, localhost,
+ * <app>.app.localhost): an Android phone or emulator reaches it as its own 127.0.0.1 through adb reverse (it takes
+ * *.localhost for 127.0.0.1 too). serial '': the only device.
  */
 const reverseLocalServer = (adb, serial) => {
   const url = webBuild.webEnvOf(env, site.name || app.name).API_BASE_URL || '';
-  const local = /^(https?):\/\/(?:127\.0\.0\.1|localhost)(?::(\d+))?(?:[/?#]|$)/i.exec(url);
+  const local = /^(https?):\/\/(?:127\.0\.0\.1|(?:[a-z0-9-]+\.)*localhost)(?::(\d+))?(?:[/?#]|$)/i.exec(url);
   if (!local || !fs.existsSync(adb)) return;
   const port = local[2] || (local[1].toLowerCase() === 'https' ? '443' : '80');
   const r = require('child_process').spawnSync(adb, [...(serial ? ['-s', serial] : []), 'reverse', `tcp:${port}`, `tcp:${port}`], { encoding: 'utf8' });

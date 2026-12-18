@@ -1,11 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { addCmsTexts, cmsLanguages, cmsText, L } from './i18n';
+import { addCmsTexts, cmsLanguages, cmsText, L, localized } from './i18n';
 import { errorText } from './collections';
 import { labelOf } from '../blocks/registry';
 import { zhDesigner } from '../i18n/zh-designer';
 import { zhSite } from '../i18n/zh-site';
-import { pickText, textIn, withText } from './values';
+import { pickText, resolveValue, textIn, withText } from './values';
 import { splitLang } from './routes';
 
 describe('languages', () => {
@@ -18,6 +18,15 @@ describe('languages', () => {
     assert.equal(cmsText('nothing.here', 'Nothing {x}', 'de', { x: 1 }), 'Nothing 1');
     assert.deepEqual(cmsLanguages().slice(0, 1), ['en']);
     assert.ok(cmsLanguages().includes('fr') && cmsLanguages().includes('zh'));
+  });
+  it('texts of the code as defaults: shown in the language, copied into a page in its languages', () => {
+    const s = { lang: 'zh', defaultLang: 'zh', scope: {} };
+    assert.equal(resolveValue(L('site.home', 'Home'), s), '首页');
+    assert.deepEqual(resolveValue([{ label: L('site.home', 'Home'), link: '/' }], { ...s, lang: 'en' }), [{ label: 'Home', link: '/' }]);
+    assert.deepEqual(localized({ props: { title: L('site.home', 'Home'), n: 2 }, list: [L('site.home', 'Home')] }, ['zh', 'en']), {
+      props: { title: { zh: '首页', en: 'Home' }, n: 2 },
+      list: [{ zh: '首页', en: 'Home' }],
+    });
   });
   it('labels of the code, errors of fields', () => {
     assert.equal(labelOf(L('site.home', 'Home'), 'zh'), '首页');

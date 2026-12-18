@@ -10,7 +10,13 @@ import { apiCache, Db } from 'lupine.api';
 //   cms_flow, cms_flow_version: flows (the latest) and each version saved (a run names the version it ran)
 //   cms_flow_run: the log of runs (each step: what it gave, its error; secrets hidden)
 //   cms_flow_job: runs for later (after a record was written, at a time), tried again when a step allows it
-//   cms_member, cms_member_session: the accounts of visitors (members.ts) and their sign-ins (the hash of the token)
+//   cms_member, cms_member_session: the accounts of visitors (members.ts) and their sign-ins (the hash of the token);
+//   cms_member_reset: a code by mail to set a new password (its hash)
+//   cms_package, cms_package_item: packages of the design (packages.ts) and what is in each (none: the draft area)
+//   cms_change: a number for each collection (and each member's notices) that grows with every change (live.ts: pages
+//   that follow their data); cms_notice: the notices of members (notices.ts); cms_comment: comments on records
+//   (comments.ts); cms_history: what changed in the records of a collection with history (collections.ts);
+//   cms_payment: payments asked by flows (payments.ts; the amount in cents)
 
 const SQLITE = [
   `CREATE TABLE IF NOT EXISTS $__cms_page (
@@ -125,6 +131,83 @@ const SQLITE = [
     expires_at BIGINT NOT NULL
   )`,
   'CREATE INDEX IF NOT EXISTS $__cms_member_session_member ON $__cms_member_session (member_id)',
+  `CREATE TABLE IF NOT EXISTS $__cms_member_reset (
+    member_id INTEGER NOT NULL PRIMARY KEY,
+    code_hash VARCHAR(64) NOT NULL,
+    expires_at BIGINT NOT NULL,
+    tries INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE IF NOT EXISTS $__cms_package (
+    name VARCHAR(40) NOT NULL PRIMARY KEY,
+    info TEXT NOT NULL,
+    updated_at VARCHAR(30) NOT NULL,
+    updated_by VARCHAR(80) NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS $__cms_package_item (
+    kind VARCHAR(12) NOT NULL,
+    name VARCHAR(90) NOT NULL,
+    package VARCHAR(40) NOT NULL,
+    PRIMARY KEY (kind, name)
+  )`,
+  `CREATE TABLE IF NOT EXISTS $__cms_change (
+    name VARCHAR(100) NOT NULL PRIMARY KEY,
+    n BIGINT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS $__cms_notice (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id VARCHAR(40) NOT NULL,
+    kind VARCHAR(30),
+    title VARCHAR(300) NOT NULL,
+    body TEXT,
+    link VARCHAR(500),
+    read_at VARCHAR(30),
+    created_at VARCHAR(30) NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS $__cms_notice_member ON $__cms_notice (member_id, id)',
+  `CREATE TABLE IF NOT EXISTS $__cms_comment (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    collection VARCHAR(60) NOT NULL,
+    record_id BIGINT NOT NULL,
+    parent_id BIGINT,
+    member_id VARCHAR(40) NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    body TEXT NOT NULL,
+    rating INTEGER,
+    status VARCHAR(10) NOT NULL,
+    created_at VARCHAR(30) NOT NULL,
+    updated_at VARCHAR(30) NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS $__cms_comment_record ON $__cms_comment (collection, record_id, id)',
+  `CREATE TABLE IF NOT EXISTS $__cms_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    collection VARCHAR(60) NOT NULL,
+    record_id BIGINT NOT NULL,
+    action VARCHAR(10) NOT NULL,
+    by_id VARCHAR(80),
+    by_name VARCHAR(100),
+    at VARCHAR(30) NOT NULL,
+    changes TEXT
+  )`,
+  'CREATE INDEX IF NOT EXISTS $__cms_history_record ON $__cms_history (collection, record_id, id)',
+  `CREATE TABLE IF NOT EXISTS $__cms_payment (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token VARCHAR(64) NOT NULL UNIQUE,
+    provider VARCHAR(30) NOT NULL,
+    amount BIGINT NOT NULL,
+    currency VARCHAR(3) NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    status VARCHAR(10) NOT NULL,
+    collection VARCHAR(60),
+    record_id BIGINT,
+    flow VARCHAR(100),
+    back VARCHAR(500),
+    member_id VARCHAR(40),
+    provider_ref VARCHAR(120),
+    created_at VARCHAR(30) NOT NULL,
+    updated_at VARCHAR(30) NOT NULL,
+    paid_at VARCHAR(30)
+  )`,
+  'CREATE INDEX IF NOT EXISTS $__cms_payment_record ON $__cms_payment (collection, record_id)',
 ];
 
 const MYSQL = [
@@ -248,6 +331,91 @@ const MYSQL = [
     expires_at BIGINT NOT NULL,
     PRIMARY KEY (token_hash),
     KEY $__cms_member_session_member (member_id)
+  ) DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS $__cms_member_reset (
+    member_id BIGINT NOT NULL,
+    code_hash VARCHAR(64) NOT NULL,
+    expires_at BIGINT NOT NULL,
+    tries INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (member_id)
+  ) DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS $__cms_package (
+    name VARCHAR(40) NOT NULL,
+    info TEXT NOT NULL,
+    updated_at VARCHAR(30) NOT NULL,
+    updated_by VARCHAR(80) NOT NULL,
+    PRIMARY KEY (name)
+  ) DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS $__cms_package_item (
+    kind VARCHAR(12) NOT NULL,
+    name VARCHAR(90) NOT NULL,
+    package VARCHAR(40) NOT NULL,
+    PRIMARY KEY (kind, name)
+  ) DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS $__cms_change (
+    name VARCHAR(100) NOT NULL,
+    n BIGINT NOT NULL,
+    PRIMARY KEY (name)
+  ) DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS $__cms_notice (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    member_id VARCHAR(40) NOT NULL,
+    kind VARCHAR(30),
+    title VARCHAR(300) NOT NULL,
+    body TEXT,
+    link VARCHAR(500),
+    read_at VARCHAR(30),
+    created_at VARCHAR(30) NOT NULL,
+    PRIMARY KEY (id),
+    KEY $__cms_notice_member (member_id, id)
+  ) DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS $__cms_comment (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    collection VARCHAR(60) NOT NULL,
+    record_id BIGINT NOT NULL,
+    parent_id BIGINT,
+    member_id VARCHAR(40) NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    body TEXT NOT NULL,
+    rating INT,
+    status VARCHAR(10) NOT NULL,
+    created_at VARCHAR(30) NOT NULL,
+    updated_at VARCHAR(30) NOT NULL,
+    PRIMARY KEY (id),
+    KEY $__cms_comment_record (collection, record_id, id)
+  ) DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS $__cms_history (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    collection VARCHAR(60) NOT NULL,
+    record_id BIGINT NOT NULL,
+    action VARCHAR(10) NOT NULL,
+    by_id VARCHAR(80),
+    by_name VARCHAR(100),
+    at VARCHAR(30) NOT NULL,
+    changes MEDIUMTEXT,
+    PRIMARY KEY (id),
+    KEY $__cms_history_record (collection, record_id, id)
+  ) DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS $__cms_payment (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    token VARCHAR(64) NOT NULL,
+    provider VARCHAR(30) NOT NULL,
+    amount BIGINT NOT NULL,
+    currency VARCHAR(3) NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    status VARCHAR(10) NOT NULL,
+    collection VARCHAR(60),
+    record_id BIGINT,
+    flow VARCHAR(100),
+    back VARCHAR(500),
+    member_id VARCHAR(40),
+    provider_ref VARCHAR(120),
+    created_at VARCHAR(30) NOT NULL,
+    updated_at VARCHAR(30) NOT NULL,
+    paid_at VARCHAR(30),
+    PRIMARY KEY (id),
+    UNIQUE KEY $__cms_payment_token (token),
+    KEY $__cms_payment_record (collection, record_id)
   ) DEFAULT CHARSET=utf8mb4`,
 ];
 

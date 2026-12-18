@@ -31,7 +31,17 @@ export const hrefOf = (b: BlockArgs, event = 'press'): string | undefined => {
 export const textStyle = (b: BlockArgs, base: { [key: string]: unknown }): Style<TextStyle> => {
   const own: { [key: string]: unknown } = {};
   for (const k of Object.keys(base)) own[k] = colorValue(base[k], b.ctx.site);
-  return { ...b.view, ...own, ...b.ctx.inherit, ...b.ownText } as Style<TextStyle>;
+  const style: { [key: string]: unknown } = { ...b.view, ...own, ...b.ctx.inherit, ...b.ownText };
+  // a size of its own (or from around) with the line height of the block: the line goes with the size, as much higher
+  // as the block's is (a number of 56 in a line of 24 is cut on phones, it runs over the lines around on the web)
+  const set = (k: string) => k in (b.ownText as object) || k in (b.ctx.inherit as object) || k in (b.view as object);
+  const size = style.fontSize;
+  if (typeof base.lineHeight === 'number' && typeof base.fontSize === 'number' && base.fontSize > 0 && !set('lineHeight') && set('fontSize')) {
+    const ratio = base.lineHeight / base.fontSize;
+    if (typeof size === 'number') style.lineHeight = Math.round(size * ratio);
+    else if (typeof size === 'function') style.lineHeight = () => Math.round(Number((size as () => unknown)()) * ratio);
+  }
+  return style as Style<TextStyle>;
 };
 
 /** a number of a field ('12' too), or the fallback */

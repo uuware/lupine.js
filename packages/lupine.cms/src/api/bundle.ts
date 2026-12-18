@@ -5,15 +5,17 @@
  */
 import { BUNDLE_FORMAT, BundleItem, BundlePart, BundleResult, bundleProblem, CmsBundle } from '../shared/bundle';
 import { checkCollection, checkRecord, CollectionDef } from '../shared/collections';
-import { checkFlow, FlowDef } from '../shared/flows';
+import { FlowDef, walkSteps } from '../shared/flows';
 import { migrateDoc } from '../shared/migrate';
 import { isObject, PageDoc, SiteInfo } from '../shared/model';
 import { ID_PATTERN, splitCopy } from '../shared/routes';
+import { checkSwatches } from '../shared/swatches';
 import { errorsOf, validateDoc } from '../shared/validate';
-import { allCollections, DataError, listCollections, listRecords, restoreRecord, saveCollection } from './collections';
-import { actionTypes, FlowError, listFlows, saveFlow } from './flows';
-import { listMedia, mediaPath, putMedia, readMedia } from './media';
-import { createPage, getPage, getSite, listPages, publishPage, saveDraft, saveSite } from './store';
+import { allCollections, DataError, deleteCollection, listCollections, listRecords, recomputeRollups, restoreRecord, saveCollection, withComputed } from './collections';
+import { actionsReady, deleteFlow, FlowError, listFlows, problemsOf, saveFlow } from './flows';
+import { codeStepProblem, deleteCodeStep, listCodeSteps, saveCodeStep } from './code-steps';
+import { deleteMedia, listMedia, mediaPath, putMedia, readMedia } from './media';
+import { createPage, deletePage, getPage, getSite, listPages, publishPage, resetSite, saveDraft, saveSite } from './store';
 import { db, onceAcrossProcesses } from './db';
 
 /** media of an export: at most this much (base64 makes it a third more) */
@@ -21,13 +23,22 @@ const MEDIA_MAX = 200 * 1024 * 1024;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-export const exportBundle = async (parts: BundlePart[]): Promise<CmsBundle> => {
+/** only these (ids of pages, names of collections and flows); all of a part without its list */
+export interface BundleChoice {
+  pages?: string[];
+  collections?: string[];
+  flows?: string[];
+}
+
+export const exportBundle = async (parts: BundlePart[], only: BundleChoice = {}): Promise<CmsBundle> => {
   const want = new Set(parts);
+  const chosen = (list: string[] | undefined, name: string) => !list || list.includes(name);
   const out: CmsBundle = { lupineCms: BUNDLE_FORMAT, exportedAt: new Date().toISOString() };
   if (want.has('site')) out.site = await getSite();
   if (want.has('pages')) {
     out.pages = [];
     for (const row of await listPages()) {
+      if (!chosen(only.pages, row.id)) continue;
       const p = await getPage(row.id);
       if (!p) continue;
       out.pages.push({ draft: p.draft, published: p.published ? (same(p.published, p.draft) ? 'draft' : p.published) : undefined });
@@ -35,7 +46,7 @@ export const exportBundle = async (parts: BundlePart[]): Promise<CmsBundle> => {
   }
   if (want.has('collections') || want.has('records')) {
     const list = await listCollections();
-    out.collections = list.map((c) => c.def!).filter(Boolean);
+    out.collections = list.map((c) => c.def!).filter((d) => d && chosen(only.collections, d.name));
     if (want.has('records')) {
       out.records = {};
       const who = { user: null, editor: true };
@@ -50,7 +61,27 @@ export const exportBundle = async (parts: BundlePart[]): Promise<CmsBundle> => {
       }
     }
   }
-  if (want.has('flows')) out.flows = (await listFlows()).map((f) => f.def!).filter(Boolean);
+  if (want.has('flows')) {
+    out.flows = (await listFlows()).map((f) => f.def!).filter((d) => d && chosen(only.flows, d.name));
+    // the steps of code that these flows use
+    const used = new Set<string>();
+    for (const f of out.flows) walkSteps(f.steps || [], (s) => void used.add(s.type));
+    const steps = (await listCodeSteps()).filter((s) => used.has(s.type)).map(({ updated_at, updated_by, ...s }) => s);
+    if (steps.length) out.steps = steps;
+  }
+  // the packages and what of this file is in each
+  const pk = await import('./packages');
+  const pkgs = await pk.listPackages();
+  if (pkgs.length && (want.has('pages') || want.has('collections') || want.has('flows'))) {
+    const inFile = new Set([
+      ...(out.pages || []).map((p) => `page:${p.draft.id}`),
+      ...(out.collections || []).map((c) => `collection:${c.name}`),
+      ...(out.flows || []).map((f) => `flow:${f.name}`),
+      ...(out.steps || []).map((s) => `step:${s.type}`),
+    ]);
+    const items = (await pk.packageItems()).filter((i) => i.package && !i.inherited && inFile.has(`${i.kind}:${i.name}`));
+    out.packages = pkgs.map(({ releases, ...p }) => ({ ...p, items: items.filter((i) => i.package === p.name).map((i) => ({ kind: i.kind, name: i.name })) }));
+  }
   if (want.has('media')) {
     out.media = [];
     let size = 0;
@@ -70,11 +101,14 @@ export interface ImportOptions {
   /** false: only checked */
   write: boolean;
   user: string;
+  /** steps of code may be imported (devadmin) */
+  code?: boolean;
 }
 
 const messageOf = (e: unknown) => (e instanceof DataError || e instanceof FlowError ? e.message : (e as Error)?.message || String(e));
 
 export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<BundleResult> => {
+  await actionsReady();
   const problem = bundleProblem(b);
   if (problem) throw new DataError(400, 'bad_bundle', problem);
   const items: BundleItem[] = [];
@@ -86,6 +120,7 @@ export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<Bund
   if (b.site) {
     const s = b.site as SiteInfo;
     if (!Array.isArray(s.langs) || !s.langs.length || s.langs.some((l) => typeof l !== 'string')) add({ kind: 'site', name: 'site', action: 'error', message: 'langs: a list of languages.' });
+    else if (checkSwatches(s)) add({ kind: 'site', name: 'site', action: 'error', message: checkSwatches(s) });
     else if (replace) {
       add({ kind: 'site', name: 'site', action: 'replace' });
       if (write) await saveSite(s);
@@ -96,7 +131,10 @@ export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<Bund
         texts: { ...(s.texts || {}), ...(site.texts || {}) },
         colors: { ...(s.colors || {}), ...(site.colors || {}) },
         langNames: { ...(s.langNames || {}), ...(site.langNames || {}) },
+        swatches: { ...(s.swatches || {}), ...(site.swatches || {}) },
+        palettes: { ...(s.palettes || {}), ...(site.palettes || {}) },
       };
+      for (const k of ['swatches', 'palettes'] as const) if (!Object.keys(merged[k] || {}).length) delete merged[k];
       const changed = !same(merged, site);
       add({ kind: 'site', name: 'site', action: changed ? 'add' : 'keep', message: changed ? 'what is missing (texts, colors)' : undefined });
       if (write && changed) await saveSite(merged);
@@ -120,13 +158,20 @@ export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<Bund
   const refsOf = (def: CollectionDef) => def.fields.filter((f) => f.type === 'ref' && f.ref && f.ref !== def.name).map((f) => f.ref!);
   const saved = new Set(existing.keys());
   const later: CollectionDef[] = [];
+  // without the references and the rollups of collections that aren't there yet (nor sorted by those fields)
+  const missing = (def: CollectionDef, f: CollectionDef['fields'][number]) =>
+    (f.type === 'ref' && !!f.ref && f.ref !== def.name && !saved.has(f.ref)) || (!!f.rollup && f.rollup.from !== def.name && !saved.has(f.rollup.from));
+  const partOf = (def: CollectionDef): CollectionDef => {
+    const fields = def.fields.filter((f) => !missing(def, f));
+    const kept = new Set(fields.map((f) => f.name));
+    return { ...def, fields, ...(def.sort ? { sort: def.sort.filter((x) => typeof x !== 'string' || kept.has(x.replace(/^-/, '')) || !def.fields.some((f) => f.name === x.replace(/^-/, ''))) } : {}) };
+  };
   const save = async (def: CollectionDef, full: boolean) => {
     const there = existing.get(def.name);
     try {
       if (write) {
         const rev = (await allCollections()).has(def.name) ? (await listCollections()).find((c) => c.name === def.name)?.rev ?? 0 : 0;
-        const d = full ? def : { ...def, fields: def.fields.filter((f) => f.type !== 'ref' || !f.ref || saved.has(f.ref) || f.ref === def.name) };
-        await saveCollection(d, rev, o.user);
+        await saveCollection(full ? def : partOf(def), rev, o.user);
       }
       if (full) add({ kind: 'collection', name: def.name, action: there ? 'replace' : 'add' });
       if (!there) fresh.add(def.name);
@@ -139,7 +184,7 @@ export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<Bund
   while (queue.length) {
     const ready = queue.find((d) => refsOf(d).every((r) => saved.has(r)));
     const def = ready || queue[0];
-    if (ready) await save(def, true);
+    if (ready && !def.fields.some((f) => missing(def, f))) await save(def, true);
     else {
       // a cycle: this one first without what isn't there yet, again in full at the end
       await save(def, false);
@@ -178,7 +223,32 @@ export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<Bund
     if (write) {
       for (const r of rows) {
         const c = checkRecord(def, Object.fromEntries(Object.entries(r).filter(([k]) => def.fields.some((f) => f.name === k))), 'create');
-        await restoreRecord(def, { ...c.values, id: r.id, created_at: r.created_at || new Date().toISOString(), updated_at: r.updated_at || new Date().toISOString(), created_by: r.created_by ?? null, updated_by: r.updated_by ?? null });
+        await restoreRecord(def, { ...withComputed(def, c.values), id: r.id, created_at: r.created_at || new Date().toISOString(), updated_at: r.updated_at || new Date().toISOString(), created_by: r.created_by ?? null, updated_by: r.updated_by ?? null });
+      }
+    }
+  }
+
+  // the fields worked out from other records (not imported: they follow what is there now)
+  if (write && Object.keys(b.records || {}).length) for (const def of (await allCollections()).values()) if (def.fields.some((f) => f.rollup)) await recomputeRollups(def);
+
+  // ---- steps of code (before the flows that use them)
+  if (b.steps?.length) {
+    const there = new Map((await listCodeSteps()).map((s) => [s.type, s]));
+    for (const st of b.steps) {
+      const type = String(st?.type ?? '');
+      const problem = codeStepProblem(st);
+      const old = there.get(type);
+      if (problem) add({ kind: 'step', name: type, action: 'error', message: problem });
+      else if (!o.code) add({ kind: 'step', name: type, action: 'error', message: 'Only devadmin imports steps of code.' });
+      else if (old && !replace) add({ kind: 'step', name: type, action: 'keep' });
+      else if (old && old.code === st.code && same(old.options || [], st.options || [])) add({ kind: 'step', name: type, action: 'keep' });
+      else {
+        try {
+          if (write) await saveCodeStep(st, o.user);
+          add({ kind: 'step', name: type, action: old ? 'replace' : 'add' });
+        } catch (e) {
+          add({ kind: 'step', name: type, action: 'error', message: (e as Error)?.message || String(e) });
+        }
       }
     }
   }
@@ -187,7 +257,7 @@ export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<Bund
   const flows = new Map((await listFlows()).map((f) => [f.name, f]));
   for (const def of (b.flows || []) as FlowDef[]) {
     const name = String(def?.name ?? '');
-    const problems = checkFlow(def, actionTypes());
+    const problems = problemsOf(def);
     const there = flows.get(name);
     if (problems.length) add({ kind: 'flow', name, action: 'error', message: problems.map((p) => (p.step ? `${p.step}: ${p.message}` : p.message)).join(' ') });
     else if (there && !replace) add({ kind: 'flow', name, action: 'keep' });
@@ -283,6 +353,38 @@ export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<Bund
       if (published) await publishPage(id, o.user, 'imported');
     }
   }
+  // ---- packages: made (or their settings replaced), and what of the file is in each
+  if (b.packages?.length) {
+    const pk = await import('./packages');
+    const { packageProblem } = await import('../shared/packages');
+    const there = new Set((await pk.listPackages()).map((p) => p.name));
+    const everything = [
+      ...(b.pages || []).map((p) => ({ kind: 'page' as const, name: String(p?.draft?.id ?? '') })),
+      ...(b.collections || []).map((c) => ({ kind: 'collection' as const, name: String(c?.name ?? '') })),
+      ...(b.flows || []).map((f) => ({ kind: 'flow' as const, name: String(f?.name ?? '') })),
+      ...(b.steps || []).map((s) => ({ kind: 'step' as const, name: String(s?.type ?? '') })),
+    ].filter((i) => i.name);
+    const failed = new Set(items.filter((i) => i.action === 'error').map((i) => `${i.kind}:${i.name}`));
+    for (const p of b.packages) {
+      const problem = packageProblem(p);
+      if (problem) {
+        add({ kind: 'package', name: String(p?.name ?? ''), action: 'error', message: problem });
+        continue;
+      }
+      const has = there.has(p.name);
+      add({ kind: 'package', name: p.name, action: has ? (replace ? 'replace' : 'keep') : 'add' });
+      if (!write) continue;
+      const { items: list, releases, ...info } = p;
+      if (!has || replace) await pk.savePackage(info, o.user);
+      const members = (Array.isArray(list) ? list : everything).filter((i) => !failed.has(`${i.kind}:${i.name}`));
+      await pk.setPackageOf(members, p.name);
+    }
+    // new things go to the first package (a site from a template)
+    if (write && !(await pk.currentPackage())) {
+      const first = b.packages.find((p) => !packageProblem(p));
+      if (first) await pk.setCurrentPackage(first.name);
+    }
+  }
   return { items, written: write };
 };
 
@@ -293,8 +395,49 @@ export const seedBundleIfEmpty = (load: () => CmsBundle | Promise<CmsBundle>) =>
     const d = await db();
     const n = async (t: string) => Number((await d.select<{ c: number }>(`SELECT COUNT(*) AS c FROM ${t}`))[0]?.c ?? 0);
     if ((await n('$__cms_page')) || (await n('$__cms_collection')) || (await n('$__cms_flow'))) return null;
-    return onceAcrossProcesses('seed', async () => importBundle(await load(), { write: true, replace: true, user: 'seed' }));
+    const r = await onceAcrossProcesses('seed', async () => importBundle(await load(), { write: true, replace: true, user: 'seed' }));
+    // what the template has that could not be written (a page with an action that isn't known …): said, not lost silently
+    for (const it of r?.items || []) if (it.action === 'error') console.error(`[lupine.cms] the template: ${it.kind} ${it.name} left out: ${it.message}`);
+    return r;
   })().catch((e) => {
     seeding = undefined;
     throw e;
   }));
+
+/**
+ * The site as it was at the start: everything deleted (pages, collections with their records, flows with their runs,
+ * steps of code, media, packages, the settings of the site, numbers in turn), then the file of a new site written (the default
+ * template of the app). The accounts of members stay. Not undone: an export first keeps what there was.
+ */
+export const resetToBundle = async (bundle: CmsBundle, o: { user: string; code?: boolean }): Promise<BundleResult> => {
+  const problem = bundleProblem(bundle);
+  if (problem) throw new DataError(400, 'bad_bundle', problem);
+  for (const p of await listPages()) await deletePage(p.id);
+  for (const f of await listFlows()) await deleteFlow(f.name);
+  for (const s of await listCodeSteps()) await deleteCodeStep(s.type);
+  // collections that others point to go last
+  let left = (await listCollections()).map((c) => c.name);
+  for (let pass = 0; left.length && pass < 20; pass++) {
+    const next: string[] = [];
+    for (const name of left) {
+      try {
+        await deleteCollection(name, true);
+      } catch (e) {
+        if (e instanceof DataError && e.code === 'referenced') next.push(name);
+        else throw e;
+      }
+    }
+    left = next;
+  }
+  for (const m of await listMedia()) await deleteMedia(m.name);
+  const d = await db();
+  await d.execute("DELETE FROM $__cms_flow_job WHERE status <> 'running'");
+  await d.execute('DELETE FROM $__cms_flow_run');
+  await d.execute("DELETE FROM $__cms_setting WHERE name LIKE 'counter:%'");
+  // packages: the template's own, if it has them (the targets of releases stay)
+  await d.execute('DELETE FROM $__cms_package_item');
+  await d.execute('DELETE FROM $__cms_package');
+  await d.execute("DELETE FROM $__cms_setting WHERE name = 'package:current'");
+  await resetSite();
+  return importBundle(bundle, { write: true, replace: true, user: o.user, code: o.code });
+};

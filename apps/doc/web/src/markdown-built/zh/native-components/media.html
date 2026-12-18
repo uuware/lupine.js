@@ -307,7 +307,7 @@ export const Article = () =&gt; (
   &lt;/&gt;
 );
 </code></pre>
-<p><code>Markdown</code> 用平台的控件显示标题、列表、任务、粗体、斜体、链接、行内代码和代码块（由 <code>CodeBlock</code> 着色）、图片、引用和表格。<code>Html</code> 只显示构成文字的部分，样式和脚本会被忽略。两者都接受 <code>fontSize</code>、<code>onLink</code>（默认 <code>openURL</code>）、<code>image(src)</code>（文中图片的地址）和 <code>style</code>。<code>parseMarkdown</code> 和 <code>parseHtml</code> 返回不带界面的块。</p>
+<p><code>Markdown</code> 用平台的控件显示标题、列表、任务、粗体、斜体、链接、行内代码和代码块（由 <code>CodeBlock</code> 着色）、图片、引用和表格。文中的 HTML 也能识别：<code>&lt;img&gt;</code> 和它的 <code>width</code>（<code>200</code>、<code>50%</code>；最宽到正文宽度），同一行或表格单元格里的几张图片并排显示，<code>&lt;b&gt;</code>、<code>&lt;i&gt;</code>、<code>&lt;a&gt;</code>、<code>&lt;sub&gt;</code>（小字说明）、<code>&lt;br&gt;</code>，以及 <code>&lt;table&gt;</code>、<code>&lt;div&gt;</code> 这样的块（到空行为止）。<code>Html</code> 只显示构成文字的部分，样式和脚本会被忽略。两者都接受 <code>fontSize</code>、<code>onLink</code>（默认 <code>openURL</code>）、<code>image(src)</code>（文中图片的地址）和 <code>style</code>。<code>parseMarkdown</code> 和 <code>parseHtml</code> 返回不带界面的块；一行里的图片是带 <code>image</code>（<code>src</code>、<code>alt</code>、<code>width</code>）的片段，单独的图片是 <code>image</code> 块。</p>
 <h2 id="代码"><a class="header-anchor" href="#代码">#</a>代码</h2><pre><code class="language-tsx">import { CodeBlock, tokenize } from &#39;lupine.native.components&#39;;
 
 const source = `const [count, setCount] = createSignal(0);`;

@@ -1,0 +1,66 @@
+<h1 id="ai-agents-mcp"><a class="header-anchor" href="#ai-agents-mcp">#</a>AI agents (MCP)</h1><p>An AI agent (Claude Code, Cursor, VS Code and others) can read and write the site the way an editor does in the designer: pages, collections and their records, flows. It talks to the site with MCP (the Model Context Protocol), which is part of the API of the app:</p>
+<pre><code>https://your-site.com/api/cms/mcp
+</code></pre>
+<p>No other server is started. Like debug, it is on when <code>NODE_ENV=development</code> and off otherwise. <code>new CmsApi({ mcp: true })</code> turns it on in production too, <code>mcp: false</code> off everywhere.</p>
+<h2 id="the-key"><a class="header-anchor" href="#the-key">#</a>The key</h2><p>The agent sends a key in the header <code>Authorization: Bearer &lt;key&gt;</code>, the same key that releases use:</p>
+<ul>
+<li>a token of the admin&#39;s <strong>Access › Tokens</strong> page (better: it can expire, and it can be deleted without changing the password), or</li>
+<li><code>&lt;DEV_ADMIN_USER&gt;:&lt;password&gt;</code> of <code>.env</code>.</li>
+</ul>
+<p>Wrong keys count as failed sign-ins: after a few, that address is locked out for a while. A key in the address (<code>?key=</code>) is not accepted: addresses end up in logs. A token that is deleted stops working within a minute.</p>
+<h2 id="connect-an-agent"><a class="header-anchor" href="#connect-an-agent">#</a>Connect an agent</h2><p>Claude Code:</p>
+<pre><code>claude mcp add --transport http cms https://your-site.com/api/cms/mcp --header &quot;Authorization: Bearer &lt;token&gt;&quot;
+</code></pre>
+<p>Cursor (<code>.cursor/mcp.json</code>) and other clients that take a JSON file:</p>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;cms&quot;: {
+      &quot;url&quot;: &quot;https://your-site.com/api/cms/mcp&quot;,
+      &quot;headers&quot;: { &quot;Authorization&quot;: &quot;Bearer &lt;token&gt;&quot; }
+    }
+  }
+}
+</code></pre>
+<p>VS Code (<code>.vscode/mcp.json</code>): <code>{ &quot;servers&quot;: { &quot;cms&quot;: { &quot;type&quot;: &quot;http&quot;, &quot;url&quot;: &quot;…&quot;, &quot;headers&quot;: { … } } } }</code>.</p>
+<p>While developing, the address is that of the dev server: <code>http://localhost:11080/api/cms/mcp</code> (or the app&#39;s host, <code>http://cms-starter.app.localhost:11080/api/cms/mcp</code>). Keep files with a key out of git.</p>
+<h2 id="what-it-can-do"><a class="header-anchor" href="#what-it-can-do">#</a>What it can do</h2><table>
+<thead>
+<tr>
+<th></th>
+<th>Tools</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Start</td>
+<td><code>guide</code> (the formats of pages, data sources, collections and flows: the agent reads it first), <code>site</code>, <code>blocks</code> (the blocks with their fields and slots, and the app&#39;s functions)</td>
+</tr>
+<tr>
+<td>Pages</td>
+<td><code>list_pages</code>, <code>get_page</code> (draft, published or a revision), <code>check_page</code>, <code>save_page</code>, <code>publish_page</code>, <code>unpublish_page</code>, <code>delete_page</code>, <code>page_revisions</code>, <code>revert_page</code>, <code>preview</code> (what an address shows: the status, the params, the data of its sources)</td>
+</tr>
+<tr>
+<td>Data</td>
+<td><code>list_collections</code>, <code>save_collection</code>, <code>delete_collection</code>, <code>list_records</code>, <code>get_record</code>, <code>create_record</code>, <code>update_record</code>, <code>delete_record</code></td>
+</tr>
+<tr>
+<td>Flows</td>
+<td><code>list_flows</code>, <code>get_flow</code>, <code>flow_actions</code> (the step types and their options), <code>save_flow</code>, <code>delete_flow</code>, <code>test_flow</code>, <code>flow_runs</code></td>
+</tr>
+<tr>
+<td>The site in one file</td>
+<td><code>export_bundle</code>, <code>import_bundle</code> (checked only, unless <code>write</code>)</td>
+</tr>
+</tbody></table>
+<p>Ask in your own words, for example:</p>
+<blockquote>
+<p>Add a collection of team members (name, role, photo, a short text in both languages), a page /team that shows them as cards, and a page for each member. Publish them when they look right.</p>
+</blockquote>
+<h2 id="safe-by-default"><a class="header-anchor" href="#safe-by-default">#</a>Safe by default</h2><ul>
+<li><code>save_page</code> saves the <strong>draft</strong>. Visitors see a page only after <code>publish_page</code>. Every save keeps revisions, so <code>revert_page</code> (or <strong>Revisions</strong> in the designer) brings an earlier one back.</li>
+<li>Each save names the revision it was read at. When an editor saved in between, the agent is told to read it again, so neither overwrites the other.</li>
+<li>Pages are checked as in the designer (blocks, slots, expressions, addresses), and flows as when they are saved (a condition that is a plain text is refused).</li>
+<li><code>test_flow</code> runs only the checks unless <code>mode: &quot;save&quot;</code>, which really writes records and sends mail.</li>
+<li>The tools that delete are marked as such, so a client can ask before it runs them.</li>
+<li>What an agent changes is by <strong>mcp</strong> in the revisions, the versions of flows and the records.</li>
+</ul>
+<h2 id="the-blocks"><a class="header-anchor" href="#the-blocks">#</a>The blocks</h2><p>The blocks are code of the app&#39;s web side, which the server doesn&#39;t load. The designer sends their list (with the app&#39;s own blocks and functions) to the server when it is opened. On a new site, open <strong>Site › Pages › Design</strong> once; until then <code>blocks</code> says so, and the agent can learn the blocks from the pages that are there.</p>

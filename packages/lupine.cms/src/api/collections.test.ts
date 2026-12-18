@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { apiCache, DbHelper } from 'lupine.api';
 import type { CollectionDef } from '../shared/collections';
-import { createRecord, DataError, deleteCollection, deleteRecord, getCollection, getRecord, listCollections, listRecords, onRecord, saveCollection, updateRecord, Who } from './collections';
+import { aggregateRecords, createRecord, DataError, deleteCollection, deleteRecord, getCollection, getRecord, listCollections, listRecords, onRecord, saveCollection, updateRecord, Who } from './collections';
 
 const editor: Who = { user: { id: 'ed' }, editor: true };
 const nobody: Who = { user: null };
@@ -135,4 +135,64 @@ test('collections: tables, rules, records, changes that keep the data', async (t
   assert.strictEqual(await deleteCollection('news', true), true);
   assert.strictEqual(await deleteCollection('author', true), true);
   assert.deepStrictEqual(await listCollections(), []);
+});
+
+test('tags (a list, _has, how many of each), fields unique together, a limit of new records', async (t) => {
+  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'g_' });
+  apiCache.set(apiCache.KEYS.DB, db);
+  t.after(async () => {
+    apiCache.set(apiCache.KEYS.DB, undefined);
+    await (db as any).close?.();
+  });
+  const login = [{ roles: ['login'] }];
+  const post: CollectionDef = {
+    name: 'post',
+    fields: [{ name: 'title', type: 'text' }, { name: 'tags', type: 'tags', max: 3 }],
+    access: { list: [{ roles: ['public'] }], create: login },
+    limit: { max: 2, minutes: 10 },
+  };
+  const vote: CollectionDef = {
+    name: 'vote',
+    fields: [{ name: 'post', type: 'ref', ref: 'post' }, { name: 'value', type: 'int' }],
+    access: { create: login, update: [{ roles: ['login'], filter: { created_by: '$USER' } }] },
+    uniqueTogether: [['created_by', 'post']],
+  };
+  await saveCollection(post, 0, 'ed');
+  await saveCollection(vote, 0, 'ed');
+  const def = (await getCollection('post'))!;
+  const vdef = (await getCollection('vote'))!;
+
+  // tags: a text or a list, small letters, each once; at most max
+  const a = (await createRecord(def, { title: 'A', tags: 'JS, node，#Web, js' }, ann)) as any;
+  assert.deepStrictEqual(((await getRecord(def, a.id, editor)) as any).tags, ['js', 'node', 'web']);
+  assert.strictEqual(await refused(createRecord(def, { title: 'B', tags: ['a', 'b', 'c', 'd'] }, editor)), 'invalid tags:too_many');
+  await createRecord(def, { title: 'B', tags: ['node', '数据库'] }, editor);
+  await createRecord(def, { title: 'C', tags: [] }, editor);
+  const has = async (v: unknown) => (await listRecords(def, { filter: { tags: { _has: v } }, sort: ['id'] }, nobody)).items.map((x: any) => x.title);
+  assert.deepStrictEqual(await has('node'), ['A', 'B']);
+  assert.deepStrictEqual(await has('Web'), ['A']);
+  assert.deepStrictEqual(await has('数据库'), ['B']);
+  assert.deepStrictEqual(await has('no'), [], 'whole tags only');
+  // how many records have each tag
+  const counts = await aggregateRecords(def, { group: ['tags:each'], measures: { n: 'count' }, sort: ['-n', 'tags'] }, nobody);
+  assert.deepStrictEqual(counts, [{ tags: 'node', n: 2 }, { tags: 'js', n: 1 }, { tags: 'web', n: 1 }, { tags: '数据库', n: 1 }]);
+  const filtered = await aggregateRecords(def, { group: ['tags:each'], filter: { title: 'B' }, measures: { n: 'count' } }, nobody);
+  assert.strictEqual(filtered.length, 2);
+
+  // a member: two in ten minutes, then refused; admins any
+  await createRecord(def, { title: 'D' }, ann);
+  assert.strictEqual(await refused(createRecord(def, { title: 'E' }, ann)), 'too_many');
+  await createRecord(def, { title: 'E' }, bob);
+  await createRecord(def, { title: 'F' }, { user: { id: 'boss', roles: ['admin'] } });
+  await createRecord(def, { title: 'G' }, { user: { id: 'ann' }, editor: true, server: true });
+
+  // one vote of a member on a post
+  await createRecord(vdef, { post: 1, value: 1 }, ann);
+  assert.strictEqual(await refused(createRecord(vdef, { post: 1, value: -1 }, ann)), 'invalid post:unique');
+  await createRecord(vdef, { post: 1, value: 1 }, bob);
+  const second = (await createRecord(vdef, { post: 2, value: 1 }, ann)) as any;
+  assert.strictEqual(await refused(updateRecord(vdef, second.id, { post: 1 }, ann)), 'invalid post:unique');
+  // five at once: one
+  const many = await Promise.allSettled([1, 2, 3, 4, 5].map(() => createRecord(vdef, { post: 3, value: 1 }, { user: { id: 'cy' } })));
+  assert.strictEqual(many.filter((r) => r.status === 'fulfilled').length, 1);
 });

@@ -1,0 +1,263 @@
+<h1 id="the-designer"><a class="header-anchor" href="#the-designer">#</a>The designer</h1><p><strong>Design</strong> in Site › Pages opens a page, a frame or a global block in the designer, in a window of its own.</p>
+<img src="/lupine.js/assets/doc/cms/en/designer.png" width="100%" alt="The designer: blocks on the left, the page in the middle, the panel of the selected block on the right">
+
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>left</td>
+<td><strong>Add</strong>: the blocks, to drag into the page; <strong>Layers</strong>: the tree of the page</td>
+</tr>
+<tr>
+<td>middle</td>
+<td>the page as visitors see it, at the width chosen in the toolbar</td>
+</tr>
+<tr>
+<td>right</td>
+<td>the selected block: <strong>Content</strong>, <strong>Style</strong>, <strong>Events</strong>; nothing selected: the page itself</td>
+</tr>
+<tr>
+<td>bottom</td>
+<td>the path of the selected block (Page › Section › Heading): press one to select it</td>
+</tr>
+</tbody></table>
+<h2 id="the-toolbar"><a class="header-anchor" href="#the-toolbar">#</a>The toolbar</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>←</td>
+<td>back to the pages</td>
+</tr>
+<tr>
+<td>中文 English</td>
+<td>the language that is edited (the texts of the page in that language)</td>
+</tr>
+<tr>
+<td>phone, tablet, laptop, desktop</td>
+<td>the width the page is shown at; the styles changed are those of that width (see Styles)</td>
+</tr>
+<tr>
+<td>☀ / ☾</td>
+<td>the page in the light or the dark theme (a preview: the admin keeps its theme)</td>
+</tr>
+<tr>
+<td>↶ ↷</td>
+<td>undo, redo</td>
+</tr>
+<tr>
+<td>⬚</td>
+<td>x-ray: an outline around every block, to see empty boxes and where each one ends</td>
+</tr>
+<tr>
+<td>Preview</td>
+<td>the page works: links, buttons, forms (it is not edited while preview is on)</td>
+</tr>
+<tr>
+<td>Revisions</td>
+<td>the published versions: view, changes, restore</td>
+</tr>
+<tr>
+<td>Saved / Save</td>
+<td>the draft is saved by itself a moment after a change; Save (⌘S) saves now</td>
+</tr>
+<tr>
+<td>Publish ▾</td>
+<td>publish the draft; ▾: publish or take offline at a time</td>
+</tr>
+<tr>
+<td>↗</td>
+<td>the published page on the site</td>
+</tr>
+</tbody></table>
+<h2 id="adding-blocks"><a class="header-anchor" href="#adding-blocks">#</a>Adding blocks</h2><p>Drag a block from <strong>Add</strong> into the page: a blue line shows where it goes. A block of the page can be dragged to another place too, and in <strong>Layers</strong> as well.</p>
+<img src="/lupine.js/assets/doc/cms/en/designer-layers.png" width="100%" alt="Layers: the tree of the page">
+
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Layout</td>
+<td>Section (a band of the page, its content as wide as the site), Box, Row, Columns, Column, Grid, Scroll area, Space, Line, Page content (in frames)</td>
+</tr>
+<tr>
+<td>Basic</td>
+<td>Heading, Text, Rich text (Markdown), Button, Link, Icon</td>
+</tr>
+<tr>
+<td>Media</td>
+<td>Picture, Carousel</td>
+</tr>
+<tr>
+<td>Navigation</td>
+<td>Menu, Side menu, Footer menu, Button with a menu, Breadcrumb, Language switch (<a href="javascript:lpPressLoad('/en/cms/menus')">Menus</a>), Tabs, Accordion</td>
+</tr>
+<tr>
+<td>Data</td>
+<td>List (the records of a data source; its page links: links that search engines follow, page numbers, or none), Pages (the page numbers of a list anywhere on the page: <strong>Data</strong> the same data source as the List, a box to jump, how many on a page <code>?size=</code>), Refresh by itself</td>
+</tr>
+<tr>
+<td>Form</td>
+<td>Form, Field, Input, Send button</td>
+</tr>
+<tr>
+<td>Ready-made sections</td>
+<td>a header with a menu, a hero, two columns, three cards, layouts, a call to action, a footer: several blocks at once</td>
+</tr>
+</tbody></table>
+<p>The app may add its own blocks (<a href="javascript:lpPressLoad('/en/cms/code')">For developers</a>); they are in Add too.</p>
+<p><strong>Select</strong>: click a block in the page, or in Layers. The keyboard:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>↑ ↓</td>
+<td>the block before, after</td>
+</tr>
+<tr>
+<td>← →</td>
+<td>the block around it, the first block inside</td>
+</tr>
+<tr>
+<td>Alt + ↑ ↓</td>
+<td>move it up, down</td>
+</tr>
+<tr>
+<td>Delete</td>
+<td>delete it</td>
+</tr>
+<tr>
+<td>⌘C ⌘X ⌘V</td>
+<td>copy, cut, paste after</td>
+</tr>
+<tr>
+<td>⌘D</td>
+<td>duplicate</td>
+</tr>
+<tr>
+<td>⌘Z, ⇧⌘Z</td>
+<td>undo, redo</td>
+</tr>
+<tr>
+<td>Enter</td>
+<td>to the fields of the block</td>
+</tr>
+<tr>
+<td>Esc</td>
+<td>select nothing</td>
+</tr>
+</tbody></table>
+<p>The right button of the mouse on a block: duplicate, copy, cut, paste after, wrap in a box or a row, unwrap (keep what is inside), move up or down, select the parent, delete.</p>
+<h2 id="content"><a class="header-anchor" href="#content">#</a>Content</h2><p><strong>Content</strong> has the fields of the block: the text of a heading, the address of a link, the picture of a Picture …</p>
+<ul>
+<li>A text field has a value in each language; the chips under it (<code>zh</code> <code>en</code>) show which languages have one. The toolbar chooses the language that is edited.</li>
+<li><strong>{{ }}</strong> inserts a value: a field of the record (<code>{{record.title}}</code>), of an item of a list (<code>{{item.name}}</code>), a param of the address (<code>{{params.id}}</code>), the member signed in, a text of the site.</li>
+<li><strong>fx</strong>: the whole field is an expression, such as <code>item.stock &gt; 0 ? &#39;In stock&#39; : &#39;Sold out&#39;</code> (the functions: <a href="javascript:lpPressLoad('/en/cms/code#expressions')">For developers</a>).</li>
+<li><strong>Settings of this element</strong>: its name (in Layers), <strong>Shown when</strong> (an expression), <strong>Shown on</strong> (some widths only), <strong>Switched off</strong> (kept in the page, not shown), <strong>Locked</strong> (not moved or deleted by mistake).</li>
+</ul>
+<p>With nothing selected, the panel is the page: its address, title, description and share image (for search engines and sharing), its frame, <strong>Who may see it</strong> (only signed in, or some roles: <a href="javascript:lpPressLoad('/en/cms/members')">Members</a>), and its <strong>Data</strong> (<a href="javascript:lpPressLoad('/en/cms/data#a-page-shows-records')">Data</a>).</p>
+<img src="/lupine.js/assets/doc/cms/en/designer-data.png" width="100%" alt="The panel of the page: address, title, frame, data">
+
+<h2 id="styles"><a class="header-anchor" href="#styles">#</a>Styles</h2><img src="/lupine.js/assets/doc/cms/en/designer-style.png" width="100%" alt="Style: the widths, size, spacing">
+
+<p><strong>Changes apply to</strong> chooses the width that a change is for:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>All widths</td>
+<td>phones and wider: the base style</td>
+</tr>
+<tr>
+<td>≥768 tablet, ≥992 laptop, ≥1400 wide</td>
+<td>from that width on (a dot marks the widths that have changes of their own)</td>
+</tr>
+<tr>
+<td>Pressed</td>
+<td>while it is pressed (buttons)</td>
+</tr>
+</tbody></table>
+<p>So a row of three cards on a laptop can be one card under the other on a phone: Columns has <strong>Side by side from</strong> (the width from which they are side by side), and the styles of each width change the rest.</p>
+<img src="/lupine.js/assets/doc/cms/en/designer-phone.png" width="100%" alt="The page at the width of a phone">
+
+<p>The groups: <strong>In its container</strong>, <strong>Size</strong> (width, height, min and max, ratio), <strong>Spacing</strong> (margin and padding), <strong>Layout</strong> (direction, alignment, gap), <strong>Text</strong> (size, weight, color, line height; a box gives them to the texts inside), <strong>Background</strong>, <strong>Border</strong> (width, color, radius), <strong>Effects</strong> (such as a shadow), <strong>Position</strong>. A label in blue has a value of its own; <strong>×</strong> clears it.</p>
+<p>Colors may be colors of the theme (<code>$text</code>, <code>$textSecondary</code> …: they change with light and dark) or of the site (Site settings › Colors), so the dark theme works without a second style.</p>
+<h2 id="events"><a class="header-anchor" href="#events">#</a>Events</h2><p><strong>Events</strong> say what happens when a block is pressed (buttons, links, boxes), a field is changed, a form is sent or a page is shown.</p>
+<img src="/lupine.js/assets/doc/cms/en/designer-events.png" width="100%" alt="Events: When pressed, Go to a page">
+
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Go to a page</td>
+<td>a page of the site or an address (also the link field of a button)</td>
+</tr>
+<tr>
+<td>Go back</td>
+<td></td>
+</tr>
+<tr>
+<td>Open an address</td>
+<td>outside the site (a browser, the mail app)</td>
+</tr>
+<tr>
+<td>Show a message</td>
+<td>a toast: info, success, error</td>
+</tr>
+<tr>
+<td>Set a value of the page</td>
+<td>a value of the page (<code>state.count</code>), with an expression (<code>state.count + 1</code>); blocks show it with <code>{{state.count}}</code></td>
+</tr>
+<tr>
+<td>Switch the language</td>
+<td></td>
+</tr>
+<tr>
+<td>Send the form it is in</td>
+<td></td>
+</tr>
+<tr>
+<td>Load the data of the page again</td>
+<td></td>
+</tr>
+<tr>
+<td>Run a flow (on the server)</td>
+<td>with an input (<code>{&quot;id&quot;: &quot;{{item.id}}&quot;}</code>); the next actions run only when it went right. <strong>Ask first</strong> asks before</td>
+</tr>
+<tr>
+<td>Call the app&#39;s function</td>
+<td>functions that the app defines (<a href="javascript:lpPressLoad('/en/cms/code')">For developers</a>)</td>
+</tr>
+<tr>
+<td>Sign the member out</td>
+<td></td>
+</tr>
+</tbody></table>
+<p>The actions run one after another. A form has <strong>When it was saved</strong> (the record) and <strong>When it failed</strong> (<code>error.message</code>) too.</p>
+<h2 id="revisions"><a class="header-anchor" href="#revisions">#</a>Revisions</h2><img src="/lupine.js/assets/doc/cms/en/designer-revisions.png" width="100%" alt="Revisions of a page">
+
+<p><strong>Revisions</strong> lists what was published: <strong>View</strong> shows that version (Esc goes back), <strong>Changes</strong> lists what is different, <strong>Restore</strong> makes it the draft again.</p>
+<img src="/lupine.js/assets/doc/cms/en/designer-publish.png" width="100%" alt="Publish ▾: at a time">

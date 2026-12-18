@@ -283,7 +283,7 @@ export const Tools = () =&gt; (
   &lt;Button title=&#39;窗口&#39; onPress={() =&gt; openWindow({ title: &#39;工具&#39;, x: 40, y: 80, width: 300, height: 200, content: (close) =&gt; &lt;T onPress={close}&gt;关闭我&lt;/T&gt; })} /&gt;
 );
 </code></pre>
-<p><code>openWindow</code> 在页面上方打开一个窗口，拖标题栏移动，拖右下角改变大小；最后触摸的窗口在最前面。选项：<code>title</code>、<code>content(close)</code>、<code>footer</code>、<code>x</code>、<code>y</code>、<code>width</code>、<code>height</code>、<code>minWidth</code>、<code>minHeight</code>、<code>resizable</code>（默认 true）、<code>onClose</code>。它返回关闭窗口的函数。<code>FloatingWindow</code>（<code>visible</code> 加同样的选项，子元素作为内容）在 signal 为真时显示窗口。</p>
+<p><code>openWindow</code> 在页面上方打开一个窗口，拖标题栏移动，拖右下角改变大小；最后触摸的窗口在最前面。选项：<code>title</code>、<code>content(close)</code>、<code>footer</code>、<code>x</code>、<code>y</code>、<code>width</code>、<code>height</code>、<code>minWidth</code>、<code>minHeight</code>、<code>resizable</code>（默认 true）、<code>modal</code>（后面的页面变暗，不能触摸）、<code>onClose</code>。它返回关闭窗口的函数。<code>FloatingWindow</code>（<code>visible</code> 加同样的选项，子元素作为内容）在 signal 为真时显示窗口。</p>
 <h2 id="自己做弹层"><a class="header-anchor" href="#自己做弹层">#</a>自己做弹层</h2><pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { col, openOverlay } from &#39;lupine.native.components&#39;;
 

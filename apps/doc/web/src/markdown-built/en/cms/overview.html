@@ -1,0 +1,105 @@
+<h1 id="lupine-cms"><a class="header-anchor" href="#lupine-cms">#</a>lupine.cms</h1><p><code>lupine.cms</code> is a CMS for lupine.js. An editor makes the pages of a site in a visual designer in the browser: blocks, their texts in each language, styles for each screen width, and what buttons do. Nobody writes code for a page.</p>
+<p>What the designer makes is rendered by lupine native, so one page is:</p>
+<ul>
+<li><strong>the web site</strong>: the server renders the page first (search engines see the text), then it works in the browser;</li>
+<li><strong>the apps</strong>: iOS, Android, macOS, Windows and mini programs show the same pages, made with the same blocks. They keep the pages they have seen for when they are offline.</li>
+</ul>
+<img src="/lupine.js/assets/doc/cms/en/site-home.png" width="100%" alt="The home page of the CMS Starter">
+
+<h2 id="what-a-site-has"><a class="header-anchor" href="#what-a-site-has">#</a>What a site has</h2><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="javascript:lpPressLoad('/en/cms/pages')">Pages</a></td>
+<td>Pages with an address (<code>/about</code>), frames (what is around pages: the header, menus, the footer) and global blocks (parts that pages share). Drafts and published versions, revisions, publishing at a time, other languages at <code>/en/...</code></td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/cms/designer')">The designer</a></td>
+<td>Blocks dragged into the page, their content, styles per screen width, events (go to a page, send a form, run a flow …)</td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/cms/data')">Data</a></td>
+<td>Collections (like tables: articles, products, messages) with their fields, rules of who may see and change them, records, and pages made for them (a list, a page of a record, forms)</td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/cms/flows')">Flows</a></td>
+<td>Steps that run on the server: when a form is sent, before or after a record is written, at times, or when another service calls. Checks, records, mail, requests to other servers, conditions and loops</td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/cms/members')">Members</a></td>
+<td>Accounts of visitors: sign up, sign in, pages and records only for them or for some roles</td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/cms/site')">Site settings, media, export</a></td>
+<td>The name, languages and colors of the site, the media library, the whole site as one file</td>
+</tr>
+<tr>
+<td><a href="javascript:lpPressLoad('/en/cms/static')">Export as a static site</a></td>
+<td>Chosen pages as static files, for GitHub Pages and other hosts without a server</td>
+</tr>
+</tbody></table>
+<p>Your own blocks, functions, data and flow steps are written in code and appear in the designer next to the built-in ones: <a href="javascript:lpPressLoad('/en/cms/code')">For developers</a>.</p>
+<h2 id="start-with-the-cms-starter"><a class="header-anchor" href="#start-with-the-cms-starter">#</a>Start with the CMS Starter</h2><p>The quickest start is the template <strong>CMS Starter</strong>: a site with sample pages (home, about, blog, docs, a dashboard, news, an app page, contact, an offer), articles (a collection with a list and a page for each article), a contact form whose flow checks the message and saves it, and examples of pages, data and flows that work together:</p>
+<ul>
+<li><strong>Examples</strong> (<code>/examples</code>): one page that links the examples. Its numbers come from the flow <code>site-stats</code>, a data source of the page that runs on the server when the page opens.</li>
+<li><strong>Events and signups</strong> (<code>/events</code>, <code>/events/:id</code>; collections <code>event</code>, <code>signup</code>): the flow <code>signup</code> checks the seats left and that each email signs up once, gives a number in turn (E2-001) and saves the signup; <code>signup-count</code> runs after each signup is written and keeps the event&#39;s <code>taken</code> up to date; <code>close-events</code> closes the events that are over, every night.</li>
+<li><strong>Questions</strong> (<code>/faq</code>, <code>/faq/:cat</code>; collection <code>faq</code>): the categories are fixed values of the page (a static data source); the page of a category filters the collection by <code>params.cat</code> of its address.</li>
+</ul>
+<img src="/lupine.js/assets/doc/cms/en/site-examples.png" width="100%" alt="The examples page of the CMS Starter">
+
+<img src="/lupine.js/assets/doc/cms/en/site-event.png" width="100%" alt="An event with its signup form">
+
+<pre><code class="language-bash">npm create lupine@latest my-site
+# choose &quot;CMS Starter&quot;
+cd my-site
+npm install
+npm run dev
+</code></pre>
+<ol>
+<li>In <code>.env</code>: <code>ADMIN_USER</code> / <code>ADMIN_PASS</code> (the editor of the site) and <code>DEV_ADMIN_USER</code> / <code>DEV_ADMIN_PASS</code> (the developer). The passwords are hashes: the comment above them has the command that makes one.</li>
+<li>Open the site: the tables are made at the first request, and the starter site is imported.</li>
+<li>Open <code>/admin</code> and sign in. The menu <strong>Site</strong> has Pages, Data, Flows, Members and Export / import.</li>
+</ol>
+<p>The same site as an app: <code>npm run native -- macos --app=&lt;the app&gt; --run</code> (also <code>ios</code>, <code>android</code>, <code>windows</code>). See <a href="javascript:lpPressLoad('/en/guide/templates#cms-starter')">Templates</a>.</p>
+<h2 id="the-admin"><a class="header-anchor" href="#the-admin">#</a>The admin</h2><img src="/lupine.js/assets/doc/cms/en/admin.png" width="100%" alt="The admin: Site in the menu, the list of pages">
+
+<p>The admin is the one of lupine.api. The editor (<code>ADMIN_USER</code>) sees <strong>Site</strong>; the developer (<code>DEV_ADMIN_USER</code>) also sees the tools of the server (database, logs, settings).</p>
+<table>
+<thead>
+<tr>
+<th>Site ›</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pages</td>
+<td>the pages, frames and global blocks; <strong>Design</strong> opens one in the designer (a window of its own)</td>
+</tr>
+<tr>
+<td>Data</td>
+<td>the collections and their records</td>
+</tr>
+<tr>
+<td>Flows</td>
+<td>the flows of the server, a test run, the log of runs</td>
+</tr>
+<tr>
+<td>Members</td>
+<td>the accounts of visitors</td>
+</tr>
+<tr>
+<td>Export / import</td>
+<td>the site as one file, and a file into the site</td>
+</tr>
+</tbody></table>
+<p>The designer and the admin follow the light and dark theme of the admin, and their language follows the browser (English and Chinese).</p>
+<h2 id="where-to-go-next"><a class="header-anchor" href="#where-to-go-next">#</a>Where to go next</h2><ul>
+<li>Make a page: <a href="javascript:lpPressLoad('/en/cms/pages')">Pages</a>, then <a href="javascript:lpPressLoad('/en/cms/designer')">The designer</a>.</li>
+<li>Show records of a collection on a page: <a href="javascript:lpPressLoad('/en/cms/data')">Data</a>.</li>
+<li>Do something when a form is sent: <a href="javascript:lpPressLoad('/en/cms/flows')">Flows</a>.</li>
+<li>Put the docs of a project on GitHub Pages: <a href="javascript:lpPressLoad('/en/cms/static')">Export as a static site</a>.</li>
+</ul>

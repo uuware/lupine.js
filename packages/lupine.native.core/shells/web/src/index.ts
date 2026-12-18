@@ -38,8 +38,11 @@ const watchWindow = () => {
   const update = () => {
     const css = getComputedStyle(document.documentElement);
     const inset = (side: string) => parseFloat(css.getPropertyValue(`--ln-inset-${side}`)) || 0;
+    // a page that keeps the app narrower than the window (:root{--ln-max-width:1399px} with .lupine-root{max-width:…})
+    // says so: the app lays itself out for that width
+    const max = parseFloat(css.getPropertyValue('--ln-max-width')) || Infinity;
     setWindowInfo({
-      width: window.innerWidth,
+      width: Math.min(window.innerWidth, max),
       height: window.innerHeight,
       insets: { top: inset('top'), right: inset('right'), bottom: inset('bottom'), left: inset('left') },
       dark: dark.matches,

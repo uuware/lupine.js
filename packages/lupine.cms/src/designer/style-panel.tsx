@@ -7,6 +7,7 @@ import { createSignal } from 'lupine.web';
 import { BREAKPOINTS, Breakpoint } from '../shared/model';
 import { ColorInput } from './fields';
 import { ds, node, setBp, setStyle } from './store';
+import { SwatchSelect } from './fields';
 import { Group, Row, T } from './ui';
 
 type At = Breakpoint | 'pressed';
@@ -256,7 +257,11 @@ export const StylePanel = (p: { id: string }) => {
           <NumInput id={id} k='textGradient' placeholder='linear-gradient(90deg, #f60, #fc0)' />
         </K>
       </Group>
-      <Group title={T('style.background', 'Background')} badge={anyOf(id, ['backgroundColor', 'backgroundImage'])} open={!!n.style}>
+      <Group title={T('style.background', 'Background')} badge={anyOf(id, ['swatch', 'backgroundColor', 'backgroundImage'])} open={!!n.style}>
+        <K id={id} k='swatch' label={T('style.swatch', 'Swatch')}>
+          <SwatchSelect value={() => String(ownAt(id, 'base', 'swatch') ?? '')} onChange={(v) => setStyle(id, 'base', 'swatch', v || undefined)} />
+          <div class='cms-hint'>{T('style.swatchHint', 'A background of the site with its text: what is inside takes its colors')}</div>
+        </K>
         <K id={id} k='backgroundColor' label={T('style.color', 'Color')}><Color id={id} k='backgroundColor' /></K>
         <K id={id} k='backgroundImage' label={T('style.gradient', 'Gradient')}>
           <NumInput id={id} k='backgroundImage' placeholder='linear-gradient(135deg, #fff, #eef)' list='cms-gradients' />

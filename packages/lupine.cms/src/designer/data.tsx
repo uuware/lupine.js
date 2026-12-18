@@ -16,7 +16,9 @@ type CollectionSource = Extract<DataSource, { from: 'collection' }>;
 const NAME = /^[a-zA-Z_][a-zA-Z0-9_]{0,39}$/;
 
 /** how a collection source takes its records */
-const modeOf = (s: CollectionSource) => (s.id !== undefined ? 'id' : s.one ? 'one' : 'list');
+const modeOf = (s: CollectionSource) => (s.key ? 'key' : s.id !== undefined ? 'id' : s.one ? 'one' : 'list');
+type AggregateSource = Extract<DataSource, { from: 'aggregate' }>;
+const list = (t: string) => t.split(',').map((x) => x.trim()).filter(Boolean);
 /** the parameter of the address that an id binds to ('id' of { $bind: 'params.id' }) */
 const paramOf = (v: Value | undefined) => (isBind(v) && v.$bind.startsWith('params.') ? v.$bind.slice(7) : '');
 
@@ -31,11 +33,17 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
   };
   const add = (from: DataSource['from']) => {
     let i = Object.keys(data).length + 1;
-    let name = from === 'collection' ? (ds.collections()[0]?.name || 'records') : `data${i}`;
+    let name = from === 'collection' ? (ds.collections()[0]?.name || 'records') : from === 'aggregate' ? 'stats' : from === 'slots' ? 'slots' : from === 'history' ? 'history' : `data${i}`;
     while (data[name]) name = `${from === 'collection' ? 'records' : 'data'}${++i}`;
     const s: DataSource =
       from === 'collection'
         ? { from, collection: ds.collections()[0]?.name || '', limit: 20 }
+        : from === 'aggregate'
+          ? { from, collection: ds.collections()[0]?.name || '', measures: { count: 'count' } }
+        : from === 'history'
+          ? { from, collection: ds.collections().find((c) => c.def.history)?.name || '', id: { $bind: 'params.id' } }
+        : from === 'slots'
+          ? { from, day: { $bind: 'params.day' }, hours: '09:00-18:00', duration: 30, step: 15 }
         : from === 'static'
           ? { from, value: {} }
           : from === 'flow'
@@ -74,18 +82,54 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
         <Row label={T('data.takes', 'Takes')}>
           <select class='cms-input' onChange={(e: any) => {
             const m = e.target.value;
-            if (m === 'id') patch({ id: { $bind: 'params.id' }, one: undefined, limit: undefined, page: undefined, notFound: true }, true);
-            else if (m === 'one') patch({ id: undefined, one: true, limit: undefined, page: undefined, notFound: true }, true);
-            else patch({ id: undefined, one: undefined, notFound: undefined, limit: 20 }, true);
+            if (m === 'id') patch({ id: { $bind: 'params.id' }, one: undefined, key: undefined, limit: undefined, page: undefined, notFound: true }, true);
+            else if (m === 'one') patch({ id: undefined, one: true, key: undefined, limit: undefined, page: undefined, notFound: true }, true);
+            else if (m === 'key') {
+              const unique = def()?.fields.find((f) => f.unique);
+              patch({ id: undefined, one: undefined, search: undefined, neighbors: undefined, limit: undefined, page: undefined, notFound: true, key: { field: unique?.name || '', value: { $bind: `params.${unique?.name || 'code'}` } }, fields: s().fields?.length ? s().fields : ['id'] }, true);
+            } else patch({ id: undefined, one: undefined, key: undefined, notFound: undefined, neighbors: undefined, limit: 20 }, true);
           }}>
             <option value='list' selected={mode === 'list'}>{T('data.aListPagesPage', 'A list (pages: ?page=2)')}</option>
             <option value='id' selected={mode === 'id'}>{T('data.oneByTheId', 'One: by the id in the address (/news/:id)')}</option>
             <option value='one' selected={mode === 'one'}>{T('data.oneTheFirstThat', 'One: the first that fits the filter')}</option>
+            <option value='key' selected={mode === 'key'}>{T('data.oneByKey', 'One: by a code of its own in the address, for whoever has it (/o/:code)')}</option>
           </select>
         </Row>
+        {mode === 'key' ? (
+          <>
+            <Row label={T('data.keyField', 'Its code')} hint={T('data.keyFieldHint', 'A unique field whose values nobody can guess (code(16) of a flow): the record is read as the server, without the rules of the collection')}>
+              <select class='cms-input' onChange={(e: any) => patch({ key: { field: e.target.value, value: { $bind: `params.${e.target.value}` } } })}>
+                {(def()?.fields || []).filter((f) => f.unique).map((f) => <option value={f.name} selected={untrack(s).key?.field === f.name}>{f.name}</option>)}
+              </select>
+            </Row>
+            <Row label={T('data.addressParam', 'Address param')}>
+              <input class='cms-input cms-code' value={paramOf(untrack(s).key?.value) || 'code'} onInput={(e: any) => patch({ key: { field: s().key?.field || '', value: { $bind: `params.${e.target.value.trim() || 'code'}` } } })} />
+            </Row>
+            <Row label={T('data.onlyFields', 'Only these fields')} hint={T('data.onlyFieldsHint', 'What whoever has the code sees: field, field …')}>
+              <input class='cms-input cms-code' value={(untrack(s).fields || []).join(', ')} onInput={(e: any) => patch({ fields: list(e.target.value) })} />
+            </Row>
+          </>
+        ) : null}
         {mode === 'id' ? (
           <Row label={T('data.addressParam', 'Address param')} hint={T('data.theIdInThe', 'The :id in the address of the page')}>
             <input class='cms-input cms-code' value={paramOf(untrack(s).id) || 'id'} onInput={(e: any) => patch({ id: { $bind: `params.${e.target.value.trim() || 'id'}` } })} />
+          </Row>
+        ) : null}
+        {mode === 'list' ? (
+          <Row label={T('data.search', 'Search')} hint={T('data.searchHint', 'Words of the address (?q=) in any of these fields: q | title, author')}>
+            <input class='cms-input cms-code' placeholder='q | title, author' value={untrack(s).search ? `${paramOf(untrack(s).search!.q) || 'q'} | ${untrack(s).search!.fields.join(', ')}` : ''} onInput={(e: any) => {
+              const [q, f] = String(e.target.value).split('|');
+              const fields = list(f || '');
+              patch({ search: q?.trim() && fields.length ? { q: { $bind: `params.${q.trim()}` }, fields } : undefined });
+            }} />
+          </Row>
+        ) : null}
+        {mode === 'id' || mode === 'one' ? (
+          <Row label={T('data.neighbors', 'Before and after')} hint={T('data.neighborsHint', 'prev and next by a field, within the same value of another: n | book (the chapters of a book)')}>
+            <input class='cms-input cms-code' placeholder='n | book' value={untrack(s).neighbors ? `${untrack(s).neighbors!.by}${untrack(s).neighbors!.within ? ' | ' + untrack(s).neighbors!.within : ''}` : ''} onInput={(e: any) => {
+              const [by, within] = String(e.target.value).split('|').map((x) => x.trim());
+              patch({ neighbors: by ? { by, ...(within ? { within } : {}) } : undefined });
+            }} />
           </Row>
         ) : null}
         <Row label={T('data.filter', 'Filter')} hint={T('data.aValueMayBe', 'A value may be =params.cat (from the address), $USER (the visitor), $NOW, $TODAY')}>
@@ -132,6 +176,124 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
             <input type='checkbox' checked={!!untrack(s).notFound} onChange={(e: any) => patch({ notFound: e.target.checked || undefined })} />
           </Row>
         ) : null}
+        <Row label={T('data.live', 'Live')} hint={T('data.liveHint', 'Loaded again when the collection changes on the server (what others do)')}>
+          <input type='checkbox' checked={untrack(s).live === true} onChange={(e: any) => patch({ live: e.target.checked || undefined })} />
+        </Row>
+      </>
+    );
+  };
+
+  const AggregateEditor = (p: { name: string }) => {
+    const s = () => data[p.name] as AggregateSource;
+    const patch = (x: Partial<AggregateSource>, structural = false) => {
+      const next: any = { ...s(), ...x };
+      for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k];
+      set(p.name, next, structural);
+    };
+    const measures = untrack(() => Object.entries(s().measures || { count: 'count' }));
+    return (
+      <>
+        <Row label={T('data.collection', 'Collection')}>
+          <select class='cms-input' onChange={(e: any) => patch({ collection: e.target.value }, true)}>
+            {ds.collections().map((c) => <option value={c.name} selected={s().collection === c.name}>{`${labelOf(c.def.label, designerLang()) || c.name} (${c.name})`}</option>)}
+          </select>
+        </Row>
+        <Row label={T('data.filter', 'Filter')} hint={T('data.aValueMayBe', 'A value may be =params.cat (from the address), $USER (the visitor), $NOW, $TODAY')}>
+          {() => {
+            const c = s().collection;
+            return untrack(() => <FilterEditor value={() => s().filter} onChange={(f) => patch({ filter: f })} fields={() => ds.collections().find((x) => x.name === c)?.def.fields || []} binds />);
+          }}
+        </Row>
+        <Row label={T('data.groupBy', 'Group by')} hint={T('data.groupByHint', 'Fields; a time by day, week, month, year: status, created_at:day. Empty: one row of the whole')}>
+          <input class='cms-input cms-code' value={(untrack(s).group || []).join(', ')} onInput={(e: any) => patch({ group: list(e.target.value).length ? list(e.target.value) : undefined })} />
+        </Row>
+        <Row label={T('data.measures', 'Work out')} hint={T('data.measuresHint', 'name = count | sum:field | avg:field | min:field | max:field | distinct:field, one a line')}>
+          <textarea class='cms-input cms-code' rows={3} onInput={(e: any) => {
+            const out: { [k: string]: string } = {};
+            for (const line of String(e.target.value).split('\n')) {
+              const [k, v] = line.split('=').map((x) => x.trim());
+              if (k && v) out[k] = v;
+            }
+            patch({ measures: Object.keys(out).length ? out : undefined });
+          }}>{measures.map(([k, v]) => `${k} = ${v}`).join('\n')}</textarea>
+        </Row>
+        <Row label={T('data.order', 'Order')} hint={T('data.aggregateSortHint', 'By a group or what is worked out: -sales')}>
+          <input class='cms-input cms-code' value={(untrack(s).sort || []).join(', ')} onInput={(e: any) => patch({ sort: list(e.target.value).length ? list(e.target.value) : undefined })} />
+        </Row>
+        <Row label={T('data.atMost', 'At most')}>
+          <input class='cms-input' type='number' min='1' max='1000' value={String(untrack(s).limit ?? '')} onInput={(e: any) => patch({ limit: Number(e.target.value) || undefined })} />
+        </Row>
+      </>
+    );
+  };
+
+  // a value of a source: '=staff.hours' is the value of the page's data (a bind), else the text or the number
+  const valueText = (v: unknown) => (isObject(v) && typeof (v as any).$bind === 'string' ? `=${(v as any).$bind}` : v == null ? '' : String(v));
+  const textValue = (t: string): Value | undefined => {
+    const x = t.trim();
+    if (!x) return undefined;
+    if (x.startsWith('=')) return { $bind: x.slice(1).trim() };
+    return /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x;
+  };
+  const HistoryEditor = (p: { name: string }) => {
+    const s = () => data[p.name] as Extract<DataSource, { from: 'history' }>;
+    const patch = (x: object) => set(p.name, { ...s(), ...x } as DataSource);
+    return (
+      <>
+        <Row label={T('data.collection', 'Collection')} hint={T('data.historyHint', 'One that keeps the history of its records')}>
+          <select class='cms-input' onChange={(e: any) => patch({ collection: e.target.value })}>
+            {ds.collections().filter((c) => c.def.history).map((c) => <option value={c.name} selected={untrack(s).collection === c.name}>{`${labelOf(c.def.label, designerLang()) || c.name} (${c.name})`}</option>)}
+          </select>
+        </Row>
+        <Row label={T('data.historyId', 'Of the record')}>
+          <input class='cms-input cms-code' placeholder='=params.id' value={valueText(untrack(s).id)} onInput={(e: any) => patch({ id: textValue(e.target.value) ?? { $bind: 'params.id' } })} />
+        </Row>
+      </>
+    );
+  };
+  const SlotsEditor = (p: { name: string }) => {
+    const s = () => data[p.name] as Extract<DataSource, { from: 'slots' }>;
+    const patch = (x: object, structural = false) => {
+      const next: any = { ...s(), ...x };
+      for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k];
+      set(p.name, next, structural);
+    };
+    const input = (key: 'day' | 'hours' | 'duration' | 'step' | 'lead', placeholder: string) => (
+      <input class='cms-input cms-code' placeholder={placeholder} value={valueText(untrack(s)[key])} onInput={(e: any) => patch({ [key]: textValue(e.target.value) })} />
+    );
+    const taken = () => s().taken;
+    return (
+      <>
+        <Row label={T('data.slotsDay', 'Day')} hint={T('data.slotsDayHint', '=params.day (YYYY-MM-DD in the address); empty: today')}>{input('day', '=params.day')}</Row>
+        <Row label={T('data.slotsHours', 'Hours of work')} hint={T('data.slotsHoursHint', "09:00-12:00, 13:00-18:00 every day, or a field with { mon: '09:00-18:00', sat: '10:00-14:00', '2026-12-25': '' }: =staff.hours")}>{input('hours', '=staff.hours')}</Row>
+        <Row label={T('data.slotsDuration', 'Minutes long')}>{input('duration', '=service.duration')}</Row>
+        <Row label={T('data.slotsStep', 'A start every … minutes')}>{input('step', '15')}</Row>
+        <Row label={T('data.slotsLead', 'Not sooner than … minutes')}>{input('lead', '60')}</Row>
+        <Row label={T('data.slotsAll', 'The booked ones too')} hint={T('data.slotsAllHint', 'free: false (a timetable); else only the free ones')}>
+          <input type='checkbox' checked={!!untrack(s).all} onChange={(e: any) => patch({ all: e.target.checked || undefined })} />
+        </Row>
+        <Row label={T('data.slotsTaken', 'Booked in')} hint={T('data.slotsTakenHint', 'The records of a collection that take a time (read as the server: only their times)')}>
+          <select class='cms-input' onChange={(e: any) => patch({ taken: e.target.value ? { collection: e.target.value, start: taken()?.start || 'start', end: taken()?.end || 'end', ...(taken()?.filter ? { filter: taken()!.filter } : {}) } : undefined }, true)}>
+            <option value='' selected={!untrack(taken)}>{T('data.none', '(none)')}</option>
+            {ds.collections().map((c) => <option value={c.name} selected={untrack(taken)?.collection === c.name}>{`${labelOf(c.def.label, designerLang()) || c.name} (${c.name})`}</option>)}
+          </select>
+        </Row>
+        {untrack(taken) ? (
+          <>
+            <Row label={T('data.slotsStartEnd', 'Its start | end')}>
+              <input class='cms-input cms-code' placeholder='start | end' value={`${untrack(taken)!.start} | ${untrack(taken)!.end}`} onInput={(e: any) => {
+                const [a, b] = String(e.target.value).split('|').map((x) => x.trim());
+                patch({ taken: { ...taken()!, start: a || 'start', end: b || 'end' } });
+              }} />
+            </Row>
+            <Row label={T('data.filter', 'Filter')} hint={T('data.slotsFilterHint', 'Those of this staff, not cancelled: { staff: =params.staff, status: { _neq: cancelled } }')}>
+              {() => {
+                const c = taken()?.collection;
+                return untrack(() => <FilterEditor value={() => taken()?.filter} onChange={(f) => patch({ taken: { ...taken()!, filter: f } })} fields={() => ds.collections().find((x) => x.name === c)?.def.fields || []} binds />);
+              }}
+            </Row>
+          </>
+        ) : null}
       </>
     );
   };
@@ -143,7 +305,7 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
         <div class='cms-line' style='padding:4px 10px;gap:8px'>
           <input class='cms-input cms-code' style='width:160px;font-weight:600' value={p.name} onChange={(e: any) => rename(p.name, e.target.value.trim())} />
           <span class='cms-hint'>
-            {s.from === 'collection' ? T('data.recordsOfACollection', 'Records of a collection') : s.from === 'static' ? T('data.fixedValues', 'Fixed values') : s.from === 'call' ? T('data.theAppSFunction', "The app's function (defineData)") : s.from === 'flow' ? T('data.aFlowSAnswer', "A flow's answer (its reading steps only)") : (s as DataSource).from}
+            {s.from === 'collection' ? T('data.recordsOfACollection', 'Records of a collection') : s.from === 'aggregate' ? T('data.countsAndSums', 'Counts and sums of a collection') : s.from === 'static' ? T('data.fixedValues', 'Fixed values') : s.from === 'call' ? T('data.theAppSFunction', "The app's function (defineData)") : s.from === 'flow' ? T('data.aFlowSAnswer', "A flow's answer (its reading steps only)") : s.from === 'slots' ? T('data.slots', 'Times that may be booked') : s.from === 'history' ? T('data.history', 'The changes of a record') : (s as DataSource).from}
           </span>
           <span class='cms-grow'></span>
           <span class='cms-hint cms-code'>{`{ $bind: '${p.name}' }`}</span>
@@ -155,6 +317,12 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
         </div>
         {s.from === 'collection' ? (
           <CollectionEditor name={p.name} />
+        ) : s.from === 'aggregate' ? (
+          <AggregateEditor name={p.name} />
+        ) : s.from === 'slots' ? (
+          <SlotsEditor name={p.name} />
+        ) : s.from === 'history' ? (
+          <HistoryEditor name={p.name} />
         ) : s.from === 'static' ? (
           <Row label={T('data.value', 'Value')}>
             <button class='cms-btn' onClick={() => editText({
@@ -222,6 +390,9 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
           <div class='cms-error'>{error}</div>
           <div class='cms-line' style='gap:6px;margin-top:6px'>
             <button class='cms-btn small' disabled={!ds.collections().length} title={ds.collections().length ? '' : T('data.makeACollectionFirst', 'Make a collection first')} onClick={() => add('collection')}>+ {T('data.recordsOfACollection', 'Records of a collection')}</button>
+            <button class='cms-btn small' disabled={!ds.collections().length} onClick={() => add('aggregate')}>+ {T('data.countsAndSums2', 'Counts and sums')}</button>
+            <button class='cms-btn small' onClick={() => add('slots')}>+ {T('data.slots2', 'Times to book')}</button>
+            {ds.collections().some((c) => c.def.history) ? <button class='cms-btn small' onClick={() => add('history')}>+ {T('data.history', 'The changes of a record')}</button> : null}
             <button class='cms-btn small' onClick={() => add('static')}>+ {T('data.fixedValues', 'Fixed values')}</button>
             <button class='cms-btn small' onClick={() => add('call')}>+ {T('data.theAppSFunction2', "The app's function")}</button>
             <button class='cms-btn small' onClick={() => add('flow')}>+ {T('data.aFlow', 'A flow')}</button>

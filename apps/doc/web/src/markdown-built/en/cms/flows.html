@@ -1,0 +1,157 @@
+<h1 id="flows"><a class="header-anchor" href="#flows">#</a>Flows</h1><p>A flow is steps that run on the server: check what a form sent and save it, send a mail after an order was written, count something at night, answer a payment service. <strong>Site › Flows</strong> makes them without code.</p>
+<img src="/lupine.js/assets/doc/cms/en/flows.png" width="100%" alt="The flow contact: its trigger and its steps">
+
+<p>The contact form of the CMS Starter sends to the flow <code>contact</code>: it checks that name, email and text are there, that the email is an email and the text not too long, saves a record of <code>message</code>, and answers with it.</p>
+<h2 id="a-new-flow"><a class="header-anchor" href="#a-new-flow">#</a>A new flow</h2><p><strong>+ New</strong> asks for the name and a start.</p>
+<img src="/lupine.js/assets/doc/cms/en/flows-new.png" width="100%" alt="A new flow: name and a start">
+
+<ul>
+<li>The <strong>name</strong> is a-z, 0-9, <code>_</code> and <code>-</code> (<code>contact</code>, <code>order-paid</code>). Forms and buttons call the flow by it.</li>
+<li><strong>Start from</strong>: blank (by hand), a form (check, save, answer the record), after a record was written (a mail), or every day.</li>
+</ul>
+<p>The list of flows has a search, and shows 50 at a time when it is longer. <strong>Export…</strong> above it puts chosen flows into one file, <strong>Export</strong> in the bar of a flow puts that one: files of <a href="javascript:lpPressLoad('/en/cms/site')">Export / import</a>, to import there on this server or another one.</p>
+<h2 id="when-it-runs"><a class="header-anchor" href="#when-it-runs">#</a>When it runs</h2><table>
+<thead>
+<tr>
+<th>Runs when</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>By hand</td>
+<td>the action <strong>Run a flow</strong> of a button, a data source of a page, or a test here</td>
+</tr>
+<tr>
+<td>A form is sent</td>
+<td>a Form whose <strong>Send to a flow</strong> is this one: <code>input</code> is what was filled in; <strong>Answer</strong> goes to the form&#39;s success</td>
+</tr>
+<tr>
+<td>Before a record is written</td>
+<td>any write of the collection (forms, the admin, the API, flows): <code>input</code> is the values; what it answers is written too; a refusal or a failed check stops the write</td>
+</tr>
+<tr>
+<td>After a record was written</td>
+<td>in the background, after the write: <code>input</code> is the whole record. A step that fails is tried again as its retry says</td>
+</tr>
+<tr>
+<td>At times</td>
+<td>in the background: every some minutes, or every day at a time (the time of the server)</td>
+</tr>
+<tr>
+<td>Called from outside</td>
+<td>a webhook: another service (a payment, another site) POSTs to the address shown after it is saved. Whoever has the address (its key) can run it: give it only to that service</td>
+</tr>
+</tbody></table>
+<p><strong>Who may run it</strong> (by hand and forms): <code>public</code>, <code>login</code>, or roles of <a href="javascript:lpPressLoad('/en/cms/members')">members</a>.</p>
+<h2 id="steps"><a class="header-anchor" href="#steps">#</a>Steps</h2><p><strong>+ Step</strong> adds one. The color of a step is its group:</p>
+<table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Checks</td>
+<td>required, email, length, a number between, the same as another, a format (digits, letters, phone, a web address …), not taken (unique in a collection), a condition</td>
+</tr>
+<tr>
+<td>Records</td>
+<td>create, change, save (change it or create it), delete, get, list, count</td>
+</tr>
+<tr>
+<td>Logic</td>
+<td>if, for each, switch, set a variable, answer, refuse, stop, run another flow</td>
+</tr>
+<tr>
+<td>Messages</td>
+<td>send a mail</td>
+</tr>
+<tr>
+<td>Data</td>
+<td>the next number (order numbers, a number a day: <code>pickup-{{today()}}</code>), a request to another server</td>
+</tr>
+</tbody></table>
+<p>A step opens with its options. The values are texts with expressions in <code>{{ }}</code>:</p>
+<ul>
+<li><code>{{input.email}}</code>: what came in (a form&#39;s fields);</li>
+<li><code>{{steps.save.id}}</code>: what an earlier step gave (each step has a name);</li>
+<li><code>{{vars.total}}</code>: a variable set by <strong>Set a variable</strong>;</li>
+<li><code>{{user.id}}</code>: the member who runs it; <code>{{env.SITE_MAIL}}</code>: a setting of the server;</li>
+<li>functions: <code>{{upper(input.name)}}</code>, <code>{{addDays(today(), 7)}}</code>, <code>{{money(vars.total)}}</code> (<a href="javascript:lpPressLoad('/en/cms/code#expressions')">the list</a>).</li>
+</ul>
+<p><strong>More: its name, when it runs, errors…</strong> of a step:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Name</td>
+<td>how later steps call what it gave (<code>steps.name</code>)</td>
+</tr>
+<tr>
+<td>Runs in</td>
+<td>the modes it runs in (save, only check, open)</td>
+</tr>
+<tr>
+<td>Only when</td>
+<td>a condition; the step is passed over when it is false</td>
+</tr>
+<tr>
+<td>Check group</td>
+<td>the checks of a group all run and their errors come together (one group by default), so a form shows every error at once</td>
+</tr>
+<tr>
+<td>On an error</td>
+<td>stop (the writes of a run that answers right away are undone), go on (<code>error</code> is the error), or retry in the background some times, waiting twice as long each time</td>
+</tr>
+<tr>
+<td>Note, Switched off</td>
+<td>a note for editors; a step that is switched off is passed over</td>
+</tr>
+</tbody></table>
+<p>A check&#39;s error shows under the field of the form that it names (<strong>Field</strong>), with its <strong>Message</strong> or the usual one.</p>
+<h3 id="steps-written-in-the-admin"><a class="header-anchor" href="#steps-written-in-the-admin">#</a>Steps written in the admin</h3><p>When no step does what a flow needs, the devadmin writes one: <strong>Steps</strong> in the admin menu lists every step (written here, of the app, built in). <strong>+ New</strong> asks for its type (<code>text.slug</code>: letters and dots), a label, its options, and its code: the body of an async function that returns the step&#39;s value.</p>
+<pre><code class="language-js">// opts: the options (their {{ }} already worked out); cms: everything else
+const text = String(opts.text || &#39;&#39;);
+return text.toLowerCase().trim().replace(/[^a-z0-9]+/g, &#39;-&#39;);
+</code></pre>
+<p><code>cms</code> is one object with all a step may use:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>the run</td>
+<td><code>cms.input</code>, <code>cms.user</code>, <code>cms.steps</code>, <code>cms.vars</code>, <code>cms.env</code>, <code>cms.mode</code> (init, check, save); <code>cms.invalid(field, message)</code>, <code>cms.respond(value)</code>, <code>cms.stop()</code>, <code>cms.fail(message, status)</code> (refuse, like <strong>Refuse</strong>), <code>cms.runFlow(name, input)</code></td>
+</tr>
+<tr>
+<td>the data</td>
+<td><code>cms.records.list / get / create / update / delete / count</code> (a collection&#39;s records; their writes are undone when the run fails), <code>cms.step(type, opts)</code> (another step)</td>
+</tr>
+<tr>
+<td>the server</td>
+<td><code>cms.db</code> (the database: <code>select(sql, params)</code>, <code>execute(sql, params)</code>, tables as <code>$__name</code>; not undone), <code>cms.config.web(key) / api(key)</code> (the app&#39;s settings), <code>cms.store.get / set</code> (values kept in the database), <code>cms.temp.get / set</code> (values for an hour, not kept), <code>cms.app</code> (name, dataPath, lang), <code>cms.mail(message)</code>, <code>cms.fetch</code>, <code>cms.crypto</code>, <code>cms.log</code></td>
+</tr>
+<tr>
+<td>lupine.api</td>
+<td><code>cms.lupine.apiCache</code>, <code>apiStorage</code>, <code>appCache</code>: for what the rest doesn&#39;t cover</td>
+</tr>
+</tbody></table>
+<p><code>ctx</code> and <code>lib</code>, the names of earlier versions, are the same object: steps written for them still run. An action of the app&#39;s code (<code>defineAction</code>) gets the same object with <code>cmsOf(ctx, step)</code>.</p>
+<p><strong>Save</strong> checks the code; the step is then in <strong>+ Step</strong> of every flow. <strong>Test</strong> runs it alone, with options and an input (check: nothing is written; save: for real).</p>
+<p>It runs on the server with all its rights, so only the devadmin writes steps; the admins of the site use them. An export of flows takes the steps they use; only the devadmin imports them.</p>
+<h2 id="versions"><a class="header-anchor" href="#versions">#</a>Versions</h2><p>Each <strong>Save</strong> is a version; the list at the top shows them (<code>v3 · 2026-12-15 10:20 · editor</code>). An old version can be opened: saving it makes it the newest.</p>
+<h2 id="test"><a class="header-anchor" href="#test">#</a>Test</h2><img src="/lupine.js/assets/doc/cms/en/flows-test.png" width="100%" alt="Test: an input and a mode">
+
+<p><strong>Test</strong> runs the flow as it is edited (not saved first), as the editor, with an input (JSON). <strong>Mode</strong>: save (every step), only check, or open (reading only). It really writes records and sends mail. Each step shows what it gave.</p>
+<h2 id="runs"><a class="header-anchor" href="#runs">#</a>Runs</h2><img src="/lupine.js/assets/doc/cms/en/flows-runs.png" width="100%" alt="Runs: the latest first">
+
+<p><strong>Runs</strong> is the log (the latest first, kept 30 days): when, the result, from where (a form, a test, a schedule), who, how long, the error. A run in the background that failed can be run <strong>again from the failed step</strong>.</p>
+<h2 id="mail"><a class="header-anchor" href="#mail">#</a>Mail</h2><p><strong>Send a mail</strong> needs the server to send mail: the developer sets <code>mail</code> of <code>CmsApi</code> (<a href="javascript:lpPressLoad('/en/cms/code')">For developers</a>). Until then a mail step fails with an error in Runs.</p>

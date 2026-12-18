@@ -6,10 +6,12 @@ import path from 'path';
 import { apiCache, DbHelper } from 'lupine.api';
 import type { CmsBundle } from '../shared/bundle';
 import type { CollectionDef } from '../shared/collections';
-import { newDoc, PageDoc } from '../shared/model';
+import { accessOf, newDoc, PageDoc } from '../shared/model';
+import { adminMenuOf, resolveRoute } from './route';
+import { rssXml, sitemapXml } from './seo';
 import { exportBundle, importBundle, seedBundleIfEmpty } from './bundle';
 import { allCollections, createRecord, deleteCollection, listRecords, saveCollection, Who } from './collections';
-import { deleteFlow, getFlow, runFlow, saveFlow } from './flows';
+import { autoRunJobs, deleteFlow, getFlow, hookFlows, mayRunFlow, runFlow, runJobs, saveFlow } from './flows';
 import { starterBundle } from '../templates/starter';
 import './flow-actions';
 import { deleteMedia, putMedia, readMedia } from './media';
@@ -145,20 +147,98 @@ test('the site a new app starts with: every page, collection, record and flow co
   const r = await seedBundleIfEmpty(() => starterBundle());
   // (the settings of the site replace the defaults; everything else is new)
   assert.ok(r && r.items.every((i) => i.action === (i.kind === 'site' ? 'replace' : 'add')), JSON.stringify(r?.items.filter((i) => i.action !== 'add')));
-  assert.deepStrictEqual([...(await allCollections()).keys()].sort(), ['article', 'message']);
+  assert.deepStrictEqual([...(await allCollections()).keys()].sort(), ['article', 'doc', 'event', 'faq', 'message', 'news', 'post', 'signup', 'subscriber']);
   assert.ok((await listPages()).some((p) => p.path === '/articles/:id' && p.pub_rev > 0));
-  // the menus link to the articles: those of the header (wide, and the one that scrolls on phones) and of the footer
-  for (const [id, menus] of [['header', 2], ['footer', 1]] as const) {
-    const tree = JSON.stringify((await getPage(id))!.published);
-    assert.strictEqual(tree.split('"to":"/articles"').length - 1, menus, id);
-  }
+  // the header and the footer show the menus of the site: main goes to the pages by their ids (the articles and the
+  // examples too), its docs open to the docs (an item for each record); footer-menu
+  assert.ok(JSON.stringify((await getPage('header'))!.published).includes('"menu":"main"'));
+  assert.ok(JSON.stringify((await getPage('footer'))!.published).includes('"menu":"footer-menu"'));
+  const mainMenu = JSON.stringify((await getPage('main'))!.published);
+  for (const page of ['home', 'about', 'articles', 'examples', 'docs-start']) assert.ok(mainMenu.includes(`"page":"${page}"`), page);
+  const { route: home } = await resolveRoute({ path: '/en/' }, { headers: {}, socket: {}, locals: {} } as any, async () => null);
+  const docsItem = home.menus!.main.items.find((x) => x.href === '/docs')!;
+  assert.ok(docsItem.items.length >= 2 && docsItem.items.every((x) => /^\/docs\/\d+$/.test(x.href || '')), JSON.stringify(docsItem));
+  assert.deepStrictEqual(home.menus!['footer-menu'].items.map((x) => x.label), ['Pages', 'Help']);
+  for (const path of ['/examples', '/events', '/events/:id', '/faq', '/faq/:cat']) assert.ok((await listPages()).some((p) => p.path === path && p.pub_rev > 0), path);
   const items = (await listRecords((await allCollections()).get('article')!, {}, { user: null })).items as any[];
   assert.deepStrictEqual(items.map((x) => x.title.en), ['Welcome', 'One page, every platform', 'Data and flows']);
+  // the modules: an admin adds a post (a draft), visitors don't see it until it is published; the admin's menu
+  const admin = { user: { id: 'a1', name: 'Ann', roles: ['admin'] } };
+  const post = (await allCollections()).get('post')!;
+  const added = await runFlow((await getFlow('blog-save'))!, { input: { title: { zh: '新的', en: 'New' }, status: 'draft', date: '2026-12-16' }, who: admin });
+  assert.ok(added.ok, JSON.stringify(added));
+  const id = (added.output as any).id;
+  const seen = async () => (await listRecords(post, { filter: { id } }, { user: null })).total;
+  assert.strictEqual(await seen(), 0);
+  // (pages run them for admins only)
+  assert.ok(!mayRunFlow((await getFlow('blog-save'))!, { user: null }) && !mayRunFlow((await getFlow('blog-delete'))!, { user: { id: 'm1', roles: ['member'] } }));
+  assert.ok(mayRunFlow((await getFlow('blog-delete'))!, admin));
+  assert.ok((await runFlow((await getFlow('blog-publish'))!, { input: { id, status: 'published' }, who: admin })).ok);
+  assert.strictEqual(await seen(), 1);
+  const changed = await runFlow((await getFlow('blog-save'))!, { input: { id, title: { zh: '改了', en: 'Changed' } }, who: admin });
+  assert.strictEqual((changed.output as any).title.en, 'Changed');
+  assert.ok((await runFlow((await getFlow('blog-delete'))!, { input: { id }, who: admin })).ok);
+  assert.strictEqual((await listRecords(post, { filter: { id } }, { user: null, editor: true })).total, 0);
+  const menu = await adminMenuOf({ id: 'a1', roles: ['admin'] });
+  assert.deepStrictEqual(menu.map((m) => m.path), ['/manage/blog', '/manage/news', '/manage/docs', '/manage/articles']);
+  assert.deepStrictEqual(await adminMenuOf({ id: 'm1', roles: ['member'] }), []);
+  // a page of the admin's menu is for admins (no access of its own)
+  const manage = (await getPage('blog-manage'))!.published!;
+  assert.deepStrictEqual(accessOf(manage), { roles: ['admin'] });
   const contact = (await getFlow('contact'))!;
   const bad = await runFlow(contact, { input: { name: 'Ann', email: 'nope' }, who: { user: null } });
   assert.strictEqual(bad.code, 'invalid');
   const good = await runFlow(contact, { input: { name: 'Ann', email: 'ann@x.io', text: 'Hello' }, who: { user: null } });
   assert.strictEqual((good.output as any).name, 'Ann');
+  // the blog: tags (a page of each), words looked for, comments that wait for an admin, the sitemap and RSS, the newsletter
+  const req = { headers: { host: 'site.test' }, socket: {}, locals: {} } as any;
+  const blog = async (q: string) => (await resolveRoute({ path: `/en/blog${q}` }, req, async () => null)).route.data as any;
+  const all = await blog('');
+  assert.ok(all.tags.some((x: any) => x.tags === 'design' && x.n === 3), JSON.stringify(all.tags));
+  assert.deepStrictEqual((await blog('?tag=data')).list.items.map((x: any) => x.id).sort(), [3, 4]);
+  assert.deepStrictEqual((await blog('?q=landing')).list.items.map((x: any) => x.id), [2]);
+  assert.strictEqual((await blog('?q=nothing-like-it')).list.items.length, 0);
+  const postPage = (await resolveRoute({ path: '/en/blog/4' }, req, async () => null)).route;
+  assert.deepStrictEqual((postPage.data as any).record.tags, ['data', 'flows']);
+  assert.ok(JSON.stringify(postPage).includes('"Comments"'));
+  assert.strictEqual(post.comments?.moderate, true);
+  const map = await sitemapXml(req);
+  assert.ok(map.includes('http://site.test/blog/8') && map.includes('http://site.test/en/news/1'), map.slice(0, 400));
+  const rss = (await rssXml(req))!;
+  assert.ok(rss.includes('<link>http://site.test/blog/1</link>') && rss.includes('<description>服务器先渲染'), rss.slice(0, 600));
+  const subscribe = (await getFlow('subscribe'))!;
+  assert.ok(mayRunFlow(subscribe, { user: null }));
+  assert.strictEqual((await runFlow(subscribe, { input: { email: 'nope' }, who: { user: null } })).code, 'invalid');
+  for (const email of ['Ann@X.io', ' ann@x.io ']) assert.ok((await runFlow(subscribe, { input: { email, lang: 'en' }, who: { user: null } })).ok);
+  const subscribers = (await listRecords((await allCollections()).get('subscriber')!, {}, { user: null, editor: true })).items as any[];
+  assert.deepStrictEqual(subscribers.map((x) => [x.email, x.lang]), [['ann@x.io', 'en']]);
+  // (only the editors see who subscribed)
+  await assert.rejects(listRecords((await allCollections()).get('subscriber')!, {}, { user: null }));
+  // the examples: signups (checks, a number in turn), their count after each write, the numbers of /examples, and
+  // closing the events that are over
+  hookFlows();
+  autoRunJobs(false);
+  const visitor = { user: null };
+  const signup = (await getFlow('signup'))!;
+  const first = await runFlow(signup, { input: { event: 2, name: 'Ann', email: 'ann@x.io' }, who: visitor });
+  assert.deepStrictEqual(first.output, { ticket: 'E2-001', left: 1 });
+  const twice = await runFlow(signup, { input: { event: 2, name: 'Ann', email: 'ann@x.io' }, who: visitor });
+  assert.deepStrictEqual(Object.keys(twice.errors || {}), ['email']);
+  assert.ok((await runFlow(signup, { input: { event: 2, name: 'Bob', email: 'bob@x.io' }, who: visitor })).ok);
+  const full = await runFlow(signup, { input: { event: 2, name: 'Cy', email: 'cy@x.io' }, who: visitor });
+  assert.deepStrictEqual(Object.keys(full.errors || {}), ['event']);
+  const closed = await runFlow(signup, { input: { event: 3, name: 'Cy', email: 'cy@x.io' }, who: visitor });
+  assert.deepStrictEqual(Object.keys(closed.errors || {}), ['event']);
+  await runJobs();
+  const events = (await allCollections()).get('event')!;
+  const taken = (await listRecords(events, { sort: ['id'] }, visitor)).items.map((x: any) => x.taken);
+  assert.deepStrictEqual(taken, [0, 2, 0]);
+  const stats = await runFlow((await getFlow('site-stats'))!, { input: {}, mode: 'init', who: visitor });
+  assert.deepStrictEqual(stats.output, { articles: 3, events: 2, signups: 2, questions: 6, messages: 1 });
+  const old = (await createRecord(events, { title: { en: 'Old' }, date: '2020-01-01', seats: 5 }, ed)) as any;
+  assert.strictEqual(old.open, true);
+  assert.ok((await runFlow((await getFlow('close-events'))!, { input: {}, who: { user: null, editor: true } })).ok);
+  assert.deepStrictEqual((await listRecords(events, { filter: { open: true } }, visitor)).items.map((x: any) => x.id), [1, 2]);
   // started once only (the same answer, nothing written again)
   const pages = (await listPages()).length;
   assert.strictEqual(await seedBundleIfEmpty(() => starterBundle()), r);

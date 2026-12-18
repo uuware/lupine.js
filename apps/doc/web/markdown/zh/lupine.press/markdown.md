@@ -202,7 +202,7 @@ front matter 里可以写其他键，它们会保留在数据里，但 `PressApp
 - 地址原样使用。把图片放在 `lupine.json` 的 `copyFiles` 会复制到站点里的目录，例如 `web/assets`（地址是 `/assets/...`）。
 - 放在子目录里的站点（GitHub Pages）需要在路径里带上目录名。本站把图片放在 `web/src/lupine.js/assets`，复制到 `/lupine.js/assets`，所有地方都写 `/lupine.js/assets/...`，这样同一个地址在服务器和 GitHub Pages 上都能用。
 - iOS、Android、macOS 和 Windows 应用只能加载完整地址（`https://...`）的图片。站点路径在设备上不存在，应用会改为显示 `alt` 文字。
-- `<img>` 的 `width` 在网页上有效；应用会让图片适应正文宽度。
+- `<img>` 的 `width`（`240`、`240px`、`50%`）在网页和应用里都有效，最宽到正文的宽度。同一行的几张图片、表格里的图片、下面带 `<br><sub>说明</sub>` 的图片都并排显示，屏幕窄时一起缩小。
 
 ## 代码
 
@@ -227,7 +227,7 @@ HTML 由 [marked](https://marked.js.org) 按 GitHub Flavored Markdown 生成：
 | 表格（含对齐） | 支持 |
 | ~~删除线~~、自动链接 | 支持 |
 | 引用、分隔线 | 支持 |
-| 内嵌 HTML（`<img>`、`<table>`、`<br>`） | 网页上支持；应用显示其中的文字、图片、表格和列表，忽略样式和脚本 |
+| 内嵌 HTML（`<img>`、`<table>`、`<br>`、`<sub>`） | 网页上支持；应用显示其中的文字、图片（按它的宽度）、表格和列表，忽略样式和脚本 |
 | GitHub 提示块（`> [!NOTE]`）、mermaid、数学公式、`:::` 容器 | 不支持：提示块只是普通引用，文字里带着 `[!NOTE]` |
 
 ## 构建过程

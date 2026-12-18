@@ -25,6 +25,8 @@ export interface TableState {
   query: string;
   filters: { [key: string]: string };
   page: number;
+  /** rows on a page (pageSize, or the one chosen of pageSizes) */
+  pageSize: number;
 }
 
 export interface DataTableProps<R> {
@@ -34,8 +36,18 @@ export interface DataTableProps<R> {
   sort?: Sort;
   search?: boolean;
   pageSize?: number;
+  /** how many rows a page may have, to choose under the table (20 / page); pageSize is the first one */
+  pageSizes?: number[];
+  /** a box under the table to go to a page by its number */
+  jump?: boolean;
+  /** the paging under the table as 3 / 20 (a narrow place), whatever the width of the window */
+  compactPaging?: boolean;
   /** The rows are one page that the app has loaded; onChange says which is wanted. */
   remote?: { total: MaybeSignal<number>; onChange: (state: TableState) => void };
+  /** the sort, search, filters, page or page size changed (also without remote: to keep them) */
+  onChange?: (state: TableState) => void;
+  /** the row that is open elsewhere (shown as selected, without check boxes) */
+  active?: Accessor<RowKey | null | undefined>;
   selection?: 'single' | 'multi';
   selected?: Accessor<ReadonlySet<string | number>>;
   onSelect?: (keys: Set<string | number>) => void;
@@ -44,7 +56,8 @@ export interface DataTableProps<R> {
   empty?: Str;
   striped?: boolean;
   dense?: boolean;
-  /** height of the rows' area: it scrolls below the header, and only the visible rows exist */
+  /** height of the rows' area: it scrolls below the header, and only the visible rows exist (rows of one height);
+   * without it, a row is as high as its cells need (at least the usual height) */
   height?: MaybeSignal<number>;
   resizable?: boolean;
   toolbar?: Child;
@@ -79,11 +92,14 @@ export const DataTable = <R,>(p: DataTableProps<R>) => {
   const id = p.testID || 'table';
   const rowHeight = p.dense ? 34 : 44;
   const keyOf = p.rowKey ?? ((row: any) => row.id ?? row);
-  const [state, setState] = createSignal<TableState>({ sort: p.sort ?? null, query: '', filters: {}, page: 1 });
+  const [state, setState] = createSignal<TableState>({ sort: p.sort ?? null, query: '', filters: {}, page: 1, pageSize: p.pageSize ?? p.pageSizes?.[0] ?? 0 });
   const change = (part: Partial<TableState>) => {
     setState({ ...state(), page: 1, ...part });
     p.remote?.onChange(state());
+    p.onChange?.(state());
   };
+  // rows of one height only where the rows are made as they are scrolled to
+  const fixed = p.height !== undefined && !p.expand;
   const all = () => val(p.rows);
   const [openKeys, setOpenKeys] = createSignal<ReadonlySet<RowKey>>(new Set(p.open ?? []));
   const [expanded, setExpanded] = createSignal<ReadonlySet<RowKey>>(new Set(p.expanded ?? []));
@@ -114,8 +130,10 @@ export const DataTable = <R,>(p: DataTableProps<R>) => {
     return keep(rows.map((row) => ({ row, key: keyOf(row), depth: 0, kids: false, open: false })));
   });
   const total = () => (p.remote ? val(p.remote.total) : found().length);
-  const paging = createMemo(() => pageOf(total(), state().page, p.pageSize ?? 0));
+  const paging = createMemo(() => pageOf(total(), state().page, state().pageSize));
   const shown = createMemo(() => (p.remote ? found() : found().slice(paging().from, paging().to)));
+  // one page and nothing to choose: no paging (made again only when this changes, not at each page)
+  const pagingShown = createMemo(() => paging().pages > 1 || (!!p.pageSizes && total() > Math.min(...p.pageSizes)));
 
   const [ownSelected, setOwnSelected] = createSignal<ReadonlySet<string | number>>(new Set());
   const selected = p.selected ?? ownSelected;
@@ -196,7 +214,7 @@ export const DataTable = <R,>(p: DataTableProps<R>) => {
   const content = (row: R, c: Column<R>) => (c.render ? c.render(row) : <Text numberOfLines={1} style={{ fontSize: 14, color: col('text') }}>{c.format ? c.format(cellValue(row, c), row) : cellText(cellValue(row, c))}</Text>);
   const cell = (e: TreeEntry<R>, c: Column<R>, i: number) =>
     p.childRows && i === 0 ? (
-      <View style={{ width: () => widths()[i], height: rowHeight, paddingLeft: 6 + e.depth * indent, paddingRight: 12, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' }}>
+      <View style={{ width: () => widths()[i], ...(fixed ? { height: rowHeight } : { minHeight: rowHeight }), paddingLeft: 6 + e.depth * indent, paddingRight: 12, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' }}>
         {e.kids ? (
           <View testID={`${id}-toggle-${e.key}`} feedback={false} onPress={() => setOpenKeys(flip(openKeys(), e.key))} style={{ width: 24, height: rowHeight, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name={e.open ? icons.chevronDown : icons.chevronRight} size={15} color={col('textSecondary')} />
@@ -207,7 +225,7 @@ export const DataTable = <R,>(p: DataTableProps<R>) => {
         <View style={{ flex: 1, alignItems: c.align === 'right' ? 'flex-end' : c.align === 'center' ? 'center' : 'stretch' }}>{content(e.row, c)}</View>
       </View>
     ) : (
-      <View style={{ width: () => widths()[i], height: rowHeight, paddingHorizontal: 12, justifyContent: 'center', overflow: 'hidden', alignItems: c.align === 'right' ? 'flex-end' : c.align === 'center' ? 'center' : 'stretch' }}>
+      <View style={{ width: () => widths()[i], ...(fixed ? { height: rowHeight } : { minHeight: rowHeight, paddingVertical: 4 }), paddingHorizontal: 12, justifyContent: 'center', overflow: 'hidden', alignItems: c.align === 'right' ? 'flex-end' : c.align === 'center' ? 'center' : 'stretch' }}>
         {content(e.row, c)}
       </View>
     );
@@ -215,7 +233,7 @@ export const DataTable = <R,>(p: DataTableProps<R>) => {
   const rowView = (e: TreeEntry<R>, index: Accessor<number>) => {
     const { row, key } = e;
     const on = () => selected().has(key);
-    const bg = () => (on() ? theme().c.selected : p.striped !== false && index() % 2 ? theme().c.rowAlt : theme().c.bgElevated);
+    const bg = () => (on() || (p.active && p.active() === key) ? theme().c.selected : p.striped !== false && index() % 2 ? theme().c.rowAlt : theme().c.bgElevated);
     const opens = !!p.expand && (p.expandable?.(row) ?? true);
     const open = () => expanded().has(key);
     return (
@@ -229,7 +247,7 @@ export const DataTable = <R,>(p: DataTableProps<R>) => {
                 ? () => setExpanded(flip(expanded(), key))
                 : undefined
           }
-          style={{ flexDirection: 'row', height: rowHeight }}
+          style={{ flexDirection: 'row', ...(fixed ? { height: rowHeight } : { minHeight: rowHeight }) }}
         >
           {lead(bg, [
             p.selection && (
@@ -310,12 +328,20 @@ export const DataTable = <R,>(p: DataTableProps<R>) => {
           <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: theme().mode === 'dark' ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.55)' }}><Spinner /></View>
         )}
       </View>
-      {p.pageSize !== undefined && (
+      {(p.pageSize !== undefined || p.pageSizes) && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <Text testID={`${id}-count`} style={{ fontSize: 13, color: col('textSecondary') }}>{() => (total() ? `${paging().from + 1}–${paging().to} / ${total()}` : '0')}</Text>
           {() => {
-            const wide = isWide();
-            return untrack(() => <Paging page={() => paging().page} pages={() => paging().pages} onChange={(page) => change({ page })} compact={!wide} testID={`${id}-page`} />);
+            const wide = isWide() && !p.compactPaging;
+            const shown = pagingShown();
+            return untrack(() =>
+              shown ? (
+                <Paging
+                  page={() => paging().page} pages={() => paging().pages} onChange={(page) => change({ page })} compact={!wide} testID={`${id}-page`}
+                  {...(p.pageSizes ? { size: () => state().pageSize, sizes: p.pageSizes, onSize: (pageSize: number) => change({ pageSize }) } : null)} jump={p.jump}
+                />
+              ) : null,
+            );
           }}
         </View>
       )}

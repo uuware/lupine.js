@@ -42,7 +42,13 @@ export type FieldType =
   /** a field of the collection of the Form around the block */
   | 'formField'
   /** a flow (by its name) */
-  | 'flow';
+  | 'flow'
+  /** a menu of the site (by its id: Site › Menus) */
+  | 'menu'
+  /** a card (a document of kind card, by its id) */
+  | 'card'
+  /** a swatch of the site: a background with its text (by its name) */
+  | 'swatch';
 
 export interface FieldDef {
   name: string;

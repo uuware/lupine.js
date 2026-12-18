@@ -1,0 +1,43 @@
+<h1 id="members"><a class="header-anchor" href="#members">#</a>Members</h1><p>Members are the accounts of visitors: they sign up and sign in on the site (and in the apps), and pages and records can be only for them, or for some roles. They are not the editors: editors sign in to the admin.</p>
+<img src="/lupine.js/assets/doc/cms/en/members.png" width="100%" alt="Site › Members">
+
+<p><strong>Site › Members</strong> lists them: the email, the name, the roles, when they signed up and last signed in. <strong>Edit</strong> changes the name, the roles or the password (a new password signs them out everywhere); <strong>Switch off</strong> stops an account without deleting it; <strong>Delete</strong> asks first (the records they saved stay).</p>
+<p><strong>New member</strong> makes one by hand:</p>
+<img src="/lupine.js/assets/doc/cms/en/members-new.png" width="100%" alt="A new member">
+
+<h2 id="switching-them-on"><a class="header-anchor" href="#switching-them-on">#</a>Switching them on</h2><p>Members are a choice of the server. When they are off, the page says so and <strong>New member</strong> can&#39;t be pressed. The developer switches them on in <code>api/src/service/api.ts</code>:</p>
+<pre><code class="language-ts">new CmsApi({ langs: [&#39;zh&#39;, &#39;en&#39;], members: true, seedBundle: siteFile });
+// or with options
+new CmsApi({ members: { signup: false, roles: [&#39;member&#39;], days: 30 } });
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>signup</code></td>
+<td>visitors may sign up (default <code>true</code>); <code>false</code>: only editors add members</td>
+</tr>
+<tr>
+<td><code>roles</code></td>
+<td>the roles of a new member (default <code>[&#39;member&#39;]</code>)</td>
+</tr>
+<tr>
+<td><code>days</code></td>
+<td>a sign-in lasts this many days after it was last used (default 30)</td>
+</tr>
+</tbody></table>
+<p>The CMS Starter has them on.</p>
+<h2 id="sign-up-and-sign-in-on-a-page"><a class="header-anchor" href="#sign-up-and-sign-in-on-a-page">#</a>Sign up and sign in on a page</h2><p>A <strong>Form</strong> block whose <strong>Or: an account of a member</strong> is set is an account form: <strong>Sign in</strong>, <strong>Sign up</strong>, <strong>Change the password</strong> or <strong>The account</strong> (the name). Its fields are there by themselves; a <strong>Send button</strong> sends it. The action <strong>Sign the member out</strong> of a button signs out.</p>
+<p>On the web a member&#39;s sign-in is a cookie; an app keeps its token.</p>
+<h2 id="roles"><a class="header-anchor" href="#roles">#</a>Roles</h2><p>Roles are words: <code>member</code>, <code>staff</code>, <code>vip</code>. A member has some (Edit › Roles, with commas). They are used in three places:</p>
+<ul>
+<li><strong>Who may see it</strong> of a page (the page panel of the designer): only signed in, or some roles. Others see the page <code>403</code> of the site (make one with that id: a text and a sign-in form, for example);</li>
+<li>the <strong>rules</strong> of a collection (<a href="javascript:lpPressLoad('/en/cms/data#rules-who-may-do-what')">Data</a>): <code>login</code> (signed in), roles, and filters such as &quot;created by is <code>$USER</code>&quot; (their own records);</li>
+<li><strong>Who may run it</strong> of a flow (<a href="javascript:lpPressLoad('/en/cms/flows')">Flows</a>).</li>
+</ul>
+<p>In texts and conditions, the member is <code>user</code>: <code>{{user.name}}</code>, <strong>Shown when</strong> <code>user</code> (signed in), <code>!user</code> (not).</p>
+<h2 id="members-who-manage-the-site"><a class="header-anchor" href="#members-who-manage-the-site">#</a>Members who manage the site</h2><p>A member with the role <code>admin</code> (Edit › Roles: <code>member, admin</code>) signs in at <code>/admin</code> with their email and password and manages the site like the <code>ADMIN_USER</code> of <code>.env</code>: the pages under <strong>Manage</strong>, Pages, Data, Flows and Members. The tools of the server, <strong>Steps</strong> and putting back the template stay for the devadmin. Other roles: <code>new CmsApi({ memberAdmins: [&#39;admin&#39;, &#39;editor&#39;] })</code>; <code>memberAdmins: false</code>: none.</p>

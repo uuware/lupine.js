@@ -60,7 +60,7 @@
 <li>在真实应用里运行的测试：<code>npm run native -- test macos --app=my-app</code>（<code>app/src/index.test.tsx</code>）。</li>
 <li>应用的名字和 id：<code>app/package.json</code> 里的 <code>lupineNative</code>。create-lupine 设为 <code>com.example.&lt;名字&gt;</code>，请改成你自己的。</li>
 </ul>
-<h3 id="github-pages"><a class="header-anchor" href="#github-pages">#</a>GitHub Pages</h3><p>除了 CMS Starter（它的页面来自自己的服务器），其它模板在 <code>web/src/github-pj-name</code> 里都有一份用于 GitHub Pages 的副本：只有应用本身的静态网页。全栈模板在那里没有服务器，登录以及需要 API 的笔记、故事只会提示没有服务器。</p>
+<h3 id="github-pages"><a class="header-anchor" href="#github-pages">#</a>GitHub Pages</h3><p>除了 CMS Starter（它的页面来自自己的服务器），其它模板在 <code>web/src/github-pj-name</code> 里都有一份用于 GitHub Pages 的副本：只有应用本身的静态网页。CMS Starter 则在后台用<a href="javascript:lpPressLoad('/zh/cms/static')">导出为静态网站</a>把选中的页面放到那里。全栈模板在那里没有服务器，登录以及需要 API 的笔记、故事只会提示没有服务器。</p>
 <pre><code class="language-bash">npm run build
 npm run cp-docs      # 把 dist/server_root/my-app_web/github-pj-name 复制到 docs/
 </code></pre>
@@ -243,8 +243,8 @@ npm run cp-docs      # 把 dist/server_root/my-app_web/github-pj-name 复制到 
 <table>
   <tr>
     <td><img src="/lupine.js/assets/doc/templates/cms-starter-web-1.png" width="360" alt="浏览器里的 CMS Starter：首页"><br><sub>网页</sub><br><img src="/lupine.js/assets/doc/templates/cms-starter-web-designer.png" width="360" alt="CMS Starter 的设计器：联系页面，选中了表单的一个字段"><br><sub>设计器（/admin）</sub></td>
-    <td><img src="/lupine.js/assets/doc/templates/cms-starter-macos-3-article.png" width="200" alt="macOS 上的 CMS Starter：一篇文章，深色主题"><br><sub>macOS</sub></td>
-    <td><img src="/lupine.js/assets/doc/templates/cms-starter-android-2-articles.png" width="200" alt="Android 上的 CMS Starter：文章列表"><br><sub>Android</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/cms-starter-macos-3-article-zh.png" width="200" alt="macOS 上的 CMS Starter：一篇文章，深色主题"><br><sub>macOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/cms-starter-android-2-articles-zh.png" width="200" alt="Android 上的 CMS Starter：文章列表"><br><sub>Android</sub></td>
   </tr>
 </table>
 
@@ -287,4 +287,5 @@ npm run cp-docs      # 把 dist/server_root/my-app_web/github-pj-name 复制到 
 <li>打开 <code>/admin</code>，以 <code>ADMIN_USER</code> 登录。网站 › 页面：「设计」在设计器里打开页面，「发布」把它放到网站上。</li>
 </ol>
 <p>想让新安装的网站一开始就是你自己的网站：在 网站 › 导出 / 导入 里下载（带上需要的记录和媒体文件），把文件放到 <code>api/resources</code>，命名为 <code>site.cms.json</code>。自己的区块、按钮调用的函数、页面的数据和流程的动作用代码写（<code>defineBlock</code>、<code>defineFunction</code>、<code>defineData</code>、<code>defineAction</code>；见应用里的 README）。原生应用从构建时 env 文件的 <code>WEB.API_BASE_URL</code> 取页面（应用商店的版本用 <code>.env.mobile</code>）。</p>
+<p>CMS 怎么用（页面、设计器、数据、流程、会员、GitHub Pages）：<a href="javascript:lpPressLoad('/zh/cms/overview')">lupine.cms</a>。</p>
 <h2 id="一个项目里放多个应用"><a class="header-anchor" href="#一个项目里放多个应用">#</a>一个项目里放多个应用</h2><p><code>npx create-lupine --add-app other-app</code> 会从模板再加一个应用到现有项目里，见<a href="javascript:lpPressLoad('/zh/guide/dev-build')">开发与构建</a>。</p>

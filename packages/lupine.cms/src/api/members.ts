@@ -7,10 +7,13 @@
 // token the answer gives and sends it as "Authorization: Bearer <token>".
 
 import crypto from 'crypto';
-import { CryptoUtils, isHttpsRequest, ServerRequest } from 'lupine.api';
+import { adminApiHelper, ApiHelper, AppAdminHookCheckLoginProps, CryptoUtils, isHttpsRequest, ServerRequest } from 'lupine.api';
 import { changed, db, now } from './db';
 import type { CmsUser } from './route';
-import { L } from '../shared/i18n';
+import { cmsText, L } from '../shared/i18n';
+import { pickText } from '../shared/values';
+import { siteMail } from './mail';
+import { getSite } from './store';
 
 export interface MemberOptions {
   /** visitors may sign up (default true); false: only editors add members */
@@ -177,7 +180,8 @@ export const register = async (req: ServerRequest, input: { [k: string]: unknown
 };
 
 /** { user, token } */
-export const login = async (req: ServerRequest, input: { [k: string]: unknown }) => {
+/** only: the account may sign in here (the admin: members with the role admin), checked after the password */
+export const login = async (req: ServerRequest, input: { [k: string]: unknown }, only?: (u: CmsUser) => boolean) => {
   const email = String(input.email ?? '').trim().toLowerCase();
   const password = typeof input.password === 'string' ? input.password : '';
   if (!email) throw new MemberError(400, 'invalid', 'The email is missing.', field('email', 'required'));
@@ -195,6 +199,7 @@ export const login = async (req: ServerRequest, input: { [k: string]: unknown })
     throw new MemberError(401, 'wrong_login', 'The email or the password is wrong.', field('password', 'format', { message: L('account.wrongLogin', 'The email or the password is wrong') }));
   }
   if (r.status === 'disabled') throw new MemberError(403, 'disabled', 'This account is switched off.');
+  if (only && !only(userOf(shape(r)))) throw new MemberError(403, 'not_allowed', 'This account may not sign in here.');
   tries.delete(emailKey);
   await d.execute('UPDATE $__cms_member SET last_login = ? WHERE id = ?', [now(), r.id]);
   const token = await startSession(Number(r.id));
@@ -277,8 +282,122 @@ export const saveMember = async (input: { [k: string]: unknown }): Promise<Membe
   return shape({ ...r, ...(set as Partial<Row>) });
 };
 
+// ---- a forgotten password: a code by mail (6 digits, 15 minutes, 5 tries), then a new password with it. The answer to
+// "send me a code" is the same whether there is such an account or not (and as quick: the mail goes after it).
+
+const RESET_MINUTES = 15;
+const RESET_TRIES = 5;
+/** asks for codes: so many for one email, more for one address, in 15 minutes */
+const asks = new Map<string, { at: number; n: number }>();
+const tooManyAsks = (key: string, max: number) => {
+  const nowMs = Date.now();
+  if (asks.size > 5000) for (const [k, v] of asks) if (nowMs - v.at > TRY_WINDOW) asks.delete(k);
+  const t = asks.get(key);
+  if (!t || nowMs - t.at > TRY_WINDOW) {
+    asks.set(key, { at: nowMs, n: 1 });
+    return false;
+  }
+  return ++t.n > max;
+};
+
+/** { email }: a code goes to the email if it has an account (the site must send mail: CMS_MAIL or CmsApi({ mail })) */
+export const forgotPassword = async (req: ServerRequest, input: { [k: string]: unknown }, lang: string) => {
+  const send = siteMail();
+  if (!send) throw new MemberError(404, 'no_mail', "This site can't send mail.");
+  const email = checkEmail(input.email);
+  if (tooManyAsks(`ip:${ipOf(req)}`, 10) || tooManyAsks(`email:${email}`, 3)) throw new MemberError(429, 'too_many', 'Too many codes asked for. Wait a few minutes.');
+  const d = await db();
+  const r = await d.selectOneRow<Row>('$__cms_member', ['id', 'status'], { email });
+  if (r && r.status === 'active') {
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    await d.execute('DELETE FROM $__cms_member_reset WHERE member_id = ?', [r.id]);
+    await d.insertObject('$__cms_member_reset', { member_id: r.id, code_hash: hashOf(`${r.id}:${code}`), expires_at: Date.now() + RESET_MINUTES * 60000, tries: 0 });
+    const site = await getSite().catch(() => null);
+    const name = (typeof site?.name === 'string' ? site.name : site?.name ? pickText(site.name, lang, site.langs?.[0] || lang) : '') || String(req.headers.host || '').split(':')[0];
+    const t = (key: string, english: string) => cmsText(key, english, lang, { code, site: name, minutes: RESET_MINUTES });
+    void send({
+      to: [email],
+      subject: t('account.codeSubject', '{code} is your code for {site}'),
+      text: [t('account.codeLine', 'Your code to set a new password: {code}'), t('account.codeMinutes', 'It works for {minutes} minutes.'), t('account.codeNotYou', "If you didn't ask for it, nothing needs to be done.")].join('\n\n'),
+    }).catch((e) => console.error(`cms mail to a member: ${e?.message || e}`));
+  }
+  return { email };
+};
+
+/** { email, code, password, password2 }: the new password; every sign-in ends, and this one starts: { user, token } */
+export const resetPassword = async (req: ServerRequest, input: { [k: string]: unknown }) => {
+  const email = checkEmail(input.email);
+  const code = String(input.code ?? '').replace(/\s+/g, '');
+  const ipKey = `ip:${ipOf(req)}`;
+  const emailKey = `email:${email}`;
+  if (blocked(ipKey) || blocked(emailKey)) throw new MemberError(429, 'too_many', 'Too many tries. Wait a few minutes.');
+  const password = checkPassword(input.password);
+  if (input.password2 !== undefined && input.password2 !== input.password) throw new MemberError(400, 'invalid', 'The passwords are not the same.', field('password2', 'same'));
+  const d = await db();
+  const r = await d.selectOneRow<Row>('$__cms_member', undefined, { email });
+  const reset = r ? await d.selectOneRow<{ code_hash: string; expires_at: number; tries: number }>('$__cms_member_reset', undefined, { member_id: r.id }) : null;
+  const want = Buffer.from(String(reset?.code_hash || '').padEnd(64, '0'));
+  const good = !!reset && /^\d{6}$/.test(code) && Number(reset.expires_at) > Date.now() && Number(reset.tries) < RESET_TRIES && crypto.timingSafeEqual(Buffer.from(hashOf(`${r!.id}:${code}`)), want);
+  if (!r || !good) {
+    failed(ipKey);
+    failed(emailKey);
+    if (reset) await d.execute('UPDATE $__cms_member_reset SET tries = tries + 1 WHERE member_id = ?', [r!.id]);
+    throw new MemberError(400, 'invalid', 'The code is wrong or too old.', field('code', 'format', { message: L('account.wrongCode', 'The code is wrong or too old') }));
+  }
+  if (r.status === 'disabled') throw new MemberError(403, 'disabled', 'This account is switched off.');
+  tries.delete(emailKey);
+  await d.execute('DELETE FROM $__cms_member_reset WHERE member_id = ?', [r.id]);
+  await d.execute('UPDATE $__cms_member SET password = ?, last_login = ? WHERE id = ?', [await CryptoUtils.hashPasswordAsync(password), now(), r.id]);
+  await d.execute('DELETE FROM $__cms_member_session WHERE member_id = ?', [r.id]);
+  const token = await startSession(Number(r.id));
+  setCookie(req, token);
+  return { user: userOf(shape(r)), token };
+};
+
 export const deleteMember = async (id: number) => {
   const d = await db();
+  await d.execute('DELETE FROM $__cms_member_reset WHERE member_id = ?', [id]);
   await d.execute('DELETE FROM $__cms_member_session WHERE member_id = ?', [id]);
   if (!changed(await d.execute('DELETE FROM $__cms_member WHERE id = ?', [id]))) throw new MemberError(404, 'no_member', 'No such member.');
+};
+
+// ---- members in the admin of lupine.api: an editor gives a member the role admin (Members), and they sign in at
+// /admin with their email and password, as the app's admin (the pages of Manage, the designer). The sign-in is the
+// member's (the cookie cms_member): the site knows them too.
+
+const MEMBER_ADMIN = Symbol('cms member admin');
+/** what lupine.api's admin knows of a member who is an admin (user.admin '1': the admin pages let them in) */
+const adminAnswer = (u: CmsUser) => ({ id: u.id, name: u.name, nickname: u.name, u: u.email || u.name, t: 'member', admin: '1' });
+
+/**
+ * Members with one of these roles (default: admin) sign in to the admin (/admin) with their email and password. It
+ * goes after the app's own hooks (ADMIN_USER of .env): those are asked first.
+ */
+export const useMemberAdmins = (roles: string[] = ['admin']) => {
+  const prevCheck = adminApiHelper.getAppAdminHookCheckLogin();
+  if ((prevCheck as any)?.[MEMBER_ADMIN]) return;
+  const prevLogout = adminApiHelper.getAppAdminHookLogout();
+  const isAdmin = (u: CmsUser) => (u.roles || []).some((r) => roles.includes(r));
+  const check: AppAdminHookCheckLoginProps = async (req, res, username, password, send) => {
+    const before = prevCheck ? await prevCheck(req, res, username, password, send) : false;
+    if (before) return before;
+    if (!username || !password) {
+      // the session check of every call of the admin: nothing is sent
+      const u = await memberUser(req);
+      return u && isAdmin(u) ? adminAnswer(u) : false;
+    }
+    try {
+      const r = await login(req, { email: username, password }, isAdmin);
+      if (send) ApiHelper.sendJson(req, res, { status: 'ok', message: 'Signed in.', appLogin: 1, user: adminAnswer(r.user) } as any);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  (check as any)[MEMBER_ADMIN] = true;
+  adminApiHelper.setAppAdminHookCheckLogin(check);
+  adminApiHelper.setAppAdminHookLogout(async (req, res) => {
+    if (prevLogout) await prevLogout(req, res);
+    await logout(req).catch(() => undefined);
+  });
 };

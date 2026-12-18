@@ -46,6 +46,9 @@ export const Users = () => {
 | `columns` `rows` `rowKey` | the columns, the rows (a signal may change them), the key of a row (default `row.id`) |
 | `search` | a search field above the table |
 | `pageSize` | rows per page, with paging below; 0: all |
+| `pageSizes` `jump` `compactPaging` | a choice of rows per page (e.g. `[20, 50, 100]`); a box to go to a page (default off); the paging as `3 / 20` also on a wide screen |
+| `onChange(state)` | the page, the sort, the search, the filters and the rows per page after each change (also without `remote`: to keep them) |
+| `active` | a function: the key of the row shown as chosen (a list beside the one opened), without check boxes |
 | `sort` | the first sort: `{ key, dir: 'asc' \| 'desc' }` |
 | `selection` `selected` `onSelect` | `'single'` or `'multi'` with check boxes |
 | `onRowPress` | a press on a row |
@@ -132,7 +135,7 @@ export const Report = () => {
 
 | Name | Props |
 | --- | --- |
-| `Paging` | `page`, `pages` (functions), `onChange`; `compact` shows `3 / 20`; `size`, `sizes` and `onSize` add a choice of rows per page |
+| `Paging` | `page`, `pages` (functions), `onChange`; `compact` shows `3 / 20`; `size`, `sizes` and `onSize` add a choice of rows per page; `jump` adds a box to go to a page (default off) |
 | `Statistic` | `title`, `value`, `decimals`, `prefix`, `suffix`, `trend` (percent, green up or red down), `icon`, `color`, `animate` (ms to count to a new value) |
 | `Descriptions` | `items` (`label`, `value`: a text or any content, `span`), `columns`, `title`, `labelWidth` (110), `bordered` |
 
