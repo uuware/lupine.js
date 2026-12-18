@@ -14,6 +14,7 @@
     }
   },
   "dependencies": {
-    "lupine.native.core": "^1.0.0"
+    "lupine.native.core": "^1.0.0",
+    "lupine.native.components": "^1.0.0"
   }
 }

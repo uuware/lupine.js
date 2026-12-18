@@ -4,7 +4,7 @@ import { camelToHyphens } from 'lupine.core';
 // The base styles make CSS behave like Yoga on the native platforms (column, border-box, no shrinking).
 export const baseCss = `
 :root{--ln-inset-top:env(safe-area-inset-top,0px);--ln-inset-right:env(safe-area-inset-right,0px);--ln-inset-bottom:env(safe-area-inset-bottom,0px);--ln-inset-left:env(safe-area-inset-left,0px)}
-@property --ln-x{syntax:"*";inherits:false}@property --ln-y{syntax:"*";inherits:false}@property --ln-r{syntax:"*";inherits:false}@property --ln-s{syntax:"*";inherits:false}
+@property --ln-x{syntax:"*";inherits:false}@property --ln-y{syntax:"*";inherits:false}@property --ln-r{syntax:"*";inherits:false}@property --ln-s{syntax:"*";inherits:false}@property --ln-rx{syntax:"*";inherits:false}@property --ln-ry{syntax:"*";inherits:false}@property --ln-sx{syntax:"*";inherits:false}@property --ln-sy{syntax:"*";inherits:false}
 .ln-root{display:flex;flex-direction:column;height:100%}
 .ln{box-sizing:border-box;margin:0;min-width:0;min-height:0;flex-shrink:0;position:relative;border:0 solid #000;font:14px system-ui,sans-serif}
 .ln-view,.ln-scroll{display:flex;flex-direction:column}
@@ -18,14 +18,14 @@ a.ln{color:inherit;text-decoration:none;cursor:pointer}
 .ln-view.ln-press:not(.ln-calm):active{filter:opacity(.6)}
 button.ln{padding:6px 14px;border:1px solid #8888;border-radius:6px;background:#8882;color:inherit;cursor:pointer}
 button.ln:disabled{opacity:.5;cursor:default}
-input.ln-bare.ln-bare{padding:0;border:0;outline:0;border-radius:0}
+input.ln-bare.ln-bare{padding:0;border:0 solid;outline:0;border-radius:0}
 input.ln-input{padding:6px 8px;border:1px solid #8888;border-radius:6px;background:transparent;color:inherit}
 .ln-lines{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
 .ln.ln-icon{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;display:block}
 .ln::placeholder{color:var(--ln-placeholder,#9a9aa0)}
 .ln-slider{width:100%}
 textarea.ln-textarea{padding:6px 8px;border:1px solid #8888;border-radius:6px;background:transparent;color:inherit;resize:none}
-textarea.ln-bare.ln-bare{padding:0;border:0;outline:0;border-radius:0}
+textarea.ln-bare.ln-bare{padding:0;border:0 solid;outline:0;border-radius:0}
 .ln-image{object-fit:cover}
 .ln-canvas,.ln-video,.ln-webview,.ln-image{display:block}
 .ln-canvas,.ln-image{contain:size}

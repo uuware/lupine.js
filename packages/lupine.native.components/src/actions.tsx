@@ -1,4 +1,4 @@
-import { Canvas, Child, Easing, animate, clipboard, escapeUsed, Handle, insets, MaybeSignal, onBack, ScrollView, share, Spinner, Style, Text, TextInput, View, ViewStyle, windowInfo } from 'lupine.native.core';
+import { Canvas, Child, clipboard, escapeUsed, Handle, insets, MaybeSignal, onBack, Repeat, ScrollView, share, Spinner, Style, Text, TextInput, View, ViewStyle, windowInfo } from 'lupine.native.core';
 import { createEffect, createMemo, createSignal, onCleanup, runWithOwner, untrack } from 'lupine.core';
 import * as icons from 'lupine.core/icons';
 import { withAlpha } from './color';
@@ -28,14 +28,9 @@ type Size = keyof typeof heights;
 export type SpinnerKind = 'native' | 'ring' | 'dots' | 'bars' | 'pulse';
 const spinnerSizes = { small: 16, medium: 24, large: 36 };
 
-/** 0..1 for ever, while it is shown */
-const useTime = (ms: number) => {
-  const [time, setTime] = createSignal(0);
-  animate({ from: 0, to: 1, duration: ms, easing: Easing.linear, loop: true, onUpdate: setTime });
-  return time;
-};
-/** 0..1..0 of a part that comes `delay` (0..1) after the first */
-const wave = (time: number, delay: number) => 0.5 - 0.5 * Math.cos(2 * Math.PI * (((time - delay) % 1) + 1));
+/** a part that goes from..to and back in `round` ms, `delay` (0..1 of a round) after the first: the platform moves it */
+const wave = (prop: Repeat['prop'], from: number, to: number, round: number, delay: number): Repeat =>
+  ({ prop, from, to, duration: round / 2, alternate: true, easing: 'easeInOut', offset: -delay * round });
 
 /**
  * A spinner of a kind: ring, dots, bars, pulse, or the platform's own ('native', the Spinner of lupine.native.core).
@@ -47,11 +42,11 @@ export const LoadingSpinner = (p: { kind?: SpinnerKind; size?: Size | number; co
   const color = () => (p.color === undefined ? theme().c.primary : val(p.color));
   const box = { width: size, height: size, alignItems: 'center', justifyContent: 'center', ...p.style } as const;
   if (kind === 'native') return <View testID={p.testID} style={box}><Spinner size={size > 28 ? 'large' : 'small'} style={{ color }} /></View>;
-  const time = useTime(p.speed ?? (kind === 'ring' ? 900 : kind === 'pulse' ? 1300 : 1100));
+  const round = p.speed ?? (kind === 'ring' ? 900 : kind === 'pulse' ? 1300 : 1100);
   if (kind === 'ring') {
     const line = Math.max(2, Math.round(size / 9));
     return (
-      <View testID={p.testID} style={{ ...box, rotate: () => time() * 360 }}>
+      <View testID={p.testID} repeat={{ prop: 'rotate', from: 0, to: 360, duration: round }} style={box}>
         <Canvas
           style={{ width: size, height: size }}
           draw={(ctx) => {
@@ -76,7 +71,7 @@ export const LoadingSpinner = (p: { kind?: SpinnerKind; size?: Size | number; co
     return (
       <View testID={p.testID} style={{ ...box, width: size * 1.6, flexDirection: 'row', gap: dot / 2 }}>
         {[0, 1, 2].map((i) => (
-          <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color, opacity: () => 0.3 + 0.7 * wave(time(), i * 0.18), scale: () => 0.6 + 0.4 * wave(time(), i * 0.18) }} />
+          <View repeat={[wave('opacity', 0.3, 1, round, i * 0.18), wave('scale', 0.6, 1, round, i * 0.18)]} style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
         ))}
       </View>
     );
@@ -86,7 +81,7 @@ export const LoadingSpinner = (p: { kind?: SpinnerKind; size?: Size | number; co
     return (
       <View testID={p.testID} style={{ ...box, flexDirection: 'row', gap: bar * 0.8 }}>
         {[0, 1, 2, 3].map((i) => (
-          <View style={{ width: bar, height: () => size * (0.3 + 0.7 * wave(time(), i * 0.14)), borderRadius: bar / 2, backgroundColor: color }} />
+          <View repeat={wave('scaleY', 0.3, 1, round, i * 0.14)} style={{ width: bar, height: size, borderRadius: bar / 2, backgroundColor: color }} />
         ))}
       </View>
     );
@@ -94,10 +89,15 @@ export const LoadingSpinner = (p: { kind?: SpinnerKind; size?: Size | number; co
   // pulse: two rings that grow and fade, one after the other
   return (
     <View testID={p.testID} style={box}>
-      {[0, 0.5].map((delay) => {
-        const at = () => (time() + 1 - delay) % 1;
-        return <View style={{ ...cover, borderRadius: size / 2, backgroundColor: color, scale: () => 0.15 + 0.85 * at(), opacity: () => 0.7 * (1 - at()) }} />;
-      })}
+      {[0, 0.5].map((delay) => (
+        <View
+          repeat={[
+            { prop: 'scale', from: 0.15, to: 1, duration: round, offset: -delay * round },
+            { prop: 'opacity', from: 0.7, to: 0, duration: round, offset: -delay * round },
+          ]}
+          style={{ ...cover, borderRadius: size / 2, backgroundColor: color }}
+        />
+      ))}
     </View>
   );
 };

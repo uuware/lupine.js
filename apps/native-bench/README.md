@@ -10,6 +10,8 @@ Scripts that measure and compare, their results, and the pictures of the [README
 | `node apps/native-bench/engines/windows.js` | one app with every engine on Windows: size, start, memory, its own tests. See [engines](engines/README.md) |
 | `engines/gc` | the garbage collector of QuickJS: pauses with many objects, checks with ASan |
 | `node apps/native-bench/scripts/charts.js` | makes the pictures (`docs/bench`) and the tables of the README out of `apps/native-bench/results` |
+| `--define=BENCH=anim,calls,components,cull,repeat` | endless animations, calls to the native side, culling, `repeat`: see [animation.md](animation.md), with what was measured and what isn't worth doing again |
+| `scripts/app-cpu.sh`, `scripts/trace-parse.py` | the CPU of an Android app and its threads; where RenderThread's time goes, from an atrace. See [animation.md](animation.md) |
 
 ## Targets of run.js
 
@@ -42,6 +44,7 @@ Frames per second end at what the screen has (60, or 120). Let the computer be q
 2. `node apps/native-bench/scripts/size.js`：小应用的发布版大小，各平台、各引擎。`node apps/native-bench/scripts/web.mjs`：网页的 JS 大小。
 3. `node apps/native-bench/engines/windows.js`：同一个应用用各引擎在 Windows 上的大小、启动、内存和它自己的测试，见 [engines](engines/README.md)。
 4. `node apps/native-bench/scripts/charts.js`：用 `apps/native-bench/results` 生成图片（`docs/bench`）和 README 里的表格。
+5. `--define=BENCH=anim,calls,components,cull,repeat`：无限循环动画、JS 调原生、裁剪、`repeat`；`scripts/app-cpu.sh` 和 `scripts/trace-parse.py` 测 Android 应用的 CPU 和 RenderThread 的时间。测了什么、结论、不值得再做的事，见 [animation.md](animation.md)。
 
 目标：`macos-*`、`windows-*` 比较引擎；`web` 是同一个应用在无界面的 Chromium 里（V8 有即时编译，帧数最多 60，没有绘制时间，需要 playwright-core）；`windows-hermes`（Direct2D）、`windows-software`（DirectWrite + 自写光栅化，用 GDI 显示）、`wine`（同一个程序在 Mac 的 Wine 上，没有 Direct2D）比较绘制；`iphone`、`android` 是真机。
 

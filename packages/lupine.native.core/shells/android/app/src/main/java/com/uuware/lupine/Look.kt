@@ -129,6 +129,19 @@ class Look(private val density: Float) : Drawable() {
 
   override fun draw(canvas: Canvas) {
     shape(path, 0f)
+    val g = gradient
+    // an opaque colour hides the inside of its shadow: one drawing for both, without a clip (that costs in every frame
+    // of an animation anywhere in the window)
+    if (shadow != null && g == null && Color.alpha(color) == 255) {
+      val s = shadow!!
+      paint.reset()
+      paint.isAntiAlias = true
+      paint.color = color
+      paint.setShadowLayer(max(0.1f, s.blur / 2), s.x, s.y, s.color)
+      canvas.drawPath(path, paint)
+      if (!borderInFront) drawBorder(canvas)
+      return
+    }
     shadow?.let {
       // only the shadow: the shape itself may be translucent
       paint.reset()
@@ -142,7 +155,6 @@ class Look(private val density: Float) : Drawable() {
     }
     paint.reset()
     paint.isAntiAlias = true
-    val g = gradient
     if (g != null) {
       paint.shader = g.shader(bounds.width().toFloat(), bounds.height().toFloat())
       canvas.drawPath(path, paint)

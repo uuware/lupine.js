@@ -46,8 +46,45 @@ class Box(context: Context) : ViewGroup(context) {
     return true
   }
 
-  // an outline knows only one radius
+  /** while drawing: the part that a scroll view around shows (with a screen more on each side); see Culls */
+  private val window = android.graphics.Rect()
+  private var culls: Culls? = null
+  private var leftOut = false
+
+  override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+    val w = window
+    // one that moves may come into sight without a new drawing of this box
+    if (culls != null && child.translationX == 0f && child.translationY == 0f && child.animation == null &&
+      (child.right < w.left || child.left > w.right || child.bottom < w.top || child.top > w.bottom)) {
+      leftOut = true
+      return false
+    }
+    return super.drawChild(canvas, child, drawingTime)
+  }
+
   override fun dispatchDraw(canvas: Canvas) {
+    culls = if (childCount > 1) Culls.window(this, window) else null
+    leftOut = false
+    drawChildren(canvas)
+    if (leftOut) {
+      // in the coordinates of the content of the scroll view: window was in ours
+      var x = 0
+      var y = 0
+      var v: View = this
+      while (true) {
+        val p = v.parent as? View ?: break
+        x += v.left
+        y += v.top
+        if (p is Scroller || p is Pager) break
+        v = p
+      }
+      culls?.add(this, window.left + x, window.top + y, window.right + x, window.bottom + y)
+    }
+    culls = null
+  }
+
+  // an outline knows only one radius
+  private fun drawChildren(canvas: Canvas) {
     val look = background as? Look
     if (!clip || look == null) return super.dispatchDraw(canvas)
     if (look.uniform) super.dispatchDraw(canvas)

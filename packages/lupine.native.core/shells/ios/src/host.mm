@@ -5,6 +5,8 @@
 #import <PhotosUI/PhotosUI.h>
 #import <QuartzCore/QuartzCore.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#include <mach/mach.h>
+#include <sys/resource.h>
 #include <lupine/path.h>
 
 // ---- views ----------------------------------------------------------------------------------------------------
@@ -706,6 +708,8 @@ void IosHost::setSource(int node, const std::string& src) {
   }
 }
 
+static void setRepeats(CALayer* layer, const std::string& text);
+
 void IosHost::setProp(int node, const std::string& name, const Value& value) {
   Entry& e = views_.at(node);
   if (e.module && !isCommonProp(name)) {
@@ -856,6 +860,8 @@ void IosHost::setProp(int node, const std::string& name, const Value& value) {
     ((LNTarget*)e.target).snap = toNumber(value);
   } else if (name == "hidden") {
     e.view.hidden = toBool(value);
+  } else if (name == "repeat") {
+    setRepeats(e.view.layer, toString(value));
   } else if (name == "transition") {
     e.transition = toNumber(value);
   } else if (name == "overflow") {
@@ -1121,6 +1127,58 @@ Size IosHost::measure(int node, float maxWidth, float maxHeight) {
   return {(float)ceil(s.width), (float)ceil(s.height)};
 }
 
+// PROTOTYPE (native-bench "anim"): "prop,from,to,ms,mode,ease" moves for ever in Core Animation, without JavaScript and
+// without the main thread (mode loop | alternate | once, ease linear | easeInOut; prop translateX | translateY | opacity |
+// scale | rotate); "prop" alone stops it.
+/** repeat (repeatText of animation.ts): "prop,from,to,ms,alternate,easing,offset,rest; ...". Core Animation runs it, in the
+ * render server: no frames of the app. Transforms are added to those of the style. */
+static void setRepeats(CALayer* layer, const std::string& text) {
+  for (NSString* key in [layer.animationKeys copy])
+    if ([key hasPrefix:@"lupine.repeat."]) [layer removeAnimationForKey:key];
+  size_t at = 0;
+  for (int i = 0; at < text.size(); i++) {
+    size_t end = text.find(';', at);
+    if (end == std::string::npos) end = text.size();
+    const std::string spec = text.substr(at, end - at);
+    at = end + 1;
+    char prop[32] = {0}, ease[16] = "linear";
+    double from = 0, to = 0, ms = 1, alternate = 0, offset = 0, rest = 0;
+    if (std::sscanf(spec.c_str(), "%31[^,],%lf,%lf,%lf,%lf,%15[^,],%lf,%lf", prop, &from, &to, &ms, &alternate, ease, &offset, &rest) < 4) continue;
+    const std::string p = prop, e = ease;
+    NSString* path = p == "opacity" ? @"opacity" : p == "translateX" ? @"transform.translation.x" : p == "translateY" ? @"transform.translation.y"
+        : p == "scale" ? @"transform.scale" : p == "scaleX" ? @"transform.scale.x" : p == "scaleY" ? @"transform.scale.y"
+        : p == "rotate" ? @"transform.rotation.z" : nil;
+    if (!path) continue;
+    if (p == "rotate") from *= M_PI / 180, to *= M_PI / 180;
+    // additive: Core Animation adds the value to that of the model, a scale too (measured: 1 + 1.01 for 1.01): what
+    // it adds to a scale is how much more than 1 it is
+    if (p == "scale" || p == "scaleX" || p == "scaleY") from -= 1, to -= 1;
+    CABasicAnimation* a = [CABasicAnimation animationWithKeyPath:path];
+    a.fromValue = @(from);
+    a.toValue = @(to);
+    a.duration = MAX(1.0, ms) / 1000;
+    a.autoreverses = alternate != 0;
+    a.additive = p != "opacity";
+    a.timingFunction = [CAMediaTimingFunction functionWithName:e == "easeIn" ? kCAMediaTimingFunctionEaseIn : e == "easeOut" ? kCAMediaTimingFunctionEaseOut
+        : e == "easeInOut" ? kCAMediaTimingFunctionEaseInEaseOut : kCAMediaTimingFunctionLinear];
+    CAAnimation* run = a;
+    if (rest > 0) {
+      // at `from` for `rest`, then the pass: a group around it
+      a.beginTime = rest / 1000;
+      a.fillMode = kCAFillModeBackwards;
+      CAAnimationGroup* g = [CAAnimationGroup animation];
+      g.animations = @[ a ];
+      g.duration = (rest + (alternate != 0 ? 2 : 1) * MAX(1.0, ms)) / 1000;
+      run = g;
+    }
+    run.repeatCount = HUGE_VALF;
+    run.timeOffset = offset / 1000;
+    // it goes on after the app was in the background
+    run.removedOnCompletion = NO;
+    [layer addAnimation:run forKey:[NSString stringWithFormat:@"lupine.repeat.%d", i]];
+  }
+}
+
 void IosHost::command(int node, const std::string& name, const Value& value) {
   Entry& e = views_.at(node);
   if (e.module) {
@@ -1274,6 +1332,19 @@ bool IosHost::callPlatform(int call, const std::string& name, const Args& a) {
 Value IosHost::test(int node, const std::string& action, const Value& arg) {
   Entry& e = views_.at(node);
   auto text = [](NSString* s) -> Value { return std::string(s.UTF8String ?: ""); };
+  if (action == "cpu") { // ms of CPU since the start: the whole app, its main thread (this one), 0 (no RenderThread here)
+    struct rusage use;
+    getrusage(RUSAGE_SELF, &use);
+    const double total = (use.ru_utime.tv_sec + use.ru_stime.tv_sec) * 1000.0 + (use.ru_utime.tv_usec + use.ru_stime.tv_usec) / 1000.0;
+    double main = 0;
+    thread_basic_info_data_t info;
+    mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
+    mach_port_t thread = mach_thread_self();
+    if (thread_info(thread, THREAD_BASIC_INFO, (thread_info_t)&info, &count) == KERN_SUCCESS)
+      main = (info.user_time.seconds + info.system_time.seconds) * 1000.0 + (info.user_time.microseconds + info.system_time.microseconds) / 1000.0;
+    mach_port_deallocate(mach_task_self(), thread);
+    return std::to_string(total) + "," + std::to_string(main) + ",0";
+  }
   if (action == "click") {
     if (e.type == "button") [(UIButton*)e.view sendActionsForControlEvents:UIControlEventTouchUpInside];
     else if ([e.view isKindOfClass:LNView.class] && ((LNView*)e.view).onPress) ((LNView*)e.view).onPress();

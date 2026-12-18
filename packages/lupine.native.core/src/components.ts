@@ -1,4 +1,5 @@
 import { Accessor } from 'lupine.core';
+import type { Repeat } from './animation';
 import { CanvasSize, Context2D, headerLines, RequestHeaders } from './canvas';
 import type { TouchEvent, WheelInfo } from './gestures';
 import { Child, VNode, VNODE } from './jsx';
@@ -15,6 +16,8 @@ interface BaseProps<S> {
   testID?: string;
   /** milliseconds: animate changes of opacity, translateX / translateY and scale */
   transition?: MaybeSignal<number>;
+  /** a change that repeats while the view is there, run by the platform where it can (see Repeat); null: none */
+  repeat?: MaybeSignal<Repeat | readonly Repeat[] | null | undefined | false>;
   ref?: (handle: Handle) => void;
   onLayout?: (p: { x: number; y: number; width: number; height: number }) => void;
   /** a view or a text: on the web a link (<a href>: crawlers, a new tab; a click is still onPress); elsewhere nothing */

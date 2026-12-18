@@ -1,7 +1,7 @@
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoot, createSignal, flush } from 'lupine.core';
-import { animate, createMotion, createSpring, createTween, Easing, keyframes, parallel, sequence, spring, stagger, wait } from './animation';
+import { animate, createMotion, createSpring, createTween, Easing, keyframes, parallel, repeatText, repeatValue, sequence, spring, stagger, wait } from './animation';
 
 let frames = new Map<number, (now: number) => void>();
 let next = 1;
@@ -191,5 +191,29 @@ describe('signals', () => {
       assert.equal(frames.size, 0);
       dispose();
     });
+  });
+});
+
+describe('repeat', () => {
+  it('repeatValue: from to, again (or back), with a rest at the start and an offset', () => {
+    const r = { prop: 'translateX', from: 0, to: 100, duration: 1000 } as const;
+    assert.equal(repeatValue(r, 0), 0);
+    assert.equal(repeatValue(r, 500), 50);
+    assert.equal(repeatValue(r, 1000), 0);
+    assert.equal(repeatValue({ ...r, alternate: true }, 1000), 100);
+    assert.equal(repeatValue({ ...r, alternate: true }, 1500), 50);
+    assert.equal(repeatValue({ ...r, rest: 500 }, 300), 0);
+    assert.equal(repeatValue({ ...r, rest: 500 }, 1000), 50);
+    assert.equal(repeatValue({ ...r, offset: 250 }, 0), 25);
+    assert.equal(repeatValue({ ...r, offset: -250 }, 0), 75);
+    assert.ok(Math.abs(repeatValue({ ...r, easing: 'easeInOut' }, 250) - 100 * Easing.easeInOut(0.25)) < 1e-9);
+  });
+
+  it('repeatText: as the hosts get it, the offset within one round', () => {
+    assert.equal(repeatText([{ prop: 'rotate', from: 0, to: 360, duration: 1200 }]), 'rotate,0,360,1200,0,linear,0,0');
+    assert.equal(
+      repeatText([{ prop: 'scale', from: 1, to: 1.1, duration: 300, alternate: true, easing: 'easeInOut', offset: -100, rest: 400 }, { prop: 'opacity', from: 1, to: 0, duration: 10 }]),
+      'scale,1,1.1,300,1,easeInOut,900,400;opacity,1,0,10,0,linear,0,0',
+    );
   });
 });

@@ -47,6 +47,6 @@ fun Array<Any?>.bool(i: Int) = getOrNull(i) == true
 
 /** look and behavior that every view has, see isCommonProp in runtime.cpp */
 internal val commonProps = setOf(
-  "testID", "hidden", "transition", "pointerEvents", "grabTouches", "feedback", "catchTouches", "backgroundColor", "backgroundImage", "boxShadow", "opacity", "scale", "rotate",
+  "testID", "hidden", "transition", "repeat", "pointerEvents", "grabTouches", "feedback", "catchTouches", "backgroundColor", "backgroundImage", "boxShadow", "opacity", "scale", "rotate",
   "overflow", "borderColor", "borderWidth", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"
 )

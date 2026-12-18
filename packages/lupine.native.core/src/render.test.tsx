@@ -19,6 +19,19 @@ describe('renderer', () => {
     render = (child) => createRenderer<TestNode>(t.host).render(child, t.root);
   });
 
+  it('repeat: the host gets it as text, again when it changes, nothing when it is over', () => {
+    const [on, setOn] = createSignal(true);
+    const [to, setTo] = createSignal(360);
+    render(<View repeat={() => on() && { prop: 'rotate', from: 0, to: to(), duration: 1200 }} />);
+    assert.ok(t.take().includes('prop repeat=rotate,0,360,1200,0,linear,0,0'));
+    setTo(-360);
+    flush();
+    assert.deepEqual(t.take(), ['prop repeat=rotate,0,-360,1200,0,linear,0,0']);
+    setOn(false);
+    flush();
+    assert.deepEqual(t.take(), ['prop repeat=undefined']);
+  });
+
   it('media(): the value of the width of the window, and again when it changes', () => {
     const before = windowInfo();
     setWindowInfo({ ...before, width: 400 });

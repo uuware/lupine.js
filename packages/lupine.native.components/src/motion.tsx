@@ -1,5 +1,4 @@
 import {
-  animate,
   Canvas,
   Child,
   Context2D,
@@ -10,6 +9,7 @@ import {
   keyframes,
   MaybeSignal,
   measureText,
+  Repeat,
   onFrame,
   Show,
   Style,
@@ -76,26 +76,22 @@ export const FadeIn = (p: { from?: 'top' | 'bottom' | 'left' | 'right'; distance
   return <Presence when={() => true} from={{ opacity: 0, ...(p.from && away[p.from]) }} duration={p.duration ?? 400} delay={p.delay} style={p.style}>{p.children}</Presence>;
 };
 
-/** Runs an animation while something is on. */
-const whileOn = (on: MaybeSignal<boolean> | undefined, start: () => void, rest: () => void) =>
-  createEffect(() => {
-    if ((on === undefined || val(on)) && !reduceMotion()) {
-      untrack(start);
-      onCleanup(rest);
-    }
-  });
+/** on (or no `on`) and the system doesn't ask for less motion */
+const going = (on: MaybeSignal<boolean> | undefined) => (on === undefined || val(on)) && !reduceMotion();
 
-export const Pulse = (p: { on?: MaybeSignal<boolean>; scale?: number; duration?: number; style?: Box; children?: Child }) => {
-  const s = createMotion(1);
-  whileOn(p.on, () => animate({ from: 1, to: p.scale ?? 1.08, duration: p.duration ?? 600, easing: Easing.easeInOut, loop: true, alternate: true, onUpdate: s.set }), () => s.to(1, { duration: 120 }));
-  return <View style={{ ...p.style, scale: s }}>{p.children}</View>;
-};
+/** Grows and shrinks again and again (the platform moves it: no JavaScript in its frames). */
+export const Pulse = (p: { on?: MaybeSignal<boolean>; scale?: number; duration?: number; style?: Box; children?: Child }) => (
+  <View repeat={() => going(p.on) && { prop: 'scale', from: 1, to: p.scale ?? 1.08, duration: p.duration ?? 600, alternate: true, easing: 'easeInOut' }} style={p.style}>
+    {p.children}
+  </View>
+);
 
-export const Spin = (p: { on?: MaybeSignal<boolean>; duration?: number; style?: Box; children?: Child }) => {
-  const r = createMotion(0);
-  whileOn(p.on, () => animate({ from: r(), to: r() + 360, duration: p.duration ?? 1200, easing: Easing.linear, loop: true, onUpdate: r.set }), () => r.stop());
-  return <View style={{ ...p.style, rotate: r }}>{p.children}</View>;
-};
+/** Turns round and round (the platform turns it). */
+export const Spin = (p: { on?: MaybeSignal<boolean>; duration?: number; style?: Box; children?: Child }) => (
+  <View repeat={() => going(p.on) && { prop: 'rotate', from: 0, to: 360, duration: p.duration ?? 1200 }} style={p.style}>
+    {p.children}
+  </View>
+);
 
 /** Shakes each time `trigger` changes. */
 export const Shake = (p: { trigger: Accessor<unknown>; distance?: number; duration?: number; style?: Box; children?: Child }) => {
@@ -122,20 +118,19 @@ export const CountUp = (p: { value: Accessor<number>; from?: number; duration?: 
 
 // ---- text
 
-/** Letters that jump one after another. */
+/** Letters that jump one after another (the platform moves them). */
 export const TextWave = (p: { text: string; duration?: number; height?: number; style?: Style<TextStyle> }) => {
   const letters = [...p.text];
-  const [time, setTime] = createSignal(0);
   const round = p.duration ?? 1400;
-  if (!reduceMotion()) onFrame((now) => setTime(now));
   const size = (p.style?.fontSize as number) ?? 20;
-  const jump = (i: number) => {
-    const t = (((time() - i * 70) % round) + round) % round;
-    return t < 420 ? -Math.sin((t / 420) * Math.PI) * size * (p.height ?? 0.5) : 0;
-  };
+  // up in 210 ms and down again, then still: each letter 70 ms after the one before
+  const UP = 210;
+  const rest = Math.max(0, round - 2 * UP);
+  const jump = (i: number): Repeat | null =>
+    reduceMotion() ? null : { prop: 'translateY', from: 0, to: -size * (p.height ?? 0.5), duration: UP, alternate: true, easing: 'easeOut', rest, offset: rest - i * 70 };
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingTop: size * (p.height ?? 0.5) }}>
-      {letters.map((c, i) => <View style={{ translateY: () => jump(i) }}><Text style={{ fontSize: size, color: col('primary'), ...p.style }}>{c === ' ' ? ' ' : c}</Text></View>)}
+      {letters.map((c, i) => <View repeat={jump(i)}><Text style={{ fontSize: size, color: col('primary'), ...p.style }}>{c === ' ' ? ' ' : c}</Text></View>)}
     </View>
   );
 };

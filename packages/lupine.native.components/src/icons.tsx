@@ -10,7 +10,7 @@
 // moving: spin, pulse, beat, beatFade, fade, bounce, shake, wiggle, ring, flip, rays. IconStack lays icons over each
 // other. Nothing moves when the system asks for less motion.
 
-import { animate, Canvas, Child, createPath, deviceInfo, Easing, Icon as PathIcon, keyframes, MaybeSignal, Style, Text, View, ViewStyle } from 'lupine.native.core';
+import { animate, Canvas, Child, createPath, deviceInfo, Easing, Icon as PathIcon, keyframes, MaybeSignal, Repeat, Style, Text, View, ViewStyle } from 'lupine.native.core';
 import { createEffect, createMemo, createSignal, iconNegative, onCleanup, untrack } from 'lupine.core';
 import type { IconDef } from 'lupine.core';
 import { col } from './theme';
@@ -172,9 +172,19 @@ export const Icon = (p: IconProps) => {
     const k = squash();
     return k === 1 ? d : transformPath(d, (x) => 12 + (x - 12) * k, (y) => y);
   });
+  /** an endless spin, pulse or fade: the platform moves it, with no JavaScript in its frames (the others are keyframes) */
+  const repeat = createMemo((): Repeat | null => {
+    const a = val(p.animation);
+    if (!a || (p.paused !== undefined && val(p.paused)) || lessMotion() || p.iterations !== undefined || p.delay) return null;
+    const duration = p.duration ?? durations[a];
+    if (a === 'spin') return { prop: 'rotate', from: 0, to: p.reverse ? -360 : 360, duration };
+    if (a === 'pulse') return { prop: 'scale', from: 1, to: 1.15, duration: duration / 2, alternate: true, easing: 'easeInOut' };
+    if (a === 'fade') return { prop: 'opacity', from: 1, to: 0.3, duration: duration / 2, alternate: true, easing: 'easeInOut' };
+    return null;
+  });
   createEffect(() => {
     const a = val(p.animation);
-    if (!a || (p.paused !== undefined && val(p.paused)) || lessMotion()) return untrack(reset);
+    if (!a || (p.paused !== undefined && val(p.paused)) || lessMotion() || repeat()) return untrack(reset);
     const duration = p.duration ?? durations[a];
     const o = { duration, delay: p.delay, loop: p.iterations === undefined ? true : p.iterations, easing: Easing.easeInOut };
     const run = untrack(() => {
@@ -230,7 +240,7 @@ export const Icon = (p: IconProps) => {
   // a glow or a shadow goes beyond the icon
   const bleed = p.glow || p.shadow ? Math.ceil(s * 0.5) : 0;
   const glyph = (
-    <View style={{ width: s, height: s, rotate, scale: grow, opacity: alpha, translateX: dx, translateY: dy }}>
+    <View repeat={repeat} style={{ width: s, height: s, rotate, scale: grow, opacity: alpha, translateX: dx, translateY: dy }}>
       {p.duotone ? (
         <PathIcon path={path} fill style={{ position: 'absolute', left: 0, top: 0, width: s, height: s, opacity: 0.25, color: typeof p.duotone === 'string' ? p.duotone : color }} />
       ) : null}

@@ -91,6 +91,7 @@ fun drawFrontBorder(view: View, canvas: Canvas) {
 
 /** Horizontal scrolling; with paging it stops at multiples of its width. */
 class Pager(context: Context) : HorizontalScrollView(context) {
+  val culls = Culls()
   var paging = false
   var locked = false
   var onPage: ((Int) -> Unit)? = null
@@ -148,6 +149,7 @@ class Pager(context: Context) : HorizontalScrollView(context) {
 
   override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
     super.onScrollChanged(l, t, oldl, oldt)
+    culls.scrolled(l, t, width, height)
     onScroll?.invoke()
     if (!touched || width == 0) return
     val now = (l / width.toFloat()).roundToInt()
@@ -159,6 +161,7 @@ class Pager(context: Context) : HorizontalScrollView(context) {
 }
 
 class Scroller(context: Context) : ScrollView(context) {
+  val culls = Culls()
   var locked = false
   var onScroll: (() -> Unit)? = null
   val stops = Snap(this, false)
@@ -179,7 +182,59 @@ class Scroller(context: Context) : ScrollView(context) {
   override fun onTouchEvent(event: MotionEvent) = !locked && super.onTouchEvent(event).also { stops.released(event) }
   override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
     super.onScrollChanged(l, t, oldl, oldt)
+    culls.scrolled(l, t, width, height)
     onScroll?.invoke()
+  }
+}
+
+/**
+ * What a scroll view can't show isn't drawn: a box inside one leaves out of its drawing the children that are more than a
+ * screen away from what it shows (Box.drawChild). Every frame of Android goes through all that the window draws, so on a
+ * long page each frame of an animation paid for the whole page (measured on a Huawei with a line that moves: 36 % of a
+ * core, 59 % with 300 cards below it out of sight). The box draws again when the scrolling has come half a screen nearer
+ * to what it left out.
+ */
+class Culls {
+  private class Left(val box: java.lang.ref.WeakReference<Box>, val l: Int, val t: Int, val r: Int, val b: Int)
+  private val list = ArrayList<Left>()
+
+  /** box left out what is outside l, t, r, b (in the coordinates of the content of the scroll view) */
+  fun add(box: Box, l: Int, t: Int, r: Int, b: Int) {
+    list.removeAll { it.box.get().let { b -> b == null || b === box } }
+    list.add(Left(java.lang.ref.WeakReference(box), l, t, r, b))
+  }
+
+  fun scrolled(x: Int, y: Int, width: Int, height: Int) {
+    if (list.isEmpty()) return
+    list.removeAll {
+      val box = it.box.get() ?: return@removeAll true
+      val near = x - width / 2 < it.l || x + width + width / 2 > it.r || y - height / 2 < it.t || y + height + height / 2 > it.b
+      if (near) box.invalidate()
+      near
+    }
+  }
+
+  companion object {
+    /** The part of box that its scroll view shows, with a screen more on each side, in the box's coordinates; null: all */
+    fun window(box: View, out: android.graphics.Rect): Culls? {
+      var x = 0
+      var y = 0
+      var v: View = box
+      while (true) {
+        val p = v.parent as? View ?: return null
+        // a box that moves or turns: what it shows can't be told this way
+        if (v.translationX != 0f || v.translationY != 0f || v.rotation != 0f || v.scaleX != 1f || v.scaleY != 1f) return null
+        x += v.left
+        y += v.top
+        val culls = (p as? Scroller)?.culls ?: (p as? Pager)?.culls
+        if (culls != null) {
+          if (p.width == 0 || p.height == 0) return null
+          out.set(p.scrollX - x - p.width, p.scrollY - y - p.height, p.scrollX - x + 2 * p.width, p.scrollY - y + 2 * p.height)
+          return culls
+        }
+        v = p
+      }
+    }
   }
 }
 

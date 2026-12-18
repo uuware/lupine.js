@@ -6,6 +6,61 @@ const Panel = () =&gt; {
   return &lt;View transition={240} onPress={() =&gt; setOpen(!open())} style={{ height: 80, opacity: () =&gt; (open() ? 1 : 0.4), translateY: () =&gt; (open() ? 0 : 40) }} /&gt;;
 };
 </code></pre>
+<h2 id="again-and-again-repeat"><a class="header-anchor" href="#again-and-again-repeat">#</a>Again and again: repeat</h2><p><code>repeat</code> on a view, a text or a picture changes <code>opacity</code>, <code>translateX</code>, <code>translateY</code>, <code>scale</code>, <code>scaleX</code>, <code>scaleY</code> or <code>rotate</code> again and again, for as long as it is there. iOS (Core Animation), Android and the web (Web Animations) run it themselves, with no JavaScript in its frames; the other platforms run it in JavaScript.</p>
+<pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+
+const Loading = () =&gt; {
+  const [busy, setBusy] = createSignal(true);
+  return (
+    &lt;View onPress={() =&gt; setBusy(!busy())} style={{ flexDirection: &#39;row&#39;, gap: 12 }}&gt;
+      {/* turns round */}
+      &lt;View repeat={() =&gt; busy() &amp;&amp; { prop: &#39;rotate&#39;, from: 0, to: 360, duration: 1200 }} style={{ width: 30, height: 30, backgroundColor: &#39;#1677ff&#39; }} /&gt;
+      {/* three dots that grow and shrink one after the other */}
+      {[0, 1, 2].map((i) =&gt; (
+        &lt;View repeat={{ prop: &#39;scale&#39;, from: 0.6, to: 1, duration: 400, alternate: true, easing: &#39;easeInOut&#39;, offset: -i * 150 }} style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: &#39;#1677ff&#39; }} /&gt;
+      ))}
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>prop</code>, <code>from</code>, <code>to</code></td>
+<td>points for a translation, degrees for <code>rotate</code></td>
+</tr>
+<tr>
+<td><code>duration</code></td>
+<td>ms from <code>from</code> to <code>to</code></td>
+</tr>
+<tr>
+<td><code>alternate</code></td>
+<td>back to <code>from</code> in as many ms, instead of starting at <code>from</code> again</td>
+</tr>
+<tr>
+<td><code>easing</code></td>
+<td><code>linear</code> (the default), <code>easeIn</code>, <code>easeOut</code>, <code>easeInOut</code></td>
+</tr>
+<tr>
+<td><code>rest</code></td>
+<td>ms that it rests at <code>from</code> before each pass (a line of text that stops at its start)</td>
+</tr>
+<tr>
+<td><code>offset</code></td>
+<td>ms: how far along it is when it starts (parts that follow each other)</td>
+</tr>
+</tbody></table>
+<p>A list of them changes several properties; <code>null</code> or <code>false</code> ends it. Leave its property out of the style: while it runs, it sets the property (iOS, Android and the web add a translation or a rotation to the style&#39;s); when it ends, the style&#39;s value is back.</p>
+<p>Something that moves for ever costs for as long as it is shown. iOS moves it at almost no cost to the app. Android draws the whole window again for every step, so a page with endless decoration keeps a part of a core busy (measured on a Huawei: three lines moving over twelve cards, 34 % of a core). The steps of decoration (a <code>transition</code> of half a second or more, and <code>repeat</code>) come 30 times a second there; <code>decorationRate(20)</code> makes them 20 (22 % on that page), <code>decorationRate(15)</code> 15 (19 %):</p>
+<pre><code class="language-tsx">import { decorationRate } from &#39;lupine.native.core&#39;;
+
+decorationRate(20); // Android; nothing elsewhere
+</code></pre>
 <h2 id="createmotion"><a class="header-anchor" href="#createmotion">#</a>createMotion</h2><p>A signal that moves: a number, a color, numbers, or an object of these.</p>
 <pre><code class="language-tsx">import { createMotion, Easing, View } from &#39;lupine.native.core&#39;;
 
@@ -80,7 +135,8 @@ const Show = () =&gt; {
 <li>What is started in a component or an effect stops with it.</li>
 <li><code>Easing</code>: <code>linear ease easeIn easeOut easeInOut back bounce elastic cubicBezier steps</code>; <code>Easing.in(...)</code> turns one around.</li>
 </ul>
-<h2 id="every-frame"><a class="header-anchor" href="#every-frame">#</a>Every frame</h2><pre><code class="language-tsx">import { createSignal, onFrame, View } from &#39;lupine.native.core&#39;;
+<h2 id="every-frame"><a class="header-anchor" href="#every-frame">#</a>Every frame</h2><p>For something that moves for ever, <code>repeat</code> is better: these frames are JavaScript&#39;s.</p>
+<pre><code class="language-tsx">import { createSignal, onFrame, View } from &#39;lupine.native.core&#39;;
 
 const Wheel = () =&gt; {
   const [angle, setAngle] = createSignal(0);

@@ -197,7 +197,39 @@ export interface ModuleView {
 const factories = new Map<string, (emit: (event: string, payload?: any) => void) => ModuleView>();
 const modules = new WeakMap<HTMLElement, ModuleView>();
 export const addView = (type: string, create: (emit: (event: string, payload?: any) => void) => ModuleView) => void factories.set(type, create);
-const commonProps = new Set(['testID', 'hidden', 'transition', 'pointerEvents', 'grabTouches', 'feedback', 'catchTouches']);
+const commonProps = new Set(['testID', 'hidden', 'transition', 'repeat', 'pointerEvents', 'grabTouches', 'feedback', 'catchTouches']);
+
+/**
+ * repeat (repeatText of animation.ts): Web Animations, which the browser runs without JavaScript in its frames. Its
+ * transforms are in properties of their own (translate, rotate, scale), which come on top of the transform of the style.
+ */
+const repeating = new WeakMap<HTMLElement, Animation[]>();
+const cssEasing: { [name: string]: string } = { linear: 'linear', easeIn: 'ease-in', easeOut: 'ease-out', easeInOut: 'ease-in-out' };
+const setRepeats = (el: HTMLElement, text: string) => {
+  repeating.get(el)?.forEach((a) => a.cancel());
+  repeating.delete(el);
+  if (!text || !el.animate) return;
+  const list = text.split(';').map((spec) => {
+    const [prop, from, to, ms, alternate, easing, offset, rest] = spec.split(',');
+    const css = prop === 'translateX' || prop === 'translateY' ? 'translate' : prop === 'scaleX' || prop === 'scaleY' ? 'scale' : prop;
+    const value = (v: number) =>
+      prop === 'translateX' ? `${v}px 0px` : prop === 'translateY' ? `0px ${v}px` : prop === 'scaleX' ? `${v} 1` : prop === 'scaleY' ? `1 ${v}` : prop === 'rotate' ? `${v}deg` : String(v);
+    const d = Math.max(1, Number(ms));
+    const r = Math.max(0, Number(rest) || 0);
+    const back = alternate === '1';
+    const round = r + (back ? 2 : 1) * d;
+    // back again as a film run backwards: an easing that starts slowly ends slowly
+    const there = cssEasing[easing] || 'linear';
+    const again = cssEasing[easing === 'easeIn' ? 'easeOut' : easing === 'easeOut' ? 'easeIn' : easing] || 'linear';
+    const frames: Keyframe[] = r ? [{ [css]: value(Number(from)), offset: 0 }] : [];
+    frames.push({ [css]: value(Number(from)), offset: r / round, easing: there });
+    frames.push({ [css]: value(Number(to)), offset: (r + d) / round, easing: again });
+    if (back) frames.push({ [css]: value(Number(from)), offset: 1 });
+    // translateX and translateY of one element: both count
+    return el.animate(frames, { duration: round, iterations: Infinity, delay: -(Number(offset) || 0), composite: css === 'translate' ? 'add' : 'replace' });
+  });
+  repeating.set(el, list);
+};
 
 const replaced = new Set(['CANVAS', 'IMG', 'VIDEO', 'IFRAME']);
 const stretched = new WeakMap<HTMLElement, { [size: string]: boolean }>();
@@ -337,6 +369,7 @@ export const domHost: Host<HTMLElement> = {
     else if (name === 'paging') el.classList.toggle('ln-paging', !!value);
     else if (name === 'feedback') el.classList.toggle('ln-calm', !value);
     else if (name === 'transition') el.style.transition = value ? `transform ${value}ms ease-out, opacity ${value}ms` : '';
+    else if (name === 'repeat') setRepeats(el, value ? String(value) : '');
     else if (name === 'page') {
       const state = pageOf(el);
       state.page = state.target = Number(value) || 0;

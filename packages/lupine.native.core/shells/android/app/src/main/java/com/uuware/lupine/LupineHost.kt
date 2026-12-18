@@ -274,6 +274,7 @@ class LupineHost(private val context: Activity, private val root: Box) {
 
   fun destroyView(node: Int) {
     val e = views.remove(node) ?: return
+    moves.forget(e.view)
     e.module?.removed()
     (e.view as? Input)?.let {
       it.onText = null
@@ -469,6 +470,55 @@ class LupineHost(private val context: Activity, private val root: Box) {
     }
   }
 
+  /**
+   * PROTOTYPE (native-bench "anim"): "prop,from,to,ms,mode,ease" moves for ever in Moves, without JavaScript (mode loop |
+   * alternate, ease linear | easeInOut; prop translateX | translateY | opacity | scale | rotate); "prop" alone stops it.
+   */
+  /** "prop,from,to,ms,alternate,easing,offset,rest; ..." (repeatText of animation.ts) */
+  private fun repeats(text: String): List<Moves.Repeat> = text.split(';').filter { it.isNotBlank() }.flatMap { spec ->
+    val f = spec.split(',')
+    val props: List<android.util.Property<View, Float>> = when (f[0]) {
+      "translateX" -> listOf(View.TRANSLATION_X)
+      "translateY" -> listOf(View.TRANSLATION_Y)
+      "opacity" -> listOf(View.ALPHA)
+      "scale" -> listOf(View.SCALE_X, View.SCALE_Y)
+      "scaleX" -> listOf(View.SCALE_X)
+      "scaleY" -> listOf(View.SCALE_Y)
+      "rotate" -> listOf(View.ROTATION)
+      else -> emptyList()
+    }
+    val k = if (f[0].startsWith("translate")) density else 1f
+    val ease = when (f.getOrNull(5)) {
+      "easeIn" -> android.view.animation.AccelerateInterpolator()
+      "easeOut" -> DecelerateInterpolator()
+      "easeInOut" -> android.view.animation.AccelerateDecelerateInterpolator()
+      else -> android.view.animation.LinearInterpolator()
+    }
+    fun n(i: Int) = f.getOrNull(i)?.toFloatOrNull() ?: 0f
+    props.map { Moves.Repeat(it, n(1) * k, n(2) * k, n(3).toLong().coerceAtLeast(1), n(4) != 0f, ease, n(6).toLong(), n(7).toLong()) }
+  }
+
+  /** ms of CPU since the start: the whole app, its main thread, its RenderThread (from /proc, in steps of a tick, 10 ms) */
+  private fun cpuTimes(): String {
+    val tick = 1000.0 / android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK)
+    fun ticks(stat: String): Pair<String, Long> {
+      val close = stat.lastIndexOf(')')
+      val f = stat.substring(close + 2).trim().split(' ')
+      return stat.substring(stat.indexOf('(') + 1, close) to f[11].toLong() + f[12].toLong()
+    }
+    // the process's own line counts the threads that have ended, too
+    val total = ticks(java.io.File("/proc/self/stat").readText()).second
+    var main = 0L
+    var render = 0L
+    val pid = android.os.Process.myPid().toString()
+    java.io.File("/proc/self/task").listFiles()?.forEach { dir ->
+      val (name, t) = try { ticks(java.io.File(dir, "stat").readText()) } catch (e: Exception) { return@forEach }
+      if (dir.name == pid) main = t
+      if (name == "RenderThread") render += t
+    }
+    return "${total * tick},${main * tick},${render * tick}"
+  }
+
   private fun scroller(view: View): View = if (view is SwipeRefreshLayout) (0 until view.childCount).map { view.getChildAt(it) }.first { it is Scroller } else view
 
   fun setProp(node: Int, name: String, kind: Int, text: String?, number: Double) {
@@ -530,6 +580,7 @@ class LupineHost(private val context: Activity, private val root: Box) {
       "catchTouches" -> view.isClickable = number != 0.0
       "hidden" -> view.visibility = if (number != 0.0) View.INVISIBLE else View.VISIBLE
       "transition" -> e.transition = number.toLong()
+      "repeat" -> moves.repeat(view, repeats(text ?: ""))
       "overflow" -> if (view is Box) {
         // an outline comes with the background
         if (text == "hidden") look(e)
@@ -775,6 +826,7 @@ class LupineHost(private val context: Activity, private val root: Box) {
     }
     val view = entry(node).view
     return when (action) {
+      "cpu" -> cpuTimes()
       "screenX" -> IntArray(2).also { view.getLocationInWindow(it) }[0] / density.toDouble()
       "screenY" -> IntArray(2).also { view.getLocationInWindow(it) }[1] / density.toDouble()
       "pixel" -> { // "x,y" in the view (its box before transforms): "r,g,b,a" of what the screen shows there

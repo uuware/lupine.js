@@ -344,13 +344,13 @@ export const News = (p: { title: string; article: string }) => {
 | `TextEllipsis` | 把 `text` 截到 `lines` 行（2），只有文字更长时才显示“展开”“收起”：`expandText`、`collapseText`、`toggleAlign`（默认 `'right'`）、`expanded` 和 `onToggle`、`style`、`toggleStyle` |
 | `Highlight` | 标出 `text` 里的 `words`（一个词、一组词，或者一个 signal，比如搜索框）：`caseSensitive`、`color`、`backgroundColor`、`markStyle`、`numberOfLines`、`onPressMark(word)` |
 | `NoticeBar` | 通知栏：`text`，或者轮流出现的 `items`（每条 `interval` 3000 毫秒）；`tone`（默认 `'warning'`）、`icon`（或 `false`）、`color`、`background`、`wrap`、`scrollable`、`speed`、`delay`、`loop`、`closable`、`onClose`、`visible`、`link`（右边一个箭头）、`onPress(index)`、`right` |
-| `Marquee` | 放不下时才向左移动的一行文字：`text`、`speed`（每秒 30 点）、`pause`（每一遍开始前在开头停 1800 毫秒）、`gap`（默认是字号的两倍）、`fade`（背后的颜色，`#rrggbb`：两边渐隐到这个颜色）、`running`（`false` 时停住）、`textStyle`、`style`（外框） |
+| `Marquee` | 放不下时才向左移动的一行文字：`text`、`speed`（每秒 30 点）、`pause`（每一遍开始前在开头停 1800 毫秒）、`gap`（默认是字号的两倍）、`fade`（背后的颜色，`#rrggbb`：两边渐隐到这个颜色）、`running`（`false` 时回到开头停住）、`textStyle`、`style`（外框） |
 
 `Countdown` 立刻开始，除非设了 `paused`。`format`（默认 `'HH:mm:ss'`）里，`D` 是天，`H` 是小时，`m` 是分，`s` 是秒，`S` 是十分之一秒（`SS` 百分之一秒，`SSS` 毫秒）；两个字母表示补足两位，`[文字]` 原样显示。格式里没有的单位会并入下一个更小的单位：两小时按 `'mm:ss'` 显示是 `120:00`。`format` 也可以是一个函数，接收各个部分，返回要显示的文字。`formatCountdown('HH:mm:ss', 3723000)` 得到 `'01:02:03'`。
 
 `NoticeBar` 里的长文字比通知栏宽时会滚动（`scrollable`：默认 `'auto'`，`true` 总是滚动，`false` 截断并显示 …），速度是每秒 `speed` 像素（50），先等 `delay` 毫秒（1000），一遍又一遍，除非设了 `loop={false}`。`wrap` 让它换行显示全部文字。
 
-`Marquee` 用于放不下的标题，比如页头里的曲名：先在开头停一下，移到结尾，开头隔着 `gap` 紧跟着再出现。放得下的文字不动。文字不会把外框撑宽，所以放在一行里时要给它 `flex: 1`（或者宽度）。`running` 为 `false` 时（例如页面不在屏幕上）以及应用在后台时，它停在原处，之后从那里继续；系统开启“减少动态效果”时它不动。它每秒大约变化 30 次，而不是每一帧都变。
+`Marquee` 用于放不下的标题，比如页头里的曲名：先在开头停一下，移到结尾，开头隔着 `gap` 紧跟着再出现。放得下的文字不动。文字不会把外框撑宽，所以放在一行里时要给它 `flex: 1`（或者宽度）。`running` 为 `false` 时（例如页面不在屏幕上）以及应用在后台时，它停在开头；系统开启“减少动态效果”时它不动。它由平台移动（`repeat`），每一帧都不经过 JavaScript。
 
 ## 进度和评分
 

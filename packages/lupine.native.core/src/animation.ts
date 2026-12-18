@@ -288,3 +288,57 @@ const follow = <T extends Animatable>(target: Accessor<T>, go: (m: Motion<any>, 
   });
   return motion;
 };
+
+// ---- repeats
+
+/**
+ * A change that repeats for as long as the view is there: the `repeat` of a View, Text or Image. iOS (Core Animation),
+ * Android (in the steps of decoration, see decorationRate) and the web (Web Animations) run it themselves, with no
+ * JavaScript in its frames; elsewhere it is a frame loop in JavaScript. Best leave its property out of the style: iOS,
+ * Android and the web add a translation or a rotation to that of the style (a scale: multiplied, on iOS added to what
+ * the style has more than 1), and when it ends the style's is there again; elsewhere it replaces it, and then it is the
+ * default.
+ * { prop: 'rotate', from: 0, to: 360, duration: 1200 } spins; { prop: 'scale', from: 1, to: 1.1, duration: 600,
+ * alternate: true, easing: 'easeInOut' } beats.
+ */
+export interface Repeat {
+  /** translateX / translateY in points, rotate in degrees */
+  prop: 'opacity' | 'translateX' | 'translateY' | 'scale' | 'scaleX' | 'scaleY' | 'rotate';
+  from: number;
+  to: number;
+  /** ms from `from` to `to` */
+  duration: number;
+  /** back to `from` in as many ms, instead of starting at `from` again */
+  alternate?: boolean;
+  /** default linear */
+  easing?: 'linear' | 'easeIn' | 'easeOut' | 'easeInOut';
+  /** ms that it rests at `from` before each pass (a line of text that stops at its start) */
+  rest?: number;
+  /** ms: it is this far along when it starts (parts of one thing that follow each other: dots of a spinner) */
+  offset?: number;
+}
+
+/** The value of a repeat `elapsed` ms after it started. */
+export const repeatValue = (l: Repeat, elapsed: number): number => {
+  const ms = Math.max(1, l.duration);
+  const rest = Math.max(0, l.rest ?? 0);
+  const round = rest + (l.alternate ? 2 : 1) * ms;
+  const at = (((elapsed + (l.offset ?? 0)) % round) + round) % round;
+  if (at < rest) return l.from;
+  let t = (at - rest) / ms;
+  if (t > 1) t = 2 - t;
+  return l.from + (l.to - l.from) * Easing[l.easing ?? 'linear'](t);
+};
+
+/** As the hosts get them: prop,from,to,ms,alternate,easing,offset,rest; ... */
+export const repeatText = (list: readonly Repeat[]): string =>
+  list
+    .map((l) => {
+      const ms = Math.max(1, l.duration);
+      const rest = Math.max(0, l.rest ?? 0);
+      const round = rest + (l.alternate ? 2 : 1) * ms;
+      // within one round, never below 0
+      const offset = ((((l.offset ?? 0) % round) + round) % round);
+      return [l.prop, l.from, l.to, ms, l.alternate ? 1 : 0, l.easing ?? 'linear', Math.round(offset), Math.round(rest)].join(',');
+    })
+    .join(';');

@@ -1,4 +1,4 @@
-import { animate, Canvas, Child, clipboard, createTween, Easing, gesture, MaybeSignal, Style, Text, TouchEvent, View, ViewStyle } from 'lupine.native.core';
+import { Canvas, Child, clipboard, createTween, gesture, MaybeSignal, Style, Text, TouchEvent, View, ViewStyle } from 'lupine.native.core';
 import { createMemo, createSignal, onCleanup, untrack } from 'lupine.core';
 import { t } from './i18n';
 import { col, theme } from './theme';
@@ -442,23 +442,16 @@ export const SeekBar = (p: {
 
 const percent =(v: number) => `${Math.round(clamp(v, 0, 1) * 100)}%`;
 
-/** Something that moves for ever while the component is shown: 0..1 in ms. */
-const looping = (ms: number) => {
-  const [t, setT] = createSignal(0);
-  animate({ from: 0, to: 1, duration: ms, easing: Easing.linear, loop: true, onUpdate: setT });
-  return t;
-};
-
-/** Slanted stripes over a bar; animated: they move. */
-const Stripes = (p: { animated?: boolean }) => {
-  const shift = p.animated ? looping(900) : () => 0;
+/** Slanted stripes over a bar of `height`; animated: they move (the platform moves them: drawn once, a little wider) */
+const Stripes = (p: { animated?: boolean; height: number }) => {
+  const w = Math.max(8, p.height);
   return (
     <Canvas
-      style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+      repeat={p.animated ? { prop: 'translateX', from: 0, to: 2 * w, duration: 900 } : null}
+      style={{ position: 'absolute', top: 0, left: -2 * w, right: 0, bottom: 0 }}
       draw={(ctx, { width, height }) => {
-        const w = Math.max(8, height);
         ctx.fillStyle = 'rgba(255,255,255,0.28)';
-        for (let x = -2 * w + shift() * 2 * w; x < width + w; x += 2 * w) {
+        for (let x = 0; x < width + w; x += 2 * w) {
           ctx.beginPath();
           ctx.moveTo(x, height);
           ctx.lineTo(x + w, 0);
@@ -496,7 +489,7 @@ export const Progress = (p: {
         transition={250}
         style={{ width: '100%', height, borderRadius: height / 2, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 7, backgroundColor: p.color ?? col('primary'), translateX: () => `${(v() - 1) * 100}%` }}
       >
-        {p.striped && <Stripes animated={p.animated} />}
+        {p.striped && <Stripes animated={p.animated} height={height} />}
         {inside && value}
       </View>
     </View>
@@ -603,25 +596,27 @@ export const Skeleton = (p: { width?: number | `${number}%`; height?: number; ra
   const side = p.circle ? (typeof p.width === 'number' ? p.width : p.height ?? 40) : 0;
   const size: Box = p.circle ? { width: side, height: side, borderRadius: side / 2 } : { width: p.width ?? '100%', height: p.height ?? 14, borderRadius: p.radius ?? 6 };
   if (animation === 'shimmer') {
-    const at = looping(1300);
+    const [width, setWidth] = createSignal(0);
     return (
-      <View style={{ ...size, overflow: 'hidden', backgroundColor: col('border'), opacity: 0.7, ...p.style }}>
+      <View onLayout={(l) => setWidth(l.width)} style={{ ...size, overflow: 'hidden', backgroundColor: col('border'), opacity: 0.7, ...p.style }}>
         <View
           pointerEvents='none'
+          // a light 60 % wide, from just before the start to just after the end (the platform moves it)
+          repeat={() => width() > 0 && { prop: 'translateX', from: -0.6 * width(), to: 1.02 * width(), duration: 1300 }}
           style={{
-            position: 'absolute', top: 0, bottom: 0, left: 0, width: '60%', translateX: () => `${-100 + at() * 270}%`,
+            position: 'absolute', top: 0, bottom: 0, left: 0, width: '60%', opacity: () => (width() > 0 ? 1 : 0),
             backgroundImage: () => (theme().mode === 'dark' ? 'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.14) 50%, rgba(255,255,255,0) 100%)' : 'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.75) 50%, rgba(255,255,255,0) 100%)'),
           }}
         />
       </View>
     );
   }
-  const [on, setOn] = createSignal(false);
-  if (animation === 'pulse') {
-    const timer = setInterval(() => setOn(!on()), 750);
-    onCleanup(() => clearInterval(timer));
-  }
-  return <View transition={700} style={{ ...size, backgroundColor: col('border'), opacity: () => (animation === 'none' ? 0.6 : on() ? 0.9 : 0.35), ...p.style }} />;
+  return (
+    <View
+      repeat={animation === 'pulse' ? { prop: 'opacity', from: 0.35, to: 0.9, duration: 750, alternate: true, easing: 'easeInOut' } : null}
+      style={{ ...size, backgroundColor: col('border'), opacity: animation === 'none' ? 0.6 : 0.35, ...p.style }}
+    />
+  );
 };
 
 /**

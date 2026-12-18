@@ -2,7 +2,6 @@
 // gradients (GradientText, ShinyText), Ripple, Shimmer, AnimatedList, confetti(), Background, CompareSlider and Time.
 // All of them stay still (or only fade) when the user asks for less motion (reduceMotion).
 import {
-  animate,
   Canvas,
   Child,
   Context2D,
@@ -377,22 +376,19 @@ export const Ripple = (p: { onPress?: () => void; onLongPress?: () => void; colo
 /** A band of light that moves over what is in it, again and again: for skeletons and things that load. */
 export const Shimmer = (p: { on?: MaybeSignal<boolean>; duration?: number; color?: Color; style?: Box; testID?: string; children?: Child }) => {
   const [width, setWidth] = createSignal(0);
-  const x = createMotion(0);
   const on = () => p.on === undefined || val(p.on);
-  createEffect(() => {
-    if (!on() || !width() || reduceMotion()) return;
-    untrack(() => animate({ from: 0, to: 1, duration: p.duration ?? 1500, easing: Easing.easeInOut, loop: true, onUpdate: x.set }));
-  });
   const band = () => Math.max(80, width() * 0.6);
+  // the platform moves it: no JavaScript in its frames
+  const pass = () => on() && width() > 0 && !reduceMotion() && ({ prop: 'translateX', from: -band(), to: width(), duration: p.duration ?? 1500, easing: 'easeInOut' } as const);
   const color = () => val(p.color ?? (theme().mode === 'dark' ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.75)'));
   return (
     <View testID={p.testID} onLayout={(l) => setWidth(l.width)} style={{ overflow: 'hidden', ...p.style }}>
       {p.children}
       <View
         pointerEvents='none'
+        repeat={pass}
         style={{
-          position: 'absolute', top: 0, bottom: 0, left: 0, width: band, opacity: () => (on() && !reduceMotion() ? 1 : 0),
-          translateX: () => -band() + x() * (width() + band()),
+          position: 'absolute', top: 0, bottom: 0, left: 0, width: band, opacity: () => (pass() ? 1 : 0),
           backgroundImage: () => `linear-gradient(90deg, rgba(255,255,255,0) 0%, ${color()} 50%, rgba(255,255,255,0) 100%)`,
         }}
       />

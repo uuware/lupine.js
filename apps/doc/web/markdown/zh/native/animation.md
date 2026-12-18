@@ -17,6 +17,47 @@ const Panel = () => {
 };
 ```
 
+## 循环：repeat
+
+视图、文字、图片上的 `repeat` 让 `opacity`、`translateX`、`translateY`、`scale`、`scaleX`、`scaleY` 或 `rotate` 反复变化，只要它还在就一直动。iOS（Core Animation）、Android 和网页（Web Animations）由平台自己运行，每一帧都不经过 JavaScript；其他平台用 JavaScript 运行。
+
+```tsx
+import { createSignal, View } from 'lupine.native.core';
+
+const Loading = () => {
+  const [busy, setBusy] = createSignal(true);
+  return (
+    <View onPress={() => setBusy(!busy())} style={{ flexDirection: 'row', gap: 12 }}>
+      {/* 一直转 */}
+      <View repeat={() => busy() && { prop: 'rotate', from: 0, to: 360, duration: 1200 }} style={{ width: 30, height: 30, backgroundColor: '#1677ff' }} />
+      {/* 三个点依次放大缩小 */}
+      {[0, 1, 2].map((i) => (
+        <View repeat={{ prop: 'scale', from: 0.6, to: 1, duration: 400, alternate: true, easing: 'easeInOut', offset: -i * 150 }} style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: '#1677ff' }} />
+      ))}
+    </View>
+  );
+};
+```
+
+| | |
+| --- | --- |
+| `prop`、`from`、`to` | 位移的单位是点，`rotate` 的单位是度 |
+| `duration` | 从 `from` 到 `to` 的毫秒数 |
+| `alternate` | 用同样的时间回到 `from`，而不是从 `from` 重新开始 |
+| `easing` | `linear`（默认）、`easeIn`、`easeOut`、`easeInOut` |
+| `rest` | 每一轮开始前在 `from` 停留的毫秒数（比如一行文字先在开头停一下） |
+| `offset` | 毫秒：开始时已经走到哪里（几个部分依次跟上） |
+
+传一个数组可以同时改几个属性；`null` 或 `false` 结束。样式里不要再写同一个属性：运行时由它设置这个属性（iOS、Android 和网页会把位移、旋转加在样式的值上），结束后恢复样式里的值。
+
+一直在动的东西，显示多久就花多久的 CPU。iOS 几乎不占应用的 CPU。Android 每一步都要重画整个窗口，所以有无限装饰动画的页面会一直占用一部分 CPU（华为实测：十二张卡片上有三条移动的线，占一个核的 34 %）。装饰动画（半秒以上的 `transition` 和 `repeat`）在 Android 上每秒走 30 步；`decorationRate(20)` 改成 20 步（同一页 22 %），`decorationRate(15)` 改成 15 步（19 %）：
+
+```tsx
+import { decorationRate } from 'lupine.native.core';
+
+decorationRate(20); // 只对 Android 有效
+```
+
 ## createMotion
 
 一个会动的 signal：数字、颜色、数字数组，或它们组成的对象。
@@ -87,6 +128,8 @@ const Show = () => {
 - `Easing`：`linear ease easeIn easeOut easeInOut back bounce elastic cubicBezier steps`，`Easing.in(...)` 反转。
 
 ## 每一帧
+
+一直在动的东西最好用 `repeat`：这里的每一帧都要经过 JavaScript。
 
 ```tsx
 import { createSignal, onFrame, View } from 'lupine.native.core';

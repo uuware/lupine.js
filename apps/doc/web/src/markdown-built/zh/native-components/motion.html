@@ -184,6 +184,7 @@ export const Feed = () =&gt; {
 </tbody></table>
 <p><code>confetti(options?)</code> 立刻在所有内容上方撒彩带，返回一个把它撤掉的函数。<code>kind</code> 可以是 <code>&#39;burst&#39;</code>（默认）、<code>&#39;cannons&#39;</code>（从底部两角喷出）或 <code>&#39;rain&#39;</code>（持续 <code>duration</code> ms，默认 2500，每秒 <code>rate</code> 片）；其他选项和 <code>Particles</code>（见下文）的一次喷发相同：<code>confetti({ shapes: [&#39;star&#39;], colors: [&#39;#ffcc00&#39;], count: 50 })</code>。</p>
 <h2 id="减少动态效果"><a class="header-anchor" href="#减少动态效果">#</a>减少动态效果</h2><p>用户在系统里要求减少动态效果（减弱动态效果、关闭动画）时，<code>reduceMotion()</code> 为 true；它只读取一次。这时只为好看而动的效果会保持静止或只淡入淡出：<code>FadeIn</code>、<code>Pulse</code>、<code>Spin</code>、<code>Shake</code>，以及上面所有的效果（<code>WordRotate</code> 改为淡入淡出，<code>confetti</code> 什么都不显示）。自己做动画时也请检查它。</p>
+<p>一直在动的效果（<code>Pulse</code>、<code>Spin</code>、<code>TextWave</code>、<code>Shimmer</code>、<code>Marquee</code>、加载转圈和动画图标）由平台用 <a href="javascript:lpPressLoad('/zh/native/animation')"><code>repeat</code></a> 来动：在 iOS 和网页上不占应用的 CPU；在 Android 上每一步都要重画窗口（见 <code>decorationRate</code>）。</p>
 <h2 id="粒子"><a class="header-anchor" href="#粒子">#</a>粒子</h2><p>彩纸、雪花、烟花：把 <code>Particles</code> 放在页面最后，盖在所有内容上面。</p>
 <pre><code class="language-tsx">import { View } from &#39;lupine.native.core&#39;;
 import { Button, Particles, ParticlesHandle } from &#39;lupine.native.components&#39;;

@@ -17,6 +17,47 @@ const Panel = () => {
 };
 ```
 
+## Again and again: repeat
+
+`repeat` on a view, a text or a picture changes `opacity`, `translateX`, `translateY`, `scale`, `scaleX`, `scaleY` or `rotate` again and again, for as long as it is there. iOS (Core Animation), Android and the web (Web Animations) run it themselves, with no JavaScript in its frames; the other platforms run it in JavaScript.
+
+```tsx
+import { createSignal, View } from 'lupine.native.core';
+
+const Loading = () => {
+  const [busy, setBusy] = createSignal(true);
+  return (
+    <View onPress={() => setBusy(!busy())} style={{ flexDirection: 'row', gap: 12 }}>
+      {/* turns round */}
+      <View repeat={() => busy() && { prop: 'rotate', from: 0, to: 360, duration: 1200 }} style={{ width: 30, height: 30, backgroundColor: '#1677ff' }} />
+      {/* three dots that grow and shrink one after the other */}
+      {[0, 1, 2].map((i) => (
+        <View repeat={{ prop: 'scale', from: 0.6, to: 1, duration: 400, alternate: true, easing: 'easeInOut', offset: -i * 150 }} style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: '#1677ff' }} />
+      ))}
+    </View>
+  );
+};
+```
+
+| | |
+| --- | --- |
+| `prop`, `from`, `to` | points for a translation, degrees for `rotate` |
+| `duration` | ms from `from` to `to` |
+| `alternate` | back to `from` in as many ms, instead of starting at `from` again |
+| `easing` | `linear` (the default), `easeIn`, `easeOut`, `easeInOut` |
+| `rest` | ms that it rests at `from` before each pass (a line of text that stops at its start) |
+| `offset` | ms: how far along it is when it starts (parts that follow each other) |
+
+A list of them changes several properties; `null` or `false` ends it. Leave its property out of the style: while it runs, it sets the property (iOS, Android and the web add a translation or a rotation to the style's); when it ends, the style's value is back.
+
+Something that moves for ever costs for as long as it is shown. iOS moves it at almost no cost to the app. Android draws the whole window again for every step, so a page with endless decoration keeps a part of a core busy (measured on a Huawei: three lines moving over twelve cards, 34 % of a core). The steps of decoration (a `transition` of half a second or more, and `repeat`) come 30 times a second there; `decorationRate(20)` makes them 20 (22 % on that page), `decorationRate(15)` 15 (19 %):
+
+```tsx
+import { decorationRate } from 'lupine.native.core';
+
+decorationRate(20); // Android; nothing elsewhere
+```
+
 ## createMotion
 
 A signal that moves: a number, a color, numbers, or an object of these.
@@ -87,6 +128,8 @@ const Show = () => {
 - `Easing`: `linear ease easeIn easeOut easeInOut back bounce elastic cubicBezier steps`; `Easing.in(...)` turns one around.
 
 ## Every frame
+
+For something that moves for ever, `repeat` is better: these frames are JavaScript's.
 
 ```tsx
 import { createSignal, onFrame, View } from 'lupine.native.core';

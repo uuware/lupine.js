@@ -1,8 +1,14 @@
-import { createRenderEffect, createSignal, untrack } from 'lupine.core';
+import { createRenderEffect, createSignal, onCleanup, untrack } from 'lupine.core';
 import { createRenderer as createCoreRenderer, longestIncreasing } from 'lupine.core/render';
 import { Host, PropValue } from './host';
 import { looks } from './fonts';
 import { parseTouch, parseWheel } from './gestures';
+import { Repeat, repeatText, repeatValue } from './animation';
+import { onFrame } from './api';
+import { Platform } from './platform';
+
+/** hosts that run repeats themselves */
+const hostRepeats = Platform.OS === 'ios' || Platform.OS === 'android' || Platform.OS === 'web';
 
 // The renderer is that of lupine.core (lupine.web uses it, too). What is native about it: events come as text,
 // a ref is a Handle, a canvas is painted by draw. nativeHost adds these to a host of a platform; on the web the
@@ -35,6 +41,26 @@ export const nativeHost = <N>(host: Host<N>): Host<N> => {
     return true;
   };
 
+  /** repeat: the host runs it (iOS, Android, the web: no JavaScript in its frames); elsewhere a frame loop here */
+  const bindRepeat = (node: N, value: any) => {
+    createRenderEffect(() => {
+      const v = typeof value === 'function' ? value() : value;
+      const list: Repeat[] = !v ? [] : Array.isArray(v) ? v : [v];
+      if (hostRepeats) return host.setProp(node, 'repeat', list.length ? repeatText(list) : undefined);
+      if (!list.length) return;
+      let start: number | null = null;
+      const stop = onFrame((now) => {
+        if (start === null) start = now;
+        for (const l of list) host.setStyle(node, l.prop, repeatValue(l, now - start));
+      });
+      onCleanup(() => {
+        stop();
+        for (const l of list) host.setStyle(node, l.prop, undefined);
+      });
+    });
+    return false;
+  };
+
   return {
     ...host,
     handle: createHandle,
@@ -53,7 +79,7 @@ export const nativeHost = <N>(host: Host<N>): Host<N> => {
       const convert = payloads[name];
       return convert ? (p) => handler(convert(p)) : handler;
     },
-    special: { draw: bindDraw },
+    special: { draw: bindDraw, repeat: bindRepeat },
   };
 };
 

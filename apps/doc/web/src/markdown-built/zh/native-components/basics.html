@@ -430,12 +430,12 @@ export const News = (p: { title: string; article: string }) =&gt; {
 </tr>
 <tr>
 <td><code>Marquee</code></td>
-<td>放不下时才向左移动的一行文字：<code>text</code>、<code>speed</code>（每秒 30 点）、<code>pause</code>（每一遍开始前在开头停 1800 毫秒）、<code>gap</code>（默认是字号的两倍）、<code>fade</code>（背后的颜色，<code>#rrggbb</code>：两边渐隐到这个颜色）、<code>running</code>（<code>false</code> 时停住）、<code>textStyle</code>、<code>style</code>（外框）</td>
+<td>放不下时才向左移动的一行文字：<code>text</code>、<code>speed</code>（每秒 30 点）、<code>pause</code>（每一遍开始前在开头停 1800 毫秒）、<code>gap</code>（默认是字号的两倍）、<code>fade</code>（背后的颜色，<code>#rrggbb</code>：两边渐隐到这个颜色）、<code>running</code>（<code>false</code> 时回到开头停住）、<code>textStyle</code>、<code>style</code>（外框）</td>
 </tr>
 </tbody></table>
 <p><code>Countdown</code> 立刻开始，除非设了 <code>paused</code>。<code>format</code>（默认 <code>&#39;HH:mm:ss&#39;</code>）里，<code>D</code> 是天，<code>H</code> 是小时，<code>m</code> 是分，<code>s</code> 是秒，<code>S</code> 是十分之一秒（<code>SS</code> 百分之一秒，<code>SSS</code> 毫秒）；两个字母表示补足两位，<code>[文字]</code> 原样显示。格式里没有的单位会并入下一个更小的单位：两小时按 <code>&#39;mm:ss&#39;</code> 显示是 <code>120:00</code>。<code>format</code> 也可以是一个函数，接收各个部分，返回要显示的文字。<code>formatCountdown(&#39;HH:mm:ss&#39;, 3723000)</code> 得到 <code>&#39;01:02:03&#39;</code>。</p>
 <p><code>NoticeBar</code> 里的长文字比通知栏宽时会滚动（<code>scrollable</code>：默认 <code>&#39;auto&#39;</code>，<code>true</code> 总是滚动，<code>false</code> 截断并显示 …），速度是每秒 <code>speed</code> 像素（50），先等 <code>delay</code> 毫秒（1000），一遍又一遍，除非设了 <code>loop={false}</code>。<code>wrap</code> 让它换行显示全部文字。</p>
-<p><code>Marquee</code> 用于放不下的标题，比如页头里的曲名：先在开头停一下，移到结尾，开头隔着 <code>gap</code> 紧跟着再出现。放得下的文字不动。文字不会把外框撑宽，所以放在一行里时要给它 <code>flex: 1</code>（或者宽度）。<code>running</code> 为 <code>false</code> 时（例如页面不在屏幕上）以及应用在后台时，它停在原处，之后从那里继续；系统开启“减少动态效果”时它不动。它每秒大约变化 30 次，而不是每一帧都变。</p>
+<p><code>Marquee</code> 用于放不下的标题，比如页头里的曲名：先在开头停一下，移到结尾，开头隔着 <code>gap</code> 紧跟着再出现。放得下的文字不动。文字不会把外框撑宽，所以放在一行里时要给它 <code>flex: 1</code>（或者宽度）。<code>running</code> 为 <code>false</code> 时（例如页面不在屏幕上）以及应用在后台时，它停在开头；系统开启“减少动态效果”时它不动。它由平台移动（<code>repeat</code>），每一帧都不经过 JavaScript。</p>
 <h2 id="进度和评分"><a class="header-anchor" href="#进度和评分">#</a>进度和评分</h2><pre><code class="language-tsx">import { createSignal, Spinner } from &#39;lupine.native.core&#39;;
 import { Progress, ProgressRing, Stars, T } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;

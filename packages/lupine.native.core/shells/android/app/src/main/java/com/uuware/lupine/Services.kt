@@ -183,6 +183,12 @@ class Services(private val context: Activity, private val images: Images, privat
         context.window.decorView.performHapticFeedback(kind)
         answer(call, true, null)
       }
+      "decorationRate" -> {
+        // a step comes with the first frame after stepMs: 25 ms is 30 a second at 60 or 120 frames a second
+        val n = (a.getOrNull(0) as? Number)?.toDouble() ?: 30.0
+        Moves.stepMs = kotlin.math.max(0L, kotlin.math.round(1000.0 / kotlin.math.max(1.0, n) - 8).toLong())
+        answer(call, true, null)
+      }
       "keepAwake" -> {
         if (a.getOrNull(0) == true) context.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else context.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

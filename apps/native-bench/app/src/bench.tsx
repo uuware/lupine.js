@@ -5,6 +5,15 @@ import type { Child } from 'lupine.native.core';
 import { draw, Scene } from './draw';
 import { js } from './js';
 import { act, log, wait } from './report';
+import { anim, AnimScene } from './anim';
+import { calls, CallsScene } from './calls';
+import { cull, CullScene } from './cull';
+import { repeat, RepeatScene } from './repeat';
+import { components, ComponentsScene } from './components';
+
+// --define=BENCH=anim,calls: only these suites (js, ui, draw, anim, calls, cull, repeat, components); without it the first three
+declare const BENCH: string;
+const only = typeof BENCH === 'string' ? BENCH.split(',') : ['js', 'ui', 'draw'];
 import { Rows, ui } from './ui';
 
 // what is measured: JavaScript runs on the UI thread, so nothing else can be shown meanwhile
@@ -21,6 +30,11 @@ export const BenchApp = () => (
   <View style={{ flex: 1 }}>
     <Rows />
     <Scene />
+    <AnimScene />
+    <CallsScene />
+    <CullScene />
+    <RepeatScene />
+    <ComponentsScene />
     <Show when={() => !!status()}>
       <Status />
     </Show>
@@ -32,10 +46,15 @@ export const run = () =>
     await wait(1500);
     const { width, height } = windowInfo();
     log({ suite: 'about', platform: Platform.OS, renderer: act('', 'renderer') || '', width, height });
-    await js(undefined, (name, i, n) => setStatus(`JavaScript: ${name} (${i} of ${n})`));
+    if (only.includes('js')) await js(undefined, (name, i, n) => setStatus(`JavaScript: ${name} (${i} of ${n})`));
     setStatus('');
-    await ui();
-    await draw(['list', 'fade', 'move', 'canvas', 'still', 'gl']);
+    if (only.includes('ui')) await ui();
+    if (only.includes('draw')) await draw(['list', 'fade', 'move', 'canvas', 'still', 'gl']);
+    if (only.includes('calls')) await calls();
+    if (only.includes('anim')) await anim();
+    if (only.includes('cull')) await cull();
+    if (only.includes('repeat')) await repeat();
+    if (only.includes('components')) await components();
     console.log('TEST RESULT PASSED 1 ok, 0 failed');
   })().catch((e) => console.log(`TEST RESULT FAILED ${e} ${e?.stack}`));
 

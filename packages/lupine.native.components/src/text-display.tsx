@@ -1,7 +1,7 @@
 // Texts that show something: Countdown (and createCountdown), TextEllipsis (cut to some lines, with more / less),
 // Highlight (words marked in a text), NoticeBar (a line of news that scrolls, or several that come one after another)
 // and Marquee (a line that moves only when it doesn't fit: a title).
-import { appState, Child, createMotion, MaybeSignal, onFrame, Style, Text, TextStyle, View, ViewStyle } from 'lupine.native.core';
+import { appState, Child, createMotion, MaybeSignal, onFrame, Repeat, Style, Text, TextStyle, View, ViewStyle } from 'lupine.native.core';
 import { Accessor, createEffect, createMemo, createSignal, onCleanup, runWithOwner, untrack } from 'lupine.core';
 import * as icons from 'lupine.core/icons';
 import { withAlpha } from './color';
@@ -511,7 +511,7 @@ export interface MarqueeProps {
   gap?: number;
   /** the color behind it (#rrggbb): the edges fade into it where the text goes out of the box */
   fade?: Color;
-  /** false holds it where it is (its page is not on screen, ...); true goes on from there. It also holds while the app is in the background. */
+  /** false stops it at its start (its page is not on screen, ...). It also stops while the app is in the background. */
   running?: MaybeSignal<boolean>;
   /** the text: font, color, ... */
   textStyle?: Style<TextStyle>;
@@ -530,50 +530,47 @@ export const Marquee = (p: MarqueeProps) => {
   const [box, setBox] = createSignal(0);
   const [width, setWidth] = createSignal(0);
   const [height, setHeight] = createSignal(0);
-  const [at, setAt] = createSignal(0); // how far it has gone, 0 to width + gap
   const gap = () => p.gap ?? Math.round(2 * (Number(val(textStyle.fontSize as MaybeSignal<number>)) || 15));
   const moves = () => box() > 0 && width() > box() + 0.5;
   const FADE = 12;
-  let shown: string | undefined;
-  createEffect(() => {
-    const text = val(p.text);
-    if (text !== shown) {
-      shown = text;
-      setAt(0);
-    }
-    if (!moves()) return void setAt(0);
-    if ((p.running !== undefined && !val(p.running)) || appState() !== 'active' || reduceMotion()) return;
+  const speed = () => p.speed ?? 30;
+  // the platform moves it, with no JavaScript in its frames: it rests at its start, goes left by its width and the gap
+  // (where the start that came behind is: the same picture), and rests there again
+  const pass = createMemo((): Repeat | null => {
+    val(p.text); // a new text starts at its start
+    if (!moves() || (p.running !== undefined && !val(p.running)) || appState() !== 'active' || reduceMotion()) return null;
     const round = width() + gap();
-    const STEP = 33; // about 30 steps a second: smooth enough for text, and half the work of every frame
-    const speed = p.speed ?? 30;
-    let x = untrack(at);
-    let rest: ReturnType<typeof setTimeout> | undefined;
-    let roll: ReturnType<typeof setInterval> | undefined;
-    const go = () => {
-      roll = setInterval(() => {
-        x += (speed * STEP) / 1000;
-        if (x < round) return void setAt(Math.round(x * 2) / 2);
-        // the start that came behind is where the text began: the same picture, so it rests there
-        x = 0;
-        setAt(0);
-        clearInterval(roll);
-        rest = setTimeout(go, p.pause ?? 1800);
-      }, STEP);
+    return { prop: 'translateX', from: 0, to: -round, duration: (round / speed()) * 1000, rest: p.pause ?? 1800 };
+  });
+  // the left edge while text goes under it: in and out as the text moves FADE points, at the times of the passes
+  const [under, setUnder] = createSignal(false);
+  const ramp = () => Math.round((FADE / speed()) * 1000);
+  createEffect(() => {
+    const r = pass();
+    setUnder(false);
+    if (!r || !p.fade) return;
+    const start = Date.now();
+    const rest = r.rest ?? 0;
+    const round = rest + r.duration;
+    const out = round - untrack(ramp);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const next = () => {
+      const at = (Date.now() - start) % round;
+      const inside = at >= rest && at < out;
+      setUnder(inside);
+      timer = setTimeout(next, Math.max(16, inside ? out - at : at < rest ? rest - at : round - at + rest));
     };
-    if (x > 0) go();
-    else rest = setTimeout(go, p.pause ?? 1800);
-    onCleanup(() => {
-      clearTimeout(rest);
-      clearInterval(roll);
-    });
+    next();
+    onCleanup(() => clearTimeout(timer));
   });
   const edge = (side: 'left' | 'right') => (
       <View
         pointerEvents='none'
+        transition={side === 'left' ? ramp : undefined}
         style={{
           position: 'absolute', top: 0, bottom: 0, width: FADE, [side]: 0, display: () => (moves() ? 'flex' : 'none'),
           // the left edge only while text goes under it: at rest the first letter is all there
-          opacity: side === 'left' ? () => Math.max(0, Math.min(1, at() / FADE, (width() + gap() - at()) / FADE)) : 1,
+          opacity: side === 'left' ? () => (under() ? 1 : 0) : 1,
           backgroundImage: () => `linear-gradient(${side === 'left' ? 90 : 270}deg, ${val(p.fade!)} 0%, ${withAlpha(val(p.fade!), 0)} 100%)`,
         }}
       />
@@ -581,7 +578,7 @@ export const Marquee = (p: MarqueeProps) => {
   return (
     <View testID={p.testID} onLayout={(l) => setBox(l.width)} style={{ height: () => height() || 20, overflow: 'hidden', ...p.style }}>
       {/* wide, so that the text is on one line in its whole width (in the box it would be cut short) */}
-      <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 8000, flexDirection: 'row', alignItems: 'center', translateX: () => -at() }}>
+      <View repeat={pass} style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 8000, flexDirection: 'row', alignItems: 'center' }}>
         <Text testID={p.testID && `${p.testID}-text`} numberOfLines={1} onLayout={(l) => (setWidth(l.width), setHeight(l.height))} style={textStyle}>{p.text}</Text>
         <Text numberOfLines={1} style={{ ...textStyle, marginLeft: gap, display: () => (moves() ? 'flex' : 'none') }}>{p.text}</Text>
       </View>

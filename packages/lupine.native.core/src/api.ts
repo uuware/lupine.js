@@ -2,6 +2,7 @@
 import { createSignal, onCleanup } from 'lupine.core';
 import { services, toBuffer, withWeb } from './app-services';
 import * as web from './web-parts';
+import { Platform } from './platform';
 
 const call = (name: string, ...args: any[]) => services().call(name, ...args);
 
@@ -69,6 +70,17 @@ export const loadSubpackage = <T = any>(name: string): Promise<T> => {
 export const share = /* @__PURE__ */ withWeb(web.addShare, (p: { text?: string; url?: string; file?: string; title?: string }): Promise<void> => call('share', p.text || '', p.url || '', p.file || '', p.title || ''));
 export const haptics = /* @__PURE__ */ withWeb(web.addHaptics, (kind: 'light' | 'medium' | 'heavy' | 'success' | 'warning' | 'error' | 'selection' = 'light') => void call('haptics', kind).catch(() => {}));
 let awake = 0;
+/**
+ * How many times a second decoration moves on Android: transitions of half a second or more (a light that runs along a
+ * line, colours that fade into each other) and `repeat`. Android draws the whole window again for every such step, so a
+ * page with endless decoration costs CPU for as long as it is shown, in proportion to this: 30 (the default) is smooth,
+ * 20 costs a third less, 15 almost half (measured on a Huawei: 34 % of a core at 30, 22 % at 20, 19 % at 15). Other platforms move it in
+ * their compositor, at the rate of the screen and at almost no cost to the app.
+ */
+export const decorationRate = (perSecond: number) => {
+  if (Platform.OS === 'android') void call('decorationRate', perSecond).catch(() => {});
+};
+
 /** The screen stays on until every keepAwake(true) has had its keepAwake(false). */
 export const keepAwake = /* @__PURE__ */ withWeb(web.addKeepAwake, (on: boolean) => void call('keepAwake', (awake += on ? 1 : -1) > 0).catch(() => {}));
 export const lockOrientation = /* @__PURE__ */ withWeb(web.addOrientation, (o: 'portrait' | 'landscape' | 'any') => void call('orientation', o).catch(() => {}));

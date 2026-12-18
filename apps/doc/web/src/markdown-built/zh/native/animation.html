@@ -6,6 +6,61 @@ const Panel = () =&gt; {
   return &lt;View transition={240} onPress={() =&gt; setOpen(!open())} style={{ height: 80, opacity: () =&gt; (open() ? 1 : 0.4), translateY: () =&gt; (open() ? 0 : 40) }} /&gt;;
 };
 </code></pre>
+<h2 id="循环-repeat"><a class="header-anchor" href="#循环-repeat">#</a>循环：repeat</h2><p>视图、文字、图片上的 <code>repeat</code> 让 <code>opacity</code>、<code>translateX</code>、<code>translateY</code>、<code>scale</code>、<code>scaleX</code>、<code>scaleY</code> 或 <code>rotate</code> 反复变化，只要它还在就一直动。iOS（Core Animation）、Android 和网页（Web Animations）由平台自己运行，每一帧都不经过 JavaScript；其他平台用 JavaScript 运行。</p>
+<pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+
+const Loading = () =&gt; {
+  const [busy, setBusy] = createSignal(true);
+  return (
+    &lt;View onPress={() =&gt; setBusy(!busy())} style={{ flexDirection: &#39;row&#39;, gap: 12 }}&gt;
+      {/* 一直转 */}
+      &lt;View repeat={() =&gt; busy() &amp;&amp; { prop: &#39;rotate&#39;, from: 0, to: 360, duration: 1200 }} style={{ width: 30, height: 30, backgroundColor: &#39;#1677ff&#39; }} /&gt;
+      {/* 三个点依次放大缩小 */}
+      {[0, 1, 2].map((i) =&gt; (
+        &lt;View repeat={{ prop: &#39;scale&#39;, from: 0.6, to: 1, duration: 400, alternate: true, easing: &#39;easeInOut&#39;, offset: -i * 150 }} style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: &#39;#1677ff&#39; }} /&gt;
+      ))}
+    &lt;/View&gt;
+  );
+};
+</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>prop</code>、<code>from</code>、<code>to</code></td>
+<td>位移的单位是点，<code>rotate</code> 的单位是度</td>
+</tr>
+<tr>
+<td><code>duration</code></td>
+<td>从 <code>from</code> 到 <code>to</code> 的毫秒数</td>
+</tr>
+<tr>
+<td><code>alternate</code></td>
+<td>用同样的时间回到 <code>from</code>，而不是从 <code>from</code> 重新开始</td>
+</tr>
+<tr>
+<td><code>easing</code></td>
+<td><code>linear</code>（默认）、<code>easeIn</code>、<code>easeOut</code>、<code>easeInOut</code></td>
+</tr>
+<tr>
+<td><code>rest</code></td>
+<td>每一轮开始前在 <code>from</code> 停留的毫秒数（比如一行文字先在开头停一下）</td>
+</tr>
+<tr>
+<td><code>offset</code></td>
+<td>毫秒：开始时已经走到哪里（几个部分依次跟上）</td>
+</tr>
+</tbody></table>
+<p>传一个数组可以同时改几个属性；<code>null</code> 或 <code>false</code> 结束。样式里不要再写同一个属性：运行时由它设置这个属性（iOS、Android 和网页会把位移、旋转加在样式的值上），结束后恢复样式里的值。</p>
+<p>一直在动的东西，显示多久就花多久的 CPU。iOS 几乎不占应用的 CPU。Android 每一步都要重画整个窗口，所以有无限装饰动画的页面会一直占用一部分 CPU（华为实测：十二张卡片上有三条移动的线，占一个核的 34 %）。装饰动画（半秒以上的 <code>transition</code> 和 <code>repeat</code>）在 Android 上每秒走 30 步；<code>decorationRate(20)</code> 改成 20 步（同一页 22 %），<code>decorationRate(15)</code> 改成 15 步（19 %）：</p>
+<pre><code class="language-tsx">import { decorationRate } from &#39;lupine.native.core&#39;;
+
+decorationRate(20); // 只对 Android 有效
+</code></pre>
 <h2 id="createmotion"><a class="header-anchor" href="#createmotion">#</a>createMotion</h2><p>一个会动的 signal：数字、颜色、数字数组，或它们组成的对象。</p>
 <pre><code class="language-tsx">import { createMotion, Easing, View } from &#39;lupine.native.core&#39;;
 
@@ -80,7 +135,8 @@ const Show = () =&gt; {
 <li>在组件或 effect 里启动的动画随它一起停止。</li>
 <li><code>Easing</code>：<code>linear ease easeIn easeOut easeInOut back bounce elastic cubicBezier steps</code>，<code>Easing.in(...)</code> 反转。</li>
 </ul>
-<h2 id="每一帧"><a class="header-anchor" href="#每一帧">#</a>每一帧</h2><pre><code class="language-tsx">import { createSignal, onFrame, View } from &#39;lupine.native.core&#39;;
+<h2 id="每一帧"><a class="header-anchor" href="#每一帧">#</a>每一帧</h2><p>一直在动的东西最好用 <code>repeat</code>：这里的每一帧都要经过 JavaScript。</p>
+<pre><code class="language-tsx">import { createSignal, onFrame, View } from &#39;lupine.native.core&#39;;
 
 const Wheel = () =&gt; {
   const [angle, setAngle] = createSignal(0);
