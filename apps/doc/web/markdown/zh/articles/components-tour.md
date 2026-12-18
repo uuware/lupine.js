@@ -50,7 +50,7 @@ export const SignUp = () => {
 - **TextField**：标签、提示、图标、前后缀、清除按钮；加上 `floating` 后标签会浮到边框上。
 - **OTP**（验证码、PIN），**PhoneInput**（带国旗和号码格式），**MaskInput**。
 - **Select**（分组、搜索、标签式多选），**TreeSelect**，**Autocomplete**（从列表中提示，或调用耗时的搜索）。
-- **MarkSlider**、**RangeSlider**、**Knob**、**Stars**（半颗星、心形，可以用手指拖动）。
+- **MarkSlider**、**RangeSlider**、**SeekBar**（按下时变粗）、**Knob**、**Stars**（半颗星、心形，可以用手指拖动）。
 - **Cropper**：裁剪头像和图片；可以拖动裁剪框，拖动四角调整大小，用两指或触控板缩放图片。
 
 图中没有的还有：Checkbox、Radio、Toggle、Stepper、Chips、TagInput、ColorField、Signature、EmojiPicker、Questionnaire 等。

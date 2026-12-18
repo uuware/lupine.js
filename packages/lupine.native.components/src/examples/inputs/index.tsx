@@ -2,7 +2,7 @@ import { createSignal, Image, View } from 'lupine.native.core';
 import * as icons from 'lupine.core/icons';
 import {
   Button, Calendar, Checkbox, CheckboxGroup, col, Cropper, CropperHandle, CropRect, DayMark, formatDate, Knob, KeypadField, MarkSlider, MaskInput, MonthGrid, MonthPicker, NumberKeyboard, Progress,
-  ProgressRing, QuarterPicker, RadioGroup, RangeSlider, SegmentedControl, Select, Signature, SignatureHandle, SkeletonPreset, Skeleton, Stars, T, TreeNode, TreeSelect, YearPicker,
+  ProgressRing, QuarterPicker, RadioGroup, RangeSlider, SeekBar, SegmentedControl, Select, Signature, SignatureHandle, SkeletonPreset, Skeleton, Stars, T, TreeNode, TreeSelect, YearPicker,
 } from '../../index';
 import { usePictures } from '../overlays/pictures';
 import type { Example } from '../types';
@@ -122,6 +122,20 @@ const SliderMarksDemo = () => {
       <RangeSlider testID='ms-range' value={r} onChange={setR} step={5} bubble='always' marks={[{ value: 0, label: 'Free' }, { value: 50 }, { value: 100, label: '$100' }]} format={(n) => `$${n}`} />
       <T kind='caption' testID='ms-range-value'>{() => r().join(' – ')}</T>
       <MarkSlider value={t} onChange={setT} min={16} max={40} step={0.5} color={col('error')} marks={[16, 28, 40]} format={(n) => `${n}°`} bubble />
+    </>
+  );
+};
+
+const SeekBarDemo = () => {
+  const length = 225; // seconds
+  const [at, setAt] = createSignal(64);
+  const [under, setUnder] = createSignal<number | null>(null);
+  const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  return (
+    <>
+      <SeekBar testID='seek' value={() => at() / length} onMove={(v) => setUnder(v === null ? null : v * length)} onSeek={(v) => setAt(v * length)} />
+      <T kind='caption' testID='seek-time'>{() => `${clock(under() ?? at())} / ${clock(length)}`}</T>
+      <SeekBar value={() => at() / length} onSeek={(v) => setAt(v * length)} thin={2} thick={6} knob={0} knobActive={14} color={col('warning')} glow='rgba(255,170,0,0.6)' />
     </>
   );
 };
@@ -286,6 +300,7 @@ export const inputsForms: Example[] = [
   { id: 'tree-select', title: 'TreeSelect', render: TreeSelectDemo },
   { id: 'checkbox-group', title: 'CheckboxGroup, CheckboxCard, RadioCard', render: GroupsDemo },
   { id: 'mark-slider', title: 'MarkSlider, RangeSlider marks', render: SliderMarksDemo },
+  { id: 'seek-bar', title: 'SeekBar: thicker under the finger', render: SeekBarDemo },
   { id: 'knob', title: 'Knob', render: KnobDemo },
   { id: 'stars-more', title: 'Stars: half, icons, readonly', render: StarsMoreDemo },
   { id: 'signature', title: 'Signature', render: SignatureDemo },

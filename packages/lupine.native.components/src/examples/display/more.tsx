@@ -1,7 +1,7 @@
 import { createSignal, View } from 'lupine.native.core';
 import * as icons from 'lupine.core/icons';
-import { Countdown, CountdownControl, createCountdown, Highlight, NoticeBar, TextEllipsis } from '../../text-display';
-import { Button, col, T, TextField, Toast } from '../../index';
+import { Countdown, CountdownControl, createCountdown, Highlight, Marquee, NoticeBar, TextEllipsis } from '../../text-display';
+import { Button, col, Icon, T, TextField, Toast } from '../../index';
 import type { Example } from '../types';
 
 const row = { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 } as const;
@@ -100,9 +100,33 @@ const NoticeBarDemo = () => {
   );
 };
 
+const MarqueeDemo = () => {
+  const [running, setRunning] = createSignal(true);
+  const [long, setLong] = createSignal(true);
+  return (
+    <>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: '#16243a' }}>
+        <Icon name={icons.musicNote} size={18} color='#f3c56b' />
+        <Marquee
+          testID='marquee' running={running} fade='#16243a' style={{ flex: 1 }}
+          text={() => (long() ? 'Wedding March, from A Midsummer Night’s Dream, Op. 61 (Felix Mendelssohn)' : 'Wedding March')}
+          textStyle={{ fontSize: 15, fontWeight: '600', color: '#f6f8fc' }}
+        />
+        <T style={{ color: '#e5eaf2', fontSize: 14 }}>♩ 96</T>
+      </View>
+      <Marquee text='Without fade, in a column: the box is as wide as the column, and this line is longer than that.' />
+      <View style={row}>
+        <Button testID='marquee-run' size='small' title={() => (running() ? 'Hold' : 'Go on')} onPress={() => setRunning(!running())} />
+        <Button testID='marquee-text' size='small' title={() => (long() ? 'Short title' : 'Long title')} onPress={() => setLong(!long())} />
+      </View>
+    </>
+  );
+};
+
 export const displayMore: Example[] = [
   { id: 'countdown', title: 'Countdown, createCountdown', render: CountdownDemo },
   { id: 'ellipsis', title: 'TextEllipsis', render: EllipsisDemo },
   { id: 'highlight', title: 'Highlight', render: HighlightDemo },
   { id: 'noticebar', title: 'NoticeBar (marquee)', render: NoticeBarDemo },
+  { id: 'marquee', title: 'Marquee: moves only when it doesn’t fit', render: MarqueeDemo },
 ];

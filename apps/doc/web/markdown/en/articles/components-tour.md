@@ -50,7 +50,7 @@ An error shows once its field has been changed or after `validate()`; rules may 
 - **TextField** with a label, a hint, an icon, a prefix or suffix, a clear button, and with `floating` a label that moves onto the border.
 - **OTP** for one-time codes and PINs, **PhoneInput** with the country's flag and format, **MaskInput**.
 - **Select** with groups, a search and tags, **TreeSelect**, **Autocomplete** (from a list, or a search that takes a while).
-- **MarkSlider**, **RangeSlider**, **Knob**, **Stars** (half stars, hearts, slide with a finger).
+- **MarkSlider**, **RangeSlider**, **SeekBar** (grows under the finger), **Knob**, **Stars** (half stars, hearts, slide with a finger).
 - **Cropper** for avatars and pictures: move the frame, resize it by its corners, zoom with two fingers or a trackpad.
 
 Not in the picture: Checkbox, Radio, Toggle, Stepper, Chips, TagInput, ColorField, Signature, EmojiPicker, Questionnaire, and more.

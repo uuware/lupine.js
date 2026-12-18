@@ -309,17 +309,20 @@ export const Run = () => (
 ## Countdowns and texts
 
 ```tsx
-import { createSignal } from 'lupine.native.core';
-import { Button, Countdown, createCountdown, Highlight, NoticeBar, TextEllipsis } from 'lupine.native.components';
+import { createSignal, View } from 'lupine.native.core';
+import { Button, Countdown, createCountdown, Highlight, Marquee, NoticeBar, TextEllipsis } from 'lupine.native.components';
 import * as icons from 'lupine.core/icons';
 
-export const News = (p: { article: string }) => {
+export const News = (p: { title: string; article: string }) => {
   const [query] = createSignal('signal fast');
   const code = createCountdown({ ms: 30000, paused: true }); // the button can be pressed again after 30 s
   return (
     <>
       <NoticeBar text='The shop is closed from December 30 to January 3. Orders made in that time are sent on January 4.' closable />
       <NoticeBar tone='primary' icon={icons.bell} items={['Ada ordered 2 books', 'Alan left a review']} onPress={(index) => console.log(index)} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#16243a' }}>
+        <Marquee text={p.title} fade='#16243a' style={{ flex: 1 }} textStyle={{ color: '#ffffff' }} />
+      </View>
       <Countdown to={new Date(2027, 0, 1)} format='D [days] HH:mm:ss' blocks />
       <Countdown ms={90000} format='mm:ss' onEnd={() => console.log('time is up')} />
       <Button
@@ -341,10 +344,13 @@ export const News = (p: { article: string }) => {
 | `TextEllipsis` | `text` cut to `lines` (2), with "more" and "less" only when it is longer: `expandText`, `collapseText`, `toggleAlign` (`'right'` default), `expanded` with `onToggle`, `style`, `toggleStyle` |
 | `Highlight` | `text` with `words` marked (a word, a list, or a signal: a search): `caseSensitive`, `color`, `backgroundColor`, `markStyle`, `numberOfLines`, `onPressMark(word)` |
 | `NoticeBar` | a bar with a notice: `text`, or `items` that come one after another (`interval` 3000 ms); `tone` (default `'warning'`), `icon` (or `false`), `color`, `background`, `wrap`, `scrollable`, `speed`, `delay`, `loop`, `closable`, `onClose`, `visible`, `link` (a chevron), `onPress(index)`, `right` |
+| `Marquee` | one line that moves left only when it doesn't fit: `text`, `speed` (30 points a second), `pause` (1800 ms at its start before each pass), `gap` (twice the font size), `fade` (the color behind it, `#rrggbb`: the edges fade into it), `running` (`false` holds it), `textStyle`, `style` (the box) |
 
 A `Countdown` starts at once unless `paused`. Its `format` (default `'HH:mm:ss'`) has `D` days, `H` hours, `m` minutes, `s` seconds and `S` tenths (`SS` hundredths, `SSS` ms); two letters pad to two digits and `[text]` is text. A unit that isn't in the format goes into the next smaller one: `'mm:ss'` of two hours is `120:00`. `format` may also be a function that gets the parts and returns the text. `formatCountdown('HH:mm:ss', 3723000)` is `'01:02:03'`.
 
 A long text in a `NoticeBar` scrolls when it is wider than the bar (`scrollable`: `'auto'` default, `true` always, `false` cuts it with …), at `speed` px per second (50) after `delay` ms (1000), again and again unless `loop={false}`. `wrap` shows all of it on several lines.
+
+A `Marquee` is a title that doesn't fit, such as the name of a song in a header: it rests at its start, moves to its end, and its start comes right behind it again after `gap`. A text that fits stays still. The text doesn't make the box wider, so in a row give it `flex: 1` (or a width). It holds where it is while `running` is `false` (its page isn't on screen, say) and while the app is in the background, and goes on from there; with the system's "reduce motion" it doesn't move. It changes about 30 times a second, not with every frame.
 
 ## Progress and ratings
 

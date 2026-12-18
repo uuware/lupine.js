@@ -339,6 +339,14 @@ export const Mixer = () => {
 
 <img src="/lupine.js/assets/doc/demo/sliders-knob.png" width="300" alt="MarkSlider, RangeSlider with marks, Knob, Stars">
 
+`SeekBar` is the track of something that plays (a recording, a piece): thin, filled up to where it is, a small knob. Under the finger it grows (a thicker track, a bigger knob) and follows the finger; it seeks only when the finger is let go (`onSeek`), and not at all when the page takes the touch to scroll. `onMove` tells where the finger is (`null` when it is let go), to show the time there meanwhile.
+
+```tsx
+<SeekBar value={() => position() / length} onMove={(v) => setUnder(v)} onSeek={(v) => seek(v * length)} />
+```
+
+Props: `value` (0..1), `onSeek`, `onMove`, `color`, `trackColor`, `knobColor`, `glow` (a color around the knob), `thin` / `thick` (the track at rest and under the finger: 3, 8), `knob` / `knobActive` (10, 16; `knob={0}`: no knob at rest), `height` (24, what takes the finger), `disabled`.
+
 ## Choices
 
 ```tsx

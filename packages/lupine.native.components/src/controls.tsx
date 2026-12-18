@@ -1,4 +1,4 @@
-import { animate, Canvas, Child, clipboard, createTween, Easing, gesture, MaybeSignal, Style, Text, View, ViewStyle } from 'lupine.native.core';
+import { animate, Canvas, Child, clipboard, createTween, Easing, gesture, MaybeSignal, Style, Text, TouchEvent, View, ViewStyle } from 'lupine.native.core';
 import { createMemo, createSignal, onCleanup, untrack } from 'lupine.core';
 import { t } from './i18n';
 import { col, theme } from './theme';
@@ -368,9 +368,79 @@ export const RangeSlider = (p: SliderLook & {
   );
 };
 
+/**
+ * The track of something that plays (a recording, a piece): thin, filled up to where it is, with a small knob. Under the
+ * finger it grows (a thicker track, a bigger knob) and follows the finger without moving the thing itself; it goes there
+ * when the finger is let go (onSeek), or not at all when the touch is taken away (the page scrolls). value: 0..1.
+ * onMove: where the finger is (0..1), null when it is let go: to show the time there meanwhile.
+ */
+export const SeekBar = (p: {
+  value: MaybeSignal<number>;
+  onSeek: (value: number) => void;
+  onMove?: (value: number | null) => void;
+  /** the filled part; the rest of the track; the knob (default: the filled part's color) */
+  color?: Color;
+  trackColor?: Color;
+  knobColor?: Color;
+  /** the glow of the knob (a color); default a soft shadow */
+  glow?: Color;
+  /** the track's thickness at rest and under the finger (3, 8) */
+  thin?: number;
+  thick?: number;
+  /** the knob at rest (0: none) and under the finger (10, 16) */
+  knob?: number;
+  knobActive?: number;
+  /** the height that takes the finger (24) */
+  height?: number;
+  disabled?: MaybeSignal<boolean>;
+  testID?: string;
+  style?: ViewStyle;
+}) => {
+  const [drag, setDrag] = createSignal<number | null>(null);
+  const [width, setWidth] = createSignal(0);
+  const { thin = 3, thick = 8, knob = 10, knobActive = 16, height = 24 } = p;
+  const part = () => clamp(drag() ?? val(p.value), 0, 1);
+  const at = (x: number) => clamp(x / Math.max(1, width()), 0, 1);
+  const moved = (v: number | null) => {
+    setDrag(v);
+    p.onMove?.(v);
+  };
+  const touch = (e: TouchEvent) => {
+    if (val(p.disabled) && untrack(drag) === null) return;
+    if (e.type === 'start' || e.type === 'move') return moved(at(e.point.x));
+    if (e.type !== 'end' && e.type !== 'cancel') return;
+    const to = untrack(drag);
+    moved(null);
+    if (e.type === 'end' && to !== null) p.onSeek(to);
+  };
+  const active = () => drag() !== null;
+  const size = () => (active() ? knobActive : knob);
+  const color = () => val(p.color ?? theme().c.primary);
+  // following the finger: at once; the value of the thing: a short slide
+  const slide = () => (active() ? 0 : 100);
+  return (
+    <View
+      testID={p.testID} grabTouches='x' feedback={false} onLayout={(l) => setWidth(l.width)} onTouch={touch}
+      style={{ height, justifyContent: 'center', opacity: () => (val(p.disabled) ? 0.5 : 1), ...p.style }}
+    >
+      <View pointerEvents='none' style={{ height: () => (active() ? thick : thin), borderRadius: thick / 2, backgroundColor: () => val(p.trackColor ?? theme().c.border), overflow: 'hidden' }}>
+        <View transition={slide} style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width, backgroundColor: color, translateX: () => (part() - 1) * width() }} />
+      </View>
+      <View
+        pointerEvents='none' transition={slide}
+        style={{
+          position: 'absolute', left: 0, top: () => height / 2 - size() / 2, width: size, height: size, borderRadius: () => size() / 2, opacity: () => (size() > 0 ? 1 : 0),
+          backgroundColor: () => val(p.knobColor ?? p.color ?? theme().c.primary),
+          boxShadow: () => (p.glow ? `0 0 ${active() ? 8 : 4}px ${val(p.glow)}` : '0 1px 3px rgba(0,0,0,0.3)'), translateX: () => part() * width() - size() / 2,
+        }}
+      />
+    </View>
+  );
+};
+
 // ---- display
 
-const percent = (v: number) => `${Math.round(clamp(v, 0, 1) * 100)}%`;
+const percent =(v: number) => `${Math.round(clamp(v, 0, 1) * 100)}%`;
 
 /** Something that moves for ever while the component is shown: 0..1 in ms. */
 const looping = (ms: number) => {

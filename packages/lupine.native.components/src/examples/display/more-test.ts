@@ -72,4 +72,21 @@ export const testDisplayMore = async () => {
   check('NoticeBar: onClose', text('notice-closed'), 'closed 1');
   await click('notice-again', 100);
   check('NoticeBar: again', exists('notice'), true);
+
+  // ---- Marquee
+  await showDemo('marquee');
+  const start = Number(act('marquee-text', 'screenX'));
+  await sleep(800);
+  check('Marquee: it rests at its start first', Number(act('marquee-text', 'screenX')), start);
+  check('Marquee: then a long title moves', await until(() => Number(act('marquee-text', 'screenX')) < start, 3000), true);
+  await click('marquee-run', 100);
+  const held = act('marquee-text', 'screenX');
+  await sleep(500);
+  check('Marquee: running={false} holds it', act('marquee-text', 'screenX'), held);
+  await click('marquee-text', 100);
+  check('Marquee: a short title is at its start and stays', await until(() => Number(act('marquee-text', 'screenX')) === start, 1000), true);
+  await click('marquee-run', 100);
+  await sleep(2500);
+  check('Marquee: it fits, so it does not move', Number(act('marquee-text', 'screenX')), start);
+  await click('marquee-text', 100);
 };

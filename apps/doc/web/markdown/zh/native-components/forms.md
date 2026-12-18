@@ -339,6 +339,14 @@ export const Mixer = () => {
 
 <img src="/lupine.js/assets/doc/demo/sliders-knob.png" width="300" alt="MarkSlider、带刻度的 RangeSlider、Knob、Stars">
 
+`SeekBar` 是播放进度条（录音、乐曲）：细细一条，填到当前位置，带一个小圆点。手指按下后它会变粗、圆点变大，并跟着手指走；松手时才跳转（`onSeek`），页面把触摸拿去滚动时不跳转。`onMove` 告诉手指所在的位置（松手时为 `null`），可在拖动时显示那里的时间。
+
+```tsx
+<SeekBar value={() => position() / length} onMove={(v) => setUnder(v)} onSeek={(v) => seek(v * length)} />
+```
+
+属性：`value`（0..1）、`onSeek`、`onMove`、`color`、`trackColor`、`knobColor`、`glow`（圆点周围的光晕颜色）、`thin` / `thick`（平时和按下时的粗细：3、8）、`knob` / `knobActive`（10、16；`knob={0}`：平时不显示圆点）、`height`（24，接收手指的高度）、`disabled`。
+
 ## 选项
 
 ```tsx
