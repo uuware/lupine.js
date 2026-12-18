@@ -317,23 +317,35 @@ void WinHost::userPage(View& v, int page) {
   if (changed && v.on("page")) emit(id, "page", static_cast<double>(page));
 }
 
-bool WinHost::zoom(float x, float y, float scale) {
+// a touch without a finger (a zoom, a right click) for the views at a point that follow touches
+bool WinHost::touchAt(float x, float y, const std::string& head) {
   bool heard = false;
-  char factor[32];
-  std::snprintf(factor, sizeof factor, "%.4f", scale);
   for (View* v = hitAt(x, y); v; v = v->parent) {
     if (!v->on("touch")) continue;
     float lx, ly;
     toWindow(*v).inverse().map(x * scale_, y * scale_, lx, ly);
-    emit(v->id, "touch", "zoom," + std::to_string(static_cast<long long>(nowMs())) + ",0," + factor + "|0," + number(lx) + "," + number(ly) + "," + number(x) + "," + number(y));
+    emit(v->id, "touch", head + "|0," + number(lx) + "," + number(ly) + "," + number(x) + "," + number(y));
     heard = true;
   }
   return heard;
 }
 
+bool WinHost::zoom(float x, float y, float scale) {
+  char factor[32];
+  std::snprintf(factor, sizeof factor, "%.4f", scale);
+  return touchAt(x, y, "zoom," + std::to_string(static_cast<long long>(nowMs())) + ",0," + factor);
+}
+
 void WinHost::wheel(float x, float y, float dx, float dy) {
   flings_.clear();
   for (View* v = hitAt(x, y); v; v = v->parent) {
+    // a view that asks for the wheel (onWheel) has it, not the scroll views around it
+    if (v->on("wheel")) {
+      float lx, ly;
+      toWindow(*v).inverse().map(x * scale_, y * scale_, lx, ly);
+      emit(v->id, "wheel", number(dx) + "," + number(dy) + "," + number(lx) + "," + number(ly));
+      return;
+    }
     if (v->type != "scroll" || v->locked) continue;
     if (!v->horizontal && v->on("overscroll") && v->scrollY.to <= 0 && (dy < 0 || v->pulled > 0)) {
       // a wheel doesn't tell when it is let go
@@ -718,15 +730,17 @@ LRESULT WinHost::onMessage(UINT message, WPARAM w, LPARAM l) {
       pointerUp(kMouse, false);
       return 0;
     case WM_RBUTTONUP: {
-      // a right click is a long press (a context menu): the nearest view that has one
+      // a right click is a long press (a context menu): the nearest view that has one; without one, the views that
+      // follow touches hear of it, where it is (secondary: the long press of gestures.ts)
       const POINT p = pointerAt(false);
       for (View* v = hitAt(p.x / scale_, p.y / scale_); v; v = v->parent) {
         if (v->on("longPress") && !v->disabled) {
           emit(v->id, "longPress", {});
-          break;
+          return 0;
         }
         if (v->catchTouches) break;
       }
+      touchAt(p.x / scale_, p.y / scale_, "secondary," + std::to_string(static_cast<long long>(nowMs())) + ",0");
       return 0;
     }
     case WM_CAPTURECHANGED:

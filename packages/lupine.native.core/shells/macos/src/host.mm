@@ -67,6 +67,14 @@
   }
   if (!heard) [super magnifyWithEvent:event];
 }
+// a wheel or a trackpad: to the view that asks for it, else to the scroll views around it
+- (void)scrollWheel:(NSEvent*)event {
+  if (!self.onWheel) return [super scrollWheel:event];
+  // the lines of a wheel: about as far as a scroll view goes for one
+  const CGFloat k = event.hasPreciseScrollingDeltas ? 1 : 10;
+  const NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
+  self.onWheel([NSString stringWithFormat:@"%.2f,%.2f,%.2f,%.2f", -event.scrollingDeltaX * k, -event.scrollingDeltaY * k, p.x, p.y]);
+}
 - (LNView*)pressable {
   for (NSView* v = self; v; v = v.superview) {
     if (![v isKindOfClass:LNView.class]) continue;
@@ -109,11 +117,18 @@
     }];
   }
 }
-// a right click is a long press (a context menu)
+// a right click is a long press (a context menu); without one, the views that follow touches hear of it, where it is
+// (secondary: the long press of gestures.ts)
 - (void)rightMouseDown:(NSEvent*)event {
   LNView* p = self.pressable;
-  if (p && p.onLongPress) p.onLongPress();
-  else [super rightMouseDown:event];
+  if (p && p.onLongPress) return p.onLongPress();
+  BOOL heard = NO;
+  for (NSView* v = self; v; v = v.superview) {
+    if (![v isKindOfClass:LNView.class] || !((LNView*)v).onTouch) continue;
+    [(LNView*)v touch:@"secondary" event:event];
+    heard = YES;
+  }
+  if (!heard) [super rightMouseDown:event];
 }
 - (void)mouseDragged:(NSEvent*)event {
   [self touchUp:@"move" event:event];
@@ -1069,6 +1084,8 @@ void MacHost::listen(int node, const std::string& event) {
     else own.onPress = ^{ emit(node, "press", {}); };
   } else if (event == "hover") {
     own.onHover = ^(BOOL inside) { emit(node, "hover", (bool)inside); };
+  } else if (event == "wheel") {
+    own.onWheel = ^(NSString* text) { emit(node, "wheel", fromNS(text)); };
   } else if (event == "spanPress") {
     own.onSpan = ^(int id) { emit(node, "spanPress", (double)id); };
   } else if (event == "overscroll") {

@@ -127,6 +127,7 @@ class WinHost : public Host {
   bool activate(View& v);
   void wheel(float x, float y, float dx, float dy);
   // a wheel with ctrl, or a pinch of a touchpad: zoom events for the pinches of gestures.ts
+  bool touchAt(float x, float y, const std::string& head);
   bool zoom(float x, float y, float scale);
   void hover(View* top);
   void pull(View& v, float distance);

@@ -241,7 +241,7 @@ export const Tools = () => (
 );
 ```
 
-`openWindow` 在页面上方打开一个窗口，拖标题栏移动，拖右下角改变大小；最后触摸的窗口在最前面。选项：`title`、`content(close)`、`footer`、`x`、`y`、`width`、`height`、`minWidth`、`minHeight`、`resizable`（默认 true）、`onClose`。它返回关闭窗口的函数。`FloatingWindow`（`visible` 加同样的选项，子元素作为内容）在 signal 为真时显示窗口。
+`openWindow` 在页面上方打开一个窗口，拖标题栏移动，拖右下角改变大小；最后触摸的窗口在最前面。选项：`title`、`content(close)`、`footer`、`x`、`y`、`width`、`height`、`minWidth`、`minHeight`、`resizable`（默认 true）、`modal`（后面的页面变暗，不能触摸）、`onClose`。它返回关闭窗口的函数。`FloatingWindow`（`visible` 加同样的选项，子元素作为内容）在 signal 为真时显示窗口。
 
 ## 自己做弹层
 

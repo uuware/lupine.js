@@ -53,10 +53,24 @@ const listenTouch = (el: HTMLElement, call: (e: any) => void) => {
     window[what]('pointerup', onEnd as any);
     window[what]('pointercancel', onEnd as any);
   };
+  let mouse = true;
   el.addEventListener('pointerdown', (e) => {
+    mouse = e.pointerType === 'mouse';
     if (e.button > 0) return;
     if (!active.size) listen('addEventListener');
     send('start', e);
+  });
+  // a right click: where it is (secondary, the long press of gestures.ts), unless a view around it has a long press of
+  // its own, as on macOS and Windows; not the menu of the browser (a held finger already made a long press)
+  el.addEventListener('contextmenu', (e) => {
+    for (let x: HTMLElement | null = el; x; x = x.parentElement) {
+      if (listeners.get(x)?.longPress) return;
+      if (x.matches('.ln-grab,.ln-grab-x,.ln-grab-y')) break;
+    }
+    e.preventDefault();
+    if (!mouse) return;
+    const r = el.getBoundingClientRect();
+    call({ type: 'secondary', point: { id: 0, x: e.clientX - r.left, y: e.clientY - r.top, pageX: e.clientX, pageY: e.clientY }, touches: [], time: e.timeStamp });
   });
   // a pinch of a trackpad (a wheel with ctrl in Chrome, Edge and Firefox; gesture events in Safari) or a wheel with
   // ctrl: zoom events, for the pinches of gestures.ts (instead of zooming the page)
@@ -372,6 +386,15 @@ export const domHost: Host<HTMLElement> = {
       }).observe(el);
     } else if (name === 'scroll') {
       el.addEventListener('scroll', () => call({ x: el.scrollLeft, y: el.scrollTop, contentWidth: el.scrollWidth, contentHeight: el.scrollHeight, width: el.clientWidth, height: el.clientHeight }));
+    } else if (name === 'wheel') {
+      el.addEventListener('wheel', (e) => {
+        // with ctrl: a pinch (see listenTouch)
+        if (e.ctrlKey) return;
+        e.preventDefault();
+        const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1;
+        const r = el.getBoundingClientRect();
+        call({ dx: e.deltaX * k, dy: e.deltaY * k, x: e.clientX - r.left, y: e.clientY - r.top });
+      }, { passive: false });
     } else if (name === 'hover') {
       el.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && call(true));
       el.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && call(false));

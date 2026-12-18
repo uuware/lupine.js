@@ -8,8 +8,11 @@ export interface TouchPoint {
   pageY: number;
 }
 export interface TouchEvent {
-  /** zoom: a pinch of a trackpad, or a wheel with ctrl (scale: by how much since the last one); zoomend: it stopped */
-  type: 'start' | 'move' | 'end' | 'cancel' | 'zoom' | 'zoomend';
+  /**
+   * zoom: a pinch of a trackpad, or a wheel with ctrl (scale: by how much since the last one); zoomend: it stopped;
+   * secondary: a right click (macOS, Windows, a browser), where it is, when no view around it has a long press
+   */
+  type: 'start' | 'move' | 'end' | 'cancel' | 'zoom' | 'zoomend' | 'secondary';
   /** the finger this is about */
   point: TouchPoint;
   /** all fingers on the view */
@@ -18,6 +21,19 @@ export interface TouchEvent {
   /** zoom: the factor since the last zoom event */
   scale?: number;
 }
+
+/** onWheel: how far it would scroll (px; right and down are positive, as a scroll view moves), where it is in the view */
+export interface WheelInfo {
+  dx: number;
+  dy: number;
+  x: number;
+  y: number;
+}
+/** "dx,dy,x,y" as the hosts send it */
+export const parseWheel = (text: string): WheelInfo => {
+  const [dx, dy, x, y] = text.split(',').map(Number);
+  return { dx: dx || 0, dy: dy || 0, x, y };
+};
 
 /** "type,time,index[,scale]|id,x,y,pageX,pageY;..." as the hosts send it */
 export const parseTouch = (text: string): TouchEvent => {
@@ -29,7 +45,7 @@ export const parseTouch = (text: string): TouchEvent => {
   });
   const point = all[Number(index)] || all[0];
   const touches = type === 'end' || type === 'cancel' ? all.filter((p) => p !== point) : all;
-  const e: TouchEvent = { type: type as TouchEvent['type'], time: Number(time), point, touches: type === 'zoom' || type === 'zoomend' ? [] : touches };
+  const e: TouchEvent = { type: type as TouchEvent['type'], time: Number(time), point, touches: type === 'zoom' || type === 'zoomend' || type === 'secondary' ? [] : touches };
   if (scale !== undefined) e.scale = Number(scale);
   return e;
 };
@@ -70,6 +86,7 @@ export const gesture = (p: {
   onEnd?: (p: PanState, cancelled: boolean) => void;
   onTap?: (p: TouchPoint) => void;
   onDoubleTap?: (p: TouchPoint) => void;
+  /** a finger held still, or a right click: where (a context menu) */
   onLongPress?: (p: TouchPoint) => void;
   onPinchStart?: (p: { x: number; y: number }) => void;
   onPinch?: (p: PinchState) => void;
@@ -97,6 +114,8 @@ export const gesture = (p: {
   };
   const spread = (t: TouchPoint[]) => ({ distance: Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY) || 1, x: (t[0].x + t[1].x) / 2, y: (t[0].y + t[1].y) / 2 });
   return (e: TouchEvent) => {
+    // a right click: the long press of a mouse (not while a finger or a button is down)
+    if (e.type === 'secondary') return void (!start && !pinch && p.onLongPress?.(e.point));
     if (e.type === 'zoom' || e.type === 'zoomend') {
       if (!p.onPinch) return;
       if (e.type === 'zoomend' || pinch) return void endZoom();

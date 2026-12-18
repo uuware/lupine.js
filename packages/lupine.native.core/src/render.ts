@@ -2,7 +2,7 @@ import { createRenderEffect, createSignal, untrack } from 'lupine.core';
 import { createRenderer as createCoreRenderer, longestIncreasing } from 'lupine.core/render';
 import { Host, PropValue } from './host';
 import { looks } from './fonts';
-import { parseTouch } from './gestures';
+import { parseTouch, parseWheel } from './gestures';
 
 // The renderer is that of lupine.core (lupine.web uses it, too). What is native about it: events come as text,
 // a ref is a Handle, a canvas is painted by draw. nativeHost adds these to a host of a platform; on the web the
@@ -71,6 +71,7 @@ export interface Handle {
 /** Events that the hosts send as text. */
 const payloads: { [event: string]: (p: any) => any } = {
   touch: (p) => (typeof p === 'string' ? parseTouch(p) : p),
+  wheel: (p) => (typeof p === 'string' ? parseWheel(p) : p),
   overscroll: Number,
   layout: (p) => {
     if (typeof p !== 'string') return p;

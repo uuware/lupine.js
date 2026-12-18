@@ -15,6 +15,7 @@ void lnFocusMoved(NSResponder* responder);
 @property(nonatomic, copy) void (^onTouch)(NSString* text);
 @property(nonatomic, copy) void (^onSpan)(int id); // of a text
 @property(nonatomic, copy) void (^onHover)(BOOL inside);
+@property(nonatomic, copy) void (^onWheel)(NSString* text); // "dx,dy,x,y"
 @property(nonatomic) BOOL feedback;
 @property(nonatomic) BOOL catchTouches;
 @property(nonatomic) BOOL through; // pointerEvents none

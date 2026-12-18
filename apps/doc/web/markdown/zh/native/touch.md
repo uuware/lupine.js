@@ -46,6 +46,7 @@ const Draggable = () => {
 - `grabTouches`：外层滚动视图不会接管；`'x'` / `'y'` 表示除非往另一个方向移动。
 - `onTouch` 也可以直接接收每个手指的事件：`(e) => e.type, e.point, e.touches`。
 - 触摸和鼠标相同；桌面上的鼠标悬停用 `onHover`。
+- `onWheel` 接收视图上的鼠标滚轮或触控板双指滑动（桌面和网页）：`(e) => e.dx, e.dy`（像素，按滚动视图移动的方向）和 `e.x, e.y`。这时外面的滚动视图不再收到它们。
 - 触控板缩放以 `e.type` 为 `'zoom'`（带 `e.scale`，相对上一次的倍数）和 `'zoomend'` 的事件到达 `onTouch`；`gesture` 把它变成和两指一样的捏合。
 - 捏合缩放图片有现成的 `Zoomable` 和 `openImages`，见 [媒体](../native-components/media)。
 

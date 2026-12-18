@@ -201,6 +201,17 @@ describe('gestures', () => {
     g(e('end', 30, [2, 20, 0]));
     assert.deepEqual(log, ['start 40,30', '1.50 at 40,30', '3.00 at 40,30', 'end', 'start 5,0', '2.00 at 5,0', 'end']);
   });
+  it('a right click is a long press where it is: no tap, nothing while a button is down', () => {
+    const log: string[] = [];
+    const g = gesture({ onTap: () => log.push('tap'), onLongPress: (p) => log.push(`long ${p.x},${p.y}`), onEnd: () => log.push('end') });
+    const right = parseTouch('secondary,0,0|0,40,30,140,130');
+    assert.deepEqual(right.touches, []);
+    g(right);
+    g(e('start', 10, [1, 0, 0]));
+    g(right);
+    g(e('end', 20, [1, 0, 0]));
+    assert.deepEqual(log, ['long 40,30', 'tap', 'end']);
+  });
   it('a pinch of a trackpad ends by itself when it rests', async () => {
     const log: string[] = [];
     const g = gesture({ onPinch: () => log.push('pinch'), onPinchEnd: () => log.push('end') });

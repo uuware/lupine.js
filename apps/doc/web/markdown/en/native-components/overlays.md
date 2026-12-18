@@ -241,7 +241,7 @@ export const Tools = () => (
 );
 ```
 
-`openWindow` opens a window over the pages that is moved by its title and resized at its corner; the last one touched is in front. Options: `title`, `content(close)`, `footer`, `x`, `y`, `width`, `height`, `minWidth`, `minHeight`, `resizable` (default true), `onClose`. It returns a function that closes it. `FloatingWindow` (`visible` and the same options, children as content) shows one while a signal says so.
+`openWindow` opens a window over the pages that is moved by its title and resized at its corner; the last one touched is in front. Options: `title`, `content(close)`, `footer`, `x`, `y`, `width`, `height`, `minWidth`, `minHeight`, `resizable` (default true), `modal` (the pages behind it are dimmed and can't be touched), `onClose`. It returns a function that closes it. `FloatingWindow` (`visible` and the same options, children as content) shows one while a signal says so.
 
 ## An overlay of your own
 

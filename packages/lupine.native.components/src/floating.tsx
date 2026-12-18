@@ -101,6 +101,8 @@ export interface WindowOptions {
   minWidth?: number;
   minHeight?: number;
   resizable?: boolean;
+  /** the pages behind it are dimmed and can't be touched while it is open */
+  modal?: boolean;
   onClose?: () => void;
   testID?: string;
 }
@@ -163,7 +165,7 @@ const WindowView = (p: { item: Item }) => {
     const [list, setList] = windows;
     if (list()[list().length - 1] !== p.item) setList((l) => [...l.filter((x) => x !== p.item), p.item]);
   };
-  return (
+  const win = (
     <View
       testID={o.testID} catchTouches
       style={{
@@ -201,6 +203,12 @@ const WindowView = (p: { item: Item }) => {
           <PathIcon path='M14 20L20 14M9 20L20 9' style={{ position: 'absolute', right: 3, bottom: 3, width: 14, height: 14, color: col('textTertiary') }} />
         </View>
       )}
+    </View>
+  );
+  if (!o.modal) return win;
+  return (
+    <View testID={o.testID && `${o.testID}-mask`} catchTouches transition={150} style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: col('mask'), opacity: () => (shown() ? 1 : 0) }}>
+      {win}
     </View>
   );
 };

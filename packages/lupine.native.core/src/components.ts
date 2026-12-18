@@ -1,6 +1,6 @@
 import { Accessor } from 'lupine.core';
 import { CanvasSize, Context2D, headerLines, RequestHeaders } from './canvas';
-import type { TouchEvent } from './gestures';
+import type { TouchEvent, WheelInfo } from './gestures';
 import { Child, VNode, VNODE } from './jsx';
 import { Platform } from './platform';
 import { refreshable } from './refresh';
@@ -28,6 +28,8 @@ export interface TouchProps {
   onTouch?: (e: TouchEvent) => void;
   /** scroll views around it don't take a touch over; 'x', 'y': unless it moves the other way */
   grabTouches?: MaybeSignal<boolean | 'x' | 'y'>;
+  /** a mouse wheel, or two fingers on a trackpad, over it (desktops and the web; never on phones): it gets them, not the scroll views around it */
+  onWheel?: (e: WheelInfo) => void;
 }
 
 export interface ViewProps extends BaseProps<ViewStyle>, TouchProps {
