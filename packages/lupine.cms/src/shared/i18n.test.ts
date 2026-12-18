@@ -4,6 +4,9 @@ import { addCmsTexts, cmsLanguages, cmsText, L } from './i18n';
 import { errorText } from './collections';
 import { labelOf } from '../blocks/registry';
 import { zhDesigner } from '../i18n/zh-designer';
+import { zhSite } from '../i18n/zh-site';
+import { pickText, textIn, withText } from './values';
+import { splitLang } from './routes';
 
 describe('languages', () => {
   it('a key in a language; else its base language; else the English of the code', () => {
@@ -31,5 +34,28 @@ describe('languages', () => {
     assert.equal(cmsText('style.allWidths', 'All widths', 'zh'), '全部宽度');
     const walk = (o: object): string[] => Object.values(o).flatMap((v) => (typeof v === 'string' ? [v] : walk(v)));
     assert.ok(walk(zhDesigner).every((s) => s.trim() !== ''));
+  });
+  it('keys and languages with the case ignored', () => {
+    addCmsTexts('FR', { Pages: { saveAll: 'Tout enregistrer' } });
+    assert.equal(cmsText('pages.saveall', 'Save all', 'fr'), 'Tout enregistrer');
+    assert.equal(cmsText('PAGES.SAVEALL', 'Save all', 'Fr-ca'), 'Tout enregistrer');
+    assert.equal(cmsText('site.HOME', 'Home', 'ZH-cn'), '首页');
+    assert.equal(labelOf({ en: 'Price', 'zh-CN': '价格' }, 'zh-cn'), '价格');
+    assert.equal(labelOf({ EN: 'Price', zh: '价格' }, 'ja'), 'Price');
+    assert.equal(pickText({ en: 'Hello', 'zh-CN': '你好' }, 'zh-cn', 'en'), '你好');
+    assert.equal(pickText({ en: 'Hello', zh: '你好' }, 'ZH-TW', 'en'), '你好');
+    assert.equal(textIn({ en: 'Hello', 'zh-CN': '你好' }, 'zh-cn'), '你好');
+    assert.deepEqual(withText({ en: 'Hello', 'zh-CN': '你好' }, 'zh-cn', '您好', 'en'), { en: 'Hello', 'zh-CN': '您好' });
+    assert.equal(errorText({ error: 'format', params: { message: { en: 'Too early', 'zh-CN': '太早了' } } }, 'zh-cn'), '太早了');
+    assert.deepEqual(splitLang('/zh-cn/about', ['en', 'zh-CN']), { lang: 'zh-CN', path: '/about' });
+    assert.deepEqual(splitLang('/ZH-CN', ['en', 'zh-CN']), { lang: 'zh-CN', path: '/' });
+    assert.deepEqual(splitLang('/EN/about', ['en', 'zh-CN']), { path: '/EN/about' });
+  });
+  it('no two keys of the Chinese files differ only in case', () => {
+    const keys = (o: object, p = ''): string[] => Object.entries(o).flatMap(([k, v]) => (typeof v === 'string' ? [p + k] : keys(v, `${p}${k}.`)));
+    for (const file of [zhSite, zhDesigner]) {
+      const all = keys(file).map((k) => k.toLowerCase());
+      assert.deepEqual(all.filter((k, i) => all.indexOf(k) !== i), []);
+    }
   });
 });

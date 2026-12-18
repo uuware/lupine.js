@@ -52,4 +52,4 @@ npm run native -- test macos --app=apps/lupine-template-cms-starter   # app/src/
 npm run native -- android --app=apps/lupine-template-cms-starter --release --env=.env.mobile
 ```
 
-The native apps get the pages from `WEB.API_BASE_URL` of the env file they are built with, otherwise from `npm run dev` on the same computer (`http://lupine-template-cms-starter.app.localhost:<WEB.API_PORT>`, from the Android emulator `http://10.0.2.2:<WEB.API_PORT>`). The server finds the app by the host name, so add these to its `DOMAINS:` line, unless that line is empty or `*`. The key goes into the bundle, so it is public.
+The native apps get the pages from `WEB.API_BASE_URL` of the env file they are built with (a build for a store has no server without it), a debug build without it from `npm run dev` on the same computer (`http://lupine-template-cms-starter.app.localhost:<WEB.API_PORT>`, from the Android emulator `http://10.0.2.2:<WEB.API_PORT>`). The server finds the app by the host name, so add these to its `DOMAINS:` line, unless that line is empty or `*`. The key goes into the bundle, so it is public.

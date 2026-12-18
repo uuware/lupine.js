@@ -2,7 +2,7 @@
 // frame, the global blocks they use, the data of the page, and whether the visitor may see it.
 
 import type { ServerRequest } from 'lupine.api';
-import { CmsNode, DataSource, PageDoc, RouteResult, SiteInfo, Value } from '../shared/model';
+import { CmsNode, DataSource, PageDoc, RouteResult, sameLang, SiteInfo, Value } from '../shared/model';
 import { findRoute, splitLang } from '../shared/routes';
 import { resolveNamed, resolveValue, ValueScope } from '../shared/values';
 import { walk } from '../shared/tree';
@@ -58,7 +58,7 @@ export const resolveRoute = async (
   const set: DocSet = q.draft ? await draftSet() : await publishedSet();
   const [rawPath, query] = (q.path || '/').split('?');
   const split = splitLang(rawPath, langs);
-  const lang = split.lang || (q.lang && langs.includes(q.lang) ? q.lang : langs[0]);
+  const lang = split.lang || (q.lang && sameLang(langs, q.lang)) || langs[0];
   const pick = (id: string): PageDoc | undefined => set.docs.get(`${lang}:${id}`) || set.docs.get(id);
 
   const params: { [name: string]: string } = {};

@@ -123,7 +123,21 @@ let target = null;
 const deliver = async (result) => {
   const adb = platform === 'android' ? adbPath() : '';
   if (!target) target = await installer.chooseDevice(platform, adb, option('serial', ''));
+  if (adb) reverseLocalServer(adb, target.id);
   installer.install(platform, { adb, device: target, result, id: config.id, run: flag('run'), sh });
+};
+/**
+ * The server of the app (WEB.API_BASE_URL of its env file) on this computer (http://127.0.0.1:<port>, localhost): an
+ * Android phone or emulator reaches it as its own 127.0.0.1 through adb reverse. serial '': the only device.
+ */
+const reverseLocalServer = (adb, serial) => {
+  const url = webBuild.webEnvOf(env, site.name || app.name).API_BASE_URL || '';
+  const local = /^(https?):\/\/(?:127\.0\.0\.1|localhost)(?::(\d+))?(?:[/?#]|$)/i.exec(url);
+  if (!local || !fs.existsSync(adb)) return;
+  const port = local[2] || (local[1].toLowerCase() === 'https' ? '443' : '80');
+  const r = require('child_process').spawnSync(adb, [...(serial ? ['-s', serial] : []), 'reverse', `tcp:${port}`, `tcp:${port}`], { encoding: 'utf8' });
+  if (r.status === 0) console.log(`[lupine-native] adb reverse tcp:${port}: the device reaches ${url} on this computer`);
+  else console.warn(`[lupine-native] adb reverse tcp:${port} failed, the device can't reach ${url}: ${(r.stderr || r.stdout || '').trim()}`);
 };
 const apkPath = (type) => path.join(outDir, 'build/outputs/apk', type.toLowerCase(), `app-${type.toLowerCase()}.apk`);
 const iosDevicePath = () => path.join(outDir, 'build-device', 'Release-iphoneos', `${config.name}.app`);
@@ -837,6 +851,7 @@ const runTest = async () => {
     result = tests.swap(platform, made.result, await makeBundle(), outDir, config, sdk);
     if (platform !== 'macos') id = made.id;
   } else result = await platforms[platform]();
+  if (platform === 'android') reverseLocalServer(adbPath(), option('serial', ''));
   // weapp: outside the project, the DevTools would compile it again for each picture
   const testOut = platform === 'weapp' || platform === 'douyin' || platform === 'minigame' ? `${outDir}-test-run` : path.join(outDir, 'test-run');
   const outcome = platform === 'minigame' || (platform === 'weapp' && flag('device')) ? await require('./minigame').runTest({ cli: require('./weapp').cliPath(option('devtools', '')), dir: result, out: testOut, seconds: Number(option('seconds', '300')), device: flag('device'), adb: platform === 'weapp' && fs.existsSync(adbPath()) ? adbPath() : '' }) : platform === 'weapp' ? await require('./weapp').runTest({ cli: require('./weapp').cliPath(option('devtools', '')), dir: result, out: testOut, seconds: Number(option('seconds', '300')) }) : platform === 'douyin' ? await require('./douyin').runTest({ cli: require('./douyin').cliPath(option('douyinide', '')), dir: result, out: testOut, seconds: Number(option('seconds', '300')) }) : await tests.run({ platform, device: flag('device'), serial: option('serial', ''), result, id, sdk, out: testOut, seconds: Number(option('seconds', '300')), vm: option('vm', ''), size, variables: Object.fromEntries(args.filter((x) => x.startsWith('--env=')).map((x) => x.slice(6).split('='))) });

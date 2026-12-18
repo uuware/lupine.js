@@ -15,7 +15,11 @@ const [uiLang, setUiLang] = createSignal<string>((typeof navigator !== 'undefine
 export const designerLang = uiLang;
 export const setDesignerLang = setUiLang;
 /** is the designer in this language (zh for zh-cn too)? */
-export const designerIn = (lang: string) => designerLang() === lang || designerLang().startsWith(`${lang}-`);
+export const designerIn = (lang: string) => {
+  const now = designerLang().toLowerCase();
+  const l = lang.toLowerCase();
+  return now === l || now.startsWith(`${l}-`);
+};
 
 // ---- a menu at a point (a right click)
 

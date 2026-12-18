@@ -2,7 +2,7 @@
 // as data ({ price: { _lt: 100 } }) that become SQL with parameters on the server. Shared by the server (checks,
 // SQL), the designer (editing) and the blocks (forms check before they send).
 
-import { I18nText, isObject } from './model';
+import { I18nText, isObject, langText } from './model';
 import { cmsText } from './i18n';
 
 export type FieldKind =
@@ -272,7 +272,7 @@ export const errorText = (e: ValueError, lang: string) => {
   if (isObject(own) && typeof (own as I18nText).$key === 'string') return cmsText((own as I18nText).$key, (own as I18nText).en || '', lang);
   if (isObject(own)) {
     const t = own as { [lang: string]: unknown };
-    const pick = t[lang] ?? t[lang.split('-')[0]] ?? t.en ?? Object.values(t)[0];
+    const pick = langText(t, lang) ?? langText(t, lang.split('-')[0]) ?? langText(t, 'en') ?? Object.values(t)[0];
     if (typeof pick === 'string' && pick) return pick;
   }
   const code = MESSAGES[e.error] ? e.error : 'type';

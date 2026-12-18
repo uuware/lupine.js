@@ -8,6 +8,7 @@
 
 import type { Child } from 'lupine.native.core';
 import type { CmsNode, I18nText, StyleSet, Value } from '../shared/model';
+import { langText } from '../shared/model';
 import type { BlockArgs } from '../render/args';
 import { cmsText } from '../shared/i18n';
 
@@ -152,7 +153,7 @@ export const labelOf = (label: string | I18nText | undefined, lang: string): str
   if (!label) return '';
   if (typeof label === 'string') return label;
   if (typeof label.$key === 'string') return cmsText(label.$key, label.en ?? '', lang);
-  return label[lang] ?? label[lang.split('-')[0]] ?? label.en ?? Object.values(label)[0] ?? '';
+  return langText(label, lang) ?? langText(label, lang.split('-')[0]) ?? langText(label, 'en') ?? Object.values(label)[0] ?? '';
 };
 
 // ---- functions that actions call (action 'call') and that the data of a page may come from (on the server: api/)

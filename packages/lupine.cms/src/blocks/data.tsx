@@ -10,7 +10,7 @@ import { defineBlock, getBlock, labelOf } from './registry';
 import { num, slotOrDrop } from './common';
 import { buttonView } from './basic';
 import { cellWidth, colsFields } from './layout';
-import { isObject, Value } from '../shared/model';
+import { isObject, langKey, langText, Value } from '../shared/model';
 import { resolveNamed } from '../shared/values';
 import { scopeOf } from '../render/context';
 import { checkValue, CollectionField, errorText, FormCollection, ValueError } from '../shared/collections';
@@ -424,9 +424,12 @@ const FieldView = (p: { b: BlockArgs }): Child => {
       // the text in the language of the page
       const own = () => {
         const v = value();
-        return isObject(v) ? String((v as any)[lang] ?? '') : typeof v === 'string' ? v : '';
+        return isObject(v) ? String(langText(v as any, lang) ?? '') : typeof v === 'string' ? v : '';
       };
-      const setOwn = (t: string) => set({ ...(isObject(value()) ? (value() as object) : {}), [lang]: t });
+      const setOwn = (t: string) => {
+        const v = isObject(value()) ? (value() as object) : {};
+        set({ ...v, [langKey(v, lang) ?? lang]: t });
+      };
       return wrap(<TextField label={label} placeholder={placeholder} hint={hint} error={error} value={own} onChangeText={setOwn} multiline={kind === 'lines'} minRows={rows} testID={id} />);
     }
   }

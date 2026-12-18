@@ -3,6 +3,7 @@
 
 import type { CollectionDef, CollectionField } from '../shared/collections';
 import type { CmsNode, I18nText, PageDoc, Value } from '../shared/model';
+import { langText } from '../shared/model';
 import { doc, n, start, t } from './build';
 
 export type CrudPage = 'list' | 'detail' | 'create' | 'edit';
@@ -37,7 +38,7 @@ const roles = (def: CollectionDef) => {
 const bind = (path: string): Value => ({ $bind: path });
 /** a label in a language (the other one when it has none) */
 const labelIn = (label: I18nText | string | undefined, lang: string) =>
-  !label ? '' : typeof label === 'string' ? label : label[lang] || Object.values(label)[0] || '';
+  !label ? '' : typeof label === 'string' ? label : langText(label, lang) || Object.values(label)[0] || '';
 /** how a value is shown in a text: a choice by its label (in each language), yes / no, a reference by its title */
 const shown = (f: CollectionField, path: string): Value => {
   if (f.type === 'bool') return { $expr: `${path} ? "✓" : "–"` };

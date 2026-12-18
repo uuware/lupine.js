@@ -7,6 +7,7 @@ import type { BlockSchema } from '../blocks/registry';
 import { labelOf } from '../blocks/registry';
 import type { DragInfo } from '../canvas/protocol';
 import type { CmsNode } from '../shared/model';
+import { langText } from '../shared/model';
 import { find } from '../shared/tree';
 import { SECTIONS } from '../templates/sections';
 import { canPlace, ds, hover, insertBlock, moveNode, node, scrollTo, select } from './store';
@@ -112,7 +113,7 @@ const shapeOf = (n: CmsNode, lang: string): string => {
 /** a few words of a node's text, to tell nodes of one type apart */
 const preview = (n: CmsNode, lang: string): string => {
   const v: any = n.props?.text ?? n.props?.title;
-  const s = typeof v === 'string' ? v : v && typeof v === 'object' ? v[lang] ?? v.$expr ?? Object.values(v)[0] : '';
+  const s = typeof v === 'string' ? v : v && typeof v === 'object' ? langText(v, lang) ?? v.$expr ?? Object.values(v)[0] : '';
   return String(s || '').replace(/[|{}\[\];,\n]/g, ' ').slice(0, 30);
 };
 

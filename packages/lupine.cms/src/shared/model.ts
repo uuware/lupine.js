@@ -173,6 +173,22 @@ export const isI18n = (v: unknown): v is I18nText => {
   return keys.length > 0 && keys.every((k) => LANG.test(k) && typeof v[k] === 'string');
 };
 
+// languages are found with the case ignored: zh-CN, zh-cn and ZH-CN are one language
+
+/** a language of a list as the list spells it ('zh-CN' for 'zh-cn'), or undefined */
+export const sameLang = (langs: readonly string[], lang: string): string | undefined => {
+  const l = (lang || '').toLowerCase();
+  return langs.find((x) => x.toLowerCase() === l);
+};
+/** the key of a language in { en: …, 'zh-CN': … } */
+export const langKey = (t: object, lang: string): string | undefined =>
+  Object.prototype.hasOwnProperty.call(t, lang) ? lang : sameLang(Object.keys(t), lang);
+/** the text of a language in { en: …, 'zh-CN': … } */
+export const langText = <T = string>(t: { [lang: string]: T }, lang: string): T | undefined => {
+  const k = langKey(t, lang);
+  return k === undefined ? undefined : t[k];
+};
+
 /** a new page document with an empty Section */
 export const newDoc = (id: string, kind: DocKind = 'page', path?: string): PageDoc => ({
   schemaVersion: SCHEMA_VERSION,

@@ -1,5 +1,5 @@
 import { evaluate, getPath, template } from './expr';
-import { I18nText, isBind, isExpr, isI18n, isObject, isTextRef, Value } from './model';
+import { I18nText, isBind, isExpr, isI18n, isObject, isTextRef, langKey, langText, Value } from './model';
 
 /** what a value is resolved with: the language (and the default one), the data in scope, the site's texts */
 export interface ValueScope {
@@ -10,12 +10,12 @@ export interface ValueScope {
   texts?: { [key: string]: I18nText };
 }
 
-/** a text in the language, else the default language, else the first there is */
+/** a text in the language (the case ignored), else its base language, else the default language, else the first there is */
 export const pickText = (t: I18nText, lang: string, defaultLang: string): string => {
-  if (typeof t[lang] === 'string' && t[lang] !== '') return t[lang];
-  const base = lang.split('-')[0];
-  if (base !== lang && typeof t[base] === 'string' && t[base] !== '') return t[base];
-  if (typeof t[defaultLang] === 'string' && t[defaultLang] !== '') return t[defaultLang];
+  for (const l of [lang, lang.split('-')[0], defaultLang]) {
+    const s = langText(t, l);
+    if (typeof s === 'string' && s !== '') return s;
+  }
   for (const k of Object.keys(t)) if (t[k]) return t[k];
   return '';
 };
@@ -66,14 +66,14 @@ export const resolveText = (v: Value | undefined, s: ValueScope): string => {
 /** a value in one language for editing: the text of that language only (no fallback) */
 export const textIn = (v: Value | undefined, lang: string): string => {
   if (typeof v === 'string') return v;
-  if (isI18n(v)) return (v as I18nText)[lang] ?? '';
+  if (isI18n(v)) return langText(v as I18nText, lang) ?? '';
   if (typeof v === 'number' || typeof v === 'boolean') return String(v);
   return '';
 };
 
 /** sets the text of one language in a value (a plain string becomes { <lang>: text } when other languages exist) */
 export const withText = (v: Value | undefined, lang: string, text: string, defaultLang: string): Value => {
-  if (isI18n(v)) return { ...v, [lang]: text };
+  if (isI18n(v)) return { ...v, [langKey(v, lang) ?? lang]: text };
   if (typeof v === 'string' && v !== '' && lang !== defaultLang) return { [defaultLang]: v, [lang]: text };
   if (lang !== defaultLang) return { [lang]: text };
   return text;

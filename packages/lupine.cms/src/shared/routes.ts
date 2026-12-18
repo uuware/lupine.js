@@ -1,5 +1,6 @@
 // Paths of pages: '/', '/about', '/news/:id' (a part of the path is a param), '/docs/*' (the rest of the path: params.rest).
 // The server finds the page of an address with these; the designer checks the paths that are typed.
+import { sameLang } from './model';
 
 /** the params of a path, or null when the pattern doesn't match */
 export const matchPath = (pattern: string, path: string): { [name: string]: string } | null => {
@@ -73,7 +74,9 @@ export const splitCopy = (id: string): { lang?: string; base: string } => {
 
 /** the language at the start of a path, and the path without it ('/en/about' → en, '/about'); not the default one */
 export const splitLang = (path: string, langs: string[]): { lang?: string; path: string } => {
-  const m = /^\/([a-z]{2,3}(?:-[A-Za-z0-9]{2,4})?)(?=\/|$|\?)(.*)$/.exec(path);
-  if (m && langs.includes(m[1]) && m[1] !== langs[0]) return { lang: m[1], path: m[2] || '/' };
+  const m = /^\/([a-z]{2,3}(?:-[a-z0-9]{2,4})?)(?=\/|$|\?)(.*)$/i.exec(path);
+  // the case ignored: /zh-cn/ is zh-CN of the site
+  const lang = m ? sameLang(langs, m[1]) : undefined;
+  if (m && lang && lang !== langs[0]) return { lang, path: m[2] || '/' };
   return { path: path || '/' };
 };
