@@ -2,7 +2,7 @@ import { Child, nativeHost } from 'lupine.native.core';
 import { Host } from 'lupine.native.core/host';
 import { encodeHtml } from 'lupine.core';
 import { createServerElement, renderToServerNodes, ServerElement, ServerNode, serverNodeToHtml, setNativeHosts } from 'lupine.core/html';
-import { baseCss, tags, toCss, transforms, translateCss } from './css';
+import { baseCss, tagOf, toCss, transforms, translateCss } from './css';
 
 // SSR exists only for the web. The primitives become elements of the server host of lupine.core/html, so they can be
 // in a page of lupine.web, with html elements around them and in them.
@@ -27,8 +27,7 @@ const host: Host<NativeElement> = {
   createNode: (type, parent, props) => {
     // the view of a module is an empty box; href: a link
     const kind = type.includes('.') ? 'view' : type;
-    const link = props?.href !== undefined && (kind === 'view' || kind === 'text');
-    const node = createServerElement(link ? 'a' : tags[kind] || 'div', (parent as ServerElement)?.scope) as NativeElement;
+    const node = createServerElement(tagOf(kind, props), (parent as ServerElement)?.scope) as NativeElement;
     node.ln = kind;
     node.cls = `ln ln-${kind}`;
     node.attrs = extra[kind] || '';

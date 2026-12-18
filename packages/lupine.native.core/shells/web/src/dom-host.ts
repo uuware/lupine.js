@@ -1,6 +1,6 @@
 import { Host } from 'lupine.native.core/host';
 import { setInputValue } from 'lupine.core/dom-value';
-import { baseCss, tags, toCss, transforms, translateCss } from './css';
+import { baseCss, tagOf, toCss, transforms, translateCss } from './css';
 import { fetchUrl, toUrl } from './services';
 
 // The primitives of lupine.native in a browser: the native host of the html host of lupine.core/html (index.ts).
@@ -213,7 +213,7 @@ export const domHost: Host<HTMLElement> = {
       return el;
     }
     // href: a view or a text that is a link (crawlers follow it, a new tab opens it)
-    const el = document.createElement(props?.href !== undefined && (type === 'view' || type === 'text') ? 'a' : tags[type]);
+    const el = document.createElement(tagOf(type, props));
     el.className = `ln ln-${type}`;
     if (type === 'slider') {
       (el as HTMLInputElement).type = 'range';

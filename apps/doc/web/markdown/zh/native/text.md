@@ -10,6 +10,7 @@ title: 文字与输入
 | --- | --- |
 | `numberOfLines` | 最多几行，多的用 … 结尾 |
 | `selectable` | 可以选择复制 |
+| `heading` | 1 到 6：在 web 上是 `<h1>`…`<h6>`（搜索引擎、读屏软件），样子不变；其它平台没有作用 |
 | `onPress` | 点击（嵌套的部分也可以） |
 
 样式：`color fontSize fontWeight fontStyle fontFamily lineHeight letterSpacing textDecorationLine textAlign`，以及 `textGradient: 'linear-gradient(90deg, #1677ff, #ff2d55)'`（文字用渐变色填充，照样能换行、能选中）。嵌套的 `Text` 可以改颜色、大小、粗细、斜体、字体、装饰线和背景色。

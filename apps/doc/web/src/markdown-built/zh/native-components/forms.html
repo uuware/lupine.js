@@ -432,6 +432,10 @@ export const Mixer = () =&gt; {
 <p><code>Knob</code> 是旋钮：一段圆弧表示当前值，中间是数字和 <code>label</code>。属性：<code>value</code>、<code>onChange</code>、<code>min</code>（0）、<code>max</code>（100）、<code>step</code>（1）、<code>size</code>（96）、<code>mode</code>（<code>&#39;drag&#39;</code> 默认：向上或向右拖动变大，拖 <code>travel</code> px（200）走完整个范围；<code>&#39;turn&#39;</code>：手指在旋钮周围的位置就是值）、<code>format</code>、<code>color</code>、<code>disabled</code>、<code>onEnd</code>。</p>
 <img src="/lupine.js/assets/doc/demo/sliders-knob.png" width="300" alt="MarkSlider、带刻度的 RangeSlider、Knob、Stars">
 
+<p><code>SeekBar</code> 是播放进度条（录音、乐曲）：细细一条，填到当前位置，带一个小圆点。手指按下后它会变粗、圆点变大，并跟着手指走；松手时才跳转（<code>onSeek</code>），页面把触摸拿去滚动时不跳转。<code>onMove</code> 告诉手指所在的位置（松手时为 <code>null</code>），可在拖动时显示那里的时间。</p>
+<pre><code class="language-tsx">&lt;SeekBar value={() =&gt; position() / length} onMove={(v) =&gt; setUnder(v)} onSeek={(v) =&gt; seek(v * length)} /&gt;
+</code></pre>
+<p>属性：<code>value</code>（0..1）、<code>onSeek</code>、<code>onMove</code>、<code>color</code>、<code>trackColor</code>、<code>knobColor</code>、<code>glow</code>（圆点周围的光晕颜色）、<code>thin</code> / <code>thick</code>（平时和按下时的粗细：3、8）、<code>knob</code> / <code>knobActive</code>（10、16；<code>knob={0}</code>：平时不显示圆点）、<code>height</code>（24，接收手指的高度）、<code>disabled</code>。</p>
 <h2 id="选项"><a class="header-anchor" href="#选项">#</a>选项</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
 import { Checkbox, Chips, Radio, RadioGroup, SegmentedControl, Stars } from &#39;lupine.native.components&#39;;
 

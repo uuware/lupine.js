@@ -21,10 +21,7 @@ import { setAdminChinese } from './ui/admin-lang';
 import { AdminTabsHook } from './ui/admin-tabs';
 import { CreateTablesPage, RunSqlPage } from './admin-db';
 import { TableListPage } from './admin-table-list';
-// import { AdminMenuPage } from './admin-menu-list';
 import { TestThemesPage } from './admin-test-themes';
-// import { AdminPagePage } from './admin-page-list';
-// import { AdminProcessPage } from './admin-process-list';
 import { AdminPerformancePage } from './admin-performance';
 import { AdminReleasePage } from './admin-release';
 import { AdminTokensPage } from './admin-tokens';
@@ -36,7 +33,6 @@ import { AdminImagesPage } from './admin-images';
 import { AdminImagesAssetPage } from './admin-images-asset';
 import { AdminWebSettingPage } from './admin-setting-web';
 import { AdminApiSettingPage } from './admin-setting-api';
-import { AdminDataPage } from './admin-data';
 import { AdminAuditPage } from './admin-audit';
 import { AdminBackupPage } from './admin-backup';
 import { AdminDashboardPage } from './admin-dashboard';
@@ -139,28 +135,7 @@ export class AdminFrameHelper {
       url: '',
       devAdmin: true,
       items: [
-        // the menus, pages and processes: to come in the cms (lupine.api/admin/admin-menu-list, admin-page-list, admin-process-list)
-        // {
-        //   id: 'menu-list',
-        //   text: 'Menu List',
-        //   icon: 'list',
-        //   url: '',
-        //   js: () => this.addPanel('Menu', <AdminMenuPage />),
-        // },
-        // {
-        //   id: 'page-list',
-        //   text: 'Page List',
-        //   icon: 'file',
-        //   url: '',
-        //   js: () => this.addPanel('Page', <AdminPagePage />),
-        // },
-        // {
-        //   id: 'process-list',
-        //   text: 'Process List',
-        //   icon: 'code',
-        //   url: '',
-        //   js: () => this.addPanel('Process List', <AdminProcessPage />),
-        // },
+        // pages, menus and flows of a site: lupine.cms (its Site menu, addCmsAdmin)
         {
           id: 'virtual-albums',
           text: 'Virtual Albums',
@@ -174,13 +149,6 @@ export class AdminFrameHelper {
           icon: 'folder',
           url: '',
           js: () => this.addPanel('Public Assets', <AdminImagesAssetPage isEdit={true} />),
-        },
-        {
-          id: 'content-data',
-          text: 'Content Data',
-          icon: 'download',
-          url: '',
-          js: () => this.addPanel('Content Data', <AdminDataPage />),
         },
       ],
     },

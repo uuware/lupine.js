@@ -374,17 +374,20 @@ export const Run = () =&gt; (
 </tr>
 </tbody></table>
 <p><img src="/lupine.js/assets/doc/demo/icontile.png" width="300" alt="IconTile"> <img src="/lupine.js/assets/doc/demo/marker.png" width="300" alt="Marker"></p>
-<h2 id="countdowns-and-texts"><a class="header-anchor" href="#countdowns-and-texts">#</a>Countdowns and texts</h2><pre><code class="language-tsx">import { createSignal } from &#39;lupine.native.core&#39;;
-import { Button, Countdown, createCountdown, Highlight, NoticeBar, TextEllipsis } from &#39;lupine.native.components&#39;;
+<h2 id="countdowns-and-texts"><a class="header-anchor" href="#countdowns-and-texts">#</a>Countdowns and texts</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
+import { Button, Countdown, createCountdown, Highlight, Marquee, NoticeBar, TextEllipsis } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;
 
-export const News = (p: { article: string }) =&gt; {
+export const News = (p: { title: string; article: string }) =&gt; {
   const [query] = createSignal(&#39;signal fast&#39;);
   const code = createCountdown({ ms: 30000, paused: true }); // the button can be pressed again after 30 s
   return (
     &lt;&gt;
       &lt;NoticeBar text=&#39;The shop is closed from December 30 to January 3. Orders made in that time are sent on January 4.&#39; closable /&gt;
       &lt;NoticeBar tone=&#39;primary&#39; icon={icons.bell} items={[&#39;Ada ordered 2 books&#39;, &#39;Alan left a review&#39;]} onPress={(index) =&gt; console.log(index)} /&gt;
+      &lt;View style={{ flexDirection: &#39;row&#39;, alignItems: &#39;center&#39;, gap: 8, backgroundColor: &#39;#16243a&#39; }}&gt;
+        &lt;Marquee text={p.title} fade=&#39;#16243a&#39; style={{ flex: 1 }} textStyle={{ color: &#39;#ffffff&#39; }} /&gt;
+      &lt;/View&gt;
       &lt;Countdown to={new Date(2027, 0, 1)} format=&#39;D [days] HH:mm:ss&#39; blocks /&gt;
       &lt;Countdown ms={90000} format=&#39;mm:ss&#39; onEnd={() =&gt; console.log(&#39;time is up&#39;)} /&gt;
       &lt;Button
@@ -425,9 +428,14 @@ export const News = (p: { article: string }) =&gt; {
 <td><code>NoticeBar</code></td>
 <td>a bar with a notice: <code>text</code>, or <code>items</code> that come one after another (<code>interval</code> 3000 ms); <code>tone</code> (default <code>&#39;warning&#39;</code>), <code>icon</code> (or <code>false</code>), <code>color</code>, <code>background</code>, <code>wrap</code>, <code>scrollable</code>, <code>speed</code>, <code>delay</code>, <code>loop</code>, <code>closable</code>, <code>onClose</code>, <code>visible</code>, <code>link</code> (a chevron), <code>onPress(index)</code>, <code>right</code></td>
 </tr>
+<tr>
+<td><code>Marquee</code></td>
+<td>one line that moves left only when it doesn&#39;t fit: <code>text</code>, <code>speed</code> (30 points a second), <code>pause</code> (1800 ms at its start before each pass), <code>gap</code> (twice the font size), <code>fade</code> (the color behind it, <code>#rrggbb</code>: the edges fade into it), <code>running</code> (<code>false</code> holds it), <code>textStyle</code>, <code>style</code> (the box)</td>
+</tr>
 </tbody></table>
 <p>A <code>Countdown</code> starts at once unless <code>paused</code>. Its <code>format</code> (default <code>&#39;HH:mm:ss&#39;</code>) has <code>D</code> days, <code>H</code> hours, <code>m</code> minutes, <code>s</code> seconds and <code>S</code> tenths (<code>SS</code> hundredths, <code>SSS</code> ms); two letters pad to two digits and <code>[text]</code> is text. A unit that isn&#39;t in the format goes into the next smaller one: <code>&#39;mm:ss&#39;</code> of two hours is <code>120:00</code>. <code>format</code> may also be a function that gets the parts and returns the text. <code>formatCountdown(&#39;HH:mm:ss&#39;, 3723000)</code> is <code>&#39;01:02:03&#39;</code>.</p>
 <p>A long text in a <code>NoticeBar</code> scrolls when it is wider than the bar (<code>scrollable</code>: <code>&#39;auto&#39;</code> default, <code>true</code> always, <code>false</code> cuts it with …), at <code>speed</code> px per second (50) after <code>delay</code> ms (1000), again and again unless <code>loop={false}</code>. <code>wrap</code> shows all of it on several lines.</p>
+<p>A <code>Marquee</code> is a title that doesn&#39;t fit, such as the name of a song in a header: it rests at its start, moves to its end, and its start comes right behind it again after <code>gap</code>. A text that fits stays still. The text doesn&#39;t make the box wider, so in a row give it <code>flex: 1</code> (or a width). It holds where it is while <code>running</code> is <code>false</code> (its page isn&#39;t on screen, say) and while the app is in the background, and goes on from there; with the system&#39;s &quot;reduce motion&quot; it doesn&#39;t move. It changes about 30 times a second, not with every frame.</p>
 <h2 id="progress-and-ratings"><a class="header-anchor" href="#progress-and-ratings">#</a>Progress and ratings</h2><pre><code class="language-tsx">import { createSignal, Spinner } from &#39;lupine.native.core&#39;;
 import { Progress, ProgressRing, Stars, T } from &#39;lupine.native.components&#39;;
 import * as icons from &#39;lupine.core/icons&#39;;

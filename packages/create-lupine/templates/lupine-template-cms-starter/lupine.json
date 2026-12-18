@@ -1,0 +1,37 @@
+{
+  "name": "lupine-template-cms-starter",
+  "nativeOut": "dist/native",
+  "nativeApp": "app",
+  "webEntryPoints": [
+    {
+      "index": "web/src/index.tsx",
+      "html": "web/src/index.html",
+      "outdir": "/"
+    },
+    {
+      "index": "web/src/admin/index.tsx",
+      "html": "web/src/admin/index.html",
+      "outdir": "/admin",
+      "env": "web"
+    },
+    {
+      "index": "web/src/canvas/index.tsx",
+      "html": "web/src/canvas/index.html",
+      "outdir": "/cms-canvas",
+      "env": "web"
+    }
+  ],
+  "apiEntryPoint": "api/src/index.ts",
+  "copyFiles": [
+    {
+      "env": "all",
+      "from": "web/assets",
+      "to": "web/assets"
+    },
+    {
+      "env": "all",
+      "from": "api/resources",
+      "to": "data/resources"
+    }
+  ]
+}

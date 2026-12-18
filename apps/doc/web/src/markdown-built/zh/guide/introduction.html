@@ -41,7 +41,8 @@ export const Counter = () =&gt; {
 │  └─ lupine.press               Markdown 文档站点
 └─ lupine.native.core            View、Text …、平台功能、lupine-native 命令、外壳
    ├─ lupine.native.components   五个平台通用的组件（网页里也能用）
-   └─ lupine.native.plugins      支付、登录、广告、PDF、ONNX
+   ├─ lupine.native.plugins      支付、登录、广告、PDF、ONNX
+   └─ lupine.cms                 在设计器里做的网站，网页和应用通用（配合 lupine.api）
 </code></pre>
 <table>
 <thead>
@@ -83,6 +84,10 @@ export const Counter = () =&gt; {
 <td>用 Markdown 做文档站点，可以是网页，也可以是应用（本站就是）</td>
 </tr>
 <tr>
+<td><code>lupine.cms</code></td>
+<td>CMS：页面在 <code>lupine.api</code> 后台的可视化设计器里做，由 lupine.native 在网页（SSR）和应用里渲染；数据（集合、表单）、流程、整个网站的导出和导入</td>
+</tr>
+<tr>
 <td><code>create-lupine</code></td>
 <td><code>npx create-lupine</code>：从模板新建项目</td>
 </tr>
@@ -109,6 +114,10 @@ export const Counter = () =&gt; {
 <tr>
 <td>文档站点</td>
 <td><code>lupine.press</code></td>
+</tr>
+<tr>
+<td>页面、数据和流程都在设计器里做的网站</td>
+<td><code>lupine.cms</code></td>
 </tr>
 </tbody></table>
 <p>signal 在哪里都一样：网页从 <code>lupine.web</code> 导入，应用从 <code>lupine.native.core</code> 导入。不需要自己把 <code>lupine.core</code> 加到应用里。</p>

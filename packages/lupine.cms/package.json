@@ -1,0 +1,56 @@
+{
+  "name": "lupine.cms",
+  "version": "0.1.0",
+  "license": "MIT",
+  "author": "uuware.com",
+  "homepage": "https://github.com/uuware/lupine.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/uuware/lupine.js.git",
+    "directory": "packages/lupine.cms"
+  },
+  "description": "A CMS for lupine.js: pages as JSON documents made in a designer, rendered by lupine native on the web (SSR), iOS, Android, macOS, Windows and mini programs; blocks, actions and hooks in code.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api/index.ts",
+    "./templates": "./src/templates/index.ts",
+    "./designer": "./src/designer/index.tsx",
+    "./canvas": "./src/canvas/index.tsx",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "README.md",
+    "tsconfig.json"
+  ],
+  "engines": {
+    "node": ">= 20"
+  },
+  "scripts": {
+    "test:build": "npx esbuild \"src/**/*.test.ts\" \"src/**/*.test.tsx\" --outdir=dist-test --platform=node --bundle --format=cjs --jsx=automatic --jsx-import-source=lupine.native.core --external:better-sqlite3 --external:mysql2 --external:mssql --external:oracledb --log-level=warning",
+    "test:run": "node --test \"dist-test/**/*.test.js\"",
+    "test": "npm run test:build && npm run test:run",
+    "npm-publish": "npm publish --access public"
+  },
+  "dependencies": {
+    "lupine.core": "^1.1.4",
+    "lupine.native.core": "^1.1.7",
+    "lupine.native.components": "^1.1.5"
+  },
+  "peerDependencies": {
+    "lupine.api": "^1.3.4",
+    "lupine.web": "^1.3.4"
+  },
+  "peerDependenciesMeta": {
+    "lupine.api": {
+      "optional": true
+    },
+    "lupine.web": {
+      "optional": true
+    }
+  }
+}

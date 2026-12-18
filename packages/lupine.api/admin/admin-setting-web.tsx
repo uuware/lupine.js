@@ -17,8 +17,6 @@ const cfgGroups: SettingGroup[] = [
         name: 'siteLangs',
         tip: 'Languages separated by commas. Format: code:title,code:title. First is default language. Example: en:English,cn:Chinese,ja:Japanese',
       },
-      { label: 'Default Page', type: 'cms-page', name: 'cmsPageDefault' },
-      { label: 'Default Content', type: 'cms-page', name: 'cmsContentDefault' },
       { label: 'Maintenance Mode', type: 'checkbox', name: 'cmsMaintenanceMode' },
       { label: 'Maintenance Message', type: 'html', name: 'cmsMaintenanceMsg' },
     ],

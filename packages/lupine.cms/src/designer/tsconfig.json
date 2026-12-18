@@ -1,0 +1,10 @@
+{
+  // the designer is a page of the admin: lupine.web (html elements), not lupine.native
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2020", "dom", "dom.iterable"],
+    "jsxImportSource": "lupine.web"
+  },
+  "include": ["."],
+  "exclude": ["**/*.test.ts", "**/*.test.tsx"]
+}

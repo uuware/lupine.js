@@ -17,6 +17,7 @@ const templates = [
   'lupine-template-responsive-starter',
   'lupine-template-fullstack-starter',
   'lupine-template-fullstack-note',
+  'lupine-template-cms-starter',
 ];
 
 // create-lupine

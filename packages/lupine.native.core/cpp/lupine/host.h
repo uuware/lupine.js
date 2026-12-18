@@ -92,6 +92,7 @@ class Host {
 #if LUPINE_TESTING
   // Automated tests: act on the real control and read it back.
   // click | type (text) | toggle | text | fits | value | enabled | x y width height screenX (in the window) | focus | focused | caret | screenshot (file) | exit
+  // (shown: the runtime answers it, from the layout: it and the views around it displayed and with a size)
   virtual Value test(int id, const std::string& action, const Value& arg) = 0;
 #endif
 };

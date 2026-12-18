@@ -13,8 +13,9 @@ npm run dev
   4. App Starter with a side menu (notes on the device, finance, tools, settings)
   5. Full-stack Notes (the app with sign-in and notes on the server: tabs, side menu, settings)
   6. Full-stack Starter (the app with accounts and an API, an admin site, a database)
+  7. CMS Starter (a site made in a designer, with data and flows; the same pages as an app)
 </code></pre>
-<p>Or name it at once: <code>npx create-lupine@latest my-app --template=fullstack-note</code>. The names are <code>doc-starter</code>, <code>cv-starter</code>, <code>responsive-starter-tabs</code>, <code>responsive-starter-sidemenu</code>, <code>fullstack-note</code> and <code>fullstack-starter</code>; <a href="javascript:lpPressLoad('/en/guide/templates')">Templates</a> shows each of them.</p>
+<p>Or name it at once: <code>npx create-lupine@latest my-app --template=fullstack-note</code>. The names are <code>doc-starter</code>, <code>cv-starter</code>, <code>responsive-starter-tabs</code>, <code>responsive-starter-sidemenu</code>, <code>fullstack-note</code>, <code>fullstack-starter</code> and <code>cms-starter</code>; <a href="javascript:lpPressLoad('/en/guide/templates')">Templates</a> shows each of them.</p>
 <p>Every template is an app for the web, iOS, Android, macOS and Windows from one code base, with its site and its server. The project gets:</p>
 <ul>
 <li><code>apps/my-app</code>: the app (<code>app/</code>), the page of the site (<code>web/</code>), and for the full-stack templates the API (<code>api/</code>).</li>
@@ -46,6 +47,10 @@ npm run dev
 <tr>
 <td>fullstack-note, fullstack-starter</td>
 <td><code>apps/my-app/app/src/pages/home.tsx</code></td>
+</tr>
+<tr>
+<td>cms-starter</td>
+<td>a page in the designer: <code>/admin</code>, Site › Pages (the pages are data, not files)</td>
 </tr>
 </tbody></table>
 <p>Texts look like <code>tr(&#39;home.welcome&#39;, &#39;Welcome back&#39;)</code>: the English text is in the code, the other languages are in <code>app/src/shell/locales</code> or <code>app/src/shell/texts.ts</code> (see <a href="javascript:lpPressLoad('/en/essentials/languages')">Languages</a>).</p>

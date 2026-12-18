@@ -1,0 +1,320 @@
+import test from 'node:test';
+import assert from 'node:assert';
+import { apiCache, DbHelper } from 'lupine.api';
+import type { CollectionDef } from '../shared/collections';
+import type { FlowDef } from '../shared/flows';
+import { createRecord, getRecord, listRecords, saveCollection, Who } from './collections';
+import {
+  autoRunJobs, defineAction, deleteFlow, enqueue, FlowError, flowVersion, getRun, hookFlows, hookKey, hookKeyIs, listJobs, listRuns, mayRunFlow, nextTime,
+  retryJob, runFlow, runJobs, runScheduled, saveFlow, setFlowServices,
+} from './flows';
+import './flow-actions';
+
+const ed: Who = { user: { id: 'ed', name: 'ed' }, editor: true };
+const ann: Who = { user: { id: 'ann', roles: ['member'] } };
+const nobody: Who = { user: null };
+const errorsOf = (r: { errors?: { [k: string]: { error: string } } }) =>
+  Object.entries(r.errors || {})
+    .map(([k, v]) => `${k}:${v.error}`)
+    .join(',');
+
+test('flows: checks, writes undone, logic, record triggers, jobs, schedules', async (t) => {
+  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'f_' });
+  apiCache.set(apiCache.KEYS.DB, db);
+  autoRunJobs(false);
+  t.after(async () => {
+    apiCache.set(apiCache.KEYS.DB, undefined);
+    await (db as any).close?.();
+  });
+  hookFlows();
+  // an action that fails when it saves (to see the undo)
+  defineAction({ type: 'test.fail', label: 'fail', group: 'other', mode: 'save', options: [], run: () => { throw new FlowError(500, 'boom', 'Boom.'); } });
+  let flaky = 2;
+  defineAction({ type: 'test.flaky', label: 'flaky', group: 'other', mode: 'save', options: [], run: () => { if (flaky-- > 0) throw new FlowError(503, 'busy', 'Busy.'); return 'done'; } });
+
+  const contact: CollectionDef = {
+    name: 'contact',
+    fields: [{ name: 'name', type: 'text' }, { name: 'email', type: 'text' }, { name: 'note', type: 'text' }, { name: 'no', type: 'text' }],
+    titleField: 'name',
+  };
+  await saveCollection(contact, 0, 'ed');
+  const form: FlowDef = {
+    name: 'contact',
+    trigger: { type: 'form' },
+    access: { roles: ['public'] },
+    collection: 'contact',
+    steps: [
+      { id: 'need', type: 'check.required', opts: { fields: ['name', 'email'] } },
+      { id: 'mail_ok', type: 'check.email', opts: { value: '{{input.email}}', field: 'email' } },
+      { id: 'long', type: 'check.length', opts: { value: '{{input.note}}', field: 'note', max: 5, message: { zh: '太长了', en: 'Too long' } } },
+      { id: 'no', type: 'counter.next', opts: { name: 'contact', prefix: 'C', digits: 4 } },
+      { id: 'save', type: 'record.create', opts: { collection: 'contact', data: { name: '{{input.name}}', email: '{{input.email}}', no: '{{steps.no}}' } } },
+      { id: 'answer', type: 'respond', opts: { value: '{{steps.save}}' } },
+    ],
+  };
+  assert.strictEqual(await saveFlow(form, 0, 'ed'), 1);
+
+  await t.test('checks of one group: all errors at once; nothing saved', async () => {
+    const r = await runFlow(form, { input: { email: 'nope', note: 'much too long' }, who: nobody });
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.code, 'invalid');
+    assert.strictEqual(errorsOf(r), 'name:required,email:email,note:too_long');
+    assert.deepStrictEqual((r.errors as any).note.params, { max: 5, message: { zh: '太长了', en: 'Too long' } });
+    assert.strictEqual((await listRecords(contact, { limit: 5 }, ed)).total, 0);
+    assert.deepStrictEqual(r.steps.map((s) => `${s.id}:${s.status}`), ['need:invalid', 'mail_ok:invalid', 'long:invalid']);
+  });
+
+  await t.test('check mode: only the checks; save: the record, numbered, as the answer', async () => {
+    const c = await runFlow(form, { input: { name: 'Ann', email: 'ann@x.io' }, mode: 'check', who: nobody });
+    assert.strictEqual(c.ok, true, JSON.stringify(c));
+    assert.strictEqual((await listRecords(contact, { limit: 5 }, ed)).total, 0);
+    assert.deepStrictEqual(c.steps.filter((s) => s.status === 'skip').map((s) => s.id), ['no', 'save']);
+    const r = await runFlow(form, { input: { name: 'Ann', email: 'ann@x.io', password: 'secret1' }, who: ann });
+    assert.strictEqual(r.ok, true, r.message);
+    const rec = r.output as any;
+    assert.strictEqual(rec.name, 'Ann');
+    assert.strictEqual(rec.no, 'C0001');
+    assert.strictEqual(rec.created_by, 'ann');
+    const r2 = await runFlow(form, { input: { name: 'Bob', email: 'bob@x.io' }, who: nobody });
+    assert.strictEqual((r2.output as any).no, 'C0002');
+    // the log: secrets hidden
+    const runs = await listRuns('contact');
+    assert.strictEqual(runs.length, 4);
+    const full = await getRun(runs[1].id);
+    assert.strictEqual(full.input.password, '***');
+    assert.strictEqual(full.status, 'ok');
+    assert.strictEqual(runs[3].status, 'invalid');
+  });
+
+  await t.test('a failure after writes: they are undone (created, changed, deleted)', async () => {
+    const keep = await createRecord(contact, { name: 'Keep', email: 'k@x.io' }, ed);
+    const gone = await createRecord(contact, { name: 'Gone', email: 'g@x.io' }, ed);
+    const before = (await listRecords(contact, { limit: 50 }, ed)).total;
+    const def: FlowDef = {
+      name: 'undo',
+      trigger: { type: 'manual' },
+      steps: [
+        { id: 'add', type: 'record.create', opts: { collection: 'contact', data: { name: 'New' } } },
+        { id: 'change', type: 'record.update', opts: { collection: 'contact', id: (keep as any).id, data: { name: 'Changed' } } },
+        { id: 'remove', type: 'record.delete', opts: { collection: 'contact', id: (gone as any).id } },
+        { id: 'boom', type: 'test.fail' },
+      ],
+    };
+    const r = await runFlow(def, { who: ed });
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.code, 'boom');
+    assert.strictEqual(r.step, 'boom');
+    assert.strictEqual((await listRecords(contact, { limit: 50 }, ed)).total, before);
+    assert.strictEqual(((await getRecord(contact, (keep as any).id, ed)) as any).name, 'Keep');
+    const back = (await getRecord(contact, (gone as any).id, ed)) as any;
+    assert.strictEqual(back?.name, 'Gone');
+    assert.strictEqual(back?.created_at, (gone as any).created_at);
+  });
+
+  await t.test('save a record: created with the filter, then changed; undone after a failure', async () => {
+    const save = (note: string, fail = false): FlowDef => ({
+      name: 'save',
+      trigger: { type: 'manual' },
+      steps: [
+        { id: 'save', type: 'record.save', opts: { collection: 'contact', filter: { email: 's@x.io', name: { _neq: '' } }, data: { name: 'Sam', note } } },
+        ...(fail ? [{ id: 'boom', type: 'test.fail' }] : []),
+        { id: 'answer', type: 'respond', opts: { value: '{{steps.save}}' } },
+      ],
+    });
+    const of = async () => (await listRecords(contact, { filter: { email: 's@x.io' }, limit: 5 }, ed)).items as any[];
+    const a = await runFlow(save('one'), { who: ed });
+    assert.strictEqual(a.ok, true);
+    assert.deepStrictEqual((await of()).map((x) => [x.name, x.email, x.note]), [['Sam', 's@x.io', 'one']]);
+    const b = await runFlow(save('two'), { who: ed });
+    assert.strictEqual((b.output as any).id, (a.output as any).id);
+    assert.deepStrictEqual((await of()).map((x) => x.note), ['two']);
+    assert.strictEqual((await runFlow(save('three', true), { who: ed })).ok, false);
+    assert.deepStrictEqual((await of()).map((x) => x.note), ['two']);
+  });
+
+  await t.test('logic: if, loop, set, when, onError, stop, another flow', async () => {
+    await saveFlow({ name: 'double', trigger: { type: 'manual' }, steps: [{ id: 'r', type: 'respond', opts: { value: { $expr: 'input.n * 2' } } }] }, 0, 'ed');
+    const def: FlowDef = {
+      name: 'logic',
+      trigger: { type: 'manual' },
+      steps: [
+        { id: 'total', type: 'set', opts: { name: 'total', value: 0 } },
+        {
+          id: 'each', type: 'loop', opts: { list: '{{input.items}}', as: 'it' },
+          steps: [
+            { id: 'add', type: 'set', opts: { name: 'total', value: { $expr: 'vars.total + it.price * it.qty' } } },
+            { id: 'big', type: 'set', when: { $expr: 'it.price > 50' }, opts: { name: 'big', value: '{{it.name}}' } },
+          ],
+        },
+        { id: 'check', type: 'if', opts: { cond: { $expr: 'vars.total > 100' } }, steps: [{ id: 'yes', type: 'set', opts: { name: 'level', value: 'high' } }], else: [{ id: 'no', type: 'set', opts: { name: 'level', value: 'low' } }] },
+        { id: 'oops', type: 'test.fail', onError: 'continue' },
+        { id: 'twice', type: 'flow.run', opts: { flow: 'double', input: { n: '{{vars.total}}' } } },
+        { id: 'answer', type: 'respond', opts: { value: { total: '{{vars.total}}', big: '{{vars.big}}', level: '{{vars.level}}', twice: '{{steps.twice}}', error: '{{error.code}}', at: '{{error.step}}' } } },
+        { id: 'end', type: 'stop' },
+        { id: 'never', type: 'test.fail' },
+      ],
+    };
+    const r = await runFlow(def, { input: { items: [{ name: 'a', price: 10, qty: 3 }, { name: 'b', price: 80, qty: 1 }] }, who: ed });
+    assert.strictEqual(r.ok, true, r.message);
+    assert.deepStrictEqual(r.output, { total: 110, big: 'b', level: 'high', twice: 220, error: 'boom', at: 'oops' });
+    assert.ok(!r.steps.some((s) => s.id === 'never'));
+    assert.ok(r.steps.some((s) => s.id === 'double/r'));
+  });
+
+  await t.test('switch: the first case that matches, else; dates that exist; a case only in a switch', async () => {
+    const def: FlowDef = {
+      name: 'sw',
+      trigger: { type: 'manual' },
+      steps: [
+        {
+          id: 'by', type: 'switch', opts: { value: '{{input.status}}' },
+          steps: [
+            { id: 'c_new', type: 'case', opts: { equals: 'new' }, steps: [{ id: 'a1', type: 'respond', opts: { value: 'fresh' } }] },
+            { id: 'c_done', type: 'case', opts: { equals: 'paid, done' }, steps: [{ id: 'a2', type: 'respond', opts: { value: 'closed' } }] },
+            { id: 'c_late', type: 'case', opts: { equals: 'done' }, steps: [{ id: 'a3', type: 'respond', opts: { value: 'never' } }] },
+          ],
+          else: [{ id: 'a4', type: 'respond', opts: { value: 'other' } }],
+        },
+      ],
+    };
+    const run = async (status: unknown) => (await runFlow(def, { input: { status }, who: ed })).output;
+    assert.strictEqual(await run('new'), 'fresh');
+    assert.strictEqual(await run('done'), 'closed');
+    assert.strictEqual(await run('paid'), 'closed');
+    assert.strictEqual(await run('lost'), 'other');
+    assert.strictEqual(await run(undefined), 'other');
+    const r = await runFlow(def, { input: { status: 'done' }, who: ed });
+    assert.strictEqual((r.steps.find((s) => s.id === 'by') as any).output, 'c_done');
+    assert.ok(!r.steps.some((s) => s.id === 'c_late' || s.id === 'a3'));
+    // a case outside a switch, a step that is not a case inside one
+    await assert.rejects(saveFlow({ name: 'bad', trigger: { type: 'manual' }, steps: [{ id: 'c', type: 'case', opts: { equals: 'x' }, steps: [] }] }, 0, 'ed'), /case belongs in a switch/);
+    await assert.rejects(saveFlow({ name: 'bad', trigger: { type: 'manual' }, steps: [{ id: 's', type: 'switch', opts: { value: 'x' }, steps: [{ id: 'x', type: 'stop' }] }] }, 0, 'ed'), /holds cases only/);
+    // formats: a date must exist, times and date-times
+    const fmt = (format: string, value: string) =>
+      runFlow({ name: 'fmt', trigger: { type: 'manual' }, steps: [{ id: 'f', type: 'check.format', opts: { value, format, field: 'x' } }] }, { who: ed }).then((x) => x.ok);
+    assert.strictEqual(await fmt('date', '2028-02-29'), true);
+    assert.strictEqual(await fmt('date', '2026-02-29'), false);
+    assert.strictEqual(await fmt('date', '2026-13-01'), false);
+    assert.strictEqual(await fmt('time', '23:59'), true);
+    assert.strictEqual(await fmt('time', '24:00'), false);
+    assert.strictEqual(await fmt('datetime', '2026-12-31 09:30:15'), true);
+    assert.strictEqual(await fmt('datetime', '2026-12-31T25:30'), false);
+  });
+
+  await t.test('before a record is written: its answer is written too; a refusal stops the write', async () => {
+    await saveFlow({
+      name: 'tidy',
+      trigger: { type: 'record.before', collection: 'contact', actions: ['create'] },
+      steps: [
+        { id: 'stop_spam', type: 'reject', when: { $expr: "contains(lower(input.name), 'spam')" }, opts: { message: 'No spam', field: 'name' } },
+        { id: 'r', type: 'respond', opts: { value: { email: { $expr: 'lower(input.email)' } } } },
+      ],
+    }, 0, 'ed');
+    const rec = (await createRecord(contact, { name: 'Cy', email: 'CY@X.IO' }, ed)) as any;
+    assert.strictEqual(((await getRecord(contact, rec.id, ed)) as any).email, 'cy@x.io');
+    await assert.rejects(createRecord(contact, { name: 'SPAM bot', email: 'a@b.c' }, ed), (e: any) => e.code === 'invalid' && e.errors?.name?.params?.message === 'No spam');
+    // the form's flow writes through the same hook
+    const r = await runFlow(form, { input: { name: 'Dee', email: 'DEE@X.IO' }, who: nobody });
+    assert.strictEqual((r.output as any).email, 'dee@x.io');
+  });
+
+  await t.test('after a record is written: a job; tried again; failed jobs again from the step that failed', async () => {
+    const mails: string[] = [];
+    setFlowServices({ mail: async (m) => void mails.push(`${m.to.join(',')}|${m.subject}`) });
+    await saveFlow({
+      name: 'notify',
+      trigger: { type: 'record.after', collection: 'contact', actions: ['create'] },
+      steps: [
+        { id: 'mail', type: 'mail.send', opts: { to: 'office@x.io', subject: 'New: {{input.name}}' } },
+        { id: 'flaky', type: 'test.flaky', retry: { max: 1, delay: 0 } },
+        { id: 'mark', type: 'record.update', opts: { collection: 'contact', id: '{{input.id}}', data: { note: 'seen' } } },
+      ],
+    }, 0, 'ed');
+    const rec = (await createRecord(contact, { name: 'Eve', email: 'e@x.io' }, ed)) as any;
+    let jobs = await listJobs('notify');
+    assert.strictEqual(jobs.length, 1);
+    assert.strictEqual(jobs[0].status, 'queued');
+    // 1st: mail sent, flaky fails, tried again later (delay 0)
+    assert.strictEqual(await runJobs(), 1);
+    jobs = await listJobs('notify');
+    assert.strictEqual(jobs[0].status, 'queued');
+    assert.strictEqual(jobs[0].attempts, 1);
+    // 2nd: from the failed step (no second mail), fails again: no more tries
+    await runJobs(new Date(Date.now() + 1000).toISOString());
+    jobs = await listJobs('notify');
+    assert.strictEqual(jobs[0].status, 'failed');
+    assert.deepStrictEqual(mails, ['office@x.io|New: Eve']);
+    // again by hand: works; the record it marks does not start the flow again (an update; and it is running)
+    await retryJob(jobs[0].id);
+    await runJobs(new Date(Date.now() + 2000).toISOString());
+    jobs = await listJobs('notify');
+    assert.strictEqual(jobs[0].status, 'done');
+    assert.strictEqual(jobs.length, 1);
+    assert.strictEqual(((await getRecord(contact, rec.id, ed)) as any).note, 'seen');
+    assert.deepStrictEqual(mails, ['office@x.io|New: Eve']);
+  });
+
+  await t.test('a flow that writes its own collection after a write does not start itself again', async () => {
+    await saveFlow({
+      name: 'echo',
+      trigger: { type: 'record.after', collection: 'contact', actions: ['create'] },
+      steps: [{ id: 'again', type: 'record.create', opts: { collection: 'contact', data: { name: 'echo of {{input.name}}' } } }],
+    }, 0, 'ed');
+    await createRecord(contact, { name: 'Fay' }, ed);
+    await runJobs(new Date(Date.now() + 3000).toISOString());
+    await runJobs(new Date(Date.now() + 4000).toISOString());
+    const echoes = (await listRecords(contact, { filter: { name: { _starts: 'echo of' } }, limit: 10 }, ed)).items.map((x: any) => x.name);
+    assert.deepStrictEqual(echoes, ['echo of Fay']);
+  });
+
+  await t.test('webhooks: a key apart from the flow, compared; a new key; gone with the flow; not from pages', async () => {
+    const hook: FlowDef = { name: 'paid', trigger: { type: 'webhook' }, access: { roles: ['public'] }, steps: [{ id: 'a', type: 'respond', opts: { value: 'success' } }] };
+    await saveFlow(hook, 0, 'ed');
+    const key = await hookKey('paid');
+    assert.match(key, /^[A-Za-z0-9_-]{32}$/);
+    assert.strictEqual(await hookKey('paid'), key);
+    assert.strictEqual(await hookKeyIs('paid', key), true);
+    assert.strictEqual(await hookKeyIs('paid', key.slice(1)), false);
+    assert.strictEqual(await hookKeyIs('paid', undefined), false);
+    assert.strictEqual(await hookKeyIs('other', key), false);
+    const key2 = await hookKey('paid', true);
+    assert.notStrictEqual(key2, key);
+    assert.strictEqual(await hookKeyIs('paid', key), false);
+    assert.ok(!JSON.stringify(await flowVersion('paid', 1)).includes(key2));
+    // a page may not run it, even with public in its roles
+    assert.strictEqual(mayRunFlow(hook, nobody), false);
+    await deleteFlow('paid');
+    assert.strictEqual(await hookKeyIs('paid', key2), false);
+  });
+
+  await t.test('versions; who may run; schedules', async () => {
+    const v2 = await saveFlow({ ...form, steps: form.steps.slice(0, 2) }, 1, 'ed');
+    assert.strictEqual(v2, 2);
+    await assert.rejects(saveFlow(form, 1, 'ed'), (e: any) => e.code === 'conflict');
+    assert.strictEqual((await flowVersion('contact', 1))?.steps.length, 6);
+    assert.strictEqual((await flowVersion('contact', 2))?.steps.length, 2);
+    await assert.rejects(saveFlow({ name: 'Bad Name', trigger: { type: 'manual' }, steps: [] }, 0, 'ed'), (e: any) => e.code === 'bad_flow');
+    await assert.rejects(saveFlow({ name: 'x', trigger: { type: 'manual' }, steps: [{ id: 'a', type: 'nope' }] }, 0, 'ed'), (e: any) => e.code === 'bad_flow');
+
+    const members: FlowDef = { name: 'm', trigger: { type: 'manual' }, access: { roles: ['member'] }, steps: [] };
+    assert.strictEqual(mayRunFlow(members, ann), true);
+    assert.strictEqual(mayRunFlow(members, nobody), false);
+    assert.strictEqual(mayRunFlow({ ...members, access: undefined }, ann), false);
+    assert.strictEqual(mayRunFlow({ ...members, trigger: { type: 'record.after', collection: 'contact' } }, ann), false);
+    assert.strictEqual(mayRunFlow({ ...members, access: undefined }, ed), true);
+
+    const t0 = new Date('2026-12-15T10:00:00');
+    assert.strictEqual(nextTime({ every: 30 }, t0), new Date('2026-12-15T10:30:00').toISOString());
+    assert.strictEqual(nextTime({ at: '09:15' }, t0), new Date('2026-12-16T09:15:00').toISOString());
+    await saveFlow({ name: 'nightly', trigger: { type: 'schedule', every: 60 }, steps: [{ id: 'n', type: 'record.count', opts: { collection: 'contact' } }] }, 0, 'ed');
+    await runScheduled(t0);
+    assert.strictEqual((await listJobs('nightly')).length, 0);
+    await runScheduled(new Date('2026-12-15T11:00:01'));
+    assert.strictEqual((await listJobs('nightly')).length, 1);
+    await runScheduled(new Date('2026-12-15T11:00:30'));
+    assert.strictEqual((await listJobs('nightly')).length, 1);
+    await runJobs(new Date(Date.now() + 5000).toISOString());
+    assert.strictEqual((await listJobs('nightly'))[0].status, 'done');
+    assert.strictEqual(typeof (await enqueue('nightly', {}, { who: ed, via: 'manual' })), 'number');
+  });
+});

@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { execSync } from 'node:child_process';
 
-function getLatestVersion(pkgName, fallback, retries = 2) {
+/** optional: a package that may not be on npm yet (its fallback then, instead of an error) */
+function getLatestVersion(pkgName, fallback, retries = 2, optional = false) {
   for (let i = 0; i <= retries; i++) {
     try {
       const version = execSync(`npm view ${pkgName} version`, {
@@ -17,6 +18,7 @@ function getLatestVersion(pkgName, fallback, retries = 2) {
       return version ? `^${version}` : fallback;
     } catch (e) {
       if (i === retries) {
+        if (optional) return fallback;
         throw new Error(`\x1b[31m✖ Failed to fetch latest version for ${pkgName} from npm registry after ${retries} retries. Please check your network connection.\x1b[0m`);
       }
     }
@@ -118,6 +120,14 @@ const TEMPLATES = [
     display: 'Full-stack Starter (the app with accounts and an API, an admin site, a database)',
     itemType: 'frontend',
     color: green,
+  },
+  {
+    name: 'cms-starter',
+    dir: 'lupine-template-cms-starter',
+    display: 'CMS Starter (a site made in a designer, with data and flows; the same pages as an app)',
+    itemType: 'frontend',
+    color: green,
+    needsCms: true,
   },
 ];
 
@@ -301,6 +311,7 @@ async function addApp(name, template, versions) {
     pkg.devDependencies['gray-matter'] = pkg.devDependencies['gray-matter'] || '^4.0.3';
     pkg.devDependencies['marked'] = pkg.devDependencies['marked'] || '^17.0.1';
   }
+  if (templateObj.needsCms) pkg.dependencies['lupine.cms'] = pkg.dependencies['lupine.cms'] || versions['lupine.cms'];
   fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
 
   const apps = (fs.readFileSync(path.join(cwd, '.env'), 'utf-8').match(/^APPS=(.*)$/m)?.[1] || '').trim();
@@ -327,6 +338,7 @@ async function init() {
     'lupine.native.core': getLatestVersion('lupine.native.core', '^1.1.7'),
     'lupine.native.components': getLatestVersion('lupine.native.components', '^1.1.5'),
     'lupine.press': getLatestVersion('lupine.press', '^1.3.4'),
+    'lupine.cms': getLatestVersion('lupine.cms', '^0.1.0', 2, true),
   };
 
   if (argv['update-version']) {
@@ -468,6 +480,7 @@ async function init() {
     pkg.devDependencies['gray-matter'] = '^4.0.3';
     pkg.devDependencies['marked'] = '^17.0.1';
   }
+  if (templateObj && templateObj.needsCms) pkg.dependencies['lupine.cms'] = versions['lupine.cms'];
   // the page for GitHub Pages: npm run build, then npm run cp-docs
   if (fs.existsSync(path.join(targetAppDir, 'web/src/github-pj-name'))) {
     pkg.scripts['cp-docs'] = `node dev/cp-folder.js dist/server_root/${appName}_web/github-pj-name docs`;

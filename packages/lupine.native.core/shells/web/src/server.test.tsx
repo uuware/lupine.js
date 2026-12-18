@@ -130,4 +130,16 @@ describe('SSR', () => {
     const { html } = await renderToString(() => <View>{h('a', { href: '/x', class: 'link' }, 'go ', h('b', {}, 'on'))}<Text>t</Text></View>);
     assert.equal(html, '<div class="ln-root"><div class="ln ln-view"><a class="link" href="/x">go <b>on</b></a><div class="ln ln-text">t</div></div></div>');
   });
+
+  it('a heading text is an <h1>…<h6>; a link stays an <a>', async () => {
+    const { html } = await renderToString(() => (
+      <View>
+        <Text heading={1}>Title</Text>
+        <Text heading={3} style={{ fontSize: 18 }}>Part</Text>
+        <Text heading={2} href='/x'>Linked</Text>
+        <Text>plain</Text>
+      </View>
+    ));
+    assert.equal(html, '<div class="ln-root"><div class="ln ln-view"><h1 class="ln ln-text">Title</h1><h3 class="ln ln-text" style="font-size:18px;">Part</h3><a class="ln ln-text" href="/x">Linked</a><div class="ln ln-text">plain</div></div></div>');
+  });
 });

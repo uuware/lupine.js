@@ -59,7 +59,8 @@ lupine.core                      signal、渲染器、主题、多语言、图�
 │  └─ lupine.press               Markdown 文档站点
 └─ lupine.native.core            View、Text …、平台功能、lupine-native 命令、外壳
    ├─ lupine.native.components   五个平台通用的组件（网页里也能用）
-   └─ lupine.native.plugins      支付、登录、广告、PDF、ONNX
+   ├─ lupine.native.plugins      支付、登录、广告、PDF、ONNX
+   └─ lupine.cms                 在设计器里做的网站，网页和应用通用（配合 lupine.api）
 ```
 
 | 包 | 是什么 |
@@ -72,6 +73,7 @@ lupine.core                      signal、渲染器、主题、多语言、图�
 | `lupine.native.plugins` | 可选插件：AdMob、支付宝、Apple 和 Google 登录、ONNX、PDF、应用内购买、微信 |
 | `lupine.api` | Node.js 后端：一个服务器跑多个应用和域名、API 路由、静态文件、SSR、数据库、会话、管理后台、实时房间，还有 `lupine-build` |
 | `lupine.press` | 用 Markdown 做文档站点，可以是网页，也可以是应用（本站就是） |
+| `lupine.cms` | CMS：页面在 `lupine.api` 后台的可视化设计器里做，由 lupine.native 在网页（SSR）和应用里渲染；数据（集合、表单）、流程、整个网站的导出和导入 |
 | `create-lupine` | `npx create-lupine`：从模板新建项目 |
 
 ## 什么情况用哪个包
@@ -82,6 +84,7 @@ lupine.core                      signal、渲染器、主题、多语言、图�
 | 应用的界面（iOS、Android、macOS、Windows、网页） | `lupine.native.core` 和 `lupine.native.components`。这部分代码里不能有 `document`、`window` 或 `lupine.web` |
 | 网站的 API | `lupine.api` |
 | 文档站点 | `lupine.press` |
+| 页面、数据和流程都在设计器里做的网站 | `lupine.cms` |
 
 signal 在哪里都一样：网页从 `lupine.web` 导入，应用从 `lupine.native.core` 导入。不需要自己把 `lupine.core` 加到应用里。
 

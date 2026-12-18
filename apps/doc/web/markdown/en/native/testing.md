@@ -74,6 +74,7 @@ npx lupine-native test windows --app=my-app --vm="Windows 11"      # in Parallel
 | `touch` | a finger: `"start,time,0\|1,x,y,pageX,pageY"` |
 | `text` `value` `enabled` `focused` `fits` | read; `fits`: the text is completely visible |
 | `x` `y` `width` `height` `screenX` | place and size |
+| `shown` | it and the views around it are displayed and have a size (a view with `display: 'none'` keeps its size; so does the inside of a closed `Collapse`) |
 | `screenshot` (file) | macOS, Windows: a PNG of the window |
 
 The id is a `testID`; when several views have it, the newest one counts. A name that isn't there gives `'<missing>'`. `testID` `''` is the root.

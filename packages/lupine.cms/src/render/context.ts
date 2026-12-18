@@ -1,0 +1,73 @@
+import { createSignal, Style, TextStyle } from 'lupine.native.core';
+import type { CmsNode, PageDoc, RouteResult, SiteInfo } from '../shared/model';
+import type { FormCollection } from '../shared/collections';
+import type { ValueScope } from '../shared/values';
+
+/** what the nodes of a page are rendered with */
+export interface RenderCtx {
+  lang: string;
+  defaultLang: string;
+  site: SiteInfo;
+  /** the path of the page without the language ('/news/12') */
+  path: string;
+  params: { [name: string]: string };
+  /** the data of the page (its data sources) */
+  data: { [name: string]: unknown };
+  /** names of a part of the page: item and index in a List … */
+  locals: { [name: string]: unknown };
+  /** who is signed in (a member, or the app's account): { id, name, roles, email }, or null */
+  user?: RouteResult['user'];
+  /** the state of the page (action set), read by { $bind: 'state.x' } */
+  state: () => { [name: string]: unknown };
+  setState: (name: string, value: unknown) => void;
+  /** global blocks ($ref) */
+  globals: { [id: string]: PageDoc };
+  /** the collections of the forms on the page: the fields the visitor may fill in */
+  collections?: { [name: string]: FormCollection };
+  /** the frame around the page: the Slot block shows this */
+  inner?: { root: CmsNode; ctx: RenderCtx };
+  /** the page is inside its frame (its Page block is a box then) */
+  inFrame?: boolean;
+  /** the text keys of the boxes around */
+  inherit: Style<TextStyle>;
+  /** what a block tells the blocks inside it (Columns: from which width they are beside each other) */
+  up?: { [key: string]: unknown };
+  /** the canvas of the designer: nodes have testID n:<id>, events do nothing, empty slots show a place to drop */
+  editing?: boolean;
+  /** $ref nodes being rendered (a global block inside itself is not rendered again) */
+  refs: string[];
+  /** of a $ref: values of props by node id (the exposed props of the global block) */
+  overrides?: { [nodeId: string]: { [prop: string]: unknown } };
+}
+
+/** what values are resolved with */
+export const scopeOf = (ctx: RenderCtx): ValueScope => ({
+  lang: ctx.lang,
+  defaultLang: ctx.defaultLang,
+  texts: ctx.site.texts,
+  // user: who is signed in (a data source of that name comes first)
+  scope: { user: ctx.user ?? null, ...ctx.data, data: ctx.data, params: ctx.params, state: ctx.state(), lang: ctx.lang, path: ctx.path, ...ctx.locals },
+});
+
+/** a context of a page with no data (CmsView without a server, tests) */
+export const emptyCtx = (site: SiteInfo, lang?: string): RenderCtx => {
+  let state: { [name: string]: unknown } = {};
+  return {
+    lang: lang || site.langs[0] || 'en',
+    defaultLang: site.langs[0] || 'en',
+    site,
+    path: '/',
+    params: {},
+    data: {},
+    locals: {},
+    state: () => state,
+    setState: (name, value) => (state = { ...state, [name]: value }),
+    globals: {},
+    inherit: {},
+    refs: [],
+  };
+};
+
+/** the canvas of the designer: the selected nodes (Tabs, Accordion and Carousel show the part that has the selection) */
+const [editSelection, setEditSelection] = createSignal<readonly string[]>([]);
+export { editSelection, setEditSelection };

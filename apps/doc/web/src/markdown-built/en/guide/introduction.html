@@ -41,7 +41,8 @@ export const Counter = () =&gt; {
 │  └─ lupine.press               documentation sites from Markdown
 └─ lupine.native.core            View, Text ..., platform functions, the lupine-native tool, shells
    ├─ lupine.native.components   components for five platforms (also in web pages)
-   └─ lupine.native.plugins      payments, sign-in, ads, PDF, ONNX
+   ├─ lupine.native.plugins      payments, sign-in, ads, PDF, ONNX
+   └─ lupine.cms                 sites made in a designer, for the web and the apps (with lupine.api)
 </code></pre>
 <table>
 <thead>
@@ -83,6 +84,10 @@ export const Counter = () =&gt; {
 <td>Documentation sites from Markdown, for the web and as an app (this site is one)</td>
 </tr>
 <tr>
+<td><code>lupine.cms</code></td>
+<td>A CMS: pages made in a visual designer in the admin of <code>lupine.api</code>, rendered by lupine.native on the web (SSR) and in the apps; data (collections, forms), flows, export and import of a whole site</td>
+</tr>
+<tr>
 <td><code>create-lupine</code></td>
 <td><code>npx create-lupine</code>: a new project from a template</td>
 </tr>
@@ -109,6 +114,10 @@ export const Counter = () =&gt; {
 <tr>
 <td>a documentation site</td>
 <td><code>lupine.press</code></td>
+</tr>
+<tr>
+<td>a site whose pages, data and flows are made in a designer</td>
+<td><code>lupine.cms</code></td>
 </tr>
 </tbody></table>
 <p>Signals are the same everywhere: import them from <code>lupine.web</code> on the web and from <code>lupine.native.core</code> in apps. You don&#39;t add <code>lupine.core</code> to an app yourself.</p>

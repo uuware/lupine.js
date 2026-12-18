@@ -13,8 +13,9 @@ npm run dev
   4. App Starter with a side menu (notes on the device, finance, tools, settings)
   5. Full-stack Notes (the app with sign-in and notes on the server: tabs, side menu, settings)
   6. Full-stack Starter (the app with accounts and an API, an admin site, a database)
+  7. CMS Starter (a site made in a designer, with data and flows; the same pages as an app)
 </code></pre>
-<p>也可以直接指定：<code>npx create-lupine@latest my-app --template=fullstack-note</code>。可用的名字有 <code>doc-starter</code>、<code>cv-starter</code>、<code>responsive-starter-tabs</code>、<code>responsive-starter-sidemenu</code>、<code>fullstack-note</code> 和 <code>fullstack-starter</code>；每个模板的样子见<a href="javascript:lpPressLoad('/zh/guide/templates')">模板</a>。</p>
+<p>也可以直接指定：<code>npx create-lupine@latest my-app --template=fullstack-note</code>。可用的名字有 <code>doc-starter</code>、<code>cv-starter</code>、<code>responsive-starter-tabs</code>、<code>responsive-starter-sidemenu</code>、<code>fullstack-note</code>、<code>fullstack-starter</code> 和 <code>cms-starter</code>；每个模板的样子见<a href="javascript:lpPressLoad('/zh/guide/templates')">模板</a>。</p>
 <p>每个模板都是用一份代码写成的网页、iOS、Android、macOS 和 Windows 应用，并带有自己的网站和服务器。新项目里有：</p>
 <ul>
 <li><code>apps/my-app</code>：应用（<code>app/</code>）、网站的页面（<code>web/</code>），全栈模板还有 API（<code>api/</code>）。</li>
@@ -46,6 +47,10 @@ npm run dev
 <tr>
 <td>fullstack-note、fullstack-starter</td>
 <td><code>apps/my-app/app/src/pages/home.tsx</code></td>
+</tr>
+<tr>
+<td>cms-starter</td>
+<td>在设计器里改页面：<code>/admin</code>，网站 › 页面（页面是数据，不是文件）</td>
 </tr>
 </tbody></table>
 <p>文字写成 <code>tr(&#39;home.welcome&#39;, &#39;Welcome back&#39;)</code> 的样子：英文在代码里，其他语言放在 <code>app/src/shell/locales</code> 或 <code>app/src/shell/texts.ts</code>（见<a href="javascript:lpPressLoad('/zh/essentials/languages')">多语言</a>）。</p>

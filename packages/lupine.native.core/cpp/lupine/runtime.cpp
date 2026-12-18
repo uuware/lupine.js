@@ -469,6 +469,15 @@ void Runtime::installApi() {
     while (!ids.empty() && !find(ids.back())) ids.pop_back();
     const int id = name.empty() ? kRoot : ids.empty() ? 0 : ids.back();
     if (!find(id)) return std::string("<missing>");
+    // on the screen as far as the layout goes: it and the views around it displayed, none of them without a size (a
+    // view with display none keeps its size; the inside of a shut Collapse too)
+    if (toString(a.at(1)) == "shown") {
+      for (Node* n = find(id); n; n = n->parent) {
+        if (YGNodeStyleGetDisplay(n->yoga) == YGDisplayNone) return false;
+        if (n->id != kRoot && (!n->placed || n->frame.width <= 0 || n->frame.height <= 0)) return false;
+      }
+      return true;
+    }
     return host_.test(id, toString(a.at(1)), a.size() > 2 ? a[2] : Value());
   }});
 #endif

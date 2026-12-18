@@ -20,14 +20,10 @@ import { SimpleStorage } from '../shared/simple-storage';
 import { adminApiHelper, clearFailedAttempts, isLockedOut, recordFailedAttempt } from './admin-api-helper';
 import { devAdminAuth, devAdminLogout } from './admin-auth';
 import { AdminApi } from './admin-api';
-import { AdminData } from './admin-data';
 import { AdminDb } from './admin-db';
 import { AdminImageApi } from './admin-image-api';
 import { AdminImageAssetApi } from './admin-image-asset-api';
-import { AdminMenu } from './admin-menu';
-import { AdminPage } from './admin-page';
 import { AdminPerformance } from './admin-performance';
-import { AdminProcess } from './admin-process';
 import { AdminRelease } from './admin-release';
 import { writeWebSetting } from './admin-setting-api';
 import { adminTokenHelper } from './admin-token-helper';
@@ -505,7 +501,7 @@ describe('Admin API Security Hardening Suite', () => {
     assert.equal(fs.statSync(path.join(proj, baks[0])).mode & 0o777, 0o600);
   }));
 
-  it('AdminDb, AdminMenu, AdminPage, AdminData, AdminTokens, and writeWebSetting enforce strict input safety', () => withAls(async () => {
+  it('AdminDb, AdminTokens, and writeWebSetting enforce strict input safety', () => withAls(async () => {
     let lastSql = '';
     const mockDb: any = {
       getAllTableNames: async () => ['$__s_page', '$__s_menu', 'items'],
@@ -531,25 +527,6 @@ describe('Admin API Security Hardening Suite', () => {
     await adminDb.tableDrop(createMockReq({ params: { tableName: 'items; DROP TABLE x' } }), dropRes);
     assert.equal(dropRes._getJson().status, 'error');
     assert.equal(lastSql, '');
-
-    // AdminMenu & AdminPage ignore injected sortKey
-    const adminMenu = new AdminMenu();
-    await adminMenu.list(createMockReq({ jsonBody: { sortKey: 'updatetime; DROP TABLE x', pg_l: -5, pg_i: -2 } }), createMockRes());
-    assert.ok(lastSql.includes('ORDER BY updatetime DESC LIMIT 1 OFFSET 0'));
-
-    const adminPage = new AdminPage();
-    await adminPage.list(createMockReq({ jsonBody: { sortKey: '1=1; --' } }), createMockRes());
-    assert.ok(lastSql.includes('ORDER BY updatetime DESC'));
-
-    // AdminData blocks CSV import into tables outside CONTENT_TABLES
-    const adminData = new AdminData();
-    const importRes = createMockRes();
-    await adminData.importData(
-      createMockReq({ jsonBody: { lines: ['@TABLE,"$__s_user"', '@FIELD,"username"', 'hacker'] } }),
-      importRes
-    );
-    assert.equal(importRes._getJson().status, 'error');
-    assert.match(importRes._getJson().message, /not allowed/i);
 
     // AdminTokens rejects short tokens and preserves concurrent writes
     const tokensCtrl = new AdminTokens();
@@ -787,41 +764,6 @@ describe('Admin API Security Hardening Suite', () => {
       );
       assert.equal(locked, false);
       assert.equal(lockedRes._getStatus(), 429);
-    }));
-
-  it('AdminProcess list and export block SQL injection in sortKey and ids', () =>
-    withAls(async () => {
-      const queries: string[] = [];
-      apiCache.set(apiCache.KEYS.DB, {
-        select: async (sql: string) => {
-          queries.push(sql);
-          return sql.includes('count(*)') ? [{ count: 0 }] : [];
-        },
-      } as any);
-
-      const proc = new AdminProcess();
-      const listRes = createMockRes();
-      await proc.list(
-        createMockReq({
-          jsonBody: { sortKey: 'name; DROP TABLE $__s_process--', pg_l: 10, pg_i: 0 },
-        }),
-        listRes
-      );
-      assert.equal(listRes._getJson().status, 'ok');
-      assert.ok(queries.some((q) => q.includes('ORDER BY updatetime DESC')));
-      assert.ok(!queries.some((q) => q.includes('DROP TABLE')));
-
-      const exportRes = createMockRes();
-      const prevQueryCount = queries.length;
-      await proc.export(
-        createMockReq({
-          method: 'GET',
-          query: { ids: "valid_id', 'x' OR 1=1" },
-        }),
-        exportRes
-      );
-      assert.equal(exportRes._getJson().status, 'error');
-      assert.equal(queries.length, prevQueryCount);
     }));
 
   it('getLoginLevel and devAdminAuth pass on the user that AppAdminHookCheckLogin returns for a session', () =>

@@ -10,7 +10,7 @@ import 'lupine.native.core/web/server';
 
 setDefaultPageTitle('Lupine Demo');
 // fetchData of the pages in the browser (the server has its own); the pages here only get JSON. A site with sign-in
-// takes fetchData of lupine.api/admin (with the token), as apps/cms does.
+// takes fetchData of lupine.api/admin (with the token), as lupine-template-fullstack-starter does (web/src/services/fetch-data.ts).
 if (isFrontEnd()) {
   bindRenderPageFunctions({
     baseUrl: (url = '') => url,

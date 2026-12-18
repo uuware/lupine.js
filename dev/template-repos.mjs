@@ -49,6 +49,14 @@ const repos = {
     mobile: true,
     more: 'Read `apps/lupine-template-fullstack-note/README.md` for the first start (`CRYPTO_KEY` of `.env`; the tables are made when they are first needed) and where each part is.',
   },
+  'lupine-template-cms-starter': {
+    cms: true,
+    title: 'A site made in a designer (lupine.cms), with data and flows, and the same pages as an app for iOS, Android, macOS and Windows',
+    create: 'my-site',
+    choose: 'cms-starter',
+    mobile: true,
+    more: 'Read `apps/lupine-template-cms-starter/README.md` for the first start (the keys of `.env`; the starter site is made at the first request) and where each part is; the pages are made at `/admin`, Site › Pages.',
+  },
 };
 
 // node dev/template-repos.mjs [<repo> ...]: only these (all without one)
@@ -92,6 +100,7 @@ for (const [name, r] of Object.entries(repos)) {
       'lupine.native.core': version('lupine.native.core'),
       'lupine.native.components': version('lupine.native.components'),
       ...(r.press && { 'lupine.press': version('lupine.press') }),
+      ...(r.cms && { 'lupine.cms': version('lupine.cms') }),
       'better-sqlite3': '^11.9.1',
     },
     devDependencies: {

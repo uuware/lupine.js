@@ -43,6 +43,14 @@ textarea.ln-bare.ln-bare{padding:0;border:0;outline:0;border-radius:0}
 .ln-switch:disabled{opacity:.5;cursor:default}
 `.trim();
 
+/** the tag of an element: a link (href) is an <a>, a heading text an <h1>…<h6> */
+export const tagOf = (type: string, props?: { href?: unknown; heading?: unknown } | null) => {
+  if (props?.href !== undefined && (type === 'view' || type === 'text')) return 'a';
+  const level = Number(props?.heading);
+  if (type === 'text' && level >= 1 && level <= 6) return `h${Math.floor(level)}`;
+  return tags[type] || 'div';
+};
+
 export const tags: { [type: string]: string } = {
   view: 'div',
   text: 'div',

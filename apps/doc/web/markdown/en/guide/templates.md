@@ -4,7 +4,7 @@ title: Templates
 
 # Templates
 
-`npx create-lupine@latest my-app` makes a project from one of five templates. Each is an app for the web, iOS, Android, macOS and Windows from one code base (lupine.native), with a site that serves the web version of it (lupine.web) and a server (lupine.api).
+`npx create-lupine@latest my-app` makes a project from one of six templates. Each is an app for the web, iOS, Android, macOS and Windows from one code base (lupine.native), with a site that serves the web version of it (lupine.web) and a server (lupine.api).
 
 | Template | `--template=` | What it is | API |
 | --- | --- | --- | --- |
@@ -13,6 +13,7 @@ title: Templates
 | [Responsive Starter](#responsive-starter) | `responsive-starter-tabs`, `responsive-starter-sidemenu` | an app with tabs or a side menu, data on the device | default |
 | [Full-stack Notes](#full-stack-notes) | `fullstack-note` | an app with accounts and notes on the server | `api/` |
 | [Full-stack Starter](#full-stack-starter) | `fullstack-starter` | an app with accounts, an API, admin pages and a database | `api/` |
+| [CMS Starter](#cms-starter) | `cms-starter` | a site made in a designer (lupine.cms), with data and flows; the same pages as an app | `api/` |
 
 "default" means the template has no `api/` folder: the server is the default one of lupine-build, which serves the web files and renders the pages on the server. Add `api/src/index.ts` and `"apiEntryPoint"` in `lupine.json` for routes of your own (see [The project](project)).
 
@@ -22,8 +23,8 @@ title: Templates
 apps/my-app/
   app/             the app (lupine.native): package.json with "lupineNative", src/
   web/             the page of the site: web/src/index.tsx imports the web version of the app
-  web/src/github-pj-name/   a copy of the app for GitHub Pages
-  api/             the API (full-stack templates only)
+  web/src/github-pj-name/   a copy of the app for GitHub Pages (not in the CMS Starter)
+  api/             the API (full-stack templates and the CMS Starter)
   lupine.json      what lupine-build builds
 ```
 
@@ -35,7 +36,7 @@ apps/my-app/
 
 ### GitHub Pages
 
-All five templates have a copy for GitHub Pages in `web/src/github-pj-name`: the app alone, as a static page. The full-stack ones work there without their server, so sign-in and the notes or stories that need the API only say that there is no server.
+The templates other than the CMS Starter (whose pages come from its server) have a copy for GitHub Pages in `web/src/github-pj-name`: the app alone, as a static page. The full-stack ones work there without their server, so sign-in and the notes or stories that need the API only say that there is no server.
 
 ```bash
 npm run build
@@ -157,6 +158,37 @@ To start:
 3. Sign in at `/login` as `ADMIN_USER`: Mine then shows "Admin pages".
 
 The admin pages are for the web only; on a phone, "Admin pages" opens the site in the browser. See [the admin console](../lupine.api/admin).
+
+## CMS Starter
+
+A site whose pages are made in a visual designer, with [lupine.cms](https://github.com/uuware/lupine.js/tree/main/packages/lupine.cms): blocks, styles per screen width, languages, data (collections, lists, forms) and flows (steps that run when a form is sent, on a schedule, from a webhook). The server renders the pages first, so search engines see the text; the apps for iOS, Android, macOS and Windows show the same pages, made with the same blocks, and keep those they have seen for when they are offline.
+
+A new site starts with sample pages (home, blog, docs, a dashboard, news, contact …), articles (`/articles`: a collection with a list and a page for each article) and a contact form whose flow checks the message and saves it.
+
+<table>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/cms-starter-web-1.png" width="360" alt="CMS Starter in a browser: the home page"><br><sub>web</sub><br><img src="/lupine.js/assets/doc/templates/cms-starter-web-designer.png" width="360" alt="The designer of the CMS Starter: the contact page, a field of the form selected"><br><sub>the designer (/admin)</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/cms-starter-macos-3-article.png" width="200" alt="CMS Starter on macOS: an article, dark theme"><br><sub>macOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/cms-starter-android-2-articles.png" width="200" alt="CMS Starter on Android: the articles"><br><sub>Android</sub></td>
+  </tr>
+</table>
+
+| Folder | |
+| --- | --- |
+| `app/src/app.tsx` | the site as an app: every path is a page of the CMS; the address of the server for the native apps |
+| `web/src/index.tsx` | the site: every address is the app, rendered on the server |
+| `web/src/admin` | the admin under `/admin`: Site › Pages (the designer), Data, Flows, Export / import |
+| `web/src/canvas` | the canvas of the designer (`/cms-canvas`): the page being edited, as visitors see it |
+| `api/src/service` | the server: the CMS under `/api/cms` in `api.ts`, the sign-in of the editor in `admin-login.ts` |
+| `api/resources` | `site.cms.json`, when it is there: what a new site starts with instead of the starter site |
+
+To start:
+
+1. In `.env`: `CRYPTO_KEY`, `ADMIN_USER` / `ADMIN_PASS` (the editor of the site), `DEV_ADMIN_USER` / `DEV_ADMIN_PASS` (the developer). The passwords are hashes: make hashes of yours with the command in the comment above them.
+2. `npm run dev`. The tables are made when they are first needed, and the starter site is imported at the first request.
+3. Open `/admin` and sign in as `ADMIN_USER`. Site › Pages: Design opens a page in the designer; Publish puts it on the site.
+
+To start new installations with a site of your own: download it in Site › Export / import (with the records and media files you want) and put the file into `api/resources` as `site.cms.json`. Blocks, functions for buttons, data for pages and flow actions of your own are written in code (`defineBlock`, `defineFunction`, `defineData`, `defineAction`; see the README of the app). The native apps get the pages from `WEB.API_BASE_URL` of the env file they are built with (`.env.mobile` for the apps of the stores).
 
 ## More apps in one project
 

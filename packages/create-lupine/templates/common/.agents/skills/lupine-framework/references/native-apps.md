@@ -59,7 +59,7 @@ Signals, `For`, `Show`, `onMount`, `onCleanup` work as on the web (references/re
 | | |
 | --- | --- |
 | `View` | box; `onPress`, `onLongPress`, `onTouch={gesture({...})}`, `onLayout`, `pointerEvents` |
-| `Text` | all text is inside `Text`; `numberOfLines`, `selectable` |
+| `Text` | all text is inside `Text`; `numberOfLines`, `selectable`, `heading` (1–6: `<h1>`… on the web) |
 | `TextInput` | `value` (signal), `onChangeText`, `onSubmit`, `keyboardType`, `returnKey`, `secureTextEntry`, `multiline` |
 | `ScrollView` | `horizontal`, `onScroll`, `refreshing`/`onRefresh` |
 | `List` | many rows of one height (`items`, `itemHeight`); `VirtualList`, `SectionList`, `InfiniteList` in lupine.native.components |

@@ -10,8 +10,6 @@ import {
   LoginGuardStore,
   Logger,
   ServerRequest,
-  apiCache,
-  apiStorage,
   getAppCache,
   getClientIp,
   ipLimitKey,
@@ -225,43 +223,6 @@ export type AppAdminHookCheckLoginProps = (
   sendResponseWhenError: boolean,
 ) => Promise<boolean | Record<string, any>>;
 export type AppAdminHookLogoutProps = (req: ServerRequest, res: ServerResponse) => Promise<void>;
-
-export const getDefaultSiteLang = async () => {
-  const siteLangs = await apiStorage.getWeb('siteLangs');
-  const firstLang = siteLangs
-    .split(',')
-    .map((lang) => lang.trim())
-    .filter(Boolean)[0];
-  return firstLang?.split(':')[0] || 'en';
-};
-
-export const getDesignLang = (req: ServerRequest) => {
-  const data = req.locals.json?.() as { lang?: string } | undefined;
-  return (data?.lang || req.locals.query?.get('lang') || '').trim();
-};
-
-export const getLangFallbackIds = async (id: string, lang: string) => {
-  const defaultLang = await getDefaultSiteLang();
-  return [
-    lang ? `${lang}:${id}` : '',
-    lang && lang !== defaultLang ? `${defaultLang}:${id}` : '',
-    id,
-  ].filter((fallbackId, index, arr) => fallbackId && arr.indexOf(fallbackId) === index);
-};
-
-export const selectLangFallbackRecord = async (table: string, idField: string, id: string, lang: string) => {
-  const db = apiCache.getDb();
-  const ids = await getLangFallbackIds(id, lang);
-  for (const fallbackId of ids) {
-    const result = await db.selectObject(table, undefined, {
-      [idField]: fallbackId,
-    });
-    if (result && result.length > 0) {
-      return result;
-    }
-  }
-  return [];
-};
 
 export class AdminApiHelper {
   private static instance: AdminApiHelper;

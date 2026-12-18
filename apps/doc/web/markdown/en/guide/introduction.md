@@ -59,7 +59,8 @@ lupine.core                      signals, renderer, themes, texts, icons
 │  └─ lupine.press               documentation sites from Markdown
 └─ lupine.native.core            View, Text ..., platform functions, the lupine-native tool, shells
    ├─ lupine.native.components   components for five platforms (also in web pages)
-   └─ lupine.native.plugins      payments, sign-in, ads, PDF, ONNX
+   ├─ lupine.native.plugins      payments, sign-in, ads, PDF, ONNX
+   └─ lupine.cms                 sites made in a designer, for the web and the apps (with lupine.api)
 ```
 
 | Package | What it is |
@@ -72,6 +73,7 @@ lupine.core                      signals, renderer, themes, texts, icons
 | `lupine.native.plugins` | Optional plugins: AdMob, Alipay, Apple and Google sign-in, ONNX, PDF, purchases, WeChat |
 | `lupine.api` | The Node.js back end: several apps and domains in one server, API routes, static files, SSR, databases, sessions, an admin console, realtime rooms, and `lupine-build` |
 | `lupine.press` | Documentation sites from Markdown, for the web and as an app (this site is one) |
+| `lupine.cms` | A CMS: pages made in a visual designer in the admin of `lupine.api`, rendered by lupine.native on the web (SSR) and in the apps; data (collections, forms), flows, export and import of a whole site |
 | `create-lupine` | `npx create-lupine`: a new project from a template |
 
 ## Which package for what
@@ -82,6 +84,7 @@ lupine.core                      signals, renderer, themes, texts, icons
 | a screen of an app (iOS, Android, macOS, Windows, web) | `lupine.native.core` and `lupine.native.components`. No `document`, `window` or `lupine.web` in that code |
 | the API of a site | `lupine.api` |
 | a documentation site | `lupine.press` |
+| a site whose pages, data and flows are made in a designer | `lupine.cms` |
 
 Signals are the same everywhere: import them from `lupine.web` on the web and from `lupine.native.core` in apps. You don't add `lupine.core` to an app yourself.
 

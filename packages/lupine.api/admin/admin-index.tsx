@@ -1,8 +1,6 @@
 import { PageProps, PageRouter, refreshPage } from 'lupine.web';
 import { adminFrameHelper } from './admin-frame-helper';
 import { AdminLoginPage } from './admin-login';
-import { AdminMenuSinglePage } from './admin-menu-list';
-import { CmsDesignPage } from './cms/cms-design';
 import { AdminFrame } from './admin-frame';
 
 const fetchAuth = async (props: PageProps) => {
@@ -34,8 +32,6 @@ const devAdminPageRouter = new PageRouter();
 // need to be override for app and dev admins
 devAdminPageRouter.setFilter(checkAuth);
 
-devAdminPageRouter.use('/menu', AdminMenuSinglePage);
-devAdminPageRouter.use('/cms', CmsDesignPage);
 devAdminPageRouter.use('/login', AdminLoginPage);
 devAdminPageRouter.use('/*', AdminIndexPage);
 

@@ -1,0 +1,161 @@
+/** @jsxImportSource lupine.web */
+// The members of the site (the accounts of visitors, CmsApi({ members: true })): search, their roles (pages and
+// collections allow roles: staff, admin …), switch one off, a new password, a new member, delete.
+
+import { createSignal, onMount } from 'lupine.web';
+import { call } from './store';
+import { ModalHost, openModal, panelCss, Row, T } from './ui';
+
+interface MemberRow {
+  id: number;
+  email: string;
+  name: string;
+  roles: string[];
+  status: 'active' | 'disabled';
+  created_at: string;
+  last_login: string;
+}
+
+const PAGE = 50;
+const day = (s: string) => (s ? s.slice(0, 16).replace('T', ' ') : '');
+
+export const CmsMembersPanel = () => {
+  const [items, setItems] = createSignal<MemberRow[]>([]);
+  const [total, setTotal] = createSignal(0);
+  const [enabled, setEnabled] = createSignal(true);
+  const [offset, setOffset] = createSignal(0);
+  const [error, setError] = createSignal('');
+  let q = '';
+
+  const load = async () => {
+    const r = await call(`admin/members?q=${encodeURIComponent(q)}&offset=${offset()}&limit=${PAGE}`);
+    if (r.status !== 'ok') return setError(r.message || r.code);
+    setError('');
+    setEnabled(r.enabled !== false);
+    setItems(r.items || []);
+    setTotal(r.total || 0);
+  };
+  onMount(load);
+
+  const save = async (data: object) => {
+    const r = await call('admin/member/save', data);
+    if (r.status !== 'ok') {
+      const field = r.errors ? Object.keys(r.errors)[0] : '';
+      return `${field ? field + ': ' : ''}${r.message || r.code}`;
+    }
+    await load();
+    return '';
+  };
+
+  /** a member (none: a new one): name, roles, a new password */
+  const edit = (m?: MemberRow) => {
+    let email = m?.email || '';
+    let name = m?.name || '';
+    let roles = (m?.roles || ['member']).join(', ');
+    let password = '';
+    const [err, setErr] = createSignal('');
+    openModal({
+      title: m ? `${T('会员', 'Member')} ${m.email}` : T('新会员', 'New member'),
+      body: () => (
+        <div class='cms-member-edit'>
+          {m ? null : (
+            <Row label={T('邮箱', 'Email')}>
+              <input class='cms-input cms-member-email' onInput={(e: any) => (email = e.target.value)} />
+            </Row>
+          )}
+          <Row label={T('名字', 'Name')}>
+            <input class='cms-input cms-member-name' value={name} onInput={(e: any) => (name = e.target.value)} />
+          </Row>
+          <Row label={T('角色', 'Roles')} hint={T('逗号分开：member, staff, admin（页面和集合的权限用这些名字）', 'Commas between: member, staff, admin (the access of pages and collections names them)')}>
+            <input class='cms-input cms-code cms-member-roles' value={roles} onInput={(e: any) => (roles = e.target.value)} />
+          </Row>
+          <Row label={m ? T('新密码', 'New password') : T('密码', 'Password')} hint={m ? T('留空：不改。改了以后他在别处的登录都退出', 'Empty: not changed. A new one signs them out everywhere') : T('至少 8 个字', 'At least 8 characters')}>
+            <input class='cms-input cms-member-password' type='password' autocomplete='new-password' onInput={(e: any) => (password = e.target.value)} />
+          </Row>
+          <div class='cms-error'>{err}</div>
+        </div>
+      ),
+      ok: async () => {
+        const list = roles.split(',').map((x) => x.trim()).filter(Boolean);
+        const e = await save(m ? { id: m.id, name, roles: list, ...(password ? { password } : {}) } : { email, name, roles: list, password });
+        if (e) {
+          setErr(e);
+          return false;
+        }
+      },
+      okText: T('保存', 'Save'),
+    });
+  };
+
+  const toggle = async (m: MemberRow) => {
+    const e = await save({ id: m.id, status: m.status === 'active' ? 'disabled' : 'active' });
+    if (e) setError(e);
+  };
+  const remove = (m: MemberRow) =>
+    openModal({
+      title: T('删除会员', 'Delete the member'),
+      body: () => <div>{T(`删除 ${m.email}？他保存的记录留着（created_by 是 m${m.id}）。`, `Delete ${m.email}? The records they saved stay (created_by m${m.id}).`)}</div>,
+      ok: async () => {
+        const r = await call('admin/member/delete', { id: m.id });
+        if (r.status !== 'ok') setError(r.message || r.code);
+        await load();
+      },
+      okText: T('删除', 'Delete'),
+    });
+
+  return (
+    <div css={panelCss} class='cms-members' style='padding:12px 16px;max-width:1000px'>
+      {() =>
+        enabled() ? null : (
+          <div class='cms-hint' style='margin-bottom:8px'>
+            {T('这个网站没有开会员：服务器上 new CmsApi({ members: true })。', 'Members are off on this site: new CmsApi({ members: true }) on the server.')}
+          </div>
+        )
+      }
+      <div class='cms-line' style='gap:8px;margin-bottom:8px'>
+        <input
+          class='cms-input cms-grow cms-members-q' placeholder={T('邮箱或名字', 'Email or name')}
+          onKeyDown={(e: any) => e.key === 'Enter' && ((q = e.target.value.trim()), setOffset(0), void load())}
+        />
+        <button class='cms-btn' onClick={() => void load()}>{T('搜索', 'Search')}</button>
+        <button class='cms-btn primary cms-members-new' disabled={() => !enabled()} onClick={() => edit()}>{T('新会员', 'New member')}</button>
+      </div>
+      <div class='cms-error'>{error}</div>
+      <table class='cms-table' style='width:100%;font-size:12px'>
+        <tr>
+          <th style='text-align:left'>id</th>
+          <th style='text-align:left'>{T('邮箱', 'Email')}</th>
+          <th style='text-align:left'>{T('名字', 'Name')}</th>
+          <th style='text-align:left'>{T('角色', 'Roles')}</th>
+          <th style='text-align:left'>{T('注册', 'Signed up')}</th>
+          <th style='text-align:left'>{T('最近登录', 'Last sign-in')}</th>
+          <th></th>
+        </tr>
+        {() =>
+          items().map((m) => (
+            <tr class={`cms-member-row cms-member-${m.id}`} style={m.status === 'disabled' ? 'opacity:.5' : ''}>
+              <td>{m.id}</td>
+              <td class='cms-code'>{m.email}</td>
+              <td>{m.name}</td>
+              <td class='cms-code'>{m.roles.join(', ')}</td>
+              <td>{day(m.created_at)}</td>
+              <td>{day(m.last_login)}</td>
+              <td style='white-space:nowrap;text-align:right'>
+                <button class='cms-btn small cms-member-edit-btn' onClick={() => edit(m)}>{T('编辑', 'Edit')}</button>{' '}
+                <button class='cms-btn small' onClick={() => void toggle(m)}>{m.status === 'active' ? T('停用', 'Switch off') : T('启用', 'Switch on')}</button>{' '}
+                <button class='cms-btn small' onClick={() => remove(m)}>×</button>
+              </td>
+            </tr>
+          ))
+        }
+      </table>
+      <div class='cms-line' style='gap:8px;margin-top:8px'>
+        <span class='cms-hint'>{() => T(`共 ${total()} 个`, `${total()} in all`)}</span>
+        <span class='cms-grow'></span>
+        <button class='cms-btn small' disabled={() => offset() === 0} onClick={() => (setOffset(Math.max(0, offset() - PAGE)), void load())}>‹</button>
+        <button class='cms-btn small' disabled={() => offset() + PAGE >= total()} onClick={() => (setOffset(offset() + PAGE), void load())}>›</button>
+      </div>
+      <ModalHost />
+    </div>
+  );
+};

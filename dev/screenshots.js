@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // node dev/screenshots.js --app=<name in apps/> [--platforms=web,macos,windows,ios,android] [--size=1000x680]
 //   [--vm="Windows 11"] [--serial=<android device>] [--avd=<android emulator>] [--simulator=<iOS simulator>] [--fast]
-//   [--choose] [--seconds=<time limit of a test run, default 300>]
+//   [--choose] [--seconds=<time limit of a test run, default 300>] [--env=<env file of the test builds>] [--site=<url>]
 // node dev/screenshots.js --root: the README of lupine.js shows some of the pictures of the apps, copied to docs/screenshots
 //   (its marker: <!-- screenshots macos=<app>:<number> ios=<app>:<number>,<app>:<number> ... -->)
 // Pictures of an app on the five platforms for its README. The test entry of the app (lupine-native test) prints
 // "SHOT <name>" where the runner takes a picture: it runs on macOS, on Windows (Wine, or the Parallels machine of --vm),
 // on an iOS simulator and on Android (--serial, or an emulator: the one that runs, or --avd, or the first there is).
-// The web picture is the static page of the app (lupine-native web) in headless Chrome.
+// The web picture is the static page of the app (lupine-native web) in headless Chrome; --site: the pages of a site that
+// runs (an app whose pages come from its server, as the CMS Starter; --env then tells its apps where it is).
 // The README of the app chooses the pictures, in its marker (numbers: the SHOT names that start with them; web: paths):
 //   <!-- screenshots macos=1 windows=2 web=/ ios=1,3 android=2,4 -->
 //   (the table, written here)
@@ -143,6 +144,7 @@ const native = async (platform) => {
   if (platform === 'windows' && option('vm', '')) list.push(`--vm=${option('vm', '')}`);
   if ((platform === 'ios' || platform === 'android') && flag('fast')) list.push('--fast');
   if (option('seconds', '')) list.push(`--seconds=${option('seconds', '')}`);
+  if (option('env', '')) list.push(`--env=${option('env', '')}`);
   let serial = '';
   if (platform === 'ios') serial = simulator();
   if (platform === 'android') androidDemo((serial = await androidDevice()), true);
@@ -164,20 +166,26 @@ const native = async (platform) => {
 const CHROME = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.ico': 'image/x-icon' };
 const web = async () => {
-  console.log(`Web: lupine-native web --app=${site}`);
-  const { last } = await lupineNative('web', ['web', `--app=${site}`]);
-  const page = last.startsWith('done: ') && path.resolve(root, last.slice(6));
-  if (!page || !fs.existsSync(page)) return console.log(`  web: not built, see ${path.relative(root, path.join(cache, 'web.log'))}`);
-  const dir = path.dirname(page);
-  // a file, or the page for any other path (the app has its own router); no server behind it: /api/ is not found
-  const server = http.createServer((req, res) => {
-    if (req.url.startsWith('/api/')) return res.writeHead(404, { 'Content-Type': 'application/json' }), res.end('{"status":"error","message":"no server"}');
-    const file = path.join(dir, decodeURIComponent(req.url.split('?')[0]));
-    const found = file.startsWith(dir) && fs.existsSync(file) && fs.statSync(file).isFile() ? file : page;
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(found)] || 'application/octet-stream' });
-    fs.createReadStream(found).pipe(res);
-  });
-  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  let base = option('site', '').replace(/\/+$/, '');
+  let server;
+  if (base) console.log(`Web: ${base}`);
+  else {
+    console.log(`Web: lupine-native web --app=${site}`);
+    const { last } = await lupineNative('web', ['web', `--app=${site}`]);
+    const page = last.startsWith('done: ') && path.resolve(root, last.slice(6));
+    if (!page || !fs.existsSync(page)) return console.log(`  web: not built, see ${path.relative(root, path.join(cache, 'web.log'))}`);
+    const dir = path.dirname(page);
+    // a file, or the page for any other path (the app has its own router); no server behind it: /api/ is not found
+    server = http.createServer((req, res) => {
+      if (req.url.startsWith('/api/')) return res.writeHead(404, { 'Content-Type': 'application/json' }), res.end('{"status":"error","message":"no server"}');
+      const file = path.join(dir, decodeURIComponent(req.url.split('?')[0]));
+      const found = file.startsWith(dir) && fs.existsSync(file) && fs.statSync(file).isFile() ? file : page;
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(found)] || 'application/octet-stream' });
+      fs.createReadStream(found).pipe(res);
+    });
+    await new Promise((done) => server.listen(0, '127.0.0.1', done));
+    base = `http://127.0.0.1:${server.address().port}`;
+  }
   const profile = path.join(cache, 'chrome');
   fs.rmSync(profile, { recursive: true, force: true });
   const program = CHROME.find((p) => fs.existsSync(p));
@@ -205,7 +213,7 @@ const web = async () => {
     fs.mkdirSync(out, { recursive: true });
     const paths = choice.web?.length ? choice.web : ['/'];
     for (let i = 0; i < paths.length; i++) {
-      await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}${paths[i]}` });
+      await send('Page.navigate', { url: `${base}${paths[i]}` });
       await sleep(2500);
       const { data } = await send('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(path.join(out, `${i + 1}.png`), Buffer.from(data, 'base64'));
@@ -214,7 +222,7 @@ const web = async () => {
     console.log(`  web: ${paths.length} pictures`);
   } finally {
     chrome.kill();
-    server.close();
+    server?.close();
   }
 };
 

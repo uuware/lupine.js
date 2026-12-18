@@ -1,0 +1,107 @@
+// Checks of a document: the server refuses what is broken (errors), the designer shows the rest (warnings) before a
+// page is published. Without the blocks' schemas (the server) only the structure is checked.
+
+import { check } from './expr';
+import { ActionDef, CmsNode, isExpr, isObject, PageDoc } from './model';
+import { checkPath, ID_PATTERN } from './routes';
+import type { BlockSchema } from '../blocks/registry';
+
+export interface Problem {
+  level: 'error' | 'warning';
+  code: string;
+  message: string;
+  node?: string;
+  field?: string;
+}
+
+const ACTIONS = new Set(['go', 'back', 'open', 'toast', 'set', 'lang', 'call', 'form.submit', 'reload', 'member.logout', 'flow.run']);
+/** a document is at most this long (JSON) */
+export const MAX_DOC_LENGTH = 2_000_000;
+
+export const validateDoc = (doc: PageDoc, opts: { schemas?: BlockSchema[]; langs?: string[] } = {}): Problem[] => {
+  const out: Problem[] = [];
+  const err = (code: string, message: string, node?: string, field?: string) => out.push({ level: 'error', code, message, node, field });
+  const warn = (code: string, message: string, node?: string, field?: string) => out.push({ level: 'warning', code, message, node, field });
+  if (!isObject(doc)) return [{ level: 'error', code: 'not_a_document', message: 'The document is not an object.' }];
+  if (typeof doc.schemaVersion !== 'number') err('no_version', 'schemaVersion is missing.');
+  if (typeof doc.id !== 'string' || !ID_PATTERN.test(doc.id)) err('bad_id', `The id "${doc.id}" is not valid.`);
+  if (!['page', 'frame', 'global'].includes(doc.kind)) err('bad_kind', `The kind "${doc.kind}" is not valid.`);
+  if (doc.kind === 'page' && doc.path !== undefined && doc.path !== '') {
+    const p = checkPath(doc.path, opts.langs);
+    if (p) err(`path_${p}`, `The path "${doc.path}" is not valid (${p}).`);
+  }
+  if (!isObject(doc.root)) return [...out, { level: 'error', code: 'no_root', message: 'The document has no root node.' }];
+  try {
+    if (JSON.stringify(doc).length > MAX_DOC_LENGTH) err('too_long', 'The document is too long.');
+  } catch {
+    err('not_json', 'The document is not JSON.');
+  }
+  const schemas = new Map((opts.schemas || []).map((s) => [s.type, s]));
+  const ids = new Set<string>();
+  let h1 = 0;
+  const expr = (src: unknown, node: string, field: string) => {
+    if (typeof src !== 'string') return;
+    const e = check(src);
+    if (e) err('bad_expression', `${field}: ${e}`, node, field);
+  };
+  const values = (v: unknown, node: string, field: string) => {
+    if (isExpr(v)) expr(v.$expr, node, field);
+    else if (Array.isArray(v)) v.forEach((x) => values(x, node, field));
+    else if (isObject(v)) for (const k of Object.keys(v)) values(v[k], node, field);
+  };
+  const actions = (list: ActionDef[], node: string, event: string) => {
+    if (!Array.isArray(list)) return err('bad_event', `The event ${event} is not a list.`, node);
+    for (const a of list) {
+      if (!isObject(a) || !ACTIONS.has(a.action)) err('bad_action', `An action of ${event} is not known.`, node);
+      else values(a, node, `events.${event}`);
+    }
+  };
+  const visit = (n: CmsNode, parent: CmsNode | null, slot: string | null, depth: number) => {
+    if (depth > 60) return err('too_deep', 'The nodes are nested too deeply.', n.id);
+    if (!isObject(n) || typeof n.id !== 'string' || !n.id) return err('bad_node', 'A node has no id.');
+    if (ids.has(n.id)) err('duplicate_id', `The id ${n.id} is there twice.`, n.id);
+    ids.add(n.id);
+    if (typeof n.type !== 'string' || !n.type) return err('bad_node', 'A node has no type.', n.id);
+    if (n.type === '$ref' && typeof n.ref !== 'string') err('bad_ref', 'A reference names no global block.', n.id);
+    if (n.props) values(n.props, n.id, 'props');
+    if (n.when !== undefined && n.when !== '') values(n.when, n.id, 'when');
+    if (n.events) for (const e of Object.keys(n.events)) actions(n.events[e], n.id, e);
+    const schema = schemas.get(n.type);
+    if (schemas.size && n.type !== '$ref') {
+      if (!schema) warn('unknown_block', `There is no block ${n.type}.`, n.id);
+      else {
+        if (schema.parents && parent && !schema.parents.includes(parent.type)) err('bad_parent', `${n.type} must be inside ${schema.parents.join(' or ')}.`, n.id);
+        if (parent && slot) {
+          const ps = schemas.get(parent.type)?.slots.find((s) => s.name === slot);
+          if (ps?.accepts && !ps.accepts.includes(n.type)) err('not_accepted', `${parent.type} takes only ${ps.accepts.join(', ')}.`, n.id);
+        }
+        if (n.type === 'Heading' && Number(n.props?.level ?? 2) === 1) h1++;
+      }
+    }
+    if (n.slots !== undefined) {
+      if (!isObject(n.slots)) return err('bad_slots', 'slots is not an object.', n.id);
+      for (const name of Object.keys(n.slots)) {
+        const list = n.slots[name];
+        if (!Array.isArray(list)) {
+          err('bad_slots', `The slot ${name} is not a list.`, n.id);
+          continue;
+        }
+        if (schema && !schema.slots.some((s) => s.name === name) && list.length) err('bad_slot', `${n.type} has no slot ${name}.`, n.id);
+        for (const c of list) visit(c, n, name, depth + 1);
+      }
+    }
+  };
+  visit(doc.root, null, null, 0);
+  if (doc.exposed !== undefined) {
+    if (!isObject(doc.exposed)) err('bad_exposed', 'exposed is not an object.');
+    else
+      for (const [name, x] of Object.entries(doc.exposed)) {
+        if (!isObject(x) || typeof x.node !== 'string' || typeof x.prop !== 'string') err('bad_exposed', `exposed.${name} is not valid.`);
+        else if (!ids.has(x.node)) warn('exposed_gone', `"${name}" (that pages may change) is of a block that is not there any more.`);
+      }
+  }
+  if (doc.kind === 'page' && h1 > 1) warn('many_h1', 'More than one H1 heading: a page has one main title.');
+  return out;
+};
+
+export const errorsOf = (problems: Problem[]) => problems.filter((p) => p.level === 'error');

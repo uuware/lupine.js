@@ -27,9 +27,10 @@ Select a template:
   4. App Starter with a side menu (notes on the device, finance, tools, settings)
   5. Full-stack Notes (the app with sign-in and notes on the server: tabs, side menu, settings)
   6. Full-stack Starter (the app with accounts and an API, an admin site, a database)
+  7. CMS Starter (a site made in a designer, with data and flows; the same pages as an app)
 ```
 
-Or name it at once: `npx create-lupine@latest my-app --template=fullstack-note`. The names are `doc-starter`, `cv-starter`, `responsive-starter-tabs`, `responsive-starter-sidemenu`, `fullstack-note` and `fullstack-starter`; [Templates](templates) shows each of them.
+Or name it at once: `npx create-lupine@latest my-app --template=fullstack-note`. The names are `doc-starter`, `cv-starter`, `responsive-starter-tabs`, `responsive-starter-sidemenu`, `fullstack-note`, `fullstack-starter` and `cms-starter`; [Templates](templates) shows each of them.
 
 Every template is an app for the web, iOS, Android, macOS and Windows from one code base, with its site and its server. The project gets:
 
@@ -58,6 +59,7 @@ Edit a file and save it. The build takes a moment, then the page reloads.
 | doc-starter, cv-starter | a Markdown file in `apps/my-app/app/markdown/en/` |
 | responsive-starter | `apps/my-app/app/src/pages/notes.tsx` |
 | fullstack-note, fullstack-starter | `apps/my-app/app/src/pages/home.tsx` |
+| cms-starter | a page in the designer: `/admin`, Site › Pages (the pages are data, not files) |
 
 Texts look like `tr('home.welcome', 'Welcome back')`: the English text is in the code, the other languages are in `app/src/shell/locales` or `app/src/shell/texts.ts` (see [Languages](../essentials/languages)).
 

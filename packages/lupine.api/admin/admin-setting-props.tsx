@@ -1,7 +1,6 @@
 import { createMemo } from 'lupine.core';
 import { HEditor } from 'lupine.web.components';
 import { createField, Field as FieldSignal } from 'lupine.web';
-import { AdminSelectPage } from './admin-page-list';
 import { adminCall, AdminPage, Button, buttonDialog, Card, createLoad, Field, toast, toastError } from './ui/admin-ui';
 
 export interface SettingItem {
@@ -63,14 +62,6 @@ const editHtml = (title: string, field: FieldSignal<any>) => {
     ),
   });
 };
-const selectPage = (field: FieldSignal<any>) =>
-  AdminSelectPage({
-    isMultiple: false,
-    selectedIds: field() ? [field()] : [],
-    isComponentOnly: false,
-    handleSelectedIds: (ids: string[]) => field.set(ids[0] || ''),
-  });
-
 const SettingInput = ({ item, field }: { item: SettingItem; field: FieldSignal<any> }) => {
   if (item.type === 'select') {
     return (
@@ -83,12 +74,7 @@ const SettingInput = ({ item, field }: { item: SettingItem; field: FieldSignal<a
       </select>
     );
   }
-  const onMore =
-    item.type === 'html'
-      ? () => editHtml(item.label, field)
-      : item.type === 'cms-page'
-      ? () => selectPage(field)
-      : null;
+  const onMore = item.type === 'html' ? () => editHtml(item.label, field) : null;
   return (
     <div class='adm-row tight' style={{ flexWrap: 'nowrap' }}>
       <input type={onMore ? 'text' : item.type} class='adm-input' {...field.input} />

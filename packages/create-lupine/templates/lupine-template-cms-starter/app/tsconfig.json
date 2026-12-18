@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "es2020",
+    "lib": ["es2020"],
+    "types": [],
+    "jsx": "react-jsx",
+    "jsxImportSource": "lupine.native.core",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  // the web entry is the only file that may use the DOM, so it isn't checked with these settings
+  "include": ["src"],
+  "exclude": ["src/index.web.tsx"]
+}

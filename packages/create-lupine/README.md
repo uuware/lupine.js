@@ -19,8 +19,9 @@ Templates to choose from:
 | `responsive-starter-tabs`, `responsive-starter-sidemenu` | an app with tabs or a side menu: notes kept on the device, finance, tools, settings with themes and languages |
 | `fullstack-note` | an app with tabs, a side menu, settings, themes and languages, sign-in and notes kept on the server (an API with a database) |
 | `fullstack-starter` | the app with accounts (sign-in, codes by email, registration) talking to an API with a database, and an admin site |
+| `cms-starter` | a site whose pages are made in a designer (lupine.cms), with data and flows; the same pages as an app |
 
-A project has the app in `apps/my-app/app`, the page of the site in `apps/my-app/web` and, in the fullstack templates, the server in `apps/my-app/api` (the others use the default server of lupine-build); see the README in `apps/my-app`. An app that calls the server gets its address from `WEB.API_BASE_URL` of `.env.mobile`: `npm run native -- android --app=my-app --release --env=.env.mobile`. The apps for phones and desktops need their tools (Xcode, Android Studio, Visual Studio): `npx lupine-native doctor` tells what is missing. See [Getting started](https://uuware.github.io/lupine.js/en/native/started).
+A project has the app in `apps/my-app/app`, the page of the site in `apps/my-app/web` and, in the fullstack and CMS templates, the server in `apps/my-app/api` (the others use the default server of lupine-build); see the README in `apps/my-app`. An app that calls the server gets its address from `WEB.API_BASE_URL` of `.env.mobile`: `npm run native -- android --app=my-app --release --env=.env.mobile`. The apps for phones and desktops need their tools (Xcode, Android Studio, Visual Studio): `npx lupine-native doctor` tells what is missing. See [Getting started](https://uuware.github.io/lupine.js/en/native/started).
 
 `npx create-lupine --update-version` brings the lupine packages of an existing project up to date.
 

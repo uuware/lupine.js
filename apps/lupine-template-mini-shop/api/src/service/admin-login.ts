@@ -57,9 +57,10 @@ const hookSetCookie: AppAdminHookSetCookieProps = async (req, res, username, key
 /** without a name: is the cookie a session? With a name and password: the sign-in of the shop */
 const hookCheckLogin: AppAdminHookCheckLoginProps = async (req: ServerRequest, res: ServerResponse, username: string, password: string, sendResponse: boolean) => {
   if (!username || !password) {
+    // the session check (of every call of the admin): nothing is sent; the user goes into the answer of /api/admin/auth,
+    // whose user.admin the admin pages look for
     const s = shopAdmin(req);
-    if (s && sendResponse) ApiHelper.sendJson(req, res, answer(s.u));
-    return !!s;
+    return s ? answer(s.u).user : false;
   }
   const user = process.env['ADMIN_USER'] || '';
   const pass = process.env['ADMIN_PASS'] || '';

@@ -27,9 +27,10 @@ Select a template:
   4. App Starter with a side menu (notes on the device, finance, tools, settings)
   5. Full-stack Notes (the app with sign-in and notes on the server: tabs, side menu, settings)
   6. Full-stack Starter (the app with accounts and an API, an admin site, a database)
+  7. CMS Starter (a site made in a designer, with data and flows; the same pages as an app)
 ```
 
-也可以直接指定：`npx create-lupine@latest my-app --template=fullstack-note`。可用的名字有 `doc-starter`、`cv-starter`、`responsive-starter-tabs`、`responsive-starter-sidemenu`、`fullstack-note` 和 `fullstack-starter`；每个模板的样子见[模板](templates)。
+也可以直接指定：`npx create-lupine@latest my-app --template=fullstack-note`。可用的名字有 `doc-starter`、`cv-starter`、`responsive-starter-tabs`、`responsive-starter-sidemenu`、`fullstack-note`、`fullstack-starter` 和 `cms-starter`；每个模板的样子见[模板](templates)。
 
 每个模板都是用一份代码写成的网页、iOS、Android、macOS 和 Windows 应用，并带有自己的网站和服务器。新项目里有：
 
@@ -58,6 +59,7 @@ npm run dev
 | doc-starter、cv-starter | `apps/my-app/app/markdown/en/` 里的某个 Markdown 文件 |
 | responsive-starter | `apps/my-app/app/src/pages/notes.tsx` |
 | fullstack-note、fullstack-starter | `apps/my-app/app/src/pages/home.tsx` |
+| cms-starter | 在设计器里改页面：`/admin`，网站 › 页面（页面是数据，不是文件） |
 
 文字写成 `tr('home.welcome', 'Welcome back')` 的样子：英文在代码里，其他语言放在 `app/src/shell/locales` 或 `app/src/shell/texts.ts`（见[多语言](../essentials/languages)）。
 

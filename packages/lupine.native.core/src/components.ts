@@ -94,6 +94,8 @@ export type TextChild = string | number | boolean | null | undefined | VNode | (
 export interface TextProps extends BaseProps<TextStyle>, TouchProps {
   numberOfLines?: MaybeSignal<number>;
   selectable?: boolean;
+  /** a heading of this level: on the web an <h1>…<h6> (search engines, screen readers); elsewhere nothing */
+  heading?: 1 | 2 | 3 | 4 | 5 | 6;
   children?: TextChild;
 }
 /** Text. A <Text> inside gives a part another color, size, weight, style, family or decoration, or its own onPress. */

@@ -77,7 +77,7 @@ In `apps/` of the repository; all of them run on iOS, Android, macOS, Windows an
 
 | | |
 | --- | --- |
-| `lupine-template-*` | the five templates of `npx create-lupine`: `fullstack-note` (tabs, side menu, sign-in, notes on the server), `fullstack-starter`, `responsive-starter`, `doc-starter` (a lupine.press site as an app), `cv-starter`. See [Templates](../guide/templates) |
+| `lupine-template-*` | the six templates of `npx create-lupine`: `fullstack-note` (tabs, side menu, sign-in, notes on the server), `fullstack-starter`, `responsive-starter`, `doc-starter` (a lupine.press site as an app), `cv-starter`, `cms-starter` (a lupine.cms site as an app). See [Templates](../guide/templates) |
 | `native-demo` | everything, chosen in a menu: basics, all of `lupine.native.components`, each platform function, three.js, notes and a whiteboard on the server, the plugins (`--variant=plugins`). The tests of one part: `test <platform> --app=native-demo --define=SUITE=components` (`basics`, `components`, `gallery` (the default), `three`, `notes`, `board`, `plugins`) |
 | `native-bench` | measures engines, the framework and drawing on every platform, see its README |
 

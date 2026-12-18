@@ -53,7 +53,7 @@ pageRouter.use('/admin', devAdminPageRouter);
 bindRouter(pageRouter);
 ```
 
-`devAdminPageRouter` has `/admin/login`, `/admin/menu`, `/admin/cms` and the console itself. The pages follow the folder of their entry (the first part of the address); `adminFrameHelper.setBase('/tools')` sets another one.
+`devAdminPageRouter` has `/admin/login` and the console itself. The pages follow the folder of their entry (the first part of the address); `adminFrameHelper.setBase('/tools')` sets another one.
 
 ## Who may sign in
 
@@ -72,9 +72,7 @@ bindRouter(pageRouter);
 | Group | Page | |
 | --- | --- | --- |
 | Console | Dashboard | uptime, memory, database, disk, apps, recent activity |
-| Contents | Menu List, Page List, Process List | menus, pages (with a visual designer at `/admin/cms`) and processes kept in the database |
-| | Virtual Albums, Public Assets | uploaded pictures and public files |
-| | Content Data | export and import of the contents |
+| Contents | Virtual Albums, Public Assets | uploaded pictures and public files. Pages, menus, data and flows of a site: [lupine.cms](https://github.com/uuware/lupine.js/tree/main/packages/lupine.cms) adds a group of its own to the menu (Site) |
 | DB | Table List | open a table: filter, add, change, delete rows; import and export CSV / JSON. Columns such as passwords, tokens and hashes are masked |
 | | Create Tables | runs `<app>_data/resources/install.<DB_TYPE>.sql` |
 | | Run SQL | any SQL; writes ask first and are audited |

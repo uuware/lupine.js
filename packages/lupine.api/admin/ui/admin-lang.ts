@@ -5,12 +5,8 @@ const chinese: Record<string, string> = {
   Dashboard: '概览',
 
   Contents: '内容管理',
-  'Menu List': '菜单列表',
-  'Page List': '页面列表',
-  'Process List': '流程列表',
   'Virtual Albums': '虚拟相册',
   'Public Assets': '公共资源',
-  'Content Data': '内容数据',
 
   DB: '数据库',
   'Table List': '表',

@@ -53,7 +53,7 @@ pageRouter.use('/admin', devAdminPageRouter);
 bindRouter(pageRouter);
 ```
 
-`devAdminPageRouter` 包含 `/admin/login`、`/admin/menu`、`/admin/cms` 和后台本身。页面跟随入口所在的目录（地址的第一段）；`adminFrameHelper.setBase('/tools')` 可以改成别的目录。
+`devAdminPageRouter` 包含 `/admin/login` 和后台本身。页面跟随入口所在的目录（地址的第一段）；`adminFrameHelper.setBase('/tools')` 可以改成别的目录。
 
 ## 谁可以登录
 
@@ -72,9 +72,7 @@ bindRouter(pageRouter);
 | 分组 | 页面 | |
 | --- | --- | --- |
 | Console | Dashboard | 运行时间、内存、数据库、磁盘、应用、最近的操作 |
-| Contents | Menu List、Page List、Process List | 保存在数据库里的菜单、页面（`/admin/cms` 有可视化设计器）和流程 |
-| | Virtual Albums、Public Assets | 上传的图片和公开文件 |
-| | Content Data | 内容的导出和导入 |
+| Contents | Virtual Albums、Public Assets | 上传的图片和公开文件。网站的页面、菜单、数据和流程：[lupine.cms](https://github.com/uuware/lupine.js/tree/main/packages/lupine.cms) 在菜单里加一个自己的分组（网站） |
 | DB | Table List | 打开一张表：筛选、添加、修改、删除行；导入导出 CSV / JSON。密码、令牌、哈希之类的列会被遮盖 |
 | | Create Tables | 执行 `<app>_data/resources/install.<DB_TYPE>.sql` |
 | | Run SQL | 任意 SQL；写操作会先确认，并记入审计日志 |

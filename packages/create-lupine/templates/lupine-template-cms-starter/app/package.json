@@ -1,0 +1,21 @@
+{
+  "name": "lupine-template-cms-starter-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The site of the CMS as an app: every page comes from the server (made in the designer at /admin) and is kept for offline use. One code base for iOS, Android, macOS, Windows and the web.",
+  "lupineNative": {
+    "name": "LupineCmsStarter",
+    "title": "Lupine CMS",
+    "id": "com.uuware.lupine.cmsstarter",
+    "entry": {
+      "native": "src/index.native.tsx",
+      "test": "src/index.test.tsx",
+      "web": "src/index.web.tsx"
+    }
+  },
+  "dependencies": {
+    "lupine.cms": "^0.1.0",
+    "lupine.native.components": "^1.1.5",
+    "lupine.native.core": "^1.1.7"
+  }
+}

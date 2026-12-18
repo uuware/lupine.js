@@ -118,6 +118,7 @@ npx lupine-native test minigame --app=apps/my-app --appid=wx0000000000000000
 <h2 id="不一样的地方"><a class="header-anchor" href="#不一样的地方">#</a>不一样的地方</h2><ul>
 <li><strong><code>measure()</code> 不能马上量。</strong> 排版在另一个线程：<code>measure()</code> 和 <code>onLayout</code> 比其他平台晚一点。</li>
 <li><strong>一个页面。</strong> 应用在小程序的一个页面里用自己的路由；应用有 <code>onBack</code> 时，返回键和返回手势交给它（微信）；没有时微信关掉小程序，和安卓一样。</li>
+<li><strong>链接</strong>：<code>openURL</code> 不能打开别的应用和网站，只复制链接。<code>tel:</code> 打电话（微信自己的对话框），<code>geo:&lt;纬度&gt;,&lt;经度&gt;?q=…(&lt;名称&gt;)</code> 打开小程序的地图（国内要 GCJ-02 坐标）。</li>
 <li><strong>分享</strong>不能弹分享面板：<code>share()</code> 填好右上角菜单（···）要发的内容，提示用户去点。分享出去的链接打开应用时走 <code>onURL</code>。小游戏可以直接分享。</li>
 <li><strong>做不到</strong>（调用报 &quot;not available in a mini program&quot;）：<code>speak</code>、音量、应用商店评分、通知、WebP 编码、<code>OfflineAudioContext</code>、个人主体的 web view。</li>
 <li><strong>文字</strong>：安卓微信没有完整的 ICU，<code>normalize()</code> 和 <code>localeCompare()</code> 不按语言。手机上 Skyline 的画布不用 <code>loadFont</code> 加载的字体（组件里的文字用）。</li>

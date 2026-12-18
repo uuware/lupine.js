@@ -10,6 +10,7 @@ title: Text and inputs
 | --- | --- |
 | `numberOfLines` | at most so many lines, with … at the end |
 | `selectable` | can be selected and copied |
+| `heading` | 1 to 6: on the web an `<h1>`…`<h6>` (search engines, screen readers); the same look; elsewhere nothing |
 | `onPress` | also for a part inside |
 
 Styles: `color fontSize fontWeight fontStyle fontFamily lineHeight letterSpacing textDecorationLine textAlign`, and `textGradient: 'linear-gradient(90deg, #1677ff, #ff2d55)'` (the letters painted with a gradient; it may wrap and be selected). A nested `Text` may change color, size, weight, style, family, decoration and background.

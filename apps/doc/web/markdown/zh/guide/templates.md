@@ -4,7 +4,7 @@ title: 模板
 
 # 模板
 
-`npx create-lupine@latest my-app` 从五个模板之一新建项目。每个模板都是用一份代码写成的网页、iOS、Android、macOS 和 Windows 应用（lupine.native），加上提供应用网页版的网站（lupine.web）和服务器（lupine.api）。
+`npx create-lupine@latest my-app` 从六个模板之一新建项目。每个模板都是用一份代码写成的网页、iOS、Android、macOS 和 Windows 应用（lupine.native），加上提供应用网页版的网站（lupine.web）和服务器（lupine.api）。
 
 | 模板 | `--template=` | 是什么 | API |
 | --- | --- | --- | --- |
@@ -13,6 +13,7 @@ title: 模板
 | [Responsive Starter](#responsive-starter) | `responsive-starter-tabs`、`responsive-starter-sidemenu` | 带标签栏或侧边菜单的应用，数据存在设备上 | 默认 |
 | [Full-stack Notes](#full-stack-notes) | `fullstack-note` | 带账号的应用，笔记存在服务器上 | `api/` |
 | [Full-stack Starter](#full-stack-starter) | `fullstack-starter` | 带账号、API、管理页面和数据库的应用 | `api/` |
+| [CMS Starter](#cms-starter) | `cms-starter` | 在设计器里做的网站（lupine.cms），带数据和流程；同一套页面也是应用 | `api/` |
 
 “默认”表示模板没有 `api/` 文件夹：服务器用的是 lupine-build 自带的默认 API，它提供网页文件并在服务器上渲染页面。需要自己的路由时，加上 `api/src/index.ts`，并在 `lupine.json` 里写上 `"apiEntryPoint"`（见[项目结构](project)）。
 
@@ -22,8 +23,8 @@ title: 模板
 apps/my-app/
   app/             应用（lupine.native）：package.json 里有 "lupineNative"，以及 src/
   web/             网站的页面：web/src/index.tsx 导入应用的网页版
-  web/src/github-pj-name/   用于 GitHub Pages 的应用副本
-  api/             API（只有全栈模板有）
+  web/src/github-pj-name/   用于 GitHub Pages 的应用副本（CMS Starter 没有）
+  api/             API（全栈模板和 CMS Starter 有）
   lupine.json      lupine-build 要构建的内容
 ```
 
@@ -35,7 +36,7 @@ apps/my-app/
 
 ### GitHub Pages
 
-五个模板在 `web/src/github-pj-name` 里都有一份用于 GitHub Pages 的副本：只有应用本身的静态网页。全栈模板在那里没有服务器，登录以及需要 API 的笔记、故事只会提示没有服务器。
+除了 CMS Starter（它的页面来自自己的服务器），其它模板在 `web/src/github-pj-name` 里都有一份用于 GitHub Pages 的副本：只有应用本身的静态网页。全栈模板在那里没有服务器，登录以及需要 API 的笔记、故事只会提示没有服务器。
 
 ```bash
 npm run build
@@ -157,6 +158,37 @@ npm run cp-docs      # 把 dist/server_root/my-app_web/github-pj-name 复制到 
 3. 在 `/login` 以 `ADMIN_USER` 登录：“我的”页面会出现“管理页面”。
 
 管理页面只在网页上提供；在手机上，“管理页面”会在浏览器里打开网站。见[管理后台](../lupine.api/admin)。
+
+## CMS Starter
+
+页面在可视化设计器里做的网站，用的是 [lupine.cms](https://github.com/uuware/lupine.js/tree/main/packages/lupine.cms)：区块、按屏幕宽度的样式、多语言、数据（集合、列表、表单）和流程（提交表单、定时、webhook 时运行的步骤）。服务器先渲染页面，搜索引擎能看到文字；iOS、Android、macOS 和 Windows 应用显示同样的页面，用的是同样的区块，看过的页面离线时也能打开。
+
+新网站自带示例页面（首页、博客、文档、后台、新闻、联系我们……）、文章（`/articles`：一个集合，带列表和每篇文章的页面），以及一个联系表单，它的流程检查留言并保存下来。
+
+<table>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/cms-starter-web-1.png" width="360" alt="浏览器里的 CMS Starter：首页"><br><sub>网页</sub><br><img src="/lupine.js/assets/doc/templates/cms-starter-web-designer.png" width="360" alt="CMS Starter 的设计器：联系页面，选中了表单的一个字段"><br><sub>设计器（/admin）</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/cms-starter-macos-3-article.png" width="200" alt="macOS 上的 CMS Starter：一篇文章，深色主题"><br><sub>macOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/cms-starter-android-2-articles.png" width="200" alt="Android 上的 CMS Starter：文章列表"><br><sub>Android</sub></td>
+  </tr>
+</table>
+
+| 文件夹 | |
+| --- | --- |
+| `app/src/app.tsx` | 网站做成的应用：每个路径都是 CMS 的一个页面；原生应用连接的服务器地址 |
+| `web/src/index.tsx` | 网站：每个地址都是这个应用，由服务器渲染 |
+| `web/src/admin` | `/admin` 下的后台：网站 › 页面（设计器）、数据、流程、导出 / 导入 |
+| `web/src/canvas` | 设计器的画布（`/cms-canvas`）：正在编辑的页面，和访客看到的一样 |
+| `api/src/service` | 服务器：`api.ts` 里 `/api/cms` 下的 CMS，`admin-login.ts` 里编辑者的登录 |
+| `api/resources` | `site.cms.json`（有的话）：新网站用它开始，而不是用示例网站 |
+
+开始使用：
+
+1. 在 `.env` 里设置 `CRYPTO_KEY`、`ADMIN_USER` / `ADMIN_PASS`（网站的编辑者）、`DEV_ADMIN_USER` / `DEV_ADMIN_PASS`（开发者）。密码要写哈希：用上方注释里的命令生成你自己密码的哈希。
+2. `npm run dev`。表在第一次用到时建立，示例网站在第一个请求时导入。
+3. 打开 `/admin`，以 `ADMIN_USER` 登录。网站 › 页面：「设计」在设计器里打开页面，「发布」把它放到网站上。
+
+想让新安装的网站一开始就是你自己的网站：在 网站 › 导出 / 导入 里下载（带上需要的记录和媒体文件），把文件放到 `api/resources`，命名为 `site.cms.json`。自己的区块、按钮调用的函数、页面的数据和流程的动作用代码写（`defineBlock`、`defineFunction`、`defineData`、`defineAction`；见应用里的 README）。原生应用从构建时 env 文件的 `WEB.API_BASE_URL` 取页面（应用商店的版本用 `.env.mobile`）。
 
 ## 一个项目里放多个应用
 

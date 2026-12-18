@@ -74,6 +74,7 @@ npx lupine-native test windows --app=my-app --vm="Windows 11"      # 在 Paralle
 | `touch` | 一根手指：`"start,time,0\|1,x,y,pageX,pageY"` |
 | `text` `value` `enabled` `focused` `fits` | 读取；`fits`：文字完全可见 |
 | `x` `y` `width` `height` `screenX` | 位置和大小 |
+| `shown` | 它和外面的视图都显示着、都有大小（`display: 'none'` 的视图保留原来的大小；收起的 `Collapse` 里面也是） |
 | `screenshot`（文件） | macOS、Windows：窗口的 PNG |
 
 id 是 `testID`；有多个视图用同一个 id 时，以最新的为准。不存在的名字返回 `'<missing>'`。`testID` 为 `''` 时指根视图。

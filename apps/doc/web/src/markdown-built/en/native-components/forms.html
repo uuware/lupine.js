@@ -432,6 +432,10 @@ export const Mixer = () =&gt; {
 <p><code>Knob</code> is a rotary control: an arc shows the value, the number and <code>label</code> are in the middle. Props: <code>value</code>, <code>onChange</code>, <code>min</code> (0), <code>max</code> (100), <code>step</code> (1), <code>size</code> (96), <code>mode</code> (<code>&#39;drag&#39;</code>, the default: up or to the right makes it more, <code>travel</code> px (200) for the whole range; <code>&#39;turn&#39;</code>: the value is where the finger is around it), <code>format</code>, <code>color</code>, <code>disabled</code>, <code>onEnd</code>.</p>
 <img src="/lupine.js/assets/doc/demo/sliders-knob.png" width="300" alt="MarkSlider, RangeSlider with marks, Knob, Stars">
 
+<p><code>SeekBar</code> is the track of something that plays (a recording, a piece): thin, filled up to where it is, a small knob. Under the finger it grows (a thicker track, a bigger knob) and follows the finger; it seeks only when the finger is let go (<code>onSeek</code>), and not at all when the page takes the touch to scroll. <code>onMove</code> tells where the finger is (<code>null</code> when it is let go), to show the time there meanwhile.</p>
+<pre><code class="language-tsx">&lt;SeekBar value={() =&gt; position() / length} onMove={(v) =&gt; setUnder(v)} onSeek={(v) =&gt; seek(v * length)} /&gt;
+</code></pre>
+<p>Props: <code>value</code> (0..1), <code>onSeek</code>, <code>onMove</code>, <code>color</code>, <code>trackColor</code>, <code>knobColor</code>, <code>glow</code> (a color around the knob), <code>thin</code> / <code>thick</code> (the track at rest and under the finger: 3, 8), <code>knob</code> / <code>knobActive</code> (10, 16; <code>knob={0}</code>: no knob at rest), <code>height</code> (24, what takes the finger), <code>disabled</code>.</p>
 <h2 id="choices"><a class="header-anchor" href="#choices">#</a>Choices</h2><pre><code class="language-tsx">import { createSignal, View } from &#39;lupine.native.core&#39;;
 import { Checkbox, Chips, Radio, RadioGroup, SegmentedControl, Stars } from &#39;lupine.native.components&#39;;
 

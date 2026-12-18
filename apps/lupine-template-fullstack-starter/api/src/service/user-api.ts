@@ -117,23 +117,10 @@ export const appAdminHookCheckLogin: AppAdminHookCheckLoginProps = async (
   sendResponseWhenError: boolean
 ) => {
   if (!username || !password) {
+    // the session check (of every call of the admin): nothing is sent; the user goes into the answer of /api/admin/auth,
+    // whose user.admin the admin pages look for
     const json = await getUserFromCookie(req, res, false);
-    if (json && json.t === 'admin' && json.h) {
-      if (sendResponseWhenError) {
-        ApiHelper.sendJson(req, res, {
-          status: 'ok',
-          message: langHelper.getLang('shared:login_success'),
-          appLogin: 1,
-          user: {
-            nickname: json.u,
-            admin: json.t === 'admin' ? '1' : '0',
-            u: json.u,
-            t: json.t,
-          },
-        });
-      }
-      return true;
-    }
+    if (json && json.t === 'admin' && json.h) return { nickname: json.u, admin: '1', u: json.u, t: json.t };
     return false;
   }
 

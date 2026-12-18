@@ -1,0 +1,80 @@
+import { evaluate, getPath, template } from './expr';
+import { I18nText, isBind, isExpr, isI18n, isObject, isTextRef, Value } from './model';
+
+/** what a value is resolved with: the language (and the default one), the data in scope, the site's texts */
+export interface ValueScope {
+  lang: string;
+  defaultLang: string;
+  /** what paths and expressions read: the data of the page, params, item (in a List), state … */
+  scope: { [name: string]: unknown };
+  texts?: { [key: string]: I18nText };
+}
+
+/** a text in the language, else the default language, else the first there is */
+export const pickText = (t: I18nText, lang: string, defaultLang: string): string => {
+  if (typeof t[lang] === 'string' && t[lang] !== '') return t[lang];
+  const base = lang.split('-')[0];
+  if (base !== lang && typeof t[base] === 'string' && t[base] !== '') return t[base];
+  if (typeof t[defaultLang] === 'string' && t[defaultLang] !== '') return t[defaultLang];
+  for (const k of Object.keys(t)) if (t[k]) return t[k];
+  return '';
+};
+
+/**
+ * The value to show: a text in the language, the data of a binding, the result of an expression, a text of the site;
+ * strings with {{ }} filled in. Lists and objects are resolved inside. text: a field of text, where an object of
+ * language codes is a text even with one language only.
+ */
+export const resolveValue = (v: Value | undefined, s: ValueScope): unknown => {
+  if (v === undefined || v === null) return v;
+  if (typeof v === 'string') return template(v, s.scope);
+  if (typeof v !== 'object') return v;
+  if (Array.isArray(v)) return v.map((x) => resolveValue(x, s));
+  if (isBind(v)) return getPath(s.scope, v.$bind);
+  if (isExpr(v)) return evaluate(v.$expr, s.scope);
+  if (isTextRef(v)) {
+    const t = s.texts?.[v.$t];
+    return t ? template(pickText(t, s.lang, s.defaultLang), s.scope) : v.$t;
+  }
+  if (isI18n(v)) return template(pickText(v, s.lang, s.defaultLang), s.scope);
+  if (isObject(v)) {
+    const out: { [key: string]: unknown } = {};
+    for (const k of Object.keys(v)) out[k] = resolveValue((v as any)[k], s);
+    return out;
+  }
+  return v;
+};
+
+/**
+ * The values of an object of names (the input of a flow, the arguments of a function), each resolved: its keys are
+ * names, never languages ({ who: … } is not a text in the language "who").
+ */
+export const resolveNamed = (o: { [key: string]: Value } | undefined, s: ValueScope): { [key: string]: unknown } => {
+  const out: { [key: string]: unknown } = {};
+  if (o && typeof o === 'object' && !Array.isArray(o)) for (const k of Object.keys(o)) out[k] = resolveValue(o[k], s);
+  return out;
+};
+
+/** a value as a string (empty for nothing) */
+export const resolveText = (v: Value | undefined, s: ValueScope): string => {
+  const r = resolveValue(v, s);
+  // a text in each language from the data (a field of a record): the page's language
+  if (isI18n(r)) return pickText(r, s.lang, s.defaultLang);
+  return r === undefined || r === null ? '' : typeof r === 'object' ? JSON.stringify(r) : String(r);
+};
+
+/** a value in one language for editing: the text of that language only (no fallback) */
+export const textIn = (v: Value | undefined, lang: string): string => {
+  if (typeof v === 'string') return v;
+  if (isI18n(v)) return (v as I18nText)[lang] ?? '';
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  return '';
+};
+
+/** sets the text of one language in a value (a plain string becomes { <lang>: text } when other languages exist) */
+export const withText = (v: Value | undefined, lang: string, text: string, defaultLang: string): Value => {
+  if (isI18n(v)) return { ...v, [lang]: text };
+  if (typeof v === 'string' && v !== '' && lang !== defaultLang) return { [defaultLang]: v, [lang]: text };
+  if (lang !== defaultLang) return { [lang]: text };
+  return text;
+};

@@ -1,4 +1,4 @@
-<h1 id="templates"><a class="header-anchor" href="#templates">#</a>Templates</h1><p><code>npx create-lupine@latest my-app</code> makes a project from one of five templates. Each is an app for the web, iOS, Android, macOS and Windows from one code base (lupine.native), with a site that serves the web version of it (lupine.web) and a server (lupine.api).</p>
+<h1 id="templates"><a class="header-anchor" href="#templates">#</a>Templates</h1><p><code>npx create-lupine@latest my-app</code> makes a project from one of six templates. Each is an app for the web, iOS, Android, macOS and Windows from one code base (lupine.native), with a site that serves the web version of it (lupine.web) and a server (lupine.api).</p>
 <table>
 <thead>
 <tr>
@@ -38,13 +38,19 @@
 <td>an app with accounts, an API, admin pages and a database</td>
 <td><code>api/</code></td>
 </tr>
+<tr>
+<td><a href="#cms-starter">CMS Starter</a></td>
+<td><code>cms-starter</code></td>
+<td>a site made in a designer (lupine.cms), with data and flows; the same pages as an app</td>
+<td><code>api/</code></td>
+</tr>
 </tbody></table>
 <p>&quot;default&quot; means the template has no <code>api/</code> folder: the server is the default one of lupine-build, which serves the web files and renders the pages on the server. Add <code>api/src/index.ts</code> and <code>&quot;apiEntryPoint&quot;</code> in <code>lupine.json</code> for routes of your own (see <a href="javascript:lpPressLoad('/en/guide/project')">The project</a>).</p>
 <h2 id="what-every-template-has"><a class="header-anchor" href="#what-every-template-has">#</a>What every template has</h2><pre><code class="language-text">apps/my-app/
   app/             the app (lupine.native): package.json with &quot;lupineNative&quot;, src/
   web/             the page of the site: web/src/index.tsx imports the web version of the app
-  web/src/github-pj-name/   a copy of the app for GitHub Pages
-  api/             the API (full-stack templates only)
+  web/src/github-pj-name/   a copy of the app for GitHub Pages (not in the CMS Starter)
+  api/             the API (full-stack templates and the CMS Starter)
   lupine.json      what lupine-build builds
 </code></pre>
 <ul>
@@ -54,7 +60,7 @@
 <li>Tests that run in the real app: <code>npm run native -- test macos --app=my-app</code> (<code>app/src/index.test.tsx</code>).</li>
 <li>Name and id of the app: <code>lupineNative</code> in <code>app/package.json</code>. create-lupine sets <code>com.example.&lt;name&gt;</code>; change it to yours.</li>
 </ul>
-<h3 id="github-pages"><a class="header-anchor" href="#github-pages">#</a>GitHub Pages</h3><p>All five templates have a copy for GitHub Pages in <code>web/src/github-pj-name</code>: the app alone, as a static page. The full-stack ones work there without their server, so sign-in and the notes or stories that need the API only say that there is no server.</p>
+<h3 id="github-pages"><a class="header-anchor" href="#github-pages">#</a>GitHub Pages</h3><p>The templates other than the CMS Starter (whose pages come from its server) have a copy for GitHub Pages in <code>web/src/github-pj-name</code>: the app alone, as a static page. The full-stack ones work there without their server, so sign-in and the notes or stories that need the API only say that there is no server.</p>
 <pre><code class="language-bash">npm run build
 npm run cp-docs      # copies dist/server_root/my-app_web/github-pj-name to docs/
 </code></pre>
@@ -232,4 +238,53 @@ npm run cp-docs      # copies dist/server_root/my-app_web/github-pj-name to docs
 <li>Sign in at <code>/login</code> as <code>ADMIN_USER</code>: Mine then shows &quot;Admin pages&quot;.</li>
 </ol>
 <p>The admin pages are for the web only; on a phone, &quot;Admin pages&quot; opens the site in the browser. See <a href="javascript:lpPressLoad('/en/lupine.api/admin')">the admin console</a>.</p>
+<h2 id="cms-starter"><a class="header-anchor" href="#cms-starter">#</a>CMS Starter</h2><p>A site whose pages are made in a visual designer, with <a href="https://github.com/uuware/lupine.js/tree/main/packages/lupine.cms">lupine.cms</a>: blocks, styles per screen width, languages, data (collections, lists, forms) and flows (steps that run when a form is sent, on a schedule, from a webhook). The server renders the pages first, so search engines see the text; the apps for iOS, Android, macOS and Windows show the same pages, made with the same blocks, and keep those they have seen for when they are offline.</p>
+<p>A new site starts with sample pages (home, blog, docs, a dashboard, news, contact …), articles (<code>/articles</code>: a collection with a list and a page for each article) and a contact form whose flow checks the message and saves it.</p>
+<table>
+  <tr>
+    <td><img src="/lupine.js/assets/doc/templates/cms-starter-web-1.png" width="360" alt="CMS Starter in a browser: the home page"><br><sub>web</sub><br><img src="/lupine.js/assets/doc/templates/cms-starter-web-designer.png" width="360" alt="The designer of the CMS Starter: the contact page, a field of the form selected"><br><sub>the designer (/admin)</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/cms-starter-macos-3-article.png" width="200" alt="CMS Starter on macOS: an article, dark theme"><br><sub>macOS</sub></td>
+    <td><img src="/lupine.js/assets/doc/templates/cms-starter-android-2-articles.png" width="200" alt="CMS Starter on Android: the articles"><br><sub>Android</sub></td>
+  </tr>
+</table>
+
+<table>
+<thead>
+<tr>
+<th>Folder</th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>app/src/app.tsx</code></td>
+<td>the site as an app: every path is a page of the CMS; the address of the server for the native apps</td>
+</tr>
+<tr>
+<td><code>web/src/index.tsx</code></td>
+<td>the site: every address is the app, rendered on the server</td>
+</tr>
+<tr>
+<td><code>web/src/admin</code></td>
+<td>the admin under <code>/admin</code>: Site › Pages (the designer), Data, Flows, Export / import</td>
+</tr>
+<tr>
+<td><code>web/src/canvas</code></td>
+<td>the canvas of the designer (<code>/cms-canvas</code>): the page being edited, as visitors see it</td>
+</tr>
+<tr>
+<td><code>api/src/service</code></td>
+<td>the server: the CMS under <code>/api/cms</code> in <code>api.ts</code>, the sign-in of the editor in <code>admin-login.ts</code></td>
+</tr>
+<tr>
+<td><code>api/resources</code></td>
+<td><code>site.cms.json</code>, when it is there: what a new site starts with instead of the starter site</td>
+</tr>
+</tbody></table>
+<p>To start:</p>
+<ol>
+<li>In <code>.env</code>: <code>CRYPTO_KEY</code>, <code>ADMIN_USER</code> / <code>ADMIN_PASS</code> (the editor of the site), <code>DEV_ADMIN_USER</code> / <code>DEV_ADMIN_PASS</code> (the developer). The passwords are hashes: make hashes of yours with the command in the comment above them.</li>
+<li><code>npm run dev</code>. The tables are made when they are first needed, and the starter site is imported at the first request.</li>
+<li>Open <code>/admin</code> and sign in as <code>ADMIN_USER</code>. Site › Pages: Design opens a page in the designer; Publish puts it on the site.</li>
+</ol>
+<p>To start new installations with a site of your own: download it in Site › Export / import (with the records and media files you want) and put the file into <code>api/resources</code> as <code>site.cms.json</code>. Blocks, functions for buttons, data for pages and flow actions of your own are written in code (<code>defineBlock</code>, <code>defineFunction</code>, <code>defineData</code>, <code>defineAction</code>; see the README of the app). The native apps get the pages from <code>WEB.API_BASE_URL</code> of the env file they are built with (<code>.env.mobile</code> for the apps of the stores).</p>
 <h2 id="more-apps-in-one-project"><a class="header-anchor" href="#more-apps-in-one-project">#</a>More apps in one project</h2><p><code>npx create-lupine --add-app other-app</code> adds another app from a template to an existing project; see <a href="javascript:lpPressLoad('/en/guide/dev-build')">Development and build</a>.</p>

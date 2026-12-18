@@ -1,7 +1,6 @@
 import { ServerResponse } from 'http';
 // import { AdminUser } from './admin-user';
 import { AdminDb } from './admin-db';
-import { AdminMenu } from './admin-menu';
 import { devAdminAuth, devAdminLogout, needDevAdminSession } from './admin-auth';
 import { AdminPerformance } from './admin-performance';
 import { AdminRelease } from './admin-release';
@@ -9,12 +8,9 @@ import { AdminTokens } from './admin-tokens';
 import { AdminConfig } from './admin-config';
 import { Logger, IApiBase, ServerRequest, ApiRouter } from 'lupine.api';
 import { readWebConfig } from './web-config-api';
-import { AdminPage } from './admin-page';
-import { AdminProcess } from './admin-process';
 import { AdminImageApi, serveUploadImage } from './admin-image-api';
 import { AdminImageAssetApi } from './admin-image-asset-api';
 import { readWebSetting, writeWebSetting, readApiSetting, writeApiSetting } from './admin-setting-api';
-import { AdminData } from './admin-data';
 import { AdminAudit } from './admin-audit';
 import { AdminBackup } from './admin-backup';
 import { AdminFiles } from './admin-files';
@@ -45,9 +41,6 @@ export class AdminApi implements IApiBase {
     // const adminUsers = new AdminUser();
     // this.router.use('/user', needDevAdminSession, adminUsers.getRouter());
 
-    const adminMenus = new AdminMenu();
-    this.router.use('/menu', needDevAdminSession, adminMenus.getRouter());
-
     const adminPerformance = new AdminPerformance();
     this.router.use('/performance', needDevAdminSession, adminPerformance.getRouter());
 
@@ -60,15 +53,6 @@ export class AdminApi implements IApiBase {
 
     const adminTokens = new AdminTokens();
     this.router.use('/tokens', needDevAdminSession, adminTokens.getRouter());
-
-    const adminPage = new AdminPage();
-    this.router.use('/page', needDevAdminSession, adminPage.getRouter());
-
-    const adminProcess = new AdminProcess();
-    this.router.use('/process', needDevAdminSession, adminProcess.getRouter());
-
-    const adminData = new AdminData();
-    this.router.use('/data', needDevAdminSession, adminData.getRouter());
 
     this.router.use('/audit', needDevAdminSession, new AdminAudit().getRouter());
     this.router.use('/backup', needDevAdminSession, new AdminBackup().getRouter());

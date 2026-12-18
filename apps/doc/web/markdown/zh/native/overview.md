@@ -77,7 +77,7 @@ app/src (TSX) --esbuild--> app.js / app.hbc (+ assets)
 
 | | |
 | --- | --- |
-| `lupine-template-*` | `npx create-lupine` 的五个模板：`fullstack-note`（标签栏、侧边菜单、登录、存在服务器上的笔记）、`fullstack-starter`、`responsive-starter`、`doc-starter`（把 lupine.press 网站做成应用）、`cv-starter`。见 [模板](../guide/templates) |
+| `lupine-template-*` | `npx create-lupine` 的六个模板：`fullstack-note`（标签栏、侧边菜单、登录、存在服务器上的笔记）、`fullstack-starter`、`responsive-starter`、`doc-starter`（把 lupine.press 网站做成应用）、`cv-starter`、`cms-starter`（把 lupine.cms 网站做成应用）。见 [模板](../guide/templates) |
 | `native-demo` | 全部功能，启动后在菜单中选择：基础、`lupine.native.components` 的全部组件、每个平台接口、three.js、服务器上的笔记和白板、插件（`--variant=plugins`）。只测试其中一部分：`test <平台> --app=native-demo --define=SUITE=components`（`basics`、`components`、`gallery`（默认）、`three`、`notes`、`board`、`plugins`） |
 | `native-bench` | 在每个平台上测量引擎、框架和绘制，见它的 README |
 

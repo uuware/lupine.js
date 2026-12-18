@@ -3,42 +3,6 @@
 #-- Never name a table using a reserved keyword (such as "user")
 #-- Never prefix your table name with "tbl" or some other object type prefix
 
-CREATE TABLE IF NOT EXISTS $__s_page (
-  pageid VARCHAR(50) NOT NULL,
-  name VARCHAR(100) NOT NULL DEFAULT '',
-  is_component INTEGER NOT NULL DEFAULT 0,
-  remark VARCHAR(250) NOT NULL DEFAULT '',
-  package VARCHAR(20) NOT NULL DEFAULT '',
-  accesslevel CHAR(1) NOT NULL DEFAULT '0',
-  json TEXT NOT NULL,
-  updateduserid INTEGER,
-  updatetime BIGINT NOT NULL DEFAULT 0,
-  PRIMARY KEY (pageid)
-);
-
-CREATE TABLE IF NOT EXISTS $__s_menu (
-  menuid VARCHAR(50) NOT NULL,
-  name VARCHAR(100) NOT NULL DEFAULT '',
-  remark VARCHAR(250) NOT NULL DEFAULT '',
-  package VARCHAR(20) NOT NULL DEFAULT '',
-  accesslevel CHAR(1) NOT NULL DEFAULT '0',
-  json TEXT NOT NULL,
-  updateduserid INTEGER,
-  updatetime BIGINT NOT NULL DEFAULT 0,
-  PRIMARY KEY (menuid)
-);
-
-CREATE TABLE IF NOT EXISTS $__s_process (
-  processid VARCHAR(50) NOT NULL,
-  name VARCHAR(100) NOT NULL DEFAULT '',
-  accesslevel CHAR(1) NOT NULL DEFAULT '0',
-  json TEXT NOT NULL,
-  package VARCHAR(20) NOT NULL DEFAULT '',
-  remark VARCHAR(250) NOT NULL DEFAULT '',
-  updatetime BIGINT NOT NULL DEFAULT 0,
-  PRIMARY KEY (processid)
-);
-
 CREATE TABLE IF NOT EXISTS $__s_user (
   id INTEGER NOT NULL AUTO_INCREMENT,
   gid INTEGER NOT NULL DEFAULT 1,

@@ -29,3 +29,4 @@ dist-test
 .vscode/settings.json
 
 packages/lupine.api/log
+packages/lupine.cms/log
