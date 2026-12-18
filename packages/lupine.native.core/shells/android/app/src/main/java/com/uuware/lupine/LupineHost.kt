@@ -15,6 +15,7 @@ import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
@@ -315,15 +316,12 @@ class LupineHost(private val context: Activity, private val root: Box) {
     view.layoutParams = Box.Frame(px(x), px(y), px(width), px(height))
   }
 
+  private val moves = Moves()
+  private val decelerate = DecelerateInterpolator()
+
   fun setTranslate(node: Int, x: Float, y: Float) {
     val e = entry(node)
-    if (e.translated && e.transition > 0) {
-      e.view.animate().translationX(x * density).translationY(y * density).setDuration(e.transition)
-        .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-    } else {
-      e.view.translationX = x * density
-      e.view.translationY = y * density
-    }
+    moves.set(e.view, if (e.translated) e.transition else 0, decelerate, View.TRANSLATION_X to x * density, View.TRANSLATION_Y to y * density)
     e.translated = true
   }
 
@@ -337,7 +335,6 @@ class LupineHost(private val context: Activity, private val root: Box) {
   /** scale, scaleX, scaleY (times scale), rotate, rotateX, rotateY (degrees): around the middle, as in CSS */
   private fun setTransform(e: Entry, name: String, value: Float?) {
     val view = e.view
-    val animated = e.transition > 0 && view.isAttachedToWindow
     when (name) {
       "scale", "scaleX", "scaleY" -> {
         when (name) {
@@ -347,19 +344,15 @@ class LupineHost(private val context: Activity, private val root: Box) {
         }
         val x = e.scale * e.scaleX
         val y = e.scale * e.scaleY
-        if (animated) view.animate().scaleX(x).scaleY(y).setDuration(e.transition).start()
-        else {
-          view.scaleX = x
-          view.scaleY = y
-        }
+        moves.set(view, e.transition, null, View.SCALE_X to x, View.SCALE_Y to y)
       }
-      "rotate" -> if (animated) view.animate().rotation(value ?: 0f).setDuration(e.transition).start() else view.rotation = value ?: 0f
+      "rotate" -> moves.set(view, e.transition, null, View.ROTATION to (value ?: 0f))
       else -> {
         // perspective(1000px) of CSS: the camera is 1000 dp away (Android takes it in inches times dpi, an inch being 72 px)
         view.cameraDistance = 1000 * density * context.resources.displayMetrics.densityDpi / 72f
         if (name == "rotateX") {
-          if (animated) view.animate().rotationX(value ?: 0f).setDuration(e.transition).start() else view.rotationX = value ?: 0f
-        } else if (animated) view.animate().rotationY(value ?: 0f).setDuration(e.transition).start() else view.rotationY = value ?: 0f
+          moves.set(view, e.transition, null, View.ROTATION_X to (value ?: 0f))
+        } else moves.set(view, e.transition, null, View.ROTATION_Y to (value ?: 0f))
       }
     }
   }
@@ -651,8 +644,7 @@ class LupineHost(private val context: Activity, private val root: Box) {
       "opacity" -> {
         val alpha = if (kind == NULL) 1f else number.toFloat()
         (view as? Box)?.baseAlpha = alpha
-        if (e.transition > 0 && view.isAttachedToWindow) view.animate().alpha(alpha).setDuration(e.transition).start()
-        else view.alpha = alpha
+        moves.set(view, e.transition, null, View.ALPHA to alpha)
       }
       "color" -> {
         e.ownColor = kind == COLOR
