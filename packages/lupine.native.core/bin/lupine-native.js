@@ -7,6 +7,7 @@
 // lupine-native ios --ipa --release --device --team=...: for the App Store / TestFlight: archive and .ipa (--provision:
 //   Xcode may make the certificates and profiles it needs)
 // lupine-native ios --upload [--cert=dist/cert]: the newest .ipa to App Store Connect, with the API key in dist/cert
+// lupine-native harmony --release --bundle [--signing=<sign-config.json5>]: the .app for AppGallery Connect (its testing and store)
 // --aot (experimental, Hermes from source): the JavaScript compiled to machine code (Static Hermes) instead of bytecode
 // lupine-native bump --app=...: the next version for the stores (1.1.0 -> 1.1.1, build + 1), see bump.js; --bump before a build
 // lupine-native icons --app=... [--out=...]: the icons and site.webmanifest of the site (lupine-build) into web/assets
@@ -632,7 +633,7 @@ const platforms = {
     return result;
   },
 
-  // HarmonyOS: an hvigor project (shells/harmony) in <out>/project, built into an .hap. Signing: the sign-config.json5 that
+  // HarmonyOS: an hvigor project (shells/harmony) in <out>/project, built into an .hap (--bundle: an .app for AppGallery Connect). Signing: the sign-config.json5 that
   // DevEco Studio writes (Project Structure, Signing Configs) for the bundle name, from lupineNative.harmony.signing,
   // --signing=<file> or dist/cert/harmony-sign-config.json5; its passwords are encrypted for this computer.
   async harmony() {
@@ -754,6 +755,22 @@ const platforms = {
       sh(deveco.ohpm, ['install'], { cwd: project, env });
       fs.mkdirSync(path.dirname(stamp), { recursive: true });
       fs.writeFileSync(stamp, wanted);
+    }
+    // --bundle: the .app of the whole project, what AppGallery Connect takes (a release, signed with the release certificate
+    // and profile of the app; its testing (邀请测试) and the store install it on phones)
+    if (flag('bundle')) {
+      sh(deveco.hvigorw, ['assembleApp', '--mode', 'project', '-p', 'product=default', '-p', 'buildMode=release', '--no-daemon'], { cwd: project, env });
+      const outputs = path.join(project, 'build/outputs/default');
+      const built = (fs.existsSync(outputs) ? fs.readdirSync(outputs) : []).find((f) => f.endsWith(signing ? '-signed.app' : '-unsigned.app'));
+      if (!built) throw new Error(`no .app in ${path.relative(process.cwd(), outputs)}`);
+      const result = path.join(outDir, `${config.name}-${app.version || '1.0.0'}.app`);
+      fs.copyFileSync(path.join(outputs, built), result);
+      console.log(
+        signing
+          ? `[lupine-native] version ${app.version}, build ${config.build || 1}: upload it in AppGallery Connect (版本信息 → 软件包, or 应用测试 → 邀请测试)`
+          : '[lupine-native] not signed: AppGallery Connect takes a .app signed with the release certificate and profile of the app (--signing=<sign-config.json5 of DevEco Studio>, lupineNative.harmony.signing)'
+      );
+      return result;
     }
     sh(deveco.hvigorw, ['assembleHap', '--mode', 'module', '-p', 'product=default', '-p', `buildMode=${release || test ? 'release' : 'debug'}`, '--no-daemon'], { cwd: project, env });
     const outputs = path.join(project, 'entry/build/default/outputs/default');
@@ -986,6 +1003,7 @@ const runDev = async () => {
         '       lupine-native icons [--app=dir] [--out=folder]: the icons of the site (web/assets) from lupineNative.icon',
         '       lupine-native <ios|android> --open: the project in Xcode / Android Studio',
         '       lupine-native ios --ipa --release --device --team=<team>: archive and .ipa for the App Store; --upload: to App Store Connect',
+        '       lupine-native harmony --release --bundle [--signing=<file>]: the .app for AppGallery Connect (HarmonyOS)',
         '       --aot (experimental): the JavaScript as machine code (Static Hermes) instead of bytecode',
         '       lupine-native devices: the connected phones and tablets',
         '       lupine-native doctor [platform]: what is missing on this computer',
