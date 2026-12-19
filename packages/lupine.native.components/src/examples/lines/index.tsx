@@ -86,8 +86,16 @@ const NeonLines = () => (
     {() => <DecoLine testID='line-neon' kind='neon' colors={colors()} height={height()} running={running} />}
     <Text style={title}>neon-dash</Text>
     {() => <DecoLine testID='line-neon-dash' kind='neon-dash' colors={colors()} height={height()} running={running} />}
+    <Text style={title}>neon-dash-short</Text>
+    {() => <DecoLine testID='line-neon-dash-short' kind='neon-dash-short' colors={colors()} height={height()} running={running} />}
     <Text style={title}>dots-glow</Text>
     {() => <DecoLine testID='line-dots-glow' kind='dots-glow' colors={colors()} height={height()} running={running} />}
+    <Text style={title}>dots-symbol</Text>
+    {() => <DecoLine testID='line-dots-symbol' kind='dots-symbol' colors={colors()} height={height()} running={running} />}
+    <Text style={title}>dots-symbol, symbol='♥'</Text>
+    {() => <DecoLine testID='line-dots-heart' kind='dots-symbol' symbol='♥' colors={colors()} height={height()} running={running} />}
+    <Text style={title}>dots-symbol, symbol='★'</Text>
+    {() => <DecoLine testID='line-dots-star' kind='dots-symbol' symbol='★' colors={colors()} height={height()} running={running} />}
   </>
 );
 const LightLines = () => (
@@ -176,7 +184,7 @@ const PickDemo = () => {
 };
 
 export const lines: Example[] = [
-  { id: 'deco-neon', title: 'DecoLine: neon, neon-dash, dots-glow', render: NeonLines },
+  { id: 'deco-neon', title: 'DecoLine: neon, neon-dash, neon-dash-short, dots-glow, dots-symbol', render: NeonLines },
   { id: 'deco-lights', title: 'DecoLine: laser, heartbeat, notes, lights', render: LightLines },
   { id: 'deco-bands', title: 'DecoLine: stripes, bands, ribbon, drift', render: BandLines },
   { id: 'deco-twist', title: 'DecoLine: twist, twist-short, rope', render: TwistLines },

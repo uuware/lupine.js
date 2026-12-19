@@ -151,16 +151,17 @@ export const Neon = () => <DecoLine kind='neon' colors={neonColors.cool} />;
 
 | Kind | What it is |
 | --- | --- |
-| `neon`, `neon-dash` | a spectrum that flows along with a white core and a glow; in lit dashes |
+| `neon`, `neon-dash`, `neon-dash-short` | a spectrum that flows along with a white core and a glow; in lit dashes; in short ones |
 | `laser` | a pale line, a beam with a white head crosses it, then a pause |
 | `heartbeat`, `notes` | the beats of a heart monitor; notes up and down as in a tune, which bob a little |
 | `lights` | lights along the line, every third one lit, chasing along |
 | `stripes`, `bands`, `ribbon`, `drift` | slanted stripes; soft bands; wide bands with short blends; one long soft gradient that drifts |
 | `twist`, `twist-short`, `rope` | a ribbon that twists (lenses tip to tip, short ones in `twist-short`); strands twisted into a round rope |
-| `dots-glow`, `dots-scroll`, `dots-comet`, `dots-wave` | glowing dots whose colours flow; dots rolling along; a comet that slides over pale dots; dots in a wave |
+| `dots-glow`, `dots-symbol`, `dots-scroll`, `dots-comet`, `dots-wave` | glowing dots whose colours flow; the same with diamonds, or with any `symbol` (`'♥'`, `'★'` …); dots in a wave that runs right; a comet that slides over pale dots; dots that rise and fall in a short wave |
 
-- `colors`: 1 to 8, each kind goes round them. Without them `neon`, `neon-dash` and `dots-glow` take `neonColors.spectrum` (`neonColors.cool` and `neonColors.warm` are two more sets), the others three colours.
+- `colors`: 1 to 8, each kind goes round them. Without them `neon`, the dashes, `dots-glow` and `dots-symbol` take `neonColors.spectrum` (`neonColors.cool` and `neonColors.warm` are two more sets), the others three colours.
 - `height` (4): how thick the line is. Notes, heartbeat, twist, rope and the dots are as high as they need around it and take that room, so a title above them moves up.
+- `symbol`: for `dots-symbol`, what it draws instead of diamonds: a character or so, in the colours with a glow behind (emoji keep their own colours).
 - `running`: `false` stops it where it is (its page is not on the screen). It stops in the background too, and stays still when the system asks for less motion.
 - `style`, `testID`. It is as wide as its parent and measures itself.
 

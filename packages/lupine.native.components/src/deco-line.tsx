@@ -70,7 +70,7 @@ const along = (cols: string[], t: number) => {
   return css(rgbs[i].map((v, k) => v + (rgbs[i + 1][k] - v) * f) as RGB);
 };
 
-/** the colours of the neon kinds when none are given (neon, neon-dash, dots-glow), and two more sets of them */
+/** the colours of the neon kinds when none are given (neon, neon-dash, neon-dash-short, dots-glow, dots-symbol), and two more sets of them */
 export const neonColors = {
   spectrum: ['#ff2e63', '#ff8a00', '#ffe600', '#39ff14', '#00f0ff', '#2979ff', '#b14cff', '#ff3df2'],
   cool: ['#00f0ff', '#00b3ff', '#2979ff', '#6a5cff', '#b14cff', '#7c4dff', '#2979ff', '#00e5c0'],
@@ -81,7 +81,7 @@ const DEFAULT_COLORS = ['#ff5f8f', '#ffb03a', '#3fa9ff'];
 
 const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
 /** `cols`: the colours (1–8), each look goes round them; `width`: of the line */
-type LineProps = { cols: string[]; height: number; width: number; active: Accessor<boolean> };
+type LineProps = { cols: string[]; height: number; width: number; active: Accessor<boolean>; symbol?: string };
 
 const mod = (x: number, p: number) => ((x % p) + p) % p;
 /** the colours and the first again, evenly from 0 to 100 % */
@@ -129,21 +129,22 @@ const Tall = ({ tall, height, children }: { tall: number; height: number; childr
 /* ------------------------------------------------------------------ the looks */
 
 /** neon: a spectrum of the colours flows along (a third of a colour a step), a white core, a glow of the colour in the
- *  middle (few colours get the colours between them, so that it stays soft); `dashed`: lit dashes, each with its glow */
-const neon = (dashed: boolean) => ({ cols, height, width, active }: LineProps) => {
+ *  middle (few colours get the colours between them, so that it stays soft); `dash`: lit dashes so long (px), 10 px
+ *  apart, each with its glow */
+const neon = (dash?: number) => ({ cols, height, width, active }: LineProps) => {
   const step = useStep(active);
   const colors = cols.length < 6 ? cols.flatMap((c, i) => [c, mix(c, rgbOf(cols[(i + 1) % cols.length]) || WHITE, 0.5)]) : cols;
-  const band = 45;
+  const band = dash ? dash + 10 : 45;
   const period = band * colors.length;
   const core = (inset: number) => (
     <View style={{ position: 'absolute', left: inset, right: inset, top: height / 2 - Math.max(0.5, height / 6), height: Math.max(1, height / 3), borderRadius: height, backgroundColor: 'rgba(255,255,255,0.55)' }} />
   );
-  if (dashed) {
+  if (dash) {
     return (
       <View style={{ height }}>
         <Scroll width={width} tile={band} period={period} shift={(n) => n * (band / 3)} height={height} step={step}>
           {(i) => (
-            <View style={{ width: 26, height, marginHorizontal: (band - 26) / 2, borderRadius: height / 2, backgroundColor: colors[i % colors.length], boxShadow: `0 0 6px ${colors[i % colors.length]}` }}>{core(2)}</View>
+            <View style={{ width: dash, height, marginHorizontal: (band - dash) / 2, borderRadius: height / 2, backgroundColor: colors[i % colors.length], boxShadow: `0 0 6px ${colors[i % colors.length]}` }}>{core(Math.min(2, dash / 4))}</View>
           )}
         </Scroll>
       </View>
@@ -370,14 +371,70 @@ const DotsGlow = ({ cols, height, width, active }: LineProps) => {
   );
 };
 
-/** dots-scroll: dots of the colours rolling left, a third of a dot a step */
+/** dots-symbol: glowing diamonds, or any `symbol` (♥, ★, ♪ …) in the colours with a glow behind; the row moves one a
+ *  step, so they stay where they are and their colours flow along (as dots-glow) */
+const DotsSymbol = ({ cols, height, width, active, symbol }: LineProps) => {
+  const step = useStep(active);
+  const n = cols.length;
+  if (!symbol) {
+    // a square on its corner, a little bigger than a dot (its corners show), and room between them
+    const side = Math.max(4, Math.round(height * 1.25));
+    const across = Math.ceil(side * Math.SQRT2);
+    const gap = across * 2 + 2;
+    const H = across + 8;
+    return (
+      <View style={{ height: H }}>
+        <Scroll width={width} tile={gap} period={gap * n} shift={(k) => k * gap} height={0} step={step}>
+          {(i) => {
+            const color = cols[i % n];
+            return (
+              <View style={{ width: gap, height: H }}>
+                <View style={{ position: 'absolute', left: (gap - side) / 2, top: (H - side) / 2, width: side, height: side, rotate: 45, borderRadius: 1, backgroundColor: color, boxShadow: `0 0 ${Math.round(side * 0.8)}px ${color}` }} />
+              </View>
+            );
+          }}
+        </Scroll>
+      </View>
+    );
+  }
+  // a symbol as high as about 2.5 times the line, its glow a small soft dot of its colour behind it
+  const size = Math.max(8, Math.round(height * 2.5));
+  const gap = Math.round(size * 1.5) + 2;
+  const H = size + 6;
+  const halo = Math.round(size * 0.4);
+  return (
+    <View style={{ height: H }}>
+      <Scroll width={width} tile={gap} period={gap * n} shift={(k) => k * gap} height={0} step={step}>
+        {(i) => {
+          const color = cols[i % n];
+          return (
+            <View style={{ width: gap, height: H }}>
+              <View style={{ position: 'absolute', left: (gap - halo) / 2, top: (H - halo) / 2, width: halo, height: halo, borderRadius: halo / 2, backgroundColor: alpha(color, 0.5), boxShadow: `0 0 ${size}px ${color}` }} />
+              <Text style={{ position: 'absolute', left: 0, width: gap, top: 0, height: H, fontSize: size, lineHeight: H, textAlign: 'center', color }}>{symbol}</Text>
+            </View>
+          );
+        }}
+      </Scroll>
+    </View>
+  );
+};
+
+/** dots-scroll: the dots in a wave (as dense as dots-wave: 6 dots a wave) that runs right as one, half a dot a step;
+ *  the colours go with it (dots-wave: the dots only rise and fall) */
 const DotsScroll = ({ cols, height, width, active }: LineProps) => {
   const step = useStep(active);
   const { d, gap } = dotsOf(height);
+  const L = 6;
+  const A = Math.max(2, d * 0.8);
+  const H = Math.ceil(d + 2 * A);
+  const n = cols.length;
+  // the wave and the colours both come back after this many dots
+  let back = L;
+  while (back % n) back += L;
   return (
-    <View style={{ height: d }}>
-      <Scroll width={width} tile={gap} period={gap * cols.length} shift={(n) => (n * gap) / 3} height={0} step={step}>
-        {(i) => <Dot d={d} gap={gap} top={0} color={cols[i % cols.length]} />}
+    <View style={{ height: H }}>
+      <Scroll width={width} tile={gap} period={gap * back} shift={(k) => -(k * gap) / 2} height={0} step={step}>
+        {(i) => <Dot d={d} gap={gap} top={(H - d) / 2 - A * Math.sin((i / L) * 2 * Math.PI)} color={cols[i % n]} />}
       </Scroll>
     </View>
   );
@@ -438,8 +495,9 @@ const DotsWave = ({ cols, height, width, active }: LineProps) => {
 /* ------------------------------------------------------------------ the line */
 
 const LOOKS = {
-  neon: neon(false),
-  'neon-dash': neon(true),
+  neon: neon(),
+  'neon-dash': neon(26),
+  'neon-dash-short': neon(9),
   laser: Laser,
   heartbeat: Heartbeat,
   notes: Notes,
@@ -453,6 +511,7 @@ const LOOKS = {
   'twist-short': twist(16 / 7, 4),
   rope: Rope,
   'dots-glow': DotsGlow,
+  'dots-symbol': DotsSymbol,
   'dots-scroll': DotsScroll,
   'dots-comet': DotsComet,
   'dots-wave': DotsWave,
@@ -461,12 +520,12 @@ export type DecoLineKind = keyof typeof LOOKS;
 /** every kind, in the order of the docs */
 export const decoLineKinds = Object.keys(LOOKS) as DecoLineKind[];
 /** the kinds that glow with neonColors.spectrum when they are given no colours */
-const NEON_KINDS: DecoLineKind[] = ['neon', 'neon-dash', 'dots-glow'];
+const NEON_KINDS: DecoLineKind[] = ['neon', 'neon-dash', 'neon-dash-short', 'dots-glow', 'dots-symbol'];
 
 export interface DecoLineProps {
   kind: DecoLineKind;
   /** its colours (1 to 8; more are left out): each kind goes round them. Default: neonColors.spectrum for neon,
-   *  neon-dash and dots-glow, three colours for the others */
+   *  the dashes, dots-glow and dots-symbol, three colours for the others */
   colors?: string[];
   /** how thick the line is, px (default 4); notes, heartbeat, twist, rope and the dots are as high as they need around
    *  it, and take that room */
@@ -476,6 +535,8 @@ export interface DecoLineProps {
   running?: MaybeSignal<boolean>;
   /** the box: margins, ... It is as wide as its parent */
   style?: Style<ViewStyle>;
+  /** dots-symbol: what it draws instead of diamonds, one character or so (♥, ★, ♪ …; emoji keep their own colours) */
+  symbol?: string;
   testID?: string;
 }
 
@@ -496,7 +557,7 @@ export const DecoLine = (p: DecoLineProps) => {
     <View testID={p.testID} style={p.style} onLayout={(l) => l.width > 0 && Math.abs(l.width - untrack(width)) > 1 && setWidth(Math.round(l.width))}>
       {() => {
         const w = width();
-        return untrack(() => <Look cols={cols} height={height} width={w} active={active} />);
+        return untrack(() => <Look cols={cols} height={height} width={w} active={active} symbol={p.symbol} />);
       }}
     </View>
   );

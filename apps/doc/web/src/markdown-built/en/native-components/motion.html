@@ -204,8 +204,8 @@ export const Neon = () =&gt; &lt;DecoLine kind=&#39;neon&#39; colors={neonColors
 </tr>
 </thead>
 <tbody><tr>
-<td><code>neon</code>, <code>neon-dash</code></td>
-<td>a spectrum that flows along with a white core and a glow; in lit dashes</td>
+<td><code>neon</code>, <code>neon-dash</code>, <code>neon-dash-short</code></td>
+<td>a spectrum that flows along with a white core and a glow; in lit dashes; in short ones</td>
 </tr>
 <tr>
 <td><code>laser</code></td>
@@ -228,13 +228,14 @@ export const Neon = () =&gt; &lt;DecoLine kind=&#39;neon&#39; colors={neonColors
 <td>a ribbon that twists (lenses tip to tip, short ones in <code>twist-short</code>); strands twisted into a round rope</td>
 </tr>
 <tr>
-<td><code>dots-glow</code>, <code>dots-scroll</code>, <code>dots-comet</code>, <code>dots-wave</code></td>
-<td>glowing dots whose colours flow; dots rolling along; a comet that slides over pale dots; dots in a wave</td>
+<td><code>dots-glow</code>, <code>dots-symbol</code>, <code>dots-scroll</code>, <code>dots-comet</code>, <code>dots-wave</code></td>
+<td>glowing dots whose colours flow; the same with diamonds, or with any <code>symbol</code> (<code>&#39;♥&#39;</code>, <code>&#39;★&#39;</code> …); dots in a wave that runs right; a comet that slides over pale dots; dots that rise and fall in a short wave</td>
 </tr>
 </tbody></table>
 <ul>
-<li><code>colors</code>: 1 to 8, each kind goes round them. Without them <code>neon</code>, <code>neon-dash</code> and <code>dots-glow</code> take <code>neonColors.spectrum</code> (<code>neonColors.cool</code> and <code>neonColors.warm</code> are two more sets), the others three colours.</li>
+<li><code>colors</code>: 1 to 8, each kind goes round them. Without them <code>neon</code>, the dashes, <code>dots-glow</code> and <code>dots-symbol</code> take <code>neonColors.spectrum</code> (<code>neonColors.cool</code> and <code>neonColors.warm</code> are two more sets), the others three colours.</li>
 <li><code>height</code> (4): how thick the line is. Notes, heartbeat, twist, rope and the dots are as high as they need around it and take that room, so a title above them moves up.</li>
+<li><code>symbol</code>: for <code>dots-symbol</code>, what it draws instead of diamonds: a character or so, in the colours with a glow behind (emoji keep their own colours).</li>
 <li><code>running</code>: <code>false</code> stops it where it is (its page is not on the screen). It stops in the background too, and stays still when the system asks for less motion.</li>
 <li><code>style</code>, <code>testID</code>. It is as wide as its parent and measures itself.</li>
 </ul>

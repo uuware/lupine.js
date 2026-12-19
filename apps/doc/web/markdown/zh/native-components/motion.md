@@ -151,16 +151,17 @@ export const Neon = () => <DecoLine kind='neon' colors={neonColors.cool} />;
 
 | 式样 | 效果 |
 | --- | --- |
-| `neon`、`neon-dash` | 带白色内芯和光晕的流动光谱；一段段发光的虚线 |
+| `neon`、`neon-dash`、`neon-dash-short` | 带白色内芯和光晕的流动光谱；一段段发光的虚线；短一些的虚线 |
 | `laser` | 淡色底线上，一道带白色光头的光束扫过，然后停一下 |
 | `heartbeat`、`notes` | 心电图的心跳；像旋律一样高低排列、轻轻跳动的音符 |
 | `lights` | 沿线的一排灯，每三盏亮一盏，依次追逐 |
 | `stripes`、`bands`、`ribbon`、`drift` | 斜条纹；柔和的色带；宽色带加短过渡；一条缓慢漂移的长渐变 |
 | `twist`、`twist-short`、`rope` | 扭转的彩带（一节节尖头相接，`twist-short` 每节短一些）；几股拧成的圆绳 |
-| `dots-glow`、`dots-scroll`、`dots-comet`、`dots-wave` | 颜色流动的发光圆点；滚动的圆点；滑过淡色圆点的流星；波浪起伏的圆点 |
+| `dots-glow`、`dots-symbol`、`dots-scroll`、`dots-comet`、`dots-wave` | 颜色流动的发光圆点；同样的发光菱形，也可以用 `symbol` 换成任意字符（`'♥'`、`'★'` …）；排成波浪、整体向右前进的圆点；滑过淡色圆点的流星；按短波浪上下起伏的圆点 |
 
-- `colors`：1 到 8 个，每种式样按顺序循环使用。不给时，`neon`、`neon-dash`、`dots-glow` 用 `neonColors.spectrum`（另有 `neonColors.cool`、`neonColors.warm` 两组），其他式样用默认的三色。
+- `colors`：1 到 8 个，每种式样按顺序循环使用。不给时，`neon`、两种虚线、`dots-glow`、`dots-symbol` 用 `neonColors.spectrum`（另有 `neonColors.cool`、`neonColors.warm` 两组），其他式样用默认的三色。
 - `height`（默认 4）：线的粗细。音符、心跳、扭转、绳子和点线会按需要比它高一些，并占用这部分空间，所以上面的标题会被撑开。
+- `symbol`：`dots-symbol` 用来代替菱形的字符（一两个字符），按颜色显示，背后带光晕（emoji 保持自己的颜色）。
 - `running`：为 `false` 时停在原处（比如页面不在屏幕上）。应用在后台时也会停；系统要求减少动态效果时不动。
 - `style`、`testID`。宽度和父元素一样，自己测量。
 

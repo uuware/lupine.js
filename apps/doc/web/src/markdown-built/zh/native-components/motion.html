@@ -204,8 +204,8 @@ export const Neon = () =&gt; &lt;DecoLine kind=&#39;neon&#39; colors={neonColors
 </tr>
 </thead>
 <tbody><tr>
-<td><code>neon</code>、<code>neon-dash</code></td>
-<td>带白色内芯和光晕的流动光谱；一段段发光的虚线</td>
+<td><code>neon</code>、<code>neon-dash</code>、<code>neon-dash-short</code></td>
+<td>带白色内芯和光晕的流动光谱；一段段发光的虚线；短一些的虚线</td>
 </tr>
 <tr>
 <td><code>laser</code></td>
@@ -228,13 +228,14 @@ export const Neon = () =&gt; &lt;DecoLine kind=&#39;neon&#39; colors={neonColors
 <td>扭转的彩带（一节节尖头相接，<code>twist-short</code> 每节短一些）；几股拧成的圆绳</td>
 </tr>
 <tr>
-<td><code>dots-glow</code>、<code>dots-scroll</code>、<code>dots-comet</code>、<code>dots-wave</code></td>
-<td>颜色流动的发光圆点；滚动的圆点；滑过淡色圆点的流星；波浪起伏的圆点</td>
+<td><code>dots-glow</code>、<code>dots-symbol</code>、<code>dots-scroll</code>、<code>dots-comet</code>、<code>dots-wave</code></td>
+<td>颜色流动的发光圆点；同样的发光菱形，也可以用 <code>symbol</code> 换成任意字符（<code>&#39;♥&#39;</code>、<code>&#39;★&#39;</code> …）；排成波浪、整体向右前进的圆点；滑过淡色圆点的流星；按短波浪上下起伏的圆点</td>
 </tr>
 </tbody></table>
 <ul>
-<li><code>colors</code>：1 到 8 个，每种式样按顺序循环使用。不给时，<code>neon</code>、<code>neon-dash</code>、<code>dots-glow</code> 用 <code>neonColors.spectrum</code>（另有 <code>neonColors.cool</code>、<code>neonColors.warm</code> 两组），其他式样用默认的三色。</li>
+<li><code>colors</code>：1 到 8 个，每种式样按顺序循环使用。不给时，<code>neon</code>、两种虚线、<code>dots-glow</code>、<code>dots-symbol</code> 用 <code>neonColors.spectrum</code>（另有 <code>neonColors.cool</code>、<code>neonColors.warm</code> 两组），其他式样用默认的三色。</li>
 <li><code>height</code>（默认 4）：线的粗细。音符、心跳、扭转、绳子和点线会按需要比它高一些，并占用这部分空间，所以上面的标题会被撑开。</li>
+<li><code>symbol</code>：<code>dots-symbol</code> 用来代替菱形的字符（一两个字符），按颜色显示，背后带光晕（emoji 保持自己的颜色）。</li>
 <li><code>running</code>：为 <code>false</code> 时停在原处（比如页面不在屏幕上）。应用在后台时也会停；系统要求减少动态效果时不动。</li>
 <li><code>style</code>、<code>testID</code>。宽度和父元素一样，自己测量。</li>
 </ul>
