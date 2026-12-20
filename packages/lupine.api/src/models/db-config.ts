@@ -48,6 +48,11 @@ export const enum DbEnvKeys {
   ORACLE_SCHEMA = 'ORACLE_SCHEMA',
   ORACLE_PRIVILEGE = 'ORACLE_PRIVILEGE',
 
+  // PostgreSQL
+  PG_CONNECTION_STRING = 'PG_CONNECTION_STRING',
+  PG_SSL = 'PG_SSL',
+  PG_SCHEMA = 'PG_SCHEMA',
+
   // SQL Server
   SQLSERVER_ENCRYPT = 'SQLSERVER_ENCRYPT',
   SQLSERVER_TRUST_SERVER_CERTIFICATE = 'SQLSERVER_TRUST_SERVER_CERTIFICATE',
@@ -112,6 +117,16 @@ export interface SqlServerConfig {
   domain?: string;
 }
 
+export interface PostgresConfig {
+  /** postgres://user:password@host:port/database (in place of DB_HOST …) */
+  connectionString?: string;
+  /** TLS: true, or the options of node's tls (JSON) */
+  ssl?: boolean | Record<string, unknown>;
+  /** the schema of the tables (search_path), public by default */
+  schema?: string;
+  idleTimeoutMillis?: number;
+}
+
 export interface DbConfig {
   type: string;
   host: string;
@@ -129,4 +144,5 @@ export interface DbConfig {
   mysqlConfig?: MysqlConfig;
   oracleConfig?: OracleConfig;
   sqlserverConfig?: SqlServerConfig;
+  postgresConfig?: PostgresConfig;
 }

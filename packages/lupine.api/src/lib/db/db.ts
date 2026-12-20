@@ -178,7 +178,7 @@ export class Db {
     if (this.type === 'sqlserver' || this.type === 'mssql') {
       return `[${field.replace(/]/g, ']]')}]`;
     }
-    if (this.type === 'oracle') {
+    if (this.type === 'oracle' || this.type === 'postgres') {
       return `"${field.replace(/"/g, '""')}"`;
     }
     return `\`${field.replace(/`/g, '``')}\``;

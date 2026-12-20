@@ -4,11 +4,13 @@ import {
   DbEnvKeys,
   MysqlConfig,
   OracleConfig,
+  PostgresConfig,
   SqliteJournalMode,
   SqlServerConfig,
 } from '../../models/db-config';
 import { DbSqlite } from './db-sqlite';
 import { DbMysql } from './db-mysql';
+import { DbPostgres } from './db-postgres';
 import { DbSqlServer } from './db-sqlserver';
 import { DbOracle } from './db-oracle';
 
@@ -81,7 +83,8 @@ export const getAppDbConfig = (appName?: string): DbConfig => {
     return value;
   };
 
-  const type = (getEnv(DbEnvKeys.DB_TYPE) || 'sqlite').trim().toLowerCase();
+  const rawType = (getEnv(DbEnvKeys.DB_TYPE) || 'sqlite').trim().toLowerCase();
+  const type = rawType === 'postgresql' || rawType === 'pg' ? 'postgres' : rawType;
   const poolMin = parseNonNegativeInteger(getEnv(DbEnvKeys.DB_POOL_MIN), DbEnvKeys.DB_POOL_MIN, 1);
   const poolMax = parseNonNegativeInteger(getEnv(DbEnvKeys.DB_POOL_MAX), DbEnvKeys.DB_POOL_MAX, 5);
   if (poolMax < 1 || poolMin > poolMax) {
@@ -211,6 +214,22 @@ export const getAppDbConfig = (appName?: string): DbConfig => {
       if (privilege !== undefined) oracleConfig.privilege = parseNonNegativeInteger(privilege, DbEnvKeys.ORACLE_PRIVILEGE, 0);
       config.oracleConfig = oracleConfig;
     }
+  } else if (type === 'postgres') {
+    // PG_SSL: true / false, or the options of node's tls as JSON ({"rejectUnauthorized":true,"ca":"…"})
+    const ssl = getEnv(DbEnvKeys.PG_SSL)?.trim();
+    const postgresConfig: PostgresConfig = {};
+    const connectionString = getEnv(DbEnvKeys.PG_CONNECTION_STRING);
+    const schema = getEnv(DbEnvKeys.PG_SCHEMA);
+    if (connectionString) postgresConfig.connectionString = connectionString;
+    if (ssl && ssl.startsWith('{')) {
+      try {
+        postgresConfig.ssl = JSON.parse(ssl);
+      } catch (error: any) {
+        throw new Error(`Invalid JSON value for ${DbEnvKeys.PG_SSL}: ${error.message}`);
+      }
+    } else if (ssl) postgresConfig.ssl = parseBool(ssl, DbEnvKeys.PG_SSL);
+    if (schema) postgresConfig.schema = schema;
+    config.postgresConfig = postgresConfig;
   } else if (type === 'sqlserver' || type === 'mssql') {
     const encrypt = getEnv(DbEnvKeys.SQLSERVER_ENCRYPT);
     const trustServerCertificate = getEnv(DbEnvKeys.SQLSERVER_TRUST_SERVER_CERTIFICATE);
@@ -297,6 +316,13 @@ export class DbHelper {
         const dbMysql = new DbMysql(option);
         await dbMysql.connect();
         return dbMysql;
+      case 'postgres':
+      case 'postgresql':
+      case 'pg': {
+        const dbPostgres = new DbPostgres(option);
+        await dbPostgres.connect();
+        return dbPostgres;
+      }
       case 'sqlserver':
       case 'mssql':
         const dbSqlServer = new DbSqlServer(option);

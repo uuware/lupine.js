@@ -15,7 +15,7 @@ esbuild.buildSync({
   outdir: outDir,
   platform: 'node',
   bundle: true,
-  external: ['better-sqlite3', 'mysql2', 'mysql2/promise', 'mssql', 'oracledb'],
+  external: ['better-sqlite3', 'mysql2', 'mysql2/promise', 'mssql', 'oracledb', 'pg'],
   format: 'cjs',
   jsx: 'automatic',
   jsxImportSource: 'lupine.web',

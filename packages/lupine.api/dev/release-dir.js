@@ -75,7 +75,7 @@ const versionOf = (name, apps) => {
 };
 
 // the drivers of the databases: only the ones of DB_TYPE / DB_TYPE:<app> (default sqlite) go into package.json
-const dbDrivers = { 'better-sqlite3': ['sqlite'], mysql2: ['mysql', 'mariadb'], oracledb: ['oracle'], mssql: ['sqlserver', 'mssql'] };
+const dbDrivers = { 'better-sqlite3': ['sqlite'], mysql2: ['mysql', 'mariadb'], oracledb: ['oracle'], mssql: ['sqlserver', 'mssql'], pg: ['postgres', 'postgresql', 'pg'] };
 const dbTypes = (apps) =>
   new Set(apps.map((a) => (process.env[`DB_TYPE:${a}`] || process.env['DB_TYPE'] || 'sqlite').trim().toLowerCase()));
 

@@ -103,6 +103,7 @@ export const restoreTables = async (db: Db, dump: Dump, names: string[]) => {
   await db.transaction(async (trx) => {
     if (db.type === 'sqlite') await trx.execute('PRAGMA defer_foreign_keys = ON');
     if (db.type === 'mysql') await trx.execute('SET FOREIGN_KEY_CHECKS = 0');
+    if (db.type === 'postgres') await trx.execute('SET CONSTRAINTS ALL DEFERRED');
     try {
       for (const p of plans) {
         await trx.execute(`DELETE FROM ${trx.escapeId(p.name)}`);

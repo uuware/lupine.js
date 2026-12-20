@@ -415,6 +415,7 @@ const watchServer = async (isDev, npmCmd, httpPort, serverRootPath, extraExterna
       'mysql2/promise',
       'mssql',
       'oracledb',
+      'pg',
       'nodemailer',
       'pdfkit',
       'sharp',
