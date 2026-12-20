@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { describe, it } from 'node:test';
-import { setMeta, setPageMetaTarget, setTitle } from './page-meta';
+import { setHeadHtml, setMeta, setPageMetaTarget, setTitle } from './page-meta';
 
 describe('setTitle, setMeta', () => {
   it('while the server renders a page: into the store of that request', () => {
@@ -33,5 +33,21 @@ describe('setTitle, setMeta', () => {
     setMeta('og:image', '/a.png');
     setMeta('description', undefined);
     assert.deepEqual(got, ['title Window', 'property og:image=/a.png', 'name description=undefined']);
+  });
+});
+
+describe('setHeadHtml', () => {
+  it('while the server renders a page: between its marks, once per key', () => {
+    const als = new AsyncLocalStorage<any>();
+    (globalThis as any).__SSR_ALS_PROPS__ = als;
+    const context: any = {};
+    als.run({ requestContext: context }, () => {
+      setHeadHtml('site', '<script async src="https://ads.example.com/a.js"></script>');
+      setHeadHtml('site', '<meta name="x" content="1">');
+      setHeadHtml('other', '<b>');
+      setHeadHtml('other', '');
+    });
+    delete (globalThis as any).__SSR_ALS_PROPS__;
+    assert.deepEqual(context.metaData, { 'html:site': '<!--head:site--><meta name="x" content="1"><!--/head:site-->' });
   });
 });

@@ -62,3 +62,63 @@ export const setMeta = (name: string, content: string | undefined) => {
     tag.setAttribute('content', content);
   }
 };
+
+/**
+ * A part of the head as it is (html: the scripts and tags of a site's settings: an analytics or ads script, a
+ * verification tag), under a key: setHeadHtml('site', '<script async src="…"></script>'). The same html again changes
+ * nothing; another one replaces it; undefined or '' removes it. While the server renders a page it goes into the head of
+ * that page between <!--head:key--> and <!--/head:key-->; in a browser the part between those marks (of the page the
+ * server sent, or of an earlier call) is kept when it is the same, or replaced: its scripts run as scripts added to a
+ * page do. Only html the site trusts (written by its developer), never a text of visitors.
+ */
+export const setHeadHtml = (key: string, html: string | undefined) => {
+  const k = key.replace(/[^A-Za-z0-9_.-]/g, '');
+  const text = html || '';
+  const context = requestContext();
+  if (context) {
+    const data = (context.metaData = context.metaData || {});
+    if (!text) delete data[`html:${k}`];
+    else data[`html:${k}`] = `<!--head:${k}-->${text}<!--/head:${k}-->`;
+    return;
+  }
+  const d = doc();
+  if (!d?.head) return;
+  // the part between the marks
+  const nodes: any[] = [];
+  let start: any = null;
+  let end: any = null;
+  for (const n of Array.from(d.head.childNodes) as any[]) {
+    if (n.nodeType === 8 && n.nodeValue === `head:${k}`) start = n;
+    else if (n.nodeType === 8 && n.nodeValue === `/head:${k}`) {
+      end = n;
+      break;
+    } else if (start) nodes.push(n);
+  }
+  if (start && end && (start.__html ?? nodes.map((n) => n.outerHTML ?? n.textContent ?? '').join('')) === text) return;
+  for (const n of nodes) n.remove();
+  if (!text) {
+    start?.remove();
+    end?.remove();
+    return;
+  }
+  if (!start || !end) {
+    start?.remove();
+    end?.remove();
+    start = d.createComment(`head:${k}`);
+    end = d.createComment(`/head:${k}`);
+    d.head.append(start, end);
+  }
+  start.__html = text;
+  const box = d.createElement('template');
+  box.innerHTML = text;
+  for (const n of Array.from(box.content.childNodes) as any[]) {
+    let node = n;
+    // a script made by innerHTML doesn't run: a new one with the same attributes and text does
+    if (n.nodeName === 'SCRIPT') {
+      node = d.createElement('script');
+      for (const a of Array.from(n.attributes) as any[]) node.setAttribute(a.name, a.value);
+      node.text = n.text;
+    }
+    end.before(node);
+  }
+};
