@@ -49,6 +49,8 @@ export type ActionDef = (
    */
   | { action: 'list'; name: string; op: 'add' | 'remove' | 'update' | 'clear' | 'toggle'; item?: Value; key?: string[]; sum?: string; index?: Value; max?: number }
   | { action: 'lang'; lang: Value }
+  /** the colors the visitor chose: light, dark, system (as the device), toggle (light ⇄ dark); kept on the device */
+  | { action: 'theme'; theme: Value }
   | { action: 'call'; name: string; args?: { [key: string]: Value } }
   /** sends the Form around the block (the next actions run only when it was saved) */
   | { action: 'form.submit' }

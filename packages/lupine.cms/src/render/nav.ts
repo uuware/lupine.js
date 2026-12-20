@@ -15,6 +15,9 @@ export { splitLang } from '../shared/routes';
 /** the address of a path in a language (web: with the language unless it is the default one) */
 export const pathIn = (path: string, lang: string, site: SiteInfo): string => {
   if (isExternal(path) || path.startsWith('#')) return path;
+  // '/#games': the path in the language, then its part
+  const at = path.indexOf('#');
+  if (at > 0) return pathIn(path.slice(0, at), lang, site) + path.slice(at);
   const clean = path.startsWith('/') ? path : `/${path}`;
   if (Platform.OS !== 'web' || !lang || lang === site.langs[0]) return clean;
   return clean === '/' ? `/${lang}` : `/${lang}${clean}`;
@@ -41,9 +44,38 @@ export interface CmsNavigator {
   lang: (lang: string, current: { path: string; site: SiteInfo }) => void;
 }
 
+// the window of a browser (none in an app); the app's types have no DOM
+const page: any = typeof (globalThis as any).document === 'object' ? globalThis : undefined;
+
+/**
+ * scrolls to the node of that anchor (its testID) once it is shown: a page that was just opened shows it a moment
+ * later (its data). Only on the web; an app has no addresses of its parts.
+ */
+export const scrollToAnchor = (anchor: string, tries = 40) => {
+  if (!page || !anchor) return;
+  const find = () => {
+    const el = page.document.querySelector(`[data-testid="${String(anchor).replace(/["\\]/g, '\\$&')}"]`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else if (tries-- > 0) page.setTimeout(find, 50);
+  };
+  find();
+};
+
 export const navigator: CmsNavigator = {
   go: (to, replace) => {
     if (isExternal(to)) return void openURL(to);
+    // '#games' or '/#games': a part of this page or of another one (the address keeps no #: the router's paths have none)
+    const at = to.indexOf('#');
+    if (at >= 0) {
+      const path = to.slice(0, at);
+      const anchor = decodeURIComponent(to.slice(at + 1));
+      const here = page ? page.location.pathname : '';
+      if (path && path !== here) {
+        if (replace) router.replace(path);
+        else router.push(path);
+      }
+      return scrollToAnchor(anchor);
+    }
     if (replace) router.replace(to);
     else router.push(to);
   },

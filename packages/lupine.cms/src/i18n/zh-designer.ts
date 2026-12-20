@@ -408,6 +408,13 @@ export const zhDesigner: CmsTexts = {
     showAMessage: '显示提示', // Show a message
     setAValueOf: '设置页面状态', // Set a value of the page
     switchTheLanguage: '切换语言', // Switch the language
+    switchTheColors: '切换配色（浅色、深色）', // Switch the colors (light, dark)
+    colors: '配色', // Colors
+    lightDarkToggle: '浅色 ⇄ 深色', // Light ⇄ dark
+    light: '浅色', // Light
+    dark: '深色', // Dark
+    asTheDevice: '跟随设备', // As the device
+    anchorHint: '#锚点：跳到本页的某个块（它的锚点）；/页面#锚点：另一个页面的', // #anchor: to a block of this page (its anchor); /page#anchor: of another page
     callTheAppS: '调用应用的函数', // Call the app's function
     sendTheFormIt: '提交所在的表单', // Send the form it is in
     loadTheDataOf: '重新载入页面数据', // Load the data of the page again

@@ -17,6 +17,7 @@ const ACTIONS: { action: ActionDef['action']; label: () => string; make: () => A
   { action: 'set', label: () => T('events.setAValueOf', 'Set a value of the page'), make: () => ({ action: 'set', name: 'count', value: { $expr: 'state.count + 1' } }) },
   { action: 'list', label: () => T('events.changeAList', 'Change a list (a cart, things picked)'), make: () => ({ action: 'list', name: 'local.cart', op: 'add', item: { $expr: '{ id: item.id, qty: 1 }' }, key: ['id'], sum: 'qty' }) },
   { action: 'lang', label: () => T('events.switchTheLanguage', 'Switch the language'), make: () => ({ action: 'lang', lang: 'en' }) },
+  { action: 'theme', label: () => T('events.switchTheColors', 'Switch the colors (light, dark)'), make: () => ({ action: 'theme', theme: 'toggle' }) },
   { action: 'call', label: () => T('events.callTheAppS', "Call the app's function"), make: () => ({ action: 'call', name: '' }) },
   { action: 'form.submit', label: () => T('events.sendTheFormIt', 'Send the form it is in'), make: () => ({ action: 'form.submit' }) },
   { action: 'reload', label: () => T('events.loadTheDataOf', 'Load the data of the page again'), make: () => ({ action: 'reload' }) },
@@ -85,7 +86,7 @@ const ActionEditor = (p: { id: string; event: string; index: number }) => {
       </div>
       {kind === 'go' ? (
         <>
-          <Row label={T('events.page', 'Page')}>
+          <Row label={T('events.page', 'Page')} hint={T('events.anchorHint', '#anchor: to a block of this page (its anchor); /page#anchor: of another page')}>
             <LinkInput value={() => (typeof (a() as any)?.to === 'string' ? (a() as any).to : '')} onChange={(v) => set('to', v)} />
           </Row>
           <Row label={T('events.replace', 'Replace')}>
@@ -134,6 +135,13 @@ const ActionEditor = (p: { id: string; event: string; index: number }) => {
           </Row>
           {field('index', 'expr', T('events.index', 'Or by its place'))}
         </>
+      ) : kind === 'theme' ? (
+        field('theme', 'select', T('events.colors', 'Colors'), [
+          { value: 'toggle', label: T('events.lightDarkToggle', 'Light ⇄ dark') },
+          { value: 'light', label: T('events.light', 'Light') },
+          { value: 'dark', label: T('events.dark', 'Dark') },
+          { value: 'system', label: T('events.asTheDevice', 'As the device') },
+        ])
       ) : kind === 'lang' ? (
         field('lang', 'select', T('events.language', 'Language'), ds.site().langs.map((l) => ({ value: l, label: ds.site().langNames?.[l] || l })))
       ) : kind === 'flow.run' ? (

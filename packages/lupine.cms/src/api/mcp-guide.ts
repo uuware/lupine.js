@@ -105,9 +105,11 @@ between. Read again and redo the change.
 - Form { "offline": true }: a new record without a connection waits on the device (local.outbox) and is sent later.
 - Comments { "collection": "task", "record": "{{ record.id }}" } (a collection with comments); NoticeBell { "to":
   "/notices" } and NoticeList: the notices of the member.
-- Actions (events): go {to}, back, open {url}, toast {text, kind}, set {name, value} (state; local.x on the device),
+- Actions (events): go {to} ("#anchor": scrolls to the block of this page with that anchor; "/#games": of another
+  page), back, open {url}, toast {text, kind}, set {name, value} (state; local.x on the device),
   list {name: "local.cart", op: add|toggle|update|remove|clear, item: { "$expr": "{ id: item.id, qty: 1 }" }, key: ["id"],
-  sum: "qty", max}, lang {lang},
+  sum: "qty", max}, lang {lang}, theme {theme: toggle|light|dark|system} (the colors the visitor chose; {{ theme }}
+  is "light" or "dark": a sun or a moon on the button),
   call {name, args} (a function of the app), form.submit, reload, member.logout,
   flow.run {flow, mode, input, onSuccess, onError, confirm}, csv {collection, filter, name} (its records as a CSV file:
   shared on a phone, downloaded on a computer; by the rules of export), print (the page in the browser without the

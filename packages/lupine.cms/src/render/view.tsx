@@ -216,7 +216,8 @@ const showMeta = (page: PageDoc | undefined, ctx: RenderCtx) => {
   const s = scopeOf(ctx);
   const name = ctx.site.name ? (typeof ctx.site.name === 'string' ? ctx.site.name : pickText(ctx.site.name, ctx.lang, ctx.defaultLang)) : '';
   const title = page?.meta?.title ? resolveText(page.meta.title, s) : '';
-  setTitle(title && name && title !== name ? `${title} | ${name}` : title || name);
+  // the name of the site after the title, unless the title has it already ('Games | uuware')
+  setTitle(title && name && !String(title).includes(name) ? `${title} | ${name}` : title || name);
   const description = page?.meta?.description ? String(resolveText(page.meta.description, s) ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) : '';
   const image = page?.meta?.image ? resolveText(page.meta.image, s) : '';
   // what search engines and the previews of a link (chats, social sites) show; a page without them: none of the last

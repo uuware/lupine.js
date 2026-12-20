@@ -3,6 +3,7 @@ import type { CmsNode, MenuView, PageDoc, RouteResult, SiteInfo, Value } from '.
 import type { FormCollection } from '../shared/collections';
 import type { ValueScope } from '../shared/values';
 import { localState } from './local';
+import { theme } from 'lupine.native.components';
 import type { SwatchLook } from '../shared/swatches';
 
 /** the id of the CMS document whose page is shown on top ('' before it has come): `shown` in expressions (a frame
@@ -77,6 +78,8 @@ export const scopeOf = (ctx: RenderCtx): ValueScope => ({
     path: ctx.path,
     shown: shownDoc(),
     printing: printingNow() || ctx.params?.print === '1',
+    // the colors shown: 'light' or 'dark' (a sun or a moon on a button)
+    theme: theme().mode,
     ...ctx.locals,
   },
 });

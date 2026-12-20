@@ -104,7 +104,14 @@ defineBlock({
       const ua = userAgent();
       setPhone(phoneOf(ua, touchable()));
       setEmbedded(inAppBrowser(ua));
-      if (b.get('autoOpen') === true && phone() !== 'other' && storeOf(phone())) open();
+      // once in a visit of the browser: back from the app (or from the store), the page stays
+      if (b.get('autoOpen') === true && phone() !== 'other' && storeOf(phone()) && launch()) {
+        const seen = (globalThis as any).sessionStorage;
+        const key = `cms-open:${launch()}`;
+        if (seen?.getItem(key) === '1') return;
+        seen?.setItem(key, '1');
+        setTimeout(open, 250);
+      }
     });
     const storeOf = (p: Phone) => (p === 'android' ? str('googlePlay') : p === 'ios' ? str('appStore') : '');
     const dark = () => b.get('dark') !== false;

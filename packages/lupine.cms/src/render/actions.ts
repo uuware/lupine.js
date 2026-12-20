@@ -1,7 +1,7 @@
 // What an event does: a list of actions, one after another (a call is awaited). Pages have no scripts: an action is
 // one of these, or a function of the app's code (defineFunction).
 
-import { MessageBox, Toast } from 'lupine.native.components';
+import { MessageBox, setThemePref, theme, Toast } from 'lupine.native.components';
 import type { ActionDef } from '../shared/model';
 import { resolveNamed, resolveText, resolveValue } from '../shared/values';
 import { getFunction } from '../blocks/registry';
@@ -65,6 +65,10 @@ const runAction = async (a: ActionDef, ctx: RenderCtx): Promise<unknown> => {
     }
     case 'lang':
       return navigator.lang(resolveText(a.lang, s), { path: ctx.path, site: ctx.site });
+    case 'theme': {
+      const want = String(resolveText(a.theme, s) ?? '');
+      return setThemePref(want === 'toggle' ? (theme().mode === 'dark' ? 'light' : 'dark') : want || 'system');
+    }
     case 'call': {
       const fn = getFunction(a.name);
       if (!fn) throw new Error(`no function ${a.name}`);
