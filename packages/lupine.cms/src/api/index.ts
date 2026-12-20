@@ -226,7 +226,8 @@ const json = (v: string | undefined) => {
 const CREATES_A_MINUTE = 20;
 const creates = new Map<string, { at: number; n: number }>();
 const tooMany = (req: ServerRequest, counts = creates, most = CREATES_A_MINUTE) => {
-  const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+  // the address as the trusted proxies give it (CLIENT_IP_HEADER, TRUSTED_PROXY_HOPS), not a header anybody can send
+  const ip = getClientIp(req as any) || '';
   const now = Date.now();
   if (counts.size > 5000) for (const [k, v] of counts) if (now - v.at > 60000) counts.delete(k);
   const c = counts.get(ip);
@@ -902,14 +903,14 @@ export class CmsApi implements IApiBase {
         }
       });
     r.get('/comments', commentRoute(async (req, res, def, who) => ok(req, res, await listComments(def, Number(q(req, 'id')), who, { limit: Number(q(req, 'limit')) || undefined, before: Number(q(req, 'before')) || undefined }))));
-    // { c, id, body, rating?, parent?, lang? }
+    r.post('/comment/edit', commentRoute(async (req, res, def, who) => ok(req, res, { item: await editComment(def, Number(body(req).comment), body(req).body, who) })));
+    r.post('/comment/delete', commentRoute(async (req, res, def, who) => ok(req, res, { done: await deleteComment(def, Number(body(req).comment), who) })));
+    r.post('/comment/status', commentRoute(async (req, res, def, who) => ok(req, res, { done: await setCommentStatus(def, Number(body(req).comment), body(req).status, who, { lang: body(req).lang }) })));
+    // { c, id, body, rating?, parent?, lang? } (after /comment/…: the router takes the first route whose path starts the address)
     r.post('/comment', commentRoute(async (req, res, def, who) => {
       const b = body(req);
       return ok(req, res, { item: await addComment(def, Number(b.id), b, who, { lang: typeof b.lang === 'string' ? b.lang : undefined }) });
     }));
-    r.post('/comment/edit', commentRoute(async (req, res, def, who) => ok(req, res, { item: await editComment(def, Number(body(req).comment), body(req).body, who) })));
-    r.post('/comment/delete', commentRoute(async (req, res, def, who) => ok(req, res, { done: await deleteComment(def, Number(body(req).comment), who) })));
-    r.post('/comment/status', commentRoute(async (req, res, def, who) => ok(req, res, { done: await setCommentStatus(def, Number(body(req).comment), body(req).status, who, { lang: body(req).lang }) })));
 
     // ---- notices of the member who asks (notices.ts)
     r.get('/notices', route(async (req, res) => {
