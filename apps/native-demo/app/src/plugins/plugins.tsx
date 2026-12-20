@@ -3,6 +3,7 @@ import { AdMob, BannerAd, testUnits } from 'lupine.native.plugins/admob';
 import { Alipay } from 'lupine.native.plugins/alipay';
 import { GoogleSignIn } from 'lupine.native.plugins/google-signin';
 import { Purchases } from 'lupine.native.plugins/purchases';
+import { Push } from 'lupine.native.plugins/push';
 import { Wechat } from 'lupine.native.plugins/wechat';
 
 // The SDK plugins: what works without an account of your own works, the rest shows the answer of the SDK.
@@ -46,6 +47,9 @@ export const App = () => (
       </Section>
       <Section title='Purchases' available={Purchases.available()}>
         <Button title='customer' onPress={run('customerInfo', Purchases.customerInfo)} />
+      </Section>
+      <Section title='Push' available={Push.available()}>
+        <Button title='token' onPress={run('token', Push.token)} />
       </Section>
       <Section title='AdMob (test ads)' available={AdMob.available}>
         <Button title='consent' onPress={run('consent', AdMob.requestConsent)} />

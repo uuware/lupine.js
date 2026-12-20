@@ -1,6 +1,6 @@
 {
   "name": "lupine.native.plugins",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "license": "MIT",
   "author": "uuware.com",
   "homepage": "https://github.com/uuware/lupine.js",
@@ -9,7 +9,7 @@
     "url": "https://github.com/uuware/lupine.js.git",
     "directory": "packages/lupine.native.plugins"
   },
-  "description": "Plugins of lupine.native: ads, payments, sign-in, PDF, ONNX. Only those that an app names are compiled.",
+  "description": "Plugins of lupine.native: ads, payments, sign-in, push, PDF, ONNX. Only those that an app names are compiled.",
   "sideEffects": false,
   "engines": {
     "node": ">= 20"
@@ -30,12 +30,14 @@
     "./pdf/package.json": "./pdf/package.json",
     "./purchases": "./purchases/src/index.ts",
     "./purchases/package.json": "./purchases/package.json",
+    "./push": "./push/src/index.ts",
+    "./push/package.json": "./push/package.json",
     "./wechat": "./wechat/src/index.ts",
     "./wechat/package.json": "./wechat/package.json"
   },
   "dependencies": {
     "lupine.core": "^1.1.3",
-    "lupine.native.core": "^1.1.5"
+    "lupine.native.core": "^1.1.10"
   },
   "peerDependencies": {
     "onnxruntime-web": "^1.24.0"

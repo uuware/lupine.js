@@ -32,7 +32,7 @@ Parts of the app:
 | 3D | `app/src/three` | three.js on OpenGL ES / WebGL |
 | Notes | `app/src/notes` | notes on the server, through the API of `api/` |
 | Whiteboard | `app/src/board` | drawing together, up to 10 people: a WebSocket of the API of `api/` (`api.ws`, `WsRooms`) |
-| Plugins | `app/src/plugins` | WeChat, Alipay, Google, purchases, AdMob (build with `--variant=plugins`) |
+| Plugins | `app/src/plugins` | WeChat, Alipay, Google, purchases, push, AdMob (build with `--variant=plugins`) |
 
 ```bash
 npm run dev                                                        # native-demo in APPS of .env: http://native-demo.app.localhost:<HTTP_PORT>/

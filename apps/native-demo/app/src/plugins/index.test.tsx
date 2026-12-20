@@ -57,6 +57,8 @@ const harmony = async () => {
   await attempt('alipay: the plugin', () => reach('alipay.none'), (v: unknown) => linked(v) && /alipay.none/.test(String(v)));
   await attempt('purchases: IAP Kit', () => reach('purchases.configure', '', '', false), (v: unknown) => (console.log(`TEST info purchases: ${v}`), linked(v)));
   await attempt('purchases: offerings', () => reach('purchases.offerings'), (v: unknown) => /IAP Kit/.test(String(v)));
+  // push: an answer (a token, or why not: the simulator, Firebase options of the demo), not none
+  await attempt('push answers', () => bridge.call('push.token').then((t: unknown) => `token ${String(t).length}`, (e: Error) => e.message), (v: unknown) => (console.log(`TEST info push: ${v}`), /^token \d+|^push: /.test(String(v))));
   const pdf = `${files.cache}/tiny.pdf`;
   await files.write(pdf, tinyPdf());
   const pages = await Pdf.pages(pdf).catch((e: Error) => e.message);
@@ -91,6 +93,8 @@ const main = async () => {
     await attempt('purchases answer', Purchases.customerInfo, (v: unknown) => /configure comes first/.test(String(v)));
     await attempt('admob initialize', AdMob.initialize, (v: unknown) => !/error/.test(String(v)));
     await attempt('admob interstitial', () => AdMob.load('interstitial', testUnits.interstitial), (v: unknown) => (console.log(`TEST info interstitial: ${v ?? 'loaded'}`), v !== 'error: no answer'));
+    // push: an answer (a token, or why not: the simulator, Firebase options of the demo), not none
+    await attempt('push answers', () => bridge.call('push.token').then((t: unknown) => `token ${String(t).length}`, (e: Error) => e.message), (v: unknown) => (console.log(`TEST info push: ${v}`), /^token \d+|^push: /.test(String(v))));
     for (let t = 0; t < 20000 && !banner(); t += 250) await sleep(250);
     console.log(`TEST info banner: ${banner()}`);
     check('admob banner', banner() !== '');

@@ -1,0 +1,37 @@
+{
+  "private": true,
+  "description": "Push notifications for lupine native apps: APNs on iOS, Firebase Cloud Messaging on Android, Push Kit on HarmonyOS. Options: firebaseAppId, firebaseApiKey, firebaseProjectId, firebaseSenderId (Android, from google-services.json); clientId (HarmonyOS, of AppGallery Connect).",
+  "lupineNative": {
+    "ios": {
+      "sources": "ios",
+      "frameworks": [
+        "UserNotifications"
+      ],
+      "entitlements": {
+        "aps-environment": "development"
+      }
+    },
+    "android": {
+      "sources": "android/java",
+      "manifest": "android/AndroidManifest.xml",
+      "modules": [
+        "com.uuware.lupine.push.PushModule"
+      ],
+      "dependencies": [
+        "com.google.firebase:firebase-messaging:26.0.3"
+      ]
+    },
+    "harmony": {
+      "sources": "harmony",
+      "modules": [
+        "PushPlugin"
+      ],
+      "metadata": [
+        {
+          "name": "client_id",
+          "value": "{{clientId}}"
+        }
+      ]
+    }
+  }
+}

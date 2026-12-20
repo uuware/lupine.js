@@ -13,6 +13,7 @@ The SDKs of other makers for [lupine.native.core](https://www.npmjs.com/package/
 | `lupine.native.plugins/apple-signin` | Sign in with Apple | iOS, macOS |
 | `lupine.native.plugins/google-signin` | Sign in with Google | Android, iOS, macOS, web |
 | `lupine.native.plugins/purchases` | in-app purchases and subscriptions (RevenueCat) | Android, iOS |
+| `lupine.native.plugins/push` | push notifications (APNs, Firebase Cloud Messaging, Push Kit) | Android, iOS, HarmonyOS |
 | `lupine.native.plugins/admob` | AdMob banners, interstitial and rewarded ads, consent | Android, iOS |
 | `lupine.native.plugins/pdf` | pages of PDF files as pictures | Android, iOS, macOS |
 | `lupine.native.plugins/onnx` | ONNX models on the device (ONNX Runtime), in a worker too | Android, iOS, macOS, Windows, web |

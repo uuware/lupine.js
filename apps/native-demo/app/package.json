@@ -45,6 +45,13 @@
           "purchases": {},
           "wechat": {
             "appId": "wx0000000000000000"
+          },
+          "push": {
+            "firebaseAppId": "1:123456789012:android:0123456789abcdef",
+            "firebaseApiKey": "demo-not-a-key",
+            "firebaseProjectId": "lupine-demo",
+            "firebaseSenderId": "123456789012",
+            "clientId": "123456789"
           }
         }
       }
