@@ -5,11 +5,15 @@
 // marked paid). CMS_PAYMENT of .env names the provider; without it a site in development (NODE_ENV=development) has
 // `mock`, a page of the server with Pay, Fail and Cancel, so that the whole way is tried without an account of a
 // provider. A site in production without a provider has no payments (the step fails).
-import { randomBytes } from 'crypto';
+import crypto, { randomBytes } from 'crypto';
+import { apiCache, getClientIp } from 'lupine.api';
 import type { ServerRequest } from 'lupine.api';
+import { appEnv } from './mail';
+import { originOf } from './route';
 import { changed, db, now } from './db';
 import { getFlow, runFlow } from './flows';
 import { touchLater } from './live';
+import { encodeQR } from 'lupine.native.components/qrcode';
 
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'cancelled';
 export interface Payment {
@@ -34,28 +38,85 @@ export interface Payment {
   paid_at: string | null;
 }
 
+/** what a provider is told when a payment starts */
+export interface PayContext {
+  /** the address of the site (PAY_ORIGIN of .env, else as the payer asked for it) */
+  origin: string;
+  /** where the payer comes back to: the payment's back, on the site */
+  returnUrl: string;
+  /** where the provider tells how it went: <origin>/api/cms/pay/notify/<provider> */
+  notifyUrl: string;
+  /** the payer's address and browser (some providers want them) */
+  ip: string;
+  userAgent: string;
+}
+
+/** what a provider's call says: how a payment went (amount in cents, checked), or a call to answer and forget */
+export type PayNotice =
+  | { token: string; status: 'paid' | 'failed'; ref?: string; answer?: string; amount?: number; currency?: string }
+  | { ignore: true; answer?: string };
+
 export interface PaymentProvider {
   name: string;
   /** where the payer goes to pay (an address of the provider, or a path of this server), and the provider's own id */
-  start: (p: Payment) => Promise<{ url: string; ref?: string }>;
+  /** qr: a code to scan instead (WeChat Native pay): the server shows it on /api/cms/pay/qr */
+  start: (p: Payment, ctx: PayContext) => Promise<{ url: string; ref?: string; qr?: string }>;
   /**
-   * POST /api/cms/pay/notify/<name>: the provider says how a payment went (check its signature here). null: not a
-   * call of the provider (refused). answer: the text it wants back ("success"); default ok.
+   * POST /api/cms/pay/notify/<name>: the provider says how a payment went (check its signature here: req.locals.body
+   * is the body as it came). null: not a call of the provider (refused). answer: the text it wants back ("success").
    */
-  notify?: (req: ServerRequest) => Promise<{ token: string; status: 'paid' | 'failed'; ref?: string; answer?: string } | null>;
+  notify?: (req: ServerRequest) => Promise<PayNotice | null>;
 }
 
 const providers = new Map<string, PaymentProvider>();
-/** a provider of payments (the app's code); CMS_PAYMENT=<its name> makes it the site's */
+/** a provider of payments (the app's code, or lupine.cms/pay-stripe, pay-alipay, pay-wechat); CMS_PAYMENT names those of the site */
 export const definePaymentProvider = (p: PaymentProvider) => void providers.set(p.name, p);
-/** the provider of the site: CMS_PAYMENT; none: mock in development, else none */
-export const paymentProvider = (): PaymentProvider | null => {
-  const name = process.env.CMS_PAYMENT || (process.env.NODE_ENV === 'development' ? 'mock' : '');
-  return (name && providers.get(name)) || null;
+/** the names of CMS_PAYMENT (stripe or wechat,alipay: the first is the default); none: mock in development */
+const enabled = () => {
+  const list = (process.env.CMS_PAYMENT || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return list.length ? list : process.env.NODE_ENV === 'development' ? ['mock'] : [];
+};
+/** a provider of the site (by name, else its first); none: null */
+export const paymentProvider = (name?: string): PaymentProvider | null => {
+  const names = enabled();
+  const pick = name ? (names.includes(name) ? name : '') : names[0];
+  return (pick && providers.get(pick)) || null;
+};
+
+/** the context of a payment that starts in a request (a flow of a form, a page) */
+const payContext = (provider: string, back: string | null): PayContext => {
+  let req: any = null;
+  try {
+    req = apiCache.getAsyncStore().req;
+  } catch {}
+  const origin = (appEnv('PAY_ORIGIN') || '').replace(/\/+$/, '') || (req ? originOf(req) : '') || 'http://localhost';
+  return {
+    origin,
+    returnUrl: origin + (back || '/'),
+    notifyUrl: `${origin}/api/cms/pay/notify/${provider}`,
+    ip: req ? getClientIp(req) : '',
+    userAgent: String(req?.headers?.['user-agent'] || ''),
+  };
 };
 
 // the page of the server where a payment of the mock provider is paid (or not)
 definePaymentProvider({ name: 'mock', start: async (p) => ({ url: `/api/cms/pay/mock?t=${p.token}` }) });
+
+/** a key of PEM, or the bare base64 of one (PKCS#8 / PKCS#1 private key, SPKI public key) */
+export const keyOf = (text: string, kind: 'private' | 'public') => {
+  const t = text.trim().replace(/\\n/g, '\n');
+  if (t.includes('-----BEGIN')) return kind === 'private' ? crypto.createPrivateKey(t) : crypto.createPublicKey(t);
+  const der = Buffer.from(t.replace(/\s+/g, ''), 'base64');
+  if (kind === 'public') return crypto.createPublicKey({ key: der, format: 'der', type: 'spki' });
+  try {
+    return crypto.createPrivateKey({ key: der, format: 'der', type: 'pkcs8' });
+  } catch {
+    return crypto.createPrivateKey({ key: der, format: 'der', type: 'pkcs1' });
+  }
+};
+
+/** the cents of an amount (most currencies); JPY, KRW … have no smaller unit */
+export const ZERO_DECIMAL = new Set(['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF']);
 
 export class PaymentError extends Error {
   constructor(public code: string, message: string) {
@@ -103,9 +164,11 @@ export const createPayment = async (o: {
   member?: string | null;
   /** the language of a title in each language */
   lang?: unknown;
+  /** one of CMS_PAYMENT (wechat or alipay); default its first */
+  provider?: unknown;
 }): Promise<Payment & { url: string }> => {
-  const provider = paymentProvider();
-  if (!provider) throw new PaymentError('no_payment', 'This site takes no payments (CMS_PAYMENT).');
+  const provider = paymentProvider(o.provider ? String(o.provider) : undefined);
+  if (!provider) throw new PaymentError('no_payment', o.provider ? `This site takes no payments with ${o.provider} (CMS_PAYMENT).` : 'This site takes no payments (CMS_PAYMENT).');
   const cents = Math.round(Number(o.amount) * 100);
   if (!Number.isFinite(cents) || cents <= 0 || cents > 1e10) throw new PaymentError('bad_amount', 'The amount: more than 0.');
   const currency = String(o.currency || 'CNY').toUpperCase();
@@ -121,9 +184,11 @@ export const createPayment = async (o: {
     [token, provider.name, cents, currency, textIn(o.title, typeof o.lang === 'string' ? o.lang : undefined).slice(0, 200), 'pending', o.collection ? String(o.collection).slice(0, 60) : null, Number.isFinite(recordId) ? recordId : null, flow, sitePath(o.back), o.member || null, at, at],
   );
   const p = (await getPayment(token))!;
-  const started = await provider.start(p);
-  if (started.ref) await d.execute('UPDATE $__cms_payment SET provider_ref = ? WHERE id = ?', [String(started.ref).slice(0, 120), p.id]);
-  return { ...p, provider_ref: started.ref ?? null, url: started.url };
+  const started = await provider.start(p, payContext(provider.name, p.back));
+  // a code to scan is kept as the provider's ref until it is paid (then its id)
+  const ref = started.qr ? 'qr:' + started.qr : started.ref;
+  if (ref) await d.execute('UPDATE $__cms_payment SET provider_ref = ? WHERE id = ?', [String(ref).slice(0, 120), p.id]);
+  return { ...p, provider_ref: ref ?? null, url: started.qr ? `/api/cms/pay/qr?t=${p.token}` : started.url };
 };
 
 /**
@@ -147,6 +212,32 @@ export const settlePayment = async (token: string, status: Exclude<PaymentStatus
     }
   }
   return p;
+};
+
+/** the page with the code to scan (WeChat Native pay): it asks how the payment goes, and goes back when it is paid */
+export const qrPage = (p: Payment) => {
+  const text = (p.provider_ref || '').replace(/^qr:/, '');
+  const q = encodeQR(text, { ecLevel: 'M' });
+  const m = 4;
+  const n = q.size + m * 2;
+  let d = '';
+  for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) if (q.modules[y * q.size + x]) d += `M${x + m} ${y + m}h1v1h-1z`;
+  return `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(p.title) || 'Payment'}</title>
+<style>body{font-family:system-ui,sans-serif;max-width:420px;margin:40px auto;padding:0 20px;color:#111;text-align:center}
+.amount{font-size:28px;font-weight:700;margin:8px 0}svg{width:240px;height:240px}#status{color:#555}</style></head>
+<body><h2>${esc(p.title) || 'Payment'}</h2><div class="amount">${esc(p.currency)} ${p.amount.toFixed(2)}</div>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><rect width="${n}" height="${n}" fill="#fff"/><path d="${d}" fill="#000"/></svg>
+<p id="status">${p.status === 'pending' ? 'Scan with WeChat to pay · 微信扫码支付' : esc(p.status)}</p>
+<script>
+(function poll() {
+  fetch('/api/cms/pay/status?t=${p.token}').then(function (r) { return r.json(); }).then(function (j) {
+    if (j.status === 'pending') return setTimeout(poll, 2000);
+    document.getElementById('status').textContent = j.status;
+    if (j.status === 'paid' && j.back) location.href = j.back;
+  }).catch(function () { setTimeout(poll, 5000); });
+})();
+</script></body></html>`;
 };
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

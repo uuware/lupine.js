@@ -15,7 +15,7 @@ import { checkPath } from '../shared/routes';
 import { checkSwatches } from '../shared/swatches';
 import { addComment, deleteComment, editComment, listComments, setCommentStatus } from './comments';
 import { listNotices, notify, readNotices } from './notices';
-import { getPayment, mockPage, paymentProvider, settlePayment } from './payments';
+import { getPayment, mockPage, paymentProvider, qrPage, settlePayment } from './payments';
 import { openLive, touch, waitForChange } from './live';
 import { errorsOf, validateDoc } from '../shared/validate';
 import { cmsText } from '../shared/i18n';
@@ -54,6 +54,7 @@ import { keyOf, mcpGet, mcpPost, saveBlockCatalog } from './mcp';
 import { deleteMedia, isMediaName, listMedia, putMedia, saveMedia, sendMedia } from './media';
 import { mediaPublicUrl, sendStored } from './media-store';
 import { useCmsBackups } from './site-backup';
+import { cmsWebhook } from './webhooks';
 import { applyCollectionDraft, compareCollection, discardDraft, draftOf, planRebuild, saveCollectionDraft } from './collection-drafts';
 import {
   createRecord, DataError, deleteCollection, grantOf, deleteRecord, getCollection, getRecord, listCollections, listRecords, saveCollection, updateRecord, Who,
@@ -128,6 +129,10 @@ export type { Schedule, ScheduleAction } from './store';
 export { listCollections, getCollection, saveCollection, listRecords, getRecord, createRecord, updateRecord, deleteRecord, DataError, onRecord } from './collections';
 export { notify, listNotices, readNotices } from './notices';
 export { definePaymentProvider, createPayment, settlePayment, getPayment, paymentProvider, shownPayment } from './payments';
+export type { PayContext, PayNotice } from './payments';
+export { defineCmsWebhook } from './webhooks';
+export type { WebhookHandler, WebhookAnswer } from './webhooks';
+export { changeMemberRoles } from './members';
 export type { Payment, PaymentProvider, PaymentStatus } from './payments';
 export { sitemapXml, rssXml, robotsTxt, cmsSeoRoutes, cmsRootRoutes } from './seo';
 export { definePlugin, listPlugins, pluginsReady } from './plugins';
@@ -1216,6 +1221,7 @@ export class CmsApi implements IApiBase {
       return fail(req, res, r.status && r.status < 500 ? r.status : 500, r.code || 'error', r.status && r.status < 500 ? r.message || '' : 'The flow failed.', r.errors ? { errors: r.errors } : {});
     }));
     // an outside service (a payment, another site): POST /api/cms/hook/<flow>?key=… (or the header X-Cms-Key); the body is the input.
+    // A hook of code (defineCmsWebhook) of that name comes first.
     // A text answer is sent as text (some services want "success"), others as JSON.
     r.post('/hook', route(async (req, res) => {
       const url = String(req.locals.urlWithoutQuery || '');
@@ -1226,6 +1232,14 @@ export class CmsApi implements IApiBase {
         // a broken name
       }
       if (tooMany(req, hookCalls, HOOKS_A_MINUTE)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
+      // one of code (webhooks.ts: lupine.cms/revenuecat, the app's): it checks the call itself
+      const handler = name ? cmsWebhook(name) : undefined;
+      if (handler) {
+        const a = await handler(req);
+        res.writeHead(a.status || 200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify(a.body ?? { ok: (a.status || 200) < 400 }));
+        return true;
+      }
       const def = name ? await getFlow(name) : undefined;
       const key = String(req.headers['x-cms-key'] || q(req, 'key') || '');
       // the same answer for no flow and a wrong key
@@ -1264,16 +1278,37 @@ export class CmsApi implements IApiBase {
       const after = await settlePayment(p.token, status);
       return ok(req, res, { status: after?.status, back: p.back });
     }));
+    // the code to scan of a payment (WeChat Native pay), and how a payment goes (?t=: its secret)
+    r.get('/pay/qr', route(async (req, res) => {
+      const p = await getPayment(String(q(req, 't') || ''));
+      if (!p || !String(p.provider_ref || '').startsWith('qr:')) return fail(req, res, 404, 'no_payment', 'No such payment.');
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(qrPage(p));
+      return true;
+    }));
+    r.get('/pay/status', route(async (req, res) => {
+      const p = await getPayment(String(q(req, 't') || ''));
+      if (!p) return fail(req, res, 404, 'no_payment', 'No such payment.');
+      return ok(req, res, { status: p.status, back: p.status === 'paid' ? p.back : null });
+    }));
     r.post('/pay/notify', route(async (req, res) => {
       const url = String(req.locals.urlWithoutQuery || '');
-      const provider = paymentProvider();
       const name = url.slice(url.lastIndexOf('/notify/') + 8);
-      if (!provider?.notify || provider.name !== name) return fail(req, res, 404, 'no_provider', 'No such provider.');
+      const provider = paymentProvider(name);
+      if (!provider?.notify) return fail(req, res, 404, 'no_provider', 'No such provider.');
       const said = await provider.notify(req);
       if (!said) return fail(req, res, 400, 'bad_notify', 'Not a call of the provider.');
-      const p = await getPayment(said.token);
-      if (!p || p.provider !== name) return fail(req, res, 404, 'no_payment', 'No such payment.');
-      await settlePayment(p.token, said.status, said.ref);
+      if (!('ignore' in said)) {
+        const p = await getPayment(said.token);
+        if (!p || p.provider !== name) return fail(req, res, 404, 'no_payment', 'No such payment.');
+        // the provider's amount must be the payment's
+        const cents = Math.round(p.amount * 100);
+        if ((said.amount !== undefined && said.amount !== cents) || (said.currency && said.currency.toUpperCase() !== p.currency)) {
+          console.error(`[lupine.cms] payment ${p.id}: ${name} said ${said.amount} ${said.currency || ''}, not ${cents} ${p.currency}`);
+          return fail(req, res, 400, 'bad_amount', 'Not the amount of the payment.');
+        }
+        await settlePayment(p.token, said.status, said.ref);
+      }
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(said.answer ?? 'ok');
       return true;

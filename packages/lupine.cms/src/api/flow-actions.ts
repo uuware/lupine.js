@@ -604,10 +604,11 @@ defineAction({
     { name: 'flow', type: 'text', label: L('steps.paymentFlow', 'Flow when it is paid'), raw: true, hint: L('steps.paymentFlowHint', 'Its input: payment, collection, id') },
     { name: 'back', type: 'text', label: L('steps.paymentBack', 'Back to (a path)'), hint: '/o/{{steps.order.code}}' },
     { name: 'lang', type: 'text', label: L('steps.paymentLang', 'Language of the title'), hint: '{{input.lang}}' },
+    { name: 'provider', type: 'text', label: L('steps.paymentProvider', 'Pay with'), hint: L('steps.paymentProviderHint', 'One of CMS_PAYMENT (wechat, alipay): {{input.pay}}; empty: the first') },
   ],
   run: async (o, ctx) => {
     try {
-      const p = await createPayment({ amount: o.amount, currency: o.currency, title: o.title, collection: o.collection, id: o.id, flow: o.flow, back: o.back, lang: o.lang, member: ctx.who.user?.id ?? null });
+      const p = await createPayment({ amount: o.amount, currency: o.currency, title: o.title, collection: o.collection, id: o.id, flow: o.flow, back: o.back, lang: o.lang, provider: o.provider || undefined, member: ctx.who.user?.id ?? null });
       return { id: p.id, url: p.url, amount: p.amount, currency: p.currency, status: p.status };
     } catch (e) {
       if (e instanceof PaymentError) throw new FlowError(400, e.code, e.message);

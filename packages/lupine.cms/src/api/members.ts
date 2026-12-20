@@ -160,6 +160,14 @@ export const memberById = async (id: number): Promise<Member | null> => {
   const r = await (await db()).selectOneRow<Row>('$__cms_member', undefined, { id });
   return r ? shape(r) : null;
 };
+/** adds and removes roles of a member (a purchase in an app, its end): the member's roles after, or null (no member) */
+export const changeMemberRoles = async (id: number, add: string[], remove: string[] = []): Promise<string[] | null> => {
+  const m = await memberById(id);
+  if (!m) return null;
+  const roles = [...new Set([...m.roles.filter((r) => !remove.includes(r)), ...add.filter((r) => ROLE.test(r))])];
+  if (roles.join(',') !== m.roles.join(',')) await (await db()).execute('UPDATE $__cms_member SET roles = ? WHERE id = ?', [roles.join(','), id]);
+  return roles;
+};
 /** signs a member in (one who signed in with another account): { user, token } */
 export const signIn = async (req: ServerRequest, m: Member) => {
   if (m.status === 'disabled') throw new MemberError(403, 'disabled', 'This account is switched off.');

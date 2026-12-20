@@ -1900,6 +1900,8 @@ export const zhDesigner: CmsTexts = {
     paymentFlowHint: '它的输入：payment、collection、id', // Its input: payment, collection, id
     paymentBack: '付款后回到（路径）', // Back to (a path)
     paymentLang: '付款内容的语言', // Language of the title
+    paymentProvider: '付款方式', // Pay with
+    paymentProviderHint: 'CMS_PAYMENT 里的一个（wechat、alipay）：{{input.pay}}；不填：第一个', // One of CMS_PAYMENT (wechat, alipay): {{input.pay}}; empty: the first
     notifyTitle: '标题', // Title
     notifyTo: '会员', // Members
     notifyToHint: '{{record.assignee}}、id 列表（m12）、带 id 的记录', // {{record.assignee}}, a list of ids (m12), records with their ids
