@@ -1,0 +1,307 @@
+import { createSignal } from 'lupine.core';
+import { For, Show, createField } from 'lupine.web';
+import {
+  adminCall,
+  adminUrl,
+  attempt,
+  Button,
+  bytes,
+  Card,
+  confirmSheet,
+  createLoad,
+  download,
+  Field,
+  Notice,
+  openDialog,
+  Table,
+  toast,
+  toastError,
+  when,
+} from './ui/admin-ui';
+
+type Target = { name: string; label: string; missing: string | null; connect: boolean };
+type Run = {
+  id: string;
+  kind: 'backup' | 'restore';
+  by: string;
+  at: string;
+  end?: string;
+  status: 'running' | 'ok' | 'failed' | 'partly';
+  name?: string;
+  size?: number;
+  files?: number;
+  targets?: { target: string; ok: boolean; error?: string }[];
+  error?: string;
+};
+type Schedule = { on: boolean; time: string; days: number[]; tz: string; keep: number; targets: string[] };
+type Entry = { name: string; size: number; mtime: number };
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** waits for a run (a backup or a restore) to end */
+const waitFor = async (id: string): Promise<Run> => {
+  for (let i = 0; ; i++) {
+    await new Promise((r) => setTimeout(r, Math.min(4000, 600 + i * 300)));
+    const { run } = await adminCall('/site-backup/run', { id });
+    if (run.status !== 'running') return run;
+  }
+};
+
+const outcome = (r: Run) =>
+  r.status === 'running'
+    ? 'running …'
+    : r.error || (r.targets || []).map((t) => `${t.target}: ${t.ok ? 'ok' : t.error}`).join('; ') || r.status;
+
+export const restoreSite = async (target: string, e: Entry, done: () => void) => {
+  const word = createField('');
+  openDialog({
+    title: 'Restore the site from ' + e.name,
+    width: '600px',
+    content: () => (
+      <div>
+        <Notice kind='err'>
+          All tables of the database are emptied and filled with the rows of the backup, the folders of the data in it
+          (the media) are replaced. What was added since is lost. A dump of the tables as they are is made first (Backups
+          of the database).
+        </Notice>
+        <Field label='Type REPLACE to confirm'>
+          <input class='adm-input' autocomplete='off' {...word.input} />
+        </Field>
+      </div>
+    ),
+    footer: (close) => (
+      <Button
+        kind='danger'
+        disabled={() => word() !== 'REPLACE'}
+        onClick={() =>
+          attempt(async () => {
+            const { run } = await adminCall('/site-backup/restore', { name: e.name, target, confirm: word() });
+            close();
+            toast('Restoring …');
+            const r = await waitFor(run.id);
+            r.status === 'ok' ? toast('Restored ' + e.name) : toastError(r.error || r.status);
+            done();
+          })
+        }
+      >
+        Restore
+      </Button>
+    ),
+  });
+};
+
+const openTarget = async (t: Target, done: () => void) => {
+  const list = createLoad<{ rows: Entry[] }>(() => adminCall('/site-backup/list', { target: t.name }));
+  const remove = async (e: Entry) => {
+    if (!(await confirmSheet(`Delete ${e.name} from ${t.label}?\nThis can't be undone.`, 'Delete'))) return;
+    await attempt(() => adminCall('/site-backup/remove', { target: t.name, name: e.name }));
+    list.reload();
+  };
+  openDialog({
+    title: 'Backups in ' + t.label,
+    width: '760px',
+    content: () => (
+      <Table
+        columns={[
+          { title: 'Name', cell: (e: Entry) => e.name },
+          { title: 'Size', class: 'num', cell: (e) => bytes(e.size) },
+          { title: 'Time', cell: (e) => when(e.mtime) },
+          {
+            title: '',
+            class: 'act',
+            cell: (e) => (
+              <div class='adm-row tight' style={{ flexWrap: 'nowrap' }}>
+                <Button onClick={() => restoreSite(t.name, e, done)}>Restore ...</Button>
+                <Button
+                  kind='ghost'
+                  small
+                  icon='download'
+                  title='Download'
+                  onClick={() => download(adminUrl('/site-backup/download', { name: e.name, target: t.name }))}
+                />
+                <Button kind='ghost' small icon='trash' title='Delete' onClick={() => remove(e)} />
+              </div>
+            ),
+          },
+        ]}
+        rows={() => list()?.rows || []}
+        empty={() => list.error() || (list() ? 'No backups of the site there' : 'Loading …')}
+      />
+    ),
+  });
+};
+
+/** Backups of the whole site: now, at a time of the day, to the targets the server has (lupine.api/backup-*). */
+export const SiteBackupCard = (props: { onChange?: () => void }) => {
+  const data = createLoad<{ app: string; db: string; folders: string[]; schedule: Schedule; targets: Target[]; runs: Run[]; running: boolean }>(
+    () => adminCall('/site-backup/state')
+  );
+  const [busy, setBusy] = createSignal(false);
+  const [form, setForm] = createSignal<Schedule | null>(null);
+  const s = () => form() || data()?.schedule || null;
+  const edit = (change: Partial<Schedule>) => setForm({ ...(s() as Schedule), ...change });
+  const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  const make = async () => {
+    setBusy(true);
+    await attempt(async () => {
+      const { run } = await adminCall('/site-backup/make', {});
+      toast('Making a backup of the site …');
+      data.reload();
+      const r = await waitFor(run.id);
+      r.status === 'ok' ? toast(`Made ${r.name} (${bytes(r.size || 0)})`) : toastError(outcome(r));
+    });
+    setBusy(false);
+    data.reload();
+    props.onChange?.();
+  };
+  const save = () =>
+    attempt(async () => {
+      await adminCall('/site-backup/schedule', s());
+      setForm(null);
+      toast('Saved');
+      data.reload();
+    });
+  const connect = (t: Target) =>
+    attempt(async () => {
+      const { url } = await adminCall('/site-backup/connect', { target: t.name });
+      window.open(url, '_blank');
+    });
+  const disconnect = async (t: Target) => {
+    if (!(await confirmSheet(`Disconnect ${t.label}? Backups can't go there until it is connected again.`, 'Disconnect'))) return;
+    await attempt(() => adminCall('/site-backup/disconnect', { target: t.name }));
+    data.reload();
+  };
+  const test = (t: Target) =>
+    attempt(async () => {
+      const { count } = await adminCall('/site-backup/test', { target: t.name });
+      toast(`${t.label}: a file was written, listed (${count}) and removed`);
+    });
+
+  return (
+    <>
+      <Card
+        title='The whole site'
+        actions={
+          <>
+            <Button kind='primary' icon='plus' disabled={() => busy() || !!data()?.running} onClick={make}>
+              Back up now
+            </Button>
+            <Button icon='refresh' kind='ghost' small title='Refresh' onClick={data.reload} />
+          </>
+        }
+      >
+        <p class='adm-hint'>
+          {() =>
+            data()
+              ? `One file (.tar.gz, any tar program opens it): the database (${data()!.db}), the folders of the data ${
+                  data()!.folders.length ? data()!.folders.join(', ') : '(none named)'
+                } and a manifest with a checksum of each file.`
+              : data.error() || 'Loading …'
+          }
+        </p>
+        <Show when={() => !!s()}>
+          <div class='adm-row' style={{ alignItems: 'flex-end', flexWrap: 'wrap', gap: '12px' }}>
+            <label class='adm-check'>
+              <input type='checkbox' checked={() => !!s()?.on} onChange={(e: any) => edit({ on: e.target.checked })} /> every
+            </label>
+            <For each={DAYS}>
+              {(d: string, index: () => number) => (
+                <label class='adm-check'>
+                  <input
+                    type='checkbox'
+                    checked={() => !!s()?.days.includes(index())}
+                    onChange={(e: any) =>
+                      edit({ days: e.target.checked ? [...s()!.days, index()].sort() : s()!.days.filter((x) => x !== index()) })
+                    }
+                  />{' '}
+                  {d}
+                </label>
+              )}
+            </For>
+            <Field label='at'>
+              <input class='adm-input' type='time' value={() => s()?.time || ''} onChange={(e: any) => edit({ time: e.target.value })} />
+            </Field>
+            <Field label='time zone'>
+              <input class='adm-input' value={() => s()?.tz || ''} onChange={(e: any) => edit({ tz: e.target.value.trim() })} />
+            </Field>
+            <Show when={() => !!s() && s()!.tz !== browserTz}>
+              <Button kind='ghost' onClick={() => edit({ tz: browserTz })}>
+                {`Use ${browserTz}`}
+              </Button>
+            </Show>
+            <Field label='keep'>
+              <input
+                class='adm-input'
+                type='number'
+                min='1'
+                max='365'
+                style={{ width: '80px' }}
+                value={() => String(s()?.keep ?? 7)}
+                onChange={(e: any) => edit({ keep: Number(e.target.value) })}
+              />
+            </Field>
+          </div>
+          <div class='adm-row' style={{ flexWrap: 'wrap', gap: '12px' }}>
+            <span class='adm-muted'>to</span>
+            <For each={() => data()?.targets || []}>
+              {(t: Target) => (
+                <label class='adm-check'>
+                  <input
+                    type='checkbox'
+                    checked={() => !!s()?.targets.includes(t.name)}
+                    onChange={(e: any) =>
+                      edit({ targets: e.target.checked ? [...s()!.targets, t.name] : s()!.targets.filter((x) => x !== t.name) })
+                    }
+                  />{' '}
+                  {t.label}
+                </label>
+              )}
+            </For>
+            <Button kind='primary' disabled={() => !form()} onClick={save}>
+              Save
+            </Button>
+          </div>
+        </Show>
+      </Card>
+      <Card title='Where backups go'>
+        <p class='adm-hint'>
+          More places with a line in the server's code and keys in .env: lupine.api/backup-s3, backup-webdav,
+          backup-dropbox, backup-gdrive, backup-onedrive (see the docs). The newest of each are kept, as many as "keep".
+        </p>
+        <Table
+          columns={[
+            { title: 'Target', cell: (t: Target) => t.label },
+            { title: 'State', cell: (t) => t.missing || 'ready' },
+            {
+              title: '',
+              class: 'act',
+              cell: (t) => (
+                <div class='adm-row tight' style={{ flexWrap: 'nowrap' }}>
+                  {t.connect && t.missing && <Button onClick={() => connect(t)}>Connect</Button>}
+                  {t.connect && !t.missing && <Button kind='ghost' onClick={() => disconnect(t)}>Disconnect</Button>}
+                  {t.name !== 'local' && !t.missing && <Button kind='ghost' onClick={() => test(t)}>Test</Button>}
+                  <Button onClick={() => openTarget(t, () => (data.reload(), props.onChange?.()))}>Backups ...</Button>
+                </div>
+              ),
+            },
+          ]}
+          rows={() => data()?.targets || []}
+        />
+      </Card>
+      <Card title='Last runs'>
+        <Table
+          columns={[
+            { title: 'Time', cell: (r: Run) => when(r.at) },
+            { title: '', cell: (r) => `${r.kind} (${r.by})` },
+            { title: 'State', cell: (r) => r.status },
+            { title: 'File', cell: (r) => (r.name ? `${r.name}${r.size ? ' · ' + bytes(r.size) : ''}` : '-') },
+            { title: 'Result', cell: (r) => outcome(r) },
+          ]}
+          rows={() => data()?.runs || []}
+          empty='No runs yet'
+        />
+      </Card>
+    </>
+  );
+};

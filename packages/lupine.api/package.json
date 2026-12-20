@@ -23,7 +23,8 @@
     "node": ">= 20"
   },
   "bin": {
-    "lupine-build": "./bin/lupine-build.js"
+    "lupine-build": "./bin/lupine-build.js",
+    "lupine-backup": "./bin/lupine-backup.js"
   },
   "exports": {
     ".": {
@@ -44,6 +45,31 @@
       "types": "./src/lib/s3/index.ts",
       "import": "./src/lib/s3/index.ts",
       "require": "./src/lib/s3/index.ts"
+    },
+    "./backup-s3": {
+      "types": "./src/lib/backup/s3.ts",
+      "import": "./src/lib/backup/s3.ts",
+      "require": "./src/lib/backup/s3.ts"
+    },
+    "./backup-webdav": {
+      "types": "./src/lib/backup/webdav.ts",
+      "import": "./src/lib/backup/webdav.ts",
+      "require": "./src/lib/backup/webdav.ts"
+    },
+    "./backup-dropbox": {
+      "types": "./src/lib/backup/dropbox.ts",
+      "import": "./src/lib/backup/dropbox.ts",
+      "require": "./src/lib/backup/dropbox.ts"
+    },
+    "./backup-gdrive": {
+      "types": "./src/lib/backup/gdrive.ts",
+      "import": "./src/lib/backup/gdrive.ts",
+      "require": "./src/lib/backup/gdrive.ts"
+    },
+    "./backup-onedrive": {
+      "types": "./src/lib/backup/onedrive.ts",
+      "import": "./src/lib/backup/onedrive.ts",
+      "require": "./src/lib/backup/onedrive.ts"
     },
     "./server": {
       "types": "./src/server/index.ts",

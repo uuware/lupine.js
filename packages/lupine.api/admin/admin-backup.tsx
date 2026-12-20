@@ -21,6 +21,7 @@ import {
   toastError,
   when,
 } from './ui/admin-ui';
+import { SiteBackupCard, restoreSite } from './admin-site-backup';
 
 type Backup = { name: string; size: number; mtime: number };
 type BackupTable = { name: string; rows: number; current: number | null };
@@ -187,7 +188,7 @@ export const AdminBackupPage = () => {
           {() =>
             `They are in the folder "backups" of the data. The newest ${
               data()?.keep ?? 10
-            } are kept (uploaded ones stay): download what you want to keep.`
+            } are kept (uploaded ones stay): download what you want to keep. The .tar.gz files are backups of the whole site (below).`
           }
         </p>
         {() => progress() >= 0 && <Meter percent={progress()} />}
@@ -202,6 +203,7 @@ export const AdminBackupPage = () => {
               cell: (b) => (
                 <div class='adm-row tight' style={{ flexWrap: 'nowrap' }}>
                   {b.name.endsWith('.json.gz') && <Button onClick={() => openRestore(b)}>Restore ...</Button>}
+                  {b.name.endsWith('.tar.gz') && <Button onClick={() => restoreSite('local', b, data.reload)}>Restore site ...</Button>}
                   <Button
                     kind='ghost'
                     small
@@ -218,6 +220,7 @@ export const AdminBackupPage = () => {
           empty={() => data.error() || 'No backups yet'}
         />
       </Card>
+      <SiteBackupCard onChange={data.reload} />
       <Show when={sqlite}>
         <Card title='To restore a copy of the SQLite file'>
           <ol class='adm-muted'>

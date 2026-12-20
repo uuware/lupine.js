@@ -28,7 +28,7 @@ import { BadRequestException, ConflictException, HttpException, NotFoundExceptio
 import { adminAudit } from './admin-audit';
 
 const FORMAT = 'lupine-dump';
-const NAME = /^[A-Za-z0-9_][\w-]*\.(sqlite|json\.gz)$/;
+const NAME = /^[A-Za-z0-9_][\w-]*\.(sqlite|json\.gz|tar\.gz)$/; // .tar.gz: backups of the whole site (site-backup.ts)
 const AUTO = /-\d{8}-\d{6}-\d{3}\.(sqlite|json\.gz)$/; // those of `create`: only they are cleaned up
 const KEEP = 10;
 const PAGE = 5000;
@@ -206,7 +206,7 @@ export class AdminBackup implements IApiBase {
     const data = req.locals.body;
     const chunkNumber = Number(query.get('chunkNumber') ?? NaN);
     const totalChunks = Number(query.get('totalChunks') ?? NaN);
-    if (!NAME.test(name)) throw new BadRequestException('The name must end with .json.gz or .sqlite (letters, digits, _ and -)');
+    if (!NAME.test(name)) throw new BadRequestException('The name must end with .json.gz, .sqlite or .tar.gz (letters, digits, _ and -)');
     if (!data || !data.length) throw new BadRequestException(langHelper.getLang('shared:wrong_data'));
     const file = path.join(backupDir(), name);
     await fs.mkdir(backupDir(), { recursive: true, mode: 0o700 });

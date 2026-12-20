@@ -6,6 +6,7 @@
 //   await s3.put('media/2026-12/a.jpg', bytes, { contentType: 'image/jpeg' });
 
 import crypto from 'crypto';
+import * as fs from 'fs/promises';
 
 export interface S3Options {
   /** https://s3.<region>.amazonaws.com, https://<account>.r2.cloudflarestorage.com, https://oss-cn-hangzhou.aliyuncs.com,
@@ -117,7 +118,7 @@ export class S3Client {
     return u;
   }
 
-  private async send(method: string, key: string, o: { query?: { [k: string]: string }; headers?: { [k: string]: string }; body?: Buffer } = {}) {
+  private async send(method: string, key: string, o: { query?: { [k: string]: string }; headers?: { [k: string]: string }; body?: Buffer; timeout?: number } = {}) {
     const url = this.url(key, o.query);
     const headers: { [k: string]: string } = {};
     for (const [k, v] of Object.entries(o.headers || {})) headers[k.toLowerCase()] = v;
@@ -133,7 +134,7 @@ export class S3Client {
       sessionToken: this.o.sessionToken,
     });
     delete headers['host'];
-    return fetch(url, { method, headers, body: o.body ? new Uint8Array(o.body) : undefined, signal: AbortSignal.timeout(this.o.timeout ?? 30000) });
+    return fetch(url, { method, headers, body: o.body ? new Uint8Array(o.body) : undefined, signal: AbortSignal.timeout(o.timeout ?? this.o.timeout ?? 30000) });
   }
 
   private async fail(res: Response, what: string): Promise<never> {
@@ -204,6 +205,76 @@ export class S3Client {
       }
       token = tag(xml, 'IsTruncated') === 'true' ? tag(xml, 'NextContinuationToken') : '';
       if (!token) return out;
+    }
+  }
+
+  /**
+   * writes a file of the disk: in one request up to partSize (16 MB), else in parts of that size (multipart upload;
+   * a failed one is aborted). Large backups go so, without being in memory at once.
+   */
+  async putFile(key: string, file: string, o: { contentType?: string; partSize?: number } = {}): Promise<void> {
+    const partSize = Math.max(5 * 1024 * 1024, o.partSize || 16 * 1024 * 1024);
+    const h = await fs.open(file, 'r');
+    try {
+      const size = (await h.stat()).size;
+      const read = async (start: number, len: number) => {
+        const b = Buffer.alloc(len);
+        const { bytesRead } = await h.read(b, 0, len, start);
+        if (bytesRead !== len) throw new Error(`S3 put ${key}: the file changed`);
+        return b;
+      };
+      if (size <= partSize) {
+        await this.put(key, await read(0, size), { contentType: o.contentType });
+        return;
+      }
+      const headers = { 'content-type': o.contentType || 'application/octet-stream' };
+      const started = await this.send('POST', key, { query: { uploads: '' }, headers });
+      if (!started.ok) await this.fail(started, `start ${key}`);
+      const uploadId = tag(await started.text(), 'UploadId');
+      if (!uploadId) throw new Error(`S3 put ${key}: no UploadId`);
+      try {
+        const etags: string[] = [];
+        for (let n = 1, start = 0; start < size; n++, start += partSize) {
+          const body = await read(start, Math.min(partSize, size - start));
+          let res: Response | null = null;
+          for (let tries = 0; tries < 3; tries++) {
+            res = await this.send('PUT', key, { query: { partNumber: String(n), uploadId }, body, timeout: 300000 }).catch(() => null);
+            if (res?.ok) break;
+          }
+          if (!res?.ok) return res ? await this.fail(res, `part ${n} of ${key}`) : Promise.reject(new Error(`S3 part ${n} of ${key}: network error`));
+          etags.push(res.headers.get('etag') || '');
+          await res.arrayBuffer().catch(() => undefined);
+        }
+        const xml = `<CompleteMultipartUpload>${etags.map((e, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${e}</ETag></Part>`).join('')}</CompleteMultipartUpload>`;
+        const done = await this.send('POST', key, { query: { uploadId }, body: Buffer.from(xml), headers: { 'content-type': 'application/xml' }, timeout: 300000 });
+        const text = await done.text();
+        // an error can come with 200 (the body says it)
+        if (!done.ok || /<Error>/.test(text)) throw new S3Error(done.status, tag(text, 'Code') || String(done.status), `S3 complete ${key}: ${tag(text, 'Message') || done.status}`);
+      } catch (e) {
+        await this.send('DELETE', key, { query: { uploadId } }).then((r) => r.arrayBuffer()).catch(() => undefined);
+        throw e;
+      }
+    } finally {
+      await h.close();
+    }
+  }
+
+  /** an object into a file, in parts of partSize (16 MB); false: there is none */
+  async getFile(key: string, file: string, o: { partSize?: number } = {}): Promise<boolean> {
+    const partSize = o.partSize || 16 * 1024 * 1024;
+    const h = await fs.open(file, 'w', 0o600);
+    try {
+      for (let start = 0, size = Infinity; start < size; ) {
+        const part = await this.get(key, { start, end: start + partSize - 1 });
+        if (!part) return false;
+        size = part.size;
+        await h.write(part.data, 0, part.data.length, start);
+        start += part.data.length;
+        if (!part.data.length) break;
+      }
+      return true;
+    } finally {
+      await h.close();
     }
   }
 

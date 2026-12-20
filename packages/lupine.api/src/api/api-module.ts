@@ -15,6 +15,7 @@ import {
 import { apiStorage } from './api-shared-storage';
 import { maintenanceGate } from './maintenance';
 import { healthGate } from './health';
+import { startBackupSchedule, stopBackupSchedule } from '../admin-api/site-backup';
 import { closeAllWsRooms } from './ws-rooms';
 import { baseUrl, fetchData } from './service/fetch-data';
 import { assignToServerDevServiceProxy } from './dev-service-proxy';
@@ -113,6 +114,8 @@ export class ApiModule implements IApiModule {
     if (appConfig.dbConfig.type && appConfig.dbConfig.type !== 'none') {
       await this.initDb(appConfig.dbConfig);
     }
+    // backups of the site at their time (off until the admin sets a time)
+    startBackupSchedule();
   }
 
   private async initDb(config: DbConfig) {
@@ -122,6 +125,7 @@ export class ApiModule implements IApiModule {
   }
 
   public async unloadApi() {
+    stopBackupSchedule();
     closeAllWsRooms();
     apiCache.clearTemplateCache();
     const db = apiCache.getDb();

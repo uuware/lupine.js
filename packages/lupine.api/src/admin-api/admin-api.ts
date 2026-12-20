@@ -13,6 +13,7 @@ import { AdminImageAssetApi } from './admin-image-asset-api';
 import { readWebSetting, writeWebSetting, readApiSetting, writeApiSetting } from './admin-setting-api';
 import { AdminAudit } from './admin-audit';
 import { AdminBackup } from './admin-backup';
+import { AdminSiteBackup, needDevAdminOrKey, siteBackupOAuth } from './admin-site-backup';
 import { AdminFiles } from './admin-files';
 import { AdminLogs } from './admin-logs';
 import { AdminMaintenance } from './admin-maintenance';
@@ -57,6 +58,9 @@ export class AdminApi implements IApiBase {
 
     this.router.use('/audit', needDevAdminSession, new AdminAudit().getRouter());
     this.router.use('/backup', needDevAdminSession, new AdminBackup().getRouter());
+    // the whole site: the admin, or lupine-backup with the key; the cloud drives send the admin back to /oauth
+    this.router.get('/site-backup/oauth', siteBackupOAuth);
+    this.router.use('/site-backup', needDevAdminOrKey, new AdminSiteBackup().getRouter());
     this.router.use('/files', needDevAdminSession, new AdminFiles().getRouter());
     this.router.use('/logs', needDevAdminSession, new AdminLogs().getRouter());
     this.router.use('/maintenance', needDevAdminSession, new AdminMaintenance().getRouter());
