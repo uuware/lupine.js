@@ -2,9 +2,9 @@
   "name": "lupine-template-fullstack-starter-api",
   "version": "1.0.0",
   "dependencies": {
-    "nodemailer": "^6.9.16"
+    "nodemailer": "^10.6.8"
   },
   "devDependencies": {
-    "@types/nodemailer": "^6.4.17"
+    "@types/nodemailer": "^8.0.2"
   }
 }

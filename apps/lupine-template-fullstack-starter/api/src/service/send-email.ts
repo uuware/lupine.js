@@ -1,4 +1,4 @@
-import NodeMailer from 'nodemailer';
+import * as NodeMailer from 'nodemailer';
 import { Logger } from 'lupine.api';
 import { apiStorage } from 'lupine.api';
 
