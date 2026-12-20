@@ -85,8 +85,8 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
             if (m === 'id') patch({ id: { $bind: 'params.id' }, one: undefined, key: undefined, limit: undefined, page: undefined, notFound: true }, true);
             else if (m === 'one') patch({ id: undefined, one: true, key: undefined, limit: undefined, page: undefined, notFound: true }, true);
             else if (m === 'key') {
-              const unique = def()?.fields.find((f) => f.unique);
-              patch({ id: undefined, one: undefined, search: undefined, neighbors: undefined, limit: undefined, page: undefined, notFound: true, key: { field: unique?.name || '', value: { $bind: `params.${unique?.name || 'code'}` } }, fields: s().fields?.length ? s().fields : ['id'] }, true);
+              const field = def()?.byKey?.field || 'code';
+              patch({ id: undefined, one: undefined, search: undefined, neighbors: undefined, limit: undefined, page: undefined, count: undefined, notFound: true, key: { value: { $bind: `params.${field}` } }, fields: undefined }, true);
             } else patch({ id: undefined, one: undefined, key: undefined, notFound: undefined, neighbors: undefined, limit: 20 }, true);
           }}>
             <option value='list' selected={mode === 'list'}>{T('data.aListPagesPage', 'A list (pages: ?page=2)')}</option>
@@ -97,16 +97,19 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
         </Row>
         {mode === 'key' ? (
           <>
-            <Row label={T('data.keyField', 'Its code')} hint={T('data.keyFieldHint', 'A unique field whose values nobody can guess (code(16) of a flow): the record is read as the server, without the rules of the collection')}>
-              <select class='cms-input' onChange={(e: any) => patch({ key: { field: e.target.value, value: { $bind: `params.${e.target.value}` } } })}>
-                {(def()?.fields || []).filter((f) => f.unique).map((f) => <option value={f.name} selected={untrack(s).key?.field === f.name}>{f.name}</option>)}
-              </select>
+            <Row label={T('data.keyField', 'Its code')} hint={T('data.keyFieldHint2', 'The collection says which field is the code and what whoever has it gets (the collection › Read by a code)')}>
+              <div class='cms-line'>
+                <span class='cms-grow cms-code'>
+                  {() => (def()?.byKey ? `${def()!.byKey!.field} → ${def()!.byKey!.fields.join(', ')}` : T('data.noByKey', 'The collection is not read by a code yet'))}
+                </span>
+                <button class='cms-btn small' onClick={() => openCollections(s().collection)}>⋯</button>
+              </div>
             </Row>
             <Row label={T('data.addressParam', 'Address param')}>
-              <input class='cms-input cms-code' value={paramOf(untrack(s).key?.value) || 'code'} onInput={(e: any) => patch({ key: { field: s().key?.field || '', value: { $bind: `params.${e.target.value.trim() || 'code'}` } } })} />
+              <input class='cms-input cms-code' value={paramOf(untrack(s).key?.value) || 'code'} onInput={(e: any) => patch({ key: { value: { $bind: `params.${e.target.value.trim() || 'code'}` } } })} />
             </Row>
-            <Row label={T('data.onlyFields', 'Only these fields')} hint={T('data.onlyFieldsHint', 'What whoever has the code sees: field, field …')}>
-              <input class='cms-input cms-code' value={(untrack(s).fields || []).join(', ')} onInput={(e: any) => patch({ fields: list(e.target.value) })} />
+            <Row label={T('data.onlyFields', 'Only these fields')} hint={T('data.onlyFieldsHint2', 'Some of those the code gives: field, field … (empty: all of them)')}>
+              <input class='cms-input cms-code' value={(untrack(s).fields || []).join(', ')} onInput={(e: any) => patch({ fields: list(e.target.value).length ? list(e.target.value) : undefined })} />
             </Row>
           </>
         ) : null}
@@ -122,6 +125,11 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
               const fields = list(f || '');
               patch({ search: q?.trim() && fields.length ? { q: { $bind: `params.${q.trim()}` }, fields } : undefined });
             }} />
+          </Row>
+        ) : null}
+        {mode === 'id' || mode === 'one' ? (
+          <Row label={T('data.countView', 'A view')} hint={T('data.countViewHint', 'The page shows the record: its fields that count views add one (once a visitor in 10 minutes)')}>
+            <input type='checkbox' checked={!!untrack(s).count} onChange={(e: any) => patch({ count: e.target.checked || undefined })} />
           </Row>
         ) : null}
         {mode === 'id' || mode === 'one' ? (
@@ -272,27 +280,20 @@ export const openDataSources = (value: Sources | undefined, onSave: (v: Sources 
         <Row label={T('data.slotsAll', 'The booked ones too')} hint={T('data.slotsAllHint', 'free: false (a timetable); else only the free ones')}>
           <input type='checkbox' checked={!!untrack(s).all} onChange={(e: any) => patch({ all: e.target.checked || undefined })} />
         </Row>
-        <Row label={T('data.slotsTaken', 'Booked in')} hint={T('data.slotsTakenHint', 'The records of a collection that take a time (read as the server: only their times)')}>
-          <select class='cms-input' onChange={(e: any) => patch({ taken: e.target.value ? { collection: e.target.value, start: taken()?.start || 'start', end: taken()?.end || 'end', ...(taken()?.filter ? { filter: taken()!.filter } : {}) } : undefined }, true)}>
+        <Row label={T('data.slotsTaken', 'Booked in')} hint={T('data.slotsTakenHint2', 'A collection whose times may not overlap: its start and end, without those that do not count (only their times are read)')}>
+          <select class='cms-input' onChange={(e: any) => patch({ taken: e.target.value ? { collection: e.target.value, ...(taken()?.filter ? { filter: taken()!.filter } : {}) } : undefined }, true)}>
             <option value='' selected={!untrack(taken)}>{T('data.none', '(none)')}</option>
-            {ds.collections().map((c) => <option value={c.name} selected={untrack(taken)?.collection === c.name}>{`${labelOf(c.def.label, designerLang()) || c.name} (${c.name})`}</option>)}
+            {ds.collections().filter((c) => c.def.noOverlap || c.name === untrack(taken)?.collection).map((c) => <option value={c.name} selected={untrack(taken)?.collection === c.name}>{`${labelOf(c.def.label, designerLang()) || c.name} (${c.name})`}</option>)}
           </select>
         </Row>
         {untrack(taken) ? (
-          <>
-            <Row label={T('data.slotsStartEnd', 'Its start | end')}>
-              <input class='cms-input cms-code' placeholder='start | end' value={`${untrack(taken)!.start} | ${untrack(taken)!.end}`} onInput={(e: any) => {
-                const [a, b] = String(e.target.value).split('|').map((x) => x.trim());
-                patch({ taken: { ...taken()!, start: a || 'start', end: b || 'end' } });
-              }} />
-            </Row>
-            <Row label={T('data.filter', 'Filter')} hint={T('data.slotsFilterHint', 'Those of this staff, not cancelled: { staff: =params.staff, status: { _neq: cancelled } }')}>
-              {() => {
-                const c = taken()?.collection;
-                return untrack(() => <FilterEditor value={() => taken()?.filter} onChange={(f) => patch({ taken: { ...taken()!, filter: f } })} fields={() => ds.collections().find((x) => x.name === c)?.def.fields || []} binds />);
-              }}
-            </Row>
-          </>
+          <Row label={T('data.slotsSame', 'The same resource')} hint={T('data.slotsSameHint', 'Its fields of the same (noOverlap): { staff: =params.staff }; other fields are not used')}>
+            {() => {
+              const c = taken()?.collection;
+              const same = () => ds.collections().find((x) => x.name === c)?.def;
+              return untrack(() => <FilterEditor value={() => taken()?.filter} onChange={(f) => patch({ taken: { ...taken()!, filter: f } })} fields={() => (same()?.fields || []).filter((f) => same()?.noOverlap?.same?.includes(f.name))} binds />);
+            }}
+          </Row>
         ) : null}
       </>
     );

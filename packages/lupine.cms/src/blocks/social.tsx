@@ -139,7 +139,7 @@ const CommentsView = (p: { b: BlockArgs }): Child => {
         const a = answer();
         if (!a) return null;
         if (!a.may.comment) {
-          if (b.ctx.user) return null;
+          if (b.ctx.user()) return null;
           return (
             <Text testID={`${t}-login`} style={{ fontSize: 14, color: col('primary'), paddingVertical: 6 }} onPress={() => navigator.go(`${String(b.get('login') || '/login')}?next=${encodeURIComponent(b.ctx.path)}`)}>
               {say(b, 'comments.signIn', 'Sign in to comment')}
@@ -237,7 +237,7 @@ defineBlock({
     { name: 'size', type: 'number', label: L('blocks.iconSize', 'Size'), default: 22, min: 12, max: 48 },
   ],
   render: (b) => {
-    if (!b.ctx.user && !b.ctx.editing) return null;
+    if (!b.ctx.user() && !b.ctx.editing) return null;
     if (!b.ctx.editing) useNotices(b.ctx.lang);
     const size = Number(untrack(() => b.get('size'))) || 22;
     const count = () => notices()?.unread || 0;
@@ -277,7 +277,7 @@ defineBlock({
         </View>
         {() => {
           const list = notices();
-          if (!list) return b.ctx.user ? null : <Text style={muted()}>{say(b, 'notices.signIn', 'Sign in to see your notices.')}</Text>;
+          if (!list) return b.ctx.user() ? null : <Text style={muted()}>{say(b, 'notices.signIn', 'Sign in to see your notices.')}</Text>;
           if (!list.items.length) return <Text style={{ ...muted(), paddingVertical: 10 }}>{say(b, 'notices.none', 'Nothing new.')}</Text>;
           return list.items.map((n) => (
             <View testID={`notice-${n.id}`} onPress={() => open(n)} style={{ flexDirection: 'row', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: col('separator') }}>

@@ -96,10 +96,17 @@ test('bookings may not overlap; the slots of a page leave out what is booked', a
   const many = await Promise.all(Array.from({ length: 10 }, () => errorOf(b(3, '14:00', '14:30'))));
   assert.strictEqual(many.filter((r) => r.code === 'done').length, 1);
 
-  // the slots of the day for staff 1 (read as the server): 09:00–10:00, 11:00, 12:15 are booked
+  // the slots of the day for staff 1 (the times of its bookings, read by the collection's noOverlap: the cancelled
+  // ones don't count): 09:00–10:00, 11:00, 12:15 are booked
   const slots = await slotsData(
-    { from: 'slots', day, hours: '09:00-13:00', duration: 30, step: 30, taken: { collection: 'booking', start: 'start', end: 'end', filter: { staff: { $bind: 'staff' }, status: { _neq: 'cancelled' } } } },
+    { from: 'slots', day, hours: '09:00-13:00', duration: 30, step: 30, taken: { collection: 'booking', filter: { staff: { $bind: 'staff' } } } },
     (v) => (v && typeof v === 'object' && (v as any).$bind === 'staff' ? 1 : v),
   );
   assert.deepStrictEqual(slots.items.map((s) => s.time), ['10:00', '10:30', '11:30']);
+  // a filter by other fields is not used (only the same resource); a collection without noOverlap: nothing booked
+  const wide = await slotsData({ from: 'slots', day, hours: '09:00-13:00', duration: 30, step: 30, taken: { collection: 'booking', filter: { status: 'nope' } } });
+  assert.strictEqual(wide.items.length, 3, 'every staff: the filter by status was left out');
+  await saveCollection({ name: 'plain', fields: [{ name: 'start', type: 'datetime' }, { name: 'end', type: 'datetime' }] }, 0, 'ed');
+  const plain = await slotsData({ from: 'slots', day, hours: '09:00-10:00', duration: 30, step: 30, taken: { collection: 'plain' } });
+  assert.strictEqual(plain.items.length, 2);
 });

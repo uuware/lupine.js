@@ -403,15 +403,13 @@ defineAction({
     { name: 'duration', type: 'value', label: L('steps.slotsDuration', 'Minutes long'), required: true, hint: '{{steps.service.duration}}' },
     { name: 'step', type: 'value', label: L('steps.slotsStep', 'A start every … minutes'), hint: '15' },
     { name: 'lead', type: 'value', label: L('steps.slotsLead', 'Not sooner than … minutes'), hint: '60' },
-    { ...coll, required: false, label: L('steps.slotsTaken', 'Booked in') },
-    { name: 'start', type: 'text', label: L('steps.slotsStart', 'Its start field'), hint: 'start' },
-    { name: 'end', type: 'text', label: L('steps.slotsEnd', 'Its end field'), hint: 'end' },
-    { name: 'filter', type: 'filter', label: L('steps.filter', 'Filter') },
+    { ...coll, required: false, label: L('steps.slotsTaken', 'Booked in'), hint: L('steps.slotsTakenHint', 'A collection whose times may not overlap (its start and end)') },
+    { name: 'filter', type: 'filter', label: L('steps.slotsSame', 'The same resource'), hint: '{ staff: {{input.staff}} }' },
   ],
   run: async (o) =>
     slotsData({
       day: o.day as Value, hours: o.hours as Value, duration: o.duration as Value, step: o.step as Value, lead: o.lead as Value,
-      ...(typeof o.collection === 'string' && o.collection ? { taken: { collection: o.collection, start: String(o.start || 'start'), end: String(o.end || 'end'), filter: filterOf(o.filter) } } : {}),
+      ...(typeof o.collection === 'string' && o.collection ? { taken: { collection: o.collection, filter: filterOf(o.filter) } } : {}),
     }),
 });
 

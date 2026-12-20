@@ -303,8 +303,20 @@ class BuildCoordinator {
     });
   }
 
+  // watch() starts the first builds and returns before they end: the server starts on what they write, not on the
+  // files of the last run (an app would answer with its old API). Done when no build has run for 300 ms.
+  async waitFirstBuilds(maxWaitMs = 300000) {
+    const end = Date.now() + maxWaitMs;
+    for (let quiet = 0; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) {
+      quiet = this.activeBuilds.size === 0 ? quiet + 1 : 0;
+      if (quiet >= 3) return true;
+    }
+    return false;
+  }
+
   async startInitialServer() {
     if (!this.isDev || !this.npmCmd) return;
+    if (!(await this.waitFirstBuilds())) console.warn('[dev-server] The first builds take long: starting the server anyway.');
     let busy = await this.busyPorts();
     if (busy.length > 0 && busy.includes(this.httpPort)) {
       // a server of this project that was left running (from before this fix) stops on the dev token

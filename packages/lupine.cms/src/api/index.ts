@@ -9,7 +9,7 @@
 
 import { promises as fs } from 'fs';
 import { ServerResponse } from 'http';
-import { adminApiHelper, ApiHelper, ApiRouter, IApiBase, parseFormData, ServerRequest } from 'lupine.api';
+import { adminApiHelper, adminAudit, ApiHelper, ApiRouter, checkAccessToken, getClientIp, IApiBase, parseFormData, ServerRequest } from 'lupine.api';
 import { accessOf, isObject, PageDoc, SiteInfo } from '../shared/model';
 import { checkPath } from '../shared/routes';
 import { checkSwatches } from '../shared/swatches';
@@ -18,10 +18,37 @@ import { listNotices, notify, readNotices } from './notices';
 import { getPayment, mockPage, paymentProvider, settlePayment } from './payments';
 import { openLive, touch, waitForChange } from './live';
 import { errorsOf, validateDoc } from '../shared/validate';
-import { adminMenuOf, CmsUser, resolveRoute } from './route';
+import { adminMenuOf, CmsUser, pageData, PageDataQuery, resolveRoute } from './route';
 import { menuAlone } from './menus';
+import { AppPackQuery, appPackEntries } from './app-pack';
+import {
+  addApp,
+  AppPackError,
+  appPackApps,
+  appPackFile,
+  appPackFileAny,
+  appPackReport,
+  appPackUpdate,
+  appPackVersion,
+  buildAppPack,
+  countDownload,
+  deleteAppPack,
+  mayChangePacks,
+  noteEditor,
+  packAdmins,
+  planAppPack,
+  putAppPack,
+  releasePreview,
+  rollbackAppPack,
+  setAppPackKeep,
+  setAppPackMin,
+  setAppPackOptions,
+  setPackAdmins,
+  setPreviewCode,
+  withdrawAppPack,
+} from './app-packs';
 import { NewPage, newPage, PageError, publishDoc, saveDoc } from './page-ops';
-import { mcpGet, mcpPost, saveBlockCatalog } from './mcp';
+import { keyOf, mcpGet, mcpPost, saveBlockCatalog } from './mcp';
 import { deleteMedia, listMedia, mediaPath, putMedia, saveMedia } from './media';
 import { applyCollectionDraft, compareCollection, discardDraft, draftOf, planRebuild, saveCollectionDraft } from './collection-drafts';
 import {
@@ -63,7 +90,6 @@ import {
   setCurrentPackage,
   setPackageOf,
 } from './packages';
-import { timingSafeEqual, createHash } from 'crypto';
 import { BUNDLE_PARTS, BundlePart, CmsBundle } from '../shared/bundle';
 import {
   cancelSchedule, deletePage, getPage, getRevision, getSite, listPages, listRevisions, listSchedules, saveDraft, saveSite,
@@ -299,6 +325,9 @@ export class CmsApi implements IApiBase {
       const open = !draft && !personal && result.status === 200 && !(result.page && accessOf(result.page));
       return send(req, res, { status: 'ok', code: 'ok', message: 'OK.', route: result, site }, 200, open ? 'public, max-age=10' : 'no-store');
     }));
+    // the data of a page that an app brought along (its definition is in the app): its data sources run with the
+    // visitor's rights
+    r.post('/page-data', route(async (req, res) => ok(req, res, await pageData(body(req) as PageDataQuery, req, this.currentUser))));
     r.get('/site', route(async (req, res) => ok(req, res, { site: await getSite() })));
     // a menu of the site for the visitor (an app's own navigation): ?id=main&path=/en/news (the active item)&lang=
     r.get('/menu', route(async (req, res) => {
@@ -319,6 +348,37 @@ export class CmsApi implements IApiBase {
       const file = mediaPath(name);
       if (!file || !(await fs.stat(file).catch(() => null))?.isFile()) return fail(req, res, 404, 'no_file', 'No such file.');
       await ApiHelper.sendFile(req, res, file);
+      return true;
+    }));
+
+    // ---- the packs of the apps (app-packs.ts): is there a newer one (?app=&have=&device=, preview=<code>: the newest
+    // preview too, cannot=<version>: one the app couldn't read), and its file (Range: a download goes on where it stopped)
+    r.get('/app/update', route(async (req, res) => {
+      try {
+        const a = await appPackUpdate(q(req, 'app'), Number(q(req, 'have')) || 0, q(req, 'device') || undefined, {
+          preview: q(req, 'preview') || undefined,
+          cannot: Number(q(req, 'cannot')) || undefined,
+          who: getClientIp(req),
+        });
+        return send(req, res, { status: 'ok', code: 'ok', message: 'OK.', ...a }, 200, 'no-store');
+      } catch (e) {
+        if (e instanceof AppPackError) return fail(req, res, e.status, e.code, e.message);
+        throw e;
+      }
+    }));
+    r.get('/app/pack', route(async (req, res) => {
+      const url = String(req.locals.urlWithoutQuery || '');
+      const [app, version] = url.slice(url.lastIndexOf('/app/pack/') + 10).split('/');
+      let name = '';
+      try {
+        name = decodeURIComponent(app || '');
+      } catch {
+        // a broken name
+      }
+      const found = await appPackFile(name, Number(version));
+      if (!found) return fail(req, res, 404, 'no_pack', 'No such pack.');
+      countDownload(name, Number(version), found.size, String(req.headers.range || ''));
+      await ApiHelper.sendFile(req, res, found.file, 'application/octet-stream');
       return true;
     }));
 
@@ -591,6 +651,78 @@ export class CmsApi implements IApiBase {
           return pkgFail(req, res, e);
         }
       });
+    // the packs of the apps: { apps: [{ app, min, latest, versions (devices), changes }] }
+    const packRoute = (fn: (req: ServerRequest, res: ServerResponse, user: CmsUser) => Promise<boolean>) =>
+      editor(async (req, res, user) => {
+        try {
+          return await fn(req, res, user);
+        } catch (e) {
+          if (e instanceof AppPackError) return fail(req, res, e.status, e.code, e.message);
+          throw e;
+        }
+      });
+    // ?app=&version=: its pages, what changed against the one before, its downloads by day
+    r.get('/admin/app-packs/version', packRoute(async (req, res) => ok(req, res, await appPackVersion(q(req, 'app') || '', Number(q(req, 'version'))))));
+    // ?app=&version=: its file
+    r.get('/admin/app-packs/file', packRoute(async (req, res) => {
+      const app = q(req, 'app') || '';
+      const version = Number(q(req, 'version'));
+      const file = await appPackFileAny(app, version);
+      res.setHeader('Content-Disposition', `attachment; filename="${app}-${version}.lcp"`);
+      await ApiHelper.sendFile(req, res, file, 'application/octet-stream');
+      return true;
+    }));
+    // every editor sees them (after the routes under it: the router matches the start of the path); devadmin and the editors devadmin allows change them (packChange)
+    r.get('/admin/app-packs', packRoute(async (req, res, user) => {
+      await noteEditor(user);
+      const may = await mayChangePacks(user);
+      const devadmin = !!user.roles?.includes('devadmin');
+      return ok(req, res, { apps: await Promise.all((await appPackApps()).map((a) => appPackReport(a, may))), mayChange: may, ...(devadmin ? { admins: await packAdmins() } : {}) });
+    }));
+    const packChange = (action: string, fn: (b: { [k: string]: any }, user: CmsUser, req: ServerRequest) => Promise<unknown>) =>
+      packRoute(async (req, res, user) => {
+        if (!(await mayChangePacks(user))) return fail(req, res, 403, 'not_pack_admin', 'Only devadmin and those devadmin allows may change the packs of the apps.');
+        const b = body(req) as { [k: string]: any };
+        const result = await fn(b, user, req);
+        await adminAudit(req, `cms.app-pack.${action}`, { app: b.app, version: b.version ?? b.from }, user.name || user.id);
+        return ok(req, res, { result, app: typeof b.app === 'string' && b.app ? await appPackReport(b.app, true) : undefined });
+      });
+    const by = (user: CmsUser) => user.name || user.id;
+    // { app }: what a pack made now would be
+    r.post('/admin/app-packs/plan', packRoute(async (req, res) => ok(req, res, { plan: await planAppPack(body(req).app) })));
+    // { app, note, preview, must, confirmKey }
+    r.post('/admin/app-packs/build', packChange('build', (b, user) => buildAppPack(b.app, by(user), { note: b.note, preview: b.preview === true, must: b.must === true, confirmKey: b.confirmKey === true })));
+    // { app, from, withdraw: [versions], must, note, confirmKey }
+    r.post('/admin/app-packs/rollback', packChange('rollback', (b, user) =>
+      rollbackAppPack(b.app, Number(b.from), by(user), { withdraw: Array.isArray(b.withdraw) ? b.withdraw.map(Number) : [], must: b.must === true, note: b.note, confirmKey: b.confirmKey === true })));
+    // { app, version, withdrawn }
+    r.post('/admin/app-packs/withdraw', packChange('withdraw', (b) => withdrawAppPack(String(b.app || ''), Number(b.version), b.withdrawn !== false)));
+    // { app, version }: a preview made the release
+    r.post('/admin/app-packs/release-preview', packChange('release-preview', (b) => releasePreview(String(b.app || ''), Number(b.version))));
+    // { app, version }: its file deleted
+    r.post('/admin/app-packs/delete', packChange('delete', (b, user) => deleteAppPack(String(b.app || ''), Number(b.version), by(user))));
+    // { app, min }
+    r.post('/admin/app-packs/min', packChange('min', (b) => setAppPackMin(String(b.app || ''), Number(b.min) || 0)));
+    // { app, code }: the preview code (4 digits, '' none)
+    r.post('/admin/app-packs/preview-code', packChange('preview-code', (b) => setPreviewCode(String(b.app || ''), String(b.code || '').trim())));
+    // { app, options, keep }
+    r.post('/admin/app-packs/options', packChange('options', async (b) => {
+      if (isObject(b.options)) await setAppPackOptions(b.app, b.options);
+      if (b.keep !== undefined) await setAppPackKeep(String(b.app || ''), Number(b.keep));
+      return true;
+    }));
+    // { app, options }: a new app
+    r.post('/admin/app-packs/add', packChange('add', (b) => addApp(b.app, isObject(b.options) ? b.options : {})));
+    // a pack file (base64), as lupine-cms app-pack release does: { app, data, confirmKey }
+    r.post('/admin/app-packs/put', packChange('put', (b, user) => putAppPack(b.app, Buffer.from(String(b.data || ''), 'base64'), by(user), { how: 'file', confirmKey: b.confirmKey === true })));
+    // devadmin: { ids } who may change packs
+    r.post('/admin/app-packs/admins', packRoute(async (req, res, user) => {
+      if (!user.roles?.includes('devadmin')) return fail(req, res, 403, 'devadmin_only', 'Only devadmin may do this.');
+      const b = body(req);
+      const a = await setPackAdmins(Array.isArray(b.ids) ? b.ids.map(String) : []);
+      await adminAudit(req, 'cms.app-pack.admins', { ids: a.admins }, user.name || user.id);
+      return ok(req, res, { admins: a });
+    }));
     r.get('/admin/packages', pkgRoute(async (req, res) =>
       ok(req, res, { packages: await listPackages(), items: await packageItems(), current: await currentPackage(), targets: await listTargets() })));
     // { package, isNew }
@@ -940,20 +1072,16 @@ export class CmsApi implements IApiBase {
       throw e;
     };
     // { flow, input, mode: 'check' | 'save' }
-    // ---- releases from another site (its Packages › Release, or lupine-cms release): with the key of CMS_RELEASE_KEY
+    // ---- releases from another site (its Packages › Release, or lupine-cms release): with a key of this site, as
+    // deploys of lupine-build and MCP have it (Authorization: Bearer <key>): a token of its Access tokens page, or
+    // <DEV_ADMIN_USER>:<password>. Wrong keys count as failed logins of the client (they lock it out for a while).
     const releaseCalls = new Map<string, { at: number; n: number }>();
-    const releaseKeyOk = (req: ServerRequest) => {
-      const want = appEnv('CMS_RELEASE_KEY') || '';
-      const got = String(req.headers['x-cms-release-key'] || '');
-      if (want.length < 16 || !got) return false;
-      const h = (s: string) => createHash('sha256').update(s).digest();
-      return timingSafeEqual(h(want), h(got));
-    };
     const released = (fn: (req: ServerRequest, res: ServerResponse) => Promise<boolean>) =>
       route(async (req, res) => {
-        if (!appEnv('CMS_RELEASE_KEY')) return fail(req, res, 404, 'no_releases', 'This site takes no releases (CMS_RELEASE_KEY).');
         if (tooMany(req, releaseCalls, 120)) return fail(req, res, 429, 'too_many', 'Too many requests: wait a minute.');
-        if (!releaseKeyOk(req)) return fail(req, res, 403, 'bad_key', 'The key is not this site\'s (CMS_RELEASE_KEY).');
+        const access = await checkAccessToken(req, keyOf(req));
+        if (access === 'locked') return fail(req, res, 429, 'locked', 'Too many wrong keys from here: wait a while.');
+        if (access !== 'ok') return fail(req, res, 403, 'bad_key', "The key is not this site's (a token of its Access tokens page, or <DEV_ADMIN_USER>:<password>).");
         try {
           return await fn(req, res);
         } catch (e) {
@@ -968,6 +1096,40 @@ export class CmsApi implements IApiBase {
       const r2 = await putMedia(name, Buffer.from(b.data, 'base64'));
       if ('error' in r2) return fail(req, res, 400, 'bad_media', r2.message);
       return ok(req, res, { done: true });
+    }));
+    // a pack released (lupine-cms app-pack release): { app, data (base64) }
+    // { app, data (base64), must: apps with an older pack load this one at once (min) }
+    r.post('/release/app-pack/put', released(async (req, res) => {
+      const b = body(req);
+      try {
+        const version = await putAppPack(b.app, Buffer.from(String(b.data || ''), 'base64'), 'release', { how: 'cli', note: typeof b.note === 'string' ? b.note : undefined, preview: b.preview === true });
+        if (b.must === true && b.preview !== true) await setAppPackMin(String(b.app), version.version);
+        return ok(req, res, { version, must: b.must === true });
+      } catch (e) {
+        if (e instanceof AppPackError) return fail(req, res, e.status, e.code, e.message);
+        throw e;
+      }
+    }));
+    const releasedPack = (fn: (b: { [k: string]: any }) => Promise<unknown>) =>
+      released(async (req, res) => {
+        try {
+          return ok(req, res, { result: await fn(body(req) as { [k: string]: any }) });
+        } catch (e) {
+          if (e instanceof AppPackError) return fail(req, res, e.status, e.code, e.message);
+          throw e;
+        }
+      });
+    // { app }: its versions (lupine-cms app-pack list)
+    r.post('/release/app-pack/list', releasedPack((b) => appPackReport(String(b.app || ''), true)));
+    // { app, to, withdraw, must, keyChange } (lupine-cms app-pack rollback)
+    r.post('/release/app-pack/rollback', releasedPack((b) =>
+      rollbackAppPack(b.app, Number(b.to), 'release', { withdraw: Array.isArray(b.withdraw) ? b.withdraw.map(Number) : [], must: b.must === true, confirmKey: b.keyChange === true })));
+    // the pages of a pack of an app (lupine-cms app-pack build; after the routes under it): { app, version, include, exclude, langs }
+    // the options are kept for the packs made in the designer
+    r.post('/release/app-pack', released(async (req, res) => {
+      const b = body(req) as AppPackQuery;
+      if (typeof b.app === 'string' && /^[A-Za-z0-9._-]{1,60}$/.test(b.app)) await setAppPackOptions(b.app, b);
+      return ok(req, res, { ...(await appPackEntries(b)) });
     }));
     r.post('/release', released(async (req, res) => {
       const b = body(req);

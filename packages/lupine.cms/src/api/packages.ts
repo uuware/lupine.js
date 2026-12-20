@@ -517,7 +517,7 @@ export const saveTarget = async (t: ReleaseTarget, remove = false) => {
   return listTargets();
 };
 
-// ---- a release sent to a live site (its /api/cms/release, with the key of CMS_RELEASE_KEY there)
+// ---- a release sent to a live site (its /api/cms/release, with a key of it: a token of its Access tokens page)
 
 /** a JSON request to another server (a name under .localhost is this computer, asked by its name) */
 export const sendJson = async (url: string, payload: unknown, key: string, method = 'POST'): Promise<any> => {
@@ -533,7 +533,7 @@ export const sendJson = async (url: string, payload: unknown, key: string, metho
         port: u.port,
         path: u.pathname + u.search,
         method,
-        headers: { host: u.host, 'content-type': 'application/json', 'content-length': Buffer.byteLength(data), 'x-cms-release-key': key, 'user-agent': 'lupine-cms-release' },
+        headers: { host: u.host, 'content-type': 'application/json', 'content-length': Buffer.byteLength(data), authorization: `Bearer ${key}`, 'user-agent': 'lupine-cms-release' },
         ...(local ? { servername: u.hostname } : {}),
         timeout: 120000,
       },
@@ -574,7 +574,7 @@ const sendMedia = async (base: string, names: string[], key: string) => {
 export const releaseTo = async (name: string, target: string, write: boolean): Promise<ReleaseResult> => {
   const t = await targetOf(target);
   if (!t) throw new DataError(404, 'no_target', `No target ${target}.`);
-  if (!t.key) throw new DataError(400, 'no_key', `${target} has no key (CMS_RELEASE_KEY of the live site).`);
+  if (!t.key) throw new DataError(400, 'no_key', `${target} has no key (a token of the Access tokens page of the live site).`);
   const bundle = await exportPackage(name, { data: false });
   const ask = async (b: PackageBundle, w: boolean) => {
     const r = await sendJson(`${t.url}/api/cms/release`, { bundle: b, write: w }, t.key!);

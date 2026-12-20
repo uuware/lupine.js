@@ -1,17 +1,20 @@
 // The pages from the server: GET /api/cms/route. While the server renders a page it asks its API directly
-// (fetchData); a browser asks its own site; an app the address of setCmsServer. What came once is kept (in memory, and
-// in the app's storage: the app shows the pages it saw when it is offline); an app may bring pages along (snapshot).
+// (fetchData); a browser asks its own site; an app the address of setCmsServer. An app with a pack (setCmsPack) has the
+// pages in it and asks only for their data (render/pack.ts). What came once is kept (in memory, and in the app's
+// storage: an app starts with what it saw last, and shows it when it is offline, both while it asks again).
 
 import { createSignal, fetchData, Platform, serverRequest, setMeta, storage, untrack } from 'lupine.native.core';
 import { reached, setOutboxSender } from './outbox';
+import { hideText, showText } from '../shared/obscure';
+import { PackedPage, packedPage, packedMedia, PageDataGot } from './pack';
 import type { RouteResult, SiteInfo } from '../shared/model';
 import { STATIC_META, STATIC_PAGES } from '../static/site-files.mjs';
 
 export interface RouteAnswer {
   route: RouteResult;
   site: SiteInfo;
-  /** from the storage or the snapshot: the server didn't answer */
-  stale?: boolean;
+  /** what the app kept (not fresh): 'updating' while it is asked again (the app starts), 'offline' the server didn't answer */
+  stale?: 'updating' | 'offline';
 }
 
 let server = '';
@@ -25,6 +28,8 @@ export const assetUrl = (src: string) => {
   const base = cmsStaticBase();
   return base ? base + src : src;
 };
+/** a picture of the site: in an app, its file when the pack has it (a signal: it changes when the file is there) */
+export const imageUrl = (src: string) => packedMedia(src) || assetUrl(src);
 
 // ---- a site exported as files (Site › Pages › Export as a static site: GitHub Pages and other hosts without a server). Its pages
 // have <meta name="lupine-cms-static" content='{"base":"/my-project"}'>; the pages that were exported are in
@@ -57,15 +62,42 @@ const loadStatic = (key: string): Promise<RouteAnswer | undefined> => {
   return staticPages.then((pages) => pages[key] || (first ? pages[`*/${first}`] : undefined) || pages['*']);
 };
 
-// ---- the member signed in (accounts of visitors): a browser has a cookie; an app keeps the token and sends it
-const TOKEN = 'cms.member';
+// ---- the member signed in (accounts of visitors): a browser has a cookie; an app keeps the token (not as it is: it is
+// not plain to whoever opens the app's files) and sends it
+const TOKEN = 'cms.m';
 let token: string | null = null;
-const memberToken = () => (Platform.OS === 'web' ? '' : (token ??= storage.get(TOKEN) || ''));
+const memberToken = () => (Platform.OS === 'web' ? '' : (token ??= showText(storage.get(TOKEN) || '', TOKEN)));
 const setMemberToken = (value: string) => {
   if (Platform.OS === 'web') return;
   token = value;
-  storage.set(TOKEN, value || null);
+  storage.set(TOKEN, value ? hideText(value, TOKEN) : null);
 };
+// who is signed in as the app knows it (the pages of a pack that need nothing of the server show it); undefined: not
+// known (the next page of the pack asks)
+const USER = 'cms.u';
+type ShownUser = NonNullable<RouteResult['user']>;
+let user: ShownUser | null | undefined;
+let userRead = false;
+const knownUser = (): { known: boolean; user: ShownUser | null } => {
+  if (!memberToken()) return { known: true, user: null };
+  if (!userRead) {
+    userRead = true;
+    try {
+      const text = showText(storage.get(USER) || '', USER);
+      user = text ? JSON.parse(text) : undefined;
+    } catch {
+      user = undefined;
+    }
+  }
+  return user === undefined ? { known: false, user: null } : { known: true, user };
+};
+const setKnownUser = (u: ShownUser | null | undefined) => {
+  if (Platform.OS === 'web') return;
+  userRead = true;
+  user = u;
+  storage.set(USER, u === undefined ? null : hideText(JSON.stringify(u ?? null), USER));
+};
+
 /** the headers of a request to the site: the member's token in an app */
 export const authHeaders = (): { [k: string]: string } => {
   const t = memberToken();
@@ -73,9 +105,10 @@ export const authHeaders = (): { [k: string]: string } => {
 };
 
 const memory = new Map<string, RouteAnswer>();
-let snapshot: { [key: string]: RouteAnswer } = {};
-/** pages that the app brings along: keys as queryOf ('path=/&lang=zh') */
-export const setCmsSnapshot = (pages: { [key: string]: RouteAnswer }) => (snapshot = pages);
+/** the requests on their way (the page of the app's start, asked before its pages are made: preloadPage) */
+const asking = new Map<string, Promise<RouteAnswer | undefined>>();
+/** how long a page may take to come (then: the server doesn't answer) */
+const TIMEOUT = 15000;
 
 export interface RouteRequest {
   path?: string;
@@ -107,7 +140,69 @@ const embedded = (key: string): RouteAnswer | undefined => {
 };
 
 /** the page of a path (or an id); undefined: the server didn't answer and nothing is kept */
-export const loadRoute = async (r: RouteRequest, opts: { fresh?: boolean } = {}): Promise<RouteAnswer | undefined> => {
+export const loadRoute = (r: RouteRequest, opts: { fresh?: boolean } = {}): Promise<RouteAnswer | undefined> => {
+  const key = queryOf(r) + (opts.fresh ? '#fresh' : '');
+  if (serverRequest()) return askRoute(r, opts);
+  const on = asking.get(key);
+  if (on) return on;
+  const p = askRoute(r, opts).finally(() => asking.delete(key));
+  asking.set(key, p);
+  return p;
+};
+
+/** the page for a page of the router (its load): an error when the server doesn't answer and nothing is kept */
+export const pageAnswer = async (r: RouteRequest): Promise<RouteAnswer> => {
+  const a = await loadRoute(r);
+  if (!a) throw new Error('offline');
+  return a;
+};
+
+/**
+ * What the app has of a page at once (it starts with it while it asks again): what it kept, marked 'updating'; a page
+ * of its pack that needs nothing of the server, whole. undefined: nothing (the app waits for the server).
+ */
+export const keptAnswer = async (r: RouteRequest): Promise<RouteAnswer | undefined> => {
+  if (!keep || r.draft) return undefined;
+  const key = queryOf(r);
+  const k = knownUser();
+  const packed = packedPage(r, k.known);
+  if (packed) {
+    if (!packed.ask) return askPacked(key, packed, k.user);
+    const got = keptGot(key);
+    return got ? { ...(await packed.finish(got, k.user, server)), stale: 'updating' } : undefined;
+  }
+  const kept = storage.get(STORE + key);
+  if (!kept) return undefined;
+  try {
+    const a = JSON.parse(kept);
+    return a?.route ? { ...(a as RouteAnswer), stale: 'updating' } : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** asks for a page early (the first page of an app, before the app is made): its load takes this request */
+export const preloadPage = (r: RouteRequest) => {
+  if (serverRequest() || Platform.OS === 'web') return;
+  void keptAnswer(r).then((kept) => (kept ? undefined : loadRoute(r)), () => undefined).catch(() => undefined);
+};
+
+const withTimeout = <T,>(p: Promise<T>): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), TIMEOUT);
+    p.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      },
+    );
+  });
+
+const askRoute = async (r: RouteRequest, opts: { fresh?: boolean }): Promise<RouteAnswer | undefined> => {
   const key = queryOf(r);
   const url = `/api/cms/route?${key}`;
   if (serverRequest()) {
@@ -127,29 +222,78 @@ export const loadRoute = async (r: RouteRequest, opts: { fresh?: boolean } = {})
     if (e) memory.set(key, e);
     return e;
   }
+  // a page of the app's pack: only its data from the server
+  if (keep && !r.draft) {
+    const k = knownUser();
+    const packed = packedPage(r, k.known);
+    if (packed) return askPacked(key, packed, k.user);
+  }
   try {
     // public pages are cached for a few seconds (max-age=10) by the browser and the app's HTTP client: after the pages
     // were loaded again (a form, a sign-in or out) the address is another one, so an older answer (a visitor's) can't come
     const n = untrack(reloads);
-    const response = await fetch(server + url + (n ? `&v=${n}` : ''), { headers: { Accept: 'application/json', ...authHeaders() }, credentials: 'include' } as any);
-    const json: any = await response.json();
+    const response: any = await withTimeout(fetch(server + url + (n ? `&v=${n}` : ''), { headers: { Accept: 'application/json', ...authHeaders() }, credentials: 'include' } as any));
+    const json: any = await withTimeout(response.json());
     if (json?.status !== 'ok') throw new Error(json?.code || `http_${response.status}`);
     const answer: RouteAnswer = { route: json.route, site: json.site };
     if (!r.draft) {
       memory.set(key, answer);
       if (keep && answer.route.status === 200) keepPage(key, answer);
+      if (keep) setKnownUser(answer.route.user ?? null);
     }
     return answer;
   } catch {
-    const kept = keep ? storage.get(STORE + key) : null;
+    const kept = keep && !r.draft ? storage.get(STORE + key) : null;
     if (kept) {
       try {
-        return { ...(JSON.parse(kept) as RouteAnswer), stale: true };
+        const a = JSON.parse(kept);
+        if (a?.route) return { ...(a as RouteAnswer), stale: 'offline' };
       } catch {
         // broken: none
       }
     }
-    return snapshot[key] ? { ...snapshot[key], stale: true } : undefined;
+    return undefined;
+  }
+};
+
+/** the data of a page of the pack (POST /api/cms/page-data), kept like a page; offline: what was kept */
+const askPacked = async (key: string, packed: PackedPage, known: ShownUser | null): Promise<RouteAnswer | undefined> => {
+  if (!packed.ask) {
+    const answer = await packed.finish(null, known, server);
+    memory.set(key, answer);
+    return answer;
+  }
+  try {
+    const response: any = await withTimeout(
+      fetch(server + '/api/cms/page-data', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...authHeaders() },
+        credentials: 'include',
+        body: JSON.stringify(packed.ask),
+      } as any),
+    );
+    const json: any = await withTimeout(response.json());
+    if (json?.status !== 'ok') throw new Error(json?.code || `http_${response.status}`);
+    const got: PageDataGot = { data: json.data || {}, missing: !!json.missing, user: json.user ?? null, live: json.live, collections: json.collections, menus: json.menus, panels: json.panels };
+    setKnownUser(got.user ?? null);
+    const answer = await packed.finish(got, got.user ?? null, server);
+    memory.set(key, answer);
+    if (answer.route.status === 200) keepPage(key, { packed: 1, got });
+    return answer;
+  } catch {
+    const got = keptGot(key);
+    return got ? { ...(await packed.finish(got, known, server)), stale: 'offline' } : undefined;
+  }
+};
+/** the data kept of a page of the pack */
+const keptGot = (key: string): PageDataGot | undefined => {
+  const kept = storage.get(STORE + key);
+  if (!kept) return undefined;
+  try {
+    const a = JSON.parse(kept);
+    return a?.packed && a.got && typeof a.got === 'object' ? (a.got as PageDataGot) : undefined;
+  } catch {
+    return undefined;
   }
 };
 
@@ -255,11 +399,14 @@ export const cmsMember = async (kind: 'login' | 'register' | 'password' | 'profi
     if (answer.status === 'ok') {
       if (kind === 'logout') setMemberToken('');
       else if (typeof answer.token === 'string') setMemberToken(answer.token);
+      // who it is now: the next page asks (a page of the pack too)
+      if (kind === 'logout' || kind === 'login' || kind === 'register' || kind === 'reset' || kind === 'profile') setKnownUser(undefined);
       // the pages kept in the app were someone's: not shown to another
       if (kind === 'logout' || kind === 'login' || kind === 'register' || kind === 'reset') forgetKept();
       reloadPages();
     } else if (kind === 'logout' || answer.code === 'sign_in') {
       setMemberToken('');
+      setKnownUser(undefined);
     }
     return answer;
   } catch (e: any) {
@@ -278,7 +425,8 @@ const keptKeys = (): string[] => {
     return [];
   }
 };
-const keepPage = (key: string, answer: RouteAnswer) => {
+/** a page (a RouteAnswer), or the data of a page of the pack ({ packed: 1, got }) */
+const keepPage = (key: string, answer: RouteAnswer | { packed: 1; got: PageDataGot }) => {
   const keys = keptKeys().filter((k) => k !== key);
   keys.push(key);
   for (const old of keys.splice(0, Math.max(0, keys.length - KEPT))) storage.set(STORE + old, null);

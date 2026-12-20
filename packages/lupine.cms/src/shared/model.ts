@@ -124,21 +124,18 @@ export type DataSource = (
       /** words to look for in these fields (any of them contains each word): { q: {$bind:'params.q'}, fields: ['title', 'author'] } */
       search?: { q: Value; fields: string[] };
       /**
-       * one record by a unique field whose value is a secret of its own (the code of an order, the token of a table),
-       * read as the server: whoever has the value sees the fields of `fields` (required), even without the right to
-       * list the collection
+       * one record by a secret of its own (the code of an order, the token of a table): the collection says which field
+       * and which fields whoever has it gets (its byKey), without other rights; fields here: only some of those
        */
-      key?: { field: string; value: Value };
+      key?: { value: Value; field?: string };
       /** one record: the records before and after it by a field (prev, next: { id, title, <by> }), within those with the
        * same value of another field (the chapters of the same book) */
       neighbors?: { by: string; within?: string };
       /**
-       * read as the server, not as the visitor (the page decides what it shows: the text of a chapter for members, with
-       * `when`): only for what the page itself asks; the rules of the collection don't apply
+       * one record: it was seen (its fields with views: true add one; once a visitor in 10 minutes, not for editors;
+       * written every half minute)
        */
-      server?: boolean;
-      /** one record: a view is added to this field of it (int: hits), written every half minute (not for editors) */
-      count?: string;
+      count?: boolean;
     }
   | {
       from: 'aggregate';
@@ -171,8 +168,11 @@ export type DataSource = (
       lead?: Value;
       /** the booked ones too (free: false) */
       all?: boolean;
-      /** what is booked: records of a collection (read as the server, only their times), within the filter */
-      taken?: { collection: string; start: string; end: string; filter?: unknown };
+      /**
+       * what is booked: the records of a collection whose times may not overlap (its noOverlap: its start, end and those
+       * that don't count), only their times; the filter only by its fields of the same resource ({ staff: =params.staff })
+       */
+      taken?: { collection: string; filter?: unknown };
     }
   | { from: 'flow'; flow: string; input?: { [key: string]: Value } }
   | {

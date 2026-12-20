@@ -9,7 +9,7 @@ import { checkCollection } from '../shared/collections';
 import type { FlowDef } from '../shared/flows';
 import { newDoc, PageDoc } from '../shared/model';
 import { evaluate } from '../shared/expr';
-import { createRecord, getRecord, saveCollection, updateRecord, Who } from './collections';
+import { createRecord, getRecord, listRecords, saveCollection, updateRecord, Who } from './collections';
 import { autoRunJobs, hookFlows, runFlow, saveFlow } from './flows';
 import { createPage, publishPage } from './store';
 import { flushViews, resolveRoute } from './route';
@@ -63,7 +63,7 @@ test('texts: compute, rollup last, text.sections, when, server, count', async (t
       { name: 'chapters', type: 'int', rollup: { from: 'chapter', ref: 'book', op: 'count' } },
       { name: 'words', type: 'int', rollup: { from: 'chapter', ref: 'book', op: 'sum', field: 'words' } },
       { name: 'latest', type: 'text', rollup: { from: 'chapter', ref: 'book', op: 'last', field: 'title', by: 'n' } },
-      { name: 'hits', type: 'int' },
+      { name: 'hits', type: 'int', views: true },
     ],
     access: { list: [{ roles: ['public'] }], get: [{ roles: ['public'] }] },
   };
@@ -74,12 +74,13 @@ test('texts: compute, rollup last, text.sections, when, server, count', async (t
       { name: 'book', type: 'ref', ref: 'book' },
       { name: 'n', type: 'int' },
       { name: 'title', type: 'text' },
-      { name: 'body', type: 'longtext' },
+      // the text: members, or everyone when the book is free
+      { name: 'body', type: 'longtext', read: [{ roles: ['login'] }, { roles: ['public'], filter: { book: { _in: { from: 'book', field: 'id', filter: { access: { _neq: 'members' } } } } } }] },
       // a default too: the compute still decides
       { name: 'words', type: 'int', default: 0, compute: 'wordCount(body)' },
     ],
-    // the list for everybody, without the text
-    access: { list: [{ roles: ['public'], fields: ['book', 'n', 'title', 'words'] }] },
+    // the list for everybody; the text by its own rules
+    access: { list: [{ roles: ['public'] }] },
   };
   // a compute that isn't an expression, or on a rollup: refused
   assert.ok(checkCollection({ name: 'x', fields: [{ name: 'a', type: 'text', compute: 'len(' }] } as any, []).some((p: any) => p.code === 'bad_compute'));
@@ -128,14 +129,14 @@ test('texts: compute, rollup last, text.sections, when, server, count', async (t
   const none = await runFlow(importFlow, { input: { title: 'Empty', text: '' }, who: ed });
   assert.strictEqual(none.ok, false);
 
-  // ---- the reader page: the text only for those who may read it (when), read as the server; views counted
+  // ---- the reader page: the text only for those who may read it (the rules of its field); views counted
   await createRecord(chapter, { book: aq.id, n: 1, title: '第一章 序', body: '我要给阿Q做正传。' }, ed);
   const page: PageDoc = {
     ...newDoc('chapter', 'page', '/b/:slug/:n'),
     data: {
-      book: { from: 'collection', collection: 'book', one: true, filter: { slug: { $bind: 'params.slug' } }, notFound: true, count: 'hits' },
+      book: { from: 'collection', collection: 'book', one: true, filter: { slug: { $bind: 'params.slug' } }, notFound: true, count: true },
       ch: { from: 'collection', collection: 'chapter', one: true, filter: { book: { $bind: 'book.id' }, n: { $bind: 'params.n' } }, fields: ['n', 'title'], notFound: true },
-      text: { from: 'collection', collection: 'chapter', one: true, server: true, filter: { book: { $bind: 'book.id' }, n: { $bind: 'params.n' } }, fields: ['body'], when: { $expr: "book.access != 'members' || user" } },
+      text: { from: 'collection', collection: 'chapter', one: true, filter: { book: { $bind: 'book.id' }, n: { $bind: 'params.n' } }, fields: ['body'] },
     },
   };
   for (const doc of [page, newDoc('404', 'page', '/404')]) {
@@ -146,18 +147,21 @@ test('texts: compute, rollup last, text.sections, when, server, count', async (t
   const visitor = await open('/b/a-q/1');
   assert.strictEqual(visitor.status, 200);
   assert.strictEqual((visitor.data.ch as any).title, '第一章 序');
-  assert.strictEqual(visitor.data.text, null);
+  assert.strictEqual((visitor.data.text as any).body, null, 'a members book: no text for a visitor');
   const member = await open('/b/a-q/1', { id: 'm1', roles: ['member'] });
   assert.strictEqual((member.data.text as any).body, '我要给阿Q做正传。');
   assert.strictEqual((await open('/b/a-q/9')).status, 404);
   assert.strictEqual((await open('/b/nothing/1')).status, 404);
   // a public book: everybody reads it
   assert.strictEqual(((await open(`/b/${tales.slug}/2`)).data.text as any).body, 'Four five.');
-  // the views: added up, written later, not a change of the book; a page not found (no chapter 9) not counted
+  // the text can't be found by a filter of a visitor (they may not filter by it)
+  await assert.rejects(listRecords(chapter, { filter: { body: { _contains: 'Q' } } }, { user: null }), /body/);
+  // the views: added up, written later, not a change of the book; a page not found (no chapter 9) not counted; the
+  // same visitor (address) again within 10 minutes: once
   const before = ((await getRecord(book, aq.id, ed)) as any).updated_at;
   await flushViews();
   const after = (await getRecord(book, aq.id, ed)) as any;
-  assert.strictEqual(after.hits, 2);
+  assert.strictEqual(after.hits, 1);
   assert.strictEqual(after.updated_at, before);
 });
 

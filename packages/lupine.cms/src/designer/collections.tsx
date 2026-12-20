@@ -579,6 +579,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
       </Row>
       <CommentsRow def={def} change={change} />
       <OverlapRow def={def} change={change} />
+      <ByKeyRow def={def} change={change} />
       <HistoryRow def={def} change={change} />
       <table class='cms-table' style='margin-top:8px'>
         <tr>
@@ -697,7 +698,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
     return out;
   };
   const restoreField = (g: { field: CollectionField; was?: string }) => change((d) => ({ ...d, fields: [...d.fields, { ...clone(g.field), $was: g.was } as CollectionField] }), true);
-  const needsMore = (f: CollectionField | undefined) => !!f && ((f.type === 'select' && !f.options?.length) || (f.type === 'ref' && !f.ref) || (f.type === 'lines' && !f.columns?.length) || !!f.rollup || !!f.transitions);
+  const needsMore = (f: CollectionField | undefined) => !!f && ((f.type === 'select' && !f.options?.length) || (f.type === 'ref' && !f.ref) || (f.type === 'lines' && !f.columns?.length) || !!f.rollup || !!f.transitions || !!f.read || !!f.views);
   const more = (i: number) => {
     const f = clone(def()!.fields[i]);
     let next: CollectionField = f;
@@ -815,6 +816,29 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
               />
             </Row>
           ) : null}
+          {f.type === 'int' || f.type === 'number' ? (
+            <Row label={T('collections.views', 'Counts views')} hint={T('collections.viewsHint', 'A page that shows a record (its data source: A view) adds one, once a visitor in 10 minutes')}>
+              <input type='checkbox' checked={!!f.views} onChange={(e: any) => set({ views: e.target.checked || undefined })} />
+            </Row>
+          ) : null}
+          <Row
+            label={T('collections.readRules', 'Who may read it')}
+            hint={T('collections.readRulesHint', 'JSON rules as those of the collection: who, and of which records (a filter). Others get nothing of this field, and may not filter or sort by it. Empty: as the collection says.')}
+          >
+            <textarea
+              class='cms-input cms-code' rows={3} placeholder={'[{ "roles": ["login"] }, { "roles": ["public"], "filter": { "paid": false } }]'}
+              onInput={(e: any) => {
+                const t = String(e.target.value).trim();
+                try {
+                  set({ read: t ? JSON.parse(t) : undefined });
+                } catch {
+                  // not JSON yet: the check says so when saved
+                }
+              }}
+            >
+              {f.read ? JSON.stringify(f.read) : ''}
+            </textarea>
+          </Row>
           {f.type === 'ref' ? (
             <Row label={T('collections.pointsTo', 'Points to')}>
               <select class='cms-input' onChange={(e: any) => set({ ref: e.target.value || undefined })}>
@@ -1428,6 +1452,40 @@ const CommentsRow = (p: { def: () => CollectionDef | null; change: (fn: (d: Coll
               <input class='cms-input cms-code' placeholder='created_by' value={(untrack(cfg)!.notify || []).join(', ')} onInput={(e: any) => set({ notify: list(e.target.value) })} />
               <label class='cms-hint'>{T('collections.commentsLink', 'A notice goes to')}</label>
               <input class='cms-input cms-code' placeholder='/tasks/{{id}}' value={untrack(cfg)!.link || ''} onInput={(e: any) => set({ link: e.target.value.trim() || undefined })} />
+            </div>
+          ) : null
+        }
+      </div>
+    </Row>
+  );
+};
+
+/** a record read by a secret of its own (the code of an order) by whoever has it: the field, and what they get */
+const ByKeyRow = (p: { def: () => CollectionDef | null; change: (fn: (d: CollectionDef) => CollectionDef) => void }) => {
+  const cfg = () => p.def()?.byKey;
+  const keys = () => (p.def()?.fields || []).filter((f) => f.unique && ['text', 'email', 'url'].includes(f.type)).map((f) => f.name);
+  const set = (k: CollectionDef['byKey']) =>
+    p.change((d) => {
+      const { byKey: _, ...rest } = d;
+      return k ? { ...rest, byKey: k } : rest;
+    });
+  const list = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean);
+  return (
+    <Row label={T('collections.byKey', 'Read by a code')} hint={T('collections.byKeyHint', 'Whoever has the code of a record (an order to follow, the QR code of a table) gets these fields of it, without other rights')}>
+      <div style='display:flex;flex-direction:column;gap:6px'>
+        <label>
+          <input type='checkbox' checked={() => !!cfg()} disabled={() => !keys().length && !cfg()} onChange={(e: any) => set(e.target.checked ? { field: keys()[0], fields: [keys()[0]] } : undefined)} />{' '}
+          {T('collections.byKeyOn', 'A record may be read by its code (a unique text field)')}
+        </label>
+        {() =>
+          cfg() ? (
+            <div style='display:flex;flex-direction:column;gap:6px;padding-left:20px'>
+              <label class='cms-hint'>{T('collections.byKeyField', 'The code')}</label>
+              <select class='cms-input' onChange={(e: any) => set({ ...cfg()!, field: e.target.value })}>
+                {keys().map((k) => <option value={k} selected={untrack(cfg)!.field === k}>{k}</option>)}
+              </select>
+              <label class='cms-hint'>{T('collections.byKeyFields', 'What they get (fields)')}</label>
+              <input class='cms-input cms-code' placeholder='code, number, status, total' value={untrack(cfg)!.fields.join(', ')} onInput={(e: any) => set({ ...cfg()!, fields: list(e.target.value) })} />
             </div>
           ) : null
         }

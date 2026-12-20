@@ -10,7 +10,7 @@ title: 开发者
 
 | 导入 | 用在哪里 | |
 | --- | --- | --- |
-| `lupine.cms` | 网站、应用 | `CmsApp`（每个路径都是一个页面）、`CmsView`（在自己的界面里显示一个页面）、`setCmsServer`、`defineBlock`、`defineFunction`、`cmsStaticBase` |
+| `lupine.cms` | 网站、应用 | `CmsApp`（每个路径都是一个页面）、`CmsView`（在自己的界面里显示一个页面）、`setCmsServer`、`setCmsPack`、`defineBlock`、`defineFunction`、`cmsStaticBase` |
 | `lupine.cms/api` | 服务器 | `CmsApi`（`/api/cms` 下的路由）、`defineData`、`defineAction`、`onRecord` |
 | `lupine.cms/designer` | 后台 | `addCmsAdmin()`（后台菜单里的 网站）、`cmsDesignPage()`（设计器） |
 | `lupine.cms/canvas` | 网站的一个页面 | `startCanvas()`：正在编辑的页面，和访客看到的一样 |
@@ -48,6 +48,74 @@ startCanvas();
 ```
 
 CMS Starter 的原生应用从构建时 env 文件的 `WEB.API_BASE_URL`（或 `<app>.WEB.API_BASE_URL`）取服务器的地址：应用商店的版本用 `--env=.env.mobile`。
+
+## 页面放进应用
+
+原生应用可以把页面放在自己里面（一个包）。页面马上显示，只向服务器要服务器才有的东西：页面的数据、表单的字段、来自记录的菜单，一次请求（`POST /api/cms/page-data`，按访客的权限）。什么都不需要的页面，一次请求都不发。只给部分人看的页面（有访问限制）和比应用新的页面，照旧从服务器取。
+
+```tsx
+import { CmsApp, setCmsPack, setCmsServer } from 'lupine.cms';
+import pages from './pages.lcp';
+
+if (Platform.OS !== 'web') {
+  setCmsServer('https://shop.example.com');
+  setCmsPack(pages);
+}
+```
+
+```jsonc
+// 应用的 package.json：哪些页面，来自哪个网站
+"lupineCms": { "pack": { "name": "shop", "site": "https://shop.example.com", "out": "src/pages.lcp", "include": ["/", "/p/*"], "exclude": ["/promo/*"], "langs": ["en"] } }
+```
+
+```bash
+# 网站上已发布的内容，写进应用导入的文件（在构建应用之前）
+npx lupine-cms app-pack build --app=apps/shop/app --env=.env
+npx lupine-cms app-pack info apps/shop/app/src/pages.lcp
+```
+
+- 包里有：所有人都能看的页面（或 `include` 里的、去掉 `exclude` 里的），以及它们显示的东西：frame、全局块、卡片、菜单和菜单打开的块、`langs` 里各语言的副本、404 和 403 页面。从不包含数据。
+- 这些页面显示的图片（媒体文件，`/api/cms/media/…`）也放进包：每张最多 1 MB，总共最多 10 MB，小的优先。应用对每个版本的包只解出一次，写到缓存目录，Image 显示本地文件，离线也能看。记录里的图片（数据）照旧从网站取。`"media": false` 不放图片。
+- 网站的密钥，和 lupine-build 部署用的一样：网站「访问令牌」页面的一个令牌，或者 `<DEV_ADMIN_USER>:<密码>`。放在 `--env` 文件（git 忽略的 `.env`）或环境变量的 `RELEASE_TOKEN` 里，或者用 `--token-file=<文件>`；不要写在命令行上。它只走 https://（或者发到本机）。每构建一次，版本加 1。
+- 文件是压缩的，打开应用的人不能直接看到内容。没有密钥时，有 lupine.cms 的人都能读它；谁能拿到哪些数据，本来就由服务器按集合的规则决定。
+- 网站的 `.env` 里有 `CMS_PACK_KEY`（一段很长的随机文本）时，包用 ChaCha20 加密：只有这个密钥能读。网站用它检查发布上来的包，不接收没有用它做的包。应用从构建时的 env 文件拿到它：在应用的 package.json 里写 `"lupineNative": { "env": ["CMS_PACK_KEY"] }`（`setCmsPack` 会用它）。密钥在应用里，所以它能挡住复制文件的人，挡不住把应用拆开的人。
+- 没有 `CMS_PACK_KEY`（或者为空）时包不加密。应用只读用它构建时的密钥做的包：构建时没有密钥，就只读没有密钥的包。所以包发布以后不要再换密钥：换了以后，已经装好的应用读不了新的包（会提示用户更新应用，见下文）。
+- 网页从不用它：网页的页面由服务器渲染。
+
+### 不发新版应用也能更新页面
+
+```bash
+# 发布到网站：包比它旧的应用会下载它
+npx lupine-cms app-pack release --app=apps/shop/app --to=https://shop.example.com --env=.env
+# 把发布的最新包拿回应用（为商店构建之前）
+npx lupine-cms app-pack pull --app=apps/shop/app --from=https://shop.example.com
+# 网站上的版本；把 3 的页面作为新版本再发布一次，同时撤回 4
+npx lupine-cms app-pack list --app=apps/shop/app --env=.env
+npx lupine-cms app-pack rollback --app=apps/shop/app --to-version=3 --withdraw=4 --env=.env
+```
+
+`release` 还可以加 `--note="…"`（改了什么，给编辑看）、`--must`（应用立刻加载）和 `--preview`（只给测试的人，见下文）。
+
+- 应用在第一个页面显示 5 秒后问一次；离上次一小时以上、又回到前台时再问（`GET /api/cms/app/update`）。包按 256 KB 分段下载：中断了从断开处接着下，重启应用也一样。下载完要检查：网站给的 SHA-256、每一项内容、应用名和版本。最后从底部弹出选项，让用户选：现在加载，还是下次启动时用。
+- 包是完整的（SHA-256 对），但应用读不了（用别的 `CMS_PACK_KEY` 做的、没有应用的密钥、或者应用没有它的密钥，或者是更新的 lupine.cms 做的）：应用提示用户服务器上的内容已经升级、需要更新应用才能使用（每次运行一次）。文件会留着：不再下载，以后用这个密钥构建的应用直接用它。
+- `setCmsPack(pages, { update: 'next-launch' })`：不问，下次启动时用。`update: false`：不更新。默认是 `'ask'`。
+- 新包先试用。如果应用用它启动两次，两次都没能把页面显示满 10 秒，就退回前一个包，这个版本以后也不再用。
+- 小程序用平台自己的更新。网页不需要包。
+
+### 网站 › 应用页面包
+
+在线改好并发布页面以后，直接在设计器里生成新包，不用命令行：
+
+- **生成并发布**：先列出包里有什么（页面、图片、语言、密钥）和最新包之后改过的页面，再填备注、选「立即使用」，作为正式版或预览版发布。包在服务器上按应用的设置生成（`lupine-cms app-pack build` 会把应用 package.json 里的设置传上来；**设置** 可以改，**+ 应用** 在第一个包之前先加一个应用）。
+- **版本列表**：每个版本什么时候生成、什么时候发布、谁发布的、怎么来的（这里、命令行、文件、回滚），备注，在用的设备，读不了它的设备（用别的密钥构建的），最近 30 天的下载数，还有按天的下载图。**详情** 里有它的页面、和前一个版本比改了什么，可以下载文件。
+- **回滚**：应用只接受更新的版本，所以把旧版本的页面作为一个新版本再发布；出问题的版本可以同时撤回。
+- **撤回**（还没拿到它的应用会拿前一个）、**删除**（文件删掉，记录留着）、**最旧允许版本**（更旧的应用不问，立刻加载最新的）。
+- **保留的文件**：最新 10 个正式版的文件（设置里可以改）；预览版和删除了的不算。设备还在用的版本也保留。更旧的不能再回滚。
+- **换了密钥**：`CMS_PACK_KEY` 和最新包的不一样时，设计器会提示并先确认（用旧密钥构建的应用读不了新包，会提示用户更新应用）。
+
+**预览版。** 作为预览版发布的包只给输入了预览码的应用（4 位数字，设置 › 预览码）。在应用的设置页上放 **预览新内容** 块（`PackPreview`）：一个开关和预览码。预览码对了，应用也会去拿预览版，最新的预览版马上提示加载。开关关掉、预览码不对或改了、预览版被撤回，应用都会回到正式版。**转为正式版** 把预览版变成正式版（同一个文件：已经有它的应用继续用）。输错预览码有次数限制：每台设备、每个地址每小时 10 次。代码里用 `setPackPreview(code)` 和 `packPreview()`（`lupine.cms`）。
+
+**谁可以改包。** 能编辑网站的人都能看到 应用页面包。生成、发布、回滚、撤回、删除和改设置，只有 `devadmin` 和 devadmin 允许的编辑可以。用户来自应用（它的钩子），这里没有用户列表：网站记下打开过 应用页面包 的编辑，devadmin 在 **谁可以发布…** 里勾选。每次改动都记进审计日志（`cms.app-pack.*`）。命令行用网站的密钥（`RELEASE_TOKEN`）。
 
 ## 区块和函数
 

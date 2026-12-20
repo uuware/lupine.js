@@ -445,7 +445,7 @@ defineBlock({
     const account = String(untrack(() => b.get('account')) || '');
     const name = String(untrack(() => b.get('collection')) || '');
     const accountDef = account ? accountForm(account) : undefined;
-    const def = () => accountDef || b.ctx.collections?.[name];
+    const def = () => accountDef || b.ctx.collections()?.[name];
     // the defaults of the collection's fields (a new record), then the values of the block
     const start = () => {
       const v = untrack(() => b.get('values'));
@@ -1147,12 +1147,14 @@ defineBlock({
                   onPress={() => !b.ctx.editing && write(o.value)}
                   style={{
                     paddingHorizontal: 14, paddingVertical: 7, alignItems: 'center',
-                    ...(seg ? { flex: 1, borderLeftWidth: untrack(i) ? 1 : 0, borderColor: col('primary') } : { borderRadius: 16, borderWidth: 1 }),
+                    // as wide as its text at least (flex: 1 would be 0 wide in a row that gives the control no width)
+                    ...(seg ? { flexGrow: 1, borderLeftWidth: untrack(i) ? 1 : 0, borderColor: col('primary') } : { borderRadius: 16, borderWidth: 1 }),
                     backgroundColor: () => (on() ? col('primary')() : seg ? 'transparent' : col('bgSecondary')()),
                     ...(seg ? {} : { borderColor: () => (on() ? col('primary')() : col('border')()) }),
                   }}
                 >
-                  <Text style={{ fontSize: 14, color: () => (on() ? col('onPrimary')() : col('text')()) }}>{o.label}</Text>
+                  {/* segments: the color of their border, seen on any page (the night page of a reader) */}
+                  <Text style={{ fontSize: 14, color: () => (on() ? col('onPrimary')() : seg ? col('primary')() : col('text')()) }}>{o.label}</Text>
                 </View>
               );
             }}

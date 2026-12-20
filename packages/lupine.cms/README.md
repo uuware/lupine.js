@@ -13,7 +13,7 @@ The template `cms-starter` of create-lupine is a site made with it: `npm create 
 
 | Import | Where | |
 | --- | --- | --- |
-| `lupine.cms` | the site, the apps | `CmsApp` (every path is a page), `CmsView` (one page inside your own screens), `setCmsServer`, `defineBlock`, `defineFunction` |
+| `lupine.cms` | the site, the apps | `CmsApp` (every path is a page), `CmsView` (one page inside your own screens), `setCmsServer`, `setCmsPack`, `defineBlock`, `defineFunction` |
 | `lupine.cms/api` | the server | `CmsApi` (the routes under `/api/cms`), `defineData`, `defineAction`, `onRecord`, the store, collections and flows |
 | `lupine.cms/designer` | the admin | `addCmsAdmin()` (Site in the menu of the lupine.api admin), `cmsDesignPage()` (the designer) |
 | `lupine.cms/canvas` | a page of the site | `startCanvas()`: the page being edited, as visitors see it |
@@ -87,9 +87,10 @@ What apps usually write code for is a setting of a data source, a field, a block
 - **A field worked out from its record** (`compute`): `"compute": "wordCount(body)"`, `"compute": "slug || slug(title) || 'book-' + code(6)"` (an address from the title unless one is given) — on every save.
 - **Pictures and files from visitors** (an `image` or `file` field): a `FormField` of such a field lets them choose one; it is sent at once (`POST /api/cms/upload?c=<collection>&f=<field>`, a form post with `file`) and the record keeps its address (`/api/cms/media/2026-12/report-x7k2pq.pdf`). The field says what it takes: `"accept": ".pdf,.docx"` (within pictures, PDF, office files, zip, txt/csv/md, mp3/m4a/wav, mp4; never svg) and `"maxSize": 2` (MB, at most 4.8). Whoever may write that field by the rules of the collection, or may run a form flow into it, may upload; the server checks what the file starts with (a page called .txt is refused). A Button with the action `open` and `{{ item.attachment }}` opens it (in an app, on the site's server).
 - **Adding to a number** without reading it: `{ "points": { "_inc": 5 } }` in a step or an update (also with a negative number).
-- **A record by a code in the address** (`key`): `{ "from": "collection", "collection": "order", "key": { "field": "token", "value": "{{params.code}}" }, "fields": ["n", "status", "total"], "notFound": true }` — a ticket, an order to follow, a table's QR code: whoever has the code (unique, at least 4 characters, `code(16)` of a flow) sees those fields, without an account.
+- **A record by a code in the address** (`key`): the collection says which field is the code and what whoever has it gets (Data › the collection › Read by a code: `"byKey": { "field": "token", "fields": ["n", "status", "total"] }`); a page asks with `{ "from": "collection", "collection": "order", "key": { "value": "{{params.code}}" }, "notFound": true }` (and `fields` for some of those only) — a ticket, an order to follow, a table's QR code: whoever has the code (unique, at least 4 characters, `code(16)` of a flow) sees those fields, without an account.
 - **Search** (`search: { "q": "{{query.q}}", "fields": ["title", "author"] }`) and **the one before and after** (`neighbors: { "by": "n", "within": "book" }`: `prev` and `next` of a chapter, with their titles).
-- **A data source only when** (`when: "{{ params.q }}"`: else null, never a 404), **read as the server** (`server: true`: the text of a chapter that the collection's rules don't show, with `when: "{{ book.access != 'members' || user }}"`), **views counted** (`count: "hits"`: the field + 1 for each view, written every half minute, not a change of the record).
+- **A data source only when** (`when: "{{ params.q }}"`: else null, never a 404), **views counted** (`count: true` on a source of one record: its fields with `"views": true` add one, once a visitor in 10 minutes, written every half minute, not a change of the record).
+- **A field for some only** (`read` on a field, rules like those of the collection): `{ "name": "body", "read": [{ "roles": ["login"] }, { "roles": ["public"], "filter": { "book": { "_in": { "from": "book", "field": "id", "filter": { "access": "public" } } } } }] }` — the text of a chapter for members, and for everybody when its book is free. The others get `null` for it and may not filter or sort by it. A page asks with the visitor's rights, always: what it gets is what the rules give.
 - **Long texts**: the step `text.sections` cuts a whole book at its titles (第一章, Chapter 1, or a pattern) into `{ title, vol, body, words }` for a loop to write; `lines(text)` gives its paragraphs for a List; `wordCount`, `slug`, `cjk` (see the functions).
 - **Flows on a change**: a record trigger has `when` (`input.status == 'done' && trigger.old.status != 'done'`: only when it becomes done); `trigger.old` is the record before. A loop step's `collect` gives the list of a value per item (`{{ { id: item.id, sum: item.qty * item.price } }}`).
 - **What stays on the device**: `local.x` is kept on the device for every page (a cart, a size picked, a setting); the action `set` with the name `local.size`, the action `list` changes a list (`local.cart`): `add` (the same item, by `key`, adds up its `sum` field; 0 or less takes it out), `toggle`, `update`, `remove`, `clear`, with `max` items. The page reads `local.cart` like any value.
@@ -110,7 +111,7 @@ What apps usually write code for is a setting of a data source, a field, a block
 
 ## Bookings, charts, own data and forms without a connection
 
-- **Times to book**: a data source `{ from: 'slots' }` (Data › + Times to book) gives the times of a day that may be booked: the hours of work (`hours`: `09:00-12:00, 13:00-18:00`, or a field of the staff with `{ "mon": "09:00-18:00", "sat": "10:00-14:00", "2026-12-25": "" }`), cut into starts every `step` minutes, each `duration` minutes long (`{{ service.duration }}`), without those that meet the records of a collection (`taken`: the bookings of that staff, not cancelled; read as the server, only their times) and those sooner than `lead` minutes: `{ day, items: [{ start, end, time, free }], free }` in the server's time. `all: true` lists the booked ones too (`free: false`).
+- **Times to book**: a data source `{ from: 'slots' }` (Data › + Times to book) gives the times of a day that may be booked: the hours of work (`hours`: `09:00-12:00, 13:00-18:00`, or a field of the staff with `{ "mon": "09:00-18:00", "sat": "10:00-14:00", "2026-12-25": "" }`), cut into starts every `step` minutes, each `duration` minutes long (`{{ service.duration }}`), without those that meet the records of a collection whose times may not overlap (`taken: { "collection": "booking", "filter": { "staff": "{{params.staff}}" } }`: its `noOverlap` start and end, without those that don't count; the filter only by its fields of the same; only their times are read) and those sooner than `lead` minutes: `{ day, items: [{ start, end, time, free }], free }` in the server's time. `all: true` lists the booked ones too (`free: false`).
 - **No double booking**: a collection with `noOverlap` (Data › the collection › Times may not overlap: `{ start, end, same: ['staff'], unless: { status: 'cancelled' } }`) refuses a new or changed record whose time meets another of the same staff (the field `start` says "This time is taken already"); the check and the write go one at a time, so two visitors who book the same time at once get it once. Dates count both days, times end where the next may start.
 - **Times in expressions**: `addMinutes(input.start, service.duration)` (when it ends), `minutes(now(), record.start)` (how long until it starts: a flow's check that a booking is cancelled 2 hours before at least: `minutes(now(), record.start) >= 120`).
 - **Schedule**: the block `Schedule` shows one day as a timetable, a column for each resource (`resources`: `{{ staff }}`, `resourceField`: `staff`), the records (`items`: the bookings of the day) at their times, side by side when they meet; ‹ › go to the day before and after (`?day=`), a press on a record goes to `link` (`/bookings/{id}`), on a free time to `add` (`/book?staff={resource}&start={start}`).
@@ -157,13 +158,49 @@ Each page (frames, global blocks and menus too), collection, flow and step of co
 - **Export**: the package in a file (`shop-1.2.0.cms.json`): what is published of its pages, its collections, flows, steps of code, the media they use, the records of the collections it names (categories, settings), the site's settings when it says so.
 - **Release** on the live site: compared there first, then written. What is new is added, what changed replaced (a collection's table follows; its records stay, and a field whose values would be lost stops the release), what the package no longer has removed (a collection with records stays). A thing of the same name in another package of the live site, or a package it needs that isn't there yet: errors, and nothing is written. The live site keeps each package's version and its releases.
 
-The live site takes releases with a key: `CMS_RELEASE_KEY` in its `.env` (16 characters at least). Then either Packages › Live sites (its address and key) › Release…, a file on the live site (Packages › Release a file here…), or a command line:
+The live site takes releases with a key of its own, as deploys of lupine-build do: a token of its Access tokens page (its admin), or `<DEV_ADMIN_USER>:<password>`. Wrong keys lock the address out for a while. Then either Packages › Live sites (its address and key) › Release…, a file on the live site (Packages › Release a file here…), or a command line:
 
 ```bash
-CMS_RELEASE_KEY=… npx lupine-cms release shop-1.2.0.cms.json --to=https://shop.example.com [--check]
+# the key: RELEASE_TOKEN in .env (which git ignores) or in the environment, or --token-file=<file>; never on the command line
+npx lupine-cms release shop-1.2.0.cms.json --to=https://shop.example.com --env=.env [--check]
 ```
 
+The key goes only over https:// (or to this computer).
+
 A template says what package it is: `packages: [{ name: 'shop', version: '1.0.0', records: ['category'] }]` in the bundle puts everything of it in `shop` (or only its `items`), and new things go there.
+
+## The pages in a native app (a pack)
+
+An app can have the pages in it: it shows a page at once and asks the server only for what the server has (the data of the page, the fields of its forms, menus of records, who is signed in), in one request: `POST /api/cms/page-data`, with the visitor's rights. A page that needs none of that comes without a request. Pages with access, and pages newer than the app, come from the server as before.
+
+```tsx
+import { setCmsPack, setCmsServer } from 'lupine.cms';
+import pages from './pages.lcp';
+
+if (Platform.OS !== 'web') {
+  setCmsServer('https://shop.example.com');
+  setCmsPack(pages);
+}
+```
+
+```bash
+# "lupineCms": { "pack": { "name", "site", "out", "include", "exclude", "langs" } } of the app's package.json
+npx lupine-cms app-pack build --app=apps/shop/app --env=.env   # RELEASE_TOKEN (the key of the site), CMS_PACK_KEY
+npx lupine-cms app-pack info apps/shop/app/src/pages.lcp
+```
+
+The pack has the pages everybody may see (`include`, `exclude`) and what they show (frames, global blocks, cards, menus, the copies in `langs`, 404 and 403, the pictures of the media up to 1 MB each and 10 MB in all: an Image shows them from the app, offline too), never data. It is compressed and not plain to whoever opens the app. lupine.native.core reads it in C++ (`packs.read`), an entry when a page needs it.
+
+Without a key that is all: anybody with lupine.cms can read the file (the rules of the collections decide who gets which data; the pages themselves are the public ones). With `CMS_PACK_KEY` (any long random text) in the `.env` of the site, the pack is encrypted (ChaCha20) and only that key reads it. The site checks the packs released there with it (and takes no pack without it); the app has it from its env file: `"lupineNative": { "env": ["CMS_PACK_KEY"] }` in its package.json, and `lupine-native … --env=<the .env with it>` (never a web page: those don't read packs). The key is in the app: it keeps the pages from whoever copies the file, not from whoever takes the app apart. An app reads only packs made with the key it was built with (built without one: only packs without one), so keep the key once packs are released.
+
+A newer pack reaches the apps without a new app in the stores:
+
+```bash
+npx lupine-cms app-pack release --app=apps/shop/app --to=https://shop.example.com --env=.env
+npx lupine-cms app-pack pull --app=apps/shop/app --from=https://shop.example.com   # the latest one into the app
+```
+
+The app asks 5 seconds after its first page is shown, and when it comes back to the front an hour later. It downloads the pack in parts (an interrupted download goes on), checks it (SHA-256, every entry, name, version) and asks the visitor: now, or at the next start (`setCmsPack(pages, { update: 'next-launch' | false })` to choose for them). A new pack is on trial: two starts without its pages shown for 10 seconds, and the one before comes back. A whole pack the app can't read (another `CMS_PACK_KEY`, or a newer lupine.cms) is kept, not downloaded again, and the visitor is told to update the app. Site › App packs in the designer makes and releases a pack of the pages published now (no command line), shows when each version was made and released, its note, the devices that use it and its downloads; it rolls back (the pages of an old version released again as a new one), withdraws, deletes and sets the oldest version allowed. The files of the newest 10 releases are kept (previews and deleted ones aside), and those devices still use. A pack released as a preview goes only to apps with the preview code of the site (4 digits): the block Preview of the content (`PackPreview`, or `setPackPreview(code)`) on a settings page of the app. Changes are for `devadmin` and the editors devadmin ticks (the site remembers the editors who open App packs). The command line: `app-pack list`, `app-pack rollback --to-version=3 [--withdraw=4]`, `app-pack release --preview --note="…"`.
 
 ## Tests of an app without code
 
@@ -253,7 +290,7 @@ Bound values, conditions and the values of flow steps are expressions (`{{ }}` i
 | days | `date(v, 'YYYY/MM/DD HH:mm')`, `now()`, `today()`, `addDays(day, n)`, `days(a, b)`, `monthStart(day)`, `monthEnd(day)` (a day: `2026-12-15`; a month: `2026-12`) |
 | lists | `first last pluck where without append unique keys range sortBy(list, key, desc) lookup(list, key, value)` — no value twice: `len(unique(input.rows, 'code')) == len(input.rows)` |
 | for each item | `map filter find sumOf countOf`, with an expression for each item as a text, which sees its fields, `item` and `index`: `sumOf(local.cart, 'qty * price')`, `filter(data.items, 'stock > 0')` |
-| numbers to show | `stars(4.2)` (`★★★★☆`; `stars(2, 3)`), `short(12345)` (`12k`; `1.2k`, `1.5M`) |
+| numbers to show | `stars(4.2)` (`★★★★☆`; `stars(2, 3)`), `short(12345)` (`12k`; `1.2k`, `1.5M`), `plural(n, 'vote')` (the word for a count: `vote`, `votes`; `plural(n, 'child', 'children')`) |
 | texts | `wordCount(text)` (Chinese characters and latin words), `slug(text, 60)` (an address: `alice-s-adventures`, `''` without latin letters), `cjk(text)` (has Chinese, Japanese or Korean), `lines(text)` (the paragraphs, a list), `plain(markdown, 160)` (Markdown as plain text, cut: the description of a page) |
 | other | `if default empty boolean code(n)` (a random code), `tr(v)` (a text in each language, `{ zh, en }`: the one of the page) |
 

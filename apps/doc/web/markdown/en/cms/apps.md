@@ -87,7 +87,7 @@ A time groups by `hour`, `day`, `week`, `month` or `year`; the measures are `cou
 
 ## Codes, carts and the device
 
-- `key` reads one record by a secret code of its own (an order to follow, the QR code of a table), without an account.
+- `key` reads one record by a secret code of its own (an order to follow, the QR code of a table), without an account: the collection says which field is the code and which fields whoever has it gets (**Read by a code**).
 - `local.x` stays on the device for every page; the action **List** adds to it, takes out, clears (a cart).
 - **Choice**, **QrCode**, **Shortcut** (a key), **Image** with a placeholder, cards and swatches: see [the designer](designer).
 

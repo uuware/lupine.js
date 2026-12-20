@@ -69,7 +69,7 @@ export interface PackageCheck {
   drafts: string[];
 }
 
-/** where releases go (a live site with CMS_RELEASE_KEY); the key is kept on this site and never shown again */
+/** where releases go (a live site, with a token of its Access tokens page); the key is kept on this site and never shown again */
 export interface ReleaseTarget {
   name: string;
   url: string;

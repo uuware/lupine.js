@@ -28,7 +28,7 @@ between. Read again and redo the change.
 - Expressions: literals, paths (a.b, a[0]), + - * / %, comparisons, && || ! ??, a ? b : c, and the functions
   len upper lower trim concat join split slice replace contains startsWith endsWith number string boolean round floor
   ceil abs min max sum fixed money date now today addDays days addMinutes minutes monthStart monthEnd code if default empty first last
-  pluck where without append unique keys range sortBy lookup wordCount slug cjk lines plain stars short tr (tr(item.name): its text in the
+  pluck where without append unique keys range sortBy lookup wordCount slug cjk lines plain stars short plural tr (tr(item.name): its text in the
   page's language; wordCount(text): Chinese characters and words; slug(title, 60): an address, '' without latin letters;
   lines(text): its paragraphs, a list; plain(markdown, 160): plain text, cut); objects { id: item.id, qty: 1 }; .name after any value
   (lookup(data.items, 'id', 3).price). For each item, with an expression as a text: map filter find sumOf countOf
@@ -128,16 +128,18 @@ between. Read again and redo the change.
 - Counts and sums: { "from": "aggregate", "collection": "order", "filter": { … }, "group": ["status", "created_at:day"],
   "measures": { "orders": "count", "sales": "sum:total" }, "sort": ["-sales"], "limit": 50 } → one object, or a list by group.
 - Times to book: { "from": "slots", "day": { "$bind": "params.day" }, "hours": { "$bind": "staff.hours" }, "duration":
-  { "$bind": "service.duration" }, "step": 15, "lead": 60, "taken": { "collection": "booking", "start": "start", "end":
-  "end", "filter": { "staff": { "$bind": "params.staff" }, "status": { "_neq": "cancelled" } } } } → { day, items: [{
-  start, end, time, free }], free }; hours '09:00-18:00' or { "mon": "09:00-18:00", "2026-12-25": "" }.
+  { "$bind": "service.duration" }, "step": 15, "lead": 60, "taken": { "collection": "booking", "filter": { "staff":
+  { "$bind": "params.staff" } } } } → { day, items: [{ start, end, time, free }], free }; hours '09:00-18:00' or
+  { "mon": "09:00-18:00", "2026-12-25": "" }. taken: a collection with noOverlap (its start, end and unless), filtered
+  only by its fields of the same.
 - The changes of a record (its collection has history): { "from": "history", "collection": "invoice", "id":
   { "$bind": "params.id" } } → [{ action, at, by: { name }, changes: [{ field, label, from, to }], text }], newest first.
-- By a code (no account): "key": { "field": "token", "value": "{{params.code}}" }, "fields": [ … what it shows ].
+- By a code (no account): "key": { "value": "{{params.code}}" }; the collection has "byKey": { "field": "token",
+  "fields": [ … what whoever has the code gets ] }.
 - "search": { "q": "{{query.q}}", "fields": ["title"] }; "neighbors": { "by": "n", "within": "book" } → prev, next.
-- "when": { "$expr": "params.q" }: fetched only then (else null, never 404). "server": true: read as the server (a text
-  the rules of the collection don't show; give it a when: book.access != 'members' || user). "count": "hits": the
-  record's field + 1 for every view of the page (written every half minute, not a change of the record).
+- "when": { "$expr": "params.q" }: fetched only then (else null, never 404). "count": true (one record): its fields with
+  "views": true + 1, once a visitor in 10 minutes (written every half minute, not a change of the record). Data sources
+  always run with the visitor's rights; a field for some only: "read": [rules] on the field (others get null).
 - Filters: { field: value }, operators _eq _neq _lt _lte _gt _gte _in _nin _null _contains _starts _ends, and _and/_or
   (lists) and _not;
   values $USER (the account's id), $NOW, $TODAY; { "$bind": "params.x" }.

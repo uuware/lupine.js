@@ -28,13 +28,19 @@ access: {
 },
 ```
 
-There is no rule for guests at all, so a guest can't list orders. But a guest who has just ordered must see their order. For that the order page reads **one record by a secret**:
+There is no rule for guests at all, so a guest can't list orders. But a guest who has just ordered must see their order. For that the collection lets **one record be read by a secret**, and says what whoever has it gets:
 
 ```ts
-data: { o: { from: 'collection', collection: 'orders', key: { field: 'code', value: bind('params.code') }, notFound: true, live: true } }
+byKey: { field: 'code', fields: ['code', 'number', 'items', 'total', 'status', 'paid', 'created_at'] },
 ```
 
-Each order gets `code(10)`, a random code of ten characters, and its page is `/o/<code>`. Whoever has the address sees that order and nothing else. The same pattern gives each table its QR code: `/t/<token>`.
+and the order page asks for it:
+
+```ts
+data: { o: { from: 'collection', collection: 'orders', key: { value: bind('params.code') }, notFound: true, live: true } }
+```
+
+Each order gets `code(10)`, a random code of ten characters, and its page is `/o/<code>`. Whoever has the address sees those fields of that order and nothing else, whatever the page asks. The same pattern gives each table its QR code: `/t/<token>`.
 
 The rules are not a feature of the pages. They hold for every way in: the pages, the apps, the data API, CSV exports, charts and the MCP endpoint for AI agents.
 

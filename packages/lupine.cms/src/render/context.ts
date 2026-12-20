@@ -20,12 +20,12 @@ export interface RenderCtx {
   /** the path of the page without the language ('/news/12') */
   path: string;
   params: { [name: string]: string };
-  /** the data of the page (its data sources) */
-  data: { [name: string]: unknown };
+  /** the data of the page (its data sources): a signal, the page is loaded again in its place */
+  data: () => { [name: string]: unknown };
   /** names of a part of the page: item and index in a List … */
   locals: { [name: string]: unknown };
-  /** who is signed in (a member, or the app's account): { id, name, roles, email }, or null */
-  user?: RouteResult['user'];
+  /** who is signed in (a member, or the app's account): { id, name, roles, email }, or null; a signal */
+  user: () => RouteResult['user'] | null;
   /** the address of the site (site.url) */
   origin?: string;
   /** the id of the document of the page (its frame and global blocks have it too): is it the one shown (shownDoc) */
@@ -37,10 +37,10 @@ export interface RenderCtx {
   globals: { [id: string]: PageDoc };
   /** the title of the page (its meta): a breadcrumb ends with it */
   title?: Value;
-  /** the menus of the site, resolved for the visitor (blocks with a prop menu) */
-  menus?: { [id: string]: MenuView };
-  /** the collections of the forms on the page: the fields the visitor may fill in */
-  collections?: { [name: string]: FormCollection };
+  /** the menus of the site, resolved for the visitor (blocks with a prop menu); a signal */
+  menus: () => { [id: string]: MenuView } | undefined;
+  /** the collections of the forms on the page: the fields the visitor may fill in; a signal */
+  collections: () => { [name: string]: FormCollection } | undefined;
   /** the frame around the page: the Slot block shows this */
   inner?: { root: CmsNode; ctx: RenderCtx };
   /** the page is inside its frame (its Page block is a box then) */
@@ -66,10 +66,10 @@ export const scopeOf = (ctx: RenderCtx): ValueScope => ({
   texts: ctx.site.texts,
   // user: who is signed in (a data source of that name comes first)
   scope: {
-    user: ctx.user ?? null,
+    user: ctx.user() ?? null,
     site: { url: ctx.origin || '' },
-    ...ctx.data,
-    data: ctx.data,
+    ...ctx.data(),
+    data: ctx.data(),
     params: ctx.params,
     state: ctx.state(),
     local: localState(),
@@ -90,7 +90,10 @@ export const emptyCtx = (site: SiteInfo, lang?: string): RenderCtx => {
     site,
     path: '/',
     params: {},
-    data: {},
+    data: () => ({}),
+    user: () => null,
+    menus: () => undefined,
+    collections: () => undefined,
     locals: {},
     state: () => state,
     setState: (name, value) => (state = { ...state, [name]: value }),

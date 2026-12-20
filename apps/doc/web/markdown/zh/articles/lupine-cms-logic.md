@@ -28,13 +28,19 @@ access: {
 },
 ```
 
-这里面根本没有给游客的规则，所以游客列不出订单。可刚下完单的游客总得看到自己的订单。为此，订单页**凭一个密码读一条记录**：
+这里面根本没有给游客的规则，所以游客列不出订单。可刚下完单的游客总得看到自己的订单。为此，集合允许**凭一个密码读一条记录**，并规定有密码的人能拿到什么：
 
 ```ts
-data: { o: { from: 'collection', collection: 'orders', key: { field: 'code', value: bind('params.code') }, notFound: true, live: true } }
+byKey: { field: 'code', fields: ['code', 'number', 'items', 'total', 'status', 'paid', 'created_at'] },
 ```
 
-每张订单都有一个 `code(10)`，十个字符的随机码，订单页的地址是 `/o/<code>`。谁有这个地址，谁就能看到这一张订单，别的一概看不到。每张桌子的二维码也是这个办法：`/t/<token>`。
+订单页再按密码去取：
+
+```ts
+data: { o: { from: 'collection', collection: 'orders', key: { value: bind('params.code') }, notFound: true, live: true } }
+```
+
+每张订单都有一个 `code(10)`，十个字符的随机码，订单页的地址是 `/o/<code>`。谁有这个地址，谁就能看到这一张订单的这些字段，别的一概看不到，不管页面怎么写。每张桌子的二维码也是这个办法：`/t/<token>`。
 
 规则不是页面上的功能，从哪里进来都管用：页面、App、数据接口、CSV 导出、图表，还有给 AI 智能体用的 MCP 接口。
 

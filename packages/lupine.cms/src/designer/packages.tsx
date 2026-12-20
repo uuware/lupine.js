@@ -174,7 +174,7 @@ export const CmsPackagesPanel = () => {
           <Row label={T('packages.address', 'Address')} hint={T('packages.addressHint', 'Of the live site: https://shop.example.com')}>
             <input class='cms-input cms-code cms-target-url' value={url} onInput={(e: any) => (url = e.target.value.trim())} />
           </Row>
-          <Row label={T('packages.key', 'Key')} hint={t?.hasKey ? T('packages.keyKept', 'Empty: the one it has stays') : T('packages.keyHint', 'CMS_RELEASE_KEY in the .env of the live site (16 characters at least). Kept on this site, never shown again')}>
+          <Row label={T('packages.key', 'Key')} hint={t?.hasKey ? T('packages.keyKept', 'Empty: the one it has stays') : T('packages.keyHint', 'A token of the Access tokens page of the live site (or <DEV_ADMIN_USER>:<password>). Kept on this site, never shown again')}>
             <input class='cms-input cms-code cms-target-key' type='password' autocomplete='off' onInput={(e: any) => (key = e.target.value.trim())} />
           </Row>
           <div class='cms-error'>{err}</div>
@@ -471,7 +471,7 @@ export const CmsPackagesPanel = () => {
 
       <h3 style='margin:18px 0 6px'>{T('packages.targets', 'Live sites')}</h3>
       <div class='cms-hint' style='margin-bottom:6px'>
-        {T('packages.targetsHint', 'Where releases go. The live site takes them with the key of CMS_RELEASE_KEY in its .env; lupine-cms release <file> --to=<address> does the same from a command line.')}
+        {T('packages.targetsHint', 'Where releases go. The live site takes them with a token of its Access tokens page; lupine-cms release <file> --to=<address> does the same from a command line.')}
       </div>
       <table class='cms-table cms-targets' style='width:100%;font-size:12px'>
         {() =>

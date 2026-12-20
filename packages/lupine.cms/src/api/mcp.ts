@@ -498,8 +498,8 @@ const sendRaw = (res: ServerResponse, status: number, body: unknown, headers: { 
   return true;
 };
 
-/** the key of the header Authorization: Bearer <key> (only there) */
-const keyOf = (req: ServerRequest) => {
+/** the key of the header Authorization: Bearer <key> (only there; releases send theirs so too) */
+export const keyOf = (req: ServerRequest) => {
   const h = String(req.headers.authorization || '');
   return /^Bearer\s+/i.test(h) ? h.replace(/^Bearer\s+/i, '').trim() : '';
 };

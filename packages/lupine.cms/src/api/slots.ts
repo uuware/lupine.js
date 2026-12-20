@@ -1,6 +1,6 @@
 // The times that may be booked on a day (a data source { from: 'slots' }): the hours of work, cut into starts every
 // `step` minutes, each as long as `duration`, without those that meet what is booked already (records of a
-// collection, read as the server: only their times are used) and those too soon. Times are the server's (its time
+// collection whose times may not overlap, read as the server by its own settings: only their times) and those too soon. Times are the server's (its time
 // zone), sent as ISO times (2026-12-18T01:30:00.000Z) with their local 'HH:MM'.
 
 import { DataSource, isObject } from '../shared/model';
@@ -106,15 +106,23 @@ export const slotsData = async (s: Omit<Extract<DataSource, { from: 'slots' }>, 
   const day = dayOf(q.day);
   let taken: [string, string][] = [];
   const t = s.taken;
-  if (t && t.collection) {
-    const def = await getCollection(t.collection);
-    if (def) {
-      const [from, to] = dayRange(day);
-      const own = t.filter ? (bindFilter(t.filter, value) as Filter) : undefined;
-      const range = { [t.start]: { _lt: to }, [t.end]: { _gt: from } } as Filter;
-      const rows = await listRecords(def, { filter: own ? ({ _and: [range, own] } as Filter) : range, limit: 500, fields: [t.start, t.end] }, SERVER);
-      taken = rows.items.map((r: any) => [String(r[t.start] ?? ''), String(r[t.end] ?? '')]);
+  const def = t?.collection ? await getCollection(t.collection) : null;
+  // only a collection whose times may not overlap, by its own settings: its times are read as the server, nothing else
+  const o = def?.noOverlap;
+  if (def && o) {
+    const [from, to] = dayRange(day);
+    const parts: Filter[] = [{ [o.start]: { _lt: to }, [o.end]: { _gt: from } } as Filter];
+    // the same resource (the staff asked for): only its fields of the same, by plain values
+    const bound = t!.filter && isObject(t!.filter) ? (bindFilter(t!.filter, value) as { [k: string]: unknown }) : {};
+    const same: { [k: string]: unknown } = {};
+    for (const k of o.same || []) {
+      const v = bound[k];
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') same[k] = v;
     }
+    if (Object.keys(same).length) parts.push(same as Filter);
+    if (o.unless && isObject(o.unless) && Object.keys(o.unless).length) parts.push({ _not: o.unless } as Filter);
+    const rows = await listRecords(def, { filter: { _and: parts } as Filter, limit: 500, fields: [o.start, o.end] }, SERVER);
+    taken = rows.items.map((r: any) => [String(r[o.start] ?? ''), String(r[o.end] ?? '')]);
   }
   return slotsOf({ ...q, day }, taken);
 };

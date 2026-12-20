@@ -18,10 +18,11 @@ import { CmsBundlePanel } from './bundle';
 import { CmsMembersPanel } from './members';
 import { CmsStepsPanel } from './steps';
 import { CmsPackagesPanel } from './packages';
+import { CmsAppPacksPanel } from './app-packs';
 import { designerLang, setDesignerLang, T } from './ui';
 import { labelOf } from '../blocks/registry';
 
-export { DesignerPage, CmsPagesPanel, CmsCollectionsPanel, CmsFlowsPanel, CmsMenusPanel, CmsBundlePanel, CmsMembersPanel, CmsStepsPanel, CmsPackagesPanel, setDesignerLang };
+export { DesignerPage, CmsPagesPanel, CmsCollectionsPanel, CmsFlowsPanel, CmsMenusPanel, CmsBundlePanel, CmsMembersPanel, CmsStepsPanel, CmsPackagesPanel, CmsAppPacksPanel, setDesignerLang };
 export { zhDesigner } from '../i18n/zh-designer';
 export type { DesignerOptions };
 
@@ -32,6 +33,7 @@ export const cmsDesignPage = (o: DesignerOptions = {}) => async (props: PageProp
   const id = props.query?.id || query.get('id') || '';
   if (query.get('bundle') === '1') return <CmsBundlePanel />;
   if (query.get('packages') === '1') return <CmsPackagesPanel />;
+  if (query.get('apppacks') === '1') return <CmsAppPacksPanel />;
   if (query.get('members') === '1') return <CmsMembersPanel />;
   if (query.get('flows') === '1') return <CmsFlowsPanel initial={query.get('f') || undefined} />;
   if (query.get('menus') === '1') return <CmsMenusPanel initial={query.get('m') || undefined} />;
@@ -102,6 +104,13 @@ export const addCmsAdmin = (o: { designUrl?: string; zh?: boolean; lang?: string
             icon: 'box',
             url: '',
             js: () => adminFrameHelper.addPanel(T('designer.packages', 'Packages'), <CmsPackagesPanel />),
+          },
+          {
+            id: 'cms-app-packs',
+            text: T('designer.appPacks', 'App packs'),
+            icon: 'grid',
+            url: '',
+            js: () => adminFrameHelper.addPanel(T('designer.appPacks', 'App packs'), <CmsAppPacksPanel />),
           },
           {
             id: 'cms-bundle',

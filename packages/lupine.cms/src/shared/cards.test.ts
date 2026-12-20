@@ -97,6 +97,7 @@ describe('swatches', () => {
     assert.strictEqual(evaluate('stars(3.6)', {}), '★★★★☆');
     assert.strictEqual(evaluate('stars(2, 3)', {}), '★★☆');
     assert.strictEqual(evaluate('stars(9)', {}), '★★★★★');
+    assert.deepStrictEqual(["plural(1, 'vote')", "plural(0, 'vote')", "plural(3, 'answer')", "plural(-1, 'item')", "plural(2, 'child', 'children')"].map((e) => evaluate(e, {})), ['vote', 'votes', 'answers', 'item', 'children']);
     assert.deepStrictEqual(['short(950)', 'short(1234)', 'short(12345)', 'short(1500000)'].map((e) => evaluate(e, {})), ['950', '1.2k', '12k', '1.5M']);
   });
 });

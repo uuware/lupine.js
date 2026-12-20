@@ -390,6 +390,8 @@ export const FUNCTIONS: { [name: string]: (...a: any[]) => unknown } = {
     const k = Math.max(0, Math.min(m, Math.round(num(v))));
     return '★'.repeat(k) + '☆'.repeat(m - k);
   },
+  /** the word for a count: plural(1, 'vote') → 'vote', plural(3, 'vote') → 'votes', plural(2, 'child', 'children') */
+  plural: (n, one, many) => (Math.abs(num(n)) === 1 ? str(one) : many === undefined ? `${str(one)}s` : str(many)),
   /** a Markdown text as plain text, at most n characters: plain(record.body, 160) (a description of the page) */
   plain: (v, n) => plainText(v, Math.max(0, Math.round(num(n)))),
   /** a number in short: 950, 1.2k, 34k, 1.5M */

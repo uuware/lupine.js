@@ -11,7 +11,7 @@ import { hrefOf, iconOf, num, textStyle } from './common';
 import { navigator, pathIn } from '../render/nav';
 import { colorValue } from '../render/style';
 import { L } from '../shared/i18n';
-import { assetUrl } from '../render/client';
+import { imageUrl } from '../render/client';
 
 
 const FILL = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
@@ -111,19 +111,27 @@ defineBlock({
   defaults: { style: { base: { width: '100%' } } },
   render: (b) => {
     const ratio = num(b.get('ratio'), 0);
-    const src = b.val<string>('src', (v) => (typeof v === 'string' && v ? assetUrl(v) : undefined) as string);
+    // read where it is shown: a picture of the pack changes to its file once that is there
+    const given = b.val<unknown>('src');
+    const src = () => {
+      const v = typeof given === 'function' ? (given as () => unknown)() : given;
+      return (typeof v === 'string' && v ? imageUrl(v) : undefined) as string;
+    };
     const empty = !b.get('src');
     const drawn = empty ? String(b.get('placeholder') ?? '') : '';
     if (drawn) {
       const sub = String(b.get('placeholderSub') ?? '');
+      // the text in proportion to the box (a cover of 180 or a thumbnail of 54): a word fits on its line
+      const [width, setWidth] = createSignal(0);
+      const size = () => (width() > 0 ? Math.max(9, Math.min(18, Math.round(width() / 9))) : 18);
       return (
         <View
-          testID={b.testID} onPress={b.on('press')}
-          style={{ ...(ratio > 0 ? { aspectRatio: ratio } : { height: 160 }), backgroundColor: colorOfText(drawn), padding: 12, justifyContent: 'space-between', overflow: 'hidden', ...b.view }}
+          testID={b.testID} onPress={b.on('press')} onLayout={(p) => setWidth(p.width)}
+          style={{ ...(ratio > 0 ? { aspectRatio: ratio } : { height: 160 }), backgroundColor: colorOfText(drawn), padding: () => (width() > 0 && width() < 100 ? 6 : 12), justifyContent: 'space-between', overflow: 'hidden', ...b.view }}
         >
           <View style={{ height: 3, width: '40%', backgroundColor: '#ffffff88' }} />
-          <Text numberOfLines={4} style={{ color: '#ffffff', fontSize: 18, fontWeight: '700', lineHeight: 24 }}>{drawn}</Text>
-          <Text numberOfLines={1} style={{ color: '#ffffffcc', fontSize: 12 }}>{sub}</Text>
+          <Text numberOfLines={4} style={{ color: '#ffffff', fontSize: size, fontWeight: '700', lineHeight: () => Math.round(size() * 1.33) }}>{drawn}</Text>
+          <Text numberOfLines={1} style={{ color: '#ffffffcc', fontSize: () => Math.min(12, Math.max(8, size() - 4)) }}>{sub}</Text>
         </View>
       );
     }

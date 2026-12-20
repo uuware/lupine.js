@@ -86,6 +86,8 @@ export const zhSite: CmsTexts = {
     home: '首页', // Home
     noAnswer: '无法连接服务器。', // The site does not answer.
     tryAgain: '重试', // Try again
+    updating: '正在更新…', // Updating…
+    offline: '离线 · 联网后自动更新', // Offline · updates when online
     editPage: '编辑此页', // Edit this page
     previous: '‹ 上一页', // ‹ Previous
     next: '下一页 ›', // Next ›
@@ -127,6 +129,24 @@ export const zhSite: CmsTexts = {
   },
   blocks: {
     chartNoData: '还没有数据', // Nothing yet
+  },
+  pack: {
+    updated: '内容已更新', // The app has new content.
+    must: '内容已更新，需要现在重新加载', // The app has new content: it loads it now.
+    now: '现在重新加载', // Load it now
+    later: '下次启动时', // At the next start
+    old: '服务器上的内容已经升级，需要更新 App 才能使用', // The content on the server has been upgraded: update the app to use it.
+    preview: '新内容的预览版（{version}）已下载', // A preview of the content ({version}) is here.
+    previewTitle: '预览新内容', // Preview of new content
+    previewHint: '给测试人员：用网站给的代码，看还没正式发布的内容', // For testers: content not released yet, with the code from the site.
+    previewOff: '已关闭：使用正式发布的内容', // Off: the released content.
+    previewEnter: '输入网站给的代码，再点确定', // Enter the code from the site, then Apply.
+    previewAsking: '正在询问服务器…', // Asking the server…
+    previewWrong: '代码不对', // The code is not right.
+    previewOn: '正在使用预览版 {version}', // Preview {version} in use.
+    previewNone: '代码正确，现在没有预览版', // The code is right: no preview now.
+    previewCode: '代码（4 位数字）', // Code (4 digits)
+    previewApply: '确定', // Apply
   },
   schedule: {
     today: '今天', // Today

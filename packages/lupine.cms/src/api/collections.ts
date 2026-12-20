@@ -534,6 +534,34 @@ export interface ListQuery {
 const readable = (def: CollectionDef, grant: { fields?: Set<string> }) =>
   [...SYSTEM_FIELDS, ...def.fields.map((f) => f.name)].filter((k) => k === 'id' || !grant.fields || grant.fields.has(k));
 
+/**
+ * fields with rules of their own (read) that they may not read on every record: null, on none; a filter, on those
+ * records. They may not filter, sort or group by them.
+ */
+const limitedFields = (def: CollectionDef, who: Who): Map<string, Filter | null> => {
+  const out = new Map<string, Filter | null>();
+  if (who.editor) return out;
+  const roles = ['public', ...(who.user ? ['login', ...(who.user.roles || [])] : [])];
+  for (const f of def.fields) {
+    if (!f.read) continue;
+    const rules = f.read.filter((r) => r.roles.some((x) => roles.includes(x)));
+    if (rules.some((r) => !r.filter)) continue;
+    out.set(f.name, rules.length ? ((rules.length === 1 ? rules[0].filter : { _or: rules.map((r) => r.filter) }) as Filter) : null);
+  }
+  return out;
+};
+
+/** the values of such fields only on the records that their rules let them read (the others: null) */
+const hideLimited = async (d: Db, def: CollectionDef, items: { [key: string]: unknown }[], fields: string[], limited: Map<string, Filter | null>, who: Who) => {
+  const ids = items.map((x) => x.id).filter((x): x is number => typeof x === 'number');
+  for (const [name, filter] of limited) {
+    if (!filter || !fields.includes(name) || !ids.length) continue;
+    const w = whereOf(d, def, { filter }, { id: { _in: ids } }, ['id'], who);
+    const ok = new Set((await d.select<{ id: number }>(`SELECT id FROM ${table(def.name)}${w.sql}`, w.params)).map((r) => Number(r.id)));
+    for (const it of items) if (!ok.has(it.id as number)) it[name] = null;
+  }
+};
+
 /** the values of a field of other records (a rule's { team: { _in: { from, field, filter } } }): only in the rules of
  * collections (what the site set), never in what visitors ask */
 const subQuery = (d: Db, who: Who) => {
@@ -582,7 +610,7 @@ const expandRefs = async (def: CollectionDef, items: { [key: string]: unknown }[
     if (!target) continue;
     const g = grantOf(target, 'get', who);
     if (!g) continue;
-    const title = target.titleField && (target.titleField === 'id' || !g.fields || g.fields.has(target.titleField)) ? target.titleField : 'id';
+    const title = target.titleField && (target.titleField === 'id' || !g.fields || g.fields.has(target.titleField)) && !limitedFields(target, who).has(target.titleField) ? target.titleField : 'id';
     const ids = [...new Set(items.map((x) => x[name]).filter((x): x is number => typeof x === 'number'))].slice(0, 500);
     if (!ids.length) continue;
     const w = whereOf(d, target, g, { id: { _in: ids } }, ['id'], who);
@@ -595,8 +623,11 @@ const expandRefs = async (def: CollectionDef, items: { [key: string]: unknown }[
 export const listRecords = async (def: CollectionDef, q: ListQuery, who: Who) => {
   const grant = allow(def, 'list', who);
   const d = await db();
-  const can = readable(def, grant);
-  const fields = q.fields?.length ? can.filter((k) => k === 'id' || q.fields!.includes(k)) : can;
+  const limited = limitedFields(def, who);
+  // what they may filter and sort by; what they may read (some fields only of some records)
+  const can = readable(def, grant).filter((k) => !limited.has(k));
+  const seen = readable(def, grant).filter((k) => limited.get(k) !== null);
+  const fields = q.fields?.length ? seen.filter((k) => k === 'id' || q.fields!.includes(k)) : seen;
   const where = whereOf(d, def, grant, q.filter, can, who);
   let order = '';
   try {
@@ -610,6 +641,7 @@ export const listRecords = async (def: CollectionDef, q: ListQuery, who: Who) =>
   const rows = await d.select<any>(`SELECT ${cols} FROM ${table(def.name)}${where.sql} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`, where.params);
   const total = Number((await d.select<{ c: number }>(`SELECT COUNT(*) AS c FROM ${table(def.name)}${where.sql}`, where.params))[0]?.c ?? 0);
   const items = rows.map((r) => rowOf(def, r, fields));
+  await hideLimited(d, def, items, fields, limited, who);
   await expandRefs(def, items, q.expand, who, fields);
   return { items, total, limit, offset };
 };
@@ -647,7 +679,8 @@ export const aggregateRecords = async (def: CollectionDef, q: AggregateQuery, wh
   const grant = allow(def, 'list', who);
   const d = await db();
   const mysql = need(d) === 'mysql';
-  const can = readable(def, grant);
+  const limited = limitedFields(def, who);
+  const can = readable(def, grant).filter((k) => !limited.has(k));
   const canSet = new Set(can);
   const byName = new Map(def.fields.map((f) => [f.name, f]));
   const where = whereOf(d, def, grant, q.filter, can, who);
@@ -736,11 +769,13 @@ export const aggregateRecords = async (def: CollectionDef, q: AggregateQuery, wh
 export const getRecord = async (def: CollectionDef, id: number, who: Who, expand?: string[]) => {
   const grant = allow(def, 'get', who);
   const d = await db();
-  const fields = readable(def, grant);
-  const where = whereOf(d, def, grant, { id }, fields, who);
+  const limited = limitedFields(def, who);
+  const fields = readable(def, grant).filter((k) => limited.get(k) !== null);
+  const where = whereOf(d, def, grant, { id }, ['id'], who);
   const rows = await d.select<any>(`SELECT ${fields.map((k) => d.escapeId(k)).join(', ')} FROM ${table(def.name)}${where.sql} LIMIT 1`, where.params);
   if (!rows.length) return null;
   const item = rowOf(def, rows[0], fields);
+  await hideLimited(d, def, [item], fields, limited, who);
   await expandRefs(def, [item], expand, who, fields);
   return item;
 };
@@ -954,7 +989,12 @@ export const recordHistory = async (def: CollectionDef, id: number, who: Who, li
     'SELECT id, action, at, by_id, by_name, changes FROM $__cms_history WHERE collection = ? AND record_id = ? ORDER BY id DESC LIMIT ?',
     [def.name, id, Math.min(Math.max(Math.floor(limit) || 50, 1), 500)],
   );
-  const shown = new Set(historyFields(def));
+  // the fields they may read of this record (the rules of the collection, and of its fields)
+  const limited = limitedFields(def, who);
+  const probe: { [key: string]: unknown } = { id };
+  for (const k of limited.keys()) probe[k] = true;
+  await hideLimited(d, def, [probe], [...limited.keys()], limited, who);
+  const shown = new Set(historyFields(def).filter((k) => k in record && !(limited.has(k) && probe[k] !== true)));
   return rows.map((r) => {
     let changes: { [field: string]: [unknown, unknown] } = {};
     try {

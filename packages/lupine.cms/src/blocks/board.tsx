@@ -27,7 +27,7 @@ const fill = (path: string, r: Rec) => path.replace(/\{(\w+)\}/g, (_, k) => enco
 const textOf = (v: unknown, lang: string): string => (isObject(v) ? langText(v as any, lang) || '' : v === undefined || v === null ? '' : String(v));
 /** may the visitor change this field of the collection (the fields of its update rule)? */
 const mayChange = (b: BlockArgs, c: string, fields: string[]) => {
-  const f = b.ctx.collections?.[c];
+  const f = b.ctx.collections()?.[c];
   return !!f?.update && fields.every((x) => !x || f.update!.includes(x));
 };
 const failed = (b: BlockArgs, a: { code: string; message: string }) =>
@@ -71,7 +71,7 @@ const BoardView = (p: { b: BlockArgs }): Child => {
     const own = b.get('columns');
     if (Array.isArray(own) && own.length)
       return own.filter(isObject).map((x: any) => ({ id: String(x.id), title: textOf(x.title ?? x.id, lang), color: x.color, limit: Number(x.limit) || undefined }));
-    const f = b.ctx.collections?.[c]?.fields.find((x) => x.name === field);
+    const f = b.ctx.collections()?.[c]?.fields.find((x) => x.name === field);
     return (f?.options || []).map((o) => ({ id: o.value, title: textOf(o.label ?? o.value, lang) }));
   };
   const build = (list: Rec[]): KanbanColumn<Rec>[] => {

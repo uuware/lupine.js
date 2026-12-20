@@ -22,12 +22,13 @@ const bundle: any = {
         { name: 'paid', type: 'bool' },
       ],
       access: { list: [{ roles: ['login'], filter: { created_by: '$USER' } }] },
+      byKey: { field: 'code', fields: ['code', 'paid'] },
     },
   ],
   // the page of an order by its code (whoever has it), following it (live)
   pages: [
     {
-      draft: { ...newDoc('order', 'page', '/o/:code'), data: { o: { from: 'collection', collection: 'order', key: { field: 'code', value: { $bind: 'params.code' } }, fields: ['code', 'paid'], live: true, notFound: true } } },
+      draft: { ...newDoc('order', 'page', '/o/:code'), data: { o: { from: 'collection', collection: 'order', key: { value: { $bind: 'params.code' } }, live: true, notFound: true } } },
       published: 'draft',
     },
   ],

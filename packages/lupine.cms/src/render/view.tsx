@@ -1,54 +1,189 @@
 // Pages of the CMS in an app: CmsApp (the whole app is the site), CmsRoute (the page of a path), CmsView (a page or a
 // global block by its id, inside a page of the app's code), CmsPage (a page that is already loaded).
 //
-// On the server and in the first page of a browser the page waits for its data (the html is whole: search engines,
-// no flash); later pages show a spinner while they load.
+// The pages of CmsApp are routes with a load: a click loads the next page while the page shown stays (the router stops
+// touches and shows a bar), then the whole page comes. On the server, and in the first page of a browser, the page waits
+// for its data in its place (the html is whole: search engines, no flash). An app starts with what it kept of its first
+// page (marked "Updating…" while it is asked again); with nothing kept the splash screen stays until it has come.
+// A page shown is asked again in its place (the same views, new data): pages loaded again (a form, a sign-in, live
+// data), what was kept, shown again after 5 minutes, online again (or every 15 s) after it was opened offline.
 
-import { Child, createEffect, createSignal, onCleanup, Platform, serverRequest, setMeta, setStatus, setTitle, Show, Spinner, Text, untrack, View } from 'lupine.native.core';
+import { appState, Child, createEffect, createSignal, insets, networkState, onCleanup, Platform, serverRequest, setMeta, setStatus, setTitle, Show, Spinner, Text, untrack, View } from 'lupine.native.core';
 import { Button, col, Icon, OverlayHost, Pages, Route, router, syncAppearance, useShown } from 'lupine.native.components';
 import * as icons from 'lupine.core/icons';
 import { CmsNode, PageDoc, RouteResult, SiteInfo } from '../shared/model';
 import { pickText, resolveText } from '../shared/values';
 import { RenderCtx, scopeOf, setShownDoc, shownDoc } from './context';
-import { cmsReloads, loadRoute, reloadPages, RouteAnswer, RouteRequest, watchLive } from './client';
+import { cmsReloads, cmsServer, keptAnswer, loadRoute, pageAnswer, reloadPages, RouteAnswer, RouteRequest, watchLive } from './client';
 import { appLang, followLang, pathIn, setNavigator, splitLang } from './nav';
 import { renderDoc, renderNode } from './render';
 import { cmsText } from '../shared/i18n';
+import { packInUse, packUpdateMode, usePackFile } from './pack';
+import { PackUpdater, packOnFront, startPackUpdates } from './pack-update';
 
+/** the first page is being made: on the web it is the server's (its html stays until it is made here); an app shows what it kept */
 let booting = true;
+/** a page shown again after this long is asked again (it shows what it has meanwhile) */
+const FRESH_FOR = 5 * 60 * 1000;
+/** a page opened offline (what the app kept) is asked again this often while it is shown */
+const RETRY_OFFLINE = 15000;
 
-/** a loaded page: the frame around it, its title and description, the status on the server */
-export const CmsPage = (p: { route: RouteResult; site: SiteInfo; editing?: boolean; notFound?: () => Child }) => {
-  const { route, site } = p;
-  const [state, setState] = createSignal<{ [name: string]: unknown }>({});
-  const ctx: RenderCtx = {
-    lang: route.lang,
-    defaultLang: site.langs[0] || route.lang,
-    site,
-    path: route.path,
-    params: route.params || {},
-    data: route.data || {},
-    locals: {},
-    state,
-    setState: (name, value) => setState((s) => ({ ...s, [name]: value })),
-    globals: route.globals || {},
-    menus: route.menus,
-    title: route.page?.meta?.title,
-    collections: route.collections,
-    user: route.user ?? null,
-    origin: route.origin, pageId: route.page?.id,
-    inherit: {},
-    editing: p.editing,
-    refs: [],
-  };
-  if (serverRequest() && route.status !== 200) setStatus(route.status);
-  if (!p.editing) showMeta(route.page, ctx);
+/** what of a page needs it to be made again: all but its data (another visitor signed in, other menus or fields of forms) */
+const shapeOf = (r: RouteResult) => JSON.stringify([r.status, r.lang, r.page, r.frame, r.globals, r.user, r.menus, r.collections]);
+
+/**
+ * A loaded page: the frame around it, its title and description, the status on the server. request: how it is asked
+ * again (in its place); without it, it stays as it is (the designer). stale: what was given is what the app kept.
+ * shown: is it the page shown (useShown, taken while the page of the router is made): asked again when shown again later.
+ */
+export const CmsPage = (p: {
+  route: RouteResult;
+  site: SiteInfo;
+  editing?: boolean;
+  notFound?: () => Child;
+  request?: () => RouteRequest;
+  stale?: 'updating' | 'offline';
+  shown?: () => boolean;
+}) => {
+  const { site } = p;
+  if (serverRequest() && p.route.status !== 200) setStatus(p.route.status);
   // the controls (a date picker: Cancel, Done, the months) speak the language of the page
-  followLang(route.lang);
-  if (!route.page) return p.notFound ? p.notFound() : <NotFound status={route.status} lang={route.lang} />;
-  if (!p.editing) followLiveData(route);
-  return renderDoc(route.page, ctx, route.frame);
+  followLang(p.route.lang);
+  const [route, setRoute] = createSignal(p.route);
+  let ctxNow: RenderCtx | undefined;
+  const make = (r: RouteResult) => {
+    const [state, setState] = createSignal<{ [name: string]: unknown }>({});
+    const ctx: RenderCtx = {
+      lang: r.lang,
+      defaultLang: site.langs[0] || r.lang,
+      site,
+      path: r.path,
+      params: r.params || {},
+      data: () => route().data || {},
+      locals: {},
+      state,
+      setState: (name, value) => setState((s) => ({ ...s, [name]: value })),
+      globals: r.globals || {},
+      menus: () => route().menus,
+      title: r.page?.meta?.title,
+      collections: () => route().collections,
+      user: () => route().user ?? null,
+      origin: r.origin,
+      pageId: r.page?.id,
+      inherit: {},
+      editing: p.editing,
+      refs: [],
+    };
+    ctxNow = ctx;
+    if (!p.editing) showMeta(r.page, ctx);
+    if (!r.page) return p.notFound ? p.notFound() : <NotFound status={r.status} lang={r.lang} />;
+    if (!p.editing) followLiveData(r);
+    return renderDoc(r.page, ctx, r.frame);
+  };
+  if (p.editing || serverRequest() || !p.request) return make(p.route);
+
+  const request = p.request;
+  const [shape, setShape] = createSignal(p.route);
+  const [stale, setStale] = createSignal(p.stale);
+  let at = Date.now();
+  let asks = 0;
+  /** asks for the page again; mark: says so on the page meanwhile (otherwise only when it fails) */
+  const ask = (mark: boolean) => {
+    const me = ++asks;
+    if (mark && !untrack(stale)) setStale('updating');
+    loadRoute(untrack(request), { fresh: true }).then((a) => {
+      if (me !== asks) return;
+      if (!a || a.stale) {
+        if (untrack(stale)) setStale('offline');
+        return;
+      }
+      at = Date.now();
+      const before = untrack(route);
+      const same = JSON.stringify(a.route) === JSON.stringify(before);
+      // (effects run after: one pass)
+      setStale(undefined);
+      if (same) return;
+      // the same page: its new data in its place; otherwise it is made again
+      setRoute(a.route);
+      if (shapeOf(a.route) !== shapeOf(before)) setShape(a.route);
+      if (ctxNow && (!p.shown || untrack(p.shown))) showMeta(a.route.page, ctxNow);
+    });
+  };
+  // pages loaded again (a form sent, a sign-in, live data, AutoRefresh)
+  let seen = untrack(cmsReloads);
+  createEffect(() => {
+    const n = cmsReloads();
+    if (n === seen) return;
+    seen = n;
+    ask(false);
+  });
+  // another language of the app
+  let asked = JSON.stringify(untrack(request));
+  createEffect(() => {
+    const k = JSON.stringify(request());
+    if (k === asked) return;
+    asked = k;
+    ask(true);
+  });
+  // what the app kept: asked again at once; opened offline: when it is online again
+  if (p.stale === 'updating') ask(true);
+  let online = untrack(networkState).online;
+  createEffect(() => {
+    const now = networkState().online;
+    if (now && !online && untrack(stale) === 'offline') ask(true);
+    online = now;
+  });
+  // the network may be there and the server not: asked again now and then while it is shown
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  createEffect(() => {
+    clearTimeout(retry);
+    if (stale() !== 'offline') return;
+    const again = () => {
+      retry = setTimeout(() => {
+        if (!p.shown || untrack(p.shown)) ask(false);
+        again();
+      }, RETRY_OFFLINE);
+    };
+    again();
+  });
+  onCleanup(() => clearTimeout(retry));
+  // shown again (back, a tab): its title; after a while (or offline) asked again
+  if (p.shown) {
+    const shown = p.shown;
+    let first = true;
+    createEffect(() => {
+      if (!shown()) return;
+      if (first) return void (first = false);
+      untrack(() => ctxNow && showMeta(shape().page, ctxNow));
+      if (Date.now() - at > FRESH_FOR || untrack(stale) === 'offline') ask(true);
+    });
+  }
+  return (
+    <View style={{ flex: 1 }}>
+      {() => {
+        const r = shape();
+        return untrack(() => make(r));
+      }}
+      <Show when={() => !!stale()}>
+        <StaleMark kind={stale} lang={p.route.lang} />
+      </Show>
+    </View>
+  );
 };
+
+/** low on a page that shows what the app kept (above a tab bar): being asked again, or offline */
+const StaleMark = (p: { kind: () => 'updating' | 'offline' | undefined; lang: string }) => (
+  <View testID='cms-stale' pointerEvents='none' style={{ position: 'absolute', bottom: () => insets().bottom + 76, left: 0, right: 0, alignItems: 'center' }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 26, paddingHorizontal: 12, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.62)' }}>
+      <Show when={() => p.kind() === 'updating'}>
+        <Spinner size='small' style={{ color: '#ffffff' }} />
+      </Show>
+      <Text style={{ color: '#ffffff', fontSize: 12 }}>
+        {() => (p.kind() === 'offline' ? cmsText('site.offline', 'Offline · updates when online', p.lang) : cmsText('site.updating', 'Updating…', p.lang))}
+      </Text>
+    </View>
+  </View>
+);
 
 /** the collections of the live data sources of the page (and its frame): changed on the server, the page loads again */
 const followLiveData = (route: RouteResult) => {
@@ -122,84 +257,55 @@ const Loading = () => (
   </View>
 );
 
-/** loads, then shows: on the server and while booting the html waits; later a spinner first */
-const Loaded = (p: { request: () => RouteRequest; children: (a: RouteAnswer) => Child }) => {
-  const lang = () => p.request().lang || '';
+/**
+ * A page of the CMS inside a page of the app's code (CmsRoute, CmsView): it loads in its own place, a spinner first. On
+ * the server and in the first page of a browser the html waits for it. It is asked again in its place (CmsPage).
+ */
+const LoadedHere = (p: { request: () => RouteRequest; children: (a: RouteAnswer, shown?: () => boolean) => Child }) => {
+  const lang = () => untrack(p.request).lang || '';
+  // taken while the page of the router around is made
+  const shown = serverRequest() ? undefined : useShown();
   if (serverRequest() || (booting && Platform.OS === 'web')) {
-    // the page of the server in the browser: when the pages are loaded again (a form, a sign-in, AutoRefresh), the
-    // fresh answer is shown in its place (the same answer: nothing changes)
-    const [fresh, setFresh] = createSignal<RouteAnswer | null>(null);
-    let shown: RouteAnswer | undefined;
-    if (!serverRequest()) {
-      let seen = untrack(cmsReloads);
-      createEffect(() => {
-        const n = cmsReloads();
-        if (n === seen) return;
-        seen = n;
-        loadRoute(p.request(), { fresh: true }).then((a) => {
-          if (!a || (shown && JSON.stringify(a) === JSON.stringify(shown))) return;
-          shown = a;
-          setFresh(a);
-        });
-      });
-    }
     return (async (): Promise<any> => {
-      const a = await loadRoute(p.request());
-      shown = a;
+      const a = await loadRoute(untrack(p.request));
       // a Child may be a promise: not the result of this one
-      const page: any = a ? p.children(a) : <Offline lang={lang()} retry={() => router.replace(router.path())} />;
-      return (
-        <View style={{ flex: 1 }}>
-          {() => {
-            const f = fresh();
-            return f ? p.children(f) : page;
-          }}
-        </View>
-      );
+      const page: any = a ? p.children(a, shown) : <Offline lang={lang()} retry={() => router.replace(router.path())} />;
+      return page;
     })();
   }
   const [answer, setAnswer] = createSignal<RouteAnswer | null | undefined>(undefined);
-  const load = (fresh = false) => {
-    // loaded again: the page stays until the new one is there
-    if (!fresh || !untrack(answer)) setAnswer(undefined);
-    const req = p.request();
-    const before = untrack(answer);
-    loadRoute(req, { fresh }).then((a) => {
-      // the same as before (AutoRefresh, nothing new): the page is not made again
-      if (fresh && a && before && JSON.stringify(a) === JSON.stringify(before)) return;
-      if (a || !fresh) setAnswer(a ?? null);
-    });
+  const load = () => {
+    setAnswer(undefined);
+    loadRoute(untrack(p.request)).then((a) => setAnswer(a ?? null));
   };
-  let seen = untrack(cmsReloads);
-  createEffect(() => {
-    const n = cmsReloads();
-    load(n !== seen);
-    seen = n;
-  });
+  load();
   return () => {
     const a = answer();
     if (a === undefined) return <Loading />;
-    if (a === null) return <Offline lang={lang()} retry={() => load(true)} />;
-    return p.children(a);
+    if (a === null) return <Offline lang={lang()} retry={load} />;
+    return untrack(() => p.children(a, shown));
   };
 };
 
 /** the page of a path of the site ('/en/news/12' on the web; an app's paths have no language: appLang) */
-export const CmsRoute = (p: { path: string; draft?: boolean; notFound?: () => Child; onPage?: (id: string) => void }) => (
-  <Loaded request={() => ({ path: p.path, lang: Platform.OS === 'web' ? undefined : appLang() || undefined, draft: p.draft })}>
-    {(a) => {
-      p.onPage?.(a.route.page?.id || '');
-      return <CmsPage route={a.route} site={a.site} notFound={p.notFound} />;
-    }}
-  </Loaded>
-);
+export const CmsRoute = (p: { path: string; draft?: boolean; notFound?: () => Child }) => {
+  const request = () => ({ path: p.path, lang: Platform.OS === 'web' ? undefined : appLang() || undefined, draft: p.draft });
+  return (
+    <LoadedHere request={request}>
+      {(a, shown) => <CmsPage route={a.route} site={a.site} stale={a.stale} notFound={p.notFound} request={request} shown={shown} />}
+    </LoadedHere>
+  );
+};
 
 /** a page or a global block by its id, in a page of the app's own code (without its frame) */
-export const CmsView = (p: { id: string; lang?: string; fallback?: () => Child }) => (
-  <Loaded request={() => ({ id: p.id, lang: p.lang || (Platform.OS === 'web' ? undefined : appLang() || undefined) })}>
-    {(a) => (a.route.page ? <CmsPage route={{ ...a.route, frame: undefined }} site={a.site} editing={false} /> : p.fallback ? p.fallback() : null)}
-  </Loaded>
-);
+export const CmsView = (p: { id: string; lang?: string; fallback?: () => Child }) => {
+  const request = () => ({ id: p.id, lang: p.lang || (Platform.OS === 'web' ? undefined : appLang() || undefined) });
+  return (
+    <LoadedHere request={request}>
+      {(a) => (a.route.page ? <CmsPage route={{ ...a.route, frame: undefined }} site={a.site} editing={false} /> : p.fallback ? p.fallback() : null)}
+    </LoadedHere>
+  );
+};
 
 /** nodes made in code (or bundled JSON) with the blocks of the CMS: no server */
 export const CmsTree = (p: { root: CmsNode; site?: SiteInfo; lang?: string; data?: { [name: string]: unknown }; globals?: { [id: string]: PageDoc } }) => {
@@ -211,7 +317,10 @@ export const CmsTree = (p: { root: CmsNode; site?: SiteInfo; lang?: string; data
     site,
     path: '/',
     params: {},
-    data: p.data || {},
+    data: () => p.data || {},
+    user: () => null,
+    menus: () => undefined,
+    collections: () => undefined,
     locals: {},
     state,
     setState: (name, value) => setState((s) => ({ ...s, [name]: value })),
@@ -234,15 +343,49 @@ export const CmsApp = (p: {
 }) => {
   syncAppearance();
   createEffect(syncAppearance);
-  // the first page is in: later ones show a spinner while they load
   setTimeout(() => (booting = false), 0);
+  const request = (path: string): RouteRequest => ({ path, lang: Platform.OS === 'web' ? undefined : appLang() || undefined });
+  // a newer pack of the pages (released on the site): asked for once the first page is shown, and when the app is back
+  const native = Platform.OS !== 'web' && !serverRequest();
+  // the language of the pages before the visitor chooses one (the sheet that offers a newer pack speaks it)
+  let shownLang = '';
+  const updater: PackUpdater = {
+    server: cmsServer,
+    inUse: packInUse,
+    use: (file) => {
+      usePackFile(file);
+      reloadPages();
+    },
+    lang: () => appLang() || shownLang || undefined,
+  };
+  if (native) createEffect(() => appState() === 'active' && untrack(() => packOnFront(updater, packUpdateMode())));
+  // the first page of an app: what it kept shows at once (asked again meanwhile); otherwise the splash screen waits for it
+  const load = async (path: string) => {
+    if (booting && Platform.OS !== 'web') {
+      const kept = await keptAnswer(request(path));
+      if (kept) return kept;
+    }
+    return pageAnswer(request(path));
+  };
+  const show = (path: string, a: RouteAnswer | undefined) => {
+    // no load ran (Pages always gives what load gave): the page loads in its place
+    if (!a) return <CmsRoute path={path} notFound={p.notFound} />;
+    if (native) {
+      shownLang = a.route.lang || shownLang;
+      startPackUpdates(updater, packUpdateMode());
+    }
+    const shown = serverRequest() ? undefined : useShown();
+    if (shown) createEffect(() => shown() && setShownDoc(a.route.page?.id || ''));
+    return <CmsPage route={a.route} site={a.site} stale={a.stale} notFound={p.notFound} request={() => request(path)} shown={shown} />;
+  };
+  const home = (params?: { [name: string]: string }) => (params?.path ? withQuery(params) : '/');
   return (
     <View style={{ flex: 1, backgroundColor: col('bg') }}>
       <Pages
         // the home page with a query (/?tag=js, /?q=word) is a page of its own, with that query (the tab stays the home page)
-        tabs={[{ path: '/', query: true, page: (params) => (params?.path ? watched((onPage) => <CmsRoute path={withQuery(params)} notFound={p.notFound} onPage={onPage} />) : homeTab(p.notFound)) }]}
-        routes={[...(p.routes || []), { path: '*', page: (params) => watched((onPage) => <CmsRoute path={withQuery(params)} notFound={p.notFound} onPage={onPage} />) }]}
-        notFound={() => watched((onPage) => <CmsRoute path={router.path()} notFound={p.notFound} onPage={onPage} />)}
+        tabs={[{ path: '/', query: true, load: (params) => load(home(params)), page: (params, a) => show(home(params), a) }]}
+        routes={[...(p.routes || []), { path: '*', load: (params) => load(withQuery(params)), page: (params, a) => show(withQuery(params), a) }]}
+        notFound={() => <CmsRoute path={router.path()} notFound={p.notFound} />}
       >
         {p.tabBar}
       </Pages>
@@ -252,30 +395,10 @@ export const CmsApp = (p: {
   );
 };
 
-/**
- * The home page is the tab under the other pages. It is loaded when it is first shown: a page opened by its address
- * (a link from elsewhere, a search engine) doesn't load the home page under it too.
- */
-const homeTab = (notFound?: () => Child) => {
-  const shown = useShown();
-  const [seen, setSeen] = createSignal(untrack(shown));
-  createEffect(() => shown() && setSeen(true));
-  return watched((onPage) => <View style={{ flex: 1 }}>{() => (seen() ? <CmsRoute path='/' notFound={notFound} onPage={onPage} /> : null)}</View>, shown);
-};
+// ---- editors: a button on the page that is shown
 
-// ---- editors: a button on the page that is shown, to its designer
-
-/** the document of the page that is shown */
 /** the id of the CMS document whose page is shown on top ('' before it has come); a signal */
 export const shownPage = () => shownDoc();
-/** a page of Pages that says which document it shows while it is the one shown (called while Pages creates it) */
-const watched = (make: (onPage: (id: string) => void) => Child, shown?: () => boolean) => {
-  if (serverRequest()) return make(() => {});
-  const isShown = shown || useShown();
-  const [id, setId] = createSignal('');
-  createEffect(() => isShown() && setShownDoc(id()));
-  return make(setId);
-};
 
 /** the editor's hint (a cookie that the API of the CMS sets for editors): visitors don't ask the server who they are */
 const EDITOR_HINT = 'lupine_cms_editor';

@@ -43,8 +43,9 @@ test('services: aggregate, key, search, neighbors, rollups, _inc, trigger.old, l
       { name: 'big', type: 'int', rollup: { from: 'line', ref: 'order', op: 'count', filter: { qty: { _gte: 3 } } } },
       { name: 'points', type: 'int' },
     ],
-    // members: their own orders only
+    // members: their own orders only; whoever has its code: some of its fields
     access: { list: [{ roles: ['login'], filter: { created_by: '$USER' } }], get: [{ roles: ['login'], filter: { created_by: '$USER' } }], create: [{ roles: ['public'] }] },
+    byKey: { field: 'code', fields: ['code', 'status', 'total'] },
   };
   const line: CollectionDef = { name: 'line', fields: [{ name: 'order', type: 'ref', ref: 'orders' }, { name: 'product', type: 'ref', ref: 'product' }, { name: 'qty', type: 'int' }] };
   await saveCollection({ ...product, fields: product.fields.filter((f) => !f.rollup) }, 0, 'ed');
@@ -144,7 +145,10 @@ test('services: aggregate, key, search, neighbors, rollups, _inc, trigger.old, l
   const page: PageDoc = {
     ...newDoc('o', 'page', '/o/:code'),
     data: {
-      order: { from: 'collection', collection: 'orders', key: { field: 'code', value: { $bind: 'params.code' } }, fields: ['code', 'status', 'total'], notFound: true },
+      order: { from: 'collection', collection: 'orders', key: { value: { $bind: 'params.code' } }, notFound: true },
+      // more fields than the collection gives by its code, another field as the code: not more
+      some: { from: 'collection', collection: 'orders', key: { value: { $bind: 'params.code' } }, fields: ['code', 'points'] },
+      other: { from: 'collection', collection: 'orders', key: { field: 'status', value: 'done' } },
       found: { from: 'collection', collection: 'product', search: { q: { $bind: 'params.q' }, fields: ['name'] } },
       ch: { from: 'collection', collection: 'chapter', one: true, filter: { book: 1, n: 2 }, neighbors: { by: 'n', within: 'book' } },
       sales: { from: 'aggregate', collection: 'product', group: ['name'], measures: { sold: 'sum:sold' }, sort: ['-sold'], limit: 1 },
@@ -159,6 +163,8 @@ test('services: aggregate, key, search, neighbors, rollups, _inc, trigger.old, l
   const got = await open('/o/zzzz9999?q=ak');
   assert.strictEqual(got.status, 200);
   assert.deepStrictEqual(got.data.order, { id: o2.id, code: 'zzzz9999', status: 'done', total: 20 });
+  assert.deepStrictEqual(got.data.some, { id: o2.id, code: 'zzzz9999' });
+  assert.strictEqual(got.data.other, null);
   assert.deepStrictEqual((got.data.found as any).items.map((x: any) => x.name), ['Cake']);
   assert.deepStrictEqual([(got.data.ch as any).prev?.n, (got.data.ch as any).next?.n, (got.data.ch as any).next?.title], [1, 3, 'Book 1 chapter 3']);
   assert.deepStrictEqual(got.data.sales, [{ name: 'Cake', sold: 5 }]);

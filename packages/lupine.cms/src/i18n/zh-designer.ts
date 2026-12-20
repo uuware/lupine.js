@@ -189,6 +189,10 @@ export const zhDesigner: CmsTexts = {
     choices: '选项', // Choices
     oneALineValue: '每行一个：值 = 显示名', // One a line: value = label
     pointsTo: '关联到', // Points to
+    views: '计浏览数', // Counts views
+    viewsHint: '页面显示一条记录（数据源勾了「算一次浏览」）时加一，同一访客 10 分钟一次', // A page that shows a record (its data source: A view) adds one, once a visitor in 10 minutes
+    readRules: '谁能读它', // Who may read it
+    readRulesHint: 'JSON 规则，和集合的规则一样：谁、哪些记录（过滤条件）。其他人拿不到这个字段，也不能按它过滤或排序。空：按集合的规则', // JSON rules as those of the collection: who, and of which records (a filter). …
     chooseACollection: '（选择集合）', // (choose a collection)
     rulesOnlyAllowWithout:
       '规则只能放开权限：没有规则就不允许（编辑者总是可以）。角色：public 所有人，login 已登录，或应用的角色。条件例子：创建者 等于 $USER（只能是自己的），已发布 等于 是。', // Rules only allow: without a rule nobody may (editors always may). Roles: public (everybody), login (signed in) or roles of the app. Filters: created by is $USER (their own), published is yes.
@@ -298,6 +302,11 @@ export const zhDesigner: CmsTexts = {
     noOverlap: '时间不能重叠', // Times may not overlap
     noOverlapHint: '预约：同一员工的新预约和已有的时间重叠就拒绝（服务器上一个一个检查）', // Bookings: a new one that meets another of the same staff is refused (one at a time on the server)
     noOverlapOn: '时间和别的记录重叠时拒绝', // Refuse a record whose time meets another
+    byKey: '按代码读取', // Read by a code
+    byKeyHint: '有一条记录代码的人（要跟踪的订单、桌上的二维码）不需要别的权限就能拿到这些字段', // Whoever has the code of a record (an order to follow, the QR code of a table) gets these fields of it, without other rights
+    byKeyOn: '记录可以按它的代码读取（唯一的文本字段）', // A record may be read by its code (a unique text field)
+    byKeyField: '代码', // The code
+    byKeyFields: '能拿到的字段', // What they get (fields)
     noOverlapStartEnd: '开始 | 结束（日期或时间字段）', // Start | end (date or time fields)
     noOverlapSame: '只和这些字段相同的比（空：所有记录）', // Only with the same (fields; empty: any two)
     noOverlapUnless: '不算在内的（JSON 筛选）', // Those that don't count (JSON filter)
@@ -352,12 +361,15 @@ export const zhDesigner: CmsTexts = {
     ok: '确定', // OK
     oneByKey: '一条：用地址里它自己的代码，谁有代码谁能看（/o/:code）', // One: by a code of its own in the address, for whoever has it (/o/:code)
     keyField: '代码字段', // Its code
-    keyFieldHint: '唯一且别人猜不到的字段（流程的 code(16)）：以服务器身份读取，不受集合规则限制', // A unique field whose values nobody can guess (code(16) of a flow): the record is read as the server, without the rules of the collection
+    keyFieldHint2: '集合决定哪个字段是代码，以及有代码的人能拿到什么（集合 › 按代码读取）', // The collection says which field is the code and what whoever has it gets (the collection › Read by a code)
+    noByKey: '这个集合还不能按代码读取', // The collection is not read by a code yet
     onlyFields: '只给这些字段', // Only these fields
-    onlyFieldsHint: '有代码的人能看到的：字段, 字段 …', // What whoever has the code sees: field, field …
+    onlyFieldsHint2: '代码能给的字段中的一部分：字段, 字段 …（空：全部）', // Some of those the code gives: field, field … (empty: all of them)
     search: '搜索', // Search
     searchHint: '地址里的词（?q=）出现在这些字段之一：q | title, author', // Words of the address (?q=) in any of these fields: q | title, author
     neighbors: '上一条和下一条', // Before and after
+    countView: '算一次浏览', // A view
+    countViewHint: '页面显示这条记录：它计浏览数的字段加一（同一访客 10 分钟一次）', // The page shows the record: its fields that count views add one (once a visitor in 10 minutes)
     neighborsHint: '按一个字段排的 prev 和 next，限定在另一个字段的同一值内：n | book（一本书的章节）', // prev and next by a field, within the same value of another: n | book (the chapters of a book)
     groupBy: '分组', // Group by
     groupByHint: '字段；时间可按 day、week、month、year：status, created_at:day。不填：全部算一行', // Fields; a time by day, week, month, year: status, created_at:day. Empty: one row of the whole
@@ -379,10 +391,10 @@ export const zhDesigner: CmsTexts = {
     slotsAll: '已约的也列出', // The booked ones too
     slotsAllHint: 'free: false（时间表）；否则只列空闲的', // free: false (a timetable); else only the free ones
     slotsTaken: '已约的记录在', // Booked in
-    slotsTakenHint: '占用时间的集合记录（以服务器身份读，只用时间）', // The records of a collection that take a time (read as the server: only their times)
+    slotsTakenHint2: '一个时间不能重叠的集合：用它的开始和结束，不算的除外（只读时间）', // A collection whose times may not overlap: its start and end, without those that do not count (only their times are read)
+    slotsSame: '同一个资源', // The same resource
+    slotsSameHint: '它的「相同」字段（不能重叠的设置）：{ staff: =params.staff }；别的字段不用', // Its fields of the same (noOverlap): { staff: =params.staff }; other fields are not used
     none: '（无）', // (none)
-    slotsStartEnd: '它的开始 | 结束', // Its start | end
-    slotsFilterHint: '这位员工的、没取消的：{ staff: =params.staff, status: { _neq: cancelled } }', // Those of this staff, not cancelled: …
     slots: '可预约的时段', // Times that may be booked
     slots2: '可预约时段', // Times to book
     history: '记录的变更', // The changes of a record
@@ -687,6 +699,7 @@ export const zhDesigner: CmsTexts = {
     exportImport: '导出 / 导入', // Export / import
     menus: '菜单', // Menus
     packages: '包', // Packages
+    appPacks: '应用页面包', // App packs
   },
   layers: {
     layout: '布局', // Layout
@@ -1502,6 +1515,8 @@ export const zhDesigner: CmsTexts = {
     comments: '评论', // Comments
     commentsCollectionHint: '开了评论的集合（数据 › 集合 › 评论）', // One with comments (Data › the collection › Comments)
     commentsLogin: '登录页', // Sign in at
+    packPreview: '预览新内容', // Preview of the content
+    packPreviewHint: '说明', // Hint
     commentsRecord: '哪条记录', // The record
     commentsRecordHint: '它的 id：{{ record.id }}', // Its id: {{ record.id }}
     iconSize: '大小', // Size
@@ -1847,6 +1862,128 @@ export const zhDesigner: CmsTexts = {
     owner: '谁的记录', // Whose record
     ownerHint: '会员号（{{item.created_by}}）：记录属于这个会员（created_by），和会员自己建的一样；默认是运行流程的人', // A member id ({{item.created_by}}): the record is theirs (created_by), as if they made it; default: who runs the flow
   },
+  appPacks: {
+    withdrawQ: '撤回 {app} {version}？还没拿到它的应用会拿到前一个版本；已经在用它的应用继续用，直到发布更新的版本。', // Withdraw {app} {version}? …
+    withdraw: '撤回', // Withdraw
+    giveBack: '恢复', // Give back
+    minTitle: '{app} 允许使用的最旧版本', // The oldest version of {app} that may be used
+    min: '最旧允许版本', // Oldest allowed
+    minHint: '包比它旧的应用会立刻加载最新的（不问现在还是下次启动）。空或 0：任何版本都可以。', // An app with an older pack loads the latest at once …
+    aVersion: '一个版本号（整数；0：任何）', // A version (a whole number; 0: any)
+    save: '保存', // Save
+    notAPack: '不是页面包（用 lupine-cms app-pack build 生成）', // Not a pack (lupine-cms app-pack build makes them)
+    released: '{app} {version} 已发布：应用下次检查时会拿到它。', // {app} {version} is released: apps take it at their next check.
+    latestIs: '最新 {version}', // latest {version}
+    noneGiven: '没有给应用的版本', // none given to apps
+    minIs: '最旧允许 {version}', // oldest allowed {version}
+    changedSince: '{version} 之后：{changed} 个改了，{added} 个新的，{removed} 个没了。发布新的包之前，应用从服务器拿这些。', // Since {version}: …
+    changed: '改了的', // Changed
+    added: '新的', // New
+    removed: '没了的', // Gone
+    same: '{version} 里的页面和现在发布的一样。', // The pages in {version} are as published now.
+    version: '版本', // Version
+    made: '生成', // Made
+    releasedAt: '发布', // Released
+    by: '发布人', // By
+    size: '大小', // Size
+    devices: '设备', // Devices
+    devicesHint: '最近 30 天来问过的设备，按它们当时的版本', // Devices that asked in the last 30 days, by the version they had
+    withdrawn: '已撤回', // withdrawn
+    latest: '最新', // latest
+    tooOld: '太旧', // too old
+    intro: '放进原生应用里的页面。应用启动时用自带的包，过一会儿问有没有更新的；有就下载，现在或下次启动时用。', // The pages packed into native apps. …
+    releaseFile: '发布一个包文件…', // Release a pack file…
+    reload: '刷新', // Reload
+    none: '这里还没有发布过应用的包。在应用的项目里：', // No app has a pack released here yet. In the project of the app:
+    howRollback: '回滚到 {version}', // rollback to {version}
+    howAdmin: '在这里生成', // made here
+    howFile: '文件', // file
+    howCli: '命令行', // command line
+    keyed: '加密（密钥 {id}）', // encrypted (key {id})
+    notKeyed: '不加密', // not encrypted
+    keyGoOn: '还是发布吗？', // Release it all the same?
+    keyChanged: '换了密钥', // Another key
+    buildTitle: '{app} 的新包：{version}', // A new pack of {app}: {version}
+    planLine: '{pages} 个页面和框架，{media} 张图片（{size}），语言 {langs}；{key}。', // {pages} pages and frames, …
+    planLeft: '{n} 个没放进去（只给部分人看，或没选）。', // {n} left out …
+    planMediaLeft: '{n} 张图片没放进去（太大或找不到）。', // {n} pictures left out …
+    planChanges: '{version} 之后：{changed} 个改了，{added} 个新的，{removed} 个没了。', // Since {version}: …
+    planSame: '页面和 {version} 里的一样。', // The pages are as in {version}.
+    keyChangedText: '这次用的密钥（CMS_PACK_KEY）和最新的包不一样：用原来密钥打包的应用读不了这个包，会提示访客更新应用。', // The packs are made with another key …
+    keyKnow: '我知道：照样发布', // I know: release it all the same
+    kind: '发布为', // Release as
+    kindRelease: '正式版（所有应用）', // the release (every app)
+    kindPreview: '预览版（输入了预览码的应用）', // a preview (apps with the preview code)
+    previewCodeIs: '预览码是 {code}。', // The preview code is {code}.
+    previewNoCode: '还没有预览码：先在设置里设一个，不然没有应用拿得到预览版。', // No preview code yet …
+    must: '立即使用', // At once
+    mustHint: '包比它旧的应用不问用户，立刻加载这个（最旧允许版本变成这个版本）。', // Apps with an older pack load this one at once …
+    mustText: '应用立刻加载', // apps load it at once
+    note: '备注', // Note
+    noteHint: '改了什么：给编辑看的，应用里不显示', // What changed: for the editors …
+    keyTick: '先勾上「我知道」：密钥换了。', // Tick "I know" first: the key is another one.
+    previewReleased: '{app} {version} 已作为预览版发布。', // {app} {version} is released as a preview.
+    buildOk: '生成并发布', // Make and release
+    rollbackTitle: '把 {app} 回滚到 {version}', // Roll {app} back to {version}
+    rollbackText: '应用只接受更新的版本：{version} 的页面会作为一个新版本发布，所有应用都会重新拿到它们。', // Apps only take newer versions …
+    rollbackWithdraw: '撤回', // Withdraw
+    rollbackWithdrawHint: '出问题的版本：还没拿到它们的应用不会再拿到。', // The versions that went wrong …
+    rolledBack: '{app} {version} 已发布，内容是 {from} 的页面。', // {app} {version} is released with the pages of {from}.
+    rollback: '回滚', // Roll back
+    deleteQ: '删除 {app} {version} 的文件？记录保留，但不能再下载，也不能再回滚到它。', // Delete the file of {app} {version}? …
+    delete: '删除', // Delete
+    promoteQ: '把预览版 {version} 转为正式版？所有应用下次检查时都会拿到它。', // Make the preview {version} the release? …
+    promote: '转为正式版', // Make it the release
+    promoted: '{app} {version} 现在是正式版。', // {app} {version} is the release now.
+    detailsTitle: '{app} {version}', // {app} {version}
+    how: '来源', // Came
+    content: '内容', // In it
+    contentText: '{pages} 个页面和框架，{media} 张图片，语言 {langs}', // {pages} pages and frames, …
+    key: '密钥', // Key
+    devicesText: '{n} 台在用；{c} 台读不了', // {n} use it; {c} can't read it
+    downloads: '下载', // Downloads
+    downloadsText: '完成 {done} 次，开始 {started} 次（30 天）', // {done} done, {started} started (30 days)
+    deleted: '已删除', // deleted
+    pruned: '未保留', // not kept
+    againstBefore: '和 {version} 比：{changed} 个改了，{added} 个新的，{removed} 个没了', // Against {version}: …
+    pagesIn: '页面', // Pages
+    rollbackTo: '回滚到这个版本', // Roll back to this
+    download: '下载文件', // Download the file
+    settingsTitle: '{app} 的包', // The packs of {app}
+    addTitle: '新应用', // A new app
+    appName: '名称', // Name
+    appNameHint: '和应用 package.json 里的 "lupineCms": { "pack": { "name" } } 一样', // As "lupineCms": …
+    include: '页面', // Pages
+    includeHint: '路径（/menu）、路径开头（/p/*）或 id，一行一个；空：所有人都能看的页面', // Paths (/menu), …
+    exclude: '排除', // Not these
+    langs: '语言', // Languages
+    langsHint: '语言代码（zh、en）；空：网站的所有语言', // Codes (zh, en); …
+    media: '图片', // Pictures
+    mediaText: '把页面用到的图片放进包里（其他的应用会下载）', // the pictures the pages show go in …
+    keep: '保留文件数', // Files kept
+    keepHint: '保留最新几个正式版的文件（预览版和已删除的不算），加上设备还在用的版本；更旧的不能再回滚', // The files of the newest releases …
+    previewCode: '预览码', // Preview code
+    previewCodeHint: '测试人员在应用里输入的 4 位数字（内容里的「预览」块）；空：不发预览版，已经在预览的应用回到正式版', // 4 digits that testers enter …
+    random: '随机', // Random
+    codeDigits: '预览码：4 位数字。', // The preview code: 4 digits.
+    adminsTitle: '谁可以发布包', // Who may release packs
+    adminsText: 'devadmin 总是可以。下面是打开过「应用页面包」的编辑；勾上的人可以发布、回滚、撤回、删除包，也可以改设置。', // devadmin always may. …
+    adminsNone: '还没有编辑打开过「应用页面包」：打开过的会出现在这里。', // No editor has opened App packs yet …
+    previewTag: '预览', // preview
+    previewIs: '预览 {version}', // preview {version}
+    previewing: '输入了预览码的设备：{n}', // devices with the preview code: {n}
+    build: '生成并发布…', // Make and release…
+    settings: '设置…', // Settings…
+    dailyTitle: '最近 30 天完成的下载：{n}', // Downloads done in the last 30 days: {n}
+    cannotHint: '读不了它的设备（用别的密钥打包，或 lupine.cms 太旧）：它们会提示访客更新应用', // Devices that could not read it …
+    cannot: '读不了', // Can't read
+    downloadsHint: '最近 30 天完成的下载', // Downloads done in the last 30 days
+    details: '详情', // Details
+    add: '+ 应用', // + App
+    admins: '谁可以发布…', // Who may release…
+    onlyLook: '你可以查看；发布包的是 devadmin 和 devadmin 允许的编辑。', // You may look; …
+    noneAdd: '或者在这里点「+ 应用」，再「生成并发布」。', // Or + App here, then Make and release.
+  },
   packages: {
     package: '包', // Package
     newPackage: '新建包', // New package
@@ -1872,7 +2009,7 @@ export const zhDesigner: CmsTexts = {
     addressHint: '正式站的地址：https://shop.example.com', // Of the live site: https://shop.example.com
     key: '钥匙', // Key
     keyKept: '空：保留原来的', // Empty: the one it has stays
-    keyHint: '正式站 .env 里的 CMS_RELEASE_KEY（至少 16 个字符）。保存在这个站点上，之后不再显示', // CMS_RELEASE_KEY in the .env of the live site (16 characters at least). Kept on this site, never shown again
+    keyHint: '正式站「访问令牌」页面的一个令牌（或 <DEV_ADMIN_USER>:<密码>）。保存在这个站点上，之后不再显示', // A token of the Access tokens page of the live site (or <DEV_ADMIN_USER>:<password>). Kept on this site, never shown again
     removeTargetSure: '删除正式站 {name}（和它的钥匙）？', // Forget the live site {name} (and its key)?
     comparing: '正在和 {target} 比较……', // Comparing with {target}…
     releaseOf: '{name} {version} 发布到 {target}', // {name} {version} on {target}
@@ -1918,7 +2055,7 @@ export const zhDesigner: CmsTexts = {
     kindCol: '类型', // Kind
     followsPage: '{name}（跟着它的页面）', // {name} (as its page)
     targets: '正式站', // Live sites
-    targetsHint: '发布到哪里。正式站用它 .env 里 CMS_RELEASE_KEY 的钥匙接收发布；命令行 lupine-cms release <文件> --to=<地址> 也一样。', // Where releases go. The live site takes them with the key of CMS_RELEASE_KEY in its .env; lupine-cms release <file> --to=<address> does the same from a command line.
+    targetsHint: '发布到哪里。正式站用它「访问令牌」页面的令牌接收发布；命令行 lupine-cms release <文件> --to=<地址> 也一样。', // Where releases go. The live site takes them with a token of its Access tokens page; lupine-cms release <file> --to=<address> does the same from a command line.
     hasKey: '已保存钥匙', // key kept
     noKey: '没有钥匙', // no key
     'kind.page': '页面', // Page

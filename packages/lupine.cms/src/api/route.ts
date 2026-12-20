@@ -1,19 +1,22 @@
 // The page of an address: its language (the start of the path), the page (a language copy 'en:home' first), its
 // frame, the global blocks they use, the data of the page, and whether the visitor may see it.
 
-import type { ServerRequest } from 'lupine.api';
+import { getClientIp, type ServerRequest } from 'lupine.api';
 import { changesOf, recordLive, signLive } from './live';
 import { slotsData } from './slots';
-import { accessOf, CmsNode, DataSource, I18nText, isObject, MenuView, PageDoc, RouteResult, sameLang, SiteInfo, Value } from '../shared/model';
-import { MenuContext, resolveMenus } from './menus';
+import { accessOf, DataSource, I18nText, isObject, MenuView, PageDoc, RouteResult, sameLang, SiteInfo, Value } from '../shared/model';
+import { MenuContext, menuAlone, resolveMenus } from './menus';
 import { findRoute, splitLang } from '../shared/routes';
 import { pickText, resolveNamed, resolveValue, ValueScope } from '../shared/values';
-import { walk } from '../shared/tree';
+import { FormUse, formsIn, liveNamesOf, refsOf } from '../shared/page-parts';
 import { DocSet, draftSet, getSite, publishedSet } from './store';
 import { aggregateRecords, DataError, formCollection, getCollection, getRecord, HistoryItem, listRecords, recordHistory, Who } from './collections';
 import { db } from './db';
 import { bindFilter, CollectionDef, Filter, FormCollection } from '../shared/collections';
 import { getFlow, mayRunFlow, runFlow } from './flows';
+
+export { formsIn, liveNamesOf };
+export type { FormUse };
 
 export interface CmsUser {
   id: string;
@@ -46,15 +49,6 @@ export interface RouteQuery {
   /** the drafts: only for editors */
   draft?: boolean;
 }
-
-/** the global blocks and cards a document shows; a card chosen by the data ({{ group.card }}): '*' (every card) */
-const refsOf = (root: CmsNode, out: Set<string>) =>
-  walk(root, (n) => {
-    if (n.type === '$ref' && n.ref) out.add(n.ref);
-    const card = n.props?.card;
-    if (typeof card === 'string' && card) out.add(card.includes('{{') ? '*' : card);
-    else if (card && typeof card === 'object') out.add('*');
-  });
 
 export const resolveRoute = async (
   q: RouteQuery,
@@ -109,7 +103,7 @@ export const resolveRoute = async (
   // the live data sources: the numbers of their collections before their data is read (the page follows from there:
   // a change while it is read is not missed)
   // (a record read by its secret, key: its own signed name, below)
-  const liveNames = [...new Set(Object.values(page?.data || {}).flatMap((s: any) => (!s ? [] : Array.isArray(s.live) ? s.live.filter((x: unknown) => typeof x === 'string') : s.live && typeof s.collection === 'string' && !s.key ? [s.collection] : [])))] as string[];
+  const liveNames = liveNamesOf(page?.data);
   let live = liveNames.length ? await changesOf(liveNames) : undefined;
   if (page?.data) {
     const got = await loadData(page.data, ctx, who);
@@ -122,13 +116,7 @@ export const resolveRoute = async (
       data = page?.data ? (await loadData(page.data, ctx, who)).data : {};
     }
   }
-  // a live record read by its secret (an order by its code): its signed name, for whoever has the page
-  for (const [name, s] of Object.entries(page?.data || {}) as [string, any][]) {
-    const id = s?.from === 'collection' && s.key && s.live === true ? (data[name] as any)?.id : undefined;
-    if (id === undefined || id === null) continue;
-    const own = recordLive(s.collection, id);
-    live = { ...(live || {}), [await signLive(own)]: (await changesOf([own]))[own] };
-  }
+  live = await keyLive(page?.data, data, live);
   // a card in the designer: the first record of its sample collection is its item
   if (page?.kind === 'card' && page.sample?.collection && q.draft && q.id) {
     const def = await getCollection(page.sample.collection);
@@ -177,33 +165,105 @@ export const resolveRoute = async (
   }
   // the forms: the fields of their collections that the visitor may fill in (a form that sends to a flow they may
   // run: every field; the flow decides what is saved)
-  const forms = new Map<string, boolean>();
-  const formsOf = (root: CmsNode) =>
-    walk(root, (n) => {
-      if ((n.type !== 'Form' && n.type !== 'Board') || typeof n.props?.collection !== 'string' || !n.props.collection) return;
-      // a board: the options of its field are its columns, and who may move a card
-      const flow = n.type === 'Form' && typeof n.props.flow === 'string' && n.props.flow ? n.props.flow : '';
-      forms.set(n.props.collection, (forms.get(n.props.collection) || false) || !!flow);
-      if (flow) flowForms.add(flow);
-    });
-  const flowForms = new Set<string>();
-  for (const d of [page, frame, ...Object.values(globals)]) if (d) formsOf(d.root);
-  let mayFlow = false;
-  for (const f of flowForms) {
-    const def = await getFlow(f);
-    if (def && mayRunFlow(def, await who())) mayFlow = true;
-  }
-  let collections: { [name: string]: FormCollection } | undefined;
-  for (const [name, viaFlow] of forms) {
-    const def = await getCollection(name);
-    if (def) (collections ||= {})[name] = await formCollection(def, viaFlow && mayFlow ? { user: (await who()).user, editor: true } : await who());
-  }
+  const forms: FormUse[] = [];
+  for (const d of [page, frame, ...Object.values(globals)]) if (d) forms.push(...formsIn(d.root));
+  const collections = await formCollections(forms, who);
   // who is signed in (pages show their name, or Sign in): the page is theirs then (not kept by browsers)
   const shown = user ? { id: user.id, name: user.name, roles: user.roles || [], ...(user.email ? { email: user.email } : {}) } : null;
   return {
     route: { status, lang, path: split.path, params, page, frame, globals, data, user: shown, origin: originOf(req), ...(live && status === 200 ? { live } : {}), ...(collections ? { collections } : {}), ...(Object.keys(menus).length ? { menus } : {}) },
     site,
     personal: !!user,
+  };
+};
+
+/** a live record read by its secret (an order by its code): its signed name, for whoever has the page */
+const keyLive = async (sources: { [name: string]: DataSource } | undefined, data: { [name: string]: unknown }, live: { [name: string]: number } | undefined) => {
+  for (const [name, s] of Object.entries(sources || {}) as [string, any][]) {
+    const id = s?.from === 'collection' && s.key && s.live === true ? (data[name] as any)?.id : undefined;
+    if (id === undefined || id === null) continue;
+    const own = recordLive(s.collection, id);
+    live = { ...(live || {}), [await signLive(own)]: (await changesOf([own]))[own] };
+  }
+  return live;
+};
+
+/**
+ * the fields of the forms' collections that the visitor may fill in (a form that sends to a flow they may run: every
+ * field; the flow decides what is saved)
+ */
+const formCollections = async (forms: FormUse[], who: () => Promise<Who>) => {
+  const viaFlow = new Map<string, boolean>();
+  const flows = new Set<string>();
+  for (const f of forms.slice(0, 50)) {
+    if (typeof f?.collection !== 'string' || !f.collection) continue;
+    viaFlow.set(f.collection, (viaFlow.get(f.collection) || false) || !!f.flow);
+    if (typeof f.flow === 'string' && f.flow) flows.add(f.flow);
+  }
+  let mayFlow = false;
+  for (const f of flows) {
+    const def = await getFlow(f);
+    if (def && mayRunFlow(def, await who())) mayFlow = true;
+  }
+  let collections: { [name: string]: FormCollection } | undefined;
+  for (const [name, flow] of viaFlow) {
+    const def = await getCollection(name);
+    if (def) (collections ||= {})[name] = await formCollection(def, flow && mayFlow ? { user: (await who()).user, editor: true } : await who());
+  }
+  return collections;
+};
+
+/** what a page brought along in the app (its own definition) asks for: POST /api/cms/page-data */
+export interface PageDataQuery {
+  /** the address of the page (without the language): its params come with it */
+  path?: string;
+  lang?: string;
+  params?: { [name: string]: string };
+  /** the data sources of the page, its frame and its global blocks: in order, each sees those before it */
+  sources?: { [name: string]: DataSource };
+  /** the forms and boards on the page */
+  forms?: FormUse[];
+  /** the menus it shows (their ids): resolved for the visitor */
+  menus?: string[];
+}
+
+/**
+ * The data of a page whose definition the app brought along: its data sources run here with the visitor's rights
+ * (as those of a page of the server do: the rules of the collections decide what they get), with who is signed in, the
+ * fields of its forms, its menus and the live counters. missing: a record it needs is not there (a 404).
+ */
+export const pageData = async (q: PageDataQuery, req: ServerRequest, currentUser: (req: ServerRequest) => Promise<CmsUser | null>) => {
+  const site = await getSite();
+  const lang = (typeof q.lang === 'string' && sameLang(site.langs, q.lang)) || site.langs[0];
+  const params: { [name: string]: string } = {};
+  if (isObject(q.params)) for (const [k, v] of Object.entries(q.params).slice(0, 50)) if (typeof v === 'string' || typeof v === 'number') params[k.slice(0, 60)] = String(v).slice(0, 2000);
+  const sources: { [name: string]: DataSource } = {};
+  if (isObject(q.sources)) for (const [k, v] of Object.entries(q.sources).slice(0, 40)) if (isObject(v) && typeof (v as any).from === 'string') sources[k.slice(0, 60)] = v as DataSource;
+  const user = await currentUser(req);
+  const ctx: DataContext = { req, lang, params, user };
+  const who = async (): Promise<Who> => ({ user: ctx.user });
+  const names = liveNamesOf(sources);
+  let live = names.length ? await changesOf(names) : undefined;
+  const { data, missing } = await loadData(sources, ctx, who);
+  live = await keyLive(sources, data, live);
+  const collections = await formCollections(Array.isArray(q.forms) ? q.forms : [], who);
+  const menus: { [id: string]: MenuView } = {};
+  const panels: { [id: string]: PageDoc } = {};
+  for (const id of (Array.isArray(q.menus) ? q.menus : []).slice(0, 20)) {
+    if (typeof id !== 'string' || !id) continue;
+    const m = await menuAlone(id, { path: typeof q.path === 'string' ? q.path : '/', lang, params }, user);
+    if (m.menu) menus[id] = m.menu;
+    Object.assign(panels, m.panels);
+  }
+  const shown = user ? { id: user.id, name: user.name, roles: user.roles || [], ...(user.email ? { email: user.email } : {}) } : null;
+  return {
+    data,
+    missing,
+    user: shown,
+    ...(live && !missing ? { live } : {}),
+    ...(collections ? { collections } : {}),
+    ...(Object.keys(menus).length ? { menus } : {}),
+    ...(Object.keys(panels).length ? { panels } : {}),
   };
 };
 
@@ -246,8 +306,8 @@ const historyShown = (def: CollectionDef, items: HistoryItem[] | null, lang: str
 const loadData = async (sources: { [name: string]: DataSource }, ctx: DataContext, who: () => Promise<Who>) => {
   const data: { [name: string]: unknown } = {};
   let missing = false;
-  // reads counted once the page is found (not a 404 because of a source after it)
-  const counts: [string, number, string][] = [];
+  // records seen, counted once the page is found (not a 404 because of a source after it)
+  const counts: [string, number][] = [];
   // a source sees the ones before it (a category by its slug, then the books of category.id), and the visitor (user)
   const scope = {
     lang: ctx.lang,
@@ -268,8 +328,8 @@ const loadData = async (sources: { [name: string]: DataSource }, ctx: DataContex
         data[name] = fn ? await fn(resolveNamed(s.args, scope), ctx) : null;
         if (s.notFound && data[name] == null) missing = true;
       } else if (s.from === 'collection') {
-        data[name] = await collectionData(s, scope, s.server ? SERVER : await who());
-        if (s.count && !ctx.editor && data[name] && typeof data[name] === 'object' && Number.isInteger((data[name] as any).id)) counts.push([s.collection, (data[name] as any).id, s.count]);
+        data[name] = await collectionData(s, scope, await who());
+        if (s.count && !ctx.editor && data[name] && typeof data[name] === 'object' && Number.isInteger((data[name] as any).id)) counts.push([s.collection, (data[name] as any).id]);
         if (s.notFound && (s.one || s.id !== undefined || s.key) && !data[name]) missing = true;
       } else if (s.from === 'aggregate') {
         const def = await getCollection(s.collection);
@@ -298,14 +358,30 @@ const loadData = async (sources: { [name: string]: DataSource }, ctx: DataContex
       if ((s.from === 'collection' && s.notFound && (s.one || s.id !== undefined || s.key)) || (s.from === 'call' && s.notFound)) missing = true;
     }
   }
-  if (!missing) for (const [c, id, f] of counts) countView(c, id, f);
+  if (!missing) for (const [c, id] of counts) await countView(c, id, getClientIp(ctx.req as any));
   return { data, missing };
 };
 
-// ---- views (a data source's count): added up here, written every half minute (not a write for every page)
+// ---- views (a data source's count: the fields with views: true): once a visitor in 10 minutes, added up here and
+// written every half minute (not a write for every page)
 const views = new Map<string, number>();
 let viewTimer: ReturnType<typeof setInterval> | undefined;
-const countView = (collection: string, id: number, field: string) => {
+/** who saw which record lately: when they count again */
+const seenBy = new Map<string, number>();
+const SEEN_FOR = 10 * 60 * 1000;
+const countView = async (collection: string, id: number, ip: string) => {
+  const def = await getCollection(collection);
+  const fields = (def?.fields || []).filter((f) => f.views && (f.type === 'int' || f.type === 'number')).map((f) => f.name);
+  if (!fields.length) return;
+  const now = Date.now();
+  const who = `${ip}\u0000${collection}\u0000${id}`;
+  if ((seenBy.get(who) || 0) > now) return;
+  if (seenBy.size > 50000) for (const [k, until] of seenBy) if (until <= now) seenBy.delete(k);
+  if (seenBy.size > 50000) seenBy.clear();
+  seenBy.set(who, now + SEEN_FOR);
+  for (const field of fields) addView(collection, id, field);
+};
+const addView = (collection: string, id: number, field: string) => {
   const k = `${collection}\u0000${id}\u0000${field}`;
   views.set(k, (views.get(k) || 0) + 1);
   if (!viewTimer) {
@@ -329,8 +405,7 @@ export const flushViews = async () => {
   }
 };
 
-/** a list ({ items, total, page, pages, limit }), or one record (or null) */
-/** the server reads it all (a key data source: only the fields it names) */
+/** the server reads it all (a record by its secret: only the fields of the collection's byKey) */
 const SERVER: Who = { user: null, editor: true };
 
 /** words in any of the fields: { _and: [{ _or: [{ title: { _contains: w } }, …] }, …] } (8 words at most) */
@@ -345,18 +420,35 @@ export const searchFilter = (q: unknown, fields: string[]): Filter | undefined =
   return { _and: words.map((w) => ({ _or: fields.slice(0, 6).map((f) => ({ [f]: { _contains: w } })) })) } as Filter;
 };
 
+/** a filter only by these fields (a record by its secret: what else it may be filtered by), else undefined */
+const keepFields = (f: Filter, fields: Set<string>): Filter | undefined => {
+  if (!isObject(f)) return undefined;
+  for (const [k, v] of Object.entries(f)) {
+    if (k === '_and' || k === '_or') {
+      if (!Array.isArray(v) || v.some((x) => !keepFields(x as Filter, fields))) return undefined;
+    } else if (k === '_not') {
+      if (!keepFields(v as Filter, fields)) return undefined;
+    } else if (!fields.has(k)) return undefined;
+  }
+  return f;
+};
+
+/** a list ({ items, total, page, pages, limit }), or one record (or null) */
 const collectionData = async (s: Extract<DataSource, { from: 'collection' }>, scope: ValueScope, who: Who) => {
   const def = await getCollection(s.collection);
   if (!def) return null;
   let filter = s.filter ? (bindFilter(s.filter, (v) => resolveValue(v as Value, scope)) as Filter) : undefined;
   if (s.key) {
-    // a secret of its own: a unique field, a value long enough, only the fields named (and the filter: a table in use)
+    // a secret of its own, as the collection allows (byKey): its field, a value long enough, only its fields (some
+    // of them: fields) and the filter (a table in use) by those fields
+    const k = def.byKey;
     const value = resolveValue(s.key.value, scope);
-    const f = def.fields.find((x) => x.name === s.key!.field);
-    const fields = (s.fields || []).filter((n) => n === 'id' || n === 'created_at' || n === 'updated_at' || def.fields.some((x) => x.name === n));
-    if (!f?.unique || !fields.length || typeof value !== 'string' || value.length < 4) return null;
-    const by = { [f.name]: value } as Filter;
-    return (await listRecords(def, { filter: filter ? ({ _and: [by, filter] } as Filter) : by, limit: 1, fields, expand: s.expand }, SERVER)).items[0] ?? null;
+    if (!k || (s.key.field && s.key.field !== k.field) || typeof value !== 'string' || value.length < 4) return null;
+    const allowed = ['id', ...k.fields];
+    const fields = s.fields?.length ? allowed.filter((n) => s.fields!.includes(n)) : allowed;
+    const by = { [k.field]: value } as Filter;
+    const own = filter ? keepFields(filter, new Set(allowed)) : undefined;
+    return (await listRecords(def, { filter: own ? ({ _and: [by, own] } as Filter) : by, limit: 1, fields, expand: s.expand?.filter((x) => allowed.includes(x)) }, SERVER)).items[0] ?? null;
   }
   if (s.search) {
     const words = searchFilter(resolveValue(s.search.q, scope), s.search.fields || []);

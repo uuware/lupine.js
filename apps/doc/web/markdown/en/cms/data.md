@@ -89,6 +89,14 @@ A rule has:
 - **Which records**: a filter, such as `created_by` is `$USER` (their own) or `published` is yes;
 - **Fields they see** (for List and See one): empty is all.
 
+Three settings go further:
+
+- **A field for some only**: in the details of a field (**⋯**), **Who may read it** takes rules of the same kind, as JSON: `[{ "roles": ["login"] }, { "roles": ["public"], "filter": { "paid": false } }]` gives the text of a post to members, and to everybody when the post is free. The others get nothing of that field (`null`), and may not filter or sort by it.
+- **Read by a code** (the settings of the collection): whoever has the code of a record (an order to follow, the QR code on a table) gets the fields named there, without other rights. The code is a unique text field; `code(16)` in a flow makes one that nobody can guess.
+- **Counts views** (the details of a number field): a page that shows a record with **A view** ticked on its data source adds one, once a visitor in 10 minutes.
+
+A page always asks with its visitor's rights, on the web and in an app: what it gets is what these rules give.
+
 The articles of the CMS Starter: everybody may list them and see one; only the editors add, change or delete them. Its messages have no rule at all: the contact form sends to a flow, and the flow saves the message on the server; only the editors see them.
 
 ## Records

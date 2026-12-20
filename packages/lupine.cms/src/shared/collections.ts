@@ -83,6 +83,15 @@ export interface CollectionField {
    * 'wordCount(body)', "slug || slug(title)" (an address from the title unless one was given). Stored like any value.
    */
   compute?: string;
+  /**
+   * who may read this field, and of which records (rules as those of the collection; their fields are not used): a
+   * chapter's text only for members, or for everyone when its book is free ({ roles: ['public'], filter: { book: { _in:
+   * { from: 'book', field: 'id', filter: { access: 'public' } } } } }). The others get null (and may not filter or sort
+   * by it). None: as the collection says.
+   */
+  read?: AccessRule[];
+  /** int: how many times a record was seen (a data source with count adds one, once a visitor in 10 minutes) */
+  views?: boolean;
 }
 export interface Rollup {
   from: string;
@@ -133,6 +142,11 @@ export interface CollectionDef {
   history?: boolean | { fields: string[] };
   /** how many records a member may add in some minutes ({ max: 5, minutes: 10 }); admins and the server: any */
   limit?: { max: number; minutes: number };
+  /**
+   * a record may be read by a secret of its own (the code of an order, the token of a table) by whoever has it, without
+   * other rights: field (unique, text) and the fields they get (a data source { key: { value } })
+   */
+  byKey?: { field: string; fields: string[] };
 }
 
 export interface NoOverlap {
@@ -265,6 +279,27 @@ export const checkCollection = (def: CollectionDef, others: string[] = []): DefP
     const known = new Set([...names, 'created_by']);
     if (!Array.isArray(def.uniqueTogether) || def.uniqueTogether.some((u) => !Array.isArray(u) || u.length < 2 || u.some((x) => typeof x !== 'string' || !known.has(x))))
       err('bad_unique_together', 'uniqueTogether: lists of two or more fields ([["created_by", "post"]]).');
+  }
+  if (def.byKey !== undefined) {
+    const k = def.byKey as any;
+    const f = isObject(k) ? def.fields.find((x) => x.name === k.field) : undefined;
+    if (!f || !f.unique || !['text', 'email', 'url'].includes(f.type)) err('bad_by_key', 'byKey.field: a unique text field.');
+    else if (!Array.isArray(k.fields) || !k.fields.length || k.fields.some((x: unknown) => typeof x !== 'string' || !names.has(x))) err('bad_by_key', 'byKey.fields: the fields they get.');
+  }
+  for (const f of def.fields) {
+    if (f.views !== undefined && f.views !== false && (f.views !== true || (f.type !== 'int' && f.type !== 'number'))) err('bad_views', `views: only on a number field (${f.name}).`, f.name);
+    if (f.read === undefined) continue;
+    if (!Array.isArray(f.read) || f.read.some((r: any) => !isObject(r) || !Array.isArray(r.roles) || r.roles.some((x: unknown) => typeof x !== 'string'))) {
+      err('bad_read', `read of ${f.name}: rules with roles.`, f.name);
+      continue;
+    }
+    for (const r of f.read)
+      if (r.filter !== undefined)
+        try {
+          compileFilter(r.filter as Filter, names, { quote: (q) => q, sub: () => ({ sql: 'SELECT 1', params: [] }) });
+        } catch (e: any) {
+          err('bad_filter', `read of ${f.name}: ${e?.message || e}`, f.name);
+        }
   }
   if (def.history !== undefined && def.history !== true && def.history !== false && !(isObject(def.history) && Array.isArray(def.history.fields) && def.history.fields.every((x) => typeof x === 'string' && seen.has(x))))
     err('bad_history', 'history: true, or { fields: [fields whose changes are kept] }.');

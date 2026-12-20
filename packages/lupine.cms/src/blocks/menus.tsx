@@ -87,7 +87,7 @@ export const linksOf = (b: BlockArgs): { links: MenuLink[]; missing?: string; ti
   const depth = Math.max(1, Math.min(num(b.get('depth'), 6), 6));
   const cut = (l: MenuLink[], level: number): MenuLink[] => l.map((x) => ({ ...x, items: level + 1 < depth ? cut(x.items, level + 1) : [] }));
   if (typeof id === 'string' && id) {
-    const m = b.ctx.menus?.[id];
+    const m = b.ctx.menus()?.[id];
     if (m) return { links: cut(withPrefixTrail(m.items, b.ctx.path), 0), title: m.title };
     return { links: cut(withPrefixTrail(ownLinks(b), b.ctx.path), 0), missing: id };
   }
@@ -480,7 +480,7 @@ defineBlock({
   ],
   render: (b) => {
     const id = b.get<string>('menu');
-    const m = typeof id === 'string' && id ? b.ctx.menus?.[id] : undefined;
+    const m = typeof id === 'string' && id ? b.ctx.menus()?.[id] : undefined;
     const chain: MenuLink[] = [];
     let level = m ? withPrefixTrail(m.items, b.ctx.path) : [];
     for (let guard = 0; guard < 8; guard++) {
