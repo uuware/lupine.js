@@ -14,10 +14,13 @@
   get: [{ roles: [&#39;login&#39;], filter: { created_by: &#39;$USER&#39; } }, { roles: STAFF }],
 },
 </code></pre>
-<p>There is no rule for guests at all, so a guest can&#39;t list orders. But a guest who has just ordered must see their order. For that the order page reads <strong>one record by a secret</strong>:</p>
-<pre><code class="language-ts">data: { o: { from: &#39;collection&#39;, collection: &#39;orders&#39;, key: { field: &#39;code&#39;, value: bind(&#39;params.code&#39;) }, notFound: true, live: true } }
+<p>There is no rule for guests at all, so a guest can&#39;t list orders. But a guest who has just ordered must see their order. For that the collection lets <strong>one record be read by a secret</strong>, and says what whoever has it gets:</p>
+<pre><code class="language-ts">byKey: { field: &#39;code&#39;, fields: [&#39;code&#39;, &#39;number&#39;, &#39;items&#39;, &#39;total&#39;, &#39;status&#39;, &#39;paid&#39;, &#39;created_at&#39;] },
 </code></pre>
-<p>Each order gets <code>code(10)</code>, a random code of ten characters, and its page is <code>/o/&lt;code&gt;</code>. Whoever has the address sees that order and nothing else. The same pattern gives each table its QR code: <code>/t/&lt;token&gt;</code>.</p>
+<p>and the order page asks for it:</p>
+<pre><code class="language-ts">data: { o: { from: &#39;collection&#39;, collection: &#39;orders&#39;, key: { value: bind(&#39;params.code&#39;) }, notFound: true, live: true } }
+</code></pre>
+<p>Each order gets <code>code(10)</code>, a random code of ten characters, and its page is <code>/o/&lt;code&gt;</code>. Whoever has the address sees those fields of that order and nothing else, whatever the page asks. The same pattern gives each table its QR code: <code>/t/&lt;token&gt;</code>.</p>
 <p>The rules are not a feature of the pages. They hold for every way in: the pages, the apps, the data API, CSV exports, charts and the MCP endpoint for AI agents.</p>
 <h2 id="2-flows-the-server-prices-the-cart"><a class="header-anchor" href="#2-flows-the-server-prices-the-cart">#</a>2. Flows: the server prices the cart</h2><p>The cart lives on the phone (<code>local.cart</code>), and it shows prices so the customer can see a total. When the order is sent, the flow <code>place_order</code> throws those prices away and works everything out again from the products:</p>
 <pre><code class="language-ts">{ id: &#39;products&#39;, type: &#39;record.list&#39;, opts: { collection: &#39;product&#39;, filter: { id: { _in: &#39;{{ pluck(input.items, &quot;product&quot;) }}&#39; } } } },

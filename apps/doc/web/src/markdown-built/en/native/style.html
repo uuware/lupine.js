@@ -18,6 +18,7 @@ const Card = () =&gt; {
 <li>Sizes: <code>width height minWidth maxWidth minHeight maxHeight</code>: numbers, <code>&#39;50%&#39;</code> or <code>&#39;auto&#39;</code>; <code>aspectRatio</code>.</li>
 <li>Direction: <code>flexDirection flexWrap justifyContent alignItems alignSelf gap</code>.</li>
 <li>Growing: <code>flex flexGrow flexShrink flexBasis</code>. <code>flex: 1</code> takes the space that is left.</li>
+<li>Nothing shrinks by itself (<code>flexShrink: 0</code>), but a child without a width of its own is at most as wide as its row: a text alone in a row wraps at the row&#39;s width, on every platform. Next to other children, give the text <code>flex: 1</code> so it wraps in the space they leave.</li>
 <li>Space: <code>margin padding</code>, also with <code>Top Right Bottom Left Horizontal Vertical</code>.</li>
 <li><code>position: &#39;absolute&#39;</code> with <code>top right bottom left</code>; <code>display: &#39;none&#39;</code> hides.</li>
 </ul>

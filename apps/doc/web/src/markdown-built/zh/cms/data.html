@@ -158,6 +158,13 @@
 <li><strong>哪些记录</strong>：一个条件，比如 <code>created_by</code> 等于 <code>$USER</code>（自己的记录）或 <code>published</code> 等于 是；</li>
 <li><strong>能看到的字段</strong>（列表和查看）：空着就是所有字段。</li>
 </ul>
+<p>还有三个设置：</p>
+<ul>
+<li><strong>只给部分人的字段</strong>：在字段的详情（<strong>⋯</strong>）里，<strong>谁能读它</strong> 填同样的规则（JSON）：<code>[{ &quot;roles&quot;: [&quot;login&quot;] }, { &quot;roles&quot;: [&quot;public&quot;], &quot;filter&quot;: { &quot;paid&quot;: false } }]</code> 表示帖子的正文给会员看，免费的帖子给所有人看。其他人拿不到这个字段（<code>null</code>），也不能按它过滤或排序。</li>
+<li><strong>按代码读取</strong>（集合的设置）：有一条记录代码的人（要跟踪的订单、桌上的二维码）不需要别的权限，就能拿到这里列出的字段。代码是一个唯一的文本字段；流程里的 <code>code(16)</code> 能生成别人猜不到的代码。</li>
+<li><strong>计浏览数</strong>（数字字段的详情）：页面显示一条记录、而且它的数据源勾了 <strong>算一次浏览</strong> 时加一，同一访客 10 分钟算一次。</li>
+</ul>
+<p>页面取数据时总是用访客的权限，网页和 app 都一样：拿到的就是这些规则允许的。</p>
 <p>CMS Starter 的文章：所有人都可以列出和查看；只有编辑者能新建、修改或删除。它的留言没有任何规则：联系表单提交给流程，由流程在服务器上保存留言；只有编辑者能看到。</p>
 <h2 id="记录"><a class="header-anchor" href="#记录">#</a>记录</h2><img src="/lupine.js/assets/doc/cms/zh/data-records.png" width="100%" alt="文章的记录">
 

@@ -18,6 +18,7 @@ const Card = () =&gt; {
 <li>尺寸：<code>width height minWidth maxWidth minHeight maxHeight</code>，可以是数字、<code>&#39;50%&#39;</code>、<code>&#39;auto&#39;</code>；<code>aspectRatio</code>。</li>
 <li>方向：<code>flexDirection flexWrap justifyContent alignItems alignSelf gap</code>。</li>
 <li>伸缩：<code>flex flexGrow flexShrink flexBasis</code>。<code>flex: 1</code> 占满剩余空间。</li>
+<li>默认不收缩（<code>flexShrink: 0</code>），但没有自己宽度的子元素最多和所在的行一样宽：行里只有一段文字时，它在行宽处换行，各平台一样。旁边还有别的子元素时，给文字 <code>flex: 1</code>，它就在剩下的空间里换行。</li>
 <li>间距：<code>margin padding</code>，以及 <code>Top Right Bottom Left Horizontal Vertical</code>。</li>
 <li><code>position: &#39;absolute&#39;</code> 加 <code>top right bottom left</code>；<code>display: &#39;none&#39;</code> 隐藏。</li>
 </ul>

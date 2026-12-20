@@ -67,7 +67,7 @@ Signals, `For`, `Show`, `onMount`, `onCleanup` work as on the web (references/re
 | `Video`, `WebView`, `Camera` | media |
 | `Button`, `Switch`, `Slider` | the system's own controls; for one look on all platforms use those of lupine.native.components |
 
-All of them: `style`, `ref` (`focus()`, `measure()`, `scrollTo()`), `testID`, `transition` (milliseconds).
+All of them: `style`, `ref` (`focus()`, `measure()`, `scrollTo()`), `testID`, `transition` (milliseconds), `repeat` (`{ prop, from, to, duration, alternate?, easing?, rest?, offset? }` or a list: a change that repeats for as long as the view is there, run by the platform without JavaScript frames on iOS, Android and the web; use it, not `onFrame`, for spinners and endless decoration; `decorationRate(n)` sets how many steps a second such decoration takes on Android, 30 by default).
 
 ## Styles
 

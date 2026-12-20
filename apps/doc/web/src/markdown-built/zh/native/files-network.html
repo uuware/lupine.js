@@ -40,6 +40,21 @@ await files.download(&#39;https://example.com/a.pdf&#39;, `${files.cache}/a.pdf`
 <li><code>readBase64</code> / <code>writeBase64</code>；<code>Image</code>、<code>Video</code>、<code>loadImage</code> 直接接受路径。</li>
 <li>网页上文件存在 IndexedDB 里。</li>
 </ul>
+<h3 id="包"><a class="header-anchor" href="#包">#</a>包</h3><p>包（<code>.lcp</code>）把很多有名字的条目放在一个文件里，压缩过，打开应用的人也不能直接看到内容。<code>lupine-cms app-pack</code> 生成它（网站的页面打进应用）；应用导入这个文件，每次读一个条目。只在原生应用里有。</p>
+<pre><code class="language-ts">import { packs } from &#39;lupine.native.core&#39;;
+import pages from &#39;./pages.lcp&#39;; // asset:/...
+
+packs.key(webEnv(&#39;CMS_PACK_KEY&#39;, &#39;&#39;)); // 用密钥做的包：第一次读之前设置（&#39;&#39; 表示没有）
+const boot = packs.read(pages, &#39;boot&#39;); // 条目的文本，没有这个条目时为 null
+const { name, entries } = await packs.check(`${files.documents}/new.lcp`); // 在另一个线程里检查每个条目
+const sha = await packs.sha256(`${files.documents}/new.lcp`); // 任何文件都可以
+const n = await packs.extract(pages, &#39;m/&#39;, `${files.cache}/pictures`); // 把 m/… 条目存成那里的文件（大小相同的文件保留）
+packs.forget(`${files.documents}/new.lcp`); // 替换或删除文件之前
+</code></pre>
+<ul>
+<li>用到一个条目时才读它，之前只读索引。条目坏了会抛出错误。</li>
+<li>用密钥做的包（<code>lupine-cms app-pack build</code> 时有 <code>CMS_PACK_KEY</code>）用 ChaCha20 加密：先用同一个密钥调用 <code>packs.key</code> 才能读，否则 <code>read</code> 抛出错误。设置了密钥以后，没有密钥的包也不读：应用只读用自己的密钥做的包（没有密钥的应用只读没有密钥的包）。应用通过 <code>lupineNative.env</code> 从 env 文件拿到密钥（见 <a href="javascript:lpPressLoad('/zh/native/config')">配置</a>）；lupine.cms 的 <code>setCmsPack</code> 会自己调用 <code>packs.key</code>。密钥在应用里：它让打开文件的人看不到页面，但挡不住把应用拆开的人。</li>
+</ul>
 <h2 id="选择-分享-保存"><a class="header-anchor" href="#选择-分享-保存">#</a>选择、分享、保存</h2><pre><code class="language-ts">import { clipboard, files, openURL, pickFiles, pickImages, print, saveImage, share } from &#39;lupine.native.core&#39;;
 
 const [photo] = await pickImages({ camera: true }); // 路径；取消时是空数组

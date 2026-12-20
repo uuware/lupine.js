@@ -10,7 +10,7 @@
 <tbody><tr>
 <td><code>lupine.cms</code></td>
 <td>the site, the apps</td>
-<td><code>CmsApp</code> (every path is a page), <code>CmsView</code> (one page inside your own screens), <code>setCmsServer</code>, <code>defineBlock</code>, <code>defineFunction</code>, <code>cmsStaticBase</code></td>
+<td><code>CmsApp</code> (every path is a page), <code>CmsView</code> (one page inside your own screens), <code>setCmsServer</code>, <code>setCmsPack</code>, <code>defineBlock</code>, <code>defineFunction</code>, <code>cmsStaticBase</code></td>
 </tr>
 <tr>
 <td><code>lupine.cms/api</code></td>
@@ -56,6 +56,58 @@ import { startCanvas } from &#39;lupine.cms/canvas&#39;;
 startCanvas();
 </code></pre>
 <p>The native apps of the CMS Starter take the address of the server from <code>WEB.API_BASE_URL</code> (or <code>&lt;app&gt;.WEB.API_BASE_URL</code>) of the env file they are built with: <code>--env=.env.mobile</code> for the stores.</p>
+<h2 id="the-pages-in-the-app"><a class="header-anchor" href="#the-pages-in-the-app">#</a>The pages in the app</h2><p>A native app can have the pages in it, in a pack. It shows a page at once and asks the server only for what the server has: the data of the page, the fields of its forms, menus of records, in one request (<code>POST /api/cms/page-data</code>, with the visitor&#39;s rights). A page that needs none of that comes without a request. Pages for some people (with access) and pages newer than the app still come from the server.</p>
+<pre><code class="language-tsx">import { CmsApp, setCmsPack, setCmsServer } from &#39;lupine.cms&#39;;
+import pages from &#39;./pages.lcp&#39;;
+
+if (Platform.OS !== &#39;web&#39;) {
+  setCmsServer(&#39;https://shop.example.com&#39;);
+  setCmsPack(pages);
+}
+</code></pre>
+<pre><code class="language-jsonc">// package.json of the app: which pages, from which site
+&quot;lupineCms&quot;: { &quot;pack&quot;: { &quot;name&quot;: &quot;shop&quot;, &quot;site&quot;: &quot;https://shop.example.com&quot;, &quot;out&quot;: &quot;src/pages.lcp&quot;, &quot;include&quot;: [&quot;/&quot;, &quot;/p/*&quot;], &quot;exclude&quot;: [&quot;/promo/*&quot;], &quot;langs&quot;: [&quot;en&quot;] } }
+</code></pre>
+<pre><code class="language-bash"># what is published on the site, into the file the app imports (before the app is built)
+npx lupine-cms app-pack build --app=apps/shop/app --env=.env
+npx lupine-cms app-pack info apps/shop/app/src/pages.lcp
+</code></pre>
+<ul>
+<li>In it: the pages everybody may see (or those of <code>include</code>, without those of <code>exclude</code>), and what they show: frames, global blocks, cards, menus and the blocks those open, the copies in the languages of <code>langs</code>, the pages 404 and 403. Never data.</li>
+<li>The pictures those pages show (files of the media, <code>/api/cms/media/…</code>) go in too: up to 1 MB each and 10 MB in all, the smaller first. The app writes them to its cache once for each version of the pack, and an Image shows the file, even offline. A picture of a record (data) still comes from the site. <code>&quot;media&quot;: false</code> leaves them out.</li>
+<li>The key of the site, as deploys of lupine-build have it: a token of its Access tokens page, or <code>&lt;DEV_ADMIN_USER&gt;:&lt;password&gt;</code>. <code>RELEASE_TOKEN</code> in the <code>--env</code> file (a <code>.env</code> that git ignores) or in the environment, or <code>--token-file=&lt;file&gt;</code>; never on the command line. It goes only over https:// (or to this computer). Each build is one version higher.</li>
+<li>The file is compressed and not plain to whoever opens the app. Without a key anybody with lupine.cms can read it; who gets which data is decided on the server anyway, by the rules of the collections.</li>
+<li>With <code>CMS_PACK_KEY</code> (a long random text) in the <code>.env</code> of the site, the pack is encrypted (ChaCha20): only that key reads it. The site checks released packs with it and takes none made without it. The app gets it from the env file of its build: <code>&quot;lupineNative&quot;: { &quot;env&quot;: [&quot;CMS_PACK_KEY&quot;] }</code> in its package.json (<code>setCmsPack</code> uses it). It is in the app, so it keeps the pages from whoever copies the file, not from whoever takes the app apart.</li>
+<li>Without <code>CMS_PACK_KEY</code> (or empty) the packs are not encrypted. An app reads only packs made with the key it was built with: built without one, only packs without one. So keep the key once packs are released: after a change, the apps already installed can&#39;t read the new packs (they tell the visitor to update the app, below).</li>
+<li>The web never uses it: the server renders its pages.</li>
+</ul>
+<h3 id="a-newer-pack-without-a-new-app"><a class="header-anchor" href="#a-newer-pack-without-a-new-app">#</a>A newer pack without a new app</h3><pre><code class="language-bash"># released on the site: apps with an older pack download it
+npx lupine-cms app-pack release --app=apps/shop/app --to=https://shop.example.com --env=.env
+# the latest one released, into the app (before a build for the stores)
+npx lupine-cms app-pack pull --app=apps/shop/app --from=https://shop.example.com
+# the versions on the site; the pages of 3 again as a new version, 4 withdrawn
+npx lupine-cms app-pack list --app=apps/shop/app --env=.env
+npx lupine-cms app-pack rollback --app=apps/shop/app --to-version=3 --withdraw=4 --env=.env
+</code></pre>
+<p><code>release</code> also takes <code>--note=&quot;…&quot;</code> (what changed, for the editors), <code>--must</code> (apps load it at once) and <code>--preview</code> (only for testers, see below).</p>
+<ul>
+<li>The app asks 5 seconds after its first page is shown, and again when it comes back to the front an hour or more after the last time (<code>GET /api/cms/app/update</code>). It downloads the pack in parts of 256 KB: an interrupted download goes on from where it stopped, after a restart too. Then it checks the pack: the SHA-256 the site gave, every entry, the name of the app and the version. Last, a sheet from the bottom asks the visitor: load it now, or at the next start.</li>
+<li>A pack that is whole (its SHA-256 is right) but that the app can&#39;t read (made with another <code>CMS_PACK_KEY</code>, without the app&#39;s key or with one it doesn&#39;t have, or by a newer lupine.cms): the app tells the visitor that the content on the server has been upgraded and the app needs an update (once a run). The file is kept: it is not downloaded again, and an app built since with that key uses it.</li>
+<li><code>setCmsPack(pages, { update: &#39;next-launch&#39; })</code>: never asked, used at the next start. <code>update: false</code>: no updates. The default is <code>&#39;ask&#39;</code>.</li>
+<li>A new pack is on trial. If the app starts twice with it and its pages are never shown for 10 seconds, the pack before comes back, and that version is never taken again.</li>
+<li>Mini programs update through their platform. The web never needs a pack.</li>
+</ul>
+<h3 id="site-app-packs"><a class="header-anchor" href="#site-app-packs">#</a>Site › App packs</h3><p>After pages are changed and published, a new pack is made in the designer, without the command line:</p>
+<ul>
+<li><strong>Make and release</strong>: first what goes in (pages, pictures, languages, the key) and the pages changed since the latest pack, then a note, &quot;at once&quot; and release or preview. The pack is made on the server with the settings of the app (<code>lupine-cms app-pack build</code> sends those of the app&#39;s package.json; <strong>Settings</strong> changes them, <strong>+ App</strong> adds an app before its first pack).</li>
+<li><strong>The versions</strong>: when each was made and released, by whom and how (here, command line, file, rollback), its note, the devices that use it, those that can&#39;t read it (built with another key) and its downloads in the last 30 days, with a chart of the downloads by day. <strong>Details</strong> shows its pages, what changed against the version before, and a download of the file.</li>
+<li><strong>Roll back</strong>: apps only take newer versions, so the pages of the old version are released again as a new one; the versions that went wrong can be withdrawn at the same time.</li>
+<li><strong>Withdraw</strong> (apps that don&#39;t have it yet get the one before), <strong>delete</strong> (the file goes, the record stays), the <strong>oldest version allowed</strong> (older apps load the latest at once).</li>
+<li><strong>The files kept</strong>: those of the newest 10 releases (Settings changes the number); previews and deleted versions don&#39;t count. The versions devices still use are kept too. Older ones can&#39;t be rolled back to.</li>
+<li><strong>Another key</strong>: when <code>CMS_PACK_KEY</code> is not the one of the latest pack, the designer says so and asks first (apps built with the old key can&#39;t read the new packs and ask their visitors to update the app).</li>
+</ul>
+<p><strong>Previews.</strong> A pack released as a preview goes only to apps with the preview code (4 digits, Settings › Preview code). Put the block <strong>Preview of the content</strong> (<code>PackPreview</code>) on a settings page of the app: a switch and the code. With the right code the app asks for previews too and offers the newest at once. When the switch is off, the code is wrong or changed, or the preview is withdrawn, the app goes back to the release. <strong>Make it the release</strong> turns a preview into the release (the same file: apps that have it keep it). Wrong codes are counted: 10 an hour for a device and for an address. In code: <code>setPackPreview(code)</code> and <code>packPreview()</code> (<code>lupine.cms</code>).</p>
+<p><strong>Who may change packs.</strong> Everybody who may edit the site sees App packs. Making, releasing, rolling back, withdrawing, deleting and the settings are for <code>devadmin</code>, and for the editors devadmin allows. The users come from the app (its hooks), so there is no list of users here: the site remembers the editors who open App packs, and devadmin ticks them in <strong>Who may release…</strong>. Each change goes into the audit log (<code>cms.app-pack.*</code>). The command line uses the key of the site (<code>RELEASE_TOKEN</code>).</p>
 <h2 id="blocks-and-functions"><a class="header-anchor" href="#blocks-and-functions">#</a>Blocks and functions</h2><pre><code class="language-tsx">// a block (import it in the app and in the canvas)
 defineBlock({
   type: &#39;Price&#39;,

@@ -101,7 +101,7 @@
 <li>网页上每个表单都有一个看不见的字段（honeypot）：机器人把所有字段都填上时，服务器回答&quot;成功&quot;，但什么都不写。</li>
 </ul>
 <h2 id="单号-购物车和设备"><a class="header-anchor" href="#单号-购物车和设备">#</a>单号、购物车和设备</h2><ul>
-<li><code>key</code> 凭记录自己的密码读一条记录（查订单、桌上的二维码），不用账号。</li>
+<li><code>key</code> 凭记录自己的密码读一条记录（查订单、桌上的二维码），不用账号：哪个字段是密码、有密码的人能拿到哪些字段，由集合决定（<strong>按代码读取</strong>）。</li>
 <li><code>local.x</code> 保存在设备上，每个页面都能读；<strong>列表</strong> 动作往里加、拿出、清空（购物车）。</li>
 <li><strong>Choice</strong>、<strong>QrCode</strong>、<strong>Shortcut</strong>（按键）、带占位的 <strong>Image</strong>、卡片和背景：见 <a href="javascript:lpPressLoad('/zh/cms/designer')">设计器</a>。</li>
 </ul>

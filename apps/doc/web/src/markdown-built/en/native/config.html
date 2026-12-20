@@ -113,6 +113,11 @@
 <td>settings for one store or edition, chosen with <code>--variant</code>, see <a href="javascript:lpPressLoad('/en/native/release')">Release</a></td>
 </tr>
 <tr>
+<td><code>env</code></td>
+<td></td>
+<td>keys of the env file that the app has too though they don&#39;t start with <code>WEB.</code>, such as <code>[&quot;CMS_PACK_KEY&quot;]</code> (see below)</td>
+</tr>
+<tr>
 <td><code>android.signing</code></td>
 <td></td>
 <td>properties file with the release key, see <a href="javascript:lpPressLoad('/en/native/release')">Release</a></td>
@@ -377,6 +382,7 @@ if (process.env.NODE_ENV === &#39;development&#39;) console.log(&#39;debug build
 const base = webEnv(&#39;API_BASE_URL&#39;, &#39;&#39;); // WEB.API_BASE_URL; webEnv(&#39;API_PORT&#39;, 80) is a number
 </code></pre>
 <p>They are public: everybody who has the app can read them. Secrets belong into the server&#39;s <code>.env</code> without <code>WEB.</code>. In a page of a site the server sends its own <code>WEB.*</code> values, which take the place of those in the bundle.</p>
+<p><code>lupineNative.env</code> lists keys that the app needs but the server keeps from browsers, such as <code>CMS_PACK_KEY</code> (the key of the pages packs of lupine.cms): native builds have them as <code>webEnv(&#39;CMS_PACK_KEY&#39;)</code> (<code>KEY:&lt;name in lupine.json&gt;</code> before <code>KEY</code>), web pages and mini programs never. They are in the app all the same: whoever takes the app apart can find them.</p>
 <p>An app that calls the API of your server needs its address; the web site doesn&#39;t (it calls the server it comes from). Projects of create-lupine have <code>.env.mobile</code> for that: it imports <code>.env</code> and sets <code>WEB.API_BASE_URL=https://your-server/</code>. Build the store versions with it:</p>
 <pre><code class="language-bash">npx lupine-native android --app=my-app --release --env=.env.mobile
 </code></pre>

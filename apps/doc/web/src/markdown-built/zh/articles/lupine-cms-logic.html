@@ -14,10 +14,13 @@
   get: [{ roles: [&#39;login&#39;], filter: { created_by: &#39;$USER&#39; } }, { roles: STAFF }],
 },
 </code></pre>
-<p>这里面根本没有给游客的规则，所以游客列不出订单。可刚下完单的游客总得看到自己的订单。为此，订单页<strong>凭一个密码读一条记录</strong>：</p>
-<pre><code class="language-ts">data: { o: { from: &#39;collection&#39;, collection: &#39;orders&#39;, key: { field: &#39;code&#39;, value: bind(&#39;params.code&#39;) }, notFound: true, live: true } }
+<p>这里面根本没有给游客的规则，所以游客列不出订单。可刚下完单的游客总得看到自己的订单。为此，集合允许<strong>凭一个密码读一条记录</strong>，并规定有密码的人能拿到什么：</p>
+<pre><code class="language-ts">byKey: { field: &#39;code&#39;, fields: [&#39;code&#39;, &#39;number&#39;, &#39;items&#39;, &#39;total&#39;, &#39;status&#39;, &#39;paid&#39;, &#39;created_at&#39;] },
 </code></pre>
-<p>每张订单都有一个 <code>code(10)</code>，十个字符的随机码，订单页的地址是 <code>/o/&lt;code&gt;</code>。谁有这个地址，谁就能看到这一张订单，别的一概看不到。每张桌子的二维码也是这个办法：<code>/t/&lt;token&gt;</code>。</p>
+<p>订单页再按密码去取：</p>
+<pre><code class="language-ts">data: { o: { from: &#39;collection&#39;, collection: &#39;orders&#39;, key: { value: bind(&#39;params.code&#39;) }, notFound: true, live: true } }
+</code></pre>
+<p>每张订单都有一个 <code>code(10)</code>，十个字符的随机码，订单页的地址是 <code>/o/&lt;code&gt;</code>。谁有这个地址，谁就能看到这一张订单的这些字段，别的一概看不到，不管页面怎么写。每张桌子的二维码也是这个办法：<code>/t/&lt;token&gt;</code>。</p>
 <p>规则不是页面上的功能，从哪里进来都管用：页面、App、数据接口、CSV 导出、图表，还有给 AI 智能体用的 MCP 接口。</p>
 <h2 id="二-流程-服务器重新算一遍购物车"><a class="header-anchor" href="#二-流程-服务器重新算一遍购物车">#</a>二、流程：服务器重新算一遍购物车</h2><p>购物车存在手机上（<code>local.cart</code>），上面也显示价格，好让顾客看到合计。订单提交的时候，流程 <code>place_order</code> 把这些价格全部扔掉，按商品表重新算：</p>
 <pre><code class="language-ts">{ id: &#39;products&#39;, type: &#39;record.list&#39;, opts: { collection: &#39;product&#39;, filter: { id: { _in: &#39;{{ pluck(input.items, &quot;product&quot;) }}&#39; } } } },

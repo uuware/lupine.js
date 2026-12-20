@@ -158,6 +158,13 @@
 <li><strong>Which records</strong>: a filter, such as <code>created_by</code> is <code>$USER</code> (their own) or <code>published</code> is yes;</li>
 <li><strong>Fields they see</strong> (for List and See one): empty is all.</li>
 </ul>
+<p>Three settings go further:</p>
+<ul>
+<li><strong>A field for some only</strong>: in the details of a field (<strong>⋯</strong>), <strong>Who may read it</strong> takes rules of the same kind, as JSON: <code>[{ &quot;roles&quot;: [&quot;login&quot;] }, { &quot;roles&quot;: [&quot;public&quot;], &quot;filter&quot;: { &quot;paid&quot;: false } }]</code> gives the text of a post to members, and to everybody when the post is free. The others get nothing of that field (<code>null</code>), and may not filter or sort by it.</li>
+<li><strong>Read by a code</strong> (the settings of the collection): whoever has the code of a record (an order to follow, the QR code on a table) gets the fields named there, without other rights. The code is a unique text field; <code>code(16)</code> in a flow makes one that nobody can guess.</li>
+<li><strong>Counts views</strong> (the details of a number field): a page that shows a record with <strong>A view</strong> ticked on its data source adds one, once a visitor in 10 minutes.</li>
+</ul>
+<p>A page always asks with its visitor&#39;s rights, on the web and in an app: what it gets is what these rules give.</p>
 <p>The articles of the CMS Starter: everybody may list them and see one; only the editors add, change or delete them. Its messages have no rule at all: the contact form sends to a flow, and the flow saves the message on the server; only the editors see them.</p>
 <h2 id="records"><a class="header-anchor" href="#records">#</a>Records</h2><img src="/lupine.js/assets/doc/cms/en/data-records.png" width="100%" alt="The records of articles">
 
