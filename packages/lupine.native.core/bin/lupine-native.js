@@ -710,6 +710,8 @@ const platforms = {
         pages: '$profile:main_pages',
         // the schemes of other apps that canOpenURL() may ask for (WeChat: weixin), at most 50
         ...(schemes.length && { querySchemes: schemes }),
+        // client_id of AppGallery Connect (Push Kit, Account Kit): from a plugin, or lupineNative.harmony.clientId
+        ...((plugin.metadata.length || config.harmony?.clientId) && { metadata: [...(config.harmony?.clientId ? [{ name: 'client_id', value: String(config.harmony.clientId) }] : []), ...plugin.metadata.filter((m) => !(config.harmony?.clientId && m.name === 'client_id'))] }),
         requestPermissions: [
           { name: 'ohos.permission.INTERNET' },
           // networkState()

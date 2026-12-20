@@ -126,14 +126,15 @@ const permissions = {
  * HarmonyOS: the ArkTS of each plugin into entry/src/main/ets/plugins/<name> of the project, and plugins/index.ets that
  * makes them (shells/harmony/entry/src/main/ets/plugins/Plugin.ets: LupinePlugin). Its "harmony":
  *   { sources, modules: [class names, each in sources/<class>.ets], dependencies: { ohpm name: version },
- *     querySchemes: [schemes of other apps that it opens], permissions: [ohos.permission.X without the prefix] }
- * -> { dependencies, querySchemes, permissions }
+ *     querySchemes: [schemes of other apps that it opens], permissions: [ohos.permission.X without the prefix],
+ *     metadata: [{ name, value }] of the module (client_id of AppGallery Connect; not when its option isn't given) }
+ * -> { dependencies, querySchemes, permissions, metadata }
  */
 exports.harmony = (list, project) => {
   const dir = path.join(project, 'entry/src/main/ets/plugins');
   // what an earlier build had: only Plugin.ets and index.ets of the shell stay
   for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) if (fs.statSync(path.join(dir, name)).isDirectory()) fs.rmSync(path.join(dir, name), { recursive: true });
-  const out = { dependencies: {}, querySchemes: [], permissions: [] };
+  const out = { dependencies: {}, querySchemes: [], permissions: [], metadata: [] };
   const made = [];
   for (const { name, dir: from, values, spec } of list) {
     const folder = name.replace(/[^\w-]/g, '_');
@@ -142,6 +143,7 @@ exports.harmony = (list, project) => {
     Object.assign(out.dependencies, spec.dependencies || {});
     out.querySchemes.push(...(spec.querySchemes || []));
     out.permissions.push(...(spec.permissions || []));
+    for (const m of spec.metadata || []) if (m.value && !/\{\{\w+\}\}/.test(m.value) && !out.metadata.some((x) => x.name === m.name)) out.metadata.push({ name: m.name, value: String(m.value) });
   }
   if (made.length)
     fs.writeFileSync(path.join(dir, 'index.ets'),
@@ -247,7 +249,10 @@ exports.apple = async (list, outDir, config, platform) => {
     all.urlSchemes.push(...(spec.urlSchemes || []));
     all.queriesSchemes.push(...(spec.queriesSchemes || []));
     Object.assign(all.plist, spec.plist);
-    for (const [k, v] of Object.entries(spec.entitlements || {})) if (v.length) all.entitlements[k] = [...(all.entitlements[k] || []), ...v];
+    // a list adds to the app's; a text (aps-environment) is the value, unless the app has its own
+    for (const [k, v] of Object.entries(spec.entitlements || {}))
+      if (typeof v === 'string') all.entitlements[k] ??= v;
+      else if (v.length) all.entitlements[k] = [...(all.entitlements[k] || []), ...v];
     addPrivacy(spec.privacy);
   }
   addPrivacy(config[platform]?.privacy);
