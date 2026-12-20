@@ -14,6 +14,7 @@ import {
 } from '../models';
 import { apiStorage } from './api-shared-storage';
 import { maintenanceGate } from './maintenance';
+import { healthGate } from './health';
 import { closeAllWsRooms } from './ws-rooms';
 import { baseUrl, fetchData } from './service/fetch-data';
 import { assignToServerDevServiceProxy } from './dev-service-proxy';
@@ -42,7 +43,7 @@ export class ApiModule implements IApiModule {
     }
 
     await asyncLocalStorage.run(store, async () => {
-      if (await maintenanceGate(url, req, res)) {
+      if ((await healthGate(url, req, res)) || (await maintenanceGate(url, req, res))) {
         result = true;
         return true;
       }

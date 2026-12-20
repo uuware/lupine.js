@@ -6,6 +6,7 @@ export * from './api-shared-storage';
 export * from './async-storage';
 export * from './debug-service';
 export * from './dev-service-proxy';
+export * from './health';
 export * from './maintenance';
 export * from './mini-web-socket';
 export * from './ws-rooms';
