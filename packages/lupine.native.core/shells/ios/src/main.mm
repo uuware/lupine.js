@@ -134,6 +134,18 @@
 
 @implementation AppDelegate
 - (BOOL)application:(UIApplication*)app didFinishLaunchingWithOptions:(NSDictionary*)options {
+#if LUPINE_TESTING
+  // lupine-native test on an iPhone installs over the app (an uninstall would take the permissions, such as the local
+  // network, and ask again each time) and starts it with --lupine-fresh: what the app kept goes, as after an uninstall
+  if ([NSProcessInfo.processInfo.arguments containsObject:@"--lupine-fresh"]) {
+    [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSBundle.mainBundle.bundleIdentifier];
+    NSFileManager* files = NSFileManager.defaultManager;
+    for (NSString* dir in @[ @"Documents", @"Library/Caches", @"Library/Application Support", @"tmp" ]) {
+      NSString* full = [NSHomeDirectory() stringByAppendingPathComponent:dir];
+      for (NSString* name in [files contentsOfDirectoryAtPath:full error:nil] ?: @[]) [files removeItemAtPath:[full stringByAppendingPathComponent:name] error:nil];
+    }
+  }
+#endif
   self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
   self.window.rootViewController = [LNController new];
   [self.window makeKeyAndVisible];

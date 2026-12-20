@@ -179,7 +179,7 @@ const run = async ({ platform, device, serial, result, id, out, seconds, sdk, vm
     quiet('xcrun', ['simctl', 'uninstall', target, id]);
     execFileSync('xcrun', ['simctl', 'install', target, result]);
   } else if (platform === 'ios') {
-    quiet('xcrun', ['devicectl', 'device', 'uninstall', 'app', '--device', serial, id]);
+    // installed over, not uninstalled: the permissions (the local network) stay; the app's data goes (--lupine-fresh)
     execFileSync('xcrun', ['devicectl', 'device', 'install', 'app', '--device', serial, result], { stdio: 'ignore' });
   }
   const own = { ...variables, ...(size && { LUPINE_TEST_SIZE: size }) };
@@ -209,7 +209,7 @@ const run = async ({ platform, device, serial, result, id, out, seconds, sdk, vm
       quiet(...adb('shell', 'am', 'start', '-W', '-n', `${id}/com.uuware.lupine.MainActivity`));
       child = spawn(...adb('logcat', '-s', 'lupine:V', 'AndroidRuntime:E'));
     } else if (simulator) child = spawn('xcrun', ['simctl', 'launch', '--console-pty', '--terminate-running-process', target, id]);
-    else if (platform === 'ios') child = spawn('xcrun', ['devicectl', 'device', 'process', 'launch', '--console', '--terminate-existing', '--device', serial, id]);
+    else if (platform === 'ios') child = spawn('xcrun', ['devicectl', 'device', 'process', 'launch', '--console', '--terminate-existing', '--device', serial, id, ...(start === 0 ? ['--lupine-fresh'] : [])]);
     else if (platform === 'macos') child = spawn(path.join(result, 'Contents/MacOS', fs.readdirSync(path.join(result, 'Contents/MacOS'))[0]), [], { cwd: out, env });
     else if (machine) child = machine.start(own);
     else child = process.platform === 'win32' ? spawn(result, [], { cwd: out, env }) : spawn(require('./wine').program(), [result], { cwd: out, env: { ...env, ...require('./wine').environment() } });
