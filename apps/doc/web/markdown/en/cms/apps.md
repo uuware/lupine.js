@@ -117,7 +117,7 @@ The webhook of RevenueCat: `https://<site>/api/cms/hook/revenuecat`, its Authori
 
 The site's apps (iOS, Android, HarmonyOS) get notifications from the server:
 
-- The app gives its device token: `POST /api/cms/push/device` `{ platform: 'ios' | 'android' | 'harmony', token, lang? }`; the member signed in owns it (a visitor's device has none). It is sent again after each sign-in; `POST /api/cms/push/device/remove` `{ token }` when the member signs out or turns push off.
+- The app gives its device token: `POST /api/cms/push/device` `{ platform: 'ios' | 'android' | 'harmony', token, lang? }`; the member signed in owns it (a visitor's device has none). An app of the site does it with one line: `setPushDevice(() => Push.device())` (lupine.cms with `lupine.native.plugins/push`, [Plugins](../native/plugins)): it sends the device when the app starts and again after each sign-in or sign-out. `POST /api/cms/push/device/remove` `{ token }` when push is turned off.
 - The flow step **Push to the apps** (`push.send`) sends to members (`{{ record.created_by }}`, ids) or to `all` devices; **Tell members** (`notify`) with **Also to their apps** sends its notice as a push too. A title or text in each language (`{ en, zh }`) is given in the device's language; `link` goes with it (a tap opens it).
 - In code: `pushTo(['m12'], { title, body, data })` → `{ sent, failed, gone, devices }`. A token the platform no longer knows is forgotten; a deleted member's devices go with them.
 

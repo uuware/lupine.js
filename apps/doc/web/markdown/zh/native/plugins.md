@@ -18,6 +18,7 @@ npm install lupine.native.plugins
     "google-signin": { "iosScheme": "com.googleusercontent.apps.123-abc", "scheme": "myapp" },
     "apple-signin": {},
     "purchases": {},
+    "push": { "firebaseAppId": "1:...:android:...", "firebaseApiKey": "...", "firebaseProjectId": "...", "firebaseSenderId": "...", "clientId": "..." },
     "admob": { "androidAppId": "ca-app-pub-...~...", "iosAppId": "ca-app-pub-...~..." },
     "pdf": {},
     "onnx": {}
@@ -32,6 +33,7 @@ npm install lupine.native.plugins
 | `apple-signin` | 通过 Apple 登录，以及它的按钮 | iOS、macOS | |
 | `google-signin` | Google 登录 | Android、iOS、macOS | `iosScheme`（反转的 iOS 客户端 id）、`scheme`（供 `signInWithBrowser` 使用） |
 | `purchases` | 应用内购买和订阅（RevenueCat） | Android、iOS | |
+| `push` | 推送通知（APNs、Firebase Cloud Messaging、Push Kit） | Android、iOS、鸿蒙 | `firebaseAppId`、`firebaseApiKey`、`firebaseProjectId`、`firebaseSenderId`（Android），`clientId`（鸿蒙） |
 | `admob` | AdMob 横幅、插页和激励广告、用户同意 | Android、iOS | `androidAppId`、`iosAppId` |
 | `pdf` | 把 PDF 的页面渲染成图片 | Android、iOS、macOS | |
 | `onnx` | 在设备上运行 ONNX 模型（ONNX Runtime） | Android、iOS、macOS、Windows、网页 | |
@@ -120,6 +122,27 @@ const buyPro = async () => {
 ```
 
 还有 `logIn`、`logOut`、`offerings`、`purchasePackage`、`customerInfo`、`restore`。
+
+## 推送通知
+
+```ts
+import { onNotification } from 'lupine.native.core';
+import { Push } from 'lupine.native.plugins/push';
+
+// 应用启动时注册：点开的推送（包括启动应用的那条）带着服务器发的数据
+onNotification(({ data }) => data?.link && router.push(data.link));
+const device = await Push.device(); // 第一次会请求权限；{ platform, token } 或 null
+```
+
+服务器用这个 token 发送：`lupine.api/push`（[实时](../lupine.api/realtime)）；CMS 站点只要应用里写 `setPushDevice(() => Push.device())`（lupine.cms，[应用](../cms/apps)），就会记住会员的设备。另外还有 `Push.token()`（被拒绝时抛错）、`Push.onToken(fn)`（应用运行中 token 变了：再交给服务器）、`Push.stop()`。
+
+| | 需要什么 |
+| --- | --- |
+| iOS | 在 Apple 开发者账号里给应用的 App ID 打开 Push Notifications；插件加上 `aps-environment` `development`。上架 App Store 时在 `lupineNative.ios.entitlements` 写 `{ "aps-environment": "production" }`（服务器这时不要 `APNS_SANDBOX`）。 |
+| Android | 一个包含这个 Android 应用的 Firebase 项目：选项 `firebaseAppId`（`google-services.json` 里的 `mobilesdk_app_id`）、`firebaseApiKey`（`api_key[0].current_key`）、`firebaseProjectId`（`project_id`）、`firebaseSenderId`（`project_number`）。不需要 Google 的 Gradle 插件。没有这些选项就不带推送。 |
+| 鸿蒙 | 在 AppGallery Connect 里给应用开通推送服务，选项 `clientId`（应用在那里的 Client ID，会写进 `module.json5`）。 |
+
+应用在前台时收到的推送也会显示（和应用自己的通知一样）。
 
 ## 广告（AdMob）
 

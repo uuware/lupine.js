@@ -117,7 +117,7 @@ RevenueCat 的 webhook 填 `https://<站点>/api/cms/hook/revenuecat`，Authoriz
 
 站点的应用（iOS、Android、鸿蒙）从服务器收通知：
 
-- 应用上报设备 token：`POST /api/cms/push/device` `{ platform: 'ios' | 'android' | 'harmony', token, lang? }`；当前登录的会员就是它的主人（游客的设备没有主人）。每次登录后再报一次；会员退出或关掉推送时调 `POST /api/cms/push/device/remove` `{ token }`。
+- 应用上报设备 token：`POST /api/cms/push/device` `{ platform: 'ios' | 'android' | 'harmony', token, lang? }`；当前登录的会员就是它的主人（游客的设备没有主人）。站点的应用只要一行：`setPushDevice(() => Push.device())`（lupine.cms 加 `lupine.native.plugins/push`，[插件](../native/plugins)）：应用启动时上报，每次登录、退出后再报一次。关掉推送时调 `POST /api/cms/push/device/remove` `{ token }`。
 - 流程步骤 **推送到 App**（`push.send`）发给会员（`{{ record.created_by }}`、id）或 `all`（所有设备）；**通知会员**（`notify`）勾上 **也推送到他们的 App** 后，通知也会作为推送发出。标题、正文可以按语言写（`{ en, zh }`），按设备的语言发送；`link` 随通知一起（点开就打开它）。
 - 代码里：`pushTo(['m12'], { title, body, data })` → `{ sent, failed, gone, devices }`。平台不再认识的 token 会被丢掉；删除会员时，他们的设备也一起删除。
 

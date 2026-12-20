@@ -18,6 +18,7 @@ npm install lupine.native.plugins
     "google-signin": { "iosScheme": "com.googleusercontent.apps.123-abc", "scheme": "myapp" },
     "apple-signin": {},
     "purchases": {},
+    "push": { "firebaseAppId": "1:...:android:...", "firebaseApiKey": "...", "firebaseProjectId": "...", "firebaseSenderId": "...", "clientId": "..." },
     "admob": { "androidAppId": "ca-app-pub-...~...", "iosAppId": "ca-app-pub-...~..." },
     "pdf": {},
     "onnx": {}
@@ -32,6 +33,7 @@ npm install lupine.native.plugins
 | `apple-signin` | Sign in with Apple, and its button | iOS, macOS | |
 | `google-signin` | Sign in with Google | Android, iOS, macOS | `iosScheme` (the reversed iOS client id), `scheme` (for `signInWithBrowser`) |
 | `purchases` | in-app purchases and subscriptions (RevenueCat) | Android, iOS | |
+| `push` | push notifications (APNs, Firebase Cloud Messaging, Push Kit) | Android, iOS, HarmonyOS | `firebaseAppId`, `firebaseApiKey`, `firebaseProjectId`, `firebaseSenderId` (Android), `clientId` (HarmonyOS) |
 | `admob` | AdMob banners, interstitial and rewarded ads, consent | Android, iOS | `androidAppId`, `iosAppId` |
 | `pdf` | pages of PDF files as pictures | Android, iOS, macOS | |
 | `onnx` | ONNX models on the device (ONNX Runtime) | Android, iOS, macOS, Windows, web | |
@@ -120,6 +122,27 @@ const buyPro = async () => {
 ```
 
 Also `logIn`, `logOut`, `offerings`, `purchasePackage`, `customerInfo`, `restore`.
+
+## Push notifications
+
+```ts
+import { onNotification } from 'lupine.native.core';
+import { Push } from 'lupine.native.plugins/push';
+
+// when the app starts: a tapped push (also one that started the app) gives the data the server sent
+onNotification(({ data }) => data?.link && router.push(data.link));
+const device = await Push.device(); // asks for the permission once; { platform, token } or null
+```
+
+The server sends with the token: `lupine.api/push` ([Realtime](../lupine.api/realtime)); a CMS site keeps the devices of its members when the app says `setPushDevice(() => Push.device())` (lupine.cms, [Apps](../cms/apps)). Also `Push.token()` (throws when denied), `Push.onToken(fn)` (a new token while the app runs: give it to the server again), `Push.stop()`.
+
+| | What it needs |
+| --- | --- |
+| iOS | the capability Push Notifications of the app id (Apple developer account); the plugin adds `aps-environment` `development`. For the App Store, `lupineNative.ios.entitlements` `{ "aps-environment": "production" }` (the server then without `APNS_SANDBOX`). |
+| Android | a Firebase project with this Android app: the options `firebaseAppId` (`mobilesdk_app_id` of `google-services.json`), `firebaseApiKey` (`api_key[0].current_key`), `firebaseProjectId` (`project_id`), `firebaseSenderId` (`project_number`). No Gradle plugin of Google. Without them push is left out. |
+| HarmonyOS | Push Kit turned on for the app in AppGallery Connect, the option `clientId` (the app's Client ID there, written into `module.json5`). |
+
+A push that comes while the app is in front is shown too (as the notifications of the app itself).
 
 ## Ads (AdMob)
 
