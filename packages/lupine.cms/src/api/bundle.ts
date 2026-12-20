@@ -15,7 +15,7 @@ import { errorsOf, validateDoc } from '../shared/validate';
 import { allCollections, DataError, deleteCollection, listCollections, listRecords, recomputeRollups, restoreRecord, saveCollection, withComputed } from './collections';
 import { actionsReady, deleteFlow, FlowError, listFlows, problemsOf, saveFlow } from './flows';
 import { codeStepProblem, deleteCodeStep, listCodeSteps, saveCodeStep } from './code-steps';
-import { deleteMedia, listMedia, mediaPath, putMedia, readMedia } from './media';
+import { deleteMedia, isMediaName, listMedia, mediaStat, putMedia, readMedia } from './media';
 import { createPage, deletePage, getPage, getSite, listPages, publishPage, resetSite, saveDraft, saveSite } from './store';
 import { db, onceAcrossProcesses } from './db';
 import { getRootFiles, rootFilesProblem, saveRootFiles } from './root-files';
@@ -298,12 +298,12 @@ export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<Bund
   // (a check needs only the names: the designer sends the files one by one before it writes)
   for (const m of b.media || []) {
     const name = String(m?.name ?? '');
-    if (!mediaPath(name)) {
+    if (!isMediaName(name)) {
       add({ kind: 'media', name, action: 'error', message: 'Not a name of a file of the media.' });
       continue;
     }
     if (!write) {
-      add({ kind: 'media', name, action: (await readMedia(name)) ? 'keep' : 'add' });
+      add({ kind: 'media', name, action: (await mediaStat(name)) ? 'keep' : 'add' });
       continue;
     }
     const data = typeof m?.data === 'string' ? Buffer.from(m.data, 'base64') : null;

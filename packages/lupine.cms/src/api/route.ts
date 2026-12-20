@@ -15,6 +15,7 @@ import { db } from './db';
 import { bindFilter, CollectionDef, Filter, FormCollection } from '../shared/collections';
 import { getFlow, mayRunFlow, runFlow } from './flows';
 import { loginsOn } from './member-login';
+import { mediaPublicUrl } from './media-store';
 
 export { formsIn, liveNamesOf };
 export type { FormUse };
@@ -172,7 +173,7 @@ export const resolveRoute = async (
   // who is signed in (pages show their name, or Sign in): the page is theirs then (not kept by browsers)
   const shown = user ? { id: user.id, name: user.name, roles: user.roles || [], ...(user.email ? { email: user.email } : {}), ...((user as any).phone ? { phone: (user as any).phone } : {}) } : null;
   return {
-    route: { status, lang, path: split.path, params, page, frame, globals, data, user: shown, origin: originOf(req), logins: loginsOn(), ...(live && status === 200 ? { live } : {}), ...(collections ? { collections } : {}), ...(Object.keys(menus).length ? { menus } : {}) },
+    route: { status, lang, path: split.path, params, page, frame, globals, data, user: shown, origin: originOf(req), logins: loginsOn(), ...(mediaPublicUrl() ? { media: mediaPublicUrl() } : {}), ...(live && status === 200 ? { live } : {}), ...(collections ? { collections } : {}), ...(Object.keys(menus).length ? { menus } : {}) },
     site,
     personal: !!user,
   };

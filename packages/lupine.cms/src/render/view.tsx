@@ -15,7 +15,7 @@ import * as icons from 'lupine.core/icons';
 import { CmsNode, PageDoc, RouteResult, SiteInfo } from '../shared/model';
 import { pickText, resolveText } from '../shared/values';
 import { RenderCtx, scopeOf, setShownDoc, shownDoc } from './context';
-import { cmsReloads, cmsServer, keptAnswer, loadRoute, pageAnswer, reloadPages, RouteAnswer, RouteRequest, watchLive } from './client';
+import { cmsReloads, cmsServer, keptAnswer, setMediaBase, loadRoute, pageAnswer, reloadPages, RouteAnswer, RouteRequest, watchLive } from './client';
 import { appLang, followLang, pathIn, setNavigator, splitLang } from './nav';
 import { renderDoc, renderNode } from './render';
 import { cmsText } from '../shared/i18n';
@@ -77,6 +77,7 @@ export const CmsPage = (p: {
       refs: [],
     };
     ctxNow = ctx;
+    setMediaBase(r.media);
     if (!p.editing) showMeta(r.page, ctx);
     if (!r.page) return p.notFound ? p.notFound() : <NotFound status={r.status} lang={r.lang} />;
     if (!p.editing) followLiveData(r);

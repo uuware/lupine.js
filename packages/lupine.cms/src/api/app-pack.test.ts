@@ -21,6 +21,7 @@ import type { CmsBundle } from '../shared/bundle';
 import { cmsTestSite } from './testing';
 import { appPackEntries } from './app-pack';
 import { putMedia } from './media';
+import { mediaStore } from './media-store';
 import { pageData } from './route';
 import { makePack, readPack } from '../static/pack.mjs';
 import { packedPage, setCmsPack } from '../render/pack';
@@ -202,7 +203,7 @@ test('app-pack: released packs, what apps are told, withdrawn, min, the pages ch
   // what an app is told, the file it downloads
   const u = await appPackUpdate('shop', 1, 'device-0001');
   assert.deepStrictEqual(u.latest && { version: u.latest.version, size: u.latest.size, url: u.latest.url }, { version: 3, size: v3.length, url: '/api/cms/app/pack/shop/3' });
-  assert.deepStrictEqual(await fs.readFile((await appPackFile('shop', 3))!.file), v3);
+  assert.deepStrictEqual((await mediaStore().get((await appPackFile('shop', 3))!.key))!.data, v3);
   assert.strictEqual(await appPackFile('shop', 2), null);
   assert.strictEqual(await appPackFile('../shop', 3), null);
   await appPackUpdate('shop', 3, 'device-0002');
@@ -267,7 +268,7 @@ test('app-pack: made in the designer, previews with a code, rollback, delete, th
     await publishPage('home', 'ed');
   };
   const homeOf = async (version: number) => {
-    const f = (await appPackFile('demo', version))!.file;
+    const f = mediaStore().localPath!((await appPackFile('demo', version))!.key)!;
     const p = readPack(new Uint8Array(await fs.readFile(f)), (b) => zlib.inflateRawSync(b));
     return JSON.stringify(JSON.parse(p.text('d/home')!).root);
   };

@@ -7,10 +7,9 @@
 import { accessOf, DocKind, isObject, PageDoc } from '../shared/model';
 import { splitCopy } from '../shared/routes';
 import { menuIdsOf } from '../shared/menus';
-import fs from 'node:fs/promises';
 import { PACK_FORMAT, PackBoot, refsOf } from '../shared/page-parts';
 import { walk } from '../shared/tree';
-import { mediaPath } from './media';
+import { mediaStat } from './media';
 import { getSite, publishedSet } from './store';
 
 export interface AppPackQuery {
@@ -131,8 +130,7 @@ export const appPackEntries = async (q: AppPackQuery): Promise<AppPackAnswer> =>
     for (const k of sorted) for (const m of JSON.stringify(set.docs.get(k)).matchAll(MEDIA_URL)) names.add(m[1]);
     const found: { name: string; size: number }[] = [];
     for (const name of names) {
-      const file = mediaPath(name);
-      const size = (file && (await fs.stat(file).catch(() => null))?.size) || 0;
+      const size = (await mediaStat(name))?.size || 0;
       if (!size) mediaLeft.push({ name, why: 'missing' });
       else if (size > PACK_MEDIA_FILE) mediaLeft.push({ name, why: 'too_big' });
       else found.push({ name, size });

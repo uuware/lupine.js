@@ -51,7 +51,8 @@ import {
 } from './app-packs';
 import { NewPage, newPage, PageError, publishDoc, saveDoc } from './page-ops';
 import { keyOf, mcpGet, mcpPost, saveBlockCatalog } from './mcp';
-import { deleteMedia, listMedia, mediaPath, putMedia, saveMedia } from './media';
+import { deleteMedia, isMediaName, listMedia, putMedia, saveMedia, sendMedia } from './media';
+import { mediaPublicUrl, sendStored } from './media-store';
 import { applyCollectionDraft, compareCollection, discardDraft, draftOf, planRebuild, saveCollectionDraft } from './collection-drafts';
 import {
   createRecord, DataError, deleteCollection, grantOf, deleteRecord, getCollection, getRecord, listCollections, listRecords, saveCollection, updateRecord, Who,
@@ -117,6 +118,8 @@ export type { CmsStepApi } from './code-steps';
 export type { CodeStep } from '../shared/flows';
 export type { Member, MemberOptions } from './members';
 export { listMedia, saveMedia, deleteMedia } from './media';
+export { defineMediaStore, localMediaStore, mediaStore, mediaPublicUrl } from './media-store';
+export type { MediaStore, StoredFile } from './media-store';
 export type { MediaFile } from './media';
 export type { CmsUser, DataContext, DataFunction } from './route';
 export { getSite, listPages, getPage, publishPage, saveDraft, createPage, listSchedules, runSchedules } from './store';
@@ -358,9 +361,14 @@ export class CmsApi implements IApiBase {
       } catch {
         // a broken name
       }
-      const file = mediaPath(name);
-      if (!file || !(await fs.stat(file).catch(() => null))?.isFile()) return fail(req, res, 404, 'no_file', 'No such file.');
-      await ApiHelper.sendFile(req, res, file);
+      // MEDIA_PUBLIC_URL: the files are on a bucket or a CDN of their own (a page that names this address: sent there)
+      const pub = mediaPublicUrl();
+      if (pub && isMediaName(name)) {
+        res.writeHead(301, { Location: `${pub}/${name}`, 'Cache-Control': 'public, max-age=31536000, immutable' });
+        res.end();
+        return true;
+      }
+      if (!(await sendMedia(req, res, name))) return fail(req, res, 404, 'no_file', 'No such file.');
       return true;
     }));
 
@@ -391,7 +399,7 @@ export class CmsApi implements IApiBase {
       const found = await appPackFile(name, Number(version));
       if (!found) return fail(req, res, 404, 'no_pack', 'No such pack.');
       countDownload(name, Number(version), found.size, String(req.headers.range || ''));
-      await ApiHelper.sendFile(req, res, found.file, 'application/octet-stream');
+      if (!(await sendStored(req, res, found.key, { contentType: 'application/octet-stream' }))) return fail(req, res, 404, 'no_pack', 'No such pack.');
       return true;
     }));
 
@@ -719,9 +727,9 @@ export class CmsApi implements IApiBase {
     r.get('/admin/app-packs/file', packRoute(async (req, res) => {
       const app = q(req, 'app') || '';
       const version = Number(q(req, 'version'));
-      const file = await appPackFileAny(app, version);
+      const key = await appPackFileAny(app, version);
       res.setHeader('Content-Disposition', `attachment; filename="${app}-${version}.lcp"`);
-      await ApiHelper.sendFile(req, res, file, 'application/octet-stream');
+      if (!(await sendStored(req, res, key, { contentType: 'application/octet-stream' }))) return fail(req, res, 410, 'no_file', 'The file is not kept any more.');
       return true;
     }));
     // every editor sees them (after the routes under it: the router matches the start of the path); devadmin and the editors devadmin allows change them (packChange)
@@ -1144,7 +1152,7 @@ export class CmsApi implements IApiBase {
     r.post('/release/media', released(async (req, res) => {
       const b = body(req);
       const name = String(b.name || '');
-      if (!mediaPath(name) || typeof b.data !== 'string') return fail(req, res, 400, 'bad_request', 'name and data (base64) are needed.');
+      if (!isMediaName(name) || typeof b.data !== 'string') return fail(req, res, 400, 'bad_request', 'name and data (base64) are needed.');
       const r2 = await putMedia(name, Buffer.from(b.data, 'base64'));
       if ('error' in r2) return fail(req, res, 400, 'bad_media', r2.message);
       return ok(req, res, { done: true });

@@ -21,9 +21,15 @@ let server = '';
 /** the site of an app ('https://example.com'); in a browser the page's own site */
 export const setCmsServer = (url: string) => (server = url.replace(/\/+$/, ''));
 export const cmsServer = () => server;
-/** a file of the site (/api/cms/media/…, /assets/…): in an app, on the site of setCmsServer; in an exported site, in its folder */
+let mediaBase = '';
+/** where the media are when not on the server (MEDIA_PUBLIC_URL, told by the route answers) */
+export const setMediaBase = (url: string | undefined) => (mediaBase = (url || '').replace(/\/+$/, ''));
+const MEDIA = '/api/cms/media/';
+/** a file of the site (/api/cms/media/…, /assets/…): in an app, on the site of setCmsServer; in an exported site, in its
+ * folder; the media on their own address (MEDIA_PUBLIC_URL) */
 export const assetUrl = (src: string) => {
   if (!src.startsWith('/') || src.startsWith('//')) return src;
+  if (mediaBase && src.startsWith(MEDIA)) return mediaBase + '/' + src.slice(MEDIA.length);
   if (server) return server + src;
   const base = cmsStaticBase();
   return base ? base + src : src;

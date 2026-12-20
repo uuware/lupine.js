@@ -1,10 +1,12 @@
-// The media of the site: pictures (and a few other files) that editors upload. They are kept in the app's data folder
-// (cms-media/2026-12/name-x7k2pq.jpg: a rebuild of the web folder doesn't touch them) and served at /api/cms/media/....
+// The media of the site: pictures (and a few other files) that editors upload. They are kept in the store of the site
+// (media-store.ts: by default the app's data folder, cms-media/2026-12/name-x7k2pq.jpg, which a rebuild of the web folder
+// doesn't touch) and served at /api/cms/media/....
 // A name gets a few random letters, so a file never changes under its name: browsers may keep it for long.
 
-import { mkdirSync, promises as fs } from 'fs';
 import path from 'path';
-import { apiCache, resolveSafePath, sanitizeSvgContent } from 'lupine.api';
+import { ServerResponse } from 'http';
+import { sanitizeSvgContent, ServerRequest } from 'lupine.api';
+import { contentTypeOf, mediaStore, sendStored } from './media-store';
 import { FILE_EXTENSIONS, IMAGE_EXTENSIONS } from '../shared/collections';
 
 export interface MediaFile {
@@ -54,42 +56,29 @@ function plainText(b: Buffer) {
 export { FILE_EXTENSIONS, IMAGE_EXTENSIONS };
 export const MEDIA_EXTENSIONS = Object.keys(TYPES);
 
-/** the folder of the media, made when it isn't there (resolveSafePath needs it: a new site's template brings media) */
-let made = '';
-const root = () => {
-  const dir = path.join(apiCache.getAppData().dataPath, 'cms-media');
-  if (made !== dir) {
-    mkdirSync(dir, { recursive: true });
-    made = dir;
-  }
-  return dir;
-};
 const NAME = /^\d{4}-\d{2}\/[a-z0-9][a-z0-9_-]*\.[a-z0-9]+$/;
 
-/** the file of a name, or null (a name that isn't one of ours: ../, other folders) */
-export const mediaPath = (name: string): string | null => (NAME.test(name) ? resolveSafePath(root(), name, { allowRoot: false }) || null : null);
+/** a name of ours (2026-12/hero-x7k2pq.jpg; not ../, other folders) */
+export const isMediaName = (name: string) => NAME.test(name);
+const keyOf = (name: string) => `media/${name}`;
+
+/** the file of a name on this computer (the local store), or null: not a name of ours, or another store */
+export const mediaPath = (name: string): string | null => (NAME.test(name) ? mediaStore().localPath?.(keyOf(name)) || null : null);
 
 const kindOf = (name: string): MediaFile['kind'] => TYPES[path.extname(name).toLowerCase()]?.kind || 'file';
 
 /** all files, the newest first */
 export const listMedia = async (): Promise<MediaFile[]> => {
   const out: MediaFile[] = [];
-  let months: string[] = [];
-  try {
-    months = (await fs.readdir(root())).filter((m) => /^\d{4}-\d{2}$/.test(m));
-  } catch {
-    return [];
-  }
-  for (const m of months) {
-    for (const f of await fs.readdir(path.join(root(), m))) {
-      const name = `${m}/${f}`;
-      if (!NAME.test(name)) continue;
-      const st = await fs.stat(path.join(root(), name)).catch(() => null);
-      if (st?.isFile()) out.push({ name, size: st.size, at: st.mtime.toISOString(), kind: kindOf(name) });
-    }
+  for (const f of await mediaStore().list('media/')) {
+    const name = f.key.slice(6);
+    if (NAME.test(name)) out.push({ name, size: f.size, at: f.at, kind: kindOf(name) });
   }
   return out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 };
+
+/** size and time of a file, or null */
+export const mediaStat = async (name: string) => (NAME.test(name) ? mediaStore().stat(keyOf(name)) : null);
 
 /** a name for a file: its own name in plain letters, a few random letters, its extension */
 export const mediaName = (filename: string, now = new Date()) => {
@@ -121,16 +110,15 @@ const contentOf = (filename: string, data: Buffer): { content: Buffer; kind: Med
   return { content: Buffer.from(clean, 'utf8'), kind: type.kind };
 };
 
+const write = (name: string, content: Buffer) => mediaStore().put(keyOf(name), content, { contentType: contentTypeOf(name), onlyNew: true, immutable: true });
+
 /** keeps an uploaded file under a new name */
 export const saveMedia = async (filename: string, data: Buffer): Promise<SaveResult> => {
   const c = contentOf(filename, data);
   if ('error' in c) return c;
   const name = mediaName(filename);
-  // (the folder of the month first: a path is checked against folders that exist)
-  await fs.mkdir(path.join(root(), name.slice(0, 7)), { recursive: true });
-  const full = mediaPath(name);
-  if (!full) return { error: 'bad_name', message: 'The name of the file is not valid.' };
-  await fs.writeFile(full, c.content, { flag: 'wx' });
+  if (!NAME.test(name)) return { error: 'bad_name', message: 'The name of the file is not valid.' };
+  if (!(await write(name, c.content))) return { error: 'exists', message: 'Try again.' };
   return { file: { name, size: c.content.length, at: new Date().toISOString(), kind: c.kind } };
 };
 
@@ -139,31 +127,18 @@ export const putMedia = async (name: string, data: Buffer): Promise<SaveResult |
   if (!NAME.test(name)) return { error: 'bad_name', message: 'The name of the file is not valid.' };
   const c = contentOf(name, data);
   if ('error' in c) return c;
-  await fs.mkdir(path.join(root(), name.slice(0, 7)), { recursive: true });
-  const full = mediaPath(name);
-  if (!full) return { error: 'bad_name', message: 'The name of the file is not valid.' };
-  try {
-    await fs.writeFile(full, c.content, { flag: 'wx' });
-  } catch (e: any) {
-    if (e?.code === 'EEXIST') return { exists: true };
-    throw e;
-  }
+  if (!(await write(name, c.content))) return { exists: true };
   return { file: { name, size: c.content.length, at: new Date().toISOString(), kind: c.kind } };
 };
 
 /** the bytes of a file, or null */
-export const readMedia = async (name: string): Promise<Buffer | null> => {
-  const full = mediaPath(name);
-  return full ? fs.readFile(full).catch(() => null) : null;
-};
+export const readMedia = async (name: string): Promise<Buffer | null> => (NAME.test(name) ? (await mediaStore().get(keyOf(name)))?.data ?? null : null);
 
 export const deleteMedia = async (name: string): Promise<boolean> => {
-  const full = mediaPath(name);
-  if (!full) return false;
-  try {
-    await fs.unlink(full);
-    return true;
-  } catch {
-    return false;
-  }
+  if (!NAME.test(name) || !(await mediaStore().stat(keyOf(name)))) return false;
+  await mediaStore().delete(keyOf(name));
+  return true;
 };
+
+/** sends a file to the browser (ranges, ETag; a year in caches); false: not there */
+export const sendMedia = (req: ServerRequest, res: ServerResponse, name: string) => (NAME.test(name) ? sendStored(req, res, keyOf(name), { immutable: true }) : Promise.resolve(false));

@@ -10,18 +10,16 @@
 // devices use and the previews newer than the release; the others go (their records stay). Counted: downloads by day,
 // and the devices that use each version or can't read it (another key, or an older lupine.cms).
 
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
-import { apiCache } from 'lupine.api';
 import { makePack, packHead, readPack } from '../static/pack.mjs';
 import { appEnv } from './mail';
 import { accessOf, PageDoc } from '../shared/model';
 import { PACK_FORMAT, PackBoot } from '../shared/page-parts';
 import { getSetting, publishedSet, setSetting } from './store';
 import { appPackEntries, AppPackQuery } from './app-pack';
-import { mediaPath } from './media';
+import { readMedia } from './media';
+import { mediaStore } from './media-store';
 import type { CmsUser } from './route';
 
 export interface AppPackVersion {
@@ -85,8 +83,10 @@ const ADMINS = 'app-packs-admins';
 const KEEP = 10;
 const settingOf = (app: string) => `app-packs:${app}`;
 const statsOf = (app: string) => `app-packs-stats:${app}`;
-const dirOf = (app: string) => path.join(apiCache.getAppData().dataPath, 'cms-packs', app);
-const fileOf = (app: string, version: number) => path.join(dirOf(app), `${version}.lcp`);
+/** the file of a version in the store of the site (packs/<app>/<version>.lcp; locally cms-packs/<app>/…) */
+const keyOf = (app: string, version: number) => `packs/${app}/${version}.lcp`;
+const readFileOf = async (app: string, version: number) => (await mediaStore().get(keyOf(app, version)).catch(() => null))?.data ?? null;
+const removeFileOf = (app: string, version: number) => mediaStore().delete(keyOf(app, version));
 const now = () => new Date().toISOString();
 const day = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 
@@ -150,7 +150,7 @@ const readKept = (bytes: Buffer) => {
 };
 const keptPack = async (app: string, v: AppPackVersion | undefined) => {
   if (!v || !hasFile(v)) return null;
-  const bytes = await fs.readFile(fileOf(app, v.version)).catch(() => null);
+  const bytes = await readFileOf(app, v.version);
   return bytes ? readKept(bytes) : null;
 };
 type Kept = NonNullable<ReturnType<typeof readKept>>;
@@ -206,11 +206,7 @@ export const putAppPack = async (appName: unknown, bytes: Buffer, by: string, o:
     const changed = keyChange(info, keyId);
     if (changed && o.confirmKey === false)
       throw new AppPackError(409, 'key_changed', 'The key of the packs (CMS_PACK_KEY) is not the one of the latest pack: apps built with that one can\'t read this one (they ask their visitors to update the app).');
-    const dir = dirOf(app);
-    await fs.mkdir(dir, { recursive: true });
-    const file = fileOf(app, version);
-    await fs.writeFile(file + '.new', bytes);
-    await fs.rename(file + '.new', file);
+    await mediaStore().put(keyOf(app, version), bytes, { contentType: 'application/octet-stream' });
     const v: AppPackVersion = {
       version,
       sha256,
@@ -290,8 +286,7 @@ export const buildAppPack = async (appName: unknown, by: string, o: BuildOptions
   const a = await appPackEntries({ app, version, ...(info.options || {}) } as AppPackQuery);
   const entries: [string, string | Uint8Array][] = [...a.entries];
   for (const m of a.media) {
-    const file = mediaPath(m.name);
-    const bytes = file ? await fs.readFile(file).catch(() => null) : null;
+    const bytes = await readMedia(m.name);
     if (bytes) entries.push([`m/${m.name}`, new Uint8Array(bytes)]);
   }
   const bytes = Buffer.from(makePack(app, entries, (x) => zlib.deflateRawSync(x, { level: 9 }), { key: packKeyOf() }));
@@ -309,7 +304,7 @@ export const rollbackAppPack = async (appName: unknown, from: number, by: string
   const info = await appPackInfo(app);
   const old = versionOf(info, from);
   if (!hasFile(old)) throw new AppPackError(410, 'no_file', `The file of ${app} ${from} is not kept any more.`);
-  const bytes = await fs.readFile(fileOf(app, from)).catch(() => null);
+  const bytes = await readFileOf(app, from);
   const pack = bytes ? readKept(bytes) : null;
   if (!pack) throw new AppPackError(400, 'other_key', `${app} ${from} is made with another key (CMS_PACK_KEY): this site can't read it.`);
   const version = newestOf(info) + 1;
@@ -360,7 +355,7 @@ export const deleteAppPack = (app: string, version: number, by: string) =>
     v.deleted = { at: now(), by };
     v.withdrawn = true;
     await saveInfo(info);
-    await fs.rm(fileOf(app, version), { force: true });
+    await removeFileOf(app, version);
     return info;
   });
 
@@ -419,7 +414,7 @@ const pruneFiles = (info: AppPackInfo) => {
   }
 };
 const removePruned = async (info: AppPackInfo) => {
-  for (const v of info.versions) if (v.pruned) await fs.rm(fileOf(info.app, v.version), { force: true });
+  for (const v of info.versions) if (v.pruned) await removeFileOf(info.app, v.version);
 };
 
 // ---- the devices that asked (how many use which version), and the downloads by day: written 10 seconds after the
@@ -537,7 +532,7 @@ export const appPackUpdate = async (appName: unknown, have: number, device?: str
 };
 
 /** the file of a version that apps may have (not withdrawn, kept), or null */
-export const appPackFile = async (appName: unknown, version: number): Promise<{ file: string; size: number } | null> => {
+export const appPackFile = async (appName: unknown, version: number): Promise<{ key: string; size: number } | null> => {
   let app: string;
   try {
     app = checkApp(appName);
@@ -547,15 +542,14 @@ export const appPackFile = async (appName: unknown, version: number): Promise<{ 
   const info = await appPackInfo(app);
   const v = info.versions.find((x) => x.version === version);
   if (!v || v.withdrawn || !hasFile(v)) return null;
-  const file = fileOf(app, version);
-  const st = await fs.stat(file).catch(() => null);
-  return st?.isFile() ? { file, size: st.size } : null;
+  const st = await mediaStore().stat(keyOf(app, version)).catch(() => null);
+  return st ? { key: st.key, size: st.size } : null;
 };
-/** the file of any version kept (the designer downloads it) */
+/** the file (its key in the store) of any version kept (the designer downloads it) */
 export const appPackFileAny = async (app: string, version: number) => {
   const v = versionOf(await appPackInfo(checkApp(app)), version);
   if (!hasFile(v)) throw new AppPackError(410, 'no_file', `The file of ${app} ${version} is not kept any more.`);
-  return fileOf(app, version);
+  return keyOf(app, version);
 };
 
 const docsOf = (pack: Kept) => {

@@ -18,6 +18,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api/index.ts",
+    "./s3": "./src/api/media-s3.ts",
     "./templates": "./src/templates/index.ts",
     "./designer": "./src/designer/index.tsx",
     "./canvas": "./src/canvas/index.tsx",

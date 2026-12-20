@@ -38,6 +38,14 @@ test('a page for some roles: who sees it, with its data; the designer (a draft b
   assert.deepStrictEqual(await open({ id: 'stats', draft: true }, null), [200, 'stats', 3]);
   // the preview of the drafts (by its address) shows what a visitor sees
   assert.deepStrictEqual(await open({ path: '/stats', draft: true }, null), [403, '403', null]);
+  // the media elsewhere (a bucket, a CDN): the answers tell the pages
+  assert.strictEqual((await resolveRoute({ path: '/stats' }, req, as(null))).route.media, undefined);
+  process.env.MEDIA_PUBLIC_URL = 'https://media.example.com/';
+  try {
+    assert.strictEqual((await resolveRoute({ path: '/stats' }, req, as(null))).route.media, 'https://media.example.com');
+  } finally {
+    delete process.env.MEDIA_PUBLIC_URL;
+  }
 });
 
 test('menus of the site: in the language, to pages with values, without what the visitor may not open, the current item', async (t) => {

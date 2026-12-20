@@ -347,6 +347,8 @@ export interface RouteResult {
   origin?: string;
   /** the ways members may sign in besides an email (apple, google, wechat, weapp, douyin, phone): site.logins in values */
   logins?: string[];
+  /** the address of the media when they are elsewhere (MEDIA_PUBLIC_URL): /api/cms/media/<name> is <media>/<name> */
+  media?: string;
   /** the live data sources: the numbers of changes of their collections when the data was read (live.ts) */
   live?: { [name: string]: number };
 }
