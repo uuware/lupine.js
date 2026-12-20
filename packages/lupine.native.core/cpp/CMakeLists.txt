@@ -27,6 +27,12 @@ add_library(lupine_core STATIC lupine/runtime.cpp lupine/engine_${LUPINE_ENGINE}
 target_include_directories(lupine_core PRIVATE third_party/miniaudio third_party/miniz)
 # miniz: only inflate and crc32 (packs, pack.cpp)
 target_compile_definitions(lupine_core PRIVATE MINIZ_NO_STDIO MINIZ_NO_TIME MINIZ_NO_ARCHIVE_APIS MINIZ_NO_DEFLATE_APIS MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
+# under names of its own: an app's native module may bring miniz too (verovio does), and a static link has room for one
+foreach(name miniz_def_alloc_func miniz_def_free_func miniz_def_realloc_func mz_adler32 mz_crc32 mz_error mz_free mz_inflate mz_inflateEnd
+    mz_inflateInit mz_inflateInit2 mz_inflateReset mz_uncompress mz_uncompress2 mz_version tinfl_decompress tinfl_decompress_mem_to_callback
+    tinfl_decompress_mem_to_heap tinfl_decompress_mem_to_mem tinfl_decompressor_alloc tinfl_decompressor_free)
+  target_compile_definitions(lupine_core PRIVATE ${name}=lupine_${name})
+endforeach()
 if(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
   # miniaudio has no backend for HarmonyOS: audio_ohos.cpp is one, on OHAudio
   target_sources(lupine_core PRIVATE lupine/audio_ohos.cpp)
