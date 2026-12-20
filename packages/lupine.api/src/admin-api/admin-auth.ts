@@ -3,6 +3,7 @@ import { Logger, ServerRequest, ApiHelper, CryptoUtils, langHelper } from 'lupin
 import { adminAudit } from './admin-audit';
 import { adminApiHelper, checkEnvNotSet, DevAdminSessionProps, loginGuard } from './admin-api-helper';
 import { getClientIp } from '../lib/utils/client-ip';
+import { devAdminTwoStep, secondStep } from './admin-two-step';
 import {
   DEV_ADMIN_CRYPTO_KEY_NAME,
   DEV_ADMIN_PASS_KEY_NAME,
@@ -104,6 +105,16 @@ export const devAdminAuth = async (req: ServerRequest, res: ServerResponse) => {
     pwCheck.valid &&
     pwCheck.keyHex
   ) {
+    // the code of the authenticator app, when it is on: asked for (no failure), or wrong (a failure)
+    const second = await secondStep(devAdminTwoStep, 'dev', data.c);
+    if (second) {
+      if (second.code === 'wrong_code') {
+        await loginGuard.fail(req);
+        await adminAudit(req, 'login.failed', 'two-step', username.substring(0, 30));
+      }
+      ApiHelper.sendJson(req, res, second);
+      return true;
+    }
     loginGuard.clear(req);
     logger.info('dev admin logged in');
     await adminAudit(req, 'login', undefined, envUser);

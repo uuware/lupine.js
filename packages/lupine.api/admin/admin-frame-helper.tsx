@@ -25,6 +25,7 @@ import { TestThemesPage } from './admin-test-themes';
 import { AdminPerformancePage } from './admin-performance';
 import { AdminReleasePage } from './admin-release';
 import { AdminTokensPage } from './admin-tokens';
+import { AdminTwoStepPage } from './admin-two-step';
 import { AdminComponentsPage } from './admin-components';
 import { AdminConfigPage } from './admin-config';
 import { AdminAboutPage } from './admin-about';
@@ -320,6 +321,21 @@ export class AdminFrameHelper {
           icon: 'shield',
           url: '',
           js: () => this.addPanel('Maintenance', <AdminMaintenancePage />),
+        },
+      ],
+    },
+    {
+      // each admin's own (the dev admin, an app admin whose app keeps it)
+      id: 'account',
+      text: 'Account',
+      url: '',
+      items: [
+        {
+          id: 'two-step',
+          text: 'Two-step sign-in',
+          icon: 'key',
+          url: '',
+          js: () => this.addPanel('Two-step sign-in', <AdminTwoStepPage />),
         },
       ],
     },

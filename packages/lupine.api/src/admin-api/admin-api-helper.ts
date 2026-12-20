@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import type { TwoStepStore } from './admin-two-step';
 import path from 'path';
 import { ServerResponse } from 'http';
 import {
@@ -251,6 +252,15 @@ export class AdminApiHelper {
   }
   getAppAdminHookCheckLogin() {
     return this.AppAdminHookCheckLogin;
+  }
+
+  private TwoStepStore?: TwoStepStore;
+  /** where the two-step sign-in of app admins is kept (by the id of the user that AppAdminHookCheckLogin answers) */
+  setTwoStepStore(store: TwoStepStore | undefined) {
+    this.TwoStepStore = store;
+  }
+  getTwoStepStore() {
+    return this.TwoStepStore;
   }
 
   private AppAdminHookLogout?: AppAdminHookLogoutProps;

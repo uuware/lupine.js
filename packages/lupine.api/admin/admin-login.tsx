@@ -3,13 +3,14 @@ import { createField } from 'lupine.web';
 import { adminCss } from './admin-css';
 import { adminFrameHelper } from './admin-frame-helper';
 import { adminText } from './ui/admin-lang';
-import { Field, toastError } from './ui/admin-ui';
+import { Field, promptSheet, toastError } from './ui/admin-ui';
 import { bindAdminUiCss } from './ui/admin-ui-css';
 
-const fetchLogin = async (props: PageProps, username: string, password: string) => {
+const fetchLogin = async (props: PageProps, username: string, password: string, code?: string) => {
   const data = await props.renderPageFunctions.fetchData('/api/admin/auth', {
     u: username,
     p: password,
+    ...(code ? { c: code } : {}),
   });
   return data.json;
 };
@@ -20,7 +21,13 @@ const AdminLogin = (props: PageProps) => {
   const password = createField('');
   const onLogin = async (e: Event) => {
     e.preventDefault();
-    const auth = await fetchLogin(props, username(), password());
+    let auth = await fetchLogin(props, username(), password());
+    // two-step sign-in: the code of the authenticator app (or a backup code); again after a wrong one
+    while (auth && (auth.code === 'two_step' || auth.code === 'wrong_code')) {
+      const code = await promptSheet(auth.code === 'wrong_code' ? 'The code is wrong. The code of the authenticator app' : 'The code of the authenticator app');
+      if (!code) return;
+      auth = await fetchLogin(props, username(), password(), code);
+    }
     if (!auth || auth.status !== 'ok') {
       toastError((auth && auth.message) || 'Login failed');
       return;

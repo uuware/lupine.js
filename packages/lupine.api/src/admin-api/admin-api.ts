@@ -17,6 +17,7 @@ import { AdminFiles } from './admin-files';
 import { AdminLogs } from './admin-logs';
 import { AdminMaintenance } from './admin-maintenance';
 import { AdminServer } from './admin-server';
+import { AdminTwoStep } from './admin-two-step';
 
 const logger = new Logger('admin-api');
 
@@ -60,6 +61,8 @@ export class AdminApi implements IApiBase {
     this.router.use('/logs', needDevAdminSession, new AdminLogs().getRouter());
     this.router.use('/maintenance', needDevAdminSession, new AdminMaintenance().getRouter());
     this.router.use('/server', needDevAdminSession, new AdminServer().getRouter());
+    // two-step sign-in: each signed-in admin their own (the dev admin, an app admin whose app keeps it)
+    this.router.use('/two-step', new AdminTwoStep().getRouter());
 
     const adminImageApi = new AdminImageApi();
     this.router.use('/image', needDevAdminSession, adminImageApi.getRouter());

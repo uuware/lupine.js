@@ -19,3 +19,4 @@ export * from './sanitize-svg';
 export * from './safe-path';
 export * from './client-ip';
 export * from './login-guard-store';
+export * from './totp';

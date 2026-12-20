@@ -1,0 +1,173 @@
+// Two-step sign-in of the admin (/admin): a code of an authenticator app after the password. Each person turns it on
+// for themselves (Two-step sign-in page): a secret as a QR code, one code to confirm, 10 backup codes shown once.
+//
+// Where it is kept: the dev admin's in lupine.api's own storage (encrypted with DEV_CRYPTO_KEY), or in the .env:
+// DEV_ADMIN_TOTP=<the secret in base32> (servers in several pods share the .env, not the storage), DEV_ADMIN_TOTP=off
+// (turned off: the way back for a lost phone, with the .env of the server). An app admin's (the members of lupine.cms)
+// where the app keeps it: adminApiHelper.setTwoStepStore.
+import { ServerResponse } from 'http';
+import { apiStorage, ApiHelper, ApiRouter, CryptoUtils, IApiBase, ServerRequest } from 'lupine.api';
+import { adminApiHelper } from './admin-api-helper';
+import { adminAudit } from './admin-audit';
+import { DEV_ADMIN_CRYPTO_KEY_NAME, DEV_ADMIN_USER_KEY_NAME } from '../lib/utils/dev-session';
+import { checkTwoStep, newBackupCodes, newTotpSecret, otpauthUrl, TwoStep, verifyTotp } from '../lib/utils/totp';
+
+/** the state of a person (the key: 'dev' for the dev admin, the id of an app admin), and one being set up */
+export interface TwoStepStore {
+  get(user: string): Promise<TwoStep | null>;
+  /** null: turned off */
+  set(user: string, t: TwoStep | null): Promise<void>;
+}
+
+/** a state as text for a store: encrypted with DEV_CRYPTO_KEY (a copy of the database doesn't give the secrets) */
+export const sealTwoStep = (t: TwoStep | null): string => {
+  if (!t) return '';
+  const key = process.env[DEV_ADMIN_CRYPTO_KEY_NAME];
+  const json = JSON.stringify(t);
+  return key ? 'enc:' + CryptoUtils.encrypt(json, key) : json;
+};
+export const openTwoStep = (s: string | null | undefined): TwoStep | null => {
+  if (!s) return null;
+  try {
+    const json = s.startsWith('enc:') ? CryptoUtils.decrypt(s.slice(4), process.env[DEV_ADMIN_CRYPTO_KEY_NAME] || '') : s;
+    const t = JSON.parse(json);
+    return t && typeof t.secret === 'string' ? t : null;
+  } catch {
+    return null;
+  }
+};
+
+const STORAGE_KEY = 'devadmin-two-step';
+// a secret from the .env: the last step used is kept here (per process)
+let envLast: number | undefined;
+const devStore: TwoStepStore = {
+  get: async () => {
+    const env = (process.env['DEV_ADMIN_TOTP'] || '').trim();
+    if (env.toLowerCase() === 'off') return null;
+    if (env) return { secret: env, backups: [], last: envLast, at: '' };
+    return openTwoStep(await apiStorage.getApi(STORAGE_KEY));
+  },
+  set: async (_user, t) => {
+    if ((process.env['DEV_ADMIN_TOTP'] || '').trim()) {
+      envLast = t?.last;
+      return;
+    }
+    await apiStorage.setApi(STORAGE_KEY, sealTwoStep(t));
+  },
+};
+/** the dev admin's: in the .env or the storage */
+export const devAdminTwoStep = devStore;
+
+// the ones being set up (a secret not confirmed yet), for 10 minutes; in this process
+const pending = new Map<string, { secret: string; until: number }>();
+
+/** who is signed in to the admin, and their store; null: nobody, or an app admin without a store */
+const whoOf = async (req: ServerRequest, res: ServerResponse): Promise<{ user: string; name: string; store: TwoStepStore } | null> => {
+  const level = await adminApiHelper.getLoginLevel(req, res);
+  if (level.isDevAdmin) return { user: 'dev', name: process.env[DEV_ADMIN_USER_KEY_NAME] || 'admin', store: devStore };
+  const store = adminApiHelper.getTwoStepStore();
+  const id = level.appUser?.id;
+  if (level.isAppLogin && store && typeof id === 'string' && id) return { user: id, name: String(level.appUser?.u || level.appUser?.name || id), store };
+  return null;
+};
+
+const issuer = (req: ServerRequest) => String(req.headers.host || 'lupine').split(':')[0];
+
+export class AdminTwoStep implements IApiBase {
+  protected router = new ApiRouter();
+  constructor() {
+    this.router.use('/status', this.status.bind(this));
+    this.router.post('/start', this.start.bind(this));
+    this.router.post('/confirm', this.confirm.bind(this));
+    this.router.post('/off', this.off.bind(this));
+  }
+  public getRouter() {
+    return this.router;
+  }
+
+  private async who(req: ServerRequest, res: ServerResponse) {
+    const w = await whoOf(req, res);
+    if (!w) ApiHelper.sendJson(req, res, { status: 'error', message: 'Sign in to the admin first (an account that may have it).' });
+    return w;
+  }
+
+  async status(req: ServerRequest, res: ServerResponse) {
+    const w = await this.who(req, res);
+    if (!w) return true;
+    const t = await w.store.get(w.user);
+    const fromEnv = w.user === 'dev' && !!(process.env['DEV_ADMIN_TOTP'] || '').trim();
+    ApiHelper.sendJson(req, res, { status: 'ok', on: !!t, backupsLeft: t ? t.backups.length : 0, fromEnv, since: t?.at || '' });
+    return true;
+  }
+
+  /** a new secret to scan: { secret, url } (on after confirm) */
+  async start(req: ServerRequest, res: ServerResponse) {
+    const w = await this.who(req, res);
+    if (!w) return true;
+    const secret = newTotpSecret();
+    pending.set(w.user, { secret, until: Date.now() + 10 * 60000 });
+    ApiHelper.sendJson(req, res, { status: 'ok', secret, url: otpauthUrl(issuer(req), w.name, secret) });
+    return true;
+  }
+
+  /** { code }: the secret being set up works: on, and the backup codes (shown once) */
+  async confirm(req: ServerRequest, res: ServerResponse) {
+    const w = await this.who(req, res);
+    if (!w) return true;
+    const p = pending.get(w.user);
+    const code = String((req.locals.json() as any)?.code || '');
+    if (!p || p.until < Date.now()) {
+      ApiHelper.sendJson(req, res, { status: 'error', code: 'expired', message: 'Start again: the QR code is too old.' });
+      return true;
+    }
+    const step = verifyTotp(p.secret, code);
+    if (step === null) {
+      ApiHelper.sendJson(req, res, { status: 'error', code: 'wrong_code', message: 'The code is wrong. Check the time of the phone.' });
+      return true;
+    }
+    pending.delete(w.user);
+    const { codes, hashes } = newBackupCodes();
+    await w.store.set(w.user, { secret: p.secret, backups: hashes, last: step, at: new Date().toISOString() });
+    await adminAudit(req, 'two-step.on', undefined, w.name);
+    ApiHelper.sendJson(req, res, { status: 'ok', backupCodes: codes });
+    return true;
+  }
+
+  /** { code }: a code of the app (or a backup code) turns it off */
+  async off(req: ServerRequest, res: ServerResponse) {
+    const w = await this.who(req, res);
+    if (!w) return true;
+    const t = await w.store.get(w.user);
+    if (!t) {
+      ApiHelper.sendJson(req, res, { status: 'ok' });
+      return true;
+    }
+    if (w.user === 'dev' && (process.env['DEV_ADMIN_TOTP'] || '').trim()) {
+      ApiHelper.sendJson(req, res, { status: 'error', code: 'from_env', message: 'It is set in the .env (DEV_ADMIN_TOTP): change it there.' });
+      return true;
+    }
+    if (!checkTwoStep(t, String((req.locals.json() as any)?.code || ''))) {
+      ApiHelper.sendJson(req, res, { status: 'error', code: 'wrong_code', message: 'The code is wrong.' });
+      return true;
+    }
+    await w.store.set(w.user, null);
+    await adminAudit(req, 'two-step.off', undefined, w.name);
+    ApiHelper.sendJson(req, res, { status: 'ok' });
+    return true;
+  }
+}
+
+/**
+ * The second step of a sign-in whose password was right: null when it may go on (off, or a right code: kept), else
+ * the answer to send ({ code: 'two_step' }: ask for the code; 'wrong_code').
+ */
+export const secondStep = async (store: TwoStepStore, user: string, code: unknown): Promise<null | { status: 'error'; code: 'two_step' | 'wrong_code'; message: string }> => {
+  const t = await store.get(user);
+  if (!t) return null;
+  const c = typeof code === 'string' ? code.trim() : '';
+  if (!c) return { status: 'error', code: 'two_step', message: 'Enter the code of the authenticator app.' };
+  const next = checkTwoStep(t, c);
+  if (!next) return { status: 'error', code: 'wrong_code', message: 'The code is wrong.' };
+  await store.set(user, next);
+  return null;
+};
