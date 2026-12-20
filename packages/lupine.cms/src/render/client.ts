@@ -420,6 +420,8 @@ export const cmsMember = async (kind: 'login' | 'register' | 'password' | 'profi
       if (signed || kind === 'logout' || kind === 'profile' || kind === 'delete') setKnownUser(undefined);
       // the pages kept in the app were someone's: not shown to another
       if (signed || kind === 'logout' || kind === 'delete') forgetKept();
+      // the device is theirs now (or nobody's)
+      if (signed || kind === 'logout' || kind === 'delete') void cmsPushDevice();
       reloadPages();
     } else if (kind === 'logout' || answer.code === 'sign_in') {
       setMemberToken('');
@@ -454,6 +456,32 @@ export const cmsMemberWith = async (provider: MemberProvider): Promise<DataAnswe
   }
   if (!proof) return { status: 'error', code: 'cancelled', message: '' };
   return cmsMember('external', { ...proof, provider });
+};
+
+// ---- push: the device of the app (lupine.native.plugins/push gives it). Its token goes to the site when the app sets
+// it and after each sign-in or sign-out: the member signed in owns it (pushes to them come to this device), none after.
+export type PushDevice = () => Promise<{ platform: 'ios' | 'android' | 'harmony'; token: string; lang?: string } | null>;
+let pushDevice: PushDevice | null = null;
+/**
+ * How the app gets its device for push notifications:
+ *   setPushDevice(() => Push.device());
+ * (Push.device() asks for the permission once.) The site sends to it (the flow step push.send, notices with push).
+ */
+export const setPushDevice = (fn: PushDevice | null) => {
+  pushDevice = fn;
+  void cmsPushDevice();
+};
+/** the device to the site again (a new token: Push.onToken) */
+export const cmsPushDevice = async (): Promise<boolean> => {
+  if (!pushDevice || serverRequest() || Platform.OS === 'web') return false;
+  try {
+    const d = await pushDevice();
+    if (!d?.token) return false;
+    const lang = d.lang || (globalThis as any).__lupine?.language || '';
+    return (await cmsCall('/api/cms/push/device', { platform: d.platform, token: d.token, lang: String(lang).slice(0, 10) })).status === 'ok';
+  } catch {
+    return false;
+  }
 };
 
 // The pages kept in the app's storage (offline), the latest KEPT of them (a list of their keys says which)
