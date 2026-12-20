@@ -241,13 +241,23 @@ Documentation: [English](https://uuware.github.io/lupine.js/), [中文](https://
 | [Responsive Starter](apps/lupine-template-responsive-starter) | an app with tabs or a side menu: notes kept on the device, finance, tools, settings (5 platforms) | [demo](https://uuware.github.io/lupine-template-responsive-starter/) |
 | [Full-stack Starter](apps/lupine-template-fullstack-starter) | an app with accounts and its API with a database (5 platforms), an admin site | |
 | [Full-stack Notes](apps/lupine-template-fullstack-note) | an app with tabs, a side menu, settings, sign-in and notes on the server (5 platforms) | |
-| [CMS Starter](apps/lupine-template-cms-starter) | a site made in a designer (lupine.cms) with data and flows; the same pages as an app (5 platforms) | |
+| [CMS Starter](apps/lupine-template-cms-starter) | a site made in a designer (lupine.cms) with data and flows; the same pages as an app (5 platforms) | [demo](https://uuware.github.io/lupine-template-cms-starter/) |
 | [Doc Starter](apps/lupine-template-doc-starter) | documentation from Markdown (5 platforms), for GitHub Pages | [demo](https://uuware.github.io/lupine-template-doc-starter/) |
 | [CV Starter](apps/lupine-template-cv-starter) | a CV from Markdown (5 platforms), for GitHub Pages | [demo](https://uuware.github.io/lupine-template-cv-starter/) |
 | [web components](https://uuware.github.io/lupine.js/demo) | all components of lupine.web.components | [demo](https://uuware.github.io/lupine.js/demo) |
 | [Image Editor](https://github.com/uuware/lupine-image-editor) | drawing, shapes, text, stickers, cropping in the browser | [demo](https://uuware.github.io/lupine-image-editor/) |
 | [PDF Editor](https://github.com/uuware/lupine-pdf-editor) | drawing, text and pages of PDF files in the browser | [demo](https://uuware.github.io/lupine-pdf-editor/) |
 | [Notes and Tools](https://github.com/uuware/lupine-notes-and-tools) | a workspace for notes and small tools | [demo](https://uuware.github.io/lupine-notes-and-tools/) |
+
+## lupine.cms: sites and apps made in the browser
+
+[lupine.cms](packages/lupine.cms) makes a site in a designer in the browser: pages of blocks, data in collections with rules, and business logic in flows on the server. The server renders the pages, so search engines see the text, and the same pages are the apps for iOS, Android, macOS and Windows. Change a page at `/admin` and publish: the site and the apps already installed show it, with no store update. An AI agent can make pages, collections and flows too, through the MCP server of the site.
+
+<a href="https://github.com/uuware/lupine-cms-examples"><img src="https://raw.githubusercontent.com/uuware/lupine-cms-examples/main/docs/en/apps-grid.png" width="640" alt="Eight apps made in the designer of lupine.cms"></a>
+
+- [lupine-cms-examples](https://github.com/uuware/lupine-cms-examples): eight apps without a line of page code (a coffee shop with live orders, a Q&A forum, bookings that are never booked twice, a money book, team tasks, a card gallery, invoices and books), all on one server: `npm install && npm run setup && npm run dev`.
+- [CMS Starter](https://github.com/uuware/lupine-template-cms-starter): the template to start from, with a blog, docs, news, events with signups and a contact form (`npx create-lupine@latest my-site`, choose cms-starter; [demo](https://uuware.github.io/lupine-template-cms-starter/)).
+- [The docs of lupine.cms](https://uuware.github.io/lupine.js/en/cms/overview), and the articles [design a page in the browser, get the web site and the apps](https://uuware.github.io/lupine.js/en/articles/lupine-cms), [eight apps, no page code](https://uuware.github.io/lupine.js/en/articles/lupine-cms-apps) and [business logic without a backend](https://uuware.github.io/lupine.js/en/articles/lupine-cms-logic).
 
 ## With an AI assistant
 
