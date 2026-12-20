@@ -116,6 +116,24 @@ server {
 - Without `X-Real-IP` all clients have the address of nginx, and one lockout of the [login guard](security) locks out everybody. The header must be set (overwritten) by nginx, as here.
 - Limit the sign-in routes in front of the server too (`limit_req`), as the templates suggest.
 
+## Several servers, pods, a CDN
+
+The server may run in several pods with http only, behind an ingress, a load balancer or a CDN (Akamai, Cloudflare, CloudFront): `X-Forwarded-Proto` tells it the request was https. What they must share:
+
+- **The database**: MySQL or PostgreSQL ([Database](database)); SQLite is a file of one server.
+- **Files the apps write**: a shared volume as the data folder, or object storage. lupine.cms keeps its media and app packs on S3 with `useS3Media()`; your own code can use `S3Client` of `lupine.api/s3` (AWS S3, R2, OSS, COS, MinIO; signed with node's crypto, no SDK).
+- **The address of the client**: set `CLIENT_IP_HEADER` and `TRUSTED_PROXY_HOPS` ([Security](security)), or the login lockout counts the address of the proxy.
+
+What a CDN may keep, by the headers the server sends:
+
+| | `Cache-Control` | |
+| --- | --- | --- |
+| media of lupine.cms (`/api/cms/media/…`) | `public, max-age=31536000, immutable` | names never reused: nothing to purge |
+| js and css of the web bundles | long, with `?t=<build time>` | the cache key must include the query string (Akamai does by default) |
+| pages and APIs | `no-store` | they differ by member and language |
+
+Point the health check of the ingress or the CDN origin at `GET /api/health` (see above).
+
 ## Updates
 
 ### From the admin console

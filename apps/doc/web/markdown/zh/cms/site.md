@@ -36,6 +36,28 @@ title: 网站设置、媒体、导出
 
 需要图片的字段有 **选择…**，它打开媒体库，可以选一个或上传一个。
 
+### 文件存在哪里
+
+默认情况下，媒体和 App 包的文件放在应用的数据目录里（`cms-media/`、`cms-packs/`）。文件在同一个名字下永远不会变，所以返回时带 `Cache-Control: public, max-age=31536000, immutable`：浏览器和 CDN 会一直缓存，不需要清缓存。
+
+多台服务器（pod）必须共用这些文件。要么把数据目录放在共享卷上（NFS、EFS、NAS：什么都不用改），要么把文件放到兼容 S3 的存储（AWS S3、Cloudflare R2、阿里云 OSS、腾讯云 COS、MinIO），在应用的 api 里加一行：
+
+```ts
+import { useS3Media } from 'lupine.cms/s3';
+useS3Media();
+```
+
+| 键（`.env`，`KEY:<app>` 优先） | |
+| --- | --- |
+| `MEDIA_S3_ENDPOINT` | `https://s3.eu-west-1.amazonaws.com`、`https://<account>.r2.cloudflarestorage.com`、`https://oss-cn-hangzhou.aliyuncs.com` …… |
+| `MEDIA_S3_BUCKET`、`MEDIA_S3_KEY_ID`、`MEDIA_S3_SECRET` | |
+| `MEDIA_S3_REGION` | 默认 `us-east-1`；R2：`auto` |
+| `MEDIA_S3_PREFIX` | 存储桶里给这个网站用的文件夹（`site1/`） |
+| `MEDIA_S3_PATH_STYLE` | `1`：存储桶放在路径里（MinIO）；默认放在主机名里，带端口的地址除外 |
+| `MEDIA_PUBLIC_URL` | 存储桶（或它的 CDN）作为媒体的公开地址：`https://media.example.com` 对应存储里的 `media/2026-12/……`。页面会直接指向那里；`/api/cms/media/……` 返回重定向 |
+
+不设 `MEDIA_PUBLIC_URL` 时，服务器从存储里取文件返回（支持分段、ETag、304），前面的 CDN 在第一次请求后就缓存下来。已有网站搬到 S3：把 `cms-media/` 复制到存储桶的 `<prefix>media/`，`cms-packs/` 复制到 `<prefix>packs/`。自己的存储：`defineMediaStore({ put, get, stat, delete, list })`（`lupine.cms/api`）。
+
 ## 导出 / 导入
 
 **网站 › 导出 / 导入** 把整个网站存成一个文件，可以导入到别的服务器或新的应用里。

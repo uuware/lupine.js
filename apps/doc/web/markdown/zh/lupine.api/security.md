@@ -123,6 +123,9 @@ api.post('/login', async (req, res) => {
 | --- | --- | --- |
 | `CLIENT_IP_HEADER` | `x-real-ip` | 代理设置的请求头；`x-forwarded-for`（取最后一个地址）；`none`：只用连接的地址 |
 | `TRUSTED_PROXY_IPS` | 回环地址和私有网络 | 代理的地址，逗号分隔 |
+| `TRUSTED_PROXY_HOPS` | `1` | 用 `x-forwarded-for` 时：有几层代理往里加地址。客户端 → CDN → 负载均衡 → ingress → 服务器是 `3`（从右数第三个是客户端的地址） |
+
+CDN 用自己的请求头传客户端地址时：Akamai 设 `CLIENT_IP_HEADER=true-client-ip`，Cloudflare 设 `cf-connecting-ip`。
 
 nginx 必须覆盖这个头：`proxy_set_header X-Real-IP $remote_addr;`（[部署](deploy)）。在私有网络里、前面没有代理的服务器：设 `CLIENT_IP_HEADER=none`，否则那里的客户端可以自己伪造地址。
 

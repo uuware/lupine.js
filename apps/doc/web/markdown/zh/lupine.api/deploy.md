@@ -116,6 +116,24 @@ server {
 - 没有 `X-Real-IP` 时，所有客户端的地址都是 nginx 的地址，[登录保护](security)锁定一次就会把所有人锁在外面。这个头必须由 nginx 设置（覆盖），就像上面这样。
 - 登录相关的路由最好也在服务器前面限流（`limit_req`），模板里也这样建议。
 
+## 多台服务器、pod、CDN
+
+服务器可以在多个 pod 里只开 http，前面是 ingress、负载均衡或 CDN（Akamai、Cloudflare、CloudFront）：`X-Forwarded-Proto` 告诉它请求原本是 https。需要共用的东西：
+
+- **数据库**：MySQL 或 PostgreSQL（[数据库](database)）；SQLite 是一台服务器上的文件。
+- **应用写的文件**：数据目录放在共享卷上，或者用对象存储。lupine.cms 用 `useS3Media()` 把媒体和 App 包放到 S3；自己的代码可以用 `lupine.api/s3` 的 `S3Client`（AWS S3、R2、OSS、COS、MinIO；用 node 的 crypto 签名，不需要 SDK）。
+- **客户端地址**：设置 `CLIENT_IP_HEADER` 和 `TRUSTED_PROXY_HOPS`（[安全](security)），否则登录锁定会按代理的地址计数。
+
+CDN 能缓存什么，看服务器返回的头：
+
+| | `Cache-Control` | |
+| --- | --- | --- |
+| lupine.cms 的媒体（`/api/cms/media/……`） | `public, max-age=31536000, immutable` | 名字不会重复使用：不需要清缓存 |
+| web 包的 js 和 css | 长时间，带 `?t=<构建时间>` | 缓存键必须包含查询串（Akamai 默认包含） |
+| 页面和接口 | `no-store` | 随会员和语言不同 |
+
+把 ingress 或 CDN 源站的健康检查指向 `GET /api/health`（见上文）。
+
 ## 更新
 
 ### 通过管理后台

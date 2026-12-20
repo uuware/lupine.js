@@ -123,6 +123,9 @@ Behind a reverse proxy every connection comes from the proxy, so every client wo
 | --- | --- | --- |
 | `CLIENT_IP_HEADER` | `x-real-ip` | the header the proxy sets; `x-forwarded-for` (its last address is used); `none`: the address of the connection only |
 | `TRUSTED_PROXY_IPS` | loopback and private networks | the addresses of the proxies, comma separated |
+| `TRUSTED_PROXY_HOPS` | `1` | with `x-forwarded-for`: how many proxies add to it. Client → CDN → load balancer → ingress → server is `3` (the third address from the right is the client's) |
+
+A CDN that sends the address of the client in a header of its own: Akamai `CLIENT_IP_HEADER=true-client-ip`, Cloudflare `cf-connecting-ip`.
 
 nginx must overwrite the header: `proxy_set_header X-Real-IP $remote_addr;` ([Deploy](deploy)). A server in a private network without a proxy: `CLIENT_IP_HEADER=none`, otherwise a client there could choose its address.
 

@@ -36,6 +36,28 @@ A language that is added to the list has no texts yet: pages show the default la
 
 The fields that take a picture have **Choose…**, which opens the library to pick one or upload one.
 
+### Where the files are kept
+
+By default the media and the files of the app packs are in the data folder of the app (`cms-media/`, `cms-packs/`). A file never changes under its name, so it is sent with `Cache-Control: public, max-age=31536000, immutable`: browsers and CDNs keep it, nothing needs to be purged.
+
+Several servers (pods) must share them. Either the data folder is a shared volume (NFS, EFS, NAS: nothing to change), or the files go to an S3-compatible storage (AWS S3, Cloudflare R2, Aliyun OSS, Tencent COS, MinIO), with one line in the api of the app:
+
+```ts
+import { useS3Media } from 'lupine.cms/s3';
+useS3Media();
+```
+
+| Key (`.env`, `KEY:<app>` first) | |
+| --- | --- |
+| `MEDIA_S3_ENDPOINT` | `https://s3.eu-west-1.amazonaws.com`, `https://<account>.r2.cloudflarestorage.com`, `https://oss-cn-hangzhou.aliyuncs.com` … |
+| `MEDIA_S3_BUCKET`, `MEDIA_S3_KEY_ID`, `MEDIA_S3_SECRET` | |
+| `MEDIA_S3_REGION` | `us-east-1` by default; R2: `auto` |
+| `MEDIA_S3_PREFIX` | a folder of the bucket for this site (`site1/`) |
+| `MEDIA_S3_PATH_STYLE` | `1`: the bucket in the path (MinIO); by default in the host name, except for an address with a port |
+| `MEDIA_PUBLIC_URL` | the bucket (or its CDN) as the public address of the media: `https://media.example.com` serves `media/2026-12/…` of the store. Pages then point there; `/api/cms/media/…` answers with a redirect |
+
+Without `MEDIA_PUBLIC_URL` the server sends the files from the store (ranges, ETag, 304), and a CDN in front keeps them after the first request. The files of a site that moves to S3: copy `cms-media/` to `<prefix>media/` and `cms-packs/` to `<prefix>packs/` of the bucket. Your own store: `defineMediaStore({ put, get, stat, delete, list })` (`lupine.cms/api`).
+
 ## Export / import
 
 **Site › Export / import** puts the whole site in one file, to import on another server or into a new app.
