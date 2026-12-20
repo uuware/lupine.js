@@ -11,7 +11,7 @@ title: 开发者
 | 导入 | 用在哪里 | |
 | --- | --- | --- |
 | `lupine.cms` | 网站、应用 | `CmsApp`（每个路径都是一个页面）、`CmsView`（在自己的界面里显示一个页面）、`setCmsServer`、`setCmsPack`、`defineBlock`、`defineFunction`、`cmsStaticBase` |
-| `lupine.cms/api` | 服务器 | `CmsApi`（`/api/cms` 下的路由）、`defineData`、`defineAction`、`onRecord` |
+| `lupine.cms/api` | 服务器 | `CmsApi`（`/api/cms` 下的路由）、`cmsRootRoutes`（网站根目录的路由）、`definePlugin`、`defineData`、`defineAction`、`onRecord` |
 | `lupine.cms/designer` | 后台 | `addCmsAdmin()`（后台菜单里的 网站）、`cmsDesignPage()`（设计器） |
 | `lupine.cms/canvas` | 网站的一个页面 | `startCanvas()`：正在编辑的页面，和访客看到的一样 |
 | `lupine.cms/templates` | 服务器 | `starterBundle()`（示例网站）、页面模板 |
@@ -27,6 +27,11 @@ import { starterBundle } from 'lupine.cms/templates';
 
 // langs：默认语言放第一个；seedBundle：新网站（空数据库）一开始的内容
 router.use('/cms', new CmsApi({ langs: ['en', 'zh'], members: true, seedBundle: starterBundle, mail: (m) => sendMail(m) }).getRouter());
+
+// 应用的根路由，放在 /api 和静态文件之前：插件的路由、根目录文件（app-ads.txt …）、/sitemap.xml、/rss.xml、/robots.txt
+import { cmsRootRoutes } from 'lupine.cms/api';
+cmsRootRoutes(rootRouter);
+rootRouter.use('/api', api.getRouter());
 ```
 
 ```tsx
@@ -150,6 +155,34 @@ defineAction({ type: 'stock.low', label: '库存不足', group: 'data', run: asy
 // 集合的记录写入前后（由表单、设计器或接口写入）
 onRecord('order', { before: (e) => { e.data.total = totalOf(e.data); } });
 ```
+
+## 插件
+
+某个网站需要、页面和流程又做不到的事，写一次代码、一次加进来：`definePlugin` 带来数据、流程步骤、钩子、它要写的集合和自己的路由。很多网站都需要的放进 lupine.cms；只有你的网站需要的留在你的应用里，做成插件。
+
+```ts
+import { definePlugin } from 'lupine.cms/api';
+
+export const gameHub = definePlugin({
+  name: 'game-hub',
+  version: '1.0.0',
+  description: '游戏的分享结果',
+  // 第一次用时没有同名集合就建一个（已有的保持不变）
+  collections: [{ name: 'game_sharing', titleField: 'title', fields: [{ name: 'title', type: 'text' }] }],
+  // 第一次用之前执行一次：自己的表
+  setup: async () => createTables(),
+  data: { 'game.sharing': async (args, ctx) => sharingOf(String(ctx.params.id)) },
+  actions: [{ type: 'game.token', label: '新令牌', group: 'other', mode: 'save', options: [], run: () => newToken() }],
+  records: { game: { before: (e) => void (e.data.slug ||= slugOf(e.data.name)) } },
+  // 放在网站根目录（cmsRootRoutes）：应用已经在调用的接口
+  routes: (r) => {
+    r.post('/api/sharing/publish', publish);
+    r.get('/api/sharing/:id', readOne);
+  },
+});
+```
+
+在服务器建路由之前 import 这个文件。插件的路由在应用的 `/api` 之前，所以插件可以接管老应用调用的 `/api` 下的地址；返回 `false` 的路由交给下一个处理。每个路由都会等插件准备好（集合和 `setup`）。**网站设置**里列出插件和它们带来的东西。
 
 ## 表达式
 

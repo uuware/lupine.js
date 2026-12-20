@@ -70,9 +70,15 @@ A time groups by `hour`, `day`, `week`, `month` or `year`; the measures are `cou
 ## Search engines and feeds
 
 - `/sitemap.xml` lists the pages anyone may see, in each language; a page of records (`/blog/:id`) with `sitemap: { collection, filter }` adds one for each record.
-- `/rss.xml` is the feed of the site's `rss` (`{ collection, filter, link: '/blog/{id}', titleField, textField }`); `/robots.txt` points to the sitemap. `cmsSeoRoutes(router)` serves them at the root of the site.
+- `/rss.xml` is the feed of the site's `rss` (`{ collection, filter, link: '/blog/{id}', titleField, textField }`); `/robots.txt` points to the sitemap. `cmsRootRoutes(router)` serves them at the root of the site, with the files of **Files at the root** (`app-ads.txt` …).
 - A page's `meta` (title, description, image, `type: 'article'`) gives the tags of a shared link too.
 - A newsletter is a collection of addresses and a form flow anyone may run (the CMS Starter's blog has one): check the email, then **Save a record** by the address, so each one is kept once.
+
+## Ads and the apps of a site
+
+- **HTML** shows markup as it is on the web site, scripts too: an ad unit, a widget. On the server and in the designer it is an empty box (its scripts run once, in the browser); the apps show nothing. Only devadmin adds or changes its html, also by an import. The script of the ad network goes into **Code in the head** of the site settings, `app-ads.txt` into **Files at the root**.
+- **App links** brings people to the site's app: the badges of Google Play and the App Store; on a phone the button that opens the app (the deep link, an Android intent) and its store; inside WeChat and other apps a hint to open the page in the browser; on a computer a QR code of the page. Without a store it says "Coming soon".
+- The tags of a shared link (`og:*`, `twitter:*`) come from the page's `meta`, also from an expression: `{{data.game.title}}` for a page of records.
 
 ## Payments
 

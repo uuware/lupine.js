@@ -70,9 +70,15 @@ title: 做应用
 ## 搜索引擎和订阅
 
 - `/sitemap.xml` 列出谁都能看的页面，每种语言一份；记录的页面（`/blog/:id`）加上 `sitemap: { collection, filter }` 后，每条记录一个地址。
-- `/rss.xml` 是网站 `rss` 设置的订阅源（`{ collection, filter, link: '/blog/{id}', titleField, textField }`）；`/robots.txt` 指向 sitemap。`cmsSeoRoutes(router)` 把它们放在网站根目录。
+- `/rss.xml` 是网站 `rss` 设置的订阅源（`{ collection, filter, link: '/blog/{id}', titleField, textField }`）；`/robots.txt` 指向 sitemap。`cmsRootRoutes(router)` 把它们和 **根目录文件**（`app-ads.txt` …）放在网站根目录。
 - 页面的 `meta`（标题、描述、图片、`type: 'article'`）也是分享链接时显示的信息。
 - 订阅通讯就是一个保存邮箱的集合，加一个谁都能运行的表单流程（CMS Starter 的博客里有）：检查邮箱，再按邮箱 **保存记录**，同一个邮箱只存一次。
+
+## 广告和网站的应用
+
+- **HTML** 在网站上原样显示标记，脚本也会运行：广告位、小组件。在服务器和设计器里是一个空框（脚本只在浏览器里运行一次）；应用里什么都不显示。只有 devadmin 能添加或修改它的 html，导入也一样。广告联盟的脚本放进网站设置的 **head 中的代码**，`app-ads.txt` 放进 **根目录文件**。
+- **应用下载** 把人带到网站的应用：Google Play 和 App Store 的徽章；在手机上是打开应用的按钮（深度链接、Android intent）和对应的商店；在微信等应用里提示用浏览器打开；在电脑上显示本页的二维码。没有商店时显示"即将推出"。
+- 分享链接的标签（`og:*`、`twitter:*`）来自页面的 `meta`，也可以是表达式：记录页用 `{{data.game.title}}`。
 
 ## 付款
 

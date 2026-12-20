@@ -11,7 +11,7 @@ The designer covers what editors do. Code adds what a site needs beyond it: bloc
 | Import | Where | |
 | --- | --- | --- |
 | `lupine.cms` | the site, the apps | `CmsApp` (every path is a page), `CmsView` (one page inside your own screens), `setCmsServer`, `setCmsPack`, `defineBlock`, `defineFunction`, `cmsStaticBase` |
-| `lupine.cms/api` | the server | `CmsApi` (the routes under `/api/cms`), `defineData`, `defineAction`, `onRecord` |
+| `lupine.cms/api` | the server | `CmsApi` (the routes under `/api/cms`), `cmsRootRoutes` (those at the root of the site), `definePlugin`, `defineData`, `defineAction`, `onRecord` |
 | `lupine.cms/designer` | the admin | `addCmsAdmin()` (Site in the menu of the admin), `cmsDesignPage()` (the designer) |
 | `lupine.cms/canvas` | a page of the site | `startCanvas()`: the page being edited, as visitors see it |
 | `lupine.cms/templates` | the server | `starterBundle()` (the starter site), page templates |
@@ -27,6 +27,12 @@ import { starterBundle } from 'lupine.cms/templates';
 
 // languages: the default first; seedBundle: what a new site (an empty database) starts with
 router.use('/cms', new CmsApi({ langs: ['en', 'zh'], members: true, seedBundle: starterBundle, mail: (m) => sendMail(m) }).getRouter());
+
+// the root router of the app, before /api and the static files: the routes of the plugins, the text files at the root
+// (app-ads.txt …), /sitemap.xml, /rss.xml, /robots.txt
+import { cmsRootRoutes } from 'lupine.cms/api';
+cmsRootRoutes(rootRouter);
+rootRouter.use('/api', api.getRouter());
 ```
 
 ```tsx
@@ -150,6 +156,34 @@ defineAction({ type: 'stock.low', label: 'Low stock', group: 'data', run: async 
 // before and after a record of a collection is written (by a form, the designer or the API)
 onRecord('order', { before: (e) => { e.data.total = totalOf(e.data); } });
 ```
+
+## Plugins
+
+What one site needs that pages and flows can't do, written once and added in one go: `definePlugin` brings data, flow steps, hooks, the collections it writes to and routes of its own. What many sites need belongs in lupine.cms; what only yours needs stays in your app, as a plugin.
+
+```ts
+import { definePlugin } from 'lupine.cms/api';
+
+export const gameHub = definePlugin({
+  name: 'game-hub',
+  version: '1.0.0',
+  description: 'Shared results of the games',
+  // made at the first use when there is none of that name (one that is there stays as it is)
+  collections: [{ name: 'game_sharing', titleField: 'title', fields: [{ name: 'title', type: 'text' }] }],
+  // once, before the first use: tables of its own
+  setup: async () => createTables(),
+  data: { 'game.sharing': async (args, ctx) => sharingOf(String(ctx.params.id)) },
+  actions: [{ type: 'game.token', label: 'New token', group: 'other', mode: 'save', options: [], run: () => newToken() }],
+  records: { game: { before: (e) => void (e.data.slug ||= slugOf(e.data.name)) } },
+  // at the root of the site (cmsRootRoutes): an API that the apps already call
+  routes: (r) => {
+    r.post('/api/sharing/publish', publish);
+    r.get('/api/sharing/:id', readOne);
+  },
+});
+```
+
+Import the file in the server before the routes are made. Its routes come before the app's `/api`, so a plugin may answer an address under `/api` that older apps call; a route that returns `false` lets the next one answer. Each route waits until the plugin is ready (its collections and `setup`). **Site settings** lists the plugins and what they bring.
 
 ## Expressions
 
