@@ -244,7 +244,7 @@ export class WebListener {
     const uuid = crypto.randomUUID();
     const safeLogUrl = sanitizeUrlForLog(req.url || '');
     const host = parseHostHeader(req.headers.host);
-    const hostPath = HostToPath.findHostPath(host);
+    const hostPath = HostToPath.findHostPath(host, req.url || '');
     if (!hostPath || !hostPath.appName) {
       logger.debug(`WebSocket for an unknown host: ${host}, url: ${safeLogUrl}`);
       return refuse(404, 'Not Found');
@@ -302,7 +302,7 @@ export class WebListener {
     const req = reqOrigin as ServerRequest;
 
     const host = parseHostHeader(req.headers.host); // handles IPv4, domain:port, and [IPv6]:port
-    const hostPath = HostToPath.findHostPath(host);
+    const hostPath = HostToPath.findHostPath(host, url);
     if (!hostPath || !hostPath.webPath || !hostPath.appName) {
       const msg = `Web root is not defined properly for host: ${host}.`;
       logger.error(msg);

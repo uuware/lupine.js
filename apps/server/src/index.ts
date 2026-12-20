@@ -41,6 +41,8 @@ const initAndStartServer = async () => {
     });
 
     for (const domain of appHosts) {
+      // an app at a path of a host (uuware.com/s) has the certificate of the host's app
+      if (domain.includes('/')) continue;
       domainCerts[domain] = {
         key: process.env[`${ServerEnvKeys.SSL_KEY_PATH}:${app}`] || '',
         cert: process.env[`${ServerEnvKeys.SSL_CRT_PATH}:${app}`] || '',

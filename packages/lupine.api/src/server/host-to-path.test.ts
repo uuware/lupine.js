@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HostToPath } from './host-to-path';
+import { HostToPath, splitHostPath } from './host-to-path';
 import { HostToPathProps } from '../models';
 
 const createMockProp = (appName: string, hosts: string[], webPath: string = '/web'): HostToPathProps => ({
@@ -88,5 +88,33 @@ test('HostToPath Domain Resolution', async (t) => {
 
     assert.equal(HostToPath.findHostPath('EXAMPLE.COM')?.appName, 'site-a');
     assert.equal(HostToPath.findHostPath('Api.Example.Com')?.appName, 'site-a');
+  });
+  await t.test('An app at a path of a host (host/path): that path and below, the rest to the host app', () => {
+    HostToPath.setHostToPathList([
+      createMockProp('home', ['*']),
+      createMockProp('shops', ['example.com/s', 'localhost/s/']),
+      createMockProp('deep', ['example.com/s/deep']),
+    ]);
+
+    assert.equal(HostToPath.findHostPath('example.com', '/s')?.appName, 'shops');
+    assert.equal(HostToPath.findHostPath('example.com', '/s/')?.appName, 'shops');
+    assert.equal(HostToPath.findHostPath('example.com', '/s/cafe/t/abc?x=1')?.appName, 'shops');
+    assert.equal(HostToPath.findHostPath('EXAMPLE.com', '/S/cafe')?.appName, 'shops');
+    assert.equal(HostToPath.findHostPath('localhost', '/s/api/x')?.appName, 'shops');
+    // the longest path wins
+    assert.equal(HostToPath.findHostPath('example.com', '/s/deep/1')?.appName, 'deep');
+    // not under the path
+    assert.equal(HostToPath.findHostPath('example.com', '/shop')?.appName, 'home');
+    assert.equal(HostToPath.findHostPath('example.com', '/')?.appName, 'home');
+    assert.equal(HostToPath.findHostPath('example.com')?.appName, 'home');
+    assert.equal(HostToPath.findHostPath('other.com', '/s/x')?.appName, 'home');
+  });
+
+  await t.test('A path entry is not a host of its own', () => {
+    HostToPath.setHostToPathList([createMockProp('shops', ['example.com/s']), createMockProp('site', ['example.com'])]);
+    assert.equal(HostToPath.findHostPath('example.com', '/x')?.appName, 'site');
+    assert.equal(HostToPath.findHostPath('example.com', '/s/x')?.appName, 'shops');
+    assert.equal(splitHostPath('Example.com/s/').path, '/s');
+    assert.equal(splitHostPath('example.com').path, '');
   });
 });

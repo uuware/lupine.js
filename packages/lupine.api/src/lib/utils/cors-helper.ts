@@ -40,7 +40,8 @@ export const isHostExplicitlyTrusted = (host: string, trustedHosts: string[]): b
     if (trustedHosts.length === 0) return false;
     const normalizedHost = host.toLowerCase();
     for (const rawTrusted of trustedHosts) {
-        const trusted = rawTrusted.trim().toLowerCase();
+        // 'uuware.com/s' (an app at a path of a host, DOMAINS:<app>=uuware.com/s): its host
+        const trusted = rawTrusted.trim().toLowerCase().split('/')[0];
         if (!trusted || trusted === '*') continue;
         if (normalizedHost === trusted || normalizedHost.endsWith('.' + trusted)) {
             return true;
