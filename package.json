@@ -168,5 +168,17 @@
     "miniprogram-automator": "^0.13.0",
     "prettier": "^2.7.1",
     "typescript": "^5.7.2"
+  },
+  "overrides": {
+    "miniprogram-automator": {
+      "debug": "^4.4.3"
+    },
+    "@jimp/core": {
+      "mkdirp": "^0.5.6",
+      "phin": "^3.7.1"
+    },
+    "@jimp/jpeg": {
+      "jpeg-js": "^0.4.4"
+    }
   }
 }
