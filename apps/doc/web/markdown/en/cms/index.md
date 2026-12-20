@@ -13,6 +13,7 @@ sidebar:
       - /en/cms/site
       - /en/cms/static
       - /en/cms/agents
+      - /en/cms/http-api
       - /en/cms/code
 ---
 
@@ -31,4 +32,5 @@ A CMS whose pages are made in a visual designer. The same pages are the web site
 - [Site settings, media, export](site): the name, languages and colors of the site; pictures; the site as one file.
 - [Export as a static site](static): pages for GitHub Pages and other hosts without a server.
 - [AI agents (MCP)](agents): agents (Claude Code, Cursor …) read and write pages, data and flows.
+- [HTTP API](http-api): the routes under `/api/cms` for your own app, a script or another site.
 - [For developers](code): your own blocks, functions, data and flow steps.

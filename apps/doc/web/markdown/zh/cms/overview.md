@@ -74,4 +74,5 @@ npm run dev
 - 做一个页面：[页面](pages)，然后 [设计器](designer)。
 - 在页面上显示集合的记录：[数据](data)。
 - 表单提交时做点什么：[流程](flows)。
+- 从自己的应用或脚本调用 CMS：[HTTP 接口](http-api)。
 - 把项目的文档放到 GitHub Pages：[导出为静态网站](static)。

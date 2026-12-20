@@ -13,6 +13,7 @@ sidebar:
       - /zh/cms/site
       - /zh/cms/static
       - /zh/cms/agents
+      - /zh/cms/http-api
       - /zh/cms/code
 ---
 
@@ -31,4 +32,5 @@ sidebar:
 - [网站设置、媒体、导出](site)：网站的名字、语言和颜色；图片；把整个网站存成一个文件。
 - [导出为静态网站](static)：给 GitHub Pages 等没有服务器的地方用的页面。
 - [AI agent（MCP）](agents)：让 agent（Claude Code、Cursor 等）读写页面、数据和流程。
+- [HTTP 接口](http-api)：`/api/cms` 下的地址，给你自己的应用、脚本或别的网站调用。
 - [开发者](code)：自己的区块、函数、数据和流程步骤。

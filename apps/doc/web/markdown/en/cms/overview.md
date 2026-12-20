@@ -74,4 +74,5 @@ The designer and the admin follow the light and dark theme of the admin, and the
 - Make a page: [Pages](pages), then [The designer](designer).
 - Show records of a collection on a page: [Data](data).
 - Do something when a form is sent: [Flows](flows).
+- Call the CMS from your own app or a script: [HTTP API](http-api).
 - Put the docs of a project on GitHub Pages: [Export as a static site](static).
