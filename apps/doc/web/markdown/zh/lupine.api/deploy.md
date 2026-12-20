@@ -118,6 +118,13 @@ server {
 
 ## 多台服务器、pod、CDN
 
+| 部署方式 | 数据库 | 文件（媒体、应用包、上传） | 前面是什么 |
+| --- | --- | --- | --- |
+| 一台服务器 | SQLite，或 MySQL / PostgreSQL | 服务器的数据目录 | nginx 加证书，或服务器自己的 https |
+| 一台服务器、多核 | 同上（各 worker 共用） | 数据目录 | 同上：同一台服务器上的 worker 共享 socket 和房间 |
+| 多台服务器或多个 pod | MySQL 或 PostgreSQL | 对象存储（S3 等）或一个共享卷 | 负载均衡或 ingress，到 pod 用 http |
+| 以上任何一种再加 CDN | — | 媒体从 CDN 走（`MEDIA_PUBLIC_URL`）或经过它 | CDN，然后是上面的 |
+
 服务器可以在多个 pod 里只开 http，前面是 ingress、负载均衡或 CDN（Akamai、Cloudflare、CloudFront）：`X-Forwarded-Proto` 告诉它请求原本是 https。需要共用的东西：
 
 - **数据库**：MySQL 或 PostgreSQL（[数据库](database)）；SQLite 是一台服务器上的文件。
@@ -173,6 +180,22 @@ lupine-build --env=.env.production --deploy=https://shop.example.com --put=./log
 | `--insecure` | 允许用 `http://` 发到其他机器 |
 
 密钥是 `RELEASE_TOKEN`（环境变量，或 `.env` 里，绝不放在 `.env.production`）或 `--token-file`。每个请求都会带上它，所以只能走证书经过验证的 https；`http://` 只能发到 `localhost`。它不会重启任何东西：检查结果后，在发布页上刷新或重启。
+
+### 升级 lupine.api 和 lupine.cms
+
+1. 看每个包从你的版本到新版本之间的 `CHANGELOG.md`；需要你改动的地方标着 **Upgrade:**。
+2. 先备份整站（`lupine-backup make`，[数据库 › 整站备份](database)）。
+3. 更新包、构建、在自己电脑上测试，然后按上面的方式发布。
+
+数据库会自己跟上，而且只做增加：
+
+- lupine.cms 在第一次用到时建表（`CREATE TABLE IF NOT EXISTS`）：新版本新增的表在第一个请求时出现。1.x 里它已有表的列没有变过；以后的版本如果要改，会在 changelog 里给出要执行的 SQL。
+- lupine.api 自己的表（`$__lupine_backup`）只在第一次使用备份时才建。
+- 集合的表在设计器里保存集合时按定义调整。集合的 **表** 标签（[数据](../cms/data)）显示表和定义的差异，每处差异附带 SQL；安全的改动一键完成，重建时旧表作为备份保留。
+- SQL Server 和 Oracle：表需要自己建（列和 MySQL 上一样）。
+- 应用自己的表由应用负责：用 `CREATE TABLE IF NOT EXISTS` 建表，加列前先用 `db.getTableInfo(table)` 检查。
+
+多个 pod 时逐个更新：这些改动只增加表，新旧代码可以同时运行一段时间。
 
 ## 重启
 

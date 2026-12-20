@@ -8,6 +8,8 @@ sidebar:
       - /en/guide/project
       - /en/guide/dev-build
       - /en/guide/ai
+      - /en/guide/sites
+      - /en/guide/leaving
 ---
 
 # Guide

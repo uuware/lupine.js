@@ -118,6 +118,13 @@ server {
 
 ## Several servers, pods, a CDN
 
+| Setup | Database | Files (media, packs, uploads) | In front |
+| --- | --- | --- | --- |
+| one server | SQLite, or MySQL / PostgreSQL | the data folder of the server | nginx with the certificates, or the server's own https |
+| one server, many cores | the same (the workers share it) | the data folder | the same: the workers of one server share sockets and rooms |
+| several servers or pods | MySQL or PostgreSQL | object storage (S3 …) or one shared volume | a load balancer or ingress, http to the pods |
+| any of them with a CDN | — | the media from the CDN (`MEDIA_PUBLIC_URL`) or through it | the CDN, then the above |
+
 The server may run in several pods with http only, behind an ingress, a load balancer or a CDN (Akamai, Cloudflare, CloudFront): `X-Forwarded-Proto` tells it the request was https. What they must share:
 
 - **The database**: MySQL or PostgreSQL ([Database](database)); SQLite is a file of one server.
@@ -173,6 +180,22 @@ lupine-build --env=.env.production --deploy=https://shop.example.com --put=./log
 | `--insecure` | allow `http://` to another machine |
 
 The key is `RELEASE_TOKEN` (in the environment, or in `.env`, never in `.env.production`) or `--token-file`. It goes with every request, so only over https with a checked certificate; `http://` only to `localhost`. Nothing is restarted: refresh or restart on the Release page when you have checked the result.
+
+### Upgrading lupine.api and lupine.cms
+
+1. Read the `CHANGELOG.md` of each package between your version and the new one; what you must change is marked **Upgrade:**.
+2. Back up the whole site first (`lupine-backup make`, [Database › The whole site](database)).
+3. Update the packages, build, test on your computer, then release as above.
+
+The database follows by itself, only by adding:
+
+- lupine.cms makes its tables when they are first needed (`CREATE TABLE IF NOT EXISTS`): the tables of a new version appear on its first request. The columns of its existing tables have not changed in 1.x; if a release ever changes one, its changelog gives the SQL to run.
+- lupine.api makes its own table (`$__lupine_backup`) only when backups are first used.
+- The table of a collection follows its definition when the collection is saved in the designer. Its **Table** tab ([Data](../cms/data)) shows where a table and its definition differ, with the SQL of each change; the safe ones are done at a click, a rebuild keeps the old table as a backup.
+- SQL Server and Oracle: make the tables yourself (the same columns as on MySQL).
+- Your app's own tables are yours: make them with `CREATE TABLE IF NOT EXISTS` and add a column after checking `db.getTableInfo(table)`.
+
+With several pods, update them one at a time: the changes only add tables, so the old and the new code can run side by side for a while.
 
 ## Restarts
 

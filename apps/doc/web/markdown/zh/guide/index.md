@@ -8,6 +8,8 @@ sidebar:
       - /zh/guide/project
       - /zh/guide/dev-build
       - /zh/guide/ai
+      - /zh/guide/sites
+      - /zh/guide/leaving
 ---
 
 # 指南
