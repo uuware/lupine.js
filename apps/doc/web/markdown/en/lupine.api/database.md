@@ -131,4 +131,53 @@ const strokes = await apiStorage.getTempWithPrefix('board:main:'); // { key: val
 
 DB > Backups in the [admin console](admin) saves all tables as gzipped JSON (any database) or a copy of the SQLite file into `<app>_data/backups`, and restores chosen tables in one transaction.
 
+### The whole site
+
+A backup of the whole site is one file, `<app>-site-<time>.tar.gz`, that any tar program opens:
+
+| In it | |
+| --- | --- |
+| `db.json.gz` | all tables (the same dump as above), with the `CREATE` statements (SQLite, MySQL) and the columns of each table in the manifest |
+| `files/<folder>/…` | the folders of the data that the app names: `defineBackupFolder('uploads')`; lupine.cms names `cms-media` and `cms-packs` |
+| `manifest.json` | the app, the time, the database, notes (`defineBackupNote`: the CMS lists the files that are in a bucket instead of on the disk), and the size and sha256 of each file |
+
+DB > Backups > **The whole site** makes one now, or every day at a time (days of the week, a time zone), keeps the newest *keep* in each place, and lists the last runs. When several servers (pods) share the database, only one of them makes the backup of a day: they claim it in the database. A run that fails goes to `BACKUP_NOTIFY_URL` (a POST of JSON with `text`: a chat webhook, ntfy) and, with lupine.cms, by mail to `BACKUP_NOTIFY_EMAIL` (the site's mail, `CMS_MAIL`).
+
+A **restore** checks every file against the manifest first, makes a dump of the tables as they are, replaces all tables in one transaction (tables that are missing are made: from the `CREATE` statements on the same kind of database, else from the columns, so a backup of SQLite goes into PostgreSQL), then swaps the folders. When something fails, the folders go back and the tables are as they were.
+
+**Places.** The data folder (`backups`) is always there. Others are imported in the server's code, so a site that doesn't use one doesn't bundle it, and take their keys from `.env` (`KEY:<app>` before `KEY`):
+
+```ts
+import { useS3Backup } from 'lupine.api/backup-s3';
+import { useWebdavBackup } from 'lupine.api/backup-webdav';
+import { useDropboxBackup } from 'lupine.api/backup-dropbox';
+import { useGoogleDriveBackup } from 'lupine.api/backup-gdrive';
+import { useOneDriveBackup } from 'lupine.api/backup-onedrive';
+useS3Backup();
+```
+
+| Place | .env |
+| --- | --- |
+| S3-compatible (AWS S3, R2, OSS, COS, MinIO, B2) | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_KEY_ID`, `BACKUP_S3_SECRET`, `BACKUP_S3_REGION`, `BACKUP_S3_PREFIX` (default `backups/`), `BACKUP_S3_PATH_STYLE`. A bucket that nobody reads from the web, not the public one of the media. Large files go in parts. |
+| WebDAV (Nextcloud, ownCloud, 坚果云 / Nutstore, a NAS) | `BACKUP_WEBDAV_URL` (the folder), `BACKUP_WEBDAV_USER`, `BACKUP_WEBDAV_PASSWORD` (an app password) |
+| Dropbox | `BACKUP_DROPBOX_APP_KEY`, `BACKUP_DROPBOX_APP_SECRET`, `BACKUP_DROPBOX_PATH` (default `/lupine-backups`) |
+| Google Drive | `BACKUP_GDRIVE_CLIENT_ID`, `BACKUP_GDRIVE_CLIENT_SECRET`, `BACKUP_GDRIVE_FOLDER` (default `lupine-backups`; the app sees only what it made) |
+| OneDrive | `BACKUP_ONEDRIVE_CLIENT_ID`, `BACKUP_ONEDRIVE_CLIENT_SECRET`, `BACKUP_ONEDRIVE_PATH`, `BACKUP_ONEDRIVE_TENANT` (default `common`) |
+
+For Dropbox, Google Drive and OneDrive you register an app with the service (its redirect address `https://<site>/api/admin/site-backup/oauth`; behind a proxy that changes the address, `BACKUP_OAUTH_REDIRECT`), then **Connect** on the page signs in to the account. The refresh token is kept in the database, encrypted with `DEV_CRYPTO_KEY`; a token got elsewhere can go in `BACKUP_<NAME>_REFRESH_TOKEN`. **Test** writes, lists and removes a small file.
+
+More folders without code: `BACKUP_FOLDERS=uploads,exports`. `BACKUP_SCHEDULE=off` stops the timer of a server (one that should never make them). Your own place: `defineBackupTarget({ name, put, list, get, remove })`. After a restore, `onSiteRestored(fn)` runs (caches to empty); after each run, `onSiteBackup(fn)`.
+
+**From the command line**, with the key of the site (as for `lupine-build --deploy`: a token of the Access tokens page or `<DEV_ADMIN_USER>:<password>`, from `--token-file`, or `RELEASE_TOKEN` of `--env` or of the environment):
+
+```bash
+npx lupine-backup make --site=https://shop.example.com --env=.env --out=backups   # make one, download it
+npx lupine-backup list --site=https://shop.example.com --env=.env --target=s3
+npx lupine-backup download shop-site-20261221-033000-123.tar.gz --site=… --env=.env --target=s3
+npx lupine-backup restore backups/shop-site-20261221-033000-123.tar.gz --site=https://new.example.com --env=.env --yes
+npx lupine-backup schedule --site=… --env=.env --on=true --time=03:30 --tz=Asia/Shanghai --keep=14 --targets=local,s3
+```
+
+`restore` sends a file of this computer to the server first; with `--target=s3` and a name, the server fetches it from there. Moving a site: start the new server (its tables are made), then `restore` the file there.
+
 See also: [Routes](routes), [Security](security).

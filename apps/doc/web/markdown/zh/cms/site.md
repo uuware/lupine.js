@@ -58,6 +58,8 @@ useS3Media();
 
 不设 `MEDIA_PUBLIC_URL` 时，服务器从存储里取文件返回（支持分段、ETag、304），前面的 CDN 在第一次请求后就缓存下来。已有网站搬到 S3：把 `cms-media/` 复制到存储桶的 `<prefix>media/`，`cms-packs/` 复制到 `<prefix>packs/`。自己的存储：`defineMediaStore({ put, get, stat, delete, list })`（`lupine.cms/api`）。
 
+整站备份（后台 › Backups、`lupine-backup`：[数据库 › 整站备份](../lupine.api/database)）会把 `cms-media/`、`cms-packs/` 和数据库一起备份；用 S3 时只记下桶里的文件清单（桶请用它自己的工具备份，或打开版本控制）。备份失败会发邮件给 `BACKUP_NOTIFY_EMAIL`。`CmsApi({ backups: false })` 不把 CMS 的文件放进备份。
+
 ## 导出 / 导入
 
 **网站 › 导出 / 导入** 把整个网站存成一个文件，可以导入到别的服务器或新的应用里。

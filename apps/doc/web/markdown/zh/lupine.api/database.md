@@ -131,4 +131,53 @@ const strokes = await apiStorage.getTempWithPrefix('board:main:'); // { key: val
 
 [管理后台](admin)的 DB > Backups 把所有表保存为 gzip 压缩的 JSON（任何数据库都行），或复制一份 SQLite 文件，放在 `<app>_data/backups`；也可以在一个事务里恢复选中的表。
 
+### 整站备份
+
+整站备份是一个文件 `<app>-site-<时间>.tar.gz`，任何 tar 程序都能打开：
+
+| 内容 | |
+| --- | --- |
+| `db.json.gz` | 所有表（和上面一样的导出），清单里还有每张表的 `CREATE` 语句（SQLite、MySQL）和列 |
+| `files/<目录>/…` | 应用指定的数据目录：`defineBackupFolder('uploads')`；lupine.cms 指定了 `cms-media` 和 `cms-packs` |
+| `manifest.json` | 应用、时间、数据库、附注（`defineBackupNote`：媒体放在存储桶里时，CMS 只记下文件清单），以及每个文件的大小和 sha256 |
+
+DB > Backups > **The whole site** 可以马上备份一份，也可以每天定时备份（选星期几、时区），每个位置只保留最新的 *keep* 份，并列出最近几次的结果。多台服务器（pod）共用一个数据库时，每天只有一台去做：在数据库里抢占。失败时发到 `BACKUP_NOTIFY_URL`（POST 一个带 `text` 的 JSON：聊天工具的 webhook、ntfy），用 lupine.cms 时还会发邮件给 `BACKUP_NOTIFY_EMAIL`（用站点的邮件设置 `CMS_MAIL`）。
+
+**恢复**时先按清单校验每个文件，把现在的表导出一份，在一个事务里替换所有表（缺的表会建出来：同类数据库用 `CREATE` 语句，否则按列建，所以 SQLite 的备份也能恢复到 PostgreSQL），最后替换目录。中途出错时目录换回原样，表也保持原样。
+
+**备份位置。** 数据目录（`backups`）总是有。其他位置在服务器代码里引入，不用的不会打进包里，钥匙放在 `.env`（`KEY:<app>` 优先于 `KEY`）：
+
+```ts
+import { useS3Backup } from 'lupine.api/backup-s3';
+import { useWebdavBackup } from 'lupine.api/backup-webdav';
+import { useDropboxBackup } from 'lupine.api/backup-dropbox';
+import { useGoogleDriveBackup } from 'lupine.api/backup-gdrive';
+import { useOneDriveBackup } from 'lupine.api/backup-onedrive';
+useS3Backup();
+```
+
+| 位置 | .env |
+| --- | --- |
+| 兼容 S3 的存储（AWS S3、R2、OSS、COS、MinIO、B2） | `BACKUP_S3_ENDPOINT`、`BACKUP_S3_BUCKET`、`BACKUP_S3_KEY_ID`、`BACKUP_S3_SECRET`、`BACKUP_S3_REGION`、`BACKUP_S3_PREFIX`（默认 `backups/`）、`BACKUP_S3_PATH_STYLE`。用一个外网读不到的桶，不要用媒体的公开桶。大文件分片上传。 |
+| WebDAV（Nextcloud、ownCloud、坚果云、NAS） | `BACKUP_WEBDAV_URL`（目录地址）、`BACKUP_WEBDAV_USER`、`BACKUP_WEBDAV_PASSWORD`（应用密码） |
+| Dropbox | `BACKUP_DROPBOX_APP_KEY`、`BACKUP_DROPBOX_APP_SECRET`、`BACKUP_DROPBOX_PATH`（默认 `/lupine-backups`） |
+| Google Drive | `BACKUP_GDRIVE_CLIENT_ID`、`BACKUP_GDRIVE_CLIENT_SECRET`、`BACKUP_GDRIVE_FOLDER`（默认 `lupine-backups`；应用只能看到自己建的文件） |
+| OneDrive | `BACKUP_ONEDRIVE_CLIENT_ID`、`BACKUP_ONEDRIVE_CLIENT_SECRET`、`BACKUP_ONEDRIVE_PATH`、`BACKUP_ONEDRIVE_TENANT`（默认 `common`） |
+
+Dropbox、Google Drive、OneDrive 要先在服务商那里注册一个应用（回调地址 `https://<站点>/api/admin/site-backup/oauth`；代理改了地址时设 `BACKUP_OAUTH_REDIRECT`），然后在页面上点 **Connect** 登录账号。刷新令牌用 `DEV_CRYPTO_KEY` 加密后存在数据库里；别处拿到的令牌也可以放在 `BACKUP_<名字>_REFRESH_TOKEN`。**Test** 会写入、列出再删除一个小文件。
+
+不写代码也能加目录：`BACKUP_FOLDERS=uploads,exports`。`BACKUP_SCHEDULE=off` 关掉某台服务器的定时器（不让它做备份）。自己的位置：`defineBackupTarget({ name, put, list, get, remove })`。恢复之后会调用 `onSiteRestored(fn)`（清缓存）；每次运行之后调用 `onSiteBackup(fn)`。
+
+**命令行**，用站点的钥匙（和 `lupine-build --deploy` 一样：Access tokens 页面的令牌，或 `<DEV_ADMIN_USER>:<密码>`，来自 `--token-file`，或 `--env` 文件、环境变量里的 `RELEASE_TOKEN`）：
+
+```bash
+npx lupine-backup make --site=https://shop.example.com --env=.env --out=backups   # 备份一份并下载
+npx lupine-backup list --site=https://shop.example.com --env=.env --target=s3
+npx lupine-backup download shop-site-20261221-033000-123.tar.gz --site=… --env=.env --target=s3
+npx lupine-backup restore backups/shop-site-20261221-033000-123.tar.gz --site=https://new.example.com --env=.env --yes
+npx lupine-backup schedule --site=… --env=.env --on=true --time=03:30 --tz=Asia/Shanghai --keep=14 --targets=local,s3
+```
+
+`restore` 先把本机的文件传到服务器；用 `--target=s3` 加文件名时，由服务器从那里取。搬家：先启动新服务器（表会建好），再把文件 `restore` 过去。
+
 另见：[路由](routes)、[安全](security)。

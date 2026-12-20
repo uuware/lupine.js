@@ -76,7 +76,7 @@ bindRouter(pageRouter);
 | DB | Table List | 打开一张表：筛选、添加、修改、删除行；导入导出 CSV / JSON。密码、令牌、哈希之类的列会被遮盖 |
 | | Create Tables | 执行 `<app>_data/resources/install.<DB_TYPE>.sql` |
 | | Run SQL | 任意 SQL；写操作会先确认，并记入审计日志 |
-| | Backups | 把所有表保存为 gzip 压缩的 JSON，或复制 SQLite 文件；恢复选中的表 |
+| | Backups | 把所有表保存为 gzip 压缩的 JSON，或复制 SQLite 文件；恢复选中的表；整站备份（马上或每天定时，存到 S3、WebDAV、Dropbox、Google Drive、OneDrive，见[数据库](database)） |
 | Access | Release | 把打包结果发到另一台服务器，刷新它的缓存、重新加载证书、重启、查看它的日志 |
 | | Tokens | 发布用的访问令牌；只在创建时显示一次；可以设置过期 |
 | Server Info | Status | CPU、内存、事件循环、请求 |

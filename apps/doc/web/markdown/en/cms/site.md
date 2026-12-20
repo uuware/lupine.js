@@ -58,6 +58,8 @@ useS3Media();
 
 Without `MEDIA_PUBLIC_URL` the server sends the files from the store (ranges, ETag, 304), and a CDN in front keeps them after the first request. The files of a site that moves to S3: copy `cms-media/` to `<prefix>media/` and `cms-packs/` to `<prefix>packs/` of the bucket. Your own store: `defineMediaStore({ put, get, stat, delete, list })` (`lupine.cms/api`).
 
+Backups of the whole site (Admin › Backups, `lupine-backup`: [Database › The whole site](../lupine.api/database)) take `cms-media/` and `cms-packs/` with the database; with S3 they list the files of the bucket instead (back up the bucket with its own tools, or turn on its versioning). A backup that fails is mailed to `BACKUP_NOTIFY_EMAIL`. `CmsApi({ backups: false })` leaves the CMS out of them.
+
 ## Export / import
 
 **Site › Export / import** puts the whole site in one file, to import on another server or into a new app.

@@ -123,6 +123,7 @@ server {
 - **数据库**：MySQL 或 PostgreSQL（[数据库](database)）；SQLite 是一台服务器上的文件。
 - **应用写的文件**：数据目录放在共享卷上，或者用对象存储。lupine.cms 用 `useS3Media()` 把媒体和 App 包放到 S3；自己的代码可以用 `lupine.api/s3` 的 `S3Client`（AWS S3、R2、OSS、COS、MinIO；用 node 的 crypto 签名，不需要 SDK）。
 - **客户端地址**：设置 `CLIENT_IP_HEADER` 和 `TRUSTED_PROXY_HOPS`（[安全](security)），否则登录锁定会按代理的地址计数。
+- **备份**：定时的整站备份只由一个 pod 去做（在数据库里抢占当天）；请存到 S3、WebDAV 或云盘，不要只放在某个 pod 的数据目录里（[数据库 › 整站备份](database)）。
 
 CDN 能缓存什么，看服务器返回的头：
 
