@@ -7,7 +7,8 @@
   },
   "files": [
     "index.js",
-    "templates"
+    "templates",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "npm-publish": "npm publish --access public",

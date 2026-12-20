@@ -1,0 +1,48 @@
+# Changelog
+
+## 1.1.7 — 2026-12-20
+
+- New `DecoLine`: a moving decorative line (under a title, between sections) in many kinds: neon, laser, heartbeat, notes, lights, stripes, ribbon, twist, rope, dotted waves, `dots-symbol` (any symbol such as ♥ or ★ with a glow) and more. Any colors and height. It stops in the background and stays still when the system asks for less motion.
+- New gradient tools: `GradientEditor`, `editGradient` and `pickGradient` (bottom sheets), `parseGradient` and `gradientCss`.
+- `Route.load` and `PageTab.load`: a page loads its data before it is shown. The current page stays (touches stopped) with a bar at the top after 150 ms; the last navigation wins and back cancels. Also `router.loading`, `cancelLoad`, `onLoadError` (with Retry) and prefetch.
+- Router: an address with a slash at the end (`/en/about/`) opens the page `/en/about`, as static hosts such as GitHub Pages send it.
+- Mini games: the header of the game screens sits in the row of the platform's capsule button.
+
+## 1.1.6 — 2026-12-19
+
+- New `SeekBar`: a progress bar that grows thicker under the finger (`onMove` while dragging, `onSeek` on release).
+- New `Marquee`: a line of text that scrolls only when it doesn't fit; the edges can fade.
+- `Pulse`, `Spin`, `TextWave`, `Shimmer`, `LoadingSpinner`, skeletons and spinning icons now use the `repeat` prop of lupine.native.core, so they run without JavaScript in each frame.
+- `openWindow` and `FloatingWindow` have `modal`: the pages behind are dimmed and can't be touched.
+- Router: a tab with `query: true` shows an address with a query (`/?tag=js`) as its own page over the tabs; the server-rendered page gets the query too.
+- `Paging` and `Table`: `jump` (a "Go to page" box) and `pageSizes`.
+- `Markdown`: pictures with a width, pictures side by side, and `<sub>`.
+- `setThemePref(name, false)` shows a theme without saving the choice (a preview).
+- `formUpload` shows the server's error message, and knows more file types (Office, OpenDocument, CSV, Markdown).
+- Mini programs: the tab bar shows (a `ScrollView` with `flexBasis: 'auto'` is sized to its content).
+
+## 1.1.5 — 2026-12-13
+
+- New components: `Filters`, `EventCalendar`, `Gantt`, `Kanban`, `Attachment`, `FileTypeIcon`, `PhoneInput`, `EmojiPicker`, `Questionnaire`, `Trace` and more, with Chinese and Japanese texts.
+- `Cropper`: move the frame, resize it by its corners, `keepAspect`, and zoom with two fingers or a trackpad.
+- `Stars`: slide along the stars to rate.
+- `TextField`: floating label that sits on the border; `showError={false}` hides the error text.
+- `Calendar`: a badge sits at the top right of its day.
+- Filled icons: a closed shape inside another is a hole, and the lines inside the outline are cut out.
+- An example for every exported component.
+
+## 1.1.4 — 2026-12-12
+
+- Many new components, with examples and tests: actions, autocomplete, chat, code block, date range, display, draw pad, effects, index bar, OTP input, picture, players, structure, text display, upload, and more charts and inputs.
+- Uses the new icon names of lupine.core 1.1.3.
+
+## 1.1.3 — 2026-12-06
+
+- `Calendar`: `onMonthChange(year, month)`, and `marked` is read again when the signals it reads change.
+
+## 1.1.2 — 2026-12-06
+
+- First 1.x release: themes, texts in several languages, pages, sheets, dialogs and controls for lupine native apps (iOS, Android, macOS, Windows and the web).
+- Took over most components of lupine.components: `showProgress`, `Paging` with page sizes, `Stars`, `Carousel` with data and a gap, and more.
+
+Earlier versions: see the git history.

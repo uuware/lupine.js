@@ -14,7 +14,8 @@
     "src",
     "admin",
     "dev",
-    "tsconfig.json"
+    "tsconfig.json",
+    "CHANGELOG.md"
   ],
   "main": "src/index.ts",
   "source": "src/index.ts",

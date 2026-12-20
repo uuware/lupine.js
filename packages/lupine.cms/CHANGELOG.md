@@ -1,0 +1,69 @@
+# Changelog
+
+## 1.2.0 — 2026-12-21
+
+- Members can delete their own account (with their password, or a sign-in in the last minutes). Each collection's `memberDeleted` decides whether their records are kept or deleted; comments, notices and sign-ins are removed. Hook: `onMemberDeleted`.
+- Sign-in with Apple and Google (ID tokens checked against their keys), WeChat (app and mini program), Douyin mini programs, and a code by SMS (`defineSmsSender`, with limits per phone and address). New action `member.with` and `site.logins`.
+- Two-step sign-in for admins who are members.
+- PostgreSQL: tables, collections (indexes, grouping by tag and time) and the Table tab. `testDb` and `CMS_TEST_PG` run the tests on PostgreSQL.
+- Payments with Stripe (Checkout, signed webhook), Alipay (page and wap pay) and WeChat Pay (API v3, H5 and a QR code on `/api/cms/pay/qr`), each on its own import path (`lupine.cms/pay-stripe`, `pay-alipay`, `pay-wechat`), no SDK. Several providers at once (`CMS_PAYMENT=wechat,alipay`, and the step's "Pay with"); `PAY_ORIGIN`; callbacks are checked for the amount.
+- `lupine.cms/revenuecat`: member roles from in-app purchases. New `defineCmsWebhook` (`/api/cms/hook/<name>`) and `changeMemberRoles`.
+- Site files (media and app packs) in a store: the data folder by default, as before, or your own (`defineMediaStore`). `lupine.cms/s3` (`useS3Media`, `MEDIA_S3_*`) keeps them in S3-compatible storage. Files are sent with ranges, ETag and immutable caching from any store.
+- `MEDIA_PUBLIC_URL`: pages point to the bucket or its CDN, and `/api/cms/media/...` redirects there.
+- Whole-site backups (lupine.api 1.3.8) include the media and app packs (with S3: the list of files in the bucket). A failed backup is mailed to `BACKUP_NOTIFY_EMAIL`. Turn this off with `CmsApi({ backups: false })`.
+- Push to the site's apps: devices register with `POST /api/cms/push/device` (owned by the signed-in member) and `/push/device/remove`. New flow step `push.send` (members or all), `notify` with push, `pushTo` in each device's language. Gone tokens are forgotten; a deleted member's devices are removed. `lupine.cms/push` (`usePush`: `APNS_*`, `FCM_SERVICE_ACCOUNT`, `HARMONY_PUSH_*`) and `definePushSender`.
+- `setPushDevice` sends the app's device to the site when the app starts and after each sign-in or sign-out; `cmsPushDevice`.
+- Fixed: editing, deleting, hiding and showing comments (`/comment/edit`, `/delete`, `/status` were taken by `POST /comment`).
+- The limits per minute count the client address given by the trusted proxies (`CLIENT_IP_HEADER`, `TRUSTED_PROXY_HOPS`), not `X-Forwarded-For` as the client sent it.
+- Documentation of the HTTP API.
+
+## 1.1.0 — 2026-12-20
+
+- Plugins: `definePlugin` adds data, flow steps, hooks, collections, a setup and routes at the root of the site.
+- New `cmsRootRoutes`: the routes of plugins, files at the root, sitemap, RSS and robots.txt.
+- Files at the root of the site (such as `app-ads.txt`, `.well-known/security.txt`; `.html` files by devadmin only).
+- Code in the head of the web pages (devadmin), set in the site settings.
+- New blocks: `Html` (devadmin) and `App links` (store badges, open the app, a QR code on computers; opens the app once per visit).
+- New action `theme` (light, dark, as the device, or toggle; `{{theme}}` is the mode shown).
+- `go` to `#anchor` or `/page#anchor` scrolls to the block with that anchor.
+- Twitter meta tags. The site name is not added to a title that already has it.
+- Site settings, exports and static exports carry the new settings.
+- **Upgrade:** to use plugins and root files, call `cmsRootRoutes(router)` before your `/api` routes, in place of `cmsSeoRoutes(router)`.
+
+## 1.0.2 — 2026-12-20
+
+- Exported sites on GitHub Pages: an address with a slash at the end (`/en/about/`) shows the page `/en/about`.
+- On a page that doesn't exist, the language switch goes to the same address in the other language.
+
+## 1.0.1 — 2026-12-20
+
+- `lupine-cms export --url=<address>`: the exported pages use the address where the files will live (`og:url`, `site.url`); also in the admin's "Export as a static site".
+- Without `--site`, `lupine-cms export` asks the local server at `HTTP_PORT` of `.env`, so it works on any port.
+
+## 1.0.0 — 2026-12-20
+
+- App pages: the pages of a site inside an app. A page loads its data before it is shown; the first page loads behind the splash screen.
+- `lupine-cms app-pack` builds the site's pages, texts, menus and pictures into a pack (`.lcp`, encrypted with `CMS_PACK_KEY`) that the app carries.
+- The site offers newer packs; the app downloads them in parts (Range, SHA-256) and applies them now or at the next start (`--must`: at once). An app only reads packs of its key, and asks for an app update when it can't.
+- Site > App packs: build and release on the server, versions with downloads (30-day chart) and the devices using them, rollback as a new version, withdraw, delete, oldest allowed version, files of 10 versions kept, a warning when the key changed.
+- Previews on devices with a 4-digit code (`PackPreview` block; wrong codes are limited).
+- Devadmin chooses which editors may change app packs; changes go to the audit log (`cms.app-pack.*`).
+- `lupine-cms app-pack list` and `rollback`.
+- Menus and page parts are shared by the site and the app.
+- **Upgrade:** releases now use an access token of the site (`RELEASE_TOKEN` or `--token-file`) or devadmin. `CMS_RELEASE_KEY` is no longer used.
+
+## 0.1.0 — 2026-12-19
+
+- First release: a CMS whose pages are made in a visual designer and rendered by lupine native: on the web (server-rendered first), in the apps and in mini programs.
+- Designer: blocks of the designer and of the app, styles per screen width, actions, cards with layouts and swatches.
+- Data sources: collections, the app's functions, flows and fixed values; live data sources that reload when a collection changes.
+- Collections with access rules and team rules, rollups and computed fields, `_inc`, tags, Markdown fields, search, history, allowed transitions; counts, sums and charts (`aggregate`).
+- Members: sign-in, forgotten password by mail, uploads, comments and notices (`notify`, `NoticeBell`, `NoticeList`).
+- Flows: checks, records, logic, mail, numbering, requests to other servers; after a write and on a schedule.
+- Blocks: Board, Calendar, Schedule, Chart, QrCode; free time slots without overlap; forms that work offline; limits and a honeypot on web forms.
+- Media, versions and publishing at a set time.
+- Payments: `payment.create`, `definePaymentProvider`, `CMS_PAYMENT`, a mock provider in development.
+- SEO: `sitemap.xml`, RSS and meta tags (`cmsSeoRoutes` puts them at the root of the site).
+- Packages and releases (`lupine-cms release`), export and import of a site, and the export of a static site (`lupine-cms export`).
+- MCP for AI agents; `cmsTestSite` for tests.
+- English in the code; other languages are files of keys (`addCmsTexts`, `addCmsAdmin({ lang })`). Language keys ignore case (`zh-CN` is `zh-cn`). The designer follows the browser's language.

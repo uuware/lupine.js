@@ -1,0 +1,83 @@
+# Changelog
+
+## 1.1.10 — 2026-12-21
+
+- Plugins can bring a single-value entitlement (such as `aps-environment` for push on iOS); the app's own value wins.
+- Plugins can add metadata to the HarmonyOS module (`client_id`). You can also set it with `lupineNative.harmony.clientId`.
+
+## 1.1.9 — 2026-12-20
+
+- New `Html` component: markup as it is on the web, and its scripts run. On the server it renders an empty box; in the native apps it is a `View`. The boxes around it keep the size the app gave them, even if its scripts force other styles on its parents.
+- `serverRequest().userAgent`.
+- Packs (`.lcp`): many named entries in one compressed file, optionally encrypted with a key, read one entry at a time in C++. API: `packs.read`, `check`, `sha256`, `extract`, `forget` and `key`, from an `asset:/` path or a file.
+- The splash screen can stay until the first page is ready (`splash.keep` and `splash.done`; at most 10 seconds).
+- `lupineNative.env`: keys of the env file that the native app gets too (never a web page or a mini program).
+- Web: a child without its own width is at most as wide as its row, as on the native platforms. A text alone in a row now wraps at the row's width.
+- Mini programs: `mini.login` returns the login code of WeChat or Douyin for your server to exchange.
+- `lupine-native windows --release` also writes `<name>-windows.zip` when the program needs files next to it.
+- `lupine-native test` on an iPhone installs over the app (permissions stay) and starts it with `--lupine-fresh`, which clears its data (test builds only).
+- HarmonyOS: an `Image` can show a file path.
+- The bundled miniz uses its own symbol names, so a native module that brings miniz too can link beside it.
+- esbuild ^0.28.2 (the older version had a security advisory).
+
+## 1.1.8 — 2026-12-19
+
+- New `repeat` prop on `View`, `Text` and `Image`: a change that repeats while the view is shown (translate, opacity, scale, rotate; alternate, easing, rest, offset). The platform runs it without JavaScript per frame (Core Animation on iOS, Web Animations on the web).
+- New `decorationRate(n)`: how often Android draws long transitions and repeats (default 30 per second).
+- Android: a transition of something that can't be seen (hidden, scrolled away, app in the background) finishes at once. Long transitions (500 ms or more) step together at about 30 frames per second.
+- Android: a box inside a scroll view skips drawing children more than a screen away; an opaque view and its shadow draw in one pass.
+- New `onWheel` on `View` and `Canvas`: mouse wheel or two-finger trackpad scroll on macOS, Windows and the web, with `{ dx, dy, x, y }`.
+- A right click reaches touch handlers as a touch of type `'secondary'`, and `gesture()` treats it as a long press (for context menus).
+- New `heading` prop on `Text` (1 to 6): an `<h1>` to `<h6>` on the web.
+- `lupine-native harmony --release --bundle` builds the `.app` that AppGallery Connect takes, signed with the app's release certificate and profile (`--signing` or `lupineNative.harmony.signing`).
+- `lupine-native` sets up `adb reverse` when the app's server runs on this computer (also `*.localhost`), for install, run and test on Android.
+- iOS apps ask for local network access (`NSLocalNetworkUsageDescription`), so requests to servers on the local network work.
+- Web: a page that limits the app's width with `--ln-max-width` gets a layout for that width.
+- Mini programs: the tab bar shows, the header sits in the row of the capsule button, `tel:` and `geo:` links work, and a canvas with a fixed size paints at once.
+
+## 1.1.7 — 2026-12-13
+
+- `gesture()` has pinch events (`onPinchStart` and zoom): two fingers, ctrl + wheel and Safari gestures on the web, magnify on macOS, ctrl + wheel on Windows.
+- macOS text fields report when they get focus.
+- Mini programs: a long text wraps inside a column instead of running out of it.
+- esbuild is now a dependency of lupine.native.core (the package lists what its own code needs).
+
+## 1.1.6 — 2026-12-13
+
+- Web: fix the style of icons when other styles of the view apply to them.
+
+## 1.1.5 — 2026-12-12
+
+- HarmonyOS shell (`lupine-native harmony`): ArkUI views driven by the C++ runtime with QuickJS; web views, audio, GL views, gestures, 3D transforms, device info, network, secure storage, biometrics, screenshots, crash reports.
+- Mini programs and mini games for WeChat (Skyline) and Douyin (`lupine-native minigame` too): WebSocket, pictures, video, fonts, location, `share()`, code subpackages, assets on a server, WebAssembly.
+- Hot reload: `lupine-native dev <platform>` builds and starts the app once, then rebuilds on every change; the app loads the new build from the dev server and restarts. Build and app errors show on the app screen. Works over USB or the local network.
+- `--engine=quickjs` for the fastest reloads.
+- `--aot` (experimental): compile the JavaScript to machine code with Static Hermes.
+- Stack traces show `app.js:line:column` instead of folders of your computer.
+- New props and events: `onContentSize` on text inputs; `onLoad`, `onProgress` and `onBuffering` on video, with `seek` and `fullscreen` commands; `scaleX`, `scaleY`, `rotateX`, `rotateY` and `textGradient` styles; `reduceMotion` in the device info; `escapeUsed()`; gradient lines on the canvas.
+- `lupine-native --no-build` builds when there is no build yet, and prints the path, size and age of the build it uses.
+
+## 1.1.4 — 2026-12-06
+
+- Android can run on QuickJS-ng (`--engine=quickjs`) instead of Hermes.
+- New `lupine-native <ios|android> --open`: the project in Xcode or Android Studio; the JavaScript is bundled again before each build there.
+- New `lupine-native ios --ipa --release --device --team=<id>` (archive and `.ipa` for the App Store) and `--upload` (to App Store Connect / TestFlight with an API key).
+- The iOS privacy manifest lists the reasons for the APIs lupine.native.core uses.
+
+## 1.1.3 — 2026-12-06
+
+- macOS: a box shadow has the shape of the rounded box; no second, offset shadow.
+- `lupine-native` install asks "1) use it / 2) build again" for an existing build.
+- Android logs show only the current run of the app.
+
+## 1.1.2 — 2026-12-06
+
+- Web: sharing a file downloads it on a computer and opens the share sheet on a phone.
+
+## 1.1.1 — 2026-12-06
+
+- First 1.x release: signals, the renderer and the standard components for native apps on iOS, Android, macOS, Windows and the web, without a virtual DOM.
+- The shells for iOS, Android, macOS and Windows, with Hermes and GL.
+- The `lupine-native` command: devices, install, bump, test, icons.
+
+Earlier versions: see the git history.
