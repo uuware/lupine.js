@@ -90,7 +90,8 @@ export const notify = async (n: NoticeInput): Promise<string[]> => {
     const rows = await d.select<{ email: string }>(`SELECT email FROM $__cms_member WHERE status <> 'disabled' AND id IN (${ids.map(() => '?').join(', ')})`, ids);
     const link = n.link && /^https?:\/\//.test(n.link) ? `\n\n${n.link}` : '';
     const lang = String(n.lang || 'en');
-    for (const r of rows) await send({ to: [r.email], subject: textIn(title, lang)!, text: `${textIn(body, lang) || textIn(title, lang)}${link}` }).catch((e) => console.error(`[lupine.cms] notice mail: ${e?.message || e}`));
+    // (a member without an email: phone:…, wechat:… in its place)
+    for (const r of rows.filter((x) => x.email.includes('@') && !/^[a-z]+:/.test(x.email))) await send({ to: [r.email], subject: textIn(title, lang)!, text: `${textIn(body, lang) || textIn(title, lang)}${link}` }).catch((e) => console.error(`[lupine.cms] notice mail: ${e?.message || e}`));
   }
   return to;
 };

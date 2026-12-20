@@ -14,6 +14,7 @@ import { aggregateRecords, DataError, formCollection, getCollection, getRecord, 
 import { db } from './db';
 import { bindFilter, CollectionDef, Filter, FormCollection } from '../shared/collections';
 import { getFlow, mayRunFlow, runFlow } from './flows';
+import { loginsOn } from './member-login';
 
 export { formsIn, liveNamesOf };
 export type { FormUse };
@@ -169,9 +170,9 @@ export const resolveRoute = async (
   for (const d of [page, frame, ...Object.values(globals)]) if (d) forms.push(...formsIn(d.root));
   const collections = await formCollections(forms, who);
   // who is signed in (pages show their name, or Sign in): the page is theirs then (not kept by browsers)
-  const shown = user ? { id: user.id, name: user.name, roles: user.roles || [], ...(user.email ? { email: user.email } : {}) } : null;
+  const shown = user ? { id: user.id, name: user.name, roles: user.roles || [], ...(user.email ? { email: user.email } : {}), ...((user as any).phone ? { phone: (user as any).phone } : {}) } : null;
   return {
-    route: { status, lang, path: split.path, params, page, frame, globals, data, user: shown, origin: originOf(req), ...(live && status === 200 ? { live } : {}), ...(collections ? { collections } : {}), ...(Object.keys(menus).length ? { menus } : {}) },
+    route: { status, lang, path: split.path, params, page, frame, globals, data, user: shown, origin: originOf(req), logins: loginsOn(), ...(live && status === 200 ? { live } : {}), ...(collections ? { collections } : {}), ...(Object.keys(menus).length ? { menus } : {}) },
     site,
     personal: !!user,
   };
@@ -255,7 +256,7 @@ export const pageData = async (q: PageDataQuery, req: ServerRequest, currentUser
     if (m.menu) menus[id] = m.menu;
     Object.assign(panels, m.panels);
   }
-  const shown = user ? { id: user.id, name: user.name, roles: user.roles || [], ...(user.email ? { email: user.email } : {}) } : null;
+  const shown = user ? { id: user.id, name: user.name, roles: user.roles || [], ...(user.email ? { email: user.email } : {}), ...((user as any).phone ? { phone: (user as any).phone } : {}) } : null;
   return {
     data,
     missing,

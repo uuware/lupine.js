@@ -18,6 +18,8 @@ import { listNotices, notify, readNotices } from './notices';
 import { getPayment, mockPage, paymentProvider, settlePayment } from './payments';
 import { openLive, touch, waitForChange } from './live';
 import { errorsOf, validateDoc } from '../shared/validate';
+import { cmsText } from '../shared/i18n';
+import { pickText } from '../shared/values';
 import { adminMenuOf, CmsUser, pageData, PageDataQuery, resolveRoute } from './route';
 import { menuAlone } from './menus';
 import { AppPackQuery, appPackEntries } from './app-pack';
@@ -64,7 +66,8 @@ import {
 import './flow-actions';
 import { exportCsv, importCsv } from './csv';
 import { checkTable, dropBackup, fixTable, listBackups, rebuildTable, restoreBackup } from './tables';
-import { changePassword, deleteMember, forgotPassword, listMembers, login, logout, memberOf, MemberError, MemberOptions, memberOptions, memberUser, register, resetPassword, saveMember, saveProfile, setMemberOptions, useMemberAdmins, userOf } from './members';
+import { defineSmsSender, loginsOn, loginWith, loginWithPhone, sendPhoneCode } from './member-login';
+import { changePassword, deleteMember, deleteOwnAccount, forgotPassword, listMembers, login, logout, memberOf, MemberError, MemberOptions, memberOptions, memberUser, register, resetPassword, saveMember, saveProfile, setMemberOptions, useMemberAdmins, userOf } from './members';
 import { appEnv, setSiteMail, siteMail } from './mail';
 import { listPlugins, pluginsReady } from './plugins';
 import { getRootFiles, rootFilesProblem, saveRootFiles } from './root-files';
@@ -100,7 +103,9 @@ import {
 } from './store';
 
 export { defineData, flushViews } from './route';
-export { memberOf, memberUser, listMembers, saveMember, useMemberAdmins } from './members';
+export { memberOf, memberUser, listMembers, saveMember, useMemberAdmins, deleteMember, onMemberDeleted } from './members';
+export { defineSmsSender, verifyIdToken, identitiesOf } from './member-login';
+export type { SmsSender, LoginProvider } from './member-login';
 export { appEnv, mimeOf, outboxMail, smtpMail } from './mail';
 export type { SendMail } from './mail';
 export { makeModule } from './module';
@@ -406,7 +411,7 @@ export class CmsApi implements IApiBase {
       });
     r.get('/member/me', member(async (req, res) => {
       const m = await memberOf(req);
-      return ok(req, res, { user: m ? userOf(m) : null, signup: memberOptions().signup, reset: !!siteMail() });
+      return ok(req, res, { user: m ? userOf(m) : null, signup: memberOptions().signup, reset: !!siteMail(), logins: loginsOn() });
     }));
     r.post('/member/register', member(async (req, res) => {
       if (tooMany(req)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
@@ -429,6 +434,26 @@ export class CmsApi implements IApiBase {
     }));
     r.post('/member/reset', member(async (req, res) => ok(req, res, await resetPassword(req, body(req)))));
     r.post('/member/profile', member(async (req, res) => ok(req, res, await saveProfile(req, body(req)))));
+    // the member deletes their own account ({ password }; an account without one: signed in a few minutes ago)
+    r.post('/member/delete', member(async (req, res) => ok(req, res, await deleteOwnAccount(req, body(req)))));
+    // another account: { provider: apple | google, token, nonce, name } or { provider: wechat | weapp | douyin, code }
+    r.post('/member/external', member(async (req, res) => {
+      if (tooMany(req)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
+      return ok(req, res, await loginWith(req, body(req)));
+    }));
+    // a phone: a code by SMS ({ phone, lang }), then { phone, code }
+    r.post('/member/phone-code', member(async (req, res) => {
+      if (caught(req)) return ok(req, res, {});
+      const b = body(req);
+      const site = await getSite();
+      const lang = typeof b.lang === 'string' && site.langs.some((l) => l.toLowerCase() === b.lang.toLowerCase()) ? b.lang : site.langs[0];
+      const name = (typeof site?.name === 'string' ? site.name : site?.name ? pickText(site.name, lang, site.langs?.[0] || lang) : '') || String(req.headers.host || '').split(':')[0];
+      return ok(req, res, await sendPhoneCode(req, { ...b, lang }, (code, minutes) => cmsText('account.smsCode', '{code} is your code for {site}. It works for {minutes} minutes.', lang, { code, site: name, minutes })));
+    }));
+    r.post('/member/phone', member(async (req, res) => {
+      if (tooMany(req)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
+      return ok(req, res, await loginWithPhone(req, body(req)));
+    }));
 
     // ---- editors
 

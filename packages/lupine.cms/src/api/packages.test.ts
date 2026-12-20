@@ -32,11 +32,12 @@ import {
   setPackageOf,
 } from './packages';
 import { createPage, getPage, getSite, publishPage, saveSite } from './store';
+import { testDb } from './test-db';
 
 const ed: Who = { user: { id: 'ed', name: 'ed' }, editor: true };
 
 const open = async (prefix: string, dir: string) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: prefix });
+  const db = await testDb(prefix);
   return { db, use: () => (apiCache.set(apiCache.KEYS.DB, db), apiCache.set(apiCache.KEYS.APP_DATA, { dataPath: dir } as any)) };
 };
 const put = async (doc: PageDoc, publish = true) => {

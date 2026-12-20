@@ -391,10 +391,11 @@ setOutboxSender(
 /**
  * The account of a visitor (members of the site): login { email, password }, register { name, email, password,
  * password2 }, password { old, password, password2 }, profile { name }, logout, forgot { email, lang } (a code by mail),
- * reset { email, code, password, password2 } (a new password, signed in). The pages are loaded again after it
+ * reset { email, code, password, password2 } (a new password, signed in), delete { password } (the account is
+ * deleted, signed out). The pages are loaded again after it
  * (they show who is signed in). Never throws.
  */
-export const cmsMember = async (kind: 'login' | 'register' | 'password' | 'profile' | 'logout' | 'forgot' | 'reset', input: { [k: string]: unknown } = {}): Promise<DataAnswer> => {
+export const cmsMember = async (kind: 'login' | 'register' | 'password' | 'profile' | 'logout' | 'forgot' | 'reset' | 'delete' | 'external' | 'phone-code' | 'phone', input: { [k: string]: unknown } = {}): Promise<DataAnswer> => {
   if (serverRequest()) return { status: 'error', code: 'server', message: '' };
   try {
     const response = await fetch(server + `/api/cms/member/${kind}`, {
@@ -406,12 +407,13 @@ export const cmsMember = async (kind: 'login' | 'register' | 'password' | 'profi
     const json: any = await response.json().catch(() => null);
     const answer: DataAnswer = json && typeof json === 'object' ? json : { status: 'error', code: `http_${response.status}`, message: '' };
     if (answer.status === 'ok') {
-      if (kind === 'logout') setMemberToken('');
+      if (kind === 'logout' || kind === 'delete') setMemberToken('');
       else if (typeof answer.token === 'string') setMemberToken(answer.token);
       // who it is now: the next page asks (a page of the pack too)
-      if (kind === 'logout' || kind === 'login' || kind === 'register' || kind === 'reset' || kind === 'profile') setKnownUser(undefined);
+      const signed = kind === 'login' || kind === 'register' || kind === 'reset' || kind === 'external' || kind === 'phone';
+      if (signed || kind === 'logout' || kind === 'profile' || kind === 'delete') setKnownUser(undefined);
       // the pages kept in the app were someone's: not shown to another
-      if (kind === 'logout' || kind === 'login' || kind === 'register' || kind === 'reset') forgetKept();
+      if (signed || kind === 'logout' || kind === 'delete') forgetKept();
       reloadPages();
     } else if (kind === 'logout' || answer.code === 'sign_in') {
       setMemberToken('');
@@ -421,6 +423,31 @@ export const cmsMember = async (kind: 'login' | 'register' | 'password' | 'profi
   } catch (e: any) {
     return { status: 'error', code: 'offline', message: String(e?.message || e) };
   }
+};
+
+export type MemberProvider = 'apple' | 'google' | 'wechat' | 'weapp' | 'douyin';
+/** what the app gets from Apple, Google, WeChat (lupine.native.plugins): { token, nonce, name } or { code }; null: cancelled */
+export type MemberProof = (provider: MemberProvider) => Promise<{ [k: string]: unknown } | null>;
+let proofOf: MemberProof | null = null;
+/**
+ * How the app signs in with another account (the action member.with): it asks the plugin and gives what it got.
+ *   setMemberProof(async (p) => p === 'apple' ? await AppleSignIn.signIn() : p === 'google' ? { token: await GoogleSignIn.signIn({ webClientId }) } : null)
+ * In a mini program (weapp, douyin) the code of mini.login is used without it.
+ */
+export const setMemberProof = (fn: MemberProof | null) => void (proofOf = fn);
+/** signs in with another account; code 'cancelled' when the member stopped */
+export const cmsMemberWith = async (provider: MemberProvider): Promise<DataAnswer> => {
+  let proof: { [k: string]: unknown } | null = null;
+  try {
+    if ((provider === 'weapp' && Platform.OS === 'weapp') || (provider === 'douyin' && Platform.OS === 'douyin')) proof = { code: await (globalThis as any).native?.call('mini.login') };
+    else if (proofOf) proof = await proofOf(provider);
+    else return { status: 'error', code: 'no_login', message: `Signing in with ${provider} is not set up in this app.` };
+  } catch (e: any) {
+    if (String(e?.message || e) === 'cancelled') return { status: 'error', code: 'cancelled', message: '' };
+    return { status: 'error', code: 'no_login', message: String(e?.message || e) };
+  }
+  if (!proof) return { status: 'error', code: 'cancelled', message: '' };
+  return cmsMember('external', { ...proof, provider });
 };
 
 // The pages kept in the app's storage (offline), the latest KEPT of them (a list of their keys says which)

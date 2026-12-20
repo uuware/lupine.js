@@ -9,6 +9,7 @@ import { createRecord, DataError, saveCollection, updateRecord, Who } from './co
 import { hoursOn, slotsOf } from './slots';
 import { slotsData } from './slots';
 import { evaluate } from '../shared/expr';
+import { testDb } from './test-db';
 
 const ed: Who = { user: { id: 'ed' }, editor: true };
 const errorOf = async (p: Promise<unknown>) => {
@@ -54,7 +55,7 @@ test('slots: hours, duration, step, booked, too soon', () => {
 });
 
 test('bookings may not overlap; the slots of a page leave out what is booked', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'bk_' });
+  const db = await testDb('bk_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(() => apiCache.set(apiCache.KEYS.DB, undefined));
 

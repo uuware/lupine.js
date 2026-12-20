@@ -4,12 +4,13 @@ import { apiCache, DbHelper } from 'lupine.api';
 import { CmsNode, MenuLink, newDoc, PageDoc } from '../shared/model';
 import { createPage, publishPage } from './store';
 import { CmsUser, defineData, resolveRoute } from './route';
+import { testDb } from './test-db';
 
 const req: any = { headers: {}, socket: { remoteAddress: '10.0.0.1' }, locals: { cookies: () => ({ get: (_k: string, d: string) => d }) } };
 const as = (user: CmsUser | null) => async () => user;
 
 test('a page for some roles: who sees it, with its data; the designer (a draft by its id) always', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 't_' });
+  const db = await testDb('t_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(async () => {
     apiCache.set(apiCache.KEYS.DB, undefined);
@@ -40,7 +41,7 @@ test('a page for some roles: who sees it, with its data; the designer (a draft b
 });
 
 test('menus of the site: in the language, to pages with values, without what the visitor may not open, the current item', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 't_' });
+  const db = await testDb('t_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(async () => {
     apiCache.set(apiCache.KEYS.DB, undefined);

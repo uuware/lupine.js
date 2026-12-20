@@ -16,6 +16,7 @@ import { flushViews, resolveRoute } from './route';
 import { splitSections } from './text-sections';
 import { cmsTestSite } from './testing';
 import './flow-actions';
+import { testDb } from './test-db';
 
 const ed: Who = { user: { id: 'ed', name: 'ed' }, editor: true };
 const req: any = { headers: { host: 'books.example.com' }, socket: {}, locals: { cookies: () => ({ get: (_k: string, d: string) => d }) } };
@@ -44,7 +45,7 @@ test('texts: sections of a text', () => {
 });
 
 test('texts: compute, rollup last, text.sections, when, server, count', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'x_' });
+  const db = await testDb('x_');
   apiCache.set(apiCache.KEYS.DB, db);
   autoRunJobs(false);
   t.after(async () => {

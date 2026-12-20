@@ -6,6 +6,7 @@ import assert from 'node:assert';
 import { apiCache, DbHelper } from 'lupine.api';
 import type { CollectionDef, Filter } from '../shared/collections';
 import { createRecord, DataError, getRecord, listRecords, saveCollection, updateRecord, Who } from './collections';
+import { testDb } from './test-db';
 
 const ed: Who = { user: { id: 'ed' }, editor: true };
 const ann: Who = { user: { id: 'm1', roles: ['member'] } };
@@ -22,7 +23,7 @@ const refused = async (p: Promise<unknown>) => {
 };
 
 test('records of a team: only its members', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'tm_' });
+  const db = await testDb('tm_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(() => apiCache.set(apiCache.KEYS.DB, undefined));
 

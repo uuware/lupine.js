@@ -1,6 +1,6 @@
 {
   "name": "lupine.cms",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "license": "MIT",
   "author": "uuware.com",
   "homepage": "https://github.com/uuware/lupine.js",
@@ -35,7 +35,7 @@
     "node": ">= 20"
   },
   "scripts": {
-    "test:build": "npx esbuild \"src/**/*.test.ts\" \"src/**/*.test.tsx\" --outdir=dist-test --platform=node --bundle --format=cjs --jsx=automatic --jsx-import-source=lupine.native.core --external:better-sqlite3 --external:mysql2 --external:mssql --external:oracledb --log-level=warning",
+    "test:build": "npx esbuild \"src/**/*.test.ts\" \"src/**/*.test.tsx\" --outdir=dist-test --platform=node --bundle --format=cjs --jsx=automatic --jsx-import-source=lupine.native.core --external:better-sqlite3 --external:mysql2 --external:mssql --external:oracledb --external:pg --log-level=warning",
     "test:run": "node --test \"dist-test/**/*.test.js\"",
     "test": "npm run test:build && npm run test:run",
     "npm-publish": "npm publish --access public"
@@ -46,7 +46,7 @@
     "lupine.native.components": "^1.1.7"
   },
   "peerDependencies": {
-    "lupine.api": "^1.3.5",
+    "lupine.api": "^1.3.8",
     "lupine.web": "^1.3.5"
   },
   "peerDependenciesMeta": {

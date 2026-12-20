@@ -7,9 +7,10 @@ import type { CollectionDef } from '../shared/collections';
 import { checkCollection } from '../shared/collections';
 import { getCollection, indexesOf, saveCollection, table } from './collections';
 import { rebuildTable } from './tables';
+import { testDb } from './test-db';
 
 test('indexes: references, created_by, index; follow the definition; a rebuild keeps them', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'ix_' });
+  const db = await testDb('ix_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(async () => {
     apiCache.set(apiCache.KEYS.DB, undefined);

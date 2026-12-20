@@ -7,6 +7,7 @@ import type { CollectionDef } from '../shared/collections';
 import { checkCollection, checkValue, errorText } from '../shared/collections';
 import { createRecord, deleteRecord, recordHistory, saveCollection, updateRecord, Who } from './collections';
 import { db } from './db';
+import { testDb } from './test-db';
 
 const ed: Who = { user: { id: 'ed', name: 'Ed' }, editor: true };
 
@@ -65,7 +66,7 @@ test('lines: rows by the columns, numbers from texts, empty rows left out, error
 });
 
 test('transitions and history of records', async (t) => {
-  const d = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'iv_' });
+  const d = await testDb('iv_');
   apiCache.set(apiCache.KEYS.DB, d);
   t.after(async () => {
     apiCache.set(apiCache.KEYS.DB, undefined);

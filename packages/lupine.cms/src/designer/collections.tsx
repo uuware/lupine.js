@@ -581,6 +581,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
       <OverlapRow def={def} change={change} />
       <ByKeyRow def={def} change={change} />
       <HistoryRow def={def} change={change} />
+      <MemberDeletedRow def={def} change={change} />
       <table class='cms-table' style='margin-top:8px'>
         <tr>
           <th>{T('collections.name', 'Name')}</th>
@@ -1524,6 +1525,24 @@ const HistoryRow = (p: { def: () => CollectionDef | null; change: (fn: (d: Colle
     </Row>
   );
 };
+
+/** the records of a member whose account is deleted: kept without them, or deleted */
+const MemberDeletedRow = (p: { def: () => CollectionDef | null; change: (fn: (d: CollectionDef) => CollectionDef) => void }) => (
+  <Row label={T('collections.memberDeleted', 'When a member deletes the account')} hint={T('collections.memberDeletedHint', 'What happens to the records of a member whose account is deleted (by them or by an editor)')}>
+    <select
+      class='cms-input'
+      onChange={(e: any) =>
+        p.change((d) => {
+          const { memberDeleted: _, ...rest } = d;
+          return e.target.value === 'delete' ? { ...rest, memberDeleted: 'delete' } : rest;
+        })
+      }
+    >
+      <option value='keep' selected={untrack(p.def)?.memberDeleted !== 'delete'}>{T('collections.memberDeletedKeep', 'Keep the records without the member (orders, bookings)')}</option>
+      <option value='delete' selected={untrack(p.def)?.memberDeleted === 'delete'}>{T('collections.memberDeletedDelete', 'Delete them too (profiles, notes)')}</option>
+    </select>
+  </Row>
+);
 
 /** times that may not overlap (bookings): the start and the end fields, the fields of the same resource, those that don't count */
 const OverlapRow = (p: { def: () => CollectionDef | null; change: (fn: (d: CollectionDef) => CollectionDef) => void }) => {

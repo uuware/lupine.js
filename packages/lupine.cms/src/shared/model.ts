@@ -59,6 +59,11 @@ export type ActionDef = (
   /** signs the member out (the pages are loaded again) */
   | { action: 'member.logout' }
   /**
+   * signs in with another account: apple, google, wechat (the app), weapp (a WeChat mini program), douyin (a Douyin
+   * mini program). The proof comes from the app (setMemberProof); in a mini program from mini.login by itself
+   */
+  | { action: 'member.with'; provider: 'apple' | 'google' | 'wechat' | 'weapp' | 'douyin' }
+  /**
    * the records of a collection as a CSV file (by its rules of export: a member, their own): shared (a phone) or
    * downloaded (a computer); filter: { field: value }, values may be {{ }}
    */
@@ -335,11 +340,13 @@ export interface RouteResult {
   /** the collections of the forms on the page: the fields that the visitor may fill in */
   collections?: { [name: string]: FormCollection };
   /** who is signed in (a member, or the app's account), or null */
-  user?: { id: string; name?: string; roles: string[]; email?: string } | null;
+  user?: { id: string; name?: string; roles: string[]; email?: string; phone?: string } | null;
   /** the menus of the site that the page, its frame and the global blocks show (by id) */
   menus?: { [id: string]: MenuView };
   /** the address of the site as it was asked for (https://example.com): site.url in values */
   origin?: string;
+  /** the ways members may sign in besides an email (apple, google, wechat, weapp, douyin, phone): site.logins in values */
+  logins?: string[];
   /** the live data sources: the numbers of changes of their collections when the data was read (live.ts) */
   live?: { [name: string]: number };
 }

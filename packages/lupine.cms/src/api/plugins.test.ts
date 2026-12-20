@@ -16,9 +16,10 @@ import { dataNames } from './route';
 import { cmsRootRoutes } from './seo';
 import { createPage, getPage, getSite, saveSite } from './store';
 import { inAppBrowser, phoneOf } from '../blocks/embed';
+import { testDb } from './test-db';
 
 const withDb = async (t: any, prefix: string) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: prefix });
+  const db = await testDb(prefix);
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cms-plugins-'));
   apiCache.set(apiCache.KEYS.DB, db);
   apiCache.set(apiCache.KEYS.APP_DATA, { dataPath: dir } as any);

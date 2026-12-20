@@ -29,6 +29,8 @@ export interface RenderCtx {
   user: () => RouteResult['user'] | null;
   /** the address of the site (site.url) */
   origin?: string;
+  /** the ways members may sign in besides an email (site.logins) */
+  logins?: string[];
   /** the id of the document of the page (its frame and global blocks have it too): is it the one shown (shownDoc) */
   pageId?: string;
   /** the state of the page (action set), read by { $bind: 'state.x' } */
@@ -68,7 +70,7 @@ export const scopeOf = (ctx: RenderCtx): ValueScope => ({
   // user: who is signed in (a data source of that name comes first)
   scope: {
     user: ctx.user() ?? null,
-    site: { url: ctx.origin || '' },
+    site: { url: ctx.origin || '', logins: ctx.logins || [] },
     ...ctx.data(),
     data: ctx.data(),
     params: ctx.params,

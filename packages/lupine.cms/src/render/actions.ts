@@ -8,7 +8,7 @@ import { getFunction } from '../blocks/registry';
 import { RenderCtx, scopeOf, setPrinting } from './context';
 import { navigator, pathIn } from './nav';
 import { files, Platform, share } from 'lupine.native.core';
-import { assetUrl, cmsFlow, cmsMember, cmsText, reloadPages } from './client';
+import { assetUrl, cmsFlow, cmsMember, cmsMemberWith, cmsText, reloadPages } from './client';
 import { changeList, localState, setLocal } from './local';
 
 const nameOf = (name: string, scope: Parameters<typeof resolveText>[1]) => (name.includes('{{') ? String(resolveText(name, scope) ?? '') : name);
@@ -90,6 +90,11 @@ const runAction = async (a: ActionDef, ctx: RenderCtx): Promise<unknown> => {
     case 'member.logout': {
       const r = await cmsMember('logout');
       if (r.status !== 'ok') Toast.error(r.message || r.code);
+      return r.status === 'ok';
+    }
+    case 'member.with': {
+      const r = await cmsMemberWith(a.provider);
+      if (r.status !== 'ok' && r.code !== 'cancelled') Toast.error(r.message || r.code);
       return r.status === 'ok';
     }
     case 'print': {

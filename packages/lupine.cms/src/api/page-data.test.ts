@@ -9,13 +9,14 @@ import { checkCollection } from '../shared/collections';
 import { createRecord, getRecord, saveCollection, Who } from './collections';
 import { flushViews, pageData } from './route';
 import { autoRunJobs } from './flows';
+import { testDb } from './test-db';
 
 const ed: Who = { user: { id: 'ed', name: 'ed' }, editor: true };
 const reqFrom = (ip: string): any => ({ headers: { host: 'app.example.com' }, socket: { remoteAddress: ip }, locals: { cookies: () => ({ get: (_k: string, d: string) => d }) } });
 const req = reqFrom('10.0.0.1');
 
 test('page-data: the rules of the collections, whatever the page asks', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'pd_' });
+  const db = await testDb('pd_');
   apiCache.set(apiCache.KEYS.DB, db);
   autoRunJobs(false);
   t.after(async () => {

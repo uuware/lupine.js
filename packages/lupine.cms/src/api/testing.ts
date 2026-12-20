@@ -21,6 +21,7 @@ import { autoRunJobs, getFlow, hookFlows, mayRunFlow, runFlow, runJobs, RunResul
 import { CmsUser, resolveRoute } from './route';
 import type { Filter } from '../shared/collections';
 import { sitemapXml, rssXml, robotsTxt } from './seo';
+import { testDb } from './test-db';
 
 const SERVER: Who = { user: null, editor: true };
 
@@ -59,7 +60,7 @@ export interface CmsTestSite {
 const requestOf = (host: string): any => ({ headers: { host, 'x-forwarded-proto': 'https' }, socket: {}, locals: { cookies: () => ({ get: (_k: string, d: string) => d }) } });
 
 export const cmsTestSite = async (bundle: CmsBundle, o: { host?: string } = {}): Promise<CmsTestSite> => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 't_' });
+  const db = await testDb('t_');
   apiCache.set(apiCache.KEYS.DB, db);
   // the jobs run when the test says (site.jobs, or after site.flow), not on a timer
   autoRunJobs(false);

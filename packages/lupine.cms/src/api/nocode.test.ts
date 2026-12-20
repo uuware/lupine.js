@@ -15,9 +15,10 @@ import { makeModule } from './module';
 import { asKind, newPage } from './page-ops';
 import { register, saveMember, setMemberOptions, useMemberAdmins } from './members';
 import { getPage, listPages, saveSite, getSite } from './store';
+import { testDb } from './test-db';
 
 const withDb = async (t: any) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'n_' });
+  const db = await testDb('n_');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cms-nocode-'));
   apiCache.set(apiCache.KEYS.DB, db);
   apiCache.set(apiCache.KEYS.APP_DATA, { dataPath: dir } as any);

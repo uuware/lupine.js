@@ -4,6 +4,7 @@ import { apiCache, DbHelper } from 'lupine.api';
 import type { CollectionDef } from '../shared/collections';
 import { createRecord, DataError, deleteCollection, getCollection, listRecords, saveCollection, Who } from './collections';
 import { checkTable, dropBackup, fit, fixTable, listBackups, rebuildPlan, rebuildTable, restoreBackup } from './tables';
+import { testDb } from './test-db';
 
 const editor: Who = { user: { id: 'ed' }, editor: true };
 const code = async (p: Promise<unknown>) => {
@@ -17,7 +18,7 @@ const code = async (p: Promise<unknown>) => {
 };
 
 test('tables: renamed fields keep their values; the table against the definition; fix, rebuild, backups', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'tb_' });
+  const db = await testDb('tb_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(async () => {
     apiCache.set(apiCache.KEYS.DB, undefined);

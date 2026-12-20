@@ -12,16 +12,12 @@ import { saveFlow } from './flows';
 import './flow-actions';
 import { createPage } from './store';
 import { publicAddress, siteFiles, staticHtml } from '../static/site-files.mjs';
+import { testDb } from './test-db';
 
 const ed: Who = { user: { id: 'ed', name: 'ed' }, editor: true };
 
 test('an export of some pages, collections or flows', async (t) => {
-  const db = await DbHelper.createInstance({
-    ...DbHelper.getDefaultDbConfig(),
-    type: 'sqlite',
-    sqliteConfig: { filename: ':memory:' },
-    tablePrefix: 'c_',
-  });
+  const db = await testDb('c_');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cms-choice-'));
   apiCache.set(apiCache.KEYS.DB, db);
   apiCache.set(apiCache.KEYS.APP_DATA, { dataPath: dir } as any);

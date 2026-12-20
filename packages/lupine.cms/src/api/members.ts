@@ -7,8 +7,9 @@
 // token the answer gives and sends it as "Authorization: Bearer <token>".
 
 import crypto from 'crypto';
-import { adminApiHelper, ApiHelper, AppAdminHookCheckLoginProps, CryptoUtils, isHttpsRequest, ServerRequest } from 'lupine.api';
+import { adminApiHelper, ApiHelper, AppAdminHookCheckLoginProps, CryptoUtils, getClientIp, isHttpsRequest, openTwoStep, sealTwoStep, secondStep, ServerRequest, TwoStepStore } from 'lupine.api';
 import { changed, db, now } from './db';
+import { allCollections, table } from './collections';
 import type { CmsUser } from './route';
 import { cmsText, L } from '../shared/i18n';
 import { pickText } from '../shared/values';
@@ -62,11 +63,21 @@ const shape = (r: Row): Member => ({
   last_login: r.last_login || '',
 });
 const rolesOf = (s: string) => (s || '').split(',').map((x) => x.trim()).filter(Boolean);
+/**
+ * A member who signed in with a phone, WeChat … has no email: a name of it is in its place (phone:+86…, wechat:…),
+ * which is not an address (no mail goes there, and it is not shown as one).
+ */
+const PLACEHOLDER = /^[a-z]+:/;
+export const realEmail = (email: string) => (PLACEHOLDER.test(email) ? '' : email);
 /** what pages, collections and flows know of a member */
-export const userOf = (m: Member): CmsUser => ({ id: `m${m.id}`, name: m.name || m.email.split('@')[0], roles: m.roles, email: m.email });
+export const userOf = (m: Member): CmsUser => {
+  const email = realEmail(m.email);
+  const phone = m.email.startsWith('phone:') ? m.email.slice(6) : '';
+  return { id: `m${m.id}`, name: m.name || (email ? email.split('@')[0] : phone ? `…${phone.slice(-4)}` : 'Member'), roles: m.roles, ...(email ? { email } : {}), ...(phone ? { phone } : {}) };
+};
 
 const hashOf = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
-const field = (name: string, error: string, params?: { [k: string]: unknown }) => ({ [name]: { error, ...(params ? { params } : {}) } });
+export const field = (name: string, error: string, params?: { [k: string]: unknown }) => ({ [name]: { error, ...(params ? { params } : {}) } });
 
 // ---- tries: a wrong password, again and again, from one address or for one account: wait a while
 // (an address: more, people of an office share one)
@@ -85,7 +96,8 @@ const failed = (key: string) => {
   if (!t || nowMs - t.at > TRY_WINDOW) tries.set(key, { at: nowMs, n: 1 });
   else t.n++;
 };
-const ipOf = (req: ServerRequest) => String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+// (the address as lupine.api knows it: a header of a proxy only from a trusted one, else a client could choose it)
+const ipOf = (req: ServerRequest) => getClientIp(req as any);
 // a hash to check against when there is no such account (the answer takes as long as with one)
 let dummy = '';
 
@@ -135,6 +147,51 @@ export const memberUser = async (req: ServerRequest): Promise<CmsUser | null> =>
 
 const setCookie = (req: ServerRequest, token: string) =>
   req.locals.setCookie(COOKIE, token, { expireDays: token ? options.days : -1, path: '/', httpOnly: true, secure: isHttpsRequest(req), sameSite: 'lax' });
+
+/** a new member ({ email, name, password: a hash or '' }): its id */
+export const createMember = async (m: { email: string; name: string; password: string }): Promise<number> => {
+  const d = await db();
+  const at = now();
+  await d.insertObject('$__cms_member', { email: m.email, name: m.name, password: m.password, roles: options.roles.join(','), status: 'active', created_at: at, last_login: at });
+  const r = await d.selectOneRow<{ id: number }>('$__cms_member', ['id'], { email: m.email });
+  return Number(r!.id);
+};
+export const memberById = async (id: number): Promise<Member | null> => {
+  const r = await (await db()).selectOneRow<Row>('$__cms_member', undefined, { id });
+  return r ? shape(r) : null;
+};
+/** signs a member in (one who signed in with another account): { user, token } */
+export const signIn = async (req: ServerRequest, m: Member) => {
+  if (m.status === 'disabled') throw new MemberError(403, 'disabled', 'This account is switched off.');
+  await (await db()).execute('UPDATE $__cms_member SET last_login = ? WHERE id = ?', [now(), m.id]);
+  const token = await startSession(m.id);
+  setCookie(req, token);
+  return { user: userOf(m), token };
+};
+
+// ---- two-step sign-in (a code of an authenticator app after the password): turned on in the admin (/admin › Account)
+// by a member who signs in there; then every sign-in of theirs with the password asks for it (the site's too)
+
+export const memberTwoStep: TwoStepStore = {
+  get: async (user) => {
+    const id = Number(String(user).replace(/^m/, ''));
+    if (!id) return null;
+    const r = await (await db()).selectOneRow<{ data: string }>('$__cms_member_two_step', ['data'], { member_id: id });
+    return openTwoStep(r?.data);
+  },
+  set: async (user, t) => {
+    const id = Number(String(user).replace(/^m/, ''));
+    if (!id) return;
+    const d = await db();
+    if (!t) {
+      await d.execute('DELETE FROM $__cms_member_two_step WHERE member_id = ?', [id]);
+      return;
+    }
+    const data = sealTwoStep(t);
+    if (!changed(await d.execute('UPDATE $__cms_member_two_step SET data = ?, updated_at = ? WHERE member_id = ?', [data, now(), id])))
+      await d.insertObject('$__cms_member_two_step', { member_id: id, data, updated_at: now() });
+  },
+};
 
 // ---- what visitors do
 
@@ -200,6 +257,15 @@ export const login = async (req: ServerRequest, input: { [k: string]: unknown },
   }
   if (r.status === 'disabled') throw new MemberError(403, 'disabled', 'This account is switched off.');
   if (only && !only(userOf(shape(r)))) throw new MemberError(403, 'not_allowed', 'This account may not sign in here.');
+  // the code of the authenticator app, when it is on ({ code }): asked for, or wrong (a failed try)
+  const second = await secondStep(memberTwoStep, `m${r.id}`, input.code);
+  if (second) {
+    if (second.code === 'wrong_code') {
+      failed(ipKey);
+      failed(emailKey);
+    }
+    throw new MemberError(401, second.code, second.message, field('code', second.code === 'two_step' ? 'required' : 'format'));
+  }
   tries.delete(emailKey);
   await d.execute('UPDATE $__cms_member SET last_login = ? WHERE id = ?', [now(), r.id]);
   const token = await startSession(Number(r.id));
@@ -219,7 +285,8 @@ export const changePassword = async (req: ServerRequest, input: { [k: string]: u
   if (!m) throw new MemberError(401, 'sign_in', 'Sign in first.');
   const d = await db();
   const r = await d.selectOneRow<Row>('$__cms_member', ['password'], { id: m.id });
-  if (!r || !(await CryptoUtils.verifyPasswordAsync(typeof input.old === 'string' ? input.old : '', r.password)))
+  // (an account without a password, signed in with Apple, a phone …: sets one without the old one)
+  if (!r || (r.password && !(await CryptoUtils.verifyPasswordAsync(typeof input.old === 'string' ? input.old : '', r.password))))
     throw new MemberError(400, 'invalid', 'The password is wrong.', field('old', 'format', { message: L('account.wrongPassword', 'The password is wrong') }));
   const password = checkPassword(input.password);
   if (input.password2 !== undefined && input.password2 !== input.password) throw new MemberError(400, 'invalid', 'The passwords are not the same.', field('password2', 'same'));
@@ -354,11 +421,69 @@ export const resetPassword = async (req: ServerRequest, input: { [k: string]: un
   return { user: userOf(shape(r)), token };
 };
 
+// ---- a deleted account: by the member (the stores want it in the app) or by an editor
+
+type MemberDeletedHook = (member: { id: number; user: string; email: string }) => Promise<void> | void;
+const deletedHooks: MemberDeletedHook[] = [];
+/** the app's own data of a member, when the account is deleted (before the member's row goes; an error stops it) */
+export const onMemberDeleted = (fn: MemberDeletedHook) => void deletedHooks.push(fn);
+
+/**
+ * All of a member: sign-ins, codes, notices, comments (the answers to them go one up), payments and the records of
+ * collections kept without them (created_by, updated_by empty) or deleted (memberDeleted: 'delete'), the app's data
+ * (onMemberDeleted), the account. The history of records stays (what was done, by a name).
+ */
 export const deleteMember = async (id: number) => {
   const d = await db();
+  const r = await d.selectOneRow<Row>('$__cms_member', ['id', 'email'], { id });
+  if (!r) throw new MemberError(404, 'no_member', 'No such member.');
+  const user = `m${id}`;
+  for (const fn of deletedHooks) await fn({ id, user, email: r.email });
+  for (const def of (await allCollections()).values()) {
+    const t = table(def.name);
+    if (def.memberDeleted === 'delete') await d.execute(`DELETE FROM ${t} WHERE created_by = ?`, [user]);
+    else await d.execute(`UPDATE ${t} SET created_by = NULL WHERE created_by = ?`, [user]);
+    await d.execute(`UPDATE ${t} SET updated_by = NULL WHERE updated_by = ?`, [user]);
+  }
+  for (const c of await d.select<{ id: number; parent_id: number | null }>('SELECT id, parent_id FROM $__cms_comment WHERE member_id = ?', [user])) {
+    await d.execute('UPDATE $__cms_comment SET parent_id = ? WHERE parent_id = ?', [c.parent_id ?? null, c.id]);
+    await d.execute('DELETE FROM $__cms_comment WHERE id = ?', [c.id]);
+  }
+  await d.execute('DELETE FROM $__cms_notice WHERE member_id = ?', [user]);
+  await d.execute('UPDATE $__cms_payment SET member_id = NULL WHERE member_id = ?', [user]);
   await d.execute('DELETE FROM $__cms_member_reset WHERE member_id = ?', [id]);
+  await d.execute('DELETE FROM $__cms_member_identity WHERE member_id = ?', [id]);
+  await d.execute('DELETE FROM $__cms_member_two_step WHERE member_id = ?', [id]);
+  if (r.email.startsWith('phone:')) await d.execute('DELETE FROM $__cms_member_code WHERE target = ?', [r.email]);
   await d.execute('DELETE FROM $__cms_member_session WHERE member_id = ?', [id]);
   if (!changed(await d.execute('DELETE FROM $__cms_member WHERE id = ?', [id]))) throw new MemberError(404, 'no_member', 'No such member.');
+};
+
+/** a sign-in this recent says it is them (an account without a password: signed in with Apple, Google …) */
+const RECENT = 10 * 60000;
+
+/** the member deletes their own account ({ password }); signed out at once */
+export const deleteOwnAccount = async (req: ServerRequest, input: { [k: string]: unknown }) => {
+  const m = await memberOf(req);
+  if (!m) throw new MemberError(401, 'sign_in', 'Sign in first.');
+  const ipKey = `ip:${ipOf(req)}`;
+  const memberKey = `member:${m.id}`;
+  if (blocked(ipKey) || blocked(memberKey)) throw new MemberError(429, 'too_many', 'Too many tries. Wait a few minutes.');
+  const d = await db();
+  const r = await d.selectOneRow<{ password: string }>('$__cms_member', ['password'], { id: m.id });
+  if (r?.password) {
+    if (!(await CryptoUtils.verifyPasswordAsync(typeof input.password === 'string' ? input.password : '', r.password))) {
+      failed(ipKey);
+      failed(memberKey);
+      throw new MemberError(400, 'invalid', 'The password is wrong.', field('password', 'format', { message: L('account.wrongPassword', 'The password is wrong') }));
+    }
+  } else {
+    const s = await d.selectOneRow<{ created_at: string }>('$__cms_member_session', ['created_at'], { token_hash: hashOf(tokenOf(req)) });
+    if (!s || Date.now() - Date.parse(s.created_at) > RECENT) throw new MemberError(403, 'sign_in_again', 'Sign in again, then delete the account.');
+  }
+  await deleteMember(m.id);
+  setCookie(req, '');
+  return {};
 };
 
 // ---- members in the admin of lupine.api: an editor gives a member the role admin (Members), and they sign in at
@@ -387,15 +512,22 @@ export const useMemberAdmins = (roles: string[] = ['admin']) => {
       return u && isAdmin(u) ? adminAnswer(u) : false;
     }
     try {
-      const r = await login(req, { email: username, password }, isAdmin);
+      // (the code of the two-step sign-in: c of the admin's sign-in)
+      const r = await login(req, { email: username, password, code: (req.locals.json?.() as any)?.c }, isAdmin);
       if (send) ApiHelper.sendJson(req, res, { status: 'ok', message: 'Signed in.', appLogin: 1, user: adminAnswer(r.user) } as any);
       return true;
-    } catch {
+    } catch (e) {
+      // the password was right: the admin asks for the code
+      if (e instanceof MemberError && (e.code === 'two_step' || e.code === 'wrong_code')) {
+        if (send) ApiHelper.sendJson(req, res, { status: 'error', code: e.code, message: e.message } as any);
+        return true;
+      }
       return false;
     }
   };
   (check as any)[MEMBER_ADMIN] = true;
   adminApiHelper.setAppAdminHookCheckLogin(check);
+  adminApiHelper.setTwoStepStore(memberTwoStep);
   adminApiHelper.setAppAdminHookLogout(async (req, res) => {
     if (prevLogout) await prevLogout(req, res);
     await logout(req).catch(() => undefined);

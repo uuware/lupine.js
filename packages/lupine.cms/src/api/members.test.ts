@@ -4,6 +4,7 @@ import { apiCache, DbHelper } from 'lupine.api';
 import { changePassword, deleteMember, forgotPassword, listMembers, login, logout, memberOf, MemberError, register, resetPassword, saveMember, saveProfile, setMemberOptions } from './members';
 import { setSiteMail } from './mail';
 import type { MailMessage } from './flows';
+import { testDb } from './test-db';
 
 /** a request as the members see it: headers, the cookies (set ones are kept, as a browser does) */
 const browser = (ip = '10.0.0.1') => {
@@ -31,7 +32,7 @@ const fails = async (p: Promise<unknown>, code: string, field?: string) => {
 };
 
 test('members: sign up, sign in, the token of an app, a new password, switched off', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 't_' });
+  const db = await testDb('t_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(async () => {
     apiCache.set(apiCache.KEYS.DB, undefined);
@@ -98,7 +99,7 @@ test('members: sign up, sign in, the token of an app, a new password, switched o
 });
 
 test('members: too many wrong passwords wait', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 't_' });
+  const db = await testDb('t_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(async () => {
     apiCache.set(apiCache.KEYS.DB, undefined);
@@ -114,7 +115,7 @@ test('members: too many wrong passwords wait', async (t) => {
 });
 
 test('members: a forgotten password, a code by mail', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'r_' });
+  const db = await testDb('r_');
   apiCache.set(apiCache.KEYS.DB, db);
   const sent: MailMessage[] = [];
   t.after(async () => {

@@ -9,6 +9,7 @@ import {
   problemsOf, retryJob, runFlow, runJobs, runScheduled, saveFlow, setFlowServices,
 } from './flows';
 import './flow-actions';
+import { testDb } from './test-db';
 
 const ed: Who = { user: { id: 'ed', name: 'ed' }, editor: true };
 const ann: Who = { user: { id: 'ann', roles: ['member'] } };
@@ -19,7 +20,7 @@ const errorsOf = (r: { errors?: { [k: string]: { error: string } } }) =>
     .join(',');
 
 test('flows: checks, writes undone, logic, record triggers, jobs, schedules', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'f_' });
+  const db = await testDb('f_');
   apiCache.set(apiCache.KEYS.DB, db);
   autoRunJobs(false);
   t.after(async () => {

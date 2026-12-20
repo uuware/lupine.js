@@ -16,13 +16,14 @@ import { starterBundle } from '../templates/starter';
 import './flow-actions';
 import { deleteMedia, putMedia, readMedia } from './media';
 import { createPage, deletePage, getPage, getSite, listPages, publishPage, saveDraft, saveSite } from './store';
+import { testDb } from './test-db';
 
 const ed: Who = { user: { id: 'ed', name: 'ed' }, editor: true };
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c40000000049454e44ae426082', 'hex');
 const page = (id: string, p: string | undefined, title: string): PageDoc => ({ ...newDoc(id, 'page', p), meta: { title } });
 
 test('a site in one file: exported, imported into an empty site, kept or replaced, cycles, errors', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'b_' });
+  const db = await testDb('b_');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cms-bundle-'));
   apiCache.set(apiCache.KEYS.DB, db);
   apiCache.set(apiCache.KEYS.APP_DATA, { dataPath: dir } as any);
@@ -135,7 +136,7 @@ test('a site in one file: exported, imported into an empty site, kept or replace
 });
 
 test('the site a new app starts with: every page, collection, record and flow comes in; the form runs its flow', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 's_' });
+  const db = await testDb('s_');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cms-starter-'));
   apiCache.set(apiCache.KEYS.DB, db);
   apiCache.set(apiCache.KEYS.APP_DATA, { dataPath: dir } as any);

@@ -6,12 +6,13 @@ import {
   cancelSchedule, createPage, deletePage, getPage, listRevisions, listSchedules, publishedSet, publishPage, runSchedules, saveDraft, setSchedule,
 } from './store';
 import { onceAcrossProcesses } from './db';
+import { testDb } from './test-db';
 
 const titled = (id: string, title: string) => ({ ...newDoc(id, 'page', '/' + id), meta: { title } });
 const live = async (id: string) => (await publishedSet()).docs.get(id)?.meta?.title;
 
 test('publishing and taking offline at a time', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 't_' });
+  const db = await testDb('t_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(async () => {
     apiCache.set(apiCache.KEYS.DB, undefined);
@@ -72,7 +73,7 @@ test('publishing and taking offline at a time', async (t) => {
 });
 
 test('work that one process of several does', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 't_' });
+  const db = await testDb('t_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(async () => {
     apiCache.set(apiCache.KEYS.DB, undefined);

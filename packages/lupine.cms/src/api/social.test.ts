@@ -9,6 +9,7 @@ import { createRecord, DataError, deleteRecord, saveCollection, updateRecord, Wh
 import { addComment, deleteComment, editComment, listComments, setCommentStatus } from './comments';
 import { listNotices, notify, readNotices } from './notices';
 import { changesOf, waitForChange } from './live';
+import { testDb } from './test-db';
 
 const ed: Who = { user: { id: 'ed' }, editor: true };
 const ann: Who = { user: { id: 'm1', name: 'Ann', roles: ['member'] } };
@@ -28,7 +29,7 @@ const refused = async (p: Promise<unknown>) => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 test('comments, notices, live numbers', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'so_' });
+  const db = await testDb('so_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(() => apiCache.set(apiCache.KEYS.DB, undefined));
 

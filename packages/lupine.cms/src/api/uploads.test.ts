@@ -11,6 +11,7 @@ import { CollectionDef, checkValue, UPLOAD_MAX, uploadRules } from '../shared/co
 import { saveCollection, Who } from './collections';
 import { saveFlow } from './flows';
 import { mayUpload, uploadToField } from './uploads';
+import { testDb } from './test-db';
 
 const ed: Who = { user: { id: 'ed', name: 'ed' }, editor: true };
 const member: Who = { user: { id: 'm1', name: 'm', roles: ['member'] } };
@@ -33,7 +34,7 @@ test('uploads: the rules of a field', () => {
 
 test('uploads: who may, and what is refused', async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cms-up-'));
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'u_' });
+  const db = await testDb('u_');
   apiCache.set(apiCache.KEYS.DB, db);
   apiCache.set(apiCache.KEYS.APP_DATA, { dataPath: dir } as any);
   t.after(async () => {
@@ -94,7 +95,7 @@ test('uploads: who may, and what is refused', async (t) => {
 test('media of a template on a new site: the folder of the media is made', async (t) => {
   const { importBundle } = await import('./bundle');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cms-new-'));
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'n_' });
+  const db = await testDb('n_');
   apiCache.set(apiCache.KEYS.DB, db);
   apiCache.set(apiCache.KEYS.APP_DATA, { dataPath: dir } as any);
   t.after(async () => {

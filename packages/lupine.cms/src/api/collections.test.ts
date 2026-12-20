@@ -3,6 +3,7 @@ import assert from 'node:assert';
 import { apiCache, DbHelper } from 'lupine.api';
 import type { CollectionDef } from '../shared/collections';
 import { aggregateRecords, createRecord, DataError, deleteCollection, deleteRecord, getCollection, getRecord, listCollections, listRecords, onRecord, saveCollection, updateRecord, Who } from './collections';
+import { testDb } from './test-db';
 
 const editor: Who = { user: { id: 'ed' }, editor: true };
 const nobody: Who = { user: null };
@@ -20,7 +21,7 @@ const refused = async (p: Promise<unknown>) => {
 };
 
 test('collections: tables, rules, records, changes that keep the data', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 't_' });
+  const db = await testDb('t_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(async () => {
     apiCache.set(apiCache.KEYS.DB, undefined);
@@ -138,7 +139,7 @@ test('collections: tables, rules, records, changes that keep the data', async (t
 });
 
 test('tags (a list, _has, how many of each), fields unique together, a limit of new records', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'g_' });
+  const db = await testDb('g_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(async () => {
     apiCache.set(apiCache.KEYS.DB, undefined);

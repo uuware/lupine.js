@@ -107,6 +107,10 @@ export const zhDesigner: CmsTexts = {
     history: '历史', // History
     historyHint: '记下每条记录改了什么、谁改的、什么时候改的（页面的数据源“记录的变更”显示它）', // Keep what changed in each record, by whom and when (the data source History of a page shows it)
     historyOn: '保留记录的变更', // Keep the changes of records
+    memberDeleted: '会员删除账号时', // When a member deletes the account
+    memberDeletedHint: '会员自己删除账号或编辑删除会员时，这个会员建的记录怎么办', // What happens to the records of a member whose account is deleted (by them or by an editor)
+    memberDeletedKeep: '保留记录，去掉会员（订单、预约）', // Keep the records without the member (orders, bookings)
+    memberDeletedDelete: '一起删除（个人资料、笔记）', // Delete them too (profiles, notes)
     historyFields: '只记这些字段（留空：全部）', // Only these fields (empty: all)
     index: '索引', // Index
     indexHint: '按它过滤或排序的列表在记录很多时也快（引用字段自带索引）', // Lists filtered or sorted by it stay fast with many records (references have one by themselves)
@@ -420,6 +424,11 @@ export const zhDesigner: CmsTexts = {
     loadTheDataOf: '重新载入页面数据', // Load the data of the page again
     runAFlowOn: '运行流程（服务器上）', // Run a flow (on the server)
     signTheMemberOut: '会员退出登录', // Sign the member out
+    signInWith: '用 Apple、Google、微信……登录', // Sign in with Apple, Google, WeChat …
+    signInWithWhat: '用', // With
+    wechatApp: '微信（App）', // WeChat (the app)
+    weapp: '微信小程序', // WeChat mini program
+    douyin: '抖音小程序', // Douyin mini program
     whenPressed: '点击时', // When pressed
     whenChanged: '改变时', // When changed
     whenSubmitted: '提交时', // When submitted

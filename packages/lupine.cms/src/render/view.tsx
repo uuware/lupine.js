@@ -70,6 +70,7 @@ export const CmsPage = (p: {
       collections: () => route().collections,
       user: () => route().user ?? null,
       origin: r.origin,
+      logins: r.logins,
       pageId: r.page?.id,
       inherit: {},
       editing: p.editing,

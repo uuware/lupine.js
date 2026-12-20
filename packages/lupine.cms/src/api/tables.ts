@@ -5,7 +5,7 @@
 
 import type { Db } from 'lupine.api';
 import { checkValue, CollectionDef, CollectionField, SYSTEM_FIELDS } from '../shared/collections';
-import { columnType, createTableSql, DataError, decode, dropIndexSql, encode, filledCount, indexesOf, indexName, need, renameColumnSql, syncIndexes, table } from './collections';
+import { columnType, createTableSql, DataError, DbKind, decode, dropIndexSql, encode, filledCount, indexesOf, indexName, need, renameColumnSql, syncIndexes, table } from './collections';
 import { db } from './db';
 import type { ProblemKind, RebuildPlan, TableCheck, TableProblem } from '../shared/tables';
 
@@ -24,6 +24,7 @@ const columnsOf = async (d: Db, t: string) => {
 
 /** the unique indexes of a table: their names */
 const uniqueIndexes = async (d: Db, t: string, mysql: boolean): Promise<string[]> => {
+  if (d.type === 'postgres') return (await indexesOf(d, t, false)).filter((x) => x.unique).map((x) => x.name);
   if (mysql) {
     const rows = await d.select<{ Key_name: string; Non_unique: number }>(`SHOW INDEX FROM ${t}`);
     return [...new Set(rows.filter((r) => Number(r.Non_unique) === 0 && r.Key_name !== 'PRIMARY').map((r) => r.Key_name))];
@@ -33,9 +34,9 @@ const uniqueIndexes = async (d: Db, t: string, mysql: boolean): Promise<string[]
 };
 
 /** a column's type is the field's (MySQL: the type and the length of VARCHAR) */
-const sameType = (f: CollectionField, c: { type: string; len?: number }, mysql: boolean) => {
-  const want = columnType(f, mysql).toUpperCase();
-  if (!mysql) return c.type === want;
+const sameType = (f: CollectionField, c: { type: string; len?: number }, kind: DbKind) => {
+  const want = columnType(f, kind).toUpperCase();
+  if (kind !== 'mysql') return c.type === want;
   const m = /^(\w+)(?:\((\d+)\))?$/.exec(want)!;
   return c.type === m[1] && (!m[2] || c.len === undefined || c.len === Number(m[2]));
 };
@@ -66,9 +67,10 @@ export const repeats = async (d: Db, t: string, column: string) =>
   (await d.select(`SELECT ${d.escapeId(column)} FROM ${t} WHERE ${d.escapeId(column)} IS NOT NULL GROUP BY ${d.escapeId(column)} HAVING COUNT(*) > 1 LIMIT 1`)).length > 0;
 
 /** the SQL that gives a column another type: a new column, the values copied, the old one dropped */
-const retypeSql = (d: Db, t: string, f: CollectionField, mysql: boolean) => {
+const retypeSql = (d: Db, t: string, f: CollectionField, kind: DbKind) => {
   const q = (s: string) => d.escapeId(s);
-  if (mysql) return [`ALTER TABLE ${t} MODIFY COLUMN ${q(f.name)} ${columnType(f, true)}`];
+  if (kind === 'mysql') return [`ALTER TABLE ${t} MODIFY COLUMN ${q(f.name)} ${columnType(f, true)}`];
+  if (kind === 'postgres') return [`ALTER TABLE ${t} ALTER COLUMN ${q(f.name)} TYPE ${columnType(f, kind)} USING CAST(${q(f.name)} AS ${columnType(f, kind)})`];
   const tmp = `${f.name}__new`;
   return [
     `ALTER TABLE ${t} ADD COLUMN ${q(tmp)} ${columnType(f, false)}`,
@@ -82,14 +84,15 @@ const retypeSql = (d: Db, t: string, f: CollectionField, mysql: boolean) => {
  * ({ new name: column }, a draft not yet applied) */
 export const checkTable = async (def: CollectionDef, renames: { [to: string]: string } = {}): Promise<TableCheck> => {
   const d = await db();
-  const mysql = need(d) === 'mysql';
+  const kind = need(d);
+  const mysql = kind === 'mysql';
   const t = table(def.name);
   const q = (s: string) => d.escapeId(s);
   const sqlOf = (s: string) => real(d, s);
   const cols = await columnsOf(d, t);
-  const base = { table: real(d, t), db: (mysql ? 'mysql' : 'sqlite') as 'mysql' | 'sqlite' };
+  const base = { table: real(d, t), db: kind };
   if (!cols) {
-    const sql = [createTableSql(def, mysql, d), ...def.fields.filter((f) => f.unique).map((f) => `CREATE UNIQUE INDEX ${indexName(def.name, f.name)} ON ${t} (${q(f.name)})`)];
+    const sql = [createTableSql(def, kind, d), ...def.fields.filter((f) => f.unique).map((f) => `CREATE UNIQUE INDEX ${indexName(def.name, f.name)} ON ${t} (${q(f.name)})`)];
     return { ...base, exists: false, count: 0, columns: [], problems: [{ kind: 'no_table', name: def.name, safe: true, sql: sql.map(sqlOf) }] };
   }
   const count = Number((await d.select<{ c: number }>(`SELECT COUNT(*) AS c FROM ${t}`))[0]?.c ?? 0);
@@ -105,16 +108,16 @@ export const checkTable = async (def: CollectionDef, renames: { [to: string]: st
     const col = colOf.get(f.name)!;
     const c = byName.get(col);
     if (!c) {
-      problems.push({ kind: 'missing', name: f.name, expected: columnType(f, mysql), safe: true, sql: [sqlOf(`ALTER TABLE ${t} ADD COLUMN ${q(f.name)} ${columnType(f, mysql)}`)] });
+      problems.push({ kind: 'missing', name: f.name, expected: columnType(f, kind), safe: true, sql: [sqlOf(`ALTER TABLE ${t} ADD COLUMN ${q(f.name)} ${columnType(f, kind)}`)] });
       continue;
     }
     if (col !== f.name) problems.push({ kind: 'rename', name: f.name, from: col, safe: true, sql: [sqlOf(renameColumnSql(d, t, col, f.name, f, mysql))] });
     const filled = await filledCount(d, def.name, col);
     const unfit = filled ? await unfitCount(d, t, col, f) : 0;
-    if (!sameType(f, c, mysql)) {
+    if (!sameType(f, c, kind)) {
       problems.push({
-        kind: 'type', name: f.name, expected: columnType(f, mysql), actual: c.len ? `${c.type}(${c.len})` : c.type, filled, unfit, safe: unfit === 0,
-        sql: retypeSql(d, t, f, mysql).map(sqlOf),
+        kind: 'type', name: f.name, expected: columnType(f, kind), actual: c.len ? `${c.type}(${c.len})` : c.type, filled, unfit, safe: unfit === 0,
+        sql: retypeSql(d, t, f, kind).map(sqlOf),
       });
     } else if (unfit) problems.push({ kind: 'values', name: f.name, expected: f.type, filled, unfit, safe: false, sql: [] });
   }
@@ -146,12 +149,13 @@ export const checkTable = async (def: CollectionDef, renames: { [to: string]: st
 };
 
 /** a column takes the field's type, its values converted (those that don't fit: empty) */
-const retype = async (d: Db, def: CollectionDef, f: CollectionField, mysql: boolean) => {
+const retype = async (d: Db, def: CollectionDef, f: CollectionField, kind: DbKind) => {
+  const mysql = kind === 'mysql';
   const t = table(def.name);
   const q = (s: string) => d.escapeId(s);
   const tmp = `${f.name}__new`;
   await d.execute(dropIndexSql(t, indexName(def.name, f.name), mysql)).catch(() => undefined);
-  await d.execute(`ALTER TABLE ${t} ADD COLUMN ${q(tmp)} ${columnType(f, mysql)}`);
+  await d.execute(`ALTER TABLE ${t} ADD COLUMN ${q(tmp)} ${columnType(f, kind)}`);
   await copyValues(d, t, f.name, t, tmp, f);
   await d.execute(`ALTER TABLE ${t} DROP COLUMN ${q(f.name)}`);
   await d.execute(mysql ? `ALTER TABLE ${t} CHANGE COLUMN ${q(tmp)} ${q(f.name)} ${columnType(f, true)}` : `ALTER TABLE ${t} RENAME COLUMN ${q(tmp)} TO ${q(f.name)}`);
@@ -176,21 +180,22 @@ const copyValues = async (d: Db, from: string, fromCol: string, to: string, toCo
  * unique indexes); the check after them */
 export const fixTable = async (def: CollectionDef): Promise<TableCheck> => {
   const d = await db();
-  const mysql = need(d) === 'mysql';
+  const kind = need(d);
+  const mysql = kind === 'mysql';
   const t = table(def.name);
   const q = (s: string) => d.escapeId(s);
   const before = await checkTable(def);
   for (const p of before.problems.filter((x) => x.safe)) {
     const f = def.fields.find((x) => x.name === p.name);
     if (p.kind === 'no_table') {
-      await d.execute(createTableSql(def, mysql, d));
+      await d.execute(createTableSql(def, kind, d));
       for (const u of def.fields.filter((x) => x.unique)) await d.execute(`CREATE UNIQUE INDEX ${indexName(def.name, u.name)} ON ${t} (${q(u.name)})`);
-    } else if (p.kind === 'missing' && f) await d.execute(`ALTER TABLE ${t} ADD COLUMN ${q(f.name)} ${columnType(f, mysql)}`);
+    } else if (p.kind === 'missing' && f) await d.execute(`ALTER TABLE ${t} ADD COLUMN ${q(f.name)} ${columnType(f, kind)}`);
     else if (p.kind === 'extra') {
       await d.execute(dropIndexSql(t, indexName(def.name, p.name), mysql)).catch(() => undefined);
       await d.execute(`ALTER TABLE ${t} DROP COLUMN ${q(p.name)}`);
     } else if (p.kind === 'type' && f) {
-      await retype(d, def, f, mysql);
+      await retype(d, def, f, kind);
       if (f.unique && !(await repeats(d, t, f.name))) await d.execute(`CREATE UNIQUE INDEX ${indexName(def.name, f.name)} ON ${t} (${q(f.name)})`);
     } else if (p.kind === 'no_index') await d.execute(`CREATE UNIQUE INDEX ${indexName(def.name, p.name)} ON ${t} (${q(p.name)})`);
     else if (p.kind === 'extra_index') await d.execute(dropIndexSql(t, indexName(def.name, p.name), mysql));
@@ -224,7 +229,8 @@ const backupName = async (d: Db, t: string) => {
   const names = new Set(await d.getAllTableNames());
   for (let at = Date.now(); ; at += 1000) if (!names.has(real(d, `${t}__bak_${stamp(at)}`))) return `${t}__bak_${stamp(at)}`;
 };
-/** our indexes of a table (unique and plain): SQLite names them for the database, so a table renamed to a backup lets them go */
+/** our indexes of a table (unique and plain): SQLite and PostgreSQL name them for the database, so a table renamed to a
+ * backup lets them go */
 const dropOwnIndexes = async (d: Db, def: CollectionDef, realTable: string, mysql: boolean) => {
   if (mysql) return;
   const ours = real(d, indexName(def.name, ''));
@@ -237,7 +243,8 @@ const addUniqueIndexes = async (d: Db, def: CollectionDef) => {
 /** a new table by the definition; the old one renamed to <table>__bak_<time>, its values copied over (ids, dates, who) */
 export const rebuildTable = async (def: CollectionDef): Promise<RebuildPlan & { backup: string }> => {
   const d = await db();
-  const mysql = need(d) === 'mysql';
+  const kind = need(d);
+  const mysql = kind === 'mysql';
   const plan = await rebuildPlan(def);
   if (plan.repeated.length) throw new DataError(409, 'not_unique', `${plan.repeated.join(', ')}: values are there more than once.`);
   const t = table(def.name);
@@ -246,7 +253,7 @@ export const rebuildTable = async (def: CollectionDef): Promise<RebuildPlan & { 
   await dropOwnIndexes(d, def, t, mysql);
   await d.execute(`ALTER TABLE ${t} RENAME TO ${bak}`);
   try {
-    await d.execute(createTableSql(def, mysql, d));
+    await d.execute(createTableSql(def, kind, d));
     const cols = [...SYSTEM_FIELDS, ...plan.kept].map(q).join(', ');
     await d.execute(`INSERT INTO ${t} (${cols}) SELECT ${cols} FROM ${bak}`);
     for (const c of plan.converted) await copyValues(d, bak, c.name, t, c.name, def.fields.find((f) => f.name === c.name)!);

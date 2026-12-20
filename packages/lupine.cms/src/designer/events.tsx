@@ -23,6 +23,7 @@ const ACTIONS: { action: ActionDef['action']; label: () => string; make: () => A
   { action: 'reload', label: () => T('events.loadTheDataOf', 'Load the data of the page again'), make: () => ({ action: 'reload' }) },
   { action: 'flow.run', label: () => T('events.runAFlowOn', 'Run a flow (on the server)'), make: () => ({ action: 'flow.run', flow: '' }) },
   { action: 'member.logout', label: () => T('events.signTheMemberOut', 'Sign the member out'), make: () => ({ action: 'member.logout' }) },
+  { action: 'member.with', label: () => T('events.signInWith', 'Sign in with Apple, Google, WeChat …'), make: () => ({ action: 'member.with', provider: 'apple' }) },
   { action: 'print', label: () => T('events.print', 'Print the page'), make: () => ({ action: 'print' }) },
   { action: 'csv', label: () => T('events.csv', 'Download records (CSV)'), make: () => ({ action: 'csv', collection: ds.collections()[0]?.name || '' }) },
 ];
@@ -141,6 +142,14 @@ const ActionEditor = (p: { id: string; event: string; index: number }) => {
           { value: 'light', label: T('events.light', 'Light') },
           { value: 'dark', label: T('events.dark', 'Dark') },
           { value: 'system', label: T('events.asTheDevice', 'As the device') },
+        ])
+      ) : kind === 'member.with' ? (
+        field('provider', 'select', T('events.signInWithWhat', 'With'), [
+          { value: 'apple', label: 'Apple' },
+          { value: 'google', label: 'Google' },
+          { value: 'wechat', label: T('events.wechatApp', 'WeChat (the app)') },
+          { value: 'weapp', label: T('events.weapp', 'WeChat mini program') },
+          { value: 'douyin', label: T('events.douyin', 'Douyin mini program') },
         ])
       ) : kind === 'lang' ? (
         field('lang', 'select', T('events.language', 'Language'), ds.site().langs.map((l) => ({ value: l, label: ds.site().langNames?.[l] || l })))

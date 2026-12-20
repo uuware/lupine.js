@@ -8,6 +8,7 @@ import type { BlockSchema } from '../blocks/registry';
 import { newDoc } from '../shared/model';
 import './flow-actions';
 import { mcpGet, mcpPost, saveBlockCatalog } from './mcp';
+import { testDb } from './test-db';
 
 /** a request to /api/cms/mcp and what was answered */
 const send = async (body: unknown, key: string | null = 'devadmin:Mcp#Pass1', ip = '10.0.0.1') => {
@@ -50,12 +51,7 @@ const tool = async (name: string, args: object = {}) => {
 };
 
 test('MCP: the key, the protocol and the tools', async (t) => {
-  const db = await DbHelper.createInstance({
-    ...DbHelper.getDefaultDbConfig(),
-    type: 'sqlite',
-    sqliteConfig: { filename: ':memory:' },
-    tablePrefix: 'c_',
-  });
+  const db = await testDb('c_');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cms-mcp-'));
   apiCache.set(apiCache.KEYS.DB, db);
   apiCache.set(apiCache.KEYS.APP_DATA, { dataPath: dir } as any);

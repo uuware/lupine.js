@@ -140,6 +140,11 @@ export interface CollectionDef {
   uniqueTogether?: string[][];
   /** what changed in each record, by whom and when (the data source history); { fields }: only these fields */
   history?: boolean | { fields: string[] };
+  /**
+   * the records of a member whose account is deleted (they deleted it, or an editor did): 'keep' (default) keeps them
+   * without the member (created_by and updated_by empty: orders, bookings); 'delete' deletes them too (profiles, notes)
+   */
+  memberDeleted?: 'keep' | 'delete';
   /** how many records a member may add in some minutes ({ max: 5, minutes: 10 }); admins and the server: any */
   limit?: { max: number; minutes: number };
   /**
@@ -303,6 +308,8 @@ export const checkCollection = (def: CollectionDef, others: string[] = []): DefP
   }
   if (def.history !== undefined && def.history !== true && def.history !== false && !(isObject(def.history) && Array.isArray(def.history.fields) && def.history.fields.every((x) => typeof x === 'string' && seen.has(x))))
     err('bad_history', 'history: true, or { fields: [fields whose changes are kept] }.');
+  if (def.memberDeleted !== undefined && def.memberDeleted !== 'keep' && def.memberDeleted !== 'delete')
+    err('bad_member_deleted', "memberDeleted: 'keep' or 'delete'.");
   if (def.limit !== undefined && (!isObject(def.limit) || !(Number(def.limit.max) >= 1) || !(Number(def.limit.minutes) > 0)))
     err('bad_limit', 'limit: { max (1 or more), minutes (more than 0) }.');
   if (def.titleField !== undefined && def.titleField !== '' && !names.has(def.titleField)) err('bad_title_field', `There is no field ${def.titleField}.`);

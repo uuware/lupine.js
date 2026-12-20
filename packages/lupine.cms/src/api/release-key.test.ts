@@ -5,6 +5,7 @@ import os from 'os';
 import path from 'path';
 import { apiCache, apiStorage, asyncLocalStorage, CryptoUtils, DbHelper, DEV_ADMIN_PASS_KEY_NAME, DEV_ADMIN_USER_KEY_NAME } from 'lupine.api';
 import { CmsApi } from './index';
+import { testDb } from './test-db';
 
 const router = new CmsApi({ langs: ['en'] }).getRouter();
 
@@ -38,7 +39,7 @@ const call = async (key: string | null, ip: string, url = '/release/packages') =
 };
 
 test('releases: the key is a token of the Access tokens page or <DEV_ADMIN_USER>:<password>', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'r_' });
+  const db = await testDb('r_');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cms-release-'));
   apiCache.set(apiCache.KEYS.DB, db);
   apiCache.set(apiCache.KEYS.APP_DATA, { dataPath: dir } as any);

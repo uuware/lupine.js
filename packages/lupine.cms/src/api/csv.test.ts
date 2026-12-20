@@ -5,11 +5,12 @@ import type { CollectionDef } from '../shared/collections';
 import { parseCsv } from '../shared/csv';
 import { createRecord, listRecords, onRecord, saveCollection, Who } from './collections';
 import { exportCsv, importCsv } from './csv';
+import { testDb } from './test-db';
 
 const ed: Who = { user: { id: 'ed', name: 'ed' }, editor: true };
 
 test('csv of records: export, a check first, then written (new and changed), errors by line', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'v_' });
+  const db = await testDb('v_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(async () => {
     apiCache.set(apiCache.KEYS.DB, undefined);
@@ -63,7 +64,7 @@ test('csv of records: export, a check first, then written (new and changed), err
 });
 
 test('csv of a member: by the rules of export, their own records, the fields it allows', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'v_' });
+  const db = await testDb('v_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(async () => {
     apiCache.set(apiCache.KEYS.DB, undefined);

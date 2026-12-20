@@ -30,6 +30,13 @@ export const zhSite: CmsTexts = {
   },
   form: {
     sign_in: '请先登录。', // Sign in first.
+    sign_in_again: '请重新登录一次，再删除账号。', // Sign in again, then delete the account.
+    no_sms: '这个网站不能发短信。', // This site can't send SMS.
+    two_step: '请输入验证器 App 里的验证码。', // Enter the code of the authenticator app.
+    wrong_code: '验证码不对。', // The code is wrong.
+    no_login: '这种登录方式还没有设置。', // This way to sign in is not set up.
+    wrong_token: '登录没有成功，请再试一次。', // The sign-in is not valid. Try again.
+    provider_down: '连不上登录服务。', // The sign-in service could not be reached.
     wrong_login: '邮箱或密码不对。', // The email or the password is wrong.
     disabled: '这个账号已停用。', // This account is switched off.
     no_signup: '现在不能注册。', // Signing up is closed.
@@ -79,6 +86,19 @@ export const zhSite: CmsTexts = {
     codeLine: '设置新密码的验证码：{code}', // Your code to set a new password: {code}
     codeMinutes: '{minutes} 分钟内有效。', // It works for {minutes} minutes.
     codeNotYou: '如果不是你要的，不用理会这封邮件。', // If you didn't ask for it, nothing needs to be done.
+    deleteAccount: '删除账号', // Delete the account
+    passwordToDelete: '密码（确认删除账号）', // The password (to delete the account)
+    deleted: '账号已删除。', // The account is deleted.
+    phone: '手机号', // Phone number
+    smsCodeField: '短信验证码', // The code from the SMS
+    phoneCode: '手机号登录：获取验证码', // Sign in with a phone: get a code
+    phoneSignIn: '手机号登录：输入验证码', // Sign in with a phone: the code
+    smsSent: '验证码已发送到手机。', // A code is on its way to the phone.
+    smsCode: '{code} 是你在 {site} 的验证码，{minutes} 分钟内有效。', // {code} is your code for {site}. It works for {minutes} minutes.
+    notAPhone: '不是手机号', // Not a phone number
+    twoStepTitle: '两步验证', // Two-step sign-in
+    twoStepWrong: '验证码不对，请再试一次。', // The code is wrong. Try again.
+    twoStepAsk: '验证器 App 里的验证码，或者一个备用码', // The code of the authenticator app, or a backup code
   },
   site: {
     mayNotSee: '没有权限查看这个页面。', // You may not see this page.

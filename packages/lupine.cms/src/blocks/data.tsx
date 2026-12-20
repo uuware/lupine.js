@@ -5,7 +5,7 @@
 
 import { Child, createEffect, createSignal, For, onCleanup, Platform, ScrollView, serverRequest, Switch, Text, TextInput, untrack, View } from 'lupine.native.core';
 import { Markdown } from 'lupine.native.components/markdown';
-import { Checkbox, col, DatePicker, DateTimePicker, Field, fileName, formUpload, mimeType, Paging, PasswordField, Radio, Select, Stepper, TextField, Toast, Upload, UploadFile, webHref } from 'lupine.native.components';
+import { Checkbox, col, DatePicker, MessageBox, DateTimePicker, Field, fileName, formUpload, mimeType, Paging, PasswordField, Radio, Select, Stepper, TextField, Toast, Upload, UploadFile, webHref } from 'lupine.native.components';
 import { localState, setLocal } from '../render/local';
 import * as icons from 'lupine.core/icons';
 import { createMemo } from 'lupine.core';
@@ -382,6 +382,13 @@ export const formOf = (ctx: RenderCtx) => ctx.up?.form as FormApi | undefined;
 /** the answers of the server to a form, by their code (the key of each: form.<code>) */
 const GENERAL: { [code: string]: string } = {
   sign_in: 'Sign in first.',
+  sign_in_again: 'Sign in again, then delete the account.',
+  no_sms: "This site can't send SMS.",
+  two_step: 'Enter the code of the authenticator app.',
+  wrong_code: 'The code is wrong.',
+  no_login: 'This way to sign in is not set up.',
+  wrong_token: 'The sign-in is not valid. Try again.',
+  provider_down: 'The sign-in service could not be reached.',
   wrong_login: 'The email or the password is wrong.',
   disabled: 'This account is switched off.',
   no_signup: 'Signing up is closed.',
@@ -512,11 +519,22 @@ defineBlock({
       setBusy(true);
       const hp = untrack(trap);
       const caught = hp ? { _hp: hp } : {};
-      const answer = accountDef
-        ? await cmsMember(account as AccountForm, { ...(account === 'forgot' ? { ...data, lang } : data), ...caught })
+      let answer = accountDef
+        ? await cmsMember(account as AccountForm, { ...(account === 'forgot' || account === 'phone-code' ? { ...data, lang } : data), ...caught })
         : flow
           ? await cmsFlow(flow, { ...extraValues(), ...data, ...(id ? { id } : {}) }, 'save', hp)
           : await cmsData(id ? 'update' : 'create', id ? { c: c.name, id, data } : { c: c.name, data, ...caught });
+      // two-step sign-in: the code of the authenticator app (or a backup code), asked for and sent with the rest
+      while (account === 'login' && (answer.code === 'two_step' || answer.code === 'wrong_code')) {
+        const code = await MessageBox.prompt({
+          title: cmsText('account.twoStepTitle', 'Two-step sign-in', lang),
+          message: answer.code === 'wrong_code' ? cmsText('account.twoStepWrong', 'The code is wrong. Try again.', lang) : cmsText('account.twoStepAsk', 'The code of the authenticator app, or a backup code', lang),
+          required: true,
+          maxLength: 12,
+        });
+        if (!code) break;
+        answer = await cmsMember('login', { ...data, code: code.trim() });
+      }
       setBusy(false);
       // no connection: a new record waits on the device (the outbox), it goes when there is one
       if (answer.status !== 'ok' && answer.code === 'offline' && !accountDef && !id && !hp && b.get('offline')) {
@@ -528,9 +546,17 @@ defineBlock({
       if (answer.status === 'ok') {
         if (!id && b.get('reset') !== false && account !== 'profile') setValues(start());
         // (a forgotten password: the email, for the page of the code)
-        const record = accountDef ? answer.user ?? { ...data, ...(typeof answer.email === 'string' ? { email: answer.email } : {}) } : flow ? answer.output : answer.item;
+        const record = accountDef
+          ? answer.user ?? { ...data, ...(typeof answer.email === 'string' ? { email: answer.email } : {}), ...(typeof answer.phone === 'string' ? { phone: answer.phone } : {}) }
+          : flow ? answer.output : answer.item;
         const done =
-          account === 'forgot' ? cmsText('account.codeSent', 'If there is an account with this email, a code is on its way.', lang) : accountDef ? cmsText('form.done', 'Done.', lang) : cmsText('form.sent', 'Sent.', lang);
+          account === 'forgot'
+            ? cmsText('account.codeSent', 'If there is an account with this email, a code is on its way.', lang)
+            : account === 'phone-code'
+              ? cmsText('account.smsSent', 'A code is on its way to the phone.', lang)
+              : account === 'delete'
+              ? cmsText('account.deleted', 'The account is deleted.', lang)
+              : accountDef ? cmsText('form.done', 'Done.', lang) : cmsText('form.sent', 'Sent.', lang);
         if (!(await after('success', { record }))) Toast.success(done);
         return true;
       }

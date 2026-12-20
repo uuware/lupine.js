@@ -14,7 +14,7 @@ export interface Problem {
   field?: string;
 }
 
-const ACTIONS = new Set(['go', 'back', 'open', 'toast', 'set', 'list', 'lang', 'theme', 'call', 'form.submit', 'reload', 'member.logout', 'flow.run', 'csv', 'print']);
+const ACTIONS = new Set(['go', 'back', 'open', 'toast', 'set', 'list', 'lang', 'theme', 'call', 'form.submit', 'reload', 'member.logout', 'member.with', 'flow.run', 'csv', 'print']);
 /** a document is at most this long (JSON) */
 export const MAX_DOC_LENGTH = 2_000_000;
 

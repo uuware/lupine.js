@@ -36,7 +36,8 @@ export { navigator, setNavigator, pathIn, appLang, setAppLang, isExternal } from
 export { setCmsPack, cmsPack } from './render/pack';
 export { setPackPreview, packPreview } from './render/pack-update';
 export type { PackReader } from './render/pack';
-export { loadRoute, pageAnswer, keptAnswer, preloadPage, setCmsServer, clearCmsCache, cmsData, cmsFlow, cmsMember, cmsCall, watchLive, reloadPages, assetUrl, cmsStaticBase } from './render/client';
+export { loadRoute, pageAnswer, keptAnswer, preloadPage, setCmsServer, clearCmsCache, cmsData, cmsFlow, cmsMember, cmsMemberWith, setMemberProof, cmsCall, watchLive, reloadPages, assetUrl, cmsStaticBase } from './render/client';
+export type { MemberProvider, MemberProof } from './render/client';
 export type { RouteAnswer, RouteRequest, DataAnswer } from './render/client';
 export { outbox, flushOutbox, queueWrite } from './render/outbox';
 export type { OutboxItem } from './render/outbox';

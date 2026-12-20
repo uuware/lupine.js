@@ -27,7 +27,7 @@ export interface TableProblem {
 export interface TableCheck {
   /** the table's name in the database */
   table: string;
-  db: 'sqlite' | 'mysql';
+  db: 'sqlite' | 'mysql' | 'postgres';
   exists: boolean;
   count: number;
   columns: { name: string; type: string }[];

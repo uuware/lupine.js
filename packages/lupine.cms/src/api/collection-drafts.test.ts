@@ -5,6 +5,7 @@ import type { CollectionDef } from '../shared/collections';
 import { createRecord, DataError, getCollection, listRecords, saveCollection, Who } from './collections';
 import { applyCollectionDraft, compareCollection, discardDraft, draftOf, planRebuild, saveCollectionDraft } from './collection-drafts';
 import { checkTable, listBackups } from './tables';
+import { testDb } from './test-db';
 
 const editor: Who = { user: { id: 'ed' }, editor: true };
 const code = async (p: Promise<unknown>) => {
@@ -18,7 +19,7 @@ const code = async (p: Promise<unknown>) => {
 };
 
 test('drafts: Save keeps the draft (the table as it is), Apply makes the table follow', async (t) => {
-  const db = await DbHelper.createInstance({ ...DbHelper.getDefaultDbConfig(), type: 'sqlite', sqliteConfig: { filename: ':memory:' }, tablePrefix: 'dr_' });
+  const db = await testDb('dr_');
   apiCache.set(apiCache.KEYS.DB, db);
   t.after(async () => {
     apiCache.set(apiCache.KEYS.DB, undefined);
