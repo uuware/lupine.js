@@ -6,5 +6,6 @@ export { addAudio } from '../shells/web/src/audio';
 export { addCanvas, addFonts } from '../shells/web/src/canvas';
 export { addBiometrics, addCamera, addDeviceInfo, addGeolocation, addMotion, addNetwork, addNotifications, addSecure, addSpeech, addVibrate } from '../shells/web/src/device';
 export { addGl } from '../shells/web/src/gl';
+export { addHtml } from '../shells/web/src/html';
 export { addPicture } from '../shells/web/src/picture';
 export { addWebStorage } from '../shells/web/src/web-storage';

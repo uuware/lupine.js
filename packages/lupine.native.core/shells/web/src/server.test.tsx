@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { Camera, media, fetchData, For, language, networkState, serverRequest, setMeta, setStatus, setTitle, Show, Image, Spinner, storage, Text, TextInput, View, Button, Switch } from 'lupine.native.core';
+import { Camera, Html, media, fetchData, For, language, networkState, serverRequest, setMeta, setStatus, setTitle, Show, Image, Spinner, storage, Text, TextInput, View, Button, Switch } from 'lupine.native.core';
 import { createEffect, createMemo, createSignal, flush } from 'lupine.core';
 import { renderToHtml } from 'lupine.core/html';
 import { renderToString } from './server';
@@ -64,6 +64,11 @@ describe('SSR', () => {
   it('what only a device has', async () => {
     const { html } = await renderToString(() => [<Camera facing='front' onBarcode={() => {}} style={{ height: 9 }} />, <Text>{() => networkState().kind}</Text>]);
     assert.equal(html, '<div class="ln-root"><div class="ln ln-view" style="height:9px;"></div><div class="ln ln-text">unknown</div></div>');
+  });
+
+  it('renders raw html in the browser only: a box on the server (its scripts run once)', async () => {
+    const { html } = await renderToString(() => <Html html='<script>ad()</script><b>x</b>' style={{ minHeight: 90 }} />);
+    assert.equal(html, '<div class="ln-root"><div class="ln ln-view" style="min-height:90px;"></div></div>');
   });
 
   it('waits for async components, also inside them', async () => {

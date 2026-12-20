@@ -12,6 +12,8 @@ export type { DecodedImage } from './picture';
 export { gesture } from './gestures';
 export type { PanState, PinchState, TouchEvent, TouchPoint, WheelInfo } from './gestures';
 export { GL } from './gl';
+export { Html } from './html';
+export type { HtmlProps } from './html';
 export type { GLCanvas, GLContext, GLProps } from './gl';
 export { List } from './list';
 export type { Handle } from './render';

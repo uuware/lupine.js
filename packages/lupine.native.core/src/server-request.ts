@@ -29,6 +29,8 @@ export interface ServerRequest {
   cookie(name: string): string | undefined;
   /** what the browser asks for (Accept-Language), the first first: ['zh-CN', 'zh', 'en'] */
   languages: string[];
+  /** the browser (User-Agent): a page for phones, a link to the store of the visitor's phone */
+  userAgent: string;
   /** values that the app keeps while it renders this page (in place of variables of modules) */
   data: { [key: string]: any };
 }
@@ -44,6 +46,7 @@ export const serverRequest = (): ServerRequest | undefined => {
     url: (s.renderPageProps.url || '/') + (search ? `?${search}` : ''),
     cookie: (name) => s.requestContext?.serverCookies?.get(name, '') || undefined,
     languages: String(accept || '').split(',').map((part) => part.split(';')[0].trim()).filter(Boolean),
+    userAgent: String(s.req?.headers?.['user-agent'] || ''),
     data: (s.lupineNative = s.lupineNative || {}),
   };
 };
