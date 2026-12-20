@@ -1,0 +1,34 @@
+{
+  "name": "lupine-template-game-match",
+  "nativeOut": "dist/native",
+  "nativeApp": "app",
+  "webEntryPoints": [
+    {
+      "index": "web/src/index.tsx",
+      "html": "web/src/index.html",
+      "outdir": "/"
+    },
+    {
+      "index": "web/src/lupine-template-game-match/index.tsx",
+      "html": "web/src/lupine-template-game-match/index.html",
+      "outdir": "/lupine-template-game-match"
+    }
+  ],
+  "copyFiles": [
+    {
+      "env": "all",
+      "from": "web/assets",
+      "to": "web/assets"
+    },
+    {
+      "env": "all",
+      "from": "web/src/lupine-template-game-match/assets",
+      "to": "web/lupine-template-game-match/assets"
+    },
+    {
+      "env": "all",
+      "from": "web/src/lupine-template-game-match/404.html",
+      "to": "web/lupine-template-game-match/404.html"
+    }
+  ]
+}

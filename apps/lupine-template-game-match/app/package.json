@@ -1,0 +1,29 @@
+{
+  "name": "lupine-template-game-match-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A tile match game as a WeChat mini game, a mini program and an app: tiles in layers, a tray of seven, three alike leave it; helpers, levels with stars, a challenge of the day, share to keep going. One config file and a JSON file of levels.",
+  "lupineNative": {
+    "name": "LupineTileMatch",
+    "title": "Tile Match",
+    "id": "com.uuware.lupine.tilematch",
+    "orientation": "portrait",
+    "window": "430x860",
+    "entry": {
+      "native": "src/index.native.tsx",
+      "test": "src/index.test.tsx",
+      "web": "src/index.web.tsx"
+    },
+    "minigame": {
+      "orientation": "portrait"
+    },
+    "weapp": {
+      "orientation": "portrait"
+    },
+    "douyin": {}
+  },
+  "dependencies": {
+    "lupine.native.components": "^1.1.5",
+    "lupine.native.core": "^1.1.7"
+  }
+}
