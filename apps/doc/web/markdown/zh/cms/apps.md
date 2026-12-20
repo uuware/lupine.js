@@ -86,6 +86,33 @@ title: 做应用
 - 付款成功后，那个流程以服务器身份运行一次（把订单标成已付款、通知会员）；失败或取消时什么都不运行。
 - 支付方（微信支付、支付宝、Stripe……）是应用里的几行代码（`definePaymentProvider`）加 `.env` 的 `CMS_PAYMENT`。开发时由服务器上的测试页代替（付款、失败、取消），不用商户账号就能把整个流程走一遍。点餐应用的订单就是这样付款的。
 
+lupine.cms 自带 Stripe、支付宝、微信支付，每个一个单独的引入路径（不引入就不打进包里；只用 HTTP 和 Node 自带的 crypto，不用 SDK）。`CMS_PAYMENT` 写网站用哪些，第一个是默认；步骤里的 **付款方式** 可以选别的（`{{input.pay}}`：让付款人在页面上选）。
+
+```ts
+import { useStripePayments } from 'lupine.cms/pay-stripe';
+import { useAlipayPayments } from 'lupine.cms/pay-alipay';
+import { useWechatPayments } from 'lupine.cms/pay-wechat';
+useWechatPayments();
+useAlipayPayments();
+```
+
+| | `.env` | |
+| --- | --- | --- |
+| Stripe | `STRIPE_SECRET_KEY`、`STRIPE_WEBHOOK_SECRET` | Checkout：在 Stripe 的页面付款。Webhook 填 `https://<站点>/api/cms/pay/notify/stripe`，事件选 `checkout.session.completed`、`…async_payment_succeeded`、`…async_payment_failed`、`…expired`。没有"分"的币种（JPY、KRW）也对。 |
+| 支付宝 | `ALIPAY_APP_ID`、`ALIPAY_PRIVATE_KEY`（应用私钥，RSA2）、`ALIPAY_PUBLIC_KEY`（支付宝公钥）、`ALIPAY_SANDBOX=1`、`ALIPAY_PAY=auto\|page\|wap` | 电脑上用电脑网站支付，手机上用手机网站支付；异步通知 `…/pay/notify/alipay` 验签后回 `success`。人民币。 |
+| 微信支付（API v3） | `WECHAT_PAY_MCH_ID`、`WECHAT_PAY_APP_ID`、`WECHAT_PAY_KEY`（apiclient_key.pem）、`WECHAT_PAY_SERIAL`、`WECHAT_PAY_API_V3_KEY`、`WECHAT_PAY_PUBLIC_KEY` + `WECHAT_PAY_PUBLIC_KEY_ID`（微信支付公钥，或平台证书和它的序列号）、`WECHAT_PAY_MODE=auto\|h5\|native` | 手机浏览器用 H5 支付；电脑上由服务器显示收款码（`/api/cms/pay/qr`，付完自动回到页面）。回调验签并解密。人民币。 |
+
+`PAY_ORIGIN`（`https://shop.example.com`）是告诉支付方的网站地址（回调、付完回来）；不写就用付款人访问的地址。每个回调都会检查：签名，以及金额和币种是不是这笔付款的。自己的支付方：`definePaymentProvider({ name, start(p, ctx), notify(req) })`，`ctx` 里有 `returnUrl`、`notifyUrl`、`ip`、`userAgent`。
+
+**App 内购买**（App Store、Google Play）走 RevenueCat（App 里用 `lupine.native.plugins/purchases`，用 `Purchases.logIn('m12')` 把会员登录进去）。它的 webhook 给会员加、减角色：
+
+```ts
+import { useRevenueCat } from 'lupine.cms/revenuecat';
+useRevenueCat({ roles: { premium: 'vip' } }); // 权益 → 角色；默认权益的 id 就是角色
+```
+
+RevenueCat 的 webhook 填 `https://<站点>/api/cms/hook/revenuecat`，Authorization 头写 `.env` 的 `REVENUECAT_WEBHOOK_AUTH`。购买、续订加角色，订阅结束或退款去掉角色，转移时跟着转；`admin`、`editor`、`staff` 除非写在 `roles` 里，否则不会给。页面、集合、流程按角色多给看的内容。自己写的代码钩子：`defineCmsWebhook(name, handler)`（`/api/cms/hook/<name>`）。
+
 ## 表单和机器人
 
 - 集合的 `limit` 规定会员多久能写几条。

@@ -86,6 +86,33 @@ A time groups by `hour`, `day`, `week`, `month` or `year`; the measures are `cou
 - When it is paid, that flow runs once, as the server (it marks the order paid and tells the member); failed or cancelled, nothing runs.
 - The provider (WeChat Pay, Alipay, Stripe …) is a few lines of the app's code (`definePaymentProvider`) and `CMS_PAYMENT` in `.env`. In development a test page of the server stands for it (Pay, Fail, Cancel), so the whole way is tried without an account. The coffee shop's orders are paid so.
 
+Stripe, Alipay and WeChat Pay come with lupine.cms, each on its own import path (a site that doesn't import one doesn't bundle it; plain HTTP and node's crypto, no SDK). `CMS_PAYMENT` names those of the site, the first is the default; the step's **Pay with** picks another (`{{input.pay}}`: the page lets the payer choose).
+
+```ts
+import { useStripePayments } from 'lupine.cms/pay-stripe';
+import { useAlipayPayments } from 'lupine.cms/pay-alipay';
+import { useWechatPayments } from 'lupine.cms/pay-wechat';
+useWechatPayments();
+useAlipayPayments();
+```
+
+| | `.env` | |
+| --- | --- | --- |
+| Stripe | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Checkout: the payer pays on Stripe's page. Webhook `https://<site>/api/cms/pay/notify/stripe` with the events `checkout.session.completed`, `…async_payment_succeeded`, `…async_payment_failed`, `…expired`. Currencies without cents (JPY, KRW) are right. |
+| Alipay | `ALIPAY_APP_ID`, `ALIPAY_PRIVATE_KEY` (the app's, RSA2), `ALIPAY_PUBLIC_KEY` (Alipay's), `ALIPAY_SANDBOX=1`, `ALIPAY_PAY=auto\|page\|wap` | page pay on a computer, wap pay on a phone; the call back `…/pay/notify/alipay` is verified and answered `success`. CNY. |
+| WeChat Pay (API v3) | `WECHAT_PAY_MCH_ID`, `WECHAT_PAY_APP_ID`, `WECHAT_PAY_KEY` (apiclient_key.pem), `WECHAT_PAY_SERIAL`, `WECHAT_PAY_API_V3_KEY`, `WECHAT_PAY_PUBLIC_KEY` + `WECHAT_PAY_PUBLIC_KEY_ID` (WeChat Pay's public key, or a platform certificate and its serial), `WECHAT_PAY_MODE=auto\|h5\|native` | H5 pay on a phone browser; on a computer the server shows the code to scan (`/api/cms/pay/qr`, it goes back to the page when paid). The call back is verified and decrypted. CNY. |
+
+`PAY_ORIGIN` (`https://shop.example.com`) is the address the providers are given (to call back, to come back to); without it, the one the payer used. Every call back is checked: its signature, and that its amount and currency are the payment's. A provider of your own: `definePaymentProvider({ name, start(p, ctx), notify(req) })`, `ctx` has `returnUrl`, `notifyUrl`, `ip`, `userAgent`.
+
+**Purchases in the apps** (App Store, Google Play) go through RevenueCat (`lupine.native.plugins/purchases` in the app; the app signs the member in with `Purchases.logIn('m12')`). Its webhook gives and takes roles of members:
+
+```ts
+import { useRevenueCat } from 'lupine.cms/revenuecat';
+useRevenueCat({ roles: { premium: 'vip' } }); // entitlement → role; default the entitlement's id
+```
+
+The webhook of RevenueCat: `https://<site>/api/cms/hook/revenuecat`, its Authorization header `REVENUECAT_WEBHOOK_AUTH` of `.env`. A purchase or renewal adds the roles, the end of the subscription or a refund removes them, a transfer moves them; `admin`, `editor`, `staff` are never given unless named in `roles`. Pages, collections and flows then let the role see more. Your own hooks of code: `defineCmsWebhook(name, handler)` (`/api/cms/hook/<name>`).
+
 ## Forms and bots
 
 - `limit` of a collection says how often a member may write.
