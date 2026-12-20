@@ -57,6 +57,25 @@ await files.download('https://example.com/a.pdf', `${files.cache}/a.pdf`);
 - `readBase64`, `writeBase64`; `Image`, `Video` and `loadImage` take paths.
 - On the web, files are kept in IndexedDB.
 
+### Packs
+
+A pack (`.lcp`) is many named entries in one file, compressed and not plain to whoever opens the app. `lupine-cms app-pack` makes them (the pages of a site in an app); the app imports the file and reads one entry at a time. Native only.
+
+```ts
+import { packs } from 'lupine.native.core';
+import pages from './pages.lcp'; // asset:/...
+
+packs.key(webEnv('CMS_PACK_KEY', '')); // packs made with a key: before the first read ('' none)
+const boot = packs.read(pages, 'boot'); // its text, null when there is no such entry
+const { name, entries } = await packs.check(`${files.documents}/new.lcp`); // every entry checked, on another thread
+const sha = await packs.sha256(`${files.documents}/new.lcp`); // of any file
+const n = await packs.extract(pages, 'm/', `${files.cache}/pictures`); // entries m/… as files there (one of that size stays)
+packs.forget(`${files.documents}/new.lcp`); // before the file is replaced or deleted
+```
+
+- An entry is read when it is needed; only the index is read before. A broken entry throws.
+- A pack made with a key (`lupine-cms app-pack build` with `CMS_PACK_KEY`) is encrypted with ChaCha20: it is read only after `packs.key` with the same key, otherwise `read` throws. With a key set, a pack made without one is not read either: an app reads only packs made with its own key (or, without a key, only packs made without one). The app gets the key from its env file through `lupineNative.env` (see [Configuration](config)); lupine.cms's `setCmsPack` calls `packs.key` itself. The key is in the app: it keeps the pages from whoever opens the file, not from whoever takes the app apart.
+
 ## Pick, share, save
 
 ```ts

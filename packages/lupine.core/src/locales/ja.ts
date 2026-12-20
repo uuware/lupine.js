@@ -38,6 +38,8 @@ export const ja: LnTexts = {
     goToEnd: 'ページへ',
     uploading: 'アップロード中…',
     retry: '再試行',
+    openFailed: '開けません：ネットワークに問題があります',
+    starting: '読み込み中…',
     months: '1月,2月,3月,4月,5月,6月,7月,8月,9月,10月,11月,12月',
     weekdays: '日,月,火,水,木,金,土',
     date: '{y}年{month}{d}日',

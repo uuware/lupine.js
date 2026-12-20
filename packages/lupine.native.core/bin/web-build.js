@@ -5,7 +5,7 @@ const path = require('path');
 
 // files that the app imports: asset:/name on native, an address on the web
 const loaders = Object.fromEntries([
-  ...['.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp3', '.m4a', '.aac', '.ogg', '.wav', '.mp4', '.ttf', '.otf', '.wasm', '.bin', '.onnx'].map((e) => [e, 'file']),
+  ...['.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp3', '.m4a', '.aac', '.ogg', '.wav', '.mp4', '.ttf', '.otf', '.wasm', '.bin', '.onnx', '.lcp'].map((e) => [e, 'file']),
   // texts: .html and .md as lupine-build's markdown (markdownEntryPoints) makes them, for lupine.press/native
   ...['.svg', '.txt', '.vjs', '.html', '.md'].map((e) => [e, 'text']),
 ]);
@@ -60,6 +60,24 @@ const webEnvOf = (env, appName) => {
 };
 
 /**
+ * The keys of an env file that a native app has too, as webEnv() (lupineNative.env of its package.json): any keys, not
+ * only WEB.* (a key the app needs that the server keeps from browsers, such as CMS_PACK_KEY of lupine.cms). KEY:<app>
+ * before KEY. Only native apps: never a web page or a mini program (whoever opens them would see them).
+ * @param {Record<string, string | undefined>} env
+ * @param {string} appName
+ * @param {unknown} keys
+ */
+const appEnvOf = (env, appName, keys) => {
+  const out = {};
+  for (const key of Array.isArray(keys) ? keys : []) {
+    if (typeof key !== 'string' || !key) continue;
+    const value = env[`${key}:${appName}`] ?? env[key];
+    if (value !== undefined && value !== '') out[key] = value;
+  }
+  return out;
+};
+
+/**
  * The constants of a bundle.
  * @param {{ nodeEnv: string, variant?: string, version?: string, build?: number | string, webEnv?: Record<string, string | undefined> }} values
  */
@@ -75,4 +93,4 @@ const defines = ({ nodeEnv, variant = '', version = '0.0.0', build = 1, webEnv =
   __LUPINE_WEB_ENV__: JSON.stringify(webEnv),
 });
 
-module.exports = { loaders, natives, resolveExtensions, readEnv, webEnvOf, defines };
+module.exports = { loaders, natives, resolveExtensions, readEnv, webEnvOf, appEnvOf, defines };

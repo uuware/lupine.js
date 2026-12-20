@@ -81,15 +81,21 @@ class LupineHost(private val context: Activity, private val root: Box) {
     root.post { updateWindow() }
   }
 
-  /** the app has been laid out */
-  var ready = false
-    private set
+  /** the app has been laid out (and its first page has come when it keeps the splash screen: splash.keep) */
+  val ready get() = laidOut && (!splashKept || splashDone)
+  private var laidOut = false
+  @Volatile private var splashKept = false
+  @Volatile private var splashDone = false
+  private fun splashGone() {
+    splashDone = true
+    root.post { root.invalidate() }
+  }
 
   fun updateWindow() {
     val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     val (t, r, b, l) = insets.map { it / density }
     nativeWindow(handle, root.width / density, root.height / density, t, r, b, l, dark)
-    ready = root.width > 0
+    laidOut = root.width > 0
   }
 
   fun back() = emit(0, "back")
@@ -124,6 +130,16 @@ class LupineHost(private val context: Activity, private val root: Box) {
     }
   }
   fun callSync(name: String, args: Array<Any?>): Any? {
+    // the splash screen stays while the first page loads (10 s at most)
+    if (name == "splash.keep") {
+      splashKept = true
+      root.postDelayed({ splashGone() }, 10000)
+      return null
+    }
+    if (name == "splash.done") {
+      splashGone()
+      return null
+    }
     if (name != "view.window") return moduleOf(name)?.callSync(name.substringAfter('.'), args) ?: if (moduleOf(name) != null) null else services.callSync(name, args)
     // what was just laid out by Yoga has its place only after Android's own layout
     if (root.isLayoutRequested && root.width > 0) {

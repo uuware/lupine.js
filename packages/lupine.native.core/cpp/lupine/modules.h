@@ -118,6 +118,7 @@ void registerFiles(Modules& modules);
 void registerAudio(Modules& modules);
 void registerGL(Modules& modules);
 void registerProcess(Modules& modules);
+void registerPack(Modules& modules);
 
 } // namespace lupine
 

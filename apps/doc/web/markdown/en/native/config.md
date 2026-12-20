@@ -53,6 +53,7 @@ All settings of an app are in `lupineNative` of its `package.json`; its version 
 | `engine` | `hermes` | `quickjs`: QuickJS instead (iOS, macOS, Windows) |
 | `hermes` | `source` | `prebuilt`: the libraries of Meta and Microsoft, see [Getting started](started) |
 | `variants` | | settings for one store or edition, chosen with `--variant`, see [Release](release) |
+| `env` | | keys of the env file that the app has too though they don't start with `WEB.`, such as `["CMS_PACK_KEY"]` (see below) |
 | `android.signing` | | properties file with the release key, see [Release](release) |
 | `ios`, `macos`: `plist`, `entitlements` | | added to Info.plist and to the entitlements |
 | `ios.privacy` | | more reasons for the privacy manifest: `{ "<category>": ["<reason>"] }` (see [Release](release)) |
@@ -152,6 +153,8 @@ const base = webEnv('API_BASE_URL', ''); // WEB.API_BASE_URL; webEnv('API_PORT',
 ```
 
 They are public: everybody who has the app can read them. Secrets belong into the server's `.env` without `WEB.`. In a page of a site the server sends its own `WEB.*` values, which take the place of those in the bundle.
+
+`lupineNative.env` lists keys that the app needs but the server keeps from browsers, such as `CMS_PACK_KEY` (the key of the pages packs of lupine.cms): native builds have them as `webEnv('CMS_PACK_KEY')` (`KEY:<name in lupine.json>` before `KEY`), web pages and mini programs never. They are in the app all the same: whoever takes the app apart can find them.
 
 An app that calls the API of your server needs its address; the web site doesn't (it calls the server it comes from). Projects of create-lupine have `.env.mobile` for that: it imports `.env` and sets `WEB.API_BASE_URL=https://your-server/`. Build the store versions with it:
 

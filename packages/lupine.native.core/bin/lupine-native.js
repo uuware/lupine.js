@@ -222,7 +222,7 @@ let devServer = '';
 let devVersion = '';
 const bundleDefines = (weapp) => ({
   ...(devMode && { LUPINE_DEV_SERVER: JSON.stringify(devServer), LUPINE_DEV_KEY: JSON.stringify(platform), LUPINE_DEV_VERSION: JSON.stringify(require('./dev').PLACEHOLDER) }),
-  ...webBuild.defines({ nodeEnv: env.NODE_ENV || (release ? 'production' : 'development'), variant, version: app.version, build: config.build, webEnv: webBuild.webEnvOf(env, site.name || app.name) }),
+  ...webBuild.defines({ nodeEnv: env.NODE_ENV || (release ? 'production' : 'development'), variant, version: app.version, build: config.build, webEnv: { ...webBuild.webEnvOf(env, site.name || app.name), ...(platform !== 'web' && !weapp && webBuild.appEnvOf(env, site.name || app.name, config.env)) } }),
   ...(testing && flag('slow-shots') && { __SLOW_SHOTS__: 'true' }),
   // a mini program wraps each file in a function whose parameters hide these names: the polyfills are on globalThis
   ...(weapp && Object.fromEntries(require('./weapp').hidden.map((name) => [name, `globalThis.${name}`]))),

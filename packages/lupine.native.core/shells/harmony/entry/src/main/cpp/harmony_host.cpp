@@ -1325,9 +1325,17 @@ class HarmonyHost : public Host {
     setI(v.node, NODE_HIT_TEST_BEHAVIOR, mode);
   }
 
-  // asset:/assets/x.png is a raw file of the app
+  // asset:/assets/x.png is a raw file of the app; a path (/data/storage/…) a file of it: ArkUI takes its file:// uri
   std::string imageSource(const std::string& src) {
     if (src.compare(0, 7, "asset:/") == 0) return "resource://RAWFILE/" + src.substr(7);
+    if (src.compare(0, 1, "/") == 0) {
+      char* uri = nullptr;
+      if (OH_FileUri_GetUriFromPath(src.c_str(), static_cast<unsigned>(src.size()), &uri) == ERR_OK && uri) {
+        std::string result = uri;
+        std::free(uri);
+        return result;
+      }
+    }
     return src;
   }
 

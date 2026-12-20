@@ -53,6 +53,7 @@ title: 配置参考
 | `engine` | `hermes` | `quickjs`：改用 QuickJS（iOS、macOS、Windows） |
 | `hermes` | `source` | `prebuilt`：使用 Meta 和 Microsoft 预编译的库，见 [快速上手](started) |
 | `variants` | | 某个商店或某个版本专用的设置，用 `--variant` 选择，见 [发布](release) |
+| `env` | | env 文件里不以 `WEB.` 开头、应用也要有的键，比如 `["CMS_PACK_KEY"]`（见下文） |
 | `android.signing` | | 存放发布密钥信息的属性文件，见 [发布](release) |
 | `ios`、`macos`：`plist`、`entitlements` | | 加到 Info.plist 和 entitlements 里 |
 | `ios.privacy` | | 隐私清单里再加的理由：`{ "<类别>": ["<理由>"] }`（见 [发布](release)） |
@@ -152,6 +153,8 @@ const base = webEnv('API_BASE_URL', ''); // WEB.API_BASE_URL；webEnv('API_PORT'
 ```
 
 这些值是公开的：拿到应用的人都能读到。密钥要放在服务器的 `.env` 里，不要加 `WEB.`。在网站的页面里，服务器会发送它自己的 `WEB.*` 值，代替 bundle 里的值。
+
+`lupineNative.env` 列出应用需要、但服务器不给浏览器的键，比如 `CMS_PACK_KEY`（lupine.cms 页面包的密钥）：原生应用的构建里有它们，用 `webEnv('CMS_PACK_KEY')` 读（`KEY:<lupine.json 里的名字>` 优先于 `KEY`），网页和小程序里永远没有。它们终究在应用里：把应用拆开的人能找到。
 
 调用你的服务器 API 的应用需要知道服务器地址；网站不需要（它调用自己所在的服务器）。create-lupine 的项目为此准备了 `.env.mobile`：它导入 `.env`，并设置 `WEB.API_BASE_URL=https://your-server/`。用它构建商店版本：
 

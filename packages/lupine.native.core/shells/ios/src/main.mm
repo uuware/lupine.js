@@ -149,7 +149,40 @@
   self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
   self.window.rootViewController = [LNController new];
   [self.window makeKeyAndVisible];
+  [self coverWithSplash];
   return YES;
+}
+// The launch screen (UILaunchScreen: its color and picture) stays over the app until its first page is there: right
+// after the first render, or, when the app keeps it (splash.keep: the first page loads its data), until splash.done;
+// 10 s at most.
+- (void)coverWithSplash {
+  NSDictionary* launch = [NSBundle.mainBundle objectForInfoDictionaryKey:@"UILaunchScreen"];
+  NSString* colorName = [launch isKindOfClass:NSDictionary.class] ? launch[@"UIColorName"] : nil;
+  NSString* imageName = [launch isKindOfClass:NSDictionary.class] ? launch[@"UIImageName"] : nil;
+  UIView* cover = [[UIView alloc] initWithFrame:self.window.bounds];
+  cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  cover.backgroundColor = (colorName ? [UIColor colorNamed:colorName] : nil) ?: UIColor.systemBackgroundColor;
+  UIImage* image = imageName ? [UIImage imageNamed:imageName] : nil;
+  if (image) {
+    UIImageView* picture = [[UIImageView alloc] initWithImage:image];
+    picture.center = CGPointMake(CGRectGetMidX(cover.bounds), CGRectGetMidY(cover.bounds));
+    picture.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
+    [cover addSubview:picture];
+  }
+  [self.window addSubview:cover];
+  __weak UIView* weakCover = cover;
+  __block id observer = nil;
+  void (^gone)(void) = ^{
+    UIView* c = weakCover;
+    if (!c || c.tag == 1) return;
+    c.tag = 1;
+    if (observer) [NSNotificationCenter.defaultCenter removeObserver:observer];
+    [UIView animateWithDuration:0.2 animations:^{ c.alpha = 0; } completion:^(BOOL) { [c removeFromSuperview]; }];
+  };
+  observer = [NSNotificationCenter.defaultCenter addObserverForName:@"LupineSplash" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification* n) {
+    if ([n.object isEqual:@"done"]) gone();
+  }];
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_main_queue(), gone);
 }
 - (BOOL)application:(UIApplication*)app openURL:(NSURL*)url options:(NSDictionary*)options {
   [(LNController*)self.window.rootViewController openURL:url];

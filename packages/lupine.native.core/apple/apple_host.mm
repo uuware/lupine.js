@@ -791,6 +791,14 @@ void AppleHost::log(int level, const std::string& message) {
 }
 
 Value AppleHost::callSync(const std::string& name, const Args& a) {
+  // the splash screen (iOS: the cover of the launch screen, main.mm) stays until done
+  if (name == "splash.keep" || name == "splash.done") {
+    NSString* what = name == "splash.keep" ? @"keep" : @"done";
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [NSNotificationCenter.defaultCenter postNotificationName:@"LupineSplash" object:what];
+    });
+    return {};
+  }
   if (name == "text.measure") {
     NSDictionary* attributes = @{NSFontAttributeName : makeFont(toString(arg(a, 4)), toNumber(arg(a, 1), 10), (int)toNumber(arg(a, 2), 400), toBool(arg(a, 3)))};
     NSAttributedString* string = [[NSAttributedString alloc] initWithString:toNS(arg(a, 0)) attributes:attributes];

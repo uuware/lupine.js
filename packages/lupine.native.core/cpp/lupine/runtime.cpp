@@ -161,6 +161,7 @@ Runtime::Runtime(Host& host, float pointScale)
   registerAudio(modules_);
   registerGL(modules_);
   registerProcess(modules_);
+  registerPack(modules_);
   modules_.setFast = [this](const std::string& object, const std::vector<JsEngine::Fast>& functions, std::shared_ptr<void> self) { engine_->setFast(object, functions, std::move(self)); };
   host_.registerModules(modules_);
   lupineRegisterPlugins(modules_);

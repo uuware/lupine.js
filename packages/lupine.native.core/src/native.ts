@@ -3,7 +3,7 @@
 import { flush, setPageMetaTarget } from 'lupine.core';
 import './polyfills';
 import './websocket';
-import { files, keepAwake, watchAppState } from './api';
+import { files, keepAwake, splash, watchAppState } from './api';
 import { handleBack, installServices, setWindowInfo } from './app-services';
 import { createNativeAudioContext, createNativeOfflineContext } from './audio';
 import { createPicture, parseFont, RecordedCanvas, RecordedContext, RecordedPath } from './canvas';
@@ -238,4 +238,6 @@ export const runApp = (App: () => Child) => {
   if (native.test) keepAwake(true); // a locked phone would end the test
   createRenderer(host).render({ type: App, props: {} }, native.root);
   flush();
+  // the first page is there: the splash screen goes (unless the app keeps it: splash.keep)
+  setTimeout(() => !splash.kept() && splash.done());
 };

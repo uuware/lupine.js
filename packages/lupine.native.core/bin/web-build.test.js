@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const esbuild = require('esbuild');
-const { defines, readEnv, resolveExtensions, webEnvOf } = require('./web-build');
+const { appEnvOf, defines, readEnv, resolveExtensions, webEnvOf } = require('./web-build');
 
 describe('web-build', () => {
   it('reads an env file as lupine-build does', () => {
@@ -23,6 +23,13 @@ describe('web-build', () => {
   it('gives the code only the WEB. keys, those of the app last', () => {
     const web = webEnvOf({ 'WEB.A': '1', 'WEB.B': '2', SECRET: 'x', 'my-app.WEB.B': '3', 'other.WEB.C': '4' }, 'my-app');
     assert.deepEqual(web, { A: '1', B: '3' });
+  });
+
+  it('gives a native app the keys of lupineNative.env, those of the app first', () => {
+    const env = { CMS_PACK_KEY: 'k', 'CMS_PACK_KEY:my-app': 'mine', OTHER: 'o', SECRET: 's', EMPTY: '' };
+    assert.deepEqual(appEnvOf(env, 'my-app', ['CMS_PACK_KEY', 'OTHER', 'EMPTY', 'NONE']), { CMS_PACK_KEY: 'mine', OTHER: 'o' });
+    assert.deepEqual(appEnvOf(env, 'another', ['CMS_PACK_KEY']), { CMS_PACK_KEY: 'k' });
+    assert.deepEqual(appEnvOf(env, 'my-app', undefined), {});
   });
 
   it('puts the constants into the code', async () => {

@@ -49,6 +49,64 @@ export const files = /* @__PURE__ */ withWeb(web.addFiles, {
   },
 });
 
+/**
+ * Packs (.lcp, made by lupine-cms app-pack: the pages of a site in an app): named entries in one file, read one at a
+ * time (C++: inflate and the XOR of the format, cpp/lupine/pack.h). A pack is asset:/… (imported by the app) or a file.
+ * Native only.
+ */
+export const packs = {
+  /** an entry as text, null when the pack has none of that name; throws when it isn't a pack or is broken */
+  read: (pack: string, name: string): string | null => services().callSync('pack.read', pack, name) ?? null,
+  /** every entry read and checked, on a thread of its own (a pack just downloaded): its name and how many there are */
+  check: async (pack: string): Promise<{ name: string; entries: number }> => {
+    const [name, n] = String(await call('pack.check', pack)).split('\n');
+    return { name, entries: Number(n) };
+  },
+  /** the SHA-256 of a file (hex), any file, on a thread of its own */
+  sha256: (path: string): Promise<string> => call('pack.sha256', path),
+  /**
+   * The entries whose names start with prefix as files of dir (the rest of the name is their path there), on a thread
+   * of its own; a file that is there with its size stays. How many there are.
+   */
+  extract: async (pack: string, prefix: string, dir: string): Promise<number> => Number(await call('pack.extract', pack, prefix, dir)) || 0,
+  /** forgets what it keeps of a pack (its index) before the file is replaced or deleted */
+  forget: (pack: string): void => void services().callSync('pack.forget', pack),
+  /**
+   * The key of the packs from now on ('' none): an LCP2 is read with it (lupine.cms: CMS_PACK_KEY of the site, which
+   * the app has through lupineNative.env). Before the first read.
+   */
+  key: (key: string): void => void services().callSync('pack.key', key),
+};
+
+/**
+ * The splash screen of the app (its launch screen). It goes once the first page is there (runApp); keep() while the app
+ * is made keeps it until done() (a first page that loads its data first: Pages does it), 10 s at most. iOS and Android;
+ * elsewhere nothing.
+ */
+let splashKept = false;
+let splashDone = false;
+const splashCall = (name: string) => {
+  try {
+    services().callSync(name);
+  } catch {
+    // a platform without it
+  }
+};
+export const splash = {
+  keep: () => {
+    if (splashDone || splashKept) return;
+    splashKept = true;
+    splashCall('splash.keep');
+  },
+  done: () => {
+    if (splashDone) return;
+    splashDone = true;
+    splashCall('splash.done');
+  },
+  /** keep() was called and done() not yet */
+  kept: () => splashKept && !splashDone,
+};
+
 export const clipboard = /* @__PURE__ */ withWeb(web.addClipboard, {
   set: (text: string): Promise<void> => call('clipboard.set', text),
   get: (): Promise<string> => call('clipboard.get'),
