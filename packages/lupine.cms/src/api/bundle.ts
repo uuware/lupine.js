@@ -10,6 +10,7 @@ import { migrateDoc } from '../shared/migrate';
 import { isObject, PageDoc, SiteInfo } from '../shared/model';
 import { ID_PATTERN, splitCopy } from '../shared/routes';
 import { checkSwatches } from '../shared/swatches';
+import { htmlOf } from '../shared/tree';
 import { errorsOf, validateDoc } from '../shared/validate';
 import { allCollections, DataError, deleteCollection, listCollections, listRecords, recomputeRollups, restoreRecord, saveCollection, withComputed } from './collections';
 import { actionsReady, deleteFlow, FlowError, listFlows, problemsOf, saveFlow } from './flows';
@@ -17,6 +18,7 @@ import { codeStepProblem, deleteCodeStep, listCodeSteps, saveCodeStep } from './
 import { deleteMedia, listMedia, mediaPath, putMedia, readMedia } from './media';
 import { createPage, deletePage, getPage, getSite, listPages, publishPage, resetSite, saveDraft, saveSite } from './store';
 import { db, onceAcrossProcesses } from './db';
+import { getRootFiles, rootFilesProblem, saveRootFiles } from './root-files';
 
 /** media of an export: at most this much (base64 makes it a third more) */
 const MEDIA_MAX = 200 * 1024 * 1024;
@@ -34,7 +36,11 @@ export const exportBundle = async (parts: BundlePart[], only: BundleChoice = {})
   const want = new Set(parts);
   const chosen = (list: string[] | undefined, name: string) => !list || list.includes(name);
   const out: CmsBundle = { lupineCms: BUNDLE_FORMAT, exportedAt: new Date().toISOString() };
-  if (want.has('site')) out.site = await getSite();
+  if (want.has('site')) {
+    out.site = await getSite();
+    const files = await getRootFiles();
+    if (files.length) out.files = files;
+  }
   if (want.has('pages')) {
     out.pages = [];
     for (const row of await listPages()) {
@@ -118,7 +124,12 @@ export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<Bund
   // ---- site: replaced, or what is missing added (texts, colors, names of languages)
   const site = await getSite();
   if (b.site) {
-    const s = b.site as SiteInfo;
+    const s = { ...(b.site as SiteInfo) };
+    // the code in the head of the pages: only devadmin brings it
+    if (!o.code) {
+      if (site.head) s.head = site.head;
+      else delete s.head;
+    }
     if (!Array.isArray(s.langs) || !s.langs.length || s.langs.some((l) => typeof l !== 'string')) add({ kind: 'site', name: 'site', action: 'error', message: 'langs: a list of languages.' });
     else if (checkSwatches(s)) add({ kind: 'site', name: 'site', action: 'error', message: checkSwatches(s) });
     else if (replace) {
@@ -138,6 +149,18 @@ export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<Bund
       const changed = !same(merged, site);
       add({ kind: 'site', name: 'site', action: changed ? 'add' : 'keep', message: changed ? 'what is missing (texts, colors)' : undefined });
       if (write && changed) await saveSite(merged);
+    }
+  }
+  // ---- the text files at the root (app-ads.txt …): replaced, or the missing ones added
+  if (b.files) {
+    const problem = rootFilesProblem(b.files, { code: o.code });
+    if (problem) add({ kind: 'site', name: 'files', action: 'error', message: problem });
+    else {
+      const old = await getRootFiles();
+      const next = replace ? b.files : [...old, ...b.files.filter((f) => !old.some((x) => x.name === f.name))];
+      const changed = JSON.stringify(next) !== JSON.stringify(old);
+      add({ kind: 'site', name: 'files', action: changed ? (replace ? 'replace' : 'add') : 'keep', count: b.files.length });
+      if (write && changed) await saveRootFiles(next, { code: o.code });
     }
   }
   const langs = (replace && b.site?.langs?.length ? b.site.langs : site.langs) || ['en'];
@@ -324,6 +347,14 @@ export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<Bund
       add({ kind: 'page', name: id, action: 'keep' });
       continue;
     }
+    if (!o.code) {
+      const now = there ? await getPage(id) : null;
+      const own = htmlOf(now?.draft?.root).join('\n');
+      if (htmlOf(draft.root).join('\n') !== own || (published && htmlOf(published.root).join('\n') !== htmlOf(now?.published?.root ?? now?.draft?.root).join('\n'))) {
+        fail('Only devadmin imports the html of Html blocks.');
+        continue;
+      }
+    }
     const key = draft.kind === 'page' && draft.path ? `${splitCopy(id).lang || ''} ${draft.path}` : '';
     if (key && paths.get(key) && paths.get(key) !== id) {
       fail(`${draft.path} is the address of ${paths.get(key)}.`);
@@ -395,7 +426,7 @@ export const seedBundleIfEmpty = (load: () => CmsBundle | Promise<CmsBundle>) =>
     const d = await db();
     const n = async (t: string) => Number((await d.select<{ c: number }>(`SELECT COUNT(*) AS c FROM ${t}`))[0]?.c ?? 0);
     if ((await n('$__cms_page')) || (await n('$__cms_collection')) || (await n('$__cms_flow'))) return null;
-    const r = await onceAcrossProcesses('seed', async () => importBundle(await load(), { write: true, replace: true, user: 'seed' }));
+    const r = await onceAcrossProcesses('seed', async () => importBundle(await load(), { write: true, replace: true, user: 'seed', code: true }));
     // what the template has that could not be written (a page with an action that isn't known …): said, not lost silently
     for (const it of r?.items || []) if (it.action === 'error') console.error(`[lupine.cms] the template: ${it.kind} ${it.name} left out: ${it.message}`);
     return r;

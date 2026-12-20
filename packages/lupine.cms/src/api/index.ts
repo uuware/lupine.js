@@ -66,6 +66,9 @@ import { exportCsv, importCsv } from './csv';
 import { checkTable, dropBackup, fixTable, listBackups, rebuildTable, restoreBackup } from './tables';
 import { changePassword, deleteMember, forgotPassword, listMembers, login, logout, memberOf, MemberError, MemberOptions, memberOptions, memberUser, register, resetPassword, saveMember, saveProfile, setMemberOptions, useMemberAdmins, userOf } from './members';
 import { appEnv, setSiteMail, siteMail } from './mail';
+import { listPlugins, pluginsReady } from './plugins';
+import { getRootFiles, rootFilesProblem, saveRootFiles } from './root-files';
+import type { RootFile } from './root-files';
 import { exportBundle, importBundle, resetToBundle, seedBundleIfEmpty } from './bundle';
 import { allSteps, deleteCodeStep, saveCodeStep, StepError, syncCodeSteps } from './code-steps';
 import { makeModule, ModuleInput } from './module';
@@ -117,7 +120,11 @@ export { listCollections, getCollection, saveCollection, listRecords, getRecord,
 export { notify, listNotices, readNotices } from './notices';
 export { definePaymentProvider, createPayment, settlePayment, getPayment, paymentProvider, shownPayment } from './payments';
 export type { Payment, PaymentProvider, PaymentStatus } from './payments';
-export { sitemapXml, rssXml, robotsTxt, cmsSeoRoutes } from './seo';
+export { sitemapXml, rssXml, robotsTxt, cmsSeoRoutes, cmsRootRoutes } from './seo';
+export { definePlugin, listPlugins, pluginsReady } from './plugins';
+export type { CmsPlugin, PluginRouter } from './plugins';
+export { getRootFiles, saveRootFiles } from './root-files';
+export type { RootFile } from './root-files';
 export { touch } from './live';
 export { listComments, addComment } from './comments';
 export type { Who, ListQuery, RecordEvent, RecordHook } from './collections';
@@ -292,6 +299,7 @@ export class CmsApi implements IApiBase {
       try {
         if (seedBundle) await seedBundleIfEmpty(seedBundle);
         if (seed) await seedIfEmpty(seed);
+        await pluginsReady();
         return await handler(req, res);
       } catch (e: any) {
         console.error(`cms ${req.method} ${req.locals.urlWithoutQuery}: ${e?.stack || e?.message || e}`);
@@ -472,7 +480,7 @@ export class CmsApi implements IApiBase {
       const b = body(req);
       if (!isObject(b.doc) || typeof b.rev !== 'number') return fail(req, res, 400, 'bad_request', 'doc and rev are needed.');
       try {
-        return ok(req, res, { rev: (await saveDoc(b.doc as PageDoc, b.rev, user.name || user.id)).rev });
+        return ok(req, res, { rev: (await saveDoc(b.doc as PageDoc, b.rev, user.name || user.id, undefined, { code: !!user.roles?.includes('devadmin') })).rev });
       } catch (e) {
         return pageFail(req, res, e);
       }
@@ -536,8 +544,15 @@ export class CmsApi implements IApiBase {
       const rev = await saveDraft({ ...doc, id: page.id }, page.rev, user.name || user.id);
       return rev === null ? fail(req, res, 409, 'conflict', 'The page was just changed. Try again.') : ok(req, res, { rev });
     }));
-    r.post('/admin/site/save', editor(async (req, res) => {
+    r.post('/admin/site/save', editor(async (req, res, user) => {
       const site = body(req).site as SiteInfo;
+      // the code in the head of every page (scripts of analytics or ads): only devadmin changes it
+      if (isObject(site) && !user.roles?.includes('devadmin')) {
+        const head = (await getSite()).head;
+        if (head) site.head = head;
+        else delete site.head;
+      }
+      if (isObject(site) && site.head !== undefined && typeof site.head !== 'string') return fail(req, res, 400, 'bad_site', 'head: a text (html).');
       if (!isObject(site) || !Array.isArray(site.langs) || !site.langs.length || site.langs.some((l) => typeof l !== 'string' || !/^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$/.test(l)))
         return fail(req, res, 400, 'bad_site', 'The languages are not valid.');
       const wrong = checkSwatches(site);
@@ -545,6 +560,18 @@ export class CmsApi implements IApiBase {
       await saveSite(site);
       return ok(req, res, { site: await getSite() });
     }));
+    // the text files at the root of the site (app-ads.txt …): .html ones only devadmin writes
+    r.get('/admin/site/files', editor(async (req, res) => ok(req, res, { files: await getRootFiles() })));
+    r.post('/admin/site/files/save', editor(async (req, res, user) => {
+      const files = body(req).files;
+      const code = !!user.roles?.includes('devadmin');
+      const problem = rootFilesProblem(files, { code });
+      if (problem) return fail(req, res, 400, 'bad_files', problem);
+      return ok(req, res, { files: await saveRootFiles(files as RootFile[], { code }) });
+    }));
+    // their names, for a static export (it asks for each one at the root)
+    r.get('/files', route(async (req, res) => ok(req, res, { names: (await getRootFiles()).map((f) => f.name) })));
+    r.get('/admin/plugins', editor(async (req, res) => ok(req, res, { plugins: listPlugins() })));
     r.get('/admin/media', editor(async (req, res) => ok(req, res, { files: await listMedia() })));
     // the file is the body of the request (as it is, not a form): ?name=photo.jpg
     r.post('/admin/media/upload', editor(async (req, res) => {

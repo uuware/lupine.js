@@ -99,13 +99,17 @@ test('a site as files: the folder in its addresses, the pages it links to, the n
     }
     if (url.includes('__cms-not-exported__'))
       return { status: 404, body: enc.encode('<html><head></head><body>not found</body></html>') };
+    if (url === '/api/cms/files') return { status: 200, body: enc.encode(JSON.stringify({ status: 'ok', names: ['app-ads.txt', '.well-known/security.txt', 'index.html'] })) };
+    if (url === '/app-ads.txt' || url === '/.well-known/security.txt') return { status: 200, body: enc.encode(`file ${url}`) };
     return pages[url] !== undefined ? page(pages[url]) : { status: 404, body: new Uint8Array(0) };
   };
   const r = await siteFiles({ get, addresses: ['/', '/en'], base: '/site', follow: true });
   assert.deepStrictEqual([...r.files.keys()].sort(), [
     '.nojekyll',
+    '.well-known/security.txt',
     '404.html',
     'about/index.html',
+    'app-ads.txt',
     'cms-pages.json',
     'en/index.html',
     'index.html',

@@ -93,6 +93,11 @@ export const zhSite: CmsTexts = {
     next: '下一页 ›', // Next ›
     yes: '是', // Yes (a cell of a table, CSV)
     no: '否', // No
+    getItOn: '下载应用', // GET IT ON
+    downloadOnThe: '下载于', // Download on the
+    openInTheApp: '在应用中打开', // Open in the app
+    comingSoon: '即将推出', // Coming soon
+    openInBrowser: '要打开应用，请在浏览器中打开此页（点右上角 ⋯）。', // To open the app, open this page in your browser (⋯ at the top).
   },
   comments: {
     commented: '{name} 评论了「{title}」', // {name} commented on "{title}"

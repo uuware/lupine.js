@@ -4,7 +4,7 @@
 
 import type { BlockSchema } from '../blocks/registry';
 import { CmsNode, DOC_KINDS, DocKind, isObject, newDoc, newId, PageDoc, SCHEMA_VERSION } from '../shared/model';
-import { walk } from '../shared/tree';
+import { htmlOf, walk } from '../shared/tree';
 import { ID_PATTERN } from '../shared/routes';
 import { errorsOf, Problem, validateDoc } from '../shared/validate';
 import { createPage, getPage, getSite, listPages, publishPage, saveDraft } from './store';
@@ -114,8 +114,14 @@ export const newPage = async (b: NewPage, user: string, schemas?: BlockSchema[])
 };
 
 /** a draft saved over revision rev (nobody saved it in between): its new revision, and the warnings */
-export const saveDoc = async (doc: PageDoc, rev: number, user: string, schemas?: BlockSchema[]): Promise<{ rev: number; warnings: Problem[] }> => {
+export const saveDoc = async (doc: PageDoc, rev: number, user: string, schemas?: BlockSchema[], o: { code?: boolean } = {}): Promise<{ rev: number; warnings: Problem[] }> => {
   const warnings = (await mustBeFine(doc, schemas)).filter((p) => p.level === 'warning');
+  // the html of Html blocks (scripts that run in the visitors' browsers) only devadmin writes or changes
+  if (!o.code) {
+    const old = await getPage(doc.id);
+    if (htmlOf(doc.root).join('\n') !== htmlOf(old?.draft?.root).join('\n'))
+      throw new PageError(403, 'html_devadmin', 'Only devadmin adds or changes the html of an Html block.');
+  }
   const next = await saveDraft({ ...doc, schemaVersion: SCHEMA_VERSION }, rev, user);
   if (next === null) {
     const now = await getPage(doc.id);

@@ -181,6 +181,9 @@ between. Read again and redo the change.
 - Search engines: /api/cms/sitemap.xml (published pages anyone may see, in each language; a page /q/:id with
   "sitemap": { "collection", "filter" } lists its records; "sitemap": false leaves a page out), /api/cms/rss.xml
   (site.rss: { "collection", "filter", "link": "/q/{id}", "titleField", "textField" }), /api/cms/robots.txt.
+- Ads and apps: the block Html (props.html: markup with scripts, web only; only devadmin writes it, so leave it to them)
+  and AppLinks (googlePlay, appStore, deepLink, androidIntent: store badges, open the app, a QR code on computers).
+  site.head (code in the head of the web pages) and the files at the root (app-ads.txt …) are devadmin's too.
 
 ## Members
 - A Form with "account": login, register, password, profile, forgot (email: a code by mail), reset (email, code,

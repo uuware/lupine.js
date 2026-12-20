@@ -12,6 +12,7 @@ import './blocks/board';
 import './blocks/schedule';
 import './blocks/app';
 import './blocks/chart';
+import './blocks/embed';
 
 export * from './shared/model';
 export { evaluate, check as checkExpr, template, FUNCTIONS } from './shared/expr';

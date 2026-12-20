@@ -1070,6 +1070,19 @@ export const zhDesigner: CmsTexts = {
     colorsName: '颜色（$名字）', // Colors ($name)
     sharedTextsT: '共用文字（$t）', // Shared texts ($t)
     namesOfTheLanguages: '语言的名字', // Names of the languages
+    headCode: 'head 中的代码', // Code in the head
+    headCodeHint: '原样放进每个网页的 <head>（广告、统计、验证标签）；应用里不放。只有 devadmin 能修改。', // Put into the <head> of every web page…
+    onlyDevadmin: '只有 devadmin 能修改。', // Only devadmin changes it.
+    rootFiles: '根目录文件', // Files at the root
+    rootFilesHint: 'app-ads.txt、ads.txt、.well-known/security.txt、自己的 robots.txt、google1234.html（devadmin）', // …
+    rootFilesIntro: '放在网站根目录：https://your.site/app-ads.txt。名字用字母、数字、. _ -，以 .txt、.html、.xml 或 .json 结尾；.html 文件只有 devadmin 能写。', // Served at the root of the site…
+    addFile: '添加文件', // A file
+    plugins: '插件', // Plugins
+    pluginsHint: '应用的代码带来的数据、流程步骤和路由', // Code of the app that brings data, steps of flows and routes
+    pluginData: '数据', // data
+    pluginSteps: '步骤', // steps
+    pluginCollections: '集合', // collections
+    pluginRoutes: '路由', // routes
     save: '保存', // Save
   },
   style: {
@@ -1453,6 +1466,21 @@ export const zhDesigner: CmsTexts = {
     withoutPictureHint: '没有图片时，在专属颜色上显示一段文字（书名、人名）', // A text on a color of its own (the title of a book, a name) when there is no picture
     withoutPictureSmall: '小字', // Its small text
     qrCode: '二维码', // QR code
+    html: 'HTML', // HTML
+    htmlHint: '在网站上原样显示，脚本也会运行（广告、小组件）：只有 devadmin 能修改。应用里不显示。', // Shown on the web site as it is…
+    minHeight: '最小高度', // Height at least
+    minHeightHint: '加载前预留的空间（广告：90）', // Room kept while it comes (an ad: 90)
+    appLinks: '应用下载', // App links
+    deepLink: '打开应用的地址', // Address that opens the app
+    deepLinkHint: 'myapp://share/{{params.id}}（iPhone，以及没有下一项时的 Android）', // …
+    androidIntent: 'Android intent', // Android intent
+    openText: '打开应用按钮的文字', // Text of the button that opens the app
+    autoOpen: '在手机上立即打开应用', // Open the app at once on a phone
+    qrOnComputers: '电脑上显示二维码', // QR code on computers
+    qrValue2: '二维码的地址', // Address of the QR code
+    qrValue2Hint: '留空：本页', // Empty: this page
+    soonText: '没有商店时的文字', // Text without a store
+    darkBadges: '深色徽章', // Dark badges
     qrValue: '地址或文字', // Address or text
     itemAlsoCalled: '每一项也叫', // Each is also called
     itemAlsoCalledHint: '给每一项起个名字（product）：里面的列表仍能用 product.name', // A name for the item (product): a list inside it still sees product.name

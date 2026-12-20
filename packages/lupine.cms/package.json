@@ -1,6 +1,6 @@
 {
   "name": "lupine.cms",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "license": "MIT",
   "author": "uuware.com",
   "homepage": "https://github.com/uuware/lupine.js",
@@ -41,8 +41,8 @@
     "npm-publish": "npm publish --access public"
   },
   "dependencies": {
-    "lupine.core": "^1.1.5",
-    "lupine.native.core": "^1.1.8",
+    "lupine.core": "^1.1.6",
+    "lupine.native.core": "^1.1.9",
     "lupine.native.components": "^1.1.7"
   },
   "peerDependencies": {

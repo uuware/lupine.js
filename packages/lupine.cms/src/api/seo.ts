@@ -3,6 +3,8 @@
  * of records that ask for it: PageDoc.sitemap), /rss.xml (the newest records of SiteInfo.rss) and /robots.txt. The CMS
  * serves them under /api/cms; cmsSeoRoutes() puts them at the root of the site too (the app's root router).
  */
+import { pluginRoutes } from './plugins';
+import { rootFileRoutes } from './root-files';
 import type { ApiRouter, ServerRequest } from 'lupine.api';
 import type { ServerResponse } from 'http';
 import { I18nText, isObject, PageDoc, SiteInfo } from '../shared/model';
@@ -133,3 +135,13 @@ export const seoRoutes = (r: ApiRouter, wrap: (h: Handler) => Handler = (h) => h
 
 /** for the app's root router: the sitemap, the feed and robots.txt at the root of the site */
 export const cmsSeoRoutes = (router: ApiRouter) => seoRoutes(router);
+
+/**
+ * For the app's root router, first (before its /api routes and the files of the site): the routes of the plugins
+ * (definePlugin), the text files of the site (Site › Settings: app-ads.txt …), the sitemap, the feed and robots.txt.
+ */
+export const cmsRootRoutes = (router: ApiRouter) => {
+  pluginRoutes(router);
+  rootFileRoutes(router);
+  seoRoutes(router);
+};

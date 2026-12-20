@@ -190,3 +190,10 @@ export const count = (root: CmsNode) => {
   walk(root, () => void n++);
   return n;
 };
+
+/** the html of the Html blocks of a document (sorted): a change of it needs devadmin */
+export const htmlOf = (root: CmsNode | undefined): string[] => {
+  const out: string[] = [];
+  if (root) walk(root, (n) => void (n.type === 'Html' && out.push(JSON.stringify(n.props?.html ?? ''))));
+  return out.sort();
+};

@@ -366,6 +366,11 @@ export interface SiteInfo {
   palette?: string;
   /** the frame of pages that name none ('none': pages without a frame) */
   defaultFrame?: string;
+  /**
+   * html in the head of every page of the web site (an analytics or ads script, a verification tag): only devadmin
+   * changes it (Site › Settings); not in the designer's canvas, nor in the apps
+   */
+  head?: string;
 }
 
 export const isObject = (v: unknown): v is { [key: string]: any } => !!v && typeof v === 'object' && !Array.isArray(v);

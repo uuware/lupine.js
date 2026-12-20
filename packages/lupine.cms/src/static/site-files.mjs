@@ -172,6 +172,15 @@ export const siteFiles = async (o) => {
   out.set(STATIC_PAGES, enc.encode(JSON.stringify(data)));
   // GitHub Pages: files and folders whose names start with _ are served, too
   out.set('.nojekyll', new Uint8Array(0));
+  // the text files at the root that the site keeps (app-ads.txt, .well-known/security.txt …): a page of that name wins
+  const root = await json('/api/cms/files');
+  const names = (root?.names || []).filter((name) => typeof name === 'string' && !out.has(name) && !name.includes('..'));
+  for (const [i, name] of names.entries()) {
+    say({ kind: 'file', n: i + 1, all: names.length, name });
+    const response = await o.get(`/${name}`).catch(() => null);
+    if (response?.status === 200) out.set(name, response.body);
+    else problems.push(`/${name}: ${response ? `HTTP ${response.status}` : 'no answer'}`);
+  }
   let n = 0;
   for (const url of files) {
     const name = fileOf(url);

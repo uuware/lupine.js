@@ -14,7 +14,7 @@ The template `cms-starter` of create-lupine is a site made with it: `npm create 
 | Import | Where | |
 | --- | --- | --- |
 | `lupine.cms` | the site, the apps | `CmsApp` (every path is a page), `CmsView` (one page inside your own screens), `setCmsServer`, `setCmsPack`, `defineBlock`, `defineFunction` |
-| `lupine.cms/api` | the server | `CmsApi` (the routes under `/api/cms`), `defineData`, `defineAction`, `onRecord`, the store, collections and flows |
+| `lupine.cms/api` | the server | `CmsApi` (the routes under `/api/cms`), `cmsRootRoutes`, `definePlugin`, `defineData`, `defineAction`, `onRecord`, the store, collections and flows |
 | `lupine.cms/designer` | the admin | `addCmsAdmin()` (Site in the menu of the lupine.api admin), `cmsDesignPage()` (the designer) |
 | `lupine.cms/canvas` | a page of the site | `startCanvas()`: the page being edited, as visitors see it |
 | `lupine.cms/templates` | the server | `starterBundle()` (sample pages, articles, a contact form), `sampleDocs()`, page templates |
@@ -127,7 +127,7 @@ What apps usually write code for is a setting of a data source, a field, a block
 - **One for each pair**: `uniqueTogether: [['created_by', 'post']]` of a collection allows one record for each pair (a member's vote on a post, a member in a team); the check and the write go one at a time.
 - **How often**: `limit: { max: 5, minutes: 10 }` of a collection: a signed-in member writes at most 5 records in 10 minutes (also through a flow that runs as them); more are refused (`too_many`, 429). Admins and the server's own writes (`record.create` with `owner`) are not counted.
 - **Bots**: on the web every Form has a field people don't see (a honeypot); what a bot that fills every field sends is answered ok and not written (records, form flows, sign up, a forgotten password).
-- **Search engines**: `/api/cms/sitemap.xml` lists the published pages that anyone may see, in each language (not those of members, the login pages or `sitemap: false`); a page of records (`/q/:id`) with `sitemap: { collection, filter }` lists a page for each record a visitor may see. `/api/cms/rss.xml` is the feed of `site.rss` (`{ collection, filter, link: '/q/{id}', titleField, textField }`: the newest records, Markdown made plain), `/api/cms/robots.txt` points to the sitemap. `cmsSeoRoutes(router)` (`lupine.cms/api`) serves them at the root of the site (`/sitemap.xml`), before the static files. A page's `meta` (title, description, image, `type: 'article'`) also gives the tags of a shared link (`og:*`, `twitter:card`).
+- **Search engines**: `/api/cms/sitemap.xml` lists the published pages that anyone may see, in each language (not those of members, the login pages or `sitemap: false`); a page of records (`/q/:id`) with `sitemap: { collection, filter }` lists a page for each record a visitor may see. `/api/cms/rss.xml` is the feed of `site.rss` (`{ collection, filter, link: '/q/{id}', titleField, textField }`: the newest records, Markdown made plain), `/api/cms/robots.txt` points to the sitemap. `cmsRootRoutes(router)` (`lupine.cms/api`) serves them at the root of the site (`/sitemap.xml`), with the routes of the plugins and the files of **Files at the root** (`app-ads.txt` …), before `/api` and the static files. A page's `meta` (title, description, image, `type: 'article'`) also gives the tags of a shared link (`og:*`, `twitter:card`).
 - **Lists by the address**: a list filtered by the query of its address (`?tag=`, `?q=`, `?sort=`, `?page=`) may be on any page, the home page too: `/?tag=js` is a page of its own over the home tab, with that query (when the address is opened, rendered by the server, and by back and forward), and the tab stays the home page.
 
 ## Invoices: lines, allowed changes, history and printing
@@ -257,6 +257,20 @@ defineAction({ type: 'sms.send', label: 'Send an SMS', group: 'message', mode: '
 // before and after a record of a collection is written (by a form, the designer or the API)
 onRecord('order', { before: (e) => { e.data.total = totalOf(e.data); } });
 ```
+
+What only one site needs, as a plugin: its data, steps, hooks, the collections it writes to, a setup that runs once and routes at the root of the site (`cmsRootRoutes` mounts them before `/api`, so a plugin may answer the addresses that older apps call).
+
+```ts
+definePlugin({
+  name: 'game-hub',
+  collections: [{ name: 'game_sharing', fields: [{ name: 'title', type: 'text' }] }],
+  setup: () => createTables(),
+  data: { 'game.sharing': async (args, ctx) => sharingOf(String(ctx.params.id)) },
+  routes: (r) => r.post('/api/sharing/publish', publish),
+});
+```
+
+The blocks **Html** (markup with scripts on the web site: ads, widgets; devadmin only) and **App links** (store badges, open the app, a QR code on computers), the **code in the head** of the web pages and the **files at the root** (`app-ads.txt`, `.well-known/security.txt`) are in the site settings.
 
 ## Languages
 

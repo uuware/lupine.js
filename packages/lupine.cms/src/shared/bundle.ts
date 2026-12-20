@@ -24,6 +24,8 @@ export interface CmsBundle {
   lupineCms: number;
   exportedAt?: string;
   site?: SiteInfo;
+  /** the text files at the root of the site (app-ads.txt …; .html ones only devadmin imports) */
+  files?: { name: string; text: string }[];
   pages?: BundlePage[];
   collections?: CollectionDef[];
   /** the records of collections (with their ids: references between them stay right) */

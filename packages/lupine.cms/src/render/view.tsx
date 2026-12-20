@@ -9,6 +9,7 @@
 // data), what was kept, shown again after 5 minutes, online again (or every 15 s) after it was opened offline.
 
 import { appState, Child, createEffect, createSignal, insets, networkState, onCleanup, Platform, serverRequest, setMeta, setStatus, setTitle, Show, Spinner, Text, untrack, View } from 'lupine.native.core';
+import { setHeadHtml } from 'lupine.core';
 import { Button, col, Icon, OverlayHost, Pages, Route, router, syncAppearance, useShown } from 'lupine.native.components';
 import * as icons from 'lupine.core/icons';
 import { CmsNode, PageDoc, RouteResult, SiteInfo } from '../shared/model';
@@ -229,6 +230,11 @@ const showMeta = (page: PageDoc | undefined, ctx: RenderCtx) => {
   setMeta('og:image', image ? whole(String(image)) : undefined);
   setMeta('og:url', ctx.origin && ctx.path ? whole(pathIn(ctx.path, ctx.lang, ctx.site)) : undefined);
   setMeta('twitter:card', image ? 'summary_large_image' : 'summary');
+  setMeta('twitter:title', title || name || undefined);
+  setMeta('twitter:description', description || undefined);
+  setMeta('twitter:image', image ? whole(String(image)) : undefined);
+  // the code of the site's head (Site › Settings: analytics, ads): the web site only, not the designer's canvas
+  if (Platform.OS === 'web' && !ctx.editing) setHeadHtml('cms-site', ctx.site.head || undefined);
 };
 
 const NotFound = (p: { status: number; lang: string }) => {
