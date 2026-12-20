@@ -10,6 +10,11 @@ import crypto from 'crypto';
 import http2 from 'http2';
 import * as fs from 'fs';
 
+// A tapped notification reaches the app's onNotification (lupine.native.core) as { id: 'push', data } on each platform:
+// the data goes, as JSON, where lupine native reads that of its own notifications (APNs: userInfo.lupine, FCM: the
+// extra lupine.notification, Push Kit: the parameters lupineNotification and lupineData of the Want).
+const tapText = (data?: Record<string, unknown>) => JSON.stringify(data || {});
+
 export type PushMessage = {
   title: string;
   body?: string;
@@ -85,6 +90,7 @@ export const apnsSender = (o: ApnsOptions): PushSender => {
         const body = JSON.stringify({
           aps: { alert: { title: m.title, ...(m.body ? { body: m.body } : {}) }, sound: 'default', ...(m.badge !== undefined ? { badge: m.badge } : {}) },
           ...(m.data || {}),
+          lupine: tapText(m.data),
         });
         let req: http2.ClientHttp2Stream;
         try {
@@ -158,7 +164,7 @@ export const fcmSender = (o: FcmOptions): PushSender => {
     platform: 'android',
     send: async (deviceToken, m) => {
       try {
-        const data = Object.fromEntries(Object.entries(m.data || {}).map(([k, v]) => [k, String(v)]));
+        const data: Record<string, string> = { ...Object.fromEntries(Object.entries(m.data || {}).map(([k, v]) => [k, String(v)])), 'lupine.notification': `push\n${tapText(m.data)}` };
         const res = await fetch(url, {
           method: 'POST',
           headers: { Authorization: `Bearer ${await access()}`, 'Content-Type': 'application/json' },
@@ -166,7 +172,7 @@ export const fcmSender = (o: FcmOptions): PushSender => {
             message: {
               token: deviceToken,
               notification: { title: m.title, ...(m.body ? { body: m.body } : {}) },
-              ...(Object.keys(data).length ? { data } : {}),
+              data,
               android: { priority: 'high', ...(m.collapse ? { collapse_key: m.collapse } : {}), notification: { sound: 'default', ...(m.badge !== undefined ? { notification_count: m.badge } : {}) } },
             },
           }),
@@ -233,7 +239,7 @@ export const harmonyPushSender = (o: HarmonyPushOptions): PushSender => {
                 title: m.title,
                 body: m.body || m.title,
                 ...(m.badge !== undefined ? { badge: { setNum: m.badge } } : {}),
-                clickAction: { actionType: 0, ...(m.data ? { data: m.data } : {}) },
+                clickAction: { actionType: 0, data: { ...(m.data || {}), lupineNotification: 'push', lupineData: tapText(m.data) } },
               },
             },
             target: { token: [deviceToken] },

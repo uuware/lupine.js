@@ -38,7 +38,7 @@ describe('push', () => {
       assert.equal(r.headers[':path'], '/3/device/' + 'a'.repeat(64));
       assert.equal(r.headers['apns-topic'], 'com.example.app');
       assert.equal(r.headers['apns-push-type'], 'alert');
-      assert.deepEqual(r.body, { aps: { alert: { title: 'Paid', body: 'Order A1' }, sound: 'default', badge: 2 }, link: '/o/A1' });
+      assert.deepEqual(r.body, { aps: { alert: { title: 'Paid', body: 'Order A1' }, sound: 'default', badge: 2 }, link: '/o/A1', lupine: '{"link":"/o/A1"}' });
       const t = parts(String(r.headers.authorization).replace(/^bearer /, ''));
       assert.deepEqual([t.header.alg, t.header.kid, t.payload.iss], ['ES256', 'KEY1234567', 'TEAM123456']);
       assert.ok(crypto.verify('sha256', Buffer.from(t.text), { key: publicKey, dsaEncoding: 'ieee-p1363' }, t.sig));
@@ -83,7 +83,7 @@ describe('push', () => {
       const sent = seen.find((x) => x.url === '/v1/projects/p1/messages:send');
       assert.equal(sent.headers.authorization, 'Bearer ya29.test');
       const m = JSON.parse(sent.body).message;
-      assert.deepEqual([m.token, m.notification, m.data], ['tok-1', { title: 'Hi' }, { link: '/a', n: '2' }]);
+      assert.deepEqual([m.token, m.notification, m.data], ['tok-1', { title: 'Hi' }, { link: '/a', n: '2', 'lupine.notification': 'push\n{"link":"/a","n":2}' }]);
       const r = await fcm.send('old', { title: 'Hi' });
       assert.deepEqual([r.ok, r.gone], [false, true]);
       assert.equal(seen.filter((x) => x.url === '/token').length, 1, 'the access token is kept');
@@ -118,7 +118,7 @@ describe('push', () => {
       assert.ok(crypto.verify('sha256', Buffer.from(t.text), { key: publicKey, padding: crypto.constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 }, t.sig));
       assert.deepEqual(r.body.target, { token: ['tok-h'] });
       assert.deepEqual(r.body.pushOptions, { testMessage: true });
-      assert.deepEqual(r.body.payload.notification.clickAction, { actionType: 0, data: { link: '/x' } });
+      assert.deepEqual(r.body.payload.notification.clickAction, { actionType: 0, data: { link: '/x', lupineNotification: 'push', lupineData: '{"link":"/x"}' } });
       const r2 = await hm.send('old', { title: 'x' });
       assert.deepEqual([r2.ok, r2.gone], [false, true]);
     } finally {
