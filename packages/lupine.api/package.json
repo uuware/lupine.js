@@ -71,6 +71,11 @@
       "import": "./src/lib/backup/onedrive.ts",
       "require": "./src/lib/backup/onedrive.ts"
     },
+    "./push": {
+      "types": "./src/lib/push/index.ts",
+      "import": "./src/lib/push/index.ts",
+      "require": "./src/lib/push/index.ts"
+    },
     "./server": {
       "types": "./src/server/index.ts",
       "import": "./src/server/index.ts",
