@@ -13,7 +13,8 @@ import { L } from '../shared/i18n';
 import { splitSections } from './text-sections';
 import { slotsData } from './slots';
 import { siteMail } from './mail';
-import { notify } from './notices';
+import { membersOf, notify } from './notices';
+import { pushTo } from './push';
 import { createPayment, PaymentError } from './payments';
 import type { OptionDef } from '../shared/flows';
 
@@ -579,11 +580,30 @@ defineAction({
     { name: 'body', type: 'longtext', label: L('steps.text', 'Text') },
     { name: 'link', type: 'text', label: L('steps.notifyLink', 'Where it goes'), hint: L('steps.notifyLinkHint', '/tasks/{{record.id}}') },
     { name: 'mail', type: 'bool', label: L('steps.notifyMail', 'Also by mail'), hint: L('steps.notifyMailHint', 'When the site sends mail (CMS_MAIL)') },
+    { name: 'push', type: 'bool', label: L('steps.notifyPush', 'Also to their apps (push)'), hint: L('steps.notifyPushHint', 'When the site has the keys of push (lupine.cms/push)') },
     { name: 'me', type: 'bool', label: L('steps.notifyMe', 'Also to who runs it') },
   ],
   run: async (o, ctx) => {
-    const to = await notify({ to: o.to, title: textOrLangs(o.title), body: o.body ? textOrLangs(o.body) : undefined, link: o.link ? String(o.link) : undefined, kind: 'flow', mail: o.mail === true || o.mail === 'true', except: o.me === true || o.me === 'true' ? null : ctx.who.user?.id });
+    const to = await notify({ to: o.to, title: textOrLangs(o.title), body: o.body ? textOrLangs(o.body) : undefined, link: o.link ? String(o.link) : undefined, kind: 'flow', mail: o.mail === true || o.mail === 'true', push: o.push === true || o.push === 'true', except: o.me === true || o.me === 'true' ? null : ctx.who.user?.id });
     return { to, count: to.length };
+  },
+});
+
+defineAction({
+  type: 'push.send',
+  label: L('steps.pushSend', 'Push to the apps'),
+  group: 'message',
+  mode: 'save',
+  hint: L('steps.pushSendHint', 'A push notification to the apps of members, or of everybody (no notice on the site)'),
+  options: [
+    { name: 'to', type: 'value', label: L('steps.notifyTo', 'Members'), required: true, hint: L('steps.pushToHint', '{{record.created_by}}, a list of ids (m12), or all') },
+    { name: 'title', type: 'text', label: L('steps.notifyTitle', 'Title'), required: true },
+    { name: 'body', type: 'longtext', label: L('steps.text', 'Text') },
+    { name: 'link', type: 'text', label: L('steps.notifyLink', 'Where it goes'), hint: L('steps.notifyLinkHint', '/tasks/{{record.id}}') },
+  ],
+  run: async (o) => {
+    const to = o.to === 'all' ? 'all' : membersOf(o.to);
+    return pushTo(to, { title: textOrLangs(o.title), body: o.body ? textOrLangs(o.body) : undefined, data: o.link ? { link: String(o.link).slice(0, 500) } : undefined });
   },
 });
 

@@ -1903,6 +1903,11 @@ export const zhDesigner: CmsTexts = {
     paymentProvider: '付款方式', // Pay with
     paymentProviderHint: 'CMS_PAYMENT 里的一个（wechat、alipay）：{{input.pay}}；不填：第一个', // One of CMS_PAYMENT (wechat, alipay): {{input.pay}}; empty: the first
     notifyTitle: '标题', // Title
+    notifyPush: '也推送到他们的 App', // Also to their apps (push)
+    notifyPushHint: '网站配了推送钥匙时（lupine.cms/push）', // When the site has the keys of push (lupine.cms/push)
+    pushSend: '推送到 App', // Push to the apps
+    pushSendHint: '给会员的 App 或所有人的 App 发推送（不在网站上留通知）', // A push notification to the apps of members, or of everybody (no notice on the site)
+    pushToHint: '{{record.created_by}}、id 列表（m12），或 all', // {{record.created_by}}, a list of ids (m12), or all
     notifyTo: '会员', // Members
     notifyToHint: '{{record.assignee}}、id 列表（m12）、带 id 的记录', // {{record.assignee}}, a list of ids (m12), records with their ids
     owner: '谁的记录', // Whose record

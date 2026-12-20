@@ -23,6 +23,7 @@
     "./pay-alipay": "./src/api/pay-alipay.ts",
     "./pay-wechat": "./src/api/pay-wechat.ts",
     "./revenuecat": "./src/api/revenuecat.ts",
+    "./push": "./src/api/push-senders.ts",
     "./templates": "./src/templates/index.ts",
     "./designer": "./src/designer/index.tsx",
     "./canvas": "./src/canvas/index.tsx",

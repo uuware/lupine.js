@@ -55,6 +55,7 @@ import { deleteMedia, isMediaName, listMedia, putMedia, saveMedia, sendMedia } f
 import { mediaPublicUrl, sendStored } from './media-store';
 import { useCmsBackups } from './site-backup';
 import { cmsWebhook } from './webhooks';
+import { pushPlatforms, registerDevice, removeDevice } from './push';
 import { applyCollectionDraft, compareCollection, discardDraft, draftOf, planRebuild, saveCollectionDraft } from './collection-drafts';
 import {
   createRecord, DataError, deleteCollection, grantOf, deleteRecord, getCollection, getRecord, listCollections, listRecords, saveCollection, updateRecord, Who,
@@ -131,6 +132,8 @@ export { notify, listNotices, readNotices } from './notices';
 export { definePaymentProvider, createPayment, settlePayment, getPayment, paymentProvider, shownPayment } from './payments';
 export type { PayContext, PayNotice } from './payments';
 export { defineCmsWebhook } from './webhooks';
+export { definePushSender, pushTo, registerDevice, removeDevice } from './push';
+export type { CmsPushSender, PushPlatform } from './push';
 export type { WebhookHandler, WebhookAnswer } from './webhooks';
 export { changeMemberRoles } from './members';
 export type { Payment, PaymentProvider, PaymentStatus } from './payments';
@@ -920,6 +923,25 @@ export class CmsApi implements IApiBase {
       if (!user) return fail(req, res, 401, 'sign_in', 'Sign in first.');
       const ids = body(req).ids;
       return ok(req, res, { done: await readNotices(user.id, Array.isArray(ids) ? ids : undefined) });
+    }));
+
+    // ---- push (push.ts): the app's device token { platform, token, app?, lang? }; the member signed in owns it
+    // { token }: a device that signs out, or turns push off (before /push/device: the router matches the start of a path)
+    r.post('/push/device/remove', route(async (req, res) => {
+      await removeDevice(String(body(req).token || ''));
+      return ok(req, res, { done: true });
+    }));
+    r.post('/push/device', route(async (req, res) => {
+      if (tooMany(req)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
+      const b = body(req);
+      const user = await this.currentUser(req);
+      const member = user && /^m\d+$/.test(user.id) ? Number(user.id.slice(1)) : null;
+      try {
+        await registerDevice({ platform: b.platform, token: b.token, member, app: b.app, lang: b.lang });
+      } catch (e: any) {
+        return fail(req, res, 400, 'bad_device', e?.message || 'Not a device.');
+      }
+      return ok(req, res, { member: member ? `m${member}` : null, platforms: pushPlatforms() });
     }));
 
     // ---- live (live.ts): ?names=task,comment:task,$notice&since={"task":3} → { changes } when one grew (or after 25 s)

@@ -462,6 +462,7 @@ export const deleteMember = async (id: number) => {
   await d.execute('DELETE FROM $__cms_member_reset WHERE member_id = ?', [id]);
   await d.execute('DELETE FROM $__cms_member_identity WHERE member_id = ?', [id]);
   await d.execute('DELETE FROM $__cms_member_two_step WHERE member_id = ?', [id]);
+  await d.execute('DELETE FROM $__cms_push_device WHERE member_id = ?', [id]);
   if (r.email.startsWith('phone:')) await d.execute('DELETE FROM $__cms_member_code WHERE target = ?', [r.email]);
   await d.execute('DELETE FROM $__cms_member_session WHERE member_id = ?', [id]);
   if (!changed(await d.execute('DELETE FROM $__cms_member WHERE id = ?', [id]))) throw new MemberError(404, 'no_member', 'No such member.');

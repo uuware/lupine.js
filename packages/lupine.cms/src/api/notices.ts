@@ -2,6 +2,7 @@
 // flows and the comments add them; the blocks NoticeBell (the number not read) and NoticeList show them
 // (/api/cms/notices); a notice may also go by mail (CMS_MAIL). Every new notice of a member adds one to
 // notice:<member> (live.ts): the bell follows it.
+import { pushTo } from './push';
 import { db, now } from './db';
 import { touchLater } from './live';
 import { siteMail } from './mail';
@@ -21,6 +22,8 @@ export interface NoticeInput {
   except?: string | null;
   /** the language of a mail of a text in each language (default en) */
   lang?: string;
+  /** also as a push notification to the members' apps (push.ts) */
+  push?: boolean;
 }
 
 export interface Notice {
@@ -93,6 +96,7 @@ export const notify = async (n: NoticeInput): Promise<string[]> => {
     // (a member without an email: phone:…, wechat:… in its place)
     for (const r of rows.filter((x) => x.email.includes('@') && !/^[a-z]+:/.test(x.email))) await send({ to: [r.email], subject: textIn(title, lang)!, text: `${textIn(body, lang) || textIn(title, lang)}${link}` }).catch((e) => console.error(`[lupine.cms] notice mail: ${e?.message || e}`));
   }
+  if (n.push) await pushTo(to, { title, body, data: n.link ? { link: String(n.link).slice(0, 500) } : undefined }).catch((e) => console.error(`[lupine.cms] notice push: ${e?.message || e}`));
   return to;
 };
 

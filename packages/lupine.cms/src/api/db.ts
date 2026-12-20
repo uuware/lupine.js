@@ -150,6 +150,16 @@ const SQLITE = [
     data TEXT NOT NULL,
     updated_at VARCHAR(30) NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS $__cms_push_device (
+    token VARCHAR(255) NOT NULL PRIMARY KEY,
+    platform VARCHAR(10) NOT NULL,
+    member_id INTEGER,
+    app VARCHAR(60),
+    lang VARCHAR(10),
+    created_at VARCHAR(30) NOT NULL,
+    seen_at VARCHAR(30) NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS $__cms_push_device_member ON $__cms_push_device (member_id)',
   `CREATE TABLE IF NOT EXISTS $__cms_member_code (
     target VARCHAR(80) NOT NULL PRIMARY KEY,
     code_hash VARCHAR(64) NOT NULL,
@@ -371,6 +381,17 @@ const MYSQL = [
     data TEXT NOT NULL,
     updated_at VARCHAR(30) NOT NULL,
     PRIMARY KEY (member_id)
+  ) DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS $__cms_push_device (
+    token VARCHAR(255) NOT NULL,
+    platform VARCHAR(10) NOT NULL,
+    member_id BIGINT,
+    app VARCHAR(60),
+    lang VARCHAR(10),
+    created_at VARCHAR(30) NOT NULL,
+    seen_at VARCHAR(30) NOT NULL,
+    PRIMARY KEY (token),
+    KEY $__cms_push_device_member (member_id)
   ) DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS $__cms_member_code (
     target VARCHAR(80) NOT NULL,
