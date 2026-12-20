@@ -51,14 +51,15 @@ To try it before: serve the folder with a static server under the same folder, e
 `lupine-cms export` does the same without the admin: it asks the running site for its published pages as a visitor, starting from the home page in each language and following the links, and writes them into a folder.
 
 ```bash
-npx lupine-cms export --site=http://127.0.0.1:11080 --out=docs --base=/my-repository
+npx lupine-cms export --out=docs --base=/my-repository --url=https://me.github.io
 ```
 
 | | |
 | --- | --- |
-| `--site` | the running server (`npm run dev`); a name under `.localhost` is asked at this computer |
+| `--site` | the running server (`npm run dev`); a name under `.localhost` is asked at this computer. Without it, `HTTP_PORT` of `.env` on this computer (`--env=` for another file) |
 | `--out` | the folder (`docs` for GitHub Pages) |
 | `--base` | where the site is on its host: `/<repository>`; nothing for its own domain |
+| `--url` | where the files will be (`https://me.github.io`): the server's address in the pages (`og:url` for sharing, `site.url` in expressions) becomes it with `--base`; without it, `--base` alone |
 | `--from` | the pages to start from (`/` by default, in each language); `--follow=0`: only these, not the pages they link to |
 | `--langs` | only these languages (`en,zh`) |
 

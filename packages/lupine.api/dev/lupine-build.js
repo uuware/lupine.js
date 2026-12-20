@@ -675,7 +675,9 @@ const start = async () => {
 
   const serverRootPathEnv = process.env['SERVER_ROOT_PATH'];
   if (!serverRootPathEnv) {
-    console.error('SERVER_ROOT_PATH is not set');
+    // a project made from a template reads its keys from .env (#!import .env), copied from .env-sample at first
+    const noEnv = !require('fs').existsSync('.env') && require('fs').existsSync('.env-sample');
+    console.error(`SERVER_ROOT_PATH is not set (${envFile || 'no --env'})${noEnv ? ': there is no .env yet, make it with cp .env-sample .env' : ''}`);
     return 0;
   }
   const serverRootPath = path.resolve(serverRootPathEnv);

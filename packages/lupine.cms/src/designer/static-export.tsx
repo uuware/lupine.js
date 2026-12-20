@@ -4,7 +4,7 @@
 // as `lupine-cms export` of node does into a folder).
 
 import { createSignal } from 'lupine.web';
-import { addressIn, cleanBase, siteFiles } from '../static/site-files.mjs';
+import { addressIn, cleanBase, publicAddress, siteFiles } from '../static/site-files.mjs';
 import type { PageInfo } from './store';
 import { openModal, Row, T, tell } from './ui';
 import { makeZip } from './zip';
@@ -90,6 +90,8 @@ export const openStaticExport = (
         ),
     });
     setProgress('');
+    // this site's address in the pages (og:url, the origin of their data): the folder on the host where they will be
+    publicAddress(out, location.origin, folder);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(makeZip(out));
     a.download = 'site-files.zip';

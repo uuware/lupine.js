@@ -14,7 +14,7 @@
     }
   },
   "dependencies": {
-    "lupine.cms": "^1.0.0",
+    "lupine.cms": "^1.0.1",
     "lupine.native.components": "^1.1.5",
     "lupine.native.core": "^1.1.7"
   }

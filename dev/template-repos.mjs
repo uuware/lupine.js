@@ -92,7 +92,7 @@ for (const [name, r] of Object.entries(repos)) {
       format: 'prettier --write "**/*.{js,json,css,scss,md,html,yaml,ts,jsx,tsx}"',
       ...(github && { 'cp-docs': `node dev/cp-folder.js dist/server_root/${name}_web/${name} docs` }),
       // the pages of the running site (npm run dev) as files in docs/ for GitHub Pages (lupine.cms)
-      ...(r.cms && { 'update-docs': `lupine-cms export --site=http://127.0.0.1:11080 --out=docs --base=/${name}` }),
+      ...(r.cms && { 'update-docs': `lupine-cms export --out=docs --base=/${name} --url=https://uuware.github.io` }),
     },
     dependencies: {
       'lupine.api': version('lupine.api'),

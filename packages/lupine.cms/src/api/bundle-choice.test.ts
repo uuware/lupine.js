@@ -11,7 +11,7 @@ import { createRecord, saveCollection, Who } from './collections';
 import { saveFlow } from './flows';
 import './flow-actions';
 import { createPage } from './store';
-import { siteFiles, staticHtml } from '../static/site-files.mjs';
+import { publicAddress, siteFiles, staticHtml } from '../static/site-files.mjs';
 
 const ed: Who = { user: { id: 'ed', name: 'ed' }, editor: true };
 
@@ -114,4 +114,21 @@ test('a site as files: the folder in its addresses, the pages it links to, the n
   assert.deepStrictEqual(Object.keys(data).sort(), ['*', '*/en', 'path=%2F', 'path=%2Fabout', 'path=%2Fen']);
   assert.ok(!asked.includes('/admin'));
   assert.deepStrictEqual(r.problems, []);
+});
+
+test('a site as files: the address of the server in the pages becomes where the files are', () => {
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const from = 'http://127.0.0.1:11080';
+  const files = new Map<string, Uint8Array>([
+    ['about/index.html', enc.encode(`<meta property="og:url" content="${from}/about"><script>{&quot;origin&quot;:&quot;${from}&quot;}</script>`)],
+    ['cms-pages.json', enc.encode(JSON.stringify({ a: { origin: from } }))],
+    ['index.js', enc.encode(`const a = "${from}";`)],
+    ['logo.png', new Uint8Array([1, 2, 3])],
+  ]);
+  assert.strictEqual(publicAddress(files, from, 'https://me.github.io/site'), 2);
+  assert.strictEqual(dec.decode(files.get('about/index.html')), '<meta property="og:url" content="https://me.github.io/site/about"><script>{&quot;origin&quot;:&quot;https://me.github.io/site&quot;}</script>');
+  assert.deepStrictEqual(JSON.parse(dec.decode(files.get('cms-pages.json'))), { a: { origin: 'https://me.github.io/site' } });
+  // the code is not a page: as it was
+  assert.strictEqual(dec.decode(files.get('index.js')), `const a = "${from}";`);
 });

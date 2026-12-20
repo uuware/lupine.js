@@ -51,14 +51,15 @@ lupine.cms 的网站有服务器。但有些网站只是给人看，不需要服
 `lupine-cms export` 不用打开后台也能导出：它以访客的身份向正在运行的网站要已发布的页面，从每种语言的首页开始，顺着链接找下去，把它们写进一个文件夹。
 
 ```bash
-npx lupine-cms export --site=http://127.0.0.1:11080 --out=docs --base=/my-repository
+npx lupine-cms export --out=docs --base=/my-repository --url=https://me.github.io
 ```
 
 | | |
 | --- | --- |
-| `--site` | 正在运行的服务器（`npm run dev`）；`.localhost` 下的名字会连到本机 |
+| `--site` | 正在运行的服务器（`npm run dev`）；`.localhost` 下的名字会连到本机。不填就是本机的 `HTTP_PORT`（`.env` 里的，`--env=` 可以换文件） |
 | `--out` | 文件夹（GitHub Pages 用 `docs`） |
 | `--base` | 网站在托管上的文件夹：`/<仓库名>`；自己的域名就不填 |
+| `--url` | 文件将来所在网站的地址（`https://me.github.io`）：页面里服务器的地址（分享用的 `og:url`、表达式里的 `site.url`）换成它加上 `--base`；不填就只换成 `--base` |
 | `--from` | 从哪些页面开始（默认 `/`，每种语言各一个）；`--follow=0`：只要这些，不要它们链接到的页面 |
 | `--langs` | 只要这些语言（`en,zh`） |
 

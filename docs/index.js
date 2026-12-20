@@ -7168,7 +7168,7 @@ npm run dev
 <p>After a change in the CMS: publish it, export again, replace the folder, push.</p>
 <p>To try it before: serve the folder with a static server under the same folder, e.g. put the files in <code>site/&lt;repository&gt;/</code> and run <code>npx serve site</code>, then open <code>http://localhost:3000/&lt;repository&gt;/</code>.</p>
 <h2 id="from-the-command-line"><a class="header-anchor" href="#from-the-command-line">#</a>From the command line</h2><p><code>lupine-cms export</code> does the same without the admin: it asks the running site for its published pages as a visitor, starting from the home page in each language and following the links, and writes them into a folder.</p>
-<pre><code class="language-bash">npx lupine-cms export --site=http://127.0.0.1:11080 --out=docs --base=/my-repository
+<pre><code class="language-bash">npx lupine-cms export --out=docs --base=/my-repository --url=https://me.github.io
 </code></pre>
 <table>
 <thead>
@@ -7179,7 +7179,7 @@ npm run dev
 </thead>
 <tbody><tr>
 <td><code>--site</code></td>
-<td>the running server (<code>npm run dev</code>); a name under <code>.localhost</code> is asked at this computer</td>
+<td>the running server (<code>npm run dev</code>); a name under <code>.localhost</code> is asked at this computer. Without it, <code>HTTP_PORT</code> of <code>.env</code> on this computer (<code>--env=</code> for another file)</td>
 </tr>
 <tr>
 <td><code>--out</code></td>
@@ -7188,6 +7188,10 @@ npm run dev
 <tr>
 <td><code>--base</code></td>
 <td>where the site is on its host: <code>/&lt;repository&gt;</code>; nothing for its own domain</td>
+</tr>
+<tr>
+<td><code>--url</code></td>
+<td>where the files will be (<code>https://me.github.io</code>): the server&#39;s address in the pages (<code>og:url</code> for sharing, <code>site.url</code> in expressions) becomes it with <code>--base</code>; without it, <code>--base</code> alone</td>
 </tr>
 <tr>
 <td><code>--from</code></td>
@@ -24542,7 +24546,7 @@ npm run dev
 <p>\u5728 CMS \u91CC\u6539\u4E86\u4E4B\u540E\uFF1A\u53D1\u5E03\uFF0C\u518D\u5BFC\u51FA\u4E00\u6B21\uFF0C\u66FF\u6362\u6587\u4EF6\u5939\uFF0C\u63A8\u9001\u3002</p>
 <p>\u60F3\u5148\u8BD5\u4E00\u4E0B\uFF1A\u7528\u9759\u6001\u670D\u52A1\u5668\u5728\u540C\u6837\u7684\u6587\u4EF6\u5939\u4E0B\u63D0\u4F9B\u5B83\uFF0C\u6BD4\u5982\u628A\u6587\u4EF6\u653E\u5230 <code>site/&lt;\u4ED3\u5E93\u540D&gt;/</code>\uFF0C\u8FD0\u884C <code>npx serve site</code>\uFF0C\u7136\u540E\u6253\u5F00 <code>http://localhost:3000/&lt;\u4ED3\u5E93\u540D&gt;/</code>\u3002</p>
 <h2 id="\u547D\u4EE4\u884C"><a class="header-anchor" href="#\u547D\u4EE4\u884C">#</a>\u547D\u4EE4\u884C</h2><p><code>lupine-cms export</code> \u4E0D\u7528\u6253\u5F00\u540E\u53F0\u4E5F\u80FD\u5BFC\u51FA\uFF1A\u5B83\u4EE5\u8BBF\u5BA2\u7684\u8EAB\u4EFD\u5411\u6B63\u5728\u8FD0\u884C\u7684\u7F51\u7AD9\u8981\u5DF2\u53D1\u5E03\u7684\u9875\u9762\uFF0C\u4ECE\u6BCF\u79CD\u8BED\u8A00\u7684\u9996\u9875\u5F00\u59CB\uFF0C\u987A\u7740\u94FE\u63A5\u627E\u4E0B\u53BB\uFF0C\u628A\u5B83\u4EEC\u5199\u8FDB\u4E00\u4E2A\u6587\u4EF6\u5939\u3002</p>
-<pre><code class="language-bash">npx lupine-cms export --site=http://127.0.0.1:11080 --out=docs --base=/my-repository
+<pre><code class="language-bash">npx lupine-cms export --out=docs --base=/my-repository --url=https://me.github.io
 </code></pre>
 <table>
 <thead>
@@ -24553,7 +24557,7 @@ npm run dev
 </thead>
 <tbody><tr>
 <td><code>--site</code></td>
-<td>\u6B63\u5728\u8FD0\u884C\u7684\u670D\u52A1\u5668\uFF08<code>npm run dev</code>\uFF09\uFF1B<code>.localhost</code> \u4E0B\u7684\u540D\u5B57\u4F1A\u8FDE\u5230\u672C\u673A</td>
+<td>\u6B63\u5728\u8FD0\u884C\u7684\u670D\u52A1\u5668\uFF08<code>npm run dev</code>\uFF09\uFF1B<code>.localhost</code> \u4E0B\u7684\u540D\u5B57\u4F1A\u8FDE\u5230\u672C\u673A\u3002\u4E0D\u586B\u5C31\u662F\u672C\u673A\u7684 <code>HTTP_PORT</code>\uFF08<code>.env</code> \u91CC\u7684\uFF0C<code>--env=</code> \u53EF\u4EE5\u6362\u6587\u4EF6\uFF09</td>
 </tr>
 <tr>
 <td><code>--out</code></td>
@@ -24562,6 +24566,10 @@ npm run dev
 <tr>
 <td><code>--base</code></td>
 <td>\u7F51\u7AD9\u5728\u6258\u7BA1\u4E0A\u7684\u6587\u4EF6\u5939\uFF1A<code>/&lt;\u4ED3\u5E93\u540D&gt;</code>\uFF1B\u81EA\u5DF1\u7684\u57DF\u540D\u5C31\u4E0D\u586B</td>
+</tr>
+<tr>
+<td><code>--url</code></td>
+<td>\u6587\u4EF6\u5C06\u6765\u6240\u5728\u7F51\u7AD9\u7684\u5730\u5740\uFF08<code>https://me.github.io</code>\uFF09\uFF1A\u9875\u9762\u91CC\u670D\u52A1\u5668\u7684\u5730\u5740\uFF08\u5206\u4EAB\u7528\u7684 <code>og:url</code>\u3001\u8868\u8FBE\u5F0F\u91CC\u7684 <code>site.url</code>\uFF09\u6362\u6210\u5B83\u52A0\u4E0A <code>--base</code>\uFF1B\u4E0D\u586B\u5C31\u53EA\u6362\u6210 <code>--base</code></td>
 </tr>
 <tr>
 <td><code>--from</code></td>

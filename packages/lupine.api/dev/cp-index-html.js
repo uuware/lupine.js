@@ -40,6 +40,11 @@ exports.cpIndexHtml = async (
   outdirSub
 ) => {
   const f1 = await fileSizeAndTime(htmlFile);
+  // the file is gone for a moment (a folder copied over while npm run dev watches it): the next build makes it
+  if (!f1) {
+    console.warn(`[cp-index-html] ${htmlFile} is not there: skipped`);
+    return;
+  }
   const f2 = await fileSizeAndTime(outputFile);
 
   // once isMobile is changed, then index.html file needs to be rebuilt

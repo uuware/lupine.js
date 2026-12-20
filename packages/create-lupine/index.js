@@ -303,7 +303,7 @@ async function addApp(name, template, versions) {
     scripts[`${name}:cp-docs`] = `node dev/cp-folder.js dist/server_root/${name}_web/github-pj-name docs`;
   }
   // lupine.cms: the published pages of the running site (npm run dev) as files in docs/ for GitHub Pages
-  if (templateObj.needsCms) scripts[`${name}:update-docs`] = `lupine-cms export --site=http://127.0.0.1:11080 --out=docs --base=/${path.basename(cwd)}`;
+  if (templateObj.needsCms) scripts[`${name}:update-docs`] = `lupine-cms export --out=docs --base=/${path.basename(cwd)}`;
   for (const [k, v] of Object.entries(scripts)) if (!pkg.scripts[k]) pkg.scripts[k] = v;
   // the driver of SQLite (lupine.api doesn't bring it), unless the project has another database
   if (!['better-sqlite3', 'mysql2', 'mssql', 'oracledb'].some((d) => pkg.dependencies[d])) pkg.dependencies['better-sqlite3'] = '^11.9.1';
@@ -340,7 +340,7 @@ async function init() {
     'lupine.native.core': getLatestVersion('lupine.native.core', '^1.1.8'),
     'lupine.native.components': getLatestVersion('lupine.native.components', '^1.1.6'),
     'lupine.press': getLatestVersion('lupine.press', '^1.3.4'),
-    'lupine.cms': getLatestVersion('lupine.cms', '^1.0.0', 2, true),
+    'lupine.cms': getLatestVersion('lupine.cms', '^1.0.1', 2, true),
   };
 
   if (argv['update-version']) {
@@ -488,7 +488,7 @@ async function init() {
     pkg.scripts['cp-docs'] = `node dev/cp-folder.js dist/server_root/${appName}_web/github-pj-name docs`;
   }
   // lupine.cms: the published pages of the running site (npm run dev) as files in docs/ for GitHub Pages
-  if (templateObj && templateObj.needsCms) pkg.scripts['update-docs'] = `lupine-cms export --site=http://127.0.0.1:11080 --out=docs --base=/${path.basename(root)}`;
+  if (templateObj && templateObj.needsCms) pkg.scripts['update-docs'] = `lupine-cms export --out=docs --base=/${path.basename(root)}`;
 
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(pkg, null, 2));
 

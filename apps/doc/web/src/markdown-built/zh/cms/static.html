@@ -46,7 +46,7 @@
 <p>在 CMS 里改了之后：发布，再导出一次，替换文件夹，推送。</p>
 <p>想先试一下：用静态服务器在同样的文件夹下提供它，比如把文件放到 <code>site/&lt;仓库名&gt;/</code>，运行 <code>npx serve site</code>，然后打开 <code>http://localhost:3000/&lt;仓库名&gt;/</code>。</p>
 <h2 id="命令行"><a class="header-anchor" href="#命令行">#</a>命令行</h2><p><code>lupine-cms export</code> 不用打开后台也能导出：它以访客的身份向正在运行的网站要已发布的页面，从每种语言的首页开始，顺着链接找下去，把它们写进一个文件夹。</p>
-<pre><code class="language-bash">npx lupine-cms export --site=http://127.0.0.1:11080 --out=docs --base=/my-repository
+<pre><code class="language-bash">npx lupine-cms export --out=docs --base=/my-repository --url=https://me.github.io
 </code></pre>
 <table>
 <thead>
@@ -57,7 +57,7 @@
 </thead>
 <tbody><tr>
 <td><code>--site</code></td>
-<td>正在运行的服务器（<code>npm run dev</code>）；<code>.localhost</code> 下的名字会连到本机</td>
+<td>正在运行的服务器（<code>npm run dev</code>）；<code>.localhost</code> 下的名字会连到本机。不填就是本机的 <code>HTTP_PORT</code>（<code>.env</code> 里的，<code>--env=</code> 可以换文件）</td>
 </tr>
 <tr>
 <td><code>--out</code></td>
@@ -66,6 +66,10 @@
 <tr>
 <td><code>--base</code></td>
 <td>网站在托管上的文件夹：<code>/&lt;仓库名&gt;</code>；自己的域名就不填</td>
+</tr>
+<tr>
+<td><code>--url</code></td>
+<td>文件将来所在网站的地址（<code>https://me.github.io</code>）：页面里服务器的地址（分享用的 <code>og:url</code>、表达式里的 <code>site.url</code>）换成它加上 <code>--base</code>；不填就只换成 <code>--base</code></td>
 </tr>
 <tr>
 <td><code>--from</code></td>

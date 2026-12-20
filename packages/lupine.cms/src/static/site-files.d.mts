@@ -7,6 +7,7 @@ export declare const keyOf: (address: string) => string;
 export declare const fileOf: (url: string) => string;
 export declare const pageFile: (address: string) => string;
 export declare const staticHtml: (html: string, base: string, files: Set<string>) => string;
+export declare const publicAddress: (files: Map<string, Uint8Array>, from: string, to: string) => number;
 
 export interface SiteFileAnswer {
   status: number;

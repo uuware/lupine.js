@@ -2,12 +2,15 @@
 // lupine-cms export: the pages of a running site as files in a folder (GitHub Pages: docs/ of the repository), the same
 // as Site › Pages › Export as a static site does as a zip. Asked as a visitor: published pages that everybody may see.
 //
-//   lupine-cms export --site=http://127.0.0.1:11080 --out=docs --base=/my-repository [--from=/,/docs] [--langs=en,zh]
-//                     [--follow=0] [--force]
+//   lupine-cms export --site=http://127.0.0.1:11080 --out=docs --base=/my-repository [--url=https://me.github.io]
+//                     [--from=/,/docs] [--langs=en,zh] [--follow=0] [--force]
 //
-// --site    the address of the running server (a host *.localhost is asked at 127.0.0.1, with its name)
+// --site    the address of the running server (a host *.localhost is asked at 127.0.0.1, with its name); without it
+//           http://127.0.0.1:<HTTP_PORT of --env, default .env>
 // --out     the folder of the files
 // --base    where the site is on its host: /<repository> for GitHub Pages of a repository; empty for its own domain
+// --url     the origin of where the files will be (https://me.github.io): the server's address in the pages (og:url,
+//           site.url) becomes it with the base; without it, the base alone
 // --from    the pages to start from (default /, in each language); the pages they link to come along (--follow=0: not)
 // --langs   only these languages (default all of the site)
 // --force   also into a folder whose index.html isn't from an export (it would be overwritten)
@@ -75,7 +78,7 @@ import zlib from 'node:zlib';
 import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
-import { addressIn, cleanBase, siteFiles, STATIC_META } from '../src/static/site-files.mjs';
+import { addressIn, cleanBase, publicAddress, siteFiles, STATIC_META } from '../src/static/site-files.mjs';
 import { makePack, packHead, readPack } from '../src/static/pack.mjs';
 
 const MANIFEST = '.cms-export.json';
@@ -418,7 +421,7 @@ if (command === 'app-pack') {
 
 const usage = () => {
   console.log(
-    'Usage: lupine-cms export --site=http://127.0.0.1:11080 --out=docs [--base=/my-repository] [--from=/,/docs] [--langs=en,zh] [--follow=0] [--force]\n' +
+    'Usage: lupine-cms export [--site=http://127.0.0.1:11080] --out=docs [--base=/my-repository] [--url=https://me.github.io] [--from=/,/docs] [--langs=en,zh] [--follow=0] [--force]\n' +
       '       lupine-cms release <package file> --to=https://live.example.com [--env=.env] [--check]\n' +
       '       lupine-cms app-pack build --app=<folder of the app> [--site=http://…] [--env=.env] [--out=…] [--version=n]\n' +
       '       lupine-cms app-pack release --app=<folder of the app> [--to=https://…] [--env=.env] [--must] [--preview] [--note="…"]\n' +
@@ -429,8 +432,18 @@ const usage = () => {
   );
   process.exit(1);
 };
-if (command !== 'export' || !args.site || !args.out) usage();
+if (command !== 'export' || !args.out) usage();
 
+// the server of this project when there is no --site: HTTP_PORT of the env file
+if (!args.site) {
+  const envFile = path.resolve(args.env || '.env');
+  const port = fs.existsSync(envFile) ? envKey(envFile, 'HTTP_PORT', '') : '';
+  if (!port) {
+    console.error(`--site=http://… (or HTTP_PORT in ${envFile})`);
+    process.exit(1);
+  }
+  args.site = `http://127.0.0.1:${port}`;
+}
 const site = new URL(args.site);
 const lib = site.protocol === 'https:' ? https : http;
 // a name under .localhost is this computer (as browsers do), the server tells its apps apart by the name
@@ -517,6 +530,13 @@ const { files, problems } = await siteFiles({
   },
 });
 if (process.stdout.isTTY) process.stdout.write('\r'.padEnd(101) + '\r');
+
+// the address of the server in the pages (og:url, the origin of their data): where the files will be
+const publicUrl = args.url ? new URL(args.url) : null;
+const publicPath = publicUrl && publicUrl.pathname !== '/' ? cleanBase(publicUrl.pathname) : base;
+const changed = publicAddress(files, site.origin, publicUrl ? publicUrl.origin + publicPath : base);
+if (changed && !publicUrl)
+  console.log(`(the server's address in the pages, such as og:url, is now ${base || '/'}…: --url=https://… makes it whole)`);
 
 // the files; those of the last export that aren't there any more are deleted (folders left empty too)
 fs.mkdirSync(out, { recursive: true });

@@ -88,6 +88,25 @@ const langsOf = (answer) => (answer?.site?.langs?.length ? answer.site.langs : [
  * - langs: the languages of the not-found pages (all of the site without)
  * Returns the files (names in the folder → bytes) and what was left out.
  */
+/**
+ * The address of the server that was asked (from: its origin, http://127.0.0.1:11080) in the text files of an export
+ * (og:url, the origin of the pages' data, which is site.url) made where the files are (to: https://user.github.io/repo,
+ * or the base alone). How many files changed.
+ */
+export const publicAddress = (files, from, to) => {
+  const dec = new TextDecoder();
+  const enc = new TextEncoder();
+  let changed = 0;
+  for (const [name, bytes] of files) {
+    if (!/\.(html|json|xml|txt|webmanifest)$/.test(name)) continue;
+    const text = dec.decode(bytes);
+    if (!text.includes(from)) continue;
+    files.set(name, enc.encode(text.split(from).join(to)));
+    changed++;
+  }
+  return changed;
+};
+
 export const siteFiles = async (o) => {
   const base = cleanBase(o.base);
   const max = o.max || 2000;
