@@ -121,3 +121,25 @@ For values that all workers need (the strokes of a whiteboard, the last messages
 `apps/native-demo/api/src/service/board-api.ts` is a whiteboard for several people made like this.
 
 Behind nginx, the proxy must pass the upgrade headers ([Deploy](deploy)).
+
+## Push notifications
+
+`lupine.api/push` sends notifications to phones, with plain HTTP and node's crypto (no SDK; a site that doesn't import it doesn't bundle it). Each sender has `send(token, message)` → `{ ok, gone?, error? }`; `gone` means the token is no longer the app's (uninstalled, signed out): forget it.
+
+```ts
+import { apnsSender, fcmSender, harmonyPushSender } from 'lupine.api/push';
+
+const ios = apnsSender({ key: process.env.APNS_KEY!, keyId: 'ABC123DEFG', teamId: 'TEAM123456', topic: 'com.example.app' });
+const android = fcmSender({ serviceAccount: process.env.FCM_SERVICE_ACCOUNT! });
+const harmony = harmonyPushSender({ serviceAccount: process.env.HARMONY_PUSH_SERVICE_ACCOUNT! });
+
+await ios.send(token, { title: 'Order paid', body: 'A1B2', data: { link: '/o/A1B2' }, badge: 1 });
+```
+
+| | Key | |
+| --- | --- | --- |
+| APNs (iOS) | the `.p8` key of the Apple developer account (Keys, Apple Push Notifications service), its Key ID, the Team ID, the app's bundle id (`topic`) | HTTP/2 to Apple, one connection kept; `sandbox: true` for apps run from Xcode. |
+| FCM (Android) | the service account JSON of the Firebase project (Project settings → Service accounts) | FCM HTTP v1; the access token is kept for its hour. |
+| HarmonyOS Push Kit | the service account JSON of AppGallery Connect (Project settings → Server SDK / API key, a service account key) | Push Kit v3, a JWT of the key each hour; `category` of the message (default `MARKETING`; others need Huawei's approval), `test: true` for test messages. |
+
+A key may be the text itself (JSON, PEM) or the path of its file. The data (`data`) goes to the app with the notification: the link a tap opens.

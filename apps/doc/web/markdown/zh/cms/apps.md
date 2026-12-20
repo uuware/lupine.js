@@ -113,6 +113,29 @@ useRevenueCat({ roles: { premium: 'vip' } }); // 权益 → 角色；默认权�
 
 RevenueCat 的 webhook 填 `https://<站点>/api/cms/hook/revenuecat`，Authorization 头写 `.env` 的 `REVENUECAT_WEBHOOK_AUTH`。购买、续订加角色，订阅结束或退款去掉角色，转移时跟着转；`admin`、`editor`、`staff` 除非写在 `roles` 里，否则不会给。页面、集合、流程按角色多给看的内容。自己写的代码钩子：`defineCmsWebhook(name, handler)`（`/api/cms/hook/<name>`）。
 
+## 推送到应用
+
+站点的应用（iOS、Android、鸿蒙）从服务器收通知：
+
+- 应用上报设备 token：`POST /api/cms/push/device` `{ platform: 'ios' | 'android' | 'harmony', token, lang? }`；当前登录的会员就是它的主人（游客的设备没有主人）。每次登录后再报一次；会员退出或关掉推送时调 `POST /api/cms/push/device/remove` `{ token }`。
+- 流程步骤 **推送到 App**（`push.send`）发给会员（`{{ record.created_by }}`、id）或 `all`（所有设备）；**通知会员**（`notify`）勾上 **也推送到他们的 App** 后，通知也会作为推送发出。标题、正文可以按语言写（`{ en, zh }`），按设备的语言发送；`link` 随通知一起（点开就打开它）。
+- 代码里：`pushTo(['m12'], { title, body, data })` → `{ sent, failed, gone, devices }`。平台不再认识的 token 会被丢掉；删除会员时，他们的设备也一起删除。
+
+发送器来自 `.env` 的密钥（先看 `KEY:<app>`），没有密钥的平台不发：
+
+```ts
+import { usePush } from 'lupine.cms/push';
+usePush();
+```
+
+| | `.env` |
+| --- | --- |
+| iOS（APNs） | `APNS_KEY`（`.p8` 密钥：文本或路径）、`APNS_KEY_ID`、`APNS_TEAM_ID`、`APNS_TOPIC`（bundle id）、`APNS_SANDBOX=1`（从 Xcode 运行的应用） |
+| Android（FCM） | `FCM_SERVICE_ACCOUNT`（Firebase 项目服务账号的 JSON，或它的路径） |
+| 鸿蒙（Push Kit） | `HARMONY_PUSH_SERVICE_ACCOUNT`（AppGallery Connect 服务账号的 JSON，或它的路径）、`HARMONY_PUSH_CATEGORY`（默认 `MARKETING`）、`HARMONY_PUSH_TEST=1` |
+
+其他发送方式（自己的服务）：`definePushSender({ platform, send(token, message) })`。发送器本身见 lupine.api 的 [实时](../lupine.api/realtime)。
+
 ## 表单和机器人
 
 - 集合的 `limit` 规定会员多久能写几条。

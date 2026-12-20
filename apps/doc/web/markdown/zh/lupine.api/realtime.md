@@ -121,3 +121,25 @@ api.ws('/chat/:room', async (req: ServerRequest) => {
 `apps/native-demo/api/src/service/board-api.ts` 就是这样做的多人白板。
 
 放在 nginx 后面时，代理必须转发升级请求的头（[部署](deploy)）。
+
+## 推送通知
+
+`lupine.api/push` 向手机发送通知，只用普通 HTTP 和 node 的 crypto（没有 SDK；不 import 它的站点不会打包它）。每个发送器都有 `send(token, message)` → `{ ok, gone?, error? }`；`gone` 表示这个 token 已经不属于该应用（卸载、退出登录），应当丢掉。
+
+```ts
+import { apnsSender, fcmSender, harmonyPushSender } from 'lupine.api/push';
+
+const ios = apnsSender({ key: process.env.APNS_KEY!, keyId: 'ABC123DEFG', teamId: 'TEAM123456', topic: 'com.example.app' });
+const android = fcmSender({ serviceAccount: process.env.FCM_SERVICE_ACCOUNT! });
+const harmony = harmonyPushSender({ serviceAccount: process.env.HARMONY_PUSH_SERVICE_ACCOUNT! });
+
+await ios.send(token, { title: '订单已支付', body: 'A1B2', data: { link: '/o/A1B2' }, badge: 1 });
+```
+
+| | 密钥 | |
+| --- | --- | --- |
+| APNs（iOS） | Apple 开发者账号的 `.p8` 密钥（Keys，Apple Push Notifications service）、它的 Key ID、Team ID、应用的 bundle id（`topic`） | HTTP/2 连到 Apple，保持一个连接；从 Xcode 运行的应用用 `sandbox: true`。 |
+| FCM（Android） | Firebase 项目的服务账号 JSON（项目设置 → 服务账号） | FCM HTTP v1；access token 在一小时内复用。 |
+| 鸿蒙 Push Kit | AppGallery Connect 的服务账号 JSON（项目设置 → Server SDK / API 密钥，服务账号密钥） | Push Kit v3，每小时用密钥签一个 JWT；消息的 `category`（默认 `MARKETING`，其他类别要先向华为申请），测试消息用 `test: true`。 |
+
+密钥可以直接是文本（JSON、PEM），也可以是文件路径。数据（`data`）随通知一起到达应用：点通知后打开的链接。

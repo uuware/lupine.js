@@ -113,6 +113,29 @@ useRevenueCat({ roles: { premium: 'vip' } }); // entitlement → role; default t
 
 The webhook of RevenueCat: `https://<site>/api/cms/hook/revenuecat`, its Authorization header `REVENUECAT_WEBHOOK_AUTH` of `.env`. A purchase or renewal adds the roles, the end of the subscription or a refund removes them, a transfer moves them; `admin`, `editor`, `staff` are never given unless named in `roles`. Pages, collections and flows then let the role see more. Your own hooks of code: `defineCmsWebhook(name, handler)` (`/api/cms/hook/<name>`).
 
+## Push to the apps
+
+The site's apps (iOS, Android, HarmonyOS) get notifications from the server:
+
+- The app gives its device token: `POST /api/cms/push/device` `{ platform: 'ios' | 'android' | 'harmony', token, lang? }`; the member signed in owns it (a visitor's device has none). It is sent again after each sign-in; `POST /api/cms/push/device/remove` `{ token }` when the member signs out or turns push off.
+- The flow step **Push to the apps** (`push.send`) sends to members (`{{ record.created_by }}`, ids) or to `all` devices; **Tell members** (`notify`) with **Also to their apps** sends its notice as a push too. A title or text in each language (`{ en, zh }`) is given in the device's language; `link` goes with it (a tap opens it).
+- In code: `pushTo(['m12'], { title, body, data })` → `{ sent, failed, gone, devices }`. A token the platform no longer knows is forgotten; a deleted member's devices go with them.
+
+The senders come from the keys of `.env` (`KEY:<app>` first), a platform without its keys gets nothing:
+
+```ts
+import { usePush } from 'lupine.cms/push';
+usePush();
+```
+
+| | `.env` |
+| --- | --- |
+| iOS (APNs) | `APNS_KEY` (the `.p8` key: its text or its path), `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` (the bundle id), `APNS_SANDBOX=1` (apps run from Xcode) |
+| Android (FCM) | `FCM_SERVICE_ACCOUNT` (the JSON of a service account of the Firebase project, or its path) |
+| HarmonyOS (Push Kit) | `HARMONY_PUSH_SERVICE_ACCOUNT` (the JSON of a service account of AppGallery Connect, or its path), `HARMONY_PUSH_CATEGORY` (default `MARKETING`), `HARMONY_PUSH_TEST=1` |
+
+Another way to send (a service of your own): `definePushSender({ platform, send(token, message) })`. The senders themselves: [Realtime](../lupine.api/realtime) of lupine.api.
+
 ## Forms and bots
 
 - `limit` of a collection says how often a member may write.
