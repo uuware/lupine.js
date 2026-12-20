@@ -63,7 +63,8 @@ const packagesOf = (serverRoot) => {
   return [...names].sort();
 };
 const versionOf = (name, apps) => {
-  for (const dir of ['.', ...apps.map((a) => `apps/${a}`)]) {
+  // an app's own packages may sit in apps/<app>/api/node_modules (a workspace that npm did not hoist)
+  for (const dir of ['.', ...apps.flatMap((a) => [`apps/${a}/api`, `apps/${a}/web`, `apps/${a}`])]) {
     for (let d = path.resolve(dir); ; d = path.dirname(d)) {
       const f = path.join(d, 'node_modules', name, 'package.json');
       if (fs.existsSync(f)) return '^' + JSON.parse(fs.readFileSync(f, 'utf8')).version;

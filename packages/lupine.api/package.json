@@ -76,8 +76,8 @@
   },
   "peerDependencies": {
     "better-sqlite3": "^11.9.1",
-    "mysql2": "^3.0.0",
-    "mssql": "^11.0.0",
+    "mysql2": "^3.23.1",
+    "mssql": "^12.7.0",
     "oracledb": "^6.0.0",
     "gray-matter": "^4.0.3",
     "marked": "^17.0.1",
