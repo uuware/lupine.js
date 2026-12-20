@@ -59,7 +59,16 @@ const loadStatic = (key: string): Promise<RouteAnswer | undefined> => {
     .catch(() => ({}));
   // not exported: the "not found" page in the language of the address (its first part), or in the default one
   const first = /^path=%2F([a-z][a-z0-9-]*)(?:%2F|&|$)/i.exec(key)?.[1].toLowerCase();
-  return staticPages.then((pages) => pages[key] || (first ? pages[`*/${first}`] : undefined) || pages['*']);
+  return staticPages.then((pages) => {
+    if (pages[key]) return pages[key];
+    const missing = (first ? pages[`*/${first}`] : undefined) || pages['*'];
+    if (!missing?.route) return missing;
+    // its path is that of the address (the switch of the language keeps it), not the one it was exported from
+    const address = decodeURIComponent(/^path=([^&]*)/.exec(key)?.[1] || '%2F');
+    const lang = missing.route.lang;
+    const own = lang && lang !== missing.site?.langs?.[0] && (address === `/${lang}` || address.startsWith(`/${lang}/`));
+    return { ...missing, route: { ...missing.route, path: own ? address.slice(lang.length + 1) || '/' : address } };
+  });
 };
 
 // ---- the member signed in (accounts of visitors): a browser has a cookie; an app keeps the token (not as it is: it is

@@ -253,7 +253,8 @@ export const router = {
     if (!(options?.paths ?? !!w.document?.getElementById('web-env'))) return () => {};
     const base = followBase;
     const pathname = (): string => {
-      const p: string = w.location.pathname;
+      // /about/ is /about (GitHub Pages sends /about to /about/, the folder of its index.html)
+      const p: string = w.location.pathname.replace(/(.)\/+$/, '$1');
       return base && (p === base || p.startsWith(`${base}/`)) ? p.slice(base.length) || '/' : p;
     };
     const read = () => pathname() + w.location.search;
