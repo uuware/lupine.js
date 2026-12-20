@@ -340,7 +340,7 @@ async function init() {
     'lupine.native.core': getLatestVersion('lupine.native.core', '^1.1.8'),
     'lupine.native.components': getLatestVersion('lupine.native.components', '^1.1.6'),
     'lupine.press': getLatestVersion('lupine.press', '^1.3.4'),
-    'lupine.cms': getLatestVersion('lupine.cms', '^1.0.1', 2, true),
+    'lupine.cms': getLatestVersion('lupine.cms', '^1.1.0', 2, true),
   };
 
   if (argv['update-version']) {
