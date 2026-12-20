@@ -109,4 +109,4 @@ const map = await site.seo('sitemap');
 await site.close();
 ```
 
-`npm test` runs it with `node --test`. The full settings of each part are in the README of lupine.cms.
+`npm test` runs it with `node --test`. With `CMS_TEST_PG=postgres://user:password@host:5432/db` the same tests run on PostgreSQL (a new schema each time: use a database for tests). The full settings of each part are in the README of lupine.cms.

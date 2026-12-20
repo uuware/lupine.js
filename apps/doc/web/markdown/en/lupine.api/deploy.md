@@ -165,6 +165,27 @@ The key is `RELEASE_TOKEN` (in the environment, or in `.env`, never in `.env.pro
 | a crash | the loader starts the server again after 0.5 s (3 s when it crashed again within 5 s) |
 | a worker dies | the primary process starts a new one |
 
+## Health check
+
+`GET /api/health` (or `HEAD`) answers each app that has an API, for a load balancer, Kubernetes probes or an uptime monitor:
+
+```json
+{ "status": "ok", "app": "my-app", "uptime": 5130, "maintenance": false, "checks": { "db": "ok" } }
+```
+
+- 200 when every check is `ok`, 503 when one is not; each check has two seconds.
+- `db` runs `SELECT 1`; `?deep=1` also writes and removes a small file in the data folder (`disk`).
+- It is answered in the maintenance mode too (`maintenance: true`), is never cached (`Cache-Control: no-store`), and tells no versions, paths or error texts.
+- An app adds its own checks: `defineHealthCheck('queue', async () => queueAge() < 60)` (true = ok, false or a short word = not ok); `defineHealthCheck('queue')` removes it.
+
+```yaml
+# Kubernetes
+livenessProbe:  { httpGet: { path: /api/health, port: 8080 }, periodSeconds: 10 }
+readinessProbe: { httpGet: { path: /api/health, port: 8080 }, periodSeconds: 5 }
+```
+
+The request needs the app's host name when one server has several apps (`httpHeaders: [{ name: Host, value: example.com }]`).
+
 ## Logs
 
 - The log files are in `LOG_FOLDER` (`dist/log`): Server Info > Logs of the admin console, and "view log" on the Release page for a target server.

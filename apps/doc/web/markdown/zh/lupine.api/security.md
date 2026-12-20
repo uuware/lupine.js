@@ -128,6 +128,17 @@ nginx 必须覆盖这个头：`proxy_set_header X-Real-IP $remote_addr;`（[部�
 
 请在测试服务器上试验锁定：输错五次密码会把你自己的地址锁定 `LOGIN_LOCK_MINUTES` 分钟。
 
+## 两步验证
+
+输入密码之后，再输入手机上验证器 App（Google Authenticator、Microsoft Authenticator、1Password……）里的验证码：别人即使知道了密码，没有手机也登录不了。每个管理员在后台 **Account › Two-step sign-in** 里给自己开启：扫二维码，输一次验证码，保存好 10 个备用码（每个可以在没有手机时登录一次；服务器只保存它们的哈希）。
+
+- devadmin 的保存在 app 的存储里，用 `DEV_CRYPTO_KEY` 加密。部署在多个 pod 上时，各 pod 的存储不共享：改为把密钥写进 `.env`，`DEV_ADMIN_TOTP=<base32 的密钥>`（就是页面上显示的那个）。
+- 手机丢了：用一个备用码登录；或者在服务器的 `.env` 里写 `DEV_ADMIN_TOTP=off`（并重启）关掉。
+- 登录后台的 lupine.cms 会员（`admin` 角色）的两步验证保存在 CMS 里；开启后，他们在网站上用密码登录时也要输验证码。
+- 只有密码正确之后才会要验证码；输错验证码算作一次登录失败（登录保护会计数）。每个验证码只能用一次。
+
+自己的登录：密码正确后调用 `secondStep(store, user, code)`，store 用你自己的（`get`、`set`；用 `sealTwoStep` / `openTwoStep` 加密），再用 `adminApiHelper.setTwoStepStore(store)` 让页面能开启它。
+
 ## 来自其他网站的 POST
 
 浏览器向其他网站发请求时也会带上 cookie。模板在 `/api` 路由器的 filter 里拒绝 `Origin` 既不是本站也不在 `DOMAINS:` 里的 POST：

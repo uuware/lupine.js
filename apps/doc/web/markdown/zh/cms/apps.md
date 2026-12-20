@@ -109,4 +109,4 @@ const map = await site.seo('sitemap');
 await site.close();
 ```
 
-用 `npm test`（`node --test`）运行。每一项的完整设置见 lupine.cms 的 README。
+用 `npm test`（`node --test`）运行。设置 `CMS_TEST_PG=postgres://user:password@host:5432/db` 时，同样的测试在 PostgreSQL 上运行（每次新建一个 schema：请用测试专用的数据库）。每一项的完整设置见 lupine.cms 的 README。

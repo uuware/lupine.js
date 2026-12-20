@@ -165,6 +165,27 @@ lupine-build --env=.env.production --deploy=https://shop.example.com --put=./log
 | 崩溃 | loader 在 0.5 秒后重新启动服务器（5 秒内再次崩溃则为 3 秒） |
 | worker 死掉 | 主进程启动一个新的 |
 
+## 健康检查
+
+`GET /api/health`（或 `HEAD`）在每个有 API 的应用上都能访问，给负载均衡、Kubernetes 探针或在线监控用：
+
+```json
+{ "status": "ok", "app": "my-app", "uptime": 5130, "maintenance": false, "checks": { "db": "ok" } }
+```
+
+- 所有检查都是 `ok` 时返回 200，有一项不是则返回 503；每项检查最多两秒。
+- `db` 执行 `SELECT 1`；`?deep=1` 还会在数据目录写入并删除一个小文件（`disk`）。
+- 维护模式下也会回答（`maintenance: true`），从不缓存（`Cache-Control: no-store`），不暴露版本、路径或错误信息。
+- 应用可以加自己的检查：`defineHealthCheck('queue', async () => queueAge() < 60)`（true = 正常，false 或一个短词 = 不正常）；`defineHealthCheck('queue')` 去掉它。
+
+```yaml
+# Kubernetes
+livenessProbe:  { httpGet: { path: /api/health, port: 8080 }, periodSeconds: 10 }
+readinessProbe: { httpGet: { path: /api/health, port: 8080 }, periodSeconds: 5 }
+```
+
+一台服务器上有多个应用时，请求要带上该应用的主机名（`httpHeaders: [{ name: Host, value: example.com }]`）。
+
 ## 日志
 
 - 日志文件在 `LOG_FOLDER`（`dist/log`）：管理后台的 Server Info > Logs，以及发布页上针对目标服务器的“view log”。

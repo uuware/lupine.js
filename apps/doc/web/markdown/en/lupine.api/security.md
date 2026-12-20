@@ -128,6 +128,17 @@ nginx must overwrite the header: `proxy_set_header X-Real-IP $remote_addr;` ([De
 
 Try the lockout on a test server: five wrong passwords lock out your own address for `LOGIN_LOCK_MINUTES`.
 
+## Two-step sign-in
+
+After the password, a code of an authenticator app on the phone (Google Authenticator, Microsoft Authenticator, 1Password …): someone who learns the password can't sign in without the phone. Each admin turns it on for themselves in the admin console, **Account › Two-step sign-in**: scan the QR code, type one code, keep the 10 backup codes (each signs in once without the phone; only their hashes are kept).
+
+- The dev admin's is kept in the app's storage, encrypted with `DEV_CRYPTO_KEY`. Servers in several pods don't share that storage: put the key in the `.env` instead, `DEV_ADMIN_TOTP=<the key in base32>` (the key the page shows).
+- A lost phone: a backup code, or `DEV_ADMIN_TOTP=off` in the `.env` of the server (and a restart) turns it off.
+- The members of lupine.cms who sign in to the admin (the role `admin`) have theirs in the CMS; with it on, their sign-ins on the site ask for the code too.
+- The code is asked for after a right password only; a wrong code counts as a failed sign-in for the login guard. A code works once.
+
+Your own sign-ins: `secondStep(store, user, code)` after the password, with a store of yours (`get`, `set`; `sealTwoStep` / `openTwoStep` encrypt), and `adminApiHelper.setTwoStepStore(store)` so that the page can turn it on.
+
 ## POST from other sites
 
 Browsers send cookies with requests from other sites. The templates refuse a POST whose `Origin` is not the site itself or one of its `DOMAINS:`, in the filter of their `/api` router:

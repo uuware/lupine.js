@@ -34,9 +34,77 @@ CMS Starter 已经开启了会员。
 
 ## 在页面上注册和登录
 
-设置了 **或者：会员账号** 的 **表单** 区块就是账号表单：**登录**、**注册**、**修改密码** 或 **账号资料**（名字）。它的字段会自动出现；用 **提交按钮** 提交。按钮的动作 **会员退出登录** 用来退出。
+设置了 **或者：会员账号** 的 **表单** 区块就是账号表单：**登录**、**注册**、**修改密码**、**账号资料**（名字）或 **删除账号**。它的字段会自动出现；用 **提交按钮** 提交。按钮的动作 **会员退出登录** 用来退出。
 
 在网站上，会员的登录保存在 cookie 里；应用则保存它的 token。
+
+## 删除账号
+
+App Store 要求：有账号的 App 必须让用户在 App 里删除自己的账号。账号表单 **删除账号** 就是做这个的：会员输入密码后提交，随即退出登录，账号被删除。没有密码的账号（用 Apple、Google 或微信登录的）在登录 10 分钟以内可以直接删除，超过了会先让他重新登录一次。
+
+删除一个会员（会员自己删，或者编辑在"会员"里删）时：
+
+- 删掉他的登录、通知和评论（别人对他评论的回复会保留，变成独立的评论）；
+- 他在集合里的记录：默认保留，但去掉会员（**创建者** 变成空：订单、预约）；集合的 **会员删除账号时** 选了 **一起删除** 的，记录一起删掉（个人资料、笔记）；
+- 付款记录保留，去掉会员。
+
+记录的变更历史保留。App 自己的表：先调用 `lupine.cms/api` 的 `onMemberDeleted(fn)`，参数是 `{ id, user, email }`。
+
+```ts
+import { onMemberDeleted } from 'lupine.cms/api';
+
+onMemberDeleted(async ({ user }) => {
+  await db.execute('DELETE FROM my_points WHERE member = ?', [user]);
+});
+```
+
+## 用 Apple、Google、微信或手机号登录
+
+除了邮箱加密码，会员也可以用别的账号登录。第一次登录会新建会员；Apple 或 Google 确认过的邮箱，如果已经有会员在用，就登录到那个会员。一个会员可以绑定几种登录方式。
+
+在 `.env` 里设置网站要用的方式（`KEY:<app>` 优先于 `KEY`，用于服务器上的某一个 app）：
+
+| 键 | 用途 |
+| --- | --- |
+| `MEMBER_APPLE_CLIENT_IDS` | Apple：App 的 bundle id、网页的 services id（逗号隔开） |
+| `MEMBER_GOOGLE_CLIENT_IDS` | Google：客户端 id（网页、iOS、Android） |
+| `MEMBER_WECHAT_APP_ID`、`MEMBER_WECHAT_APP_SECRET` | App 里的微信登录（开放平台） |
+| `MEMBER_WEAPP_APP_ID`、`MEMBER_WEAPP_APP_SECRET` | 微信小程序 |
+| `MEMBER_DOUYIN_APP_ID`、`MEMBER_DOUYIN_APP_SECRET` | 抖音小程序 |
+
+服务器会核对 App 发来的凭证：Apple 和 Google 的 token 用它们公布的公钥验签（不需要装别的包），微信和抖音的 code 用 secret 去换。同一个微信开放平台下的 App 和小程序共用一个会员（unionid）。
+
+**在页面上**，按钮的动作选 **用 Apple、Google、微信……登录**。在小程序里直接就能用。在 App 里，它会向 App 要凭证，凭证由 [lupine.native.plugins](../native/plugins) 的插件拿到：
+
+```ts
+import { setMemberProof } from 'lupine.cms';
+import { AppleSignIn } from 'lupine.native.plugins/apple-signin';
+import { GoogleSignIn } from 'lupine.native.plugins/google-signin';
+import { Wechat } from 'lupine.native.plugins/wechat';
+
+setMemberProof(async (provider) => {
+  if (provider === 'apple') return AppleSignIn.signIn(); // { token, nonce, name … }
+  if (provider === 'google') return { token: await GoogleSignIn.signIn({ webClientId: '…', iosClientId: '…' }) };
+  if (provider === 'wechat') return { code: (await Wechat.login('signin')).code };
+  return null;
+});
+```
+
+页面里的 `site.logins` 是网站开通了的方式（`apple`、`google`、`wechat`、`weapp`、`douyin`、`phone`；`/api/cms/member/me` 也会返回）：按钮的 **显示条件** 写 `contains(site.logins, 'apple')`。App Store 上的 App 如果有 Google 或微信登录，也必须提供 Apple 登录。
+
+**手机号**：和忘记密码一样，用两个账号表单。**手机号登录：获取验证码** 发短信验证码；**手机号登录：输入验证码** 登录。短信服务由项目自己接（阿里云、腾讯云、Twilio……）：
+
+```ts
+import { defineSmsSender } from 'lupine.cms/api';
+
+defineSmsSender(async (to, text, { code, lang }) => {
+  await mySmsService.send(to, text); // 或者用它的模板和 code
+});
+```
+
+一个手机号一分钟最多收一次验证码，一小时最多 5 次；验证码 10 分钟内有效，最多试 5 次。
+
+没有邮箱的会员（手机号、微信）收不到邮件；页面里 `user.phone` 是他的手机号。他可以设一个密码（**修改密码** 时不用填旧密码），但只有有邮箱时才能用邮箱加密码登录。
 
 ## 角色
 
@@ -51,3 +119,5 @@ CMS Starter 已经开启了会员。
 ## 会员管理网站
 
 有 `admin` 角色的会员（修改 › 角色：`member, admin`）用邮箱和密码在 `/admin` 登录，和 `.env` 的 `ADMIN_USER` 一样管理网站：**管理** 下面的页面、页面、数据、流程和会员。服务器的工具、**步骤** 和恢复默认模板只有 devadmin 能用。别的角色：`new CmsApi({ memberAdmins: ['admin', 'editor'] })`；`memberAdmins: false`：不用会员管理员。
+
+能登录后台的会员可以在后台开启 **两步验证**（**Account › Two-step sign-in**，见 [安全](../lupine.api/security#两步验证)）：之后他们在网站的登录表单输完密码，还会被要求输入验证器 App 里的验证码。

@@ -34,9 +34,77 @@ The CMS Starter has them on.
 
 ## Sign up and sign in on a page
 
-A **Form** block whose **Or: an account of a member** is set is an account form: **Sign in**, **Sign up**, **Change the password** or **The account** (the name). Its fields are there by themselves; a **Send button** sends it. The action **Sign the member out** of a button signs out.
+A **Form** block whose **Or: an account of a member** is set is an account form: **Sign in**, **Sign up**, **Change the password**, **The account** (the name) or **Delete the account**. Its fields are there by themselves; a **Send button** sends it. The action **Sign the member out** of a button signs out.
 
 On the web a member's sign-in is a cookie; an app keeps its token.
+
+## Deleting the account
+
+The App Store asks that an app with accounts lets people delete theirs in the app. The account form **Delete the account** does it: the member types the password and sends; they are signed out, and the account is gone. An account without a password (signed in with Apple, Google or WeChat) is deleted when its sign-in is less than 10 minutes old; otherwise they are asked to sign in again first.
+
+Deleting a member (they do it, or an editor does it in Members) takes away:
+
+- their sign-ins, notices and comments (the answers to their comments stay, on their own);
+- their records in collections: by default the records stay without them (**created by** becomes empty: orders, bookings); a collection whose **When a member deletes the account** is **Delete them too** loses them (profiles, notes);
+- the member on payments (the payments stay).
+
+The history of records stays. The app's own tables: `onMemberDeleted(fn)` of `lupine.cms/api` is called first, with `{ id, user, email }`.
+
+```ts
+import { onMemberDeleted } from 'lupine.cms/api';
+
+onMemberDeleted(async ({ user }) => {
+  await db.execute('DELETE FROM my_points WHERE member = ?', [user]);
+});
+```
+
+## Sign in with Apple, Google, WeChat or a phone
+
+Besides an email and a password, members may sign in with another account. The first time makes a new member; an email that Apple or Google says is theirs signs in the member who has it. One member may use several.
+
+Set the ones the site has in its `.env` (`KEY:<app>` before `KEY`, for one app of the server):
+
+| Key | For |
+| --- | --- |
+| `MEMBER_APPLE_CLIENT_IDS` | Apple: the bundle id of the app, the services id of the web (commas) |
+| `MEMBER_GOOGLE_CLIENT_IDS` | Google: the client ids (web, iOS, Android) |
+| `MEMBER_WECHAT_APP_ID`, `MEMBER_WECHAT_APP_SECRET` | WeChat in the app (the open platform) |
+| `MEMBER_WEAPP_APP_ID`, `MEMBER_WEAPP_APP_SECRET` | a WeChat mini program |
+| `MEMBER_DOUYIN_APP_ID`, `MEMBER_DOUYIN_APP_SECRET` | a Douyin mini program |
+
+The server checks what the app sends: the tokens of Apple and Google by their keys (no package needed), the codes of WeChat and Douyin with the secret. An app of the same WeChat open platform and its mini program share the member (the union id).
+
+**On a page**, a button with the action **Sign in with Apple, Google, WeChat …** signs in. In a mini program it works by itself. In an app, it asks the app for the proof, which the plugins of [lupine.native.plugins](../native/plugins) give:
+
+```ts
+import { setMemberProof } from 'lupine.cms';
+import { AppleSignIn } from 'lupine.native.plugins/apple-signin';
+import { GoogleSignIn } from 'lupine.native.plugins/google-signin';
+import { Wechat } from 'lupine.native.plugins/wechat';
+
+setMemberProof(async (provider) => {
+  if (provider === 'apple') return AppleSignIn.signIn(); // { token, nonce, name … }
+  if (provider === 'google') return { token: await GoogleSignIn.signIn({ webClientId: '…', iosClientId: '…' }) };
+  if (provider === 'wechat') return { code: (await Wechat.login('signin')).code };
+  return null;
+});
+```
+
+`site.logins` in a page has the ways the site has (`apple`, `google`, `wechat`, `weapp`, `douyin`, `phone`; `/api/cms/member/me` answers them too): a button **Shown when** `contains(site.logins, 'apple')`. An app on the App Store with Google or WeChat sign-in must offer Apple too.
+
+**A phone**: two account forms, as for a forgotten password. **Sign in with a phone: get a code** sends a code by SMS; **Sign in with a phone: the code** signs in. The SMS service is the app's (Aliyun, Tencent Cloud, Twilio …):
+
+```ts
+import { defineSmsSender } from 'lupine.cms/api';
+
+defineSmsSender(async (to, text, { code, lang }) => {
+  await mySmsService.send(to, text); // or its template with code
+});
+```
+
+A phone gets a code at most once a minute and 5 times an hour; a code works for 10 minutes and 5 tries.
+
+A member without an email (a phone, WeChat) gets no mail; in pages `user.phone` is their number. They may set a password (**Change the password** without the old one) and sign in with it too only if they have an email.
 
 ## Roles
 
@@ -51,3 +119,5 @@ In texts and conditions, the member is `user`: `{{user.name}}`, **Shown when** `
 ## Members who manage the site
 
 A member with the role `admin` (Edit › Roles: `member, admin`) signs in at `/admin` with their email and password and manages the site like the `ADMIN_USER` of `.env`: the pages under **Manage**, Pages, Data, Flows and Members. The tools of the server, **Steps** and putting back the template stay for the devadmin. Other roles: `new CmsApi({ memberAdmins: ['admin', 'editor'] })`; `memberAdmins: false`: none.
+
+A member who signs in to the admin can turn on **two-step sign-in** there (**Account › Two-step sign-in**, [Security](../lupine.api/security#two-step-sign-in)): their sign-in form on the site then asks for the code of the authenticator app after the password.

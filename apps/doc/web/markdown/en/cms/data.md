@@ -53,7 +53,7 @@ Every record also has `id`, `created_at`, `updated_at`, `created_by` and `update
 
 ## The table
 
-Each collection is a table of the database (`c_<name>` with the prefix of the app). Saving the definition and changing the table are two steps:
+Each collection is a table of the database (`c_<name>` with the prefix of the app; SQLite, MySQL / MariaDB or PostgreSQL, by `DB_TYPE`). Saving the definition and changing the table are two steps:
 
 - **Save** keeps the definition and doesn't touch the table. What doesn't change the table (labels, hints, required, defaults, the title field, the order, the rules) takes effect at once; what does (a new field, a field that goes, a rename, a type, a length or range, choices, unique) waits: the top says "Saved, not applied to the table yet" with those changes, and **Drop these changes** takes the definition back to the one the table follows. The site and the API use the applied definition, so it always matches the table. A new collection gets its table at its first save.
 - The fields are compared with the real table all the time: a column the table doesn't have, another type, values that don't fit, a rename waiting get a red frame with the difference under the name; fields removed from the definition and columns only the table has are gray rows, and **Restore** puts them back in the definition (the values are still in the table).
