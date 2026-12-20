@@ -169,6 +169,19 @@ const stageFiles = async () => {
   return fs.existsSync(dir) ? dir : '';
 };
 
+// a release of a program that doesn't run alone (lupineNative.windows.files, a dll, a bundle not in it): <out>/<name>-windows.zip,
+// the program in a folder with what it needs next to it; that is what is handed out
+const handOut = (program, next) => {
+  const dir = path.dirname(program);
+  const names = next.filter((name) => fs.existsSync(path.join(dir, name)));
+  if (!names.length) return '';
+  const folder = `${config.name}/`;
+  const entries = [program, ...names.map((name) => path.join(dir, name))].flatMap((file) =>
+    fs.statSync(file).isDirectory() ? filesIn(file, `${folder}${path.basename(file)}/`) : [[folder + path.basename(file), file]]
+  );
+  return require('./zip').zip(entries, path.join(outDir, `${config.name}-windows.zip`));
+};
+
 /** what goes to CMake */
 const engineDefines = async () => ({
   LUPINE_ENGINE: engine === 'quickjs' ? engine : platform === 'windows' && prebuilt ? 'napi' : 'jsi',
@@ -630,6 +643,17 @@ const platforms = {
       ...(mingw ? { CMAKE_TOOLCHAIN_FILE: path.join(shellDir, 'mingw.cmake'), LLVM_MINGW: path.resolve(mingw) } : {}),
     });
     const result = path.join(build, process.platform === 'win32' && !mingw ? 'Release' : '', `${config.name}.exe`);
+    if (release && !test) {
+      const files = path.join(outDir, 'files');
+      const next = [
+        ...(fs.existsSync(files) ? fs.readdirSync(files) : []),
+        ...(webview ? ['WebView2Loader.dll'] : []),
+        ...(prebuilt ? ['hermes.dll'] : []),
+        ...(pack ? [] : ['assets', path.basename(file)]),
+      ];
+      const zip = handOut(result, next);
+      if (zip) console.log(`[lupine-native] to hand out: ${zip} (${config.name}.exe needs ${next.join(', ')} next to it)`);
+    }
     if (flag('run')) sh(...(process.platform === 'win32' ? [result, []] : [require('./wine').program(), [result], { env: require('./wine').environment() }]));
     return result;
   },
