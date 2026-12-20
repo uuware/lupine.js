@@ -2,7 +2,7 @@ import { Child, nativeHost } from 'lupine.native.core';
 import { Host } from 'lupine.native.core/host';
 import { encodeHtml } from 'lupine.core';
 import { createServerElement, renderToServerNodes, ServerElement, ServerNode, serverNodeToHtml, setNativeHosts } from 'lupine.core/html';
-import { baseCss, tagOf, toCss, transforms, translateCss } from './css';
+import { baseCss, ROW_CHILD, tagOf, toCss, transforms, translateCss } from './css';
 
 // SSR exists only for the web. The primitives become elements of the server host of lupine.core/html, so they can be
 // in a page of lupine.web, with html elements around them and in them.
@@ -77,6 +77,7 @@ const host: Host<NativeElement> = {
   },
   setStyle: (node, name, value) => {
     if (name in transforms && !node.style?.transform) css(node, 'transform', translateCss);
+    if (name === 'flexDirection' && String(value ?? '').startsWith('row')) node.cls += ' ln-dr';
     for (const [n, v] of toCss(name, value)) {
       if (v === null) delete node.style?.[n];
       else css(node, n, v);
@@ -92,7 +93,9 @@ const host: Host<NativeElement> = {
       if (!cls) {
         cls = `ln-m${mediaClasses.size}`;
         mediaClasses.set(key, cls);
-        mediaRules.set(cls, { from, rule: `@media (min-width:${from}px){.${cls}{${decls}}}` });
+        // the children of a row from this width on (ln-dr in the base styles)
+        const kids = name === 'flexDirection' ? `.ln-view.${cls}>.ln{max-width:${String(value ?? '').startsWith('row') ? ROW_CHILD : 'none'}}` : '';
+        mediaRules.set(cls, { from, rule: `@media (min-width:${from}px){.${cls}{${decls}}${kids}}` });
       }
       node.cls += ` ${cls}`;
     }

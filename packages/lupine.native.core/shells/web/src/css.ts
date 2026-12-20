@@ -1,13 +1,21 @@
 import { PropValue } from 'lupine.native.core/host';
 import { camelToHyphens } from 'lupine.core';
 
+/** the max-width of a child of a row */
+export const ROW_CHILD = 'var(--ln-w,var(--ln-b,100%))';
+
 // The base styles make CSS behave like Yoga on the native platforms (column, border-box, no shrinking).
+// Yoga sizes a child without a width in a row that doesn't scroll to fit in the row (a text in a row wraps at the
+// row's width; CSS would give it the width of its longest line): max-width 100% in a row (ln-dr), none when it has a
+// width or a flexBasis of its own (--ln-w, --ln-b; they don't go to the children). Not in a column: a child there is
+// stretched, wider than the box with negative margins
 export const baseCss = `
 :root{--ln-inset-top:env(safe-area-inset-top,0px);--ln-inset-right:env(safe-area-inset-right,0px);--ln-inset-bottom:env(safe-area-inset-bottom,0px);--ln-inset-left:env(safe-area-inset-left,0px)}
-@property --ln-x{syntax:"*";inherits:false}@property --ln-y{syntax:"*";inherits:false}@property --ln-r{syntax:"*";inherits:false}@property --ln-s{syntax:"*";inherits:false}@property --ln-rx{syntax:"*";inherits:false}@property --ln-ry{syntax:"*";inherits:false}@property --ln-sx{syntax:"*";inherits:false}@property --ln-sy{syntax:"*";inherits:false}
+@property --ln-w{syntax:"*";inherits:false}@property --ln-b{syntax:"*";inherits:false}@property --ln-x{syntax:"*";inherits:false}@property --ln-y{syntax:"*";inherits:false}@property --ln-r{syntax:"*";inherits:false}@property --ln-s{syntax:"*";inherits:false}@property --ln-rx{syntax:"*";inherits:false}@property --ln-ry{syntax:"*";inherits:false}@property --ln-sx{syntax:"*";inherits:false}@property --ln-sy{syntax:"*";inherits:false}
 .ln-root{display:flex;flex-direction:column;height:100%}
 .ln{box-sizing:border-box;margin:0;min-width:0;min-height:0;flex-shrink:0;position:relative;border:0 solid #000;font:14px system-ui,sans-serif}
 .ln-view,.ln-scroll{display:flex;flex-direction:column}
+.ln-view.ln-dr>.ln{max-width:${ROW_CHILD}}
 a.ln{color:inherit;text-decoration:none;cursor:pointer}
 .ln-scroll{overflow-y:auto}
 .ln-row{flex-direction:row;overflow:auto hidden;scrollbar-width:none}
@@ -102,5 +110,8 @@ export const toCss = (name: string, value: PropValue): [string, string | null][]
   if (name === 'textGradient')
     return [['background-image', value ? String(value) : null], ['-webkit-background-clip', value ? 'text' : null], ['background-clip', value ? 'text' : null], ['-webkit-text-fill-color', value ? 'transparent' : null]];
   const names = pairs[name] || [renamed[name] || camelToHyphens(name)];
-  return names.map((n) => [n, css] as [string, string | null]);
+  const out = names.map((n) => [n, css] as [string, string | null]);
+  // a width of its own: not held to the width of its box (the base styles)
+  if (name === 'width' || name === 'flexBasis') out.push([name === 'width' ? '--ln-w' : '--ln-b', css === null || css === 'auto' ? null : 'none']);
+  return out;
 };

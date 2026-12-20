@@ -29,6 +29,7 @@ flexbox，默认**从上到下**。数字是与密度无关的像素。
 - 尺寸：`width height minWidth maxWidth minHeight maxHeight`，可以是数字、`'50%'`、`'auto'`；`aspectRatio`。
 - 方向：`flexDirection flexWrap justifyContent alignItems alignSelf gap`。
 - 伸缩：`flex flexGrow flexShrink flexBasis`。`flex: 1` 占满剩余空间。
+- 默认不收缩（`flexShrink: 0`），但没有自己宽度的子元素最多和所在的行一样宽：行里只有一段文字时，它在行宽处换行，各平台一样。旁边还有别的子元素时，给文字 `flex: 1`，它就在剩下的空间里换行。
 - 间距：`margin padding`，以及 `Top Right Bottom Left Horizontal Vertical`。
 - `position: 'absolute'` 加 `top right bottom left`；`display: 'none'` 隐藏。
 

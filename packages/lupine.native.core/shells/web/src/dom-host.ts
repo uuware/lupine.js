@@ -381,6 +381,7 @@ export const domHost: Host<HTMLElement> = {
   setStyle: (el, name, value) => {
     if (name in transforms) el.style.transform = translateCss;
     if (name === 'zIndex') el.classList.toggle('ln-z', !!value);
+    else if (name === 'flexDirection') el.classList.toggle('ln-dr', String(value ?? '').startsWith('row'));
     if (name === 'color' && (el as any).lnTint) return;
     toCss(name, value).forEach(([n, v]) => (v === null ? el.style.removeProperty(n) : el.style.setProperty(n, v)));
     if (replaced.has(el.tagName)) {

@@ -29,6 +29,7 @@ Flexbox, **from top to bottom** by default. Numbers are density independent pixe
 - Sizes: `width height minWidth maxWidth minHeight maxHeight`: numbers, `'50%'` or `'auto'`; `aspectRatio`.
 - Direction: `flexDirection flexWrap justifyContent alignItems alignSelf gap`.
 - Growing: `flex flexGrow flexShrink flexBasis`. `flex: 1` takes the space that is left.
+- Nothing shrinks by itself (`flexShrink: 0`), but a child without a width of its own is at most as wide as its row: a text alone in a row wraps at the row's width, on every platform. Next to other children, give the text `flex: 1` so it wraps in the space they leave.
 - Space: `margin padding`, also with `Top Right Bottom Left Horizontal Vertical`.
 - `position: 'absolute'` with `top right bottom left`; `display: 'none'` hides.
 
