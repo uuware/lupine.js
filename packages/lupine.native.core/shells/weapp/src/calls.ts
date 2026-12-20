@@ -348,6 +348,9 @@ export const call = async (name: string, args: any[]): Promise<any> => {
         () => false
       );
     }
+    case 'mini.login':
+      // a code of wx.login / tt.login: the app's server swaps it for the user's id (jscode2session)
+      return (await p(wx.login)).code || '';
     case 'device.brightness':
       return (await p(wx.getScreenBrightness)).value;
     case 'device.setBrightness':

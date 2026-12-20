@@ -1,4 +1,4 @@
-import { Canvas, Child, insets, MaybeSignal, openURL, ScrollView, Slider, Style, Switch, Text, TextStyle, View, ViewStyle } from 'lupine.native.core';
+import { Canvas, Child, insets, MaybeSignal, openURL, ScrollView, Slider, Style, Switch, Text, TextStyle, View, ViewStyle, windowInfo } from 'lupine.native.core';
 import { createSignal, onCleanup } from 'lupine.core';
 import { Badge, Card, col, Grid, Icon, IconButton, lang, languages, Line, Particles, ParticlesHandle, Row, router, Screen, Section, setLang, setThemePref, Str, T, t, theme, themePref, themes, Toast, tr, val } from '../index';
 import type { Game } from './app';
@@ -18,12 +18,14 @@ export const GamePage = (p: { testID?: string; children?: Child }) => (
   </View>
 );
 
+// a mini program: the header is the row of the capsule (windowInfo().bar), its right side left of the capsule
+const bar = () => windowInfo().bar;
 export const GameHeader = (p: { title?: Str; game?: Game; onBack?: () => void; left?: Child; right?: Child; plain?: boolean; testID?: string }) => (
-  <View testID={p.testID} style={{ paddingTop: () => insets().top, backgroundColor: () => (p.plain ? 'transparent' : theme().c.bgElevated), ...(p.plain ? null : { boxShadow: '0 2px 8px rgba(0,0,0,0.18)' }) }}>
-    <View style={{ height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>
-      <View style={{ minWidth: 92, flexDirection: 'row' }}>{p.onBack && <IconButton name={icons.chevronLeft} size={26} testID='header-back' onPress={() => (p.game?.play('click'), p.onBack!())} />}{p.left}</View>
+  <View testID={p.testID} style={{ paddingTop: () => bar()?.top ?? insets().top, backgroundColor: () => (p.plain ? 'transparent' : theme().c.bgElevated), ...(p.plain ? null : { boxShadow: '0 2px 8px rgba(0,0,0,0.18)' }) }}>
+    <View style={{ height: () => bar()?.height ?? 48, flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: () => (bar() ? bar()!.right + 4 : 8) }}>
+      <View style={{ minWidth: () => (bar() ? 44 : 92), flexDirection: 'row' }}>{p.onBack && <IconButton name={icons.chevronLeft} size={26} testID='header-back' onPress={() => (p.game?.play('click'), p.onBack!())} />}{p.left}</View>
       <Text numberOfLines={1} style={{ flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600', color: col('text') }}>{p.title || ''}</Text>
-      <View style={{ minWidth: 92, flexDirection: 'row', justifyContent: 'flex-end' }}>{p.right}</View>
+      <View style={{ minWidth: () => (bar() ? 44 : 92), flexDirection: 'row', justifyContent: 'flex-end' }}>{p.right}</View>
     </View>
   </View>
 );
