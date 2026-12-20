@@ -53,6 +53,19 @@ describe('client-ip', () => {
     assert.equal(getClientIp(req('127.0.0.1', { 'x-real-ip': '203.0.113.5' })), '127.0.0.1');
   });
 
+  it('TRUSTED_PROXY_HOPS: the address the first of several proxies added', () => {
+    process.env.CLIENT_IP_HEADER = 'x-forwarded-for';
+    process.env.TRUSTED_PROXY_HOPS = '3';
+    try {
+      // the client sent 6.6.6.6; the CDN added the client, the balancer the CDN, the ingress the balancer
+      const xff = '6.6.6.6, 203.0.113.5, 198.51.100.1, 10.0.0.7';
+      assert.equal(getClientIp(req('10.0.0.9', { 'x-forwarded-for': xff })), '203.0.113.5');
+      assert.equal(getClientIp(req('10.0.0.9', { 'x-forwarded-for': '203.0.113.5' })), '203.0.113.5');
+    } finally {
+      delete process.env.TRUSTED_PROXY_HOPS;
+    }
+  });
+
   it('ipLimitKey groups IPv6 by its /64', () => {
     assert.equal(ipLimitKey('203.0.113.5'), '203.0.113.5');
     assert.equal(ipLimitKey('2001:db8:1:2:aaaa::1'), '2001:db8:1:2::/64');

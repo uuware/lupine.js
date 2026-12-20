@@ -90,7 +90,8 @@ export class ApiHelper {
     return true;
   }
 
-  static async sendFile(req: ServerRequest, res: ServerResponse, filepath: string, contentType?: string) {
+  /** a file with ranges, ETag and 304; immutable: a file that never changes under its name (a year, CDNs keep it) */
+  static async sendFile(req: ServerRequest, res: ServerResponse, filepath: string, contentType?: string, o: { immutable?: boolean } = {}) {
     // Validate Origin against trusted hosts instead of wildcard '*'
     setSafeCorsHeaders(req, res, false);
     await serveStaticFileStream(
@@ -100,6 +101,7 @@ export class ApiHelper {
       filepath,
       {
         maxAge: 86400, // 1 day, then revalidate via ETag
+        ...(o.immutable ? { setHeaders: (r: ServerResponse) => r.setHeader('Cache-Control', 'public, max-age=31536000, immutable') } : {}),
       },
       contentType
     );

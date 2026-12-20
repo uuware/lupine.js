@@ -40,6 +40,11 @@
     "./dev": {
       "require": "./dev/index.js"
     },
+    "./s3": {
+      "types": "./src/lib/s3/index.ts",
+      "import": "./src/lib/s3/index.ts",
+      "require": "./src/lib/s3/index.ts"
+    },
     "./server": {
       "types": "./src/server/index.ts",
       "import": "./src/server/index.ts",

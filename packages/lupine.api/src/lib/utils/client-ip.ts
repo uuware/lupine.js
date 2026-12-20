@@ -8,6 +8,9 @@ import { isIP } from 'net';
 //   nginx does with `proxy_set_header X-Real-IP $remote_addr;`. x-forwarded-for: its last address is used (nginx's
 //   $proxy_add_x_forwarded_for appends the address it sees; what the client sent stays on the left). none: the
 //   address of the connection only (the server is not behind a proxy).
+// - TRUSTED_PROXY_HOPS: how many proxies add to x-forwarded-for (default 1). A CDN, a load balancer and an ingress
+//   each add the address that came to them: client → CDN → balancer → ingress → server is 3, the client being the
+//   third address from the right (what is left of it, the client may have sent).
 // - TRUSTED_PROXY_IPS: the addresses of the proxies, comma separated. Not set: loopback and private networks
 //   (127.0.0.0/8, ::1, 10/8, 172.16/12, 192.168/16, fc00::/7, fe80::/10).
 
@@ -50,9 +53,10 @@ export const getClientIp = (req: RequestLike): string => {
   const raw = req.headers?.[headerName];
   const value = Array.isArray(raw) ? raw[raw.length - 1] : raw;
   if (!value) return socketIp;
-  // a list (x-forwarded-for): the last one, which the proxy added
+  // a list (x-forwarded-for): the one the first trusted proxy added (the last one with one proxy)
   const parts = value.split(',');
-  return normalizeIp(parts[parts.length - 1]) || socketIp;
+  const hops = Math.max(1, Math.floor(Number(process.env['TRUSTED_PROXY_HOPS'] || 1)) || 1);
+  return normalizeIp(parts[Math.max(0, parts.length - hops)]) || socketIp;
 };
 
 /**
