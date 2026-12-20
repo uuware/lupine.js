@@ -106,12 +106,13 @@ Colors may be colors of the theme (`$text`, `$textSecondary` …: they change wi
 
 | Action | |
 | --- | --- |
-| Go to a page | a page of the site or an address (also the link field of a button) |
+| Go to a page | a page of the site or an address (also the link field of a button); `#anchor` scrolls to the block of this page with that anchor, `/page#anchor` to one of another page |
 | Go back | |
 | Open an address | outside the site (a browser, the mail app) |
 | Show a message | a toast: info, success, error |
 | Set a value of the page | a value of the page (`state.count`), with an expression (`state.count + 1`); blocks show it with `{{state.count}}` |
 | Switch the language | |
+| Switch the colors (light, dark) | light ⇄ dark, light, dark or as the device; kept on the device. `{{theme}}` is `light` or `dark` (a sun or a moon on the button) |
 | Send the form it is in | |
 | Load the data of the page again | |
 | Run a flow (on the server) | with an input (`{"id": "{{item.id}}"}`); the next actions run only when it went right. **Ask first** asks before |

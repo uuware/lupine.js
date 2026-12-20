@@ -76,7 +76,7 @@ A time groups by `hour`, `day`, `week`, `month` or `year`; the measures are `cou
 
 ## Ads and the apps of a site
 
-- **HTML** shows markup as it is on the web site, scripts too: an ad unit, a widget. On the server and in the designer it is an empty box (its scripts run once, in the browser); the apps show nothing. Only devadmin adds or changes its html, also by an import. The script of the ad network goes into **Code in the head** of the site settings, `app-ads.txt` into **Files at the root**.
+- **HTML** shows markup as it is on the web site, scripts too: an ad unit, a widget. On the server and in the designer it is an empty box (its scripts run once, in the browser); the apps show nothing. Only devadmin adds or changes its html, also by an import. The script of the ad network goes into **Code in the head** of the site settings, `app-ads.txt` into **Files at the root**. Its scripts may not change the boxes around it: a style they force there (an AdSense unit sets `height: auto !important` on each parent) is taken out again, so the page that scrolls keeps its height.
 - **App links** brings people to the site's app: the badges of Google Play and the App Store; on a phone the button that opens the app (the deep link, an Android intent) and its store; inside WeChat and other apps a hint to open the page in the browser; on a computer a QR code of the page. Without a store it says "Coming soon".
 - The tags of a shared link (`og:*`, `twitter:*`) come from the page's `meta`, also from an expression: `{{data.game.title}}` for a page of records.
 
