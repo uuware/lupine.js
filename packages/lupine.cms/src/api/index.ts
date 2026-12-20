@@ -53,6 +53,7 @@ import { NewPage, newPage, PageError, publishDoc, saveDoc } from './page-ops';
 import { keyOf, mcpGet, mcpPost, saveBlockCatalog } from './mcp';
 import { deleteMedia, isMediaName, listMedia, putMedia, saveMedia, sendMedia } from './media';
 import { mediaPublicUrl, sendStored } from './media-store';
+import { useCmsBackups } from './site-backup';
 import { applyCollectionDraft, compareCollection, discardDraft, draftOf, planRebuild, saveCollectionDraft } from './collection-drafts';
 import {
   createRecord, DataError, deleteCollection, grantOf, deleteRecord, getCollection, getRecord, listCollections, listRecords, saveCollection, updateRecord, Who,
@@ -148,6 +149,8 @@ export type { FlowDef, FlowStep, FlowTrigger, FlowInput } from '../shared/flows'
 export type { CollectionDef, CollectionField, AccessRule, Filter } from '../shared/collections';
 
 export interface CmsApiOptions {
+  /** false: backups of the whole site (Admin › Backups) leave out the media and app packs of the CMS */
+  backups?: boolean;
   /** the languages of the site, the default first (until they are set in the designer): ['zh', 'en'] */
   langs?: string[];
   /** other settings of a new site */
@@ -282,6 +285,7 @@ export class CmsApi implements IApiBase {
 
   constructor(options: CmsApiOptions = {}) {
     setSiteDefaults({ ...(options.site || {}), ...(options.langs ? { langs: options.langs } : {}) });
+    if (options.backups !== false) useCmsBackups();
     const members = !!options.members;
     if (members) setMemberOptions(options.members === true ? {} : (options.members as MemberOptions));
     const appUser = options.currentUser;
