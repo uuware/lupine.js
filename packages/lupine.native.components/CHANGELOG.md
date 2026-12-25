@@ -10,6 +10,7 @@
 - `game/stage`: pages with a stage open faster: the colors of its pictures are multiplied by their alpha in C++. In JavaScript that was 300 to 500 ms of a computer, nine tenths of the time in which such a page opened.
 - `Pages`: what lies under a page that is still in its place is hidden (its layout, its state and its scroll positions stay), and seen again before that page moves. What moves in a covered page is no longer drawn for nobody. Not on the web.
 - `StageView` and `ThreeView`: when a picture took more than 35 ms, what moves is computed in several steps of that length at most. Stiff springs grew without end on a phone with fewer than 10 to 25 pictures in a second, until everything had flown out of the view.
+- `ThreeView`: `frame(dt, more)` of a world is told how many steps follow for the same picture. What is only worked out to be seen can wait for the last one (`more` is 0); before, a device that was late did all of it two or three times for one picture and fell further behind.
 
 ## 1.1.9 — 2026-12-23
 

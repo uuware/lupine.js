@@ -269,6 +269,8 @@ export const Cars = () => {
 
 A world is made before the next picture of the app: on slow phones everything stands still for half a second or more, most of it for shaders and textures. With `spread` it is made over several frames, about 8 ms in each (or as many as you give: `spread={20}` is done sooner), so the page is there at once and goes on moving; `waiting` is shown until the first picture. Large worlds can be cut, too: `make` may be a `function*` that yields between its parts.
 
+When a picture is late (more than 35 ms), `frame(dt, more)` is called in several steps, or springs would swing up instead of coming to rest. `more` is how many follow for the same picture: what is only worked out to be seen (places of a crowd, labels, the camera) waits for the last step, where `more` is 0. Otherwise a phone that is late does the same work two or three times and falls further behind. A world without springs can add up the time of the first steps and do everything in the last one.
+
 ```tsx
 <ThreeView
   spread waiting={() => <LoadingPicture />}

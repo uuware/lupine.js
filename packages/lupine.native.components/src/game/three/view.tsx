@@ -10,8 +10,12 @@ export interface World {
   scene: THREE.Scene;
   camera: THREE.Camera;
   resize(width: number, height: number): void;
-  /** before each picture, dt in seconds */
-  frame(dt: number): void;
+  /**
+   * Before each picture, dt in seconds. A picture later than 35 ms comes in several steps, or springs would swing up instead
+   * of coming to rest; more: how many follow for the same picture. What is only worked out to be seen (places of a crowd,
+   * labels, cameras) can wait for the last one, where more is 0: on a device that is late anyway it would be done twice.
+   */
+  frame(dt: number, more?: number): void;
   /** true: no picture this time, the last one stays. For devices that are too slow for each of them, but not for every second one. */
   rest?(now: number): boolean;
   dispose?(): void;
@@ -144,7 +148,7 @@ export const ThreeView = (p: {
       const start = performance.now();
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
       last = now;
-      untrack(() => inSteps(dt, (step) => w.frame(step)));
+      untrack(() => inSteps(dt, (step, more) => w.frame(step, more)));
       w.renderer.render(w.scene, w.camera);
       const spent = performance.now() - start;
       busy += spent;

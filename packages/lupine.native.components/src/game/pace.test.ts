@@ -60,6 +60,11 @@ describe('inSteps', () => {
     assert.deepEqual(steps(0.1).length, 3);
     assert.ok(Math.abs(steps(0.1).reduce((a, b) => a + b) - 0.1) < 1e-12 && Math.max(...steps(0.1)) <= 0.035);
   });
+  it('says how many steps follow for the same picture', () => {
+    const list: number[] = [];
+    inSteps(0.1, (_, more) => list.push(more));
+    assert.deepEqual(list, [2, 1, 0]);
+  });
   it('a stiff spring comes to rest at 10 pictures in a second', () => {
     let [x, v] = [1, 0];
     for (let i = 0; i < 100; i++) inSteps(0.1, (d) => ((v += (-x * 900 - v * 17) * d), (x += v * d)));
