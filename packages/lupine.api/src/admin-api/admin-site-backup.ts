@@ -20,6 +20,8 @@ import {
   restoreSiteBackup,
   runSiteBackup,
   setSchedule,
+  lastBackupMs,
+  BACKUP_MESSAGES,
 } from './site-backup';
 
 const MAX_UPLOAD = 50 * 1024 * 1024 * 1024;
@@ -113,6 +115,8 @@ export class AdminSiteBackup implements IApiBase {
       targets,
       runs: (await listRuns()).slice(0, 20) as any,
       running: backupRunning(),
+      lastMs: await lastBackupMs(),
+      defaultMessages: BACKUP_MESSAGES,
     });
   }
 
@@ -126,12 +130,19 @@ export class AdminSiteBackup implements IApiBase {
     }
   }
 
-  // { targets?, wait? }: the run (status running when not waiting)
+  // { targets?, wait?, offline?, messages? }: the run (status running when not waiting); offline and messages: as the
+  // schedule says when not given
   async make(req: ServerRequest, res: ServerResponse) {
     const data: any = req.locals.json() || {};
     try {
-      const run = await runSiteBackup({ by: (req.locals as any).backupBy || 'admin', targets: Array.isArray(data.targets) ? data.targets.map(String) : undefined, wait: !!data.wait });
-      await adminAudit(req, 'site-backup.make', { id: run.id, targets: data.targets });
+      const run = await runSiteBackup({
+        by: (req.locals as any).backupBy || 'admin',
+        targets: Array.isArray(data.targets) ? data.targets.map(String) : undefined,
+        wait: !!data.wait,
+        offline: typeof data.offline === 'boolean' ? data.offline : undefined,
+        messages: data.messages && typeof data.messages === 'object' ? data.messages : undefined,
+      });
+      await adminAudit(req, 'site-backup.make', { id: run.id, targets: data.targets, offline: run.offline || false });
       return ApiHelper.sendJson(req, res, { status: 'ok', run: run as any });
     } catch (e: any) {
       throw new BadRequestException(e?.message);

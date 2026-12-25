@@ -17,6 +17,7 @@ import zlib from 'zlib';
 import { getEnableResponseGzip } from './api-helper';
 import { setSafeCorsHeaders } from '../lib/utils/cors-helper';
 import { encodeHtml } from '../lib/utils/encode-html';
+import { maintenanceNoticeHtml } from './maintenance';
 
 /**
  * Safely serialize a JSON value for embedding inside an HTML <script> tag.
@@ -63,6 +64,8 @@ export type PageResultProps = {
   themeName: string;
   globalCss: string;
   statusCode?: number;
+  /** HTML before </body> for this request only */
+  bodyEnd?: string;
 };
 type _LupineJs = {
   generatePage: (props: any, toClientDelivery: IToClientDelivery) => Promise<PageResultProps>;
@@ -198,7 +201,10 @@ export const outputHtmlToResponse = (
     )
   );
   outputStream.write(page.content);
-  outputStream.write(currentCache.content.substring(currentCache.containerIndex + containerText.length));
+  const rest = currentCache.content.substring(currentCache.containerIndex + containerText.length);
+  // what only this request gets at the end of the body (the admins' note of the maintenance mode)
+  const end = page.bodyEnd ? rest.lastIndexOf('</body>') : -1;
+  outputStream.write(end >= 0 ? rest.slice(0, end) + page.bodyEnd + rest.slice(end) : rest);
 
   outputStream.end();
 };
@@ -352,5 +358,6 @@ export const serverSideRenderPage = async (
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Expires', '0');
 
+  page.bodyEnd = await maintenanceNoticeHtml(req, res).catch(() => '');
   outputHtmlToResponse(req, res, currentCache, page, webSetting);
 };

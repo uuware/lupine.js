@@ -22,10 +22,10 @@ export {
   getSchedule,
   setSchedule,
   listRuns,
-  dueNow,
+  lastBackupMs,
+  BACKUP_MESSAGES,
+  BACKUP_JOB,
   responseToFile,
-  startBackupSchedule,
-  stopBackupSchedule,
 } from './site-backup';
 export type { BackupTarget, BackupEntry, BackupRun, BackupSchedule, SiteManifest } from './site-backup';
 export { secondStep, sealTwoStep, openTwoStep, devAdminTwoStep } from './admin-two-step';

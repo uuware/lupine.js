@@ -8,6 +8,7 @@
 // later; a failed job can be run again from the step that failed.
 
 import { AsyncLocalStorage } from 'async_hooks';
+import { apiCache, defineJob, defineJobSource, JobWhen } from 'lupine.api';
 import { randomBytes, timingSafeEqual } from 'crypto';
 import { changed, db, now } from './db';
 import { DataError, getCollection, onRecord, RecordEvent, Who } from './collections';
@@ -749,46 +750,32 @@ export const hookFlows = () => {
   });
 };
 
-/** schedule flows that are due: a job each (the process whose UPDATE of the time took it) */
-export const runScheduled = async (time = new Date()) => {
-  const next = (await getSetting<{ [name: string]: string }>('flow-next')) || {};
-  let changedAny = false;
+/**
+ * The flows with a schedule are jobs of lupine.api (flow:<name>, Admin › Jobs): at their time one server of the site
+ * queues a run. The time of a flow is read again before each look (a flow saved on another server too).
+ */
+export const scheduleOf = (t: { every?: number; at?: string | string[]; days?: number[]; monthDays?: number[]; tz?: string }): JobWhen => {
+  const at = t.at ? (Array.isArray(t.at) ? t.at : String(t.at).split(/[\s,]+/).filter(Boolean)) : [];
+  const when: JobWhen = at.length ? { at } : { every: Math.min(1440, Math.max(5, Number(t.every) || 60)) };
+  if (t.days?.length) when.days = t.days;
+  if (t.monthDays?.length) when.monthDays = t.monthDays;
+  if (t.tz) when.tz = t.tz;
+  return when;
+};
+export const flowJobs = async () => {
+  const out: { name: string; when: JobWhen; fn: (ctx: { slot: string }) => Promise<unknown>; options: { label: string } }[] = [];
+  if (!apiCache.getDb()) return out;
   for (const { def } of (await allFlows()).values()) {
     const t = def.trigger;
     if (t?.type !== 'schedule') continue;
-    const at = next[def.name];
-    const want = nextTime(t, time);
-    if (!at) {
-      next[def.name] = want;
-      changedAny = true;
-      continue;
-    }
-    if (at > time.toISOString()) continue;
-    // taken: the next time first (another process sees it and does nothing)
-    const d = await db();
-    const old = JSON.stringify(next);
-    next[def.name] = want;
-    const r = await d.execute('UPDATE $__cms_setting SET value = ?, updated_at = ? WHERE name = ? AND value = ?', [JSON.stringify(next), now(), 'flow-next', old]);
-    if (!changed(r)) return;
-    await enqueue(def.name, {}, { who: { user: null, editor: true }, via: 'schedule', trigger: { at } });
+    out.push({
+      name: 'flow:' + def.name,
+      when: scheduleOf(t),
+      fn: ({ slot }) => enqueue(def.name, {}, { who: { user: null, editor: true }, via: 'schedule', trigger: { at: slot } }),
+      options: { label: 'Flow: ' + def.name },
+    });
   }
-  for (const k of Object.keys(next))
-    if (!(await allFlows()).has(k)) {
-      delete next[k];
-      changedAny = true;
-    }
-  if (changedAny) await setSetting('flow-next', next);
-};
-/** the next time of a schedule after now */
-export const nextTime = (t: { every?: number; at?: string }, time: Date) => {
-  if (t.at) {
-    const [h, m] = t.at.split(':').map(Number);
-    const d = new Date(time);
-    d.setHours(h, m, 0, 0);
-    if (d <= time) d.setDate(d.getDate() + 1);
-    return d.toISOString();
-  }
-  return new Date(time.getTime() + Math.max(5, t.every || 60) * 60000).toISOString();
+  return out;
 };
 
 // the queue looks often while there is work, else at the tick of the schedules
@@ -804,15 +791,11 @@ const kick = () => {
   }, 50);
   (kicked as any).unref?.();
 };
-let lastClean = 0;
-/** at each tick of the schedules (every 15 seconds) */
-export const flowTick = async () => {
-  await runScheduled();
-  await runJobs();
-  if (Date.now() - lastClean > 3600000) {
-    lastClean = Date.now();
-    await cleanRuns();
-  }
+/** the flows' jobs: those of each flow with a schedule, the queue (runs for later, retries), the clean-up of old runs */
+export const startFlowJobs = () => {
+  defineJobSource('flow:', flowJobs);
+  defineJob('cms:flow-queue', { every: 1 }, () => runJobs(), { label: 'CMS: flow runs for later (retries)', quiet: true });
+  defineJob('cms:flow-clean', { every: 60 }, () => cleanRuns(), { label: 'CMS: old flow runs removed', quiet: true });
 };
 
 export type { OptionDef };

@@ -607,9 +607,16 @@ export const zhDesigner: CmsTexts = {
     everyCollection: '* 所有集合', // * every collection
     whichWrites: '哪些写入', // Which writes
     when: '时间', // When
-    everySomeMinutes5: '每隔几分钟（至少 5），或每天几点（HH:MM）', // Every some minutes (5 at least), or every day at HH:MM
+    everySomeMinutes5: '每隔几分钟（5 到 1440，从零点算起），或每天几点（HH:MM）', // Every some minutes (5 to 1440, from midnight), or every day at HH:MM
     everyMinutes: '每隔（分钟）', // Every (minutes)
     everyDayAt: '每天', // Every day at
+    onDays: '星期几', // Days of the week
+    onDaysHint: '不选：每天', // None: every day
+    weekdays: '日 一 二 三 四 五 六', // Sun Mon Tue Wed Thu Fri Sat
+    onMonthDays: '每月几号', // Days of the month
+    onMonthDaysHint: '1 到 31，-1 是最后一天；不填：每天', // 1 to 31, -1 = the last day; none: every day
+    timeZone: '时区', // Time zone
+    timeZoneHint: '不填：服务器的时区（Asia/Shanghai、Europe/Berlin …）', // Empty: the server's (Asia/Shanghai, Europe/Berlin …)
     collectionOfTheForm: '表单的集合', // Collection of the form
     theFormShowsAnd: '表单显示和检查它的字段；保存由流程做', // The form shows and checks its fields; the flow saves
     whoMayRunIt: '谁能运行', // Who may run it

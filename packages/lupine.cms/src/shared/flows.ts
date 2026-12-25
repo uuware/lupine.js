@@ -21,9 +21,14 @@ export interface FlowTrigger {
   /** record.*: only when this is true; it sees input (the record) and trigger.old (before an update or a delete):
    * { $expr: "input.status == 'done' && trigger.old.status != 'done'" } */
   when?: Value;
-  /** schedule: every this many minutes (5 at least), or every day at 'HH:MM' (the server's time) */
+  /** schedule: every this many minutes (5 to 1440, from midnight), or at 'HH:MM' (more: '03:30, 15:00') */
   every?: number;
   at?: string;
+  /** schedule: only on these days of the week (0 = Sunday) / of the month (-1 = the last); none: every day */
+  days?: number[];
+  monthDays?: number[];
+  /** schedule: the time zone of the times (default: the server's) */
+  tz?: string;
 }
 
 /**
@@ -126,6 +131,14 @@ export interface CodeStep {
 export const FLOW_NAME = /^[a-z0-9][a-z0-9_-]{0,59}$/;
 export const STEP_ID = /^[a-z_][a-z0-9_]{0,39}$/;
 const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+const validTz = (tz: string) => {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+};
 export const MAX_STEPS = 200;
 
 export interface FlowProblem {
@@ -154,10 +167,14 @@ export const checkFlow = (def: FlowDef, types?: Set<string>): FlowProblem[] => {
   else {
     if ((t.type === 'record.before' || t.type === 'record.after') && (typeof t.collection !== 'string' || !t.collection)) bad('', 'Which collection (or *).');
     if (t.type === 'schedule') {
-      const every = t.every !== undefined && (!Number.isInteger(t.every) || t.every < 5 || t.every > 525600);
-      if (every) bad('', 'Every: whole minutes, 5 at least.');
-      if (t.at !== undefined && !TIME.test(String(t.at))) bad('', 'At: HH:MM.');
+      const every = t.every !== undefined && (!Number.isInteger(t.every) || t.every < 5 || t.every > 1440);
+      if (every) bad('', 'Every: whole minutes, 5 to 1440 (longer: at a time, on days of the week or month).');
+      if (t.at !== undefined && !String(t.at).split(/[\s,]+/).filter(Boolean).every((x) => TIME.test(x))) bad('', 'At: HH:MM (more: 03:30, 15:00).');
       if (t.every === undefined && t.at === undefined) bad('', 'When: every some minutes, or at a time of day.');
+      if (t.days !== undefined && (!Array.isArray(t.days) || t.days.some((d: any) => !Number.isInteger(d) || d < 0 || d > 6))) bad('', 'Days of the week: 0 (Sunday) to 6.');
+      if (t.monthDays !== undefined && (!Array.isArray(t.monthDays) || t.monthDays.some((d: any) => !Number.isInteger(d) || d === 0 || d < -1 || d > 31)))
+        bad('', 'Days of the month: 1 to 31, or -1 (the last day).');
+      if (t.tz !== undefined && (typeof t.tz !== 'string' || !validTz(t.tz))) bad('', 'Unknown time zone: ' + t.tz);
     }
   }
   if (def.access !== undefined && (!isObject(def.access) || !Array.isArray(def.access.roles))) bad('', 'Access: { roles: [...] }.');

@@ -1,14 +1,17 @@
 // lupine-backup: backups of a whole site (the database, the folders of the data such as the media, a manifest with
 // checksums) from the command line, as Backups › The whole site of the admin does them.
 //
-//   lupine-backup make --site=https://shop.example.com [--targets=local,s3] [--out=backups]
+//   lupine-backup make --site=https://shop.example.com [--targets=local,s3] [--out=backups] [--offline[=false]]
+//                      [--message=… | --message-en=… --message-zh=…]
 //   lupine-backup list --site=… [--target=s3]
 //   lupine-backup download <name> --site=… [--target=s3] [--out=.]
 //   lupine-backup restore <file or name> --site=… [--target=s3] --yes
 //   lupine-backup schedule --site=… [--on=true] [--time=03:30] [--days=0,1,2,3,4,5,6] [--tz=Asia/Shanghai] [--keep=7]
-//                          [--targets=local,s3]
+//                          [--targets=local,s3] [--offline=true|false] [--message=…]
 //
-// make      a backup now, to the targets (default: those of the schedule); --out: and its file into this folder
+// make      a backup now, to the targets (default: those of the schedule); --out: and its file into this folder.
+//           --offline: the site is closed to visitors while it is made (default: as the schedule says, on);
+//           --offline=false keeps it open. --message: what visitors see then (--message-<lang>: in a language)
 // list      the backups of a target (default local: the folder backups of the data on the server)
 // download  one of them into --out
 // restore   a file of this computer (sent to the server first) or the name of a backup on the server (--target: in
@@ -40,7 +43,8 @@ const SITE_NAME = /^[A-Za-z0-9_][\w-]*-site-\d{8}-\d{6}-\d{3}\.tar\.gz$/;
 
 const usage = () => {
   console.log(
-    'Usage: lupine-backup make --site=https://… [--targets=local,s3] [--out=folder] [--env=.env | --token-file=file]\n' +
+    'Usage: lupine-backup make --site=https://… [--targets=local,s3] [--out=folder] [--offline[=false]] [--message=…]\n' +
+      '                          [--env=.env | --token-file=file]\n' +
       '       lupine-backup list --site=https://… [--target=local]\n' +
       '       lupine-backup download <name> --site=https://… [--target=local] [--out=.]\n' +
       '       lupine-backup restore <file or name> --site=https://… [--target=local] --yes\n' +
@@ -152,7 +156,13 @@ const main = async () => {
   const key = siteKey(args.site);
   if (command === 'make') {
     const targets = args.targets ? args.targets.split(',').map((s) => s.trim()) : undefined;
-    const { run } = await request('POST', api('/make'), { body: { targets }, key });
+    const body = { targets };
+    if (args.offline !== undefined) body.offline = args.offline !== 'false';
+    const messages = {};
+    if (args.message) messages.en = args.message;
+    for (const k of Object.keys(args)) if (/^message-[a-z]{2,3}$/i.test(k)) messages[k.slice(8).toLowerCase()] = args[k];
+    if (Object.keys(messages).length) body.messages = messages;
+    const { run } = await request('POST', api('/make'), { body, key });
     console.log(`making ${run.id} …`);
     const done = await waitFor(run.id, key);
     show(done);
@@ -182,6 +192,8 @@ const main = async () => {
     if (args.tz) change.tz = args.tz;
     if (args.keep) change.keep = Number(args.keep);
     if (args.targets) change.targets = args.targets.split(',').map((s) => s.trim());
+    if (args.offline !== undefined) change.offline = args.offline !== 'false';
+    if (args.message) change.messages = { en: args.message };
     const r = Object.keys(change).length ? await request('POST', api('/schedule'), { body: change, key }) : await request('GET', api('/state'), { key });
     console.log(JSON.stringify(r.schedule, null, 2));
     return;

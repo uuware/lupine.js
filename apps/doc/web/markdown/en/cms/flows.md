@@ -29,7 +29,7 @@ The list of flows has a search, and shows 50 at a time when it is longer. **Expo
 | A form is sent | a Form whose **Send to a flow** is this one: `input` is what was filled in; **Answer** goes to the form's success |
 | Before a record is written | any write of the collection (forms, the admin, the API, flows): `input` is the values; what it answers is written too; a refusal or a failed check stops the write |
 | After a record was written | in the background, after the write: `input` is the whole record. A step that fails is tried again as its retry says |
-| At times | in the background: every some minutes, or every day at a time (the time of the server) |
+| At times | in the background: every some minutes (5 to 1440), or every day at a time; only on some days of the week or of the month; in a time zone (default: the server's). Each flow is a [job](../lupine.api/jobs) `flow:<name>`: one server of the site runs it, Admin > Jobs can pause it or run it now |
 | Called from outside | a webhook: another service (a payment, another site) POSTs to the address shown after it is saved. Whoever has the address (its key) can run it: give it only to that service |
 
 **Who may run it** (by hand and forms): `public`, `login`, or roles of [members](members).

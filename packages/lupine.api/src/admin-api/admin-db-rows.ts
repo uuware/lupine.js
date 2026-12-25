@@ -62,7 +62,14 @@ export const parseCsv = (text: string): (string | null)[][] => {
   return rows;
 };
 
-/** Rows of a table for the dev admin: browse, add, change, delete, export, import. Secrets are shown as •••• */
+/**
+ * Rows of a table for the dev admin: browse, add, change, delete, export, import. Secrets are shown as ••••
+ *
+ * The SQL here is put together from names, and that is safe: names can't be parameters in SQL, so they are checked
+ * instead. A table name must be one the database lists (getDbTable), a column name one of that table's columns
+ * (column(), the keys of table.columns), an operator one of OPS. Every value goes in as a `?` parameter. Only the dev
+ * admin reaches these routes (needDevAdminSession), and the dev admin may run any SQL anyway (Run SQL).
+ */
 export class AdminDbRows implements IApiBase {
   protected router = new ApiRouter();
 
@@ -164,6 +171,7 @@ export class AdminDbRows implements IApiBase {
     );
   }
 
+  // names checked by table() and values(), the values as parameters: see the comment of the class
   private async updateRow(db: Db, table: DbTable, set: [string, any][], where: { sql: string; params: any[] }) {
     const sets = set.map(([n]) => db.escapeId(n) + ' = ?').join(', ');
     const params = [...set.map(([, v]) => v), ...where.params];

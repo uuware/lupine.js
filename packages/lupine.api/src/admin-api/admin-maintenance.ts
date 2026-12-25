@@ -44,7 +44,8 @@ export class AdminMaintenance implements IApiBase {
     const enabled = data.enabled === true;
     const allowIps = (Array.isArray(data.allowIps) ? data.allowIps : []).map(String).filter(Boolean).slice(0, 100);
     const since = enabled ? (old.enabled && old.since) || Date.now() : undefined;
-    await setMaintenance({ enabled, message: String(data.message || '').slice(0, 2000), allowIps, since });
+    // an admin's: stays until an admin ends it (a backup that opened it does not close it any more)
+    await setMaintenance({ enabled, message: String(data.message || '').slice(0, 2000), allowIps, since, by: enabled ? 'admin' : undefined });
     await adminAudit(req, 'maintenance.' + (enabled ? 'on' : 'off'), { allowIps });
     return ApiHelper.sendJson(req, res, { status: 'ok' });
   }

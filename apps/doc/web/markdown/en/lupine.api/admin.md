@@ -87,6 +87,7 @@ bindRouter(pageRouter);
 | | Settings, Web Settings, API Settings | `config.json` of the app ([Database](database)) |
 | | Shell | a terminal in the page; needs `DEV_ENABLE_SHELL=true` |
 | | Maintenance | the maintenance mode; removing expired tokens and old audit entries |
+| | Jobs | the [jobs at times](jobs): next and last run, run now, pause, another time |
 | Test, Help | Test Themes, Test CSS, Components, About | |
 
 The address keeps the open page (`#group/item`), so a reload shows it again. On a phone the menu is a drawer.
@@ -100,7 +101,9 @@ Emptying or dropping all tables needs a backup of the last 30 minutes and a type
 
 ### Maintenance mode
 
-While it is on, pages and APIs of the app answer 503 with your message. Static files, the console and its API, signed-in admins and the addresses you allow still pass. Behind a proxy, allow the addresses of the clients, never the address of the proxy.
+While it is on, pages and APIs of the app answer 503 with your message. Static files, the console and its API, signed-in admins and the addresses you allow still pass; the admins see a note in the bottom right corner of the site and of the console (the message, who turned it on, since when, until when). Behind a proxy, allow the addresses of the clients, never the address of the proxy.
+
+With a database it is kept there, so every server of the site (pods) sees it within two seconds. A backup of the site can turn it on while the file is made ([Database › The whole site](database)); it then ends by itself if the server stops, and it never turns off one that an admin turned on.
 
 ## Shell and files
 

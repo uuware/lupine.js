@@ -15,6 +15,9 @@
 - `setPushDevice` sends the app's device to the site when the app starts and after each sign-in or sign-out; `cmsPushDevice`.
 - Fixed: editing, deleting, hiding and showing comments (`/comment/edit`, `/delete`, `/status` were taken by `POST /comment`).
 - The limits per minute count the client address given by the trusted proxies (`CLIENT_IP_HEADER`, `TRUSTED_PROXY_HOPS`), not `X-Forwarded-For` as the client sent it.
+- A `POST` from a page of another site is let through when it carries its own `Authorization: Bearer` token and no cookies; with cookies it is still refused (`forbidden_origin`).
+- Scheduled pages and flows run as jobs of lupine.api (Admin > Jobs): one server of the site runs each time. Scheduled pages are looked at every minute (was 15 seconds).
+- A flow's schedule can be limited to days of the week (`days`) or of the month (`monthDays`, -1 = the last) and given a time zone (`tz`); `every` is 5 to 1440 minutes, counted from midnight. **Upgrade:** a flow with `every` over 1440 now runs daily; give it `at` and `days` or `monthDays` instead.
 - Documentation of the HTTP API.
 
 ## 1.1.0 — 2026-12-20

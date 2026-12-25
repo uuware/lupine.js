@@ -50,6 +50,12 @@ const chinese: Record<string, string> = {
   Login: '登录',
   Welcome: '欢迎',
   'Please choose a page in the menu.': '请在菜单中选择页面。',
+  Jobs: '定时任务',
+  "Maintenance mode: visitors can't see the site": '维护中：访客看不到网站',
+  By: '谁开的',
+  Since: '开始',
+  'Expected to end': '预计结束',
+  'Ends by itself': '最晚自动结束',
 };
 
 const [isChinese, setIsChinese] = createSignal(false);

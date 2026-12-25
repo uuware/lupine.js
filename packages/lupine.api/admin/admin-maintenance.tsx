@@ -58,10 +58,15 @@ export const AdminMaintenancePage = () => {
       <Card title='Maintenance mode'>
         <p class='adm-hint'>
           <span class={() => 'adm-tag ' + (on() ? 'err' : 'ok')}>
-            {() => (on() ? `on since ${when(data()!.mode.since)}` : 'off')}
+            {() => {
+              if (!on()) return 'off';
+              const m = data()!.mode;
+              return `on since ${when(m.since)}${m.by ? ` (by ${m.by})` : ''}${m.until ? `, ends by itself at ${when(m.until)}` : ''}`;
+            }}
           </span>{' '}
           Visitors get your message (503), also from the API. The admin, signed-in admins and the addresses below are
-          let through.
+          let through; the admins see a note in the bottom right corner. A backup can close the site by itself while it
+          is made (Backups › The whole site) and opens it again when done.
         </p>
         <Field label='Message'>
           <textarea

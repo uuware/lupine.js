@@ -40,6 +40,7 @@ import { AdminDashboardPage } from './admin-dashboard';
 import { AdminFilesPage } from './admin-files';
 import { AdminLogsPage } from './admin-logs';
 import { AdminMaintenancePage } from './admin-maintenance';
+import { AdminJobsPage } from './admin-jobs';
 import { AdminServerPage } from './admin-server';
 import { TestCssComponent } from './admin-test-css';
 
@@ -321,6 +322,13 @@ export class AdminFrameHelper {
           icon: 'shield',
           url: '',
           js: () => this.addPanel('Maintenance', <AdminMaintenancePage />),
+        },
+        {
+          id: 'jobs',
+          text: 'Jobs',
+          icon: 'clock',
+          url: '',
+          js: () => this.addPanel('Jobs', <AdminJobsPage />),
         },
       ],
     },

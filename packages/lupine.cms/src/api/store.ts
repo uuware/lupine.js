@@ -4,7 +4,7 @@
 import { migrateDoc } from '../shared/migrate';
 import { newDoc, PageDoc, SiteInfo, DocKind, SCHEMA_VERSION } from '../shared/model';
 import { comparePatterns, splitCopy } from '../shared/routes';
-import { apiCache } from 'lupine.api';
+import { apiCache, defineJob } from 'lupine.api';
 import { changed, db, now, onceAcrossProcesses } from './db';
 
 export interface PageRow {
@@ -310,30 +310,9 @@ export const runSchedules = async (time = now()): Promise<number> => {
   return n;
 };
 
-let timer: ReturnType<typeof setInterval> | undefined;
-const ticks: { name: string; fn: () => Promise<unknown> }[] = [];
-/** more work at each tick (the flows: jobs that are due, schedules) */
-export const onTick = (name: string, fn: () => Promise<unknown>) => {
-  if (!ticks.some((t) => t.name === name)) ticks.push({ name, fn });
-};
 /**
- * Looks every 15 seconds while the app's API runs (once per loaded API: each app, and a reloaded API, has its own
- * copy of this module). When this copy is unloaded (its database closed), its timer stops.
+ * The scheduled pages are a job of lupine.api (Admin › Jobs): it looks every minute, on one server of the site. Again
+ * (each app, a reloaded API: its own copy of this module): replaced.
  */
-export const startSchedules = (every = 15000) => {
-  if (timer) return;
-  let seen = false;
-  timer = setInterval(() => {
-    if (!apiCache.getDb()) {
-      if (seen) {
-        clearInterval(timer);
-        timer = undefined;
-      }
-      return;
-    }
-    seen = true;
-    runSchedules().catch((e) => console.error(`cms schedules: ${e?.message || e}`));
-    for (const t of ticks) t.fn().catch((e) => console.error(`cms ${t.name}: ${e?.message || e}`));
-  }, every);
-  (timer as any).unref?.();
-};
+export const startSchedules = () =>
+  defineJob('cms:pages', { every: 1 }, () => runSchedules(), { label: 'CMS: scheduled pages (publish, take offline)', quiet: true });

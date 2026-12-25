@@ -19,6 +19,10 @@ import { AdminLogs } from './admin-logs';
 import { AdminMaintenance } from './admin-maintenance';
 import { AdminServer } from './admin-server';
 import { AdminTwoStep } from './admin-two-step';
+import { AdminJobs } from './admin-jobs';
+import { getMaintenance, maintenanceStatus } from '../api/maintenance';
+import { adminApiHelper } from './admin-api-helper';
+import { ApiHelper } from '../api/api-helper';
 
 const logger = new Logger('admin-api');
 
@@ -64,6 +68,13 @@ export class AdminApi implements IApiBase {
     this.router.use('/files', needDevAdminSession, new AdminFiles().getRouter());
     this.router.use('/logs', needDevAdminSession, new AdminLogs().getRouter());
     this.router.use('/maintenance', needDevAdminSession, new AdminMaintenance().getRouter());
+    // the note of the maintenance mode in the corner of the admin pages: every signed-in admin
+    this.router.use('/maintenance-status', async (req: ServerRequest, res: ServerResponse) => {
+      if (!(await adminApiHelper.getLoginLevel(req, res)).isLogin) return ApiHelper.sendJson(req, res, { status: 'ok', mode: { enabled: false } });
+      return ApiHelper.sendJson(req, res, { status: 'ok', mode: maintenanceStatus(await getMaintenance(), req) as any });
+    });
+    // the jobs at times: the dev admin, or a key (as the backups)
+    this.router.use('/jobs', needDevAdminOrKey, new AdminJobs().getRouter());
     this.router.use('/server', needDevAdminSession, new AdminServer().getRouter());
     // two-step sign-in: each signed-in admin their own (the dev admin, an app admin whose app keeps it)
     this.router.use('/two-step', new AdminTwoStep().getRouter());

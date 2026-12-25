@@ -44,7 +44,13 @@ A request takes at most 5 MB (the web server of lupine.api; `setMaxRequestSize` 
 
 ### Calls from other sites
 
-A `POST` with an `Origin` header of another site is refused: `403` `forbidden_origin`. The domains of the app itself (and their subdomains) are allowed. Servers, scripts and native apps send no `Origin`, so they are not affected. A page of another site calls through its own server.
+A `POST` with an `Origin` header of another site is refused when it could carry the visitor's cookies: `403` `forbidden_origin`. Allowed are:
+
+- the domains of the app itself (and their subdomains);
+- a request with its own key, `Authorization: Bearer <member token>`, and no cookies (`fetch` of another site sends none unless `credentials: 'include'`): the browser adds nothing to it by itself, so nothing can be forged. To read the answer, that page needs CORS of the app (`setAccessControlAllowHost` of lupine.api);
+- servers, scripts and native apps, which send no `Origin`.
+
+Cookies of the member are never accepted from a page of another site; such a page signs the member in with `/member/login` and keeps the token.
 
 ## Who calls
 

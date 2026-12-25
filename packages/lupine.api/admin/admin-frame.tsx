@@ -15,8 +15,57 @@ import { adminFrameHelper, AdminNestMenuItem } from './admin-frame-helper';
 import { adminIcons } from './ui/admin-icons';
 import { adminText } from './ui/admin-lang';
 import { AdminTabs } from './ui/admin-tabs';
-import { Button, Icon } from './ui/admin-ui';
+import { adminCall, Button, Icon } from './ui/admin-ui';
 import { bindAdminUiCss } from './ui/admin-ui-css';
+
+type MaintenanceState = { enabled: boolean; message?: string; by?: string; since?: number; until?: number; expect?: number };
+const noteTime = (ms?: number) => (ms ? new Date(ms).toLocaleString() : '');
+/**
+ * While the site is closed to visitors (the maintenance mode, a backup), a note in the bottom right corner: what the
+ * visitors see, who closed it and until when. Looked at every 30 seconds.
+ */
+const MaintenanceNote = () => {
+  const [mode, setMode] = createSignal<MaintenanceState>({ enabled: false });
+  const look = () =>
+    adminCall('/maintenance-status')
+      .then((r) => setMode(r.mode || { enabled: false }))
+      .catch(() => undefined);
+  onMount(() => {
+    void look();
+    const timer = setInterval(look, 30000);
+    onCleanup(() => clearInterval(timer));
+  });
+  const rows = () =>
+    [
+      mode().by ? `${adminText('By')}: ${mode().by}` : '',
+      mode().since ? `${adminText('Since')}: ${noteTime(mode().since)}` : '',
+      mode().expect ? `${adminText('Expected to end')}: ${noteTime(mode().expect)}` : '',
+      mode().until ? `${adminText('Ends by itself')}: ${noteTime(mode().until)}` : '',
+    ].filter(Boolean);
+  return (
+    <details
+      class='adm-maintenance-note'
+      style={() => ({
+        display: mode().enabled ? 'block' : 'none',
+        position: 'fixed',
+        right: '12px',
+        bottom: '12px',
+        zIndex: '1000',
+        maxWidth: '320px',
+        font: '13px/1.5 system-ui, sans-serif',
+        background: '#7a1f1f',
+        color: '#fff',
+        borderRadius: '8px',
+        padding: '8px 12px',
+        boxShadow: '0 2px 12px #0005',
+      })}
+    >
+      <summary style={{ cursor: 'pointer', fontWeight: '600' }}>{() => adminText("Maintenance mode: visitors can't see the site")}</summary>
+      <p style={{ margin: '6px 0', whiteSpace: 'pre-line' }}>{() => mode().message || ''}</p>
+      <p style={{ margin: '6px 0 0', opacity: '.85', whiteSpace: 'pre-line' }}>{() => rows().join('\n')}</p>
+    </details>
+  );
+};
 
 /** the themes of the site (lupine.web): more than two, a list to pick from */
 const pickTheme = async () => {
@@ -330,6 +379,7 @@ export const AdminFrame = (props: AdminFrameProps) => {
           />
         </div>
       </div>
+      <MaintenanceNote />
     </div>
   );
 };

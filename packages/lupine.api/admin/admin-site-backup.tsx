@@ -32,8 +32,18 @@ type Run = {
   files?: number;
   targets?: { target: string; ok: boolean; error?: string }[];
   error?: string;
+  offline?: boolean;
 };
-type Schedule = { on: boolean; time: string; days: number[]; tz: string; keep: number; targets: string[] };
+type Schedule = {
+  on: boolean;
+  time: string;
+  days: number[];
+  tz: string;
+  keep: number;
+  targets: string[];
+  offline: boolean;
+  messages: { [lang: string]: string };
+};
 type Entry = { name: string; size: number; mtime: number };
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -46,6 +56,15 @@ const waitFor = async (id: string): Promise<Run> => {
     if (run.status !== 'running') return run;
   }
 };
+
+/** 75000 → 1 min 15 s */
+export const tookText = (ms: number) => {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  return m < 60 ? `${m} min${s % 60 ? ` ${s % 60} s` : ''}` : `${Math.floor(m / 60)} h ${m % 60} min`;
+};
+const tookOf = (r: Run) => (r.end ? tookText(Date.parse(r.end) - Date.parse(r.at)) : '');
 
 const outcome = (r: Run) =>
   r.status === 'running'
@@ -133,9 +152,17 @@ const openTarget = async (t: Target, done: () => void) => {
 
 /** Backups of the whole site: now, at a time of the day, to the targets the server has (lupine.api/backup-*). */
 export const SiteBackupCard = (props: { onChange?: () => void }) => {
-  const data = createLoad<{ app: string; db: string; folders: string[]; schedule: Schedule; targets: Target[]; runs: Run[]; running: boolean }>(
-    () => adminCall('/site-backup/state')
-  );
+  const data = createLoad<{
+    app: string;
+    db: string;
+    folders: string[];
+    schedule: Schedule;
+    targets: Target[];
+    runs: Run[];
+    running: boolean;
+    lastMs: number;
+    defaultMessages: { [lang: string]: string };
+  }>(() => adminCall('/site-backup/state'));
   const [busy, setBusy] = createSignal(false);
   const [form, setForm] = createSignal<Schedule | null>(null);
   const s = () => form() || data()?.schedule || null;
@@ -145,7 +172,7 @@ export const SiteBackupCard = (props: { onChange?: () => void }) => {
   const make = async () => {
     setBusy(true);
     await attempt(async () => {
-      const { run } = await adminCall('/site-backup/make', {});
+      const { run } = await adminCall('/site-backup/make', { offline: !!s()?.offline, messages: s()?.messages });
       toast('Making a backup of the site …');
       data.reload();
       const r = await waitFor(run.id);
@@ -162,6 +189,19 @@ export const SiteBackupCard = (props: { onChange?: () => void }) => {
       toast('Saved');
       data.reload();
     });
+  // off: asked again (a backup made while visitors write is not one moment of the site)
+  const setOffline = async (e: any) => {
+    if (e.target.checked) return edit({ offline: true });
+    e.target.checked = true;
+    const ok = await confirmSheet(
+      'Keep the site open while the backup is made?\nWhat visitors change meanwhile (orders, comments, uploads) may be in the backup only in part: ' +
+        'the tables and the files are not read at one moment. Closed, it takes about as long as the last backup took.',
+      'Keep it open'
+    );
+    if (ok) edit({ offline: false });
+  };
+  const message = (lang: string) => s()?.messages?.[lang] ?? '';
+  const setMessage = (lang: string, v: string) => edit({ messages: { ...(s()?.messages || {}), [lang]: v } });
   const connect = (t: Target) =>
     attempt(async () => {
       const { url } = await adminCall('/site-backup/connect', { target: t.name });
@@ -242,6 +282,32 @@ export const SiteBackupCard = (props: { onChange?: () => void }) => {
               />
             </Field>
           </div>
+          <div class='adm-row' style={{ flexWrap: 'wrap', gap: '12px', alignItems: 'flex-start' }}>
+            <label class='adm-check'>
+              <input type='checkbox' checked={() => !!s()?.offline} onChange={setOffline} /> Close the site to visitors while the
+              backup is made (signed-in admins still see it)
+            </label>
+            <span class='adm-muted'>
+              {() => (data()?.lastMs ? `The last backup took ${tookText(data()!.lastMs)}.` : 'No backup yet: a small site takes seconds.')}
+            </span>
+          </div>
+          <Show when={() => !!s()?.offline}>
+            <div class='adm-row' style={{ flexWrap: 'wrap', gap: '12px' }}>
+              <For each={['en', 'zh']}>
+                {(lang: string) => (
+                  <Field label={`Visitors see (${lang})`}>
+                    <input
+                      class='adm-input'
+                      style={{ minWidth: '320px' }}
+                      value={() => message(lang)}
+                      placeholder={() => data()?.defaultMessages?.[lang] || ''}
+                      onChange={(e: any) => setMessage(lang, e.target.value)}
+                    />
+                  </Field>
+                )}
+              </For>
+            </div>
+          </Show>
           <div class='adm-row' style={{ flexWrap: 'wrap', gap: '12px' }}>
             <span class='adm-muted'>to</span>
             <For each={() => data()?.targets || []}>
@@ -293,8 +359,9 @@ export const SiteBackupCard = (props: { onChange?: () => void }) => {
         <Table
           columns={[
             { title: 'Time', cell: (r: Run) => when(r.at) },
-            { title: '', cell: (r) => `${r.kind} (${r.by})` },
+            { title: '', cell: (r) => `${r.kind} (${r.by})${r.offline ? ' · site closed' : ''}` },
             { title: 'State', cell: (r) => r.status },
+            { title: 'Took', cell: (r) => tookOf(r) },
             { title: 'File', cell: (r) => (r.name ? `${r.name}${r.size ? ' · ' + bytes(r.size) : ''}` : '-') },
             { title: 'Result', cell: (r) => outcome(r) },
           ]}

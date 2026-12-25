@@ -5,19 +5,21 @@ import zlib from 'zlib';
 import { finished, pipeline } from 'stream/promises';
 import { Db, FsUtils, Logger, adminApiHelper, apiCache, getDbTable } from 'lupine.api';
 import { TarWriter, extractTar, safeTarPath } from '../lib/utils/tar';
-import { asyncLocalStorage } from '../api/async-storage';
 import { readDump, restoreTables, writeDump } from './admin-backup';
+import { isStateTable, lupineState } from '../api/lupine-state';
+import { defineJob, getJobSettings, serverTz, setJobSettings, checkWhen } from '../api/jobs';
+import { closeMaintenance, extendMaintenance, openMaintenance } from '../api/maintenance';
 
 // A backup of the whole site in one file (<app>-site-<time>.tar.gz, any tar program opens it): the database as a
 // dump (db.json.gz, as Backups › All tables makes it), the folders of the data that the app names (defineBackupFolder:
 // the media and app packs of the CMS), notes (defineBackupNote: what is kept elsewhere, the media in a bucket) and
 // manifest.json with the size and sha256 of each file. It is made now (the admin page, the command lupine-backup) or
 // at a time of the day, kept in the folder "backups" of the data and/or sent to targets (local, S3, WebDAV, Dropbox,
-// Google Drive, OneDrive: lupine.api/backup-*), the newest <keep> of each.
+// Google Drive, OneDrive: lupine.api/backup-*), the newest <keep> of each. While it is made the site can be closed to
+// visitors (offline, on by default: what is in the backup is then one moment of the site; admins still see it).
 
 const logger = new Logger('site-backup');
 const FORMAT = 'lupine-site-backup';
-const STATE_TABLE = 'lupine_backup';
 const MAX_RUNS = 50;
 
 export type BackupEntry = { name: string; size: number; mtime: number };
@@ -40,7 +42,18 @@ export interface BackupTarget {
   };
 }
 
-export type BackupSchedule = { on: boolean; time: string; days: number[]; tz: string; keep: number; targets: string[] };
+export type BackupSchedule = {
+  on: boolean;
+  time: string;
+  days: number[];
+  tz: string;
+  keep: number;
+  targets: string[];
+  /** the site is closed to visitors while the backup is made (admins see it, with a note) */
+  offline: boolean;
+  /** what visitors see then, by language */
+  messages: { [lang: string]: string };
+};
 export type BackupRun = {
   id: string;
   kind: 'backup' | 'restore';
@@ -54,6 +67,8 @@ export type BackupRun = {
   targets?: { target: string; ok: boolean; error?: string }[];
   error?: string;
   report?: unknown;
+  /** the site was closed to visitors while it ran */
+  offline?: boolean;
 };
 
 const folders = new Set<string>();
@@ -117,106 +132,16 @@ const localTarget: BackupTarget = {
 };
 targets.set('local', localTarget);
 
-// ---- state: the schedule, the runs, the tokens of targets, the claims of a day. In the database when there is one
-// (every server of the site sees the same), else in files of backups/.state
-
-type StateRow = { name: string; value: string };
-const tableReady = new WeakMap<Db, Promise<boolean>>();
-/** from the list of tables: a query of a missing table would be logged as an error each time */
-const lookForTable = (db: Db) => {
-  const name = db.replacePrefix(`$__${STATE_TABLE}`).toLowerCase();
-  const p = db.getAllTableNames().then(
-    (names) => names.some((n) => String(n).toLowerCase() === name),
-    () => false,
-  );
-  tableReady.set(db, p);
-  return p;
-};
-/** true when the table is there; create: made when it isn't (reading never makes it: sites that don't use backups get no table) */
-const stateTable = async (db: Db, create = false): Promise<boolean> => {
-  if (await (tableReady.get(db) || lookForTable(db))) return true;
-  tableReady.delete(db); // looked at again next time (another process may make it)
-  if (!create) return false;
-  const t = db.type;
-  const text = t === 'oracle' ? 'CLOB' : t === 'sqlserver' || t === 'mssql' ? 'NVARCHAR(MAX)' : 'TEXT';
-  const varchar = t === 'oracle' ? 'VARCHAR2(190)' : 'VARCHAR(190)';
-  await db
-    .execute(`CREATE TABLE $__${STATE_TABLE} (name ${varchar} NOT NULL PRIMARY KEY, value ${text}, updated_at ${varchar})`)
-    .catch((e) => logger.warn('state table: ' + e?.message)); // made by another process just now
-  if (!(await lookForTable(db))) throw new Error('The table of the backups could not be made');
-  return true;
-};
-const stateDir = () => path.join(backupDir(), '.state');
-const stateFile = (name: string) => path.join(stateDir(), encodeURIComponent(name));
+// ---- state: the settings, the runs, the tokens of targets: in the state of lupine.api (lupine-state.ts: the
+// database when there is one, so every server of the site sees the same), as backup:<name>
 
 export const backupState = {
-  async get(name: string): Promise<string | null> {
-    const db = apiCache.getDb();
-    if (db) {
-      if (!(await stateTable(db))) return null;
-      const rows = await db.select<StateRow>(`SELECT value FROM $__${STATE_TABLE} WHERE name = ?`, [name]);
-      return rows[0] ? String(rows[0].value ?? '') : null;
-    }
-    return fs.readFile(stateFile(name), 'utf8').catch(() => null);
-  },
-  async set(name: string, value: string) {
-    const db = apiCache.getDb();
-    if (db) {
-      await stateTable(db, true);
-      const at = new Date().toISOString();
-      if ((await this.get(name)) === null) {
-        if (await this.claim(name, value)) return;
-      }
-      await db.execute(`UPDATE $__${STATE_TABLE} SET value = ?, updated_at = ? WHERE name = ?`, [value, at, name]);
-      return;
-    }
-    await fs.mkdir(stateDir(), { recursive: true, mode: 0o700 });
-    const tmp = stateFile(name) + '.' + process.pid;
-    await fs.writeFile(tmp, value, { mode: 0o600 });
-    await fs.rename(tmp, stateFile(name));
-  },
-  /** true: it was not there and is now (one process of all gets true) */
-  async claim(name: string, value: string): Promise<boolean> {
-    const db = apiCache.getDb();
-    if (db) {
-      await stateTable(db, true);
-      return db.execute(`INSERT INTO $__${STATE_TABLE} (name, value, updated_at) VALUES (?, ?, ?)`, [name, value, new Date().toISOString()]).then(
-        () => true,
-        () => false,
-      );
-    }
-    await fs.mkdir(stateDir(), { recursive: true, mode: 0o700 });
-    return fs.writeFile(stateFile(name), value, { flag: 'wx', mode: 0o600 }).then(
-      () => true,
-      () => false,
-    );
-  },
-  async list(prefix: string): Promise<StateRow[]> {
-    const db = apiCache.getDb();
-    if (db) {
-      if (!(await stateTable(db))) return [];
-      const rows = await db.select<StateRow>(`SELECT name, value FROM $__${STATE_TABLE} WHERE name LIKE ?`, [prefix.replace(/[%_]/g, '') + '%']);
-      return rows.filter((r) => r.name.startsWith(prefix)).map((r) => ({ name: r.name, value: String(r.value ?? '') }));
-    }
-    const names = await fs.readdir(stateDir()).catch(() => [] as string[]);
-    const out: StateRow[] = [];
-    for (const f of names) {
-      const name = decodeURIComponent(f);
-      if (!name.startsWith(prefix) || f.includes('.')) continue;
-      const value = await fs.readFile(path.join(stateDir(), f), 'utf8').catch(() => null);
-      if (value !== null) out.push({ name, value });
-    }
-    return out;
-  },
-  async remove(name: string) {
-    const db = apiCache.getDb();
-    if (db) {
-      if (!(await stateTable(db))) return;
-      await db.execute(`DELETE FROM $__${STATE_TABLE} WHERE name = ?`, [name]);
-      return;
-    }
-    await fs.rm(stateFile(name), { force: true });
-  },
+  get: (name: string) => lupineState.get('backup:' + name),
+  set: (name: string, value: string) => lupineState.set('backup:' + name, value),
+  claim: (name: string, value: string) => lupineState.claim('backup:' + name, value),
+  list: async (prefix: string) =>
+    (await lupineState.list('backup:' + prefix)).map((r) => ({ name: r.name.slice('backup:'.length), value: r.value })),
+  remove: (name: string) => lupineState.remove('backup:' + name),
 };
 
 /** a secret of a target (a refresh token), encrypted with the key of the admin */
@@ -233,16 +158,49 @@ export const targetSecret = {
   },
 };
 
-const serverTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-export const defaultSchedule = (): BackupSchedule => ({ on: false, time: '03:30', days: [0, 1, 2, 3, 4, 5, 6], tz: serverTz(), keep: 7, targets: ['local'] });
+/** what visitors see while a backup is made */
+export const BACKUP_MESSAGES: { [lang: string]: string } = {
+  en: 'The site is being backed up and will be back in a few minutes.',
+  zh: '网站正在备份，几分钟后恢复访问。',
+};
+// the time of the day is the time of the job site-backup (Admin › Jobs shows it too)
+export const BACKUP_JOB = 'site-backup';
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+export const defaultSchedule = (): BackupSchedule => ({
+  on: false,
+  time: '03:30',
+  days: [...ALL_DAYS],
+  tz: serverTz(),
+  keep: 7,
+  targets: ['local'],
+  offline: true,
+  messages: { ...BACKUP_MESSAGES },
+});
 
 export const getSchedule = async (): Promise<BackupSchedule> => {
-  const v = await backupState.get('schedule');
   let s: any = {};
   try {
-    s = v ? JSON.parse(v) : {};
+    s = JSON.parse((await backupState.get('schedule')) || '{}') || {};
   } catch {}
-  return { ...defaultSchedule(), ...s };
+  const job = await getJobSettings(BACKUP_JOB);
+  // kept here by the first copies of 1.3.8: moved to the job
+  if (!job.when && s.time) {
+    await setJobSettings(BACKUP_JOB, { when: { at: [s.time], days: s.days?.length === 7 ? undefined : s.days, tz: s.tz }, paused: !s.on });
+    return getSchedule();
+  }
+  const d = defaultSchedule();
+  const when = job.when;
+  return {
+    ...d,
+    keep: s.keep ?? d.keep,
+    targets: s.targets ?? d.targets,
+    offline: s.offline ?? d.offline,
+    messages: s.messages && typeof s.messages === 'object' ? s.messages : d.messages,
+    on: job.paused === false,
+    time: (Array.isArray(when?.at) && when.at[0]) || d.time,
+    days: when?.days?.length ? when.days : d.days,
+    tz: when?.tz || d.tz,
+  };
 };
 
 export const setSchedule = async (input: any): Promise<BackupSchedule> => {
@@ -276,8 +234,22 @@ export const setSchedule = async (input: any): Promise<BackupSchedule> => {
     if (!names.length) throw new Error('At least one target');
     s.targets = names as string[];
   }
-  await backupState.set('schedule', JSON.stringify(s));
-  return s;
+  if (input.offline !== undefined) s.offline = !!input.offline;
+  if (input.messages !== undefined) s.messages = cleanMessages(input.messages);
+  // no day: it never runs (kept as it is, off)
+  if (!s.days.length) s.on = false;
+  await setJobSettings(BACKUP_JOB, {
+    when: checkWhen({ at: [s.time], days: s.days.length && s.days.length < 7 ? s.days : undefined, tz: s.tz }),
+    paused: !s.on,
+  });
+  await backupState.set('schedule', JSON.stringify({ keep: s.keep, targets: s.targets, offline: s.offline, messages: s.messages }));
+  return getSchedule();
+};
+const cleanMessages = (m: any) => {
+  const out: { [lang: string]: string } = {};
+  if (m && typeof m === 'object' && !Array.isArray(m))
+    for (const [k, v] of Object.entries(m)) if (/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i.test(k) && String(v ?? '').trim()) out[k.toLowerCase()] = String(v).slice(0, 1000);
+  return out;
 };
 
 const saveRun = (run: BackupRun) => backupState.set('run:' + run.id, JSON.stringify(run));
@@ -302,10 +274,10 @@ const pruneRuns = async () => {
   for (const r of runs) if (r.status === 'running' && Date.now() - Date.parse(r.at) > 24 * 3600 * 1000) await saveRun({ ...r, status: 'failed', error: 'stopped' });
 };
 
-/** the hooks and BACKUP_NOTIFY_URL (a POST of the run as JSON: a chat's webhook, ntfy) */
+/** the hooks and BACKUP_NOTIFY_URL or JOB_NOTIFY_URL (a POST of the run as JSON: a chat's webhook, ntfy) */
 const announce = async (run: BackupRun) => {
   for (const fn of doneHooks) await Promise.resolve(fn(run)).catch((e) => logger.error('site backup hook', e));
-  const url = backupEnv('BACKUP_NOTIFY_URL');
+  const url = backupEnv('BACKUP_NOTIFY_URL') || backupEnv('JOB_NOTIFY_URL');
   if (url && run.status !== 'ok' && /^https?:\/\//.test(url)) {
     const text = `${appNameOf()}: the ${run.kind} of ${run.at} ${run.status === 'partly' ? 'went partly wrong' : 'failed'}: ${run.error || (run.targets || []).filter((t) => !t.ok).map((t) => `${t.target}: ${t.error}`).join('; ')}`;
     await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, run }), signal: AbortSignal.timeout(15000) }).catch((e) =>
@@ -424,22 +396,66 @@ const prune = async (target: BackupTarget, keep: number) => {
 let running: Promise<BackupRun> | null = null;
 export const backupRunning = () => !!running;
 
+/** how long the last backup that went well took (ms; 0: none yet) */
+export const lastBackupMs = async () => {
+  const last = (await listRuns()).find((r) => r.kind === 'backup' && r.status !== 'failed' && r.end);
+  return last ? Math.max(0, Date.parse(last.end!) - Date.parse(last.at)) : 0;
+};
+/** how long the other processes take to see the maintenance mode (they read it every two seconds) */
+let settleMs = 3000;
+export const setMaintenanceSettle = (ms: number) => void (settleMs = ms);
+const HEARTBEAT_MS = 60000;
+const OPEN_FOR_MS = 10 * 60000;
+
+/** closes the site to visitors while fn runs (not when it is closed already: an admin's stays) */
+const offlineWhile = async <T>(messages: { [lang: string]: string }, fn: () => Promise<T>): Promise<T> => {
+  const took = await lastBackupMs().catch(() => 0);
+  const id = await openMaintenance({
+    by: 'backup',
+    messages: Object.keys(messages).length ? messages : BACKUP_MESSAGES,
+    // it ends by itself if this process stops: moved on every minute while the backup runs
+    until: Date.now() + OPEN_FOR_MS,
+    expect: took ? Date.now() + settleMs + took : undefined,
+  });
+  if (!id) return fn();
+  const beat = setInterval(() => void extendMaintenance(id, Date.now() + OPEN_FOR_MS).catch(() => undefined), HEARTBEAT_MS);
+  beat.unref?.();
+  try {
+    if (settleMs) await new Promise((r) => setTimeout(r, settleMs));
+    return await fn();
+  } finally {
+    clearInterval(beat);
+    await closeMaintenance(id).catch((e) => logger.error('site backup: closing the maintenance mode', e?.message || e));
+  }
+};
+
 /**
  * Makes a backup of the site and sends it to the targets (default: those of the schedule); the run is kept (listRuns).
+ * offline (default: as the schedule says, on): the site is closed to visitors meanwhile, they see messages.
  * wait false: returns the run at once (status running), it goes on.
  */
-export const runSiteBackup = async (o: { by: string; targets?: string[]; wait?: boolean }): Promise<BackupRun> => {
+export const runSiteBackup = async (o: {
+  by: string;
+  targets?: string[];
+  wait?: boolean;
+  offline?: boolean;
+  messages?: { [lang: string]: string };
+}): Promise<BackupRun> => {
   if (running) throw new Error('A backup or restore is running');
   const schedule = await getSchedule();
+  const offline = o.offline ?? schedule.offline;
+  const messages = o.messages ? cleanMessages(o.messages) : schedule.messages;
   const names = o.targets?.length ? o.targets : schedule.targets;
   const chosen = names.map((n) => targets.get(n));
   if (chosen.some((t) => !t)) throw new Error('Unknown targets: ' + names.filter((n) => !targets.has(n)).join(', '));
   const run: BackupRun = { id: stampOf() + '-' + Math.random().toString(36).slice(2, 6), kind: 'backup', by: o.by, at: new Date().toISOString(), status: 'running', targets: [] };
+  if (offline) run.offline = true;
   await saveRun(run);
   const work = (async () => {
     let made: Awaited<ReturnType<typeof writeSiteArchive>> | null = null;
     try {
-      made = await writeSiteArchive();
+      // the archive is made while the site is closed; sending it to the targets is not
+      made = offline ? await offlineWhile(messages, writeSiteArchive) : await writeSiteArchive();
       run.name = made.name;
       run.size = made.size;
       run.files = made.manifest.files.length;
@@ -537,8 +553,6 @@ export const openSiteArchive = async (file: string, dir: string) => {
   return manifest;
 };
 
-const isStateTable = (db: Db, name: string) => name === db.replacePrefix(`$__${STATE_TABLE}`);
-
 /**
  * Restores a backup of the folder backups (made here or elsewhere: tables, folders); the tables are replaced in one
  * transaction (a dump of the database is made first), the folders are swapped when the tables are in.
@@ -625,57 +639,21 @@ export const fetchFromTarget = async (targetName: string, name: string) => {
   return file;
 };
 
-// ---- the schedule: every process looks each half minute; the first to claim the day does it
+// ---- the schedule: the job site-backup (jobs.ts: one server of all takes the time)
 
-const nowIn = (tz: string) => {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23' })
-      .formatToParts(new Date())
-      .map((p) => [p.type, p.value]),
-  );
-  return { day: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}`, weekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(parts.weekday) };
-};
-
-/** true when the schedule says a backup is due today and it is past its time */
-export const dueNow = (s: BackupSchedule) => {
-  if (!s.on) return null;
-  const n = nowIn(s.tz);
-  if (!s.days.includes(n.weekday) || n.time < s.time) return null;
-  return n.day;
-};
-
-let timer: ReturnType<typeof setInterval> | null = null;
-let ticking = false;
-const tick = async () => {
-  if (ticking || running) return;
-  ticking = true;
-  try {
-    const s = await getSchedule();
-    const day = dueNow(s);
-    if (!day) return;
-    // looked at first: a claim that fails is logged by some drivers
-    if ((await backupState.get('day:' + day)) !== null || !(await backupState.claim('day:' + day, new Date().toISOString()))) return;
-    // as in a request (the hooks may ask for the app)
-    const store: any = { uuid: 'backup-' + day, appName: appNameOf(), lang: 'en', hostPath: apiCache.getAppData(), locals: {}, req: undefined };
-    await asyncLocalStorage.run(store, () => runSiteBackup({ by: 'schedule' }));
-    // the claims of old days
-    for (const r of await backupState.list('day:')) if (r.name < 'day:' + day.slice(0, 8)) await backupState.remove(r.name);
-  } catch (e: any) {
-    logger.error('backup schedule', e?.message || e);
-  } finally {
-    ticking = false;
-  }
-};
-
-export const startBackupSchedule = () => {
-  if (timer || process.env.BACKUP_SCHEDULE === 'off') return;
-  timer = setInterval(() => void tick(), 30000);
-  timer.unref?.();
-};
-export const stopBackupSchedule = () => {
-  if (timer) clearInterval(timer);
-  timer = null;
-};
+defineJob(
+  BACKUP_JOB,
+  { at: ['03:30'] },
+  async () => {
+    if (process.env.BACKUP_SCHEDULE === 'off') return 'off (BACKUP_SCHEDULE=off)';
+    const run = await runSiteBackup({ by: 'schedule' });
+    const bad = (run.targets || []).filter((t) => !t.ok).map((t) => `${t.target}: ${t.error}`);
+    if (run.status === 'failed') throw new Error(run.error || bad.join('; ') || 'failed');
+    return run.status === 'partly' ? 'partly: ' + bad.join('; ') : run.name;
+  },
+  // the backup tells (BACKUP_NOTIFY_URL, the hooks) itself
+  { label: 'Backup of the whole site', paused: true, timeout: 12 * 3600, notify: false }
+);
 
 /** the size of a file, for targets */
 export const fileSize = async (file: string) => (await fs.stat(file)).size;

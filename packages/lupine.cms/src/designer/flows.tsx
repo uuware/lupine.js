@@ -806,7 +806,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
           </>
         ) : null}
         {t.type === 'schedule' ? (
-          <Row label={T('flows.when', 'When')} hint={T('flows.everySomeMinutes5', 'Every some minutes (5 at least), or every day at HH:MM')}>
+          <Row label={T('flows.when', 'When')} hint={T('flows.everySomeMinutes5', 'Every some minutes (5 to 1440, from midnight), or every day at HH:MM')}>
             <div class='cms-line'>
               <select class='cms-input' style='width:120px;flex:none' onChange={(e: any) => setTrigger(e.target.value === 'at' ? { at: '03:00', every: undefined } : { every: 60, at: undefined }, true)}>
                 <option value='every' selected={!t.at}>{T('flows.everyMinutes', 'Every (minutes)')}</option>
@@ -815,10 +815,36 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
               {t.at ? (
                 <input class='cms-input' type='time' value={t.at} onInput={(e: any) => setTrigger({ at: e.target.value })} />
               ) : (
-                <input class='cms-input' type='number' min='5' value={String(t.every ?? 60)} onInput={(e: any) => setTrigger({ every: Math.max(5, Number(e.target.value) || 5) })} />
+                <input class='cms-input' type='number' min='5' max='1440' value={String(t.every ?? 60)} onInput={(e: any) => setTrigger({ every: Math.min(1440, Math.max(5, Number(e.target.value) || 5)) })} />
               )}
             </div>
           </Row>
+        ) : null}
+        {t.type === 'schedule' ? (
+          <>
+            <Row label={T('flows.onDays', 'Days of the week')} hint={T('flows.onDaysHint', 'None: every day')}>
+              <div class='cms-line' style='flex-wrap:wrap;gap:8px'>
+                {T('flows.weekdays', 'Sun Mon Tue Wed Thu Fri Sat').split(' ').map((name, i) => (
+                  <label style='display:inline-flex;align-items:center;gap:3px'>
+                    <input type='checkbox' checked={(t.days || []).includes(i)} onChange={(e: any) => {
+                      const days = e.target.checked ? [...new Set([...(t.days || []), i])].sort() : (t.days || []).filter((x) => x !== i);
+                      setTrigger({ days: days.length && days.length < 7 ? days : undefined });
+                    }} />
+                    {name}
+                  </label>
+                ))}
+              </div>
+            </Row>
+            <Row label={T('flows.onMonthDays', 'Days of the month')} hint={T('flows.onMonthDaysHint', '1 to 31, -1 = the last day; none: every day')}>
+              <input class='cms-input' placeholder='1, 15, -1' value={(t.monthDays || []).join(', ')} onChange={(e: any) => {
+                const list = String(e.target.value).split(/[\s,]+/).filter(Boolean).map(Number).filter((n) => Number.isInteger(n));
+                setTrigger({ monthDays: list.length ? list : undefined });
+              }} />
+            </Row>
+            <Row label={T('flows.timeZone', 'Time zone')} hint={T('flows.timeZoneHint', "Empty: the server's (Asia/Shanghai, Europe/Berlin …)")}>
+              <input class='cms-input' value={t.tz || ''} placeholder={Intl.DateTimeFormat().resolvedOptions().timeZone} onChange={(e: any) => setTrigger({ tz: String(e.target.value).trim() || undefined })} />
+            </Row>
+          </>
         ) : null}
         {t.type === 'form' ? (
           <Row label={T('flows.collectionOfTheForm', 'Collection of the form')} hint={T('flows.theFormShowsAnd', 'The form shows and checks its fields; the flow saves')}>

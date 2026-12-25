@@ -15,8 +15,8 @@ import {
   defineBackupFolder,
   defineBackupNote,
   defineBackupTarget,
-  dueNow,
   getSchedule,
+  setMaintenanceSettle,
   listRuns,
   onSiteBackup,
   restoreSiteBackup,
@@ -27,6 +27,8 @@ import {
 import { s3BackupTarget } from '../lib/backup/s3';
 import { webdavBackupTarget } from '../lib/backup/webdav';
 import { oauthAccount } from '../lib/backup/common';
+import { getJobSettings } from '../api/jobs';
+import { getMaintenance, setMaintenance } from '../api/maintenance';
 import http from 'http';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'site-backup-'));
@@ -109,6 +111,7 @@ describe('site backup', () => {
     defineBackupFolder('media');
     defineBackupNote('bucket', async () => ({ keys: 2 }));
     onSiteBackup((r) => void runs.push(r));
+    setMaintenanceSettle(0);
   });
   after(async () => {
     await db.close?.();
@@ -119,20 +122,57 @@ describe('site backup', () => {
 
   it('keeps the schedule; no table until it is used', async () => {
     assert.equal(await backupState.get('schedule'), null);
-    assert.equal((await db.getAllTableNames()).includes('t_lupine_backup'), false);
+    assert.equal((await db.getAllTableNames()).includes('t_lupine_state'), false);
     const s = await getSchedule();
     assert.equal(s.on, false);
+    assert.equal(s.offline, true);
+    assert.match(s.messages.zh, /备份/);
     await assert.rejects(setSchedule({ time: '25:00' }), /HH:MM/);
     await assert.rejects(setSchedule({ targets: ['nowhere'] }), /Unknown targets/);
-    await setSchedule({ on: true, time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], tz: 'UTC', keep: 2 });
+    await setSchedule({ on: true, time: '00:00', days: [1, 2, 3, 4, 5], tz: 'UTC', keep: 2 });
     assert.equal((await getSchedule()).keep, 2);
-    assert.equal((await db.getAllTableNames()).includes('t_lupine_backup'), true);
-    assert.match(String(dueNow(await getSchedule())), /^\d{4}-\d\d-\d\d$/);
-    assert.equal(dueNow({ ...(await getSchedule()), days: [] }), null);
-    assert.equal(dueNow({ ...(await getSchedule()), on: false }), null);
-    // one process of all claims a day
-    assert.equal(await backupState.claim('day:x', '1'), true);
-    assert.equal(await backupState.claim('day:x', '1'), false);
+    assert.deepEqual((await getSchedule()).days, [1, 2, 3, 4, 5]);
+    assert.equal((await db.getAllTableNames()).includes('t_lupine_state'), true);
+    // the time is the job's
+    assert.deepEqual(await getJobSettings('site-backup'), { when: { at: ['00:00'], days: [1, 2, 3, 4, 5], tz: 'UTC' }, paused: false });
+    await setSchedule({ on: false, days: [0, 1, 2, 3, 4, 5, 6] });
+    assert.deepEqual(await getJobSettings('site-backup'), { when: { at: ['00:00'], tz: 'UTC' }, paused: true });
+    // one process of all claims a name
+    assert.equal(await backupState.claim('x', '1'), true);
+    assert.equal(await backupState.claim('x', '1'), false);
+  });
+
+  it('closes the site while the archive is made, only when it was open', async () => {
+    const seen: any[] = [];
+    defineBackupNote('look', async () => {
+      seen.push(await inApp(() => getMaintenance(true)));
+      return 1;
+    });
+    try {
+      const run = await inApp(() => runSiteBackup({ by: 'test', messages: { en: 'Back soon', zh: '马上回来' } }));
+      assert.equal(run.status, 'ok', run.error);
+      assert.equal(run.offline, true);
+      assert.equal(seen[0].enabled, true);
+      assert.equal(seen[0].by, 'backup');
+      assert.equal(seen[0].messages.zh, '马上回来');
+      assert.ok(seen[0].until > Date.now());
+      assert.equal((await inApp(() => getMaintenance(true))).enabled, false);
+
+      // an admin's stays: not closed by the backup
+      await inApp(() => setMaintenance({ enabled: true, message: 'mine', by: 'admin', since: Date.now() }));
+      assert.equal((await inApp(() => runSiteBackup({ by: 'test' }))).status, 'ok');
+      assert.equal(seen[1].by, 'admin');
+      const after = await inApp(() => getMaintenance(true));
+      assert.equal(after.enabled, true);
+      assert.equal(after.message, 'mine');
+      await inApp(() => setMaintenance({ enabled: false }));
+
+      // off: open
+      assert.equal((await inApp(() => runSiteBackup({ by: 'test', offline: false }))).offline, undefined);
+      assert.equal(seen[2].enabled, false);
+    } finally {
+      defineBackupNote('look', async () => undefined);
+    }
   });
 
   it('makes a backup, keeps the newest, restores tables and folders', async () => {

@@ -5,8 +5,8 @@ import type { CollectionDef } from '../shared/collections';
 import type { FlowDef } from '../shared/flows';
 import { createRecord, getRecord, listRecords, saveCollection, Who } from './collections';
 import {
-  autoRunJobs, defineAction, deleteFlow, enqueue, FlowError, flowVersion, getRun, hookFlows, hookKey, hookKeyIs, listJobs, listRuns, mayRunFlow, nextTime,
-  problemsOf, retryJob, runFlow, runJobs, runScheduled, saveFlow, setFlowServices,
+  autoRunJobs, defineAction, deleteFlow, enqueue, FlowError, flowVersion, getRun, hookFlows, hookKey, hookKeyIs, listJobs, listRuns, mayRunFlow, flowJobs, scheduleOf,
+  problemsOf, retryJob, runFlow, runJobs, saveFlow, setFlowServices,
 } from './flows';
 import './flow-actions';
 import { testDb } from './test-db';
@@ -304,15 +304,16 @@ test('flows: checks, writes undone, logic, record triggers, jobs, schedules', as
     assert.strictEqual(mayRunFlow({ ...members, trigger: { type: 'record.after', collection: 'contact' } }, ann), false);
     assert.strictEqual(mayRunFlow({ ...members, access: undefined }, ed), true);
 
-    const t0 = new Date('2026-12-15T10:00:00');
-    assert.strictEqual(nextTime({ every: 30 }, t0), new Date('2026-12-15T10:30:00').toISOString());
-    assert.strictEqual(nextTime({ at: '09:15' }, t0), new Date('2026-12-16T09:15:00').toISOString());
-    await saveFlow({ name: 'nightly', trigger: { type: 'schedule', every: 60 }, steps: [{ id: 'n', type: 'record.count', opts: { collection: 'contact' } }] }, 0, 'ed');
-    await runScheduled(t0);
+    await saveFlow({ name: 'nightly', trigger: { type: 'schedule', every: 60, days: [1, 3], tz: 'Asia/Shanghai' }, steps: [{ id: 'n', type: 'record.count', opts: { collection: 'contact' } }] }, 0, 'ed');
+    await assert.rejects(saveFlow({ name: 'weekly', trigger: { type: 'schedule', every: 10080 }, steps: [] }, 0, 'ed'), (e: any) => e.code === 'bad_flow');
+    await assert.rejects(saveFlow({ name: 'weekly', trigger: { type: 'schedule', at: '03:00', tz: 'Mars/Base' }, steps: [] }, 0, 'ed'), (e: any) => e.code === 'bad_flow');
+    // a job of lupine.api each: its time, and it queues a run
+    const jobs = await flowJobs();
+    const nightly = jobs.find((j) => j.name === 'flow:nightly')!;
+    assert.deepStrictEqual(nightly.when, { every: 60, days: [1, 3], tz: 'Asia/Shanghai' });
+    assert.deepStrictEqual(scheduleOf({ at: '03:30, 15:00' }), { at: ['03:30', '15:00'] });
     assert.strictEqual((await listJobs('nightly')).length, 0);
-    await runScheduled(new Date('2026-12-15T11:00:01'));
-    assert.strictEqual((await listJobs('nightly')).length, 1);
-    await runScheduled(new Date('2026-12-15T11:00:30'));
+    await nightly.fn({ slot: '2026-12-16T11:00' });
     assert.strictEqual((await listJobs('nightly')).length, 1);
     await runJobs(new Date(Date.now() + 5000).toISOString());
     assert.strictEqual((await listJobs('nightly'))[0].status, 'done');

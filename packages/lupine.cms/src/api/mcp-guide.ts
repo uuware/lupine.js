@@ -205,7 +205,7 @@ between. Read again and redo the change.
     { "id": "save", "type": "record.create", "opts": { "collection": "signup", "data": { "name": "{{input.name}}" } } },
     { "id": "answer", "type": "respond", "opts": { "value": "{{steps.save}}" } } ] }
 - Triggers: manual (pages, buttons, data sources), form, record.before / record.after {collection, actions},
-  schedule {every (minutes) | at "HH:MM"}, webhook. A record trigger may have "when": { "$expr": "input.status == 'done'
+  schedule {every (minutes, 5–1440) | at "HH:MM", days [0–6], monthDays [1–31, -1], tz}, webhook. A record trigger may have "when": { "$expr": "input.status == 'done'
   && trigger.old.status != 'done'" } (trigger.old: the record before). record.aggregate counts and sums; a loop's
   "collect" gives the list of a value per item.
 - Values of steps: input, user, env (CMS_FLOW_* of .env), steps.<id> (what a step gave), vars, item/index (loop),

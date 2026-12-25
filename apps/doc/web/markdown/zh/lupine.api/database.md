@@ -141,7 +141,9 @@ const strokes = await apiStorage.getTempWithPrefix('board:main:'); // { key: val
 | `files/<目录>/…` | 应用指定的数据目录：`defineBackupFolder('uploads')`；lupine.cms 指定了 `cms-media` 和 `cms-packs` |
 | `manifest.json` | 应用、时间、数据库、附注（`defineBackupNote`：媒体放在存储桶里时，CMS 只记下文件清单），以及每个文件的大小和 sha256 |
 
-DB > Backups > **The whole site** 可以马上备份一份，也可以每天定时备份（选星期几、时区），每个位置只保留最新的 *keep* 份，并列出最近几次的结果。多台服务器（pod）共用一个数据库时，每天只有一台去做：在数据库里抢占。失败时发到 `BACKUP_NOTIFY_URL`（POST 一个带 `text` 的 JSON：聊天工具的 webhook、ntfy），用 lupine.cms 时还会发邮件给 `BACKUP_NOTIFY_EMAIL`（用站点的邮件设置 `CMS_MAIL`）。
+DB > Backups > **The whole site** 可以马上备份一份，也可以每天定时备份（选星期几、时区），每个位置只保留最新的 *keep* 份，并列出最近几次的结果和用时。时间就是[定时任务](jobs) `site-backup` 的时间（后台 Jobs 页也能看到）：多台服务器（pod）共用一个数据库时，只有一台去做。失败时发到 `BACKUP_NOTIFY_URL`（POST 一个带 `text` 的 JSON：聊天工具的 webhook、ntfy），用 lupine.cms 时还会发邮件给 `BACKUP_NOTIFY_EMAIL`（用站点的邮件设置 `CMS_MAIL`）。
+
+**备份时暂停网站**（默认勾上）：访客看到一个提示页（503，带 `Retry-After`），按访客的语言显示（页面上有英文和中文两句，可以改），API 也回 503。这样备份里的表和文件是网站同一时刻的样子；不勾时，访客这段时间里的改动（订单、评论、上传）可能只有一部分进了备份，所以取消勾选时会再问一次。已登录的管理员照常看到网站，右下角有一个提示（提示文字、从什么时候开始、预计什么时候结束）；维护模式里允许的地址也照常访问。文件做好后（发送到各个位置在这之后）网站马上恢复，备份失败也一样；管理员自己打开的维护模式不会被关掉。服务器中途停掉时，最多十分钟后自动恢复。页面上显示上次备份用了多久，大致就是网站要暂停的时间。健康检查照样回 200（带 `maintenance: true`），负载均衡不会把服务器摘掉。
 
 **恢复**时先按清单校验每个文件，把现在的表导出一份，在一个事务里替换所有表（缺的表会建出来：同类数据库用 `CREATE` 语句，否则按列建，所以 SQLite 的备份也能恢复到 PostgreSQL），最后替换目录。中途出错时目录换回原样，表也保持原样。
 
@@ -166,16 +168,18 @@ useS3Backup();
 
 Dropbox、Google Drive、OneDrive 要先在服务商那里注册一个应用（回调地址 `https://<站点>/api/admin/site-backup/oauth`；代理改了地址时设 `BACKUP_OAUTH_REDIRECT`），然后在页面上点 **Connect** 登录账号。刷新令牌用 `DEV_CRYPTO_KEY` 加密后存在数据库里；别处拿到的令牌也可以放在 `BACKUP_<名字>_REFRESH_TOKEN`。**Test** 会写入、列出再删除一个小文件。
 
-不写代码也能加目录：`BACKUP_FOLDERS=uploads,exports`。`BACKUP_SCHEDULE=off` 关掉某台服务器的定时器（不让它做备份）。自己的位置：`defineBackupTarget({ name, put, list, get, remove })`。恢复之后会调用 `onSiteRestored(fn)`（清缓存）；每次运行之后调用 `onSiteBackup(fn)`。
+不写代码也能加目录：`BACKUP_FOLDERS=uploads,exports`。`BACKUP_SCHEDULE=off`：这台服务器不做定时备份（`JOBS=off`：不跑任何定时任务）。自己的位置：`defineBackupTarget({ name, put, list, get, remove })`。恢复之后会调用 `onSiteRestored(fn)`（清缓存）；每次运行之后调用 `onSiteBackup(fn)`。
 
 **命令行**，用站点的钥匙（和 `lupine-build --deploy` 一样：Access tokens 页面的令牌，或 `<DEV_ADMIN_USER>:<密码>`，来自 `--token-file`，或 `--env` 文件、环境变量里的 `RELEASE_TOKEN`）：
 
 ```bash
 npx lupine-backup make --site=https://shop.example.com --env=.env --out=backups   # 备份一份并下载
+npx lupine-backup make --site=… --env=.env --offline=false                        # 网站不暂停
+npx lupine-backup make --site=… --env=.env --message-en="Back at 3:40" --message-zh="3:40 恢复"
 npx lupine-backup list --site=https://shop.example.com --env=.env --target=s3
 npx lupine-backup download shop-site-20261221-033000-123.tar.gz --site=… --env=.env --target=s3
 npx lupine-backup restore backups/shop-site-20261221-033000-123.tar.gz --site=https://new.example.com --env=.env --yes
-npx lupine-backup schedule --site=… --env=.env --on=true --time=03:30 --tz=Asia/Shanghai --keep=14 --targets=local,s3
+npx lupine-backup schedule --site=… --env=.env --on=true --time=03:30 --tz=Asia/Shanghai --keep=14 --targets=local,s3 --offline=true
 ```
 
 `restore` 先把本机的文件传到服务器；用 `--target=s3` 加文件名时，由服务器从那里取。搬家：先启动新服务器（表会建好），再把文件 `restore` 过去。

@@ -130,7 +130,7 @@ server {
 - **数据库**：MySQL 或 PostgreSQL（[数据库](database)）；SQLite 是一台服务器上的文件。
 - **应用写的文件**：数据目录放在共享卷上，或者用对象存储。lupine.cms 用 `useS3Media()` 把媒体和 App 包放到 S3；自己的代码可以用 `lupine.api/s3` 的 `S3Client`（AWS S3、R2、OSS、COS、MinIO；用 node 的 crypto 签名，不需要 SDK）。
 - **客户端地址**：设置 `CLIENT_IP_HEADER` 和 `TRUSTED_PROXY_HOPS`（[安全](security)），否则登录锁定会按代理的地址计数。
-- **备份**：定时的整站备份只由一个 pod 去做（在数据库里抢占当天）；请存到 S3、WebDAV 或云盘，不要只放在某个 pod 的数据目录里（[数据库 › 整站备份](database)）。
+- **定时任务和备份**：[定时任务](jobs)的每一次（包括整站备份）只由一个 pod 去做（在数据库里抢占）；备份请存到 S3、WebDAV 或云盘，不要只放在某个 pod 的数据目录里（[数据库 › 整站备份](database)）。维护模式也存在数据库里，所有 pod 一起暂停、一起恢复。
 
 CDN 能缓存什么，看服务器返回的头：
 
@@ -190,7 +190,7 @@ lupine-build --env=.env.production --deploy=https://shop.example.com --put=./log
 数据库会自己跟上，而且只做增加：
 
 - lupine.cms 在第一次用到时建表（`CREATE TABLE IF NOT EXISTS`）：新版本新增的表在第一个请求时出现。1.x 里它已有表的列没有变过；以后的版本如果要改，会在 changelog 里给出要执行的 SQL。
-- lupine.api 自己的表（`$__lupine_backup`）只在第一次使用备份时才建。
+- lupine.api 自己的表（`$__lupine_state`：定时任务、备份、维护模式）只在第一次往里写东西时才建。
 - 集合的表在设计器里保存集合时按定义调整。集合的 **表** 标签（[数据](../cms/data)）显示表和定义的差异，每处差异附带 SQL；安全的改动一键完成，重建时旧表作为备份保留。
 - SQL Server 和 Oracle：表需要自己建（列和 MySQL 上一样）。
 - 应用自己的表由应用负责：用 `CREATE TABLE IF NOT EXISTS` 建表，加列前先用 `db.getTableInfo(table)` 检查。

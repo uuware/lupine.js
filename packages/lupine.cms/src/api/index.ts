@@ -64,7 +64,7 @@ import type { CollectionDef } from '../shared/collections';
 import type { FlowDef, RunMode } from '../shared/flows';
 import { TRIGGERS } from '../shared/flows';
 import {
-  actionInfos, actionsReady, deleteFlow, envNames, FlowError, flowTick, flowVersion, flowVersions, getFlow, getRun, hookFlows, hookKey, hookKeyIs, listFlows, listJobs, listRuns, mayRunFlow,
+  actionInfos, actionsReady, deleteFlow, envNames, FlowError, startFlowJobs, flowVersion, flowVersions, getFlow, getRun, hookFlows, hookKey, hookKeyIs, listFlows, listJobs, listRuns, mayRunFlow,
   problemsOf, retryJob, runFlow, saveFlow, setFlowServices, FlowServices,
 } from './flows';
 import './flow-actions';
@@ -103,7 +103,7 @@ import {
 import { BUNDLE_PARTS, BundlePart, CmsBundle } from '../shared/bundle';
 import {
   cancelSchedule, deletePage, getPage, getRevision, getSite, listPages, listRevisions, listSchedules, saveDraft, saveSite,
-  onTick, ScheduleAction, seedIfEmpty, setSchedule, setSiteDefaults, startSchedules, unpublishPage,
+  ScheduleAction, seedIfEmpty, setSchedule, setSiteDefaults, startSchedules, unpublishPage,
 } from './store';
 
 export { defineData, flushViews } from './route';
@@ -314,7 +314,7 @@ export class CmsApi implements IApiBase {
     if (options.mail) setFlowServices({ mail: options.mail });
     setSiteMail(options.mail);
     hookFlows();
-    onTick('flows', flowTick);
+    startFlowJobs();
     startSchedules();
     const route = (handler: (req: ServerRequest, res: ServerResponse) => Promise<boolean>) => async (req: ServerRequest, res: ServerResponse) => {
       try {
@@ -333,6 +333,9 @@ export class CmsApi implements IApiBase {
       const method = (req.method || 'GET').toUpperCase();
       const origin = req.headers.origin;
       if (method !== 'POST' || !origin) return false;
+      // its own key (Authorization: Bearer, an app or another site's page) and no cookies: nothing that the browser adds
+      // by itself is in it, nothing to forge (a page of another site reads the answer only with CORS of the app)
+      if (/^Bearer\s+\S/i.test(String(req.headers.authorization || '')) && !req.headers.cookie) return false;
       try {
         if (new URL(origin).host.toLowerCase() === String(req.headers.host || '').toLowerCase()) return false;
         const hosts: string[] = (req.locals?.hostPath?.hosts || []).map((h: string) => h.toLowerCase());

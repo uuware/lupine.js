@@ -44,7 +44,13 @@ title: HTTP 接口
 
 ### 来自别的网站的调用
 
-带着别的网站的 `Origin` 请求头的 `POST` 会被拒绝：`403` `forbidden_origin`。应用自己的域名（以及它们的子域名）可以。服务器、脚本和原生应用不发 `Origin`，不受影响。别的网站的页面应当通过它自己的服务器来调用。
+带着别的网站的 `Origin` 请求头、又可能带着访客 cookie 的 `POST` 会被拒绝：`403` `forbidden_origin`。下面这些可以：
+
+- 应用自己的域名（以及它们的子域名）；
+- 自带钥匙（`Authorization: Bearer <会员 token>`）且不带 cookie 的请求（别的网站的 `fetch` 默认不带 cookie，除非写了 `credentials: 'include'`）：浏览器没有自动附加任何东西，所以没有可伪造的。那个页面要读到答复，还需要应用的 CORS（lupine.api 的 `setAccessControlAllowHost`）；
+- 服务器、脚本和原生应用，它们不发 `Origin`。
+
+来自别的网站页面的会员 cookie 一律不认；这样的页面用 `/member/login` 登录，自己保存 token。
 
 ## 调用者是谁
 
