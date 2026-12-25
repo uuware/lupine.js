@@ -84,11 +84,18 @@ exports.files = async (list, dir, arch) => {
     }
 };
 
-/** -> { dir, dependencies, manifest: { root, application } } */
-exports.android = (list, outDir) => {
+// lupineNative.httpHosts: domains (with their subdomains) that have no https; to any other an app speaks only https
+const httpHosts = (config) =>
+  (config?.httpHosts || []).map((h) => {
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(h)) throw new Error(`lupineNative.httpHosts: "${h}" is not the name of a host (such as "example.com")`);
+    return h.toLowerCase();
+  });
+
+/** debug: http to any host, for servers of the developer. -> { dir, dependencies, manifest: { root, application, attributes } } */
+exports.android = (list, outDir, config, debug) => {
   const dir = path.join(outDir, 'plugins');
   const keep = new Set();
-  const manifest = { root: '', application: '' };
+  const manifest = { root: '', application: '', attributes: '' };
   const modules = [];
   for (const { dir: from, values, spec } of list) {
     if (spec.sources) copy(path.join(from, spec.sources), path.join(dir, 'java'), values).forEach((f) => keep.add(f));
@@ -108,6 +115,14 @@ exports.android = (list, outDir) => {
   const text = `package com.uuware.lupine\n\ninternal val plugins: List<(ModuleHost) -> Module> = listOf(${modules.map((m) => `{ ${m}(it) }`).join(', ')})\n`;
   if (!fs.existsSync(index) || fs.readFileSync(index, 'utf8') !== text) fs.writeFileSync(index, text);
   keep.add(index);
+  const hosts = httpHosts(config);
+  if (hosts.length) {
+    const file = path.join(dir, 'res', 'xml', 'lupine_network.xml');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `<?xml version="1.0" encoding="utf-8"?>\n<network-security-config>\n  <base-config cleartextTrafficPermitted="${!!debug}" />\n  <domain-config cleartextTrafficPermitted="true">\n${hosts.map((h) => `    <domain includeSubdomains="true">${h}</domain>\n`).join('')}  </domain-config>\n</network-security-config>\n`);
+    keep.add(file);
+    manifest.attributes = ' android:networkSecurityConfig="@xml/lupine_network"';
+  }
   removeOthers(dir, keep);
   return { dir, dependencies: list.flatMap((p) => p.spec.dependencies || []), manifest };
 };
@@ -273,6 +288,7 @@ exports.apple = async (list, outDir, config, platform) => {
   };
   const entries = (o) => Object.entries(o).map(([k, v]) => `  <key>${k}</key>${toPlist(v)}\n`).join('');
   write('plist.xml', entries(all.plist));
+  write('hosts.xml', httpHosts(config).map((h) => `<key>${h}</key><dict><key>NSIncludesSubdomains</key><true/><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>`).join(''));
   write('urls.xml', all.urlSchemes.map((s) => `<dict><key>CFBundleURLName</key><string>${s}</string><key>CFBundleURLSchemes</key><array><string>${s}</string></array></dict>`).join(''));
   const entitlements = Object.keys(all.entitlements).length
     ? write('app.entitlements', `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n${entries(all.entitlements)}</dict>\n</plist>\n`)

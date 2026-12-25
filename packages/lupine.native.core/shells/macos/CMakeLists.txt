@@ -18,12 +18,13 @@ set(LUPINE_FILES "" CACHE PATH "folder of files that come next to the program")
 set(LUPINE_BUNDLE "" CACHE FILEPATH "app.js or app.hbc")
 
 # what lupine-native has collected from the plugins of the app
-set(LUPINE_PLUGINS "" CACHE PATH "plist.xml and urls.xml")
+set(LUPINE_PLUGINS "" CACHE PATH "plist.xml, urls.xml and hosts.xml")
 set(LUPINE_PLUGIN_SOURCES "" CACHE STRING "")
 set(LUPINE_PLUGIN_LIBRARIES "" CACHE STRING "")
 if(LUPINE_PLUGINS)
   file(READ ${LUPINE_PLUGINS}/plist.xml LUPINE_PLIST)
   file(READ ${LUPINE_PLUGINS}/urls.xml LUPINE_URL_TYPES)
+  file(READ ${LUPINE_PLUGINS}/hosts.xml LUPINE_HTTP_HOSTS)
 endif()
 
 set(LUPINE_ENGINE jsi CACHE STRING "jsi or quickjs")

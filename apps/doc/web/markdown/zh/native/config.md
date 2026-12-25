@@ -48,6 +48,7 @@ title: 配置参考
 | `orientation` | 横竖都可以 | 手机上固定为 `portrait` 或 `landscape`；iPad 总是可以旋转 |
 | `window` | | 桌面上窗口的初始大小，例如 `"1200x800"` |
 | `permissions` | | 见下文 |
+| `httpHosts` | | 没有 `https` 的域名（包括子域名），例如 `["old.example.com"]`；除此之外，发布版应用只能访问 `https`（Android、iOS、macOS） |
 | `plugins` | | [插件](plugins) 和它们的选项 |
 | `modules` | | 应用自己的 [C++ 代码](cpp-modules) 所在的文件夹 |
 | `engine` | `hermes` | `quickjs`：改用 QuickJS（iOS、macOS、Windows） |

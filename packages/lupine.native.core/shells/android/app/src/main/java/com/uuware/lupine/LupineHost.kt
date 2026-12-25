@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.ColorStateList
+import android.graphics.Point
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputFilter
@@ -15,6 +17,7 @@ import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.WindowInsets
 import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -92,10 +95,28 @@ class LupineHost(private val context: Activity, private val root: Box) {
   }
 
   fun updateWindow() {
+    tellWindow(root.width, root.height)
+    laidOut = root.width > 0
+  }
+
+  private fun tellWindow(width: Int, height: Int) {
     val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     val (t, r, b, l) = insets.map { it / density }
-    nativeWindow(handle, root.width / density, root.height / density, t, r, b, l, dark)
-    laidOut = root.width > 0
+    nativeWindow(handle, width / density, height / density, t, r, b, l, dark)
+  }
+
+  /** The size the window is about to have, before it has been laid out: what the app measures while it starts is right then. */
+  @Suppress("DEPRECATION")
+  fun expectWindow() {
+    if (root.width > 0) return
+    val windows = context.windowManager
+    val (width, height) = if (Build.VERSION.SDK_INT >= 30) {
+      val metrics = windows.currentWindowMetrics
+      val i = metrics.windowInsets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+      intArrayOf(i.top, i.right, i.bottom, i.left).copyInto(insets)
+      metrics.bounds.width() to metrics.bounds.height()
+    } else Point().also { if (context.isInMultiWindowMode) windows.defaultDisplay.getSize(it) else windows.defaultDisplay.getRealSize(it) }.let { it.x to it.y }
+    tellWindow(width, height)
   }
 
   fun back() = emit(0, "back")

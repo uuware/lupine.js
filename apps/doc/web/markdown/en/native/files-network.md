@@ -128,4 +128,4 @@ const load = async () => {
 - There are no `Blob`, `FileReader`, `XMLHttpRequest`; for binary data use `arrayBuffer()`.
 - Close codes of your own server: 1000–1011 or 4000–4999. On iOS and macOS the others arrive as 1005. The server side: `ApiRouter.ws()` and `WsRooms` of lupine.api, see [Realtime](../lupine.api/realtime).
 - `networkState()` is a signal: `{ online, kind: 'wifi' | 'cellular' | 'ethernet' | 'none' | 'unknown' }`.
-- Release builds for Android refuse plain `http://` and `ws://`; debug builds allow them.
+- Release builds for Android refuse plain `http://` and `ws://`; debug builds allow them. Hosts that have no `https` are named in `httpHosts` of the [configuration](config), for iOS and macOS too.

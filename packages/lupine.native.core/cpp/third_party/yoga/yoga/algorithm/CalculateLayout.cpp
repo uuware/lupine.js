@@ -1965,12 +1965,18 @@ static void calculateLayoutImpl(
 
   // Max main dimension of all the lines.
   float maxLineMainDim = 0;
+
+  // lupine: min and max sizes of the children in percent are parts of this
+  // node when its size is known, as in css; Yoga takes the owner of this node.
+  const float childrenOwnerSize = sizingModeMainDim == SizingMode::StretchFit
+      ? availableInnerMainDim
+      : mainAxisOwnerSize;
   for (; startOfLineIterator != node->getLayoutChildren().end(); lineCount++) {
     auto flexLine = calculateFlexLine(
         node,
         ownerDirection,
         ownerWidth,
-        mainAxisOwnerSize,
+        childrenOwnerSize,
         availableInnerWidth,
         availableInnerMainDim,
         startOfLineIterator,
@@ -2066,7 +2072,7 @@ static void calculateLayoutImpl(
           crossAxis,
           direction,
           ownerWidth,
-          mainAxisOwnerSize,
+          childrenOwnerSize,
           availableInnerMainDim,
           availableInnerCrossDim,
           availableInnerWidth,

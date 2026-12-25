@@ -128,4 +128,4 @@ const load = async () => {
 - 没有 `Blob`、`FileReader`、`XMLHttpRequest`；二进制用 `arrayBuffer()`。
 - 自己的服务器用的 close code：1000–1011 或 4000–4999，其他的在 iOS 和 macOS 上收到的是 1005。服务器端：lupine.api 的 `ApiRouter.ws()` 和 `WsRooms`，见 [实时通信](../lupine.api/realtime)。
 - `networkState()` 是 signal：`{ online, kind: 'wifi' | 'cellular' | 'ethernet' | 'none' | 'unknown' }`。
-- Android 的发布版不允许明文 `http://` 和 `ws://`，调试版允许。
+- Android 的发布版不允许明文 `http://` 和 `ws://`，调试版允许。没有 `https` 的域名写在[配置](config)的 `httpHosts` 里，对 iOS 和 macOS 也有效。

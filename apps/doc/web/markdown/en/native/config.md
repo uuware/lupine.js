@@ -48,6 +48,7 @@ All settings of an app are in `lupineNative` of its `package.json`; its version 
 | `orientation` | both | `portrait` or `landscape` on phones; an iPad can always turn |
 | `window` | | first size of the window on desktops, such as `"1200x800"` |
 | `permissions` | | see below |
+| `httpHosts` | | domains (with their subdomains) that have no `https`, such as `["old.example.com"]`: to any other a released app speaks only `https` (Android, iOS, macOS) |
 | `plugins` | | [plugins](plugins) and their options |
 | `modules` | | folder of the app's own [C++ code](cpp-modules) |
 | `engine` | `hermes` | `quickjs`: QuickJS instead (iOS, macOS, Windows) |

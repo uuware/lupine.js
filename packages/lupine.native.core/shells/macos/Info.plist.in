@@ -13,7 +13,7 @@
   <key>CFBundleVersion</key><string>@LUPINE_APP_BUILD@</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSExceptionDomains</key><dict><key>localhost</key><dict><key>NSIncludesSubdomains</key><true/><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict></dict></dict>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSExceptionDomains</key><dict><key>localhost</key><dict><key>NSIncludesSubdomains</key><true/><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>@LUPINE_HTTP_HOSTS@</dict></dict>
   <key>CFBundleURLTypes</key>
   <array><dict><key>CFBundleURLName</key><string>@LUPINE_APP_ID@</string><key>CFBundleURLSchemes</key><array><string>@LUPINE_APP_SCHEME@</string></array></dict>@LUPINE_URL_TYPES@</array>
   <key>NSPrincipalClass</key><string>NSApplication</string>

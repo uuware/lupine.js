@@ -817,10 +817,10 @@ const platforms = {
     if (flag('open') && fs.existsSync(path.join(studio, 'settings.gradle.kts')) && !flag('rebuild')) return openIn(studio, 'Android Studio'), studio;
     const file = await makeBundle();
     const assets = androidPackage(file);
-    const plugin = plugins.android(plugins.load(appDir, config, 'android'), outDir);
+    const plugin = plugins.android(plugins.load(appDir, config, 'android'), outDir, config, !release);
     const permissions = plugins.androidPermissions(config).map((p) => `  <uses-permission android:name="android.permission.${p}" />\n`).join('');
     const manifest = path.join(outDir, 'AndroidManifest.xml');
-    fs.writeFileSync(manifest, `<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n${permissions}${plugin.manifest.root}  <application>${plugins.androidApplication(config)}${plugin.manifest.application}</application>\n</manifest>\n`);
+    fs.writeFileSync(manifest, `<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n${permissions}${plugin.manifest.root}  <application${plugin.manifest.attributes}>${plugins.androidApplication(config)}${plugin.manifest.application}</application>\n</manifest>\n`);
     const sdk = doctor.androidSdk();
     const abis = option('abis', 'arm64-v8a,x86_64');
     if (engine === 'hermes' && !prebuilt) for (const arch of abis.split(',')) hermesStatic = (await hermes.build({ platform: 'android', arch, sdk, aot })).replace(`-${arch}-`, '-@ABI@-');

@@ -1,6 +1,6 @@
-Copied unchanged from react-native 0.88.1 (MIT, see LICENSE):
+Copied from react-native 0.88.1 (MIT, see LICENSE):
 
-- `yoga/yoga`  <- `ReactCommon/yoga/yoga`: the flexbox layout engine
+- `yoga/yoga`  <- `ReactCommon/yoga/yoga`: the flexbox layout engine, with one change in `algorithm/CalculateLayout.cpp` (marked `lupine:`): `minHeight`, `maxHeight` … in percent are parts of the parent, as in css, not of the parent's parent
 - `jsi/jsi`    <- `ReactCommon/jsi/jsi`: the C++ interface of Hermes (Android links `jsi.cpp` itself; the Apple Hermes already contains it)
 
 Hermes itself is not in the repository: `bin/hermes.js` builds it from source (GitHub `facebook/hermes`, the newest stable tag, or `lupine-native hermes --update=<version>`), `bin/deps.js` downloads its compiler and, with `--hermes=prebuilt`, the libraries of Meta (Maven `hermes-ios`, `hermes-android`) and Microsoft (NuGet `Microsoft.JavaScript.Hermes`, chosen by the version of the bytecode). Which version a computer has: `lupine-native hermes`.

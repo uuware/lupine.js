@@ -92,7 +92,7 @@ class TextLook(private val view: TextView, private val density: Float) {
       }
       "lineHeight" -> {
         lineHeight = number.toFloat() * density
-        if (label) write()
+        write()
       }
       "letterSpacing" -> {
         letterSpacing = number.toFloat()
@@ -151,6 +151,8 @@ class TextLook(private val view: TextView, private val density: Float) {
   }
 
   private fun write() {
+    // what stands in a field is its value (Input.write)
+    if (!label) return
     val parts = spans
     if (parts == null && lineHeight <= 0) {
       view.text = text
