@@ -341,8 +341,9 @@ async function init() {
     'lupine.web': getLatestVersion('lupine.web', '^1.3.6'),
     'lupine.core': getLatestVersion('lupine.core', '^1.1.7'),
     'lupine.web.components': getLatestVersion('lupine.web.components', '^1.3.4'),
-    'lupine.native.core': getLatestVersion('lupine.native.core', '^1.1.10'),
-    'lupine.native.components': getLatestVersion('lupine.native.components', '^1.1.8'),
+    'lupine.native.core': getLatestVersion('lupine.native.core', '^1.1.11'),
+    'lupine.native.components': getLatestVersion('lupine.native.components', '^1.1.9'),
+    'lupine.native.plugins': getLatestVersion('lupine.native.plugins', '^1.0.4'),
     'lupine.press': getLatestVersion('lupine.press', '^1.3.4'),
     'lupine.cms': getLatestVersion('lupine.cms', '^1.2.0', 2, true),
   };

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.11 — 2026-12-26
+
+- `--update-version` also brings `lupine.native.plugins` up to date; it was left out without a word.
+- New projects ask for lupine.native.core ^1.1.11 and lupine.native.components ^1.1.9 when the npm registry can't be reached.
+
 ## 1.3.10 — 2026-12-21
 
 - New projects ask for lupine.cms ^1.2.0 and lupine.api ^1.3.8 when the npm registry can't be reached.
