@@ -36,6 +36,7 @@ export const zhSite: CmsTexts = {
     wrong_code: '验证码不对。', // The code is wrong.
     no_login: '这种登录方式还没有设置。', // This way to sign in is not set up.
     wrong_token: '登录没有成功，请再试一次。', // The sign-in is not valid. Try again.
+    email_not_shown: '已有使用这个邮箱的账号。请先通过邮件重设密码（忘记密码）来证明邮箱是你的，然后再用这种方式登录。', // There is an account with this email. Set a new password by email (Forgot password) to show it is yours, then sign in this way again.
     provider_down: '连不上登录服务。', // The sign-in service could not be reached.
     wrong_login: '邮箱或密码不对。', // The email or the password is wrong.
     disabled: '这个账号已停用。', // This account is switched off.

@@ -29,7 +29,7 @@ title: HTTP 接口
 | 401 | 需要先登录 | `sign_in`、`wrong_login`、`two_step`、`wrong_code`、`wrong_token` |
 | 403 | 不允许 | `forbidden`、`disabled`、`no_signup`、`forbidden_origin` |
 | 404 | 不存在（或没有开启） | `not_found`、`no_collection`、`no_record`、`no_flow`、`no_members` |
-| 409 | 别人先改了，或已被占用 | `conflict`、`invalid`（邮箱已有账号） |
+| 409 | 别人先改了，或已被占用 | `conflict`、`invalid`（邮箱已有账号）、`email_not_shown` |
 | 429 | 太频繁 | `too_many` |
 | 500 | 服务器出错 | `server_error` |
 
@@ -116,7 +116,7 @@ title: HTTP 接口
 - **forgot**：6 位验证码通过邮件发出，15 分钟内有效，最多试 5 次。不管这个邮箱有没有账号，返回都一样。网站不能发邮件：`404` `no_mail`。
 - **reset**：设置新密码，让这个会员所有的登录失效，再开始这一次登录。验证码错误或过期：`400` `invalid`，带 `errors.code`。
 - **delete**：删除账号和会员的数据（[会员](members#删除账号)）。没有密码的账号要求 10 分钟内登录过；否则 `403` `sign_in_again`。
-- **external**：`provider` 是 `apple`、`google`（id token，以及 Apple 的 nonce），或 `wechat`、`weapp`、`douyin`（应用或小程序的 code）。第一次登录会新建会员（`created: true`）。没有配置：`404` `no_login`；token 无效：`401` `wrong_token`；连不上对方的服务：`502` `provider_down`。
+- **external**：`provider` 是 `apple`、`google`（id token，以及 Apple 的 nonce），或 `wechat`、`weapp`、`douyin`（应用或小程序的 code）。第一次登录会新建会员（`created: true`）。没有配置：`404` `no_login`；token 无效：`401` `wrong_token`；连不上对方的服务：`502` `provider_down`。邮箱属于一个还没证明邮箱是自己的会员（只用密码注册过）：`409` `email_not_shown`，直到他通过邮件重设密码。
 - **phone-code**、**phone**：验证码 6 位，10 分钟内有效，最多试 5 次。网站没有短信发送器：`404` `no_sms`。
 
 ## 页面

@@ -497,7 +497,7 @@ export const listTargets = async (): Promise<ReleaseTarget[]> => ((await getSett
 
 export const targetOf = async (name: string) => ((await getSetting<ReleaseTarget[]>(TARGETS)) || []).find((t) => t.name === name);
 
-/** a target added or changed (key empty: the one it had stays); remove: it goes */
+/** a target added or changed (key empty: the one it had stays, for the same address only); remove: it goes */
 export const saveTarget = async (t: ReleaseTarget, remove = false) => {
   const list = (await getSetting<ReleaseTarget[]>(TARGETS)) || [];
   const old = list.find((x) => x.name === t.name);
@@ -511,6 +511,8 @@ export const saveTarget = async (t: ReleaseTarget, remove = false) => {
       throw new DataError(400, 'bad_target', 'url: the address of the live site (https://…).');
     }
     if (!/^https?:$/.test(url.protocol)) throw new DataError(400, 'bad_target', 'url: http or https.');
+    // the key of a live site goes to its address only: another address needs its key again
+    if (!t.key && old?.key && old.url !== url.origin) throw new DataError(400, 'bad_target', 'key: the key of the site at the new address.');
     rest.push({ name: t.name, url: url.origin, key: t.key || old?.key || '' });
   }
   await setSetting(TARGETS, rest);

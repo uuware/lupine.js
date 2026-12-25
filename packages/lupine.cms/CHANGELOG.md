@@ -19,6 +19,9 @@
 - Scheduled pages and flows run as jobs of lupine.api (Admin > Jobs): one server of the site runs each time. Scheduled pages are looked at every minute (was 15 seconds).
 - A flow's schedule can be limited to days of the week (`days`) or of the month (`monthDays`, -1 = the last) and given a time zone (`tz`); `every` is 5 to 1440 minutes, counted from midnight. **Upgrade:** a flow with `every` over 1440 now runs daily; give it `at` and `days` or `monthDays` instead.
 - Documentation of the HTTP API.
+- Code is the devadmin's (Html blocks, the head, `.html` root files, steps), also through the other doors: a new page (a template, Save as) brings no html of its own, only that of the page it copies; an Html block shows only its own html, never a value of a page, a card, data or a text of the site, and the values of `{{ }}` in it are escaped; `.txt`, `.xml` and `.json` root files are served with a sandbox (no script); an admin may remove an Html block. A release target that gets another address needs its key again (the key of a live site goes to its own address only).
+- Mail: a line break in an address (To, Reply-To, From) is refused; a value of a form (`replyTo: {{input.email}}`) could add headers of its own (Bcc: the site's mail as a relay for spam).
+- Sign-in with Apple or Google links to the member with the same email only when that member has shown the email is theirs (a new password by a code sent to it, or an account made by Apple or Google with it). Anyone may sign up with any email and a password; such an account would have got the sign-in of the email's owner and kept its password. Otherwise the answer is `email_not_shown` (set a new password by email first). Apple's email counts only when the token says it is verified.
 
 ## 1.1.0 — 2026-12-20
 

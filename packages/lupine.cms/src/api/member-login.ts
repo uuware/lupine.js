@@ -18,7 +18,7 @@ import crypto from 'crypto';
 import { getClientIp, ServerRequest } from 'lupine.api';
 import { changed, db, now } from './db';
 import { appEnv } from './mail';
-import { createMember, field, memberById, MemberError, memberOptions, signIn } from './members';
+import { createMember, emailShown, field, markEmailShown, memberById, MemberError, memberOptions, signIn } from './members';
 import { L } from '../shared/i18n';
 
 export type LoginProvider = 'apple' | 'google' | 'wechat' | 'weapp' | 'douyin';
@@ -119,7 +119,7 @@ const apple = async (input: { [k: string]: unknown }): Promise<Proof> => {
     if (!n || (c.nonce !== n && c.nonce !== crypto.createHash('sha256').update(n).digest('hex'))) throw wrongToken('nonce');
   }
   // (the name comes only the first time, from the app, not in the token)
-  return { provider: 'apple', subject: c.sub, email: c.email && isTrue(c.email_verified ?? true) ? String(c.email) : undefined, name: typeof input.name === 'string' ? input.name : undefined };
+  return { provider: 'apple', subject: c.sub, email: c.email && isTrue(c.email_verified) ? String(c.email) : undefined, name: typeof input.name === 'string' ? input.name : undefined };
 };
 
 const google = async (input: { [k: string]: unknown }): Promise<Proof> => {
@@ -174,7 +174,12 @@ const swap = async (provider: 'wechat' | 'weapp' | 'douyin', input: { [k: string
 
 // ---- sign in (a new member the first time)
 
-/** links what they signed in with to a member (a new one, or the one with its email), signs them in: { user, token, created } */
+/**
+ * Links what they signed in with to a member (a new one, or the one with its email), signs them in: { user, token,
+ * created }. The account with the email only when it has shown that the email is its own (a code sent to it, an
+ * earlier sign-in with a provider): anyone may make an account with any email and a password, which would otherwise
+ * get the sign-in of the email's owner (and keep its password).
+ */
 const signInWith = async (req: ServerRequest, p: Proof) => {
   const d = await db();
   const subject = p.subject.slice(0, 200);
@@ -183,12 +188,16 @@ const signInWith = async (req: ServerRequest, p: Proof) => {
   let created = false;
   if (!id && p.email) {
     const same = await d.selectOneRow<{ id: number }>('$__cms_member', ['id'], { email: p.email.toLowerCase() });
+    if (same && !(await emailShown(Number(same.id), p.email)))
+      throw new MemberError(409, 'email_not_shown', 'There is an account with this email, but it has not shown that the email is its own. Set a new password by email (Forgot password) to show it, then sign in this way again.');
     if (same) id = Number(same.id);
   }
   if (!id) {
     if (!memberOptions().signup) throw new MemberError(403, 'no_signup', 'Signing up is closed.');
     id = await createMember({ email: p.email ? p.email.toLowerCase() : `${p.provider}:${subject}`, name: (p.name || '').trim().slice(0, 60), password: '' });
     created = true;
+    // the provider says the email is theirs
+    if (p.email) await markEmailShown(id, p.email);
   }
   if (!known) {
     try {
@@ -212,7 +221,7 @@ export const loginWith = async (req: ServerRequest, input: { [k: string]: unknow
 
 /** the ways a member signs in ([{ provider, created_at }]) */
 export const identitiesOf = async (memberId: number) =>
-  (await (await db()).select<{ provider: string; created_at: string }>('SELECT provider, created_at FROM $__cms_member_identity WHERE member_id = ? ORDER BY created_at', [memberId])).map((r) => ({ provider: r.provider, created_at: r.created_at }));
+  (await (await db()).select<{ provider: string; created_at: string }>("SELECT provider, created_at FROM $__cms_member_identity WHERE member_id = ? AND provider <> 'email' ORDER BY created_at", [memberId])).map((r) => ({ provider: r.provider, created_at: r.created_at }));
 
 // ---- a phone: a code by SMS, then { phone, code }
 

@@ -52,8 +52,9 @@ export const addClipboard = () =>
 
 export const addLinks = () =>
   addDefaults({
-    'link.open': async (url) => void window.open(url, /^https?:/.test(url) ? '_blank' : '_self'),
-    'link.canOpen': async (url) => /^(https?|mailto|tel):/.test(url),
+    // openURL gives what linkOf lets through; another app's scheme (mailto:, weixin://) in this page, the web in a tab
+    'link.open': async (url) => void (/^https?:/i.test(url) ? window.open(url, '_blank', 'noopener') : window.open(url, '_self')),
+    'link.canOpen': async (url) => /^(https?|mailto|tel|sms):/i.test(url),
   });
 
 const saveImage = async (path: string) => {

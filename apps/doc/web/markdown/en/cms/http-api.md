@@ -29,7 +29,7 @@ Every answer is JSON (except files, CSV, XML and a few pages, noted below):
 | 401 | sign in first | `sign_in`, `wrong_login`, `two_step`, `wrong_code`, `wrong_token` |
 | 403 | not allowed | `forbidden`, `disabled`, `no_signup`, `forbidden_origin` |
 | 404 | not there (or switched off) | `not_found`, `no_collection`, `no_record`, `no_flow`, `no_members` |
-| 409 | someone else changed it first, or it is taken | `conflict`, `invalid` (an email that has an account) |
+| 409 | someone else changed it first, or it is taken | `conflict`, `invalid` (an email that has an account), `email_not_shown` |
 | 429 | too many at once | `too_many` |
 | 500 | an error of the server | `server_error` |
 
@@ -116,7 +116,7 @@ Every sign-in answers `{ user, token }` and sets the cookie. `user` is `{ id: 'm
 - **forgot**: a code of 6 digits goes by mail; it works for 15 minutes and 5 tries. The answer is the same whether the email has an account or not. A site without mail: `404` `no_mail`.
 - **reset**: sets the new password, ends every sign-in of the member and starts this one. A wrong or old code: `400` `invalid` with `errors.code`.
 - **delete**: deletes the account and what is the member's ([Members](members#deleting-the-account)). An account without a password needs a sign-in of the last 10 minutes instead; else `403` `sign_in_again`.
-- **external**: `provider` is `apple`, `google` (the id token, and the nonce of Apple), `wechat`, `weapp` or `douyin` (the code of the app or mini program). The first time makes a member (`created: true`). Not set up: `404` `no_login`; a token that is not valid: `401` `wrong_token`; the service can't be reached: `502` `provider_down`.
+- **external**: `provider` is `apple`, `google` (the id token, and the nonce of Apple), `wechat`, `weapp` or `douyin` (the code of the app or mini program). The first time makes a member (`created: true`). Not set up: `404` `no_login`; a token that is not valid: `401` `wrong_token`; the service can't be reached: `502` `provider_down`. The email of a member who has not shown it is theirs (signed up with a password only): `409` `email_not_shown`, until they set a new password by email.
 - **phone-code**, **phone**: the code has 6 digits and works for 10 minutes and 5 tries. A site without an SMS sender: `404` `no_sms`.
 
 ## Pages

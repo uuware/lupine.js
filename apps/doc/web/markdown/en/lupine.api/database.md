@@ -72,6 +72,8 @@ The drivers are not installed with lupine.api: the project installs the one of i
 - Always pass what users send as parameters (`?`), never inside the SQL text.
 - The values of `insertObject`, `updateObject` and of where objects must be strings, numbers, booleans, `null`, `Date` or `Buffer`; an array or an object (what a request can send instead of a text) is an error. The keys must be column names.
 - SQL of your own code in a value: `dbExpression('notes + ?', [1])`. A list in a where object: `{ id: dbIn([1, 2, 3]) }`.
+- A where value that is `undefined` is left out (an optional filter of a `select`), but never all of them: `{ id: req.json().id }` of a request without an id is an error, not every row. In `updateObject` and `deleteObject` no where value may be `undefined` (`{ id, user_id: userId }` without `userId` would change the row of another user). For no condition at all, pass no where object (or `{}`).
+- With MySQL, the values of `select` and `execute` must be scalars too (the driver would write an object or an array into the SQL).
 - For SQLite and MySQL, the note template reads `insertId` and `affectedRows` from the result of `execute` (`api/src/service/db.ts`).
 
 ### PostgreSQL

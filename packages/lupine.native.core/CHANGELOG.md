@@ -4,6 +4,8 @@
 
 - Plugins can bring a single-value entitlement (such as `aps-environment` for push on iOS); the app's own value wins.
 - Plugins can add metadata to the HarmonyOS module (`client_id`). You can also set it with `lupineNative.harmony.clientId`.
+- `openURL` never opens `javascript:`, `vbscript:`, `data:`, `file:` or a path of the computer (an address from content: a member's markdown, a page of the CMS); on the web a `javascript:` address ran in the page. On Windows and macOS only `http(s)`, `mailto`, `tel`, `sms` and the schemes of `allowLinkSchemes` open. The `href` of a `Text` and the `src` of a view on the web are checked the same way. New `linkOf(url)`.
+- **Upgrade:** a desktop app that opens another app's scheme calls `allowLinkSchemes('thatscheme')` once.
 
 ## 1.1.9 — 2026-12-20
 

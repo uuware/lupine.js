@@ -1,7 +1,7 @@
-import { Child, nativeHost } from 'lupine.native.core';
+import { Child, linkOf, nativeHost } from 'lupine.native.core';
 import { Host } from 'lupine.native.core/host';
 import { encodeHtml } from 'lupine.core';
-import { createServerElement, renderToServerNodes, ServerElement, ServerNode, serverNodeToHtml, setNativeHosts } from 'lupine.core/html';
+import { createServerElement, renderToServerNodes, sanitizeUrlAttr, ServerElement, ServerNode, serverNodeToHtml, setNativeHosts } from 'lupine.core/html';
 import { baseCss, ROW_CHILD, tagOf, toCss, transforms, translateCss } from './css';
 
 // SSR exists only for the web. The primitives become elements of the server host of lupine.core/html, so they can be
@@ -36,7 +36,11 @@ const host: Host<NativeElement> = {
   setProp: (node, name, value) => {
     if (value === undefined || value === null) return;
     const kind = node.ln;
-    if (name === 'href') node.attrs += ` href="${encodeHtml(String(value))}"`;
+    if (name === 'href') {
+      // an address from content: never javascript: or a file (linkOf)
+      const to = linkOf(String(value), 'web');
+      if (to) node.attrs += ` href="${encodeHtml(to)}"`;
+    }
     else if (name === 'text' || name === 'title') node.html = encodeHtml(value);
     else if (name === 'spans') node.html = spansToHtml(String(value));
     else if (name === 'value' && kind === 'switch') node.attrs += value ? ' checked' : '';
@@ -45,7 +49,8 @@ const host: Host<NativeElement> = {
     else if (name === 'headers') node.headers = !!value;
     else if (name === 'src') {
       // files of the app exist only in the browser, and so does its session
-      if (value && !node.headers && !String(value).startsWith('/files/')) node.attrs += attr('src', value);
+      const src = String(value);
+      if (value && !node.headers && !src.startsWith('/files/') && sanitizeUrlAttr(src) === src) node.attrs += attr('src', src);
     } else if (name === 'html') node.attrs += attr('srcdoc', value);
     else if (name === 'resizeMode') css(node, 'object-fit', value === 'stretch' ? 'fill' : value === 'center' ? 'none' : value);
     else if (name === 'muted' || name === 'loop' || name === 'controls') node.attrs += value ? ` ${name}` : '';

@@ -1,6 +1,6 @@
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import { Logger } from '../logger';
-import { Db } from './db';
+import { Db, isDbScalar } from './db';
 import { DbConfig } from '../../models/db-config';
 
 const logger = new Logger('db-mysql');
@@ -19,6 +19,21 @@ function getMysqlModule() {
   return mysqlModule;
 }
 
+/**
+ * mysql2's query() puts the values into the SQL itself, and it writes an object as `a` = 1, … and an array as a
+ * list: a value from JSON (`{ "pass": { "pass": 1 } }` for `WHERE pass = ?`) would change the SQL. So the values
+ * of select() / execute() are scalars only (strings, numbers, booleans, null, Date, Buffer), like the ones of the
+ * object helpers; a list for IN (…) goes in as one ? each (dbIn of a where object).
+ */
+export const checkMysqlParams = (params: any) => {
+  if (params === undefined) return params;
+  const list = Array.isArray(params) ? params : [params];
+  list.forEach((value, i) => {
+    if (!isDbScalar(value)) throw new Error(`db: value ${i + 1} of the SQL is not a string, number, boolean, null, Date or Buffer`);
+  });
+  return list;
+};
+
 export class DbMysqlTransaction extends Db {
   private connection: PoolConnection;
 
@@ -31,10 +46,10 @@ export class DbMysqlTransaction extends Db {
     try {
       let rows: any;
       if (isSelect) {
-        const [queryRows] = params !== undefined ? await this.connection.query(sql, params) : await this.connection.query(sql);
+        const [queryRows] = params !== undefined ? await this.connection.query(sql, checkMysqlParams(params)) : await this.connection.query(sql);
         rows = queryRows;
       } else {
-        const [resultHeader] = params !== undefined ? await this.connection.query(sql, params) : await this.connection.query(sql);
+        const [resultHeader] = params !== undefined ? await this.connection.query(sql, checkMysqlParams(params)) : await this.connection.query(sql);
         if (resultHeader && typeof (resultHeader as any).length === 'undefined') {
           const header = resultHeader as any;
           rows = [
@@ -154,10 +169,10 @@ export class DbMysql extends Db {
     try {
       let rows: any;
       if (isSelect) {
-        const [queryRows] = params !== undefined ? await this.pool.query(sql, params) : await this.pool.query(sql);
+        const [queryRows] = params !== undefined ? await this.pool.query(sql, checkMysqlParams(params)) : await this.pool.query(sql);
         rows = queryRows;
       } else {
-        const [resultHeader] = params !== undefined ? await this.pool.query(sql, params) : await this.pool.query(sql);
+        const [resultHeader] = params !== undefined ? await this.pool.query(sql, checkMysqlParams(params)) : await this.pool.query(sql);
         if (resultHeader && typeof (resultHeader as any).length === 'undefined') {
           const header = resultHeader as any;
           rows = [

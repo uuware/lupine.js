@@ -60,7 +60,7 @@ onMemberDeleted(async ({ user }) => {
 
 ## Sign in with Apple, Google, WeChat or a phone
 
-Besides an email and a password, members may sign in with another account. The first time makes a new member; an email that Apple or Google says is theirs signs in the member who has it. One member may use several.
+Besides an email and a password, members may sign in with another account. The first time makes a new member; an email that Apple or Google says is theirs signs in the member who has it, once that member has shown the email is theirs too: a new password by a code sent to it (Forgot password), or an account made by Apple or Google with it. An account made with an email and a password is not enough, as anyone may sign up with any email; such a member is asked to set a new password by email first. One member may use several.
 
 Set the ones the site has in its `.env` (`KEY:<app>` before `KEY`, for one app of the server):
 

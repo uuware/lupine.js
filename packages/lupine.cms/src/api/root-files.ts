@@ -70,7 +70,9 @@ export const rootFileRoutes = (router: ApiRouter) => {
     }
     if (!file) return false;
     const ext = name.slice(name.lastIndexOf('.') + 1);
-    res.writeHead(200, { 'Content-Type': `${TYPES[ext]}; charset=utf-8`, 'Cache-Control': 'public, max-age=600', 'X-Content-Type-Options': 'nosniff' });
+    // .xml, .txt, .json (anyone who edits the site writes them) never run a script: an .xml file may be XHTML
+    const sandbox = ext === 'html' ? {} : { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" };
+    res.writeHead(200, { 'Content-Type': `${TYPES[ext]}; charset=utf-8`, 'Cache-Control': 'public, max-age=600', 'X-Content-Type-Options': 'nosniff', ...sandbox });
     res.end(file.text);
     return true;
   });

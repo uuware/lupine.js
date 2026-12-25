@@ -72,6 +72,8 @@ SQL 和表名里的 `$__` 会被换成表前缀（`DB_TABLE_PREFIX`，默认 `tb
 - 用户发来的内容一律作为参数（`?`）传入，绝不拼进 SQL 文本。
 - `insertObject`、`updateObject` 和 where 对象的值必须是字符串、数字、布尔值、`null`、`Date` 或 `Buffer`；数组或对象（请求可能用它们冒充文本）会报错。键必须是列名。
 - 自己代码里的 SQL 表达式：`dbExpression('notes + ?', [1])`。where 对象里的列表：`{ id: dbIn([1, 2, 3]) }`。
+- where 对象里值为 `undefined` 的键会被略过（`select` 的可选条件），但不能全部都是：没带 id 的请求传 `{ id: req.json().id }` 会报错，而不是返回所有行。`updateObject` 和 `deleteObject` 的 where 不允许任何值是 `undefined`（`{ id, user_id: userId }` 缺了 `userId` 就会改到别人的行）。确实不要条件时，不传 where 对象（或传 `{}`）。
+- MySQL 下 `select` 和 `execute` 的参数也必须是标量（驱动会把对象或数组直接写进 SQL）。
 - 对 SQLite 和 MySQL，笔记模板从 `execute` 的结果里读取 `insertId` 和 `affectedRows`（`api/src/service/db.ts`）。
 
 ### PostgreSQL

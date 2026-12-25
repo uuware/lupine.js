@@ -388,6 +388,7 @@ const GENERAL: { [code: string]: string } = {
   wrong_code: 'The code is wrong.',
   no_login: 'This way to sign in is not set up.',
   wrong_token: 'The sign-in is not valid. Try again.',
+  email_not_shown: 'There is an account with this email. Set a new password by email (Forgot password) to show it is yours, then sign in this way again.',
   provider_down: 'The sign-in service could not be reached.',
   wrong_login: 'The email or the password is wrong.',
   disabled: 'This account is switched off.',

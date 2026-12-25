@@ -1,9 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { DbMysql } from './db-mysql';
+import { DbMysql, checkMysqlParams } from './db-mysql';
 import { dbExpression, dbIn } from './db';
 import { DbHelper } from './db-helper';
 import { getDefaultDbConfig } from './db-helper';
+
+test('mysql values are scalars only (query() would put an object or a list into the SQL)', () => {
+  assert.deepStrictEqual(checkMysqlParams(['a', 1, null, true, new Date(0), Buffer.from('x')]).length, 6);
+  assert.deepStrictEqual(checkMysqlParams(5), [5]);
+  assert.strictEqual(checkMysqlParams(undefined), undefined);
+  assert.throws(() => checkMysqlParams([{ pass: 1 }]), /value 1 of the SQL is not a string/);
+  assert.throws(() => checkMysqlParams(['a', ['b', 'c']]), /value 2 of the SQL/);
+  assert.throws(() => checkMysqlParams({ pass: 1 }), /value 1 of the SQL/);
+});
 
 test('Test DbMysql encapsulation with MySQL database', async (t) => {
   let db: DbMysql;

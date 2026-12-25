@@ -15,6 +15,8 @@
 - New `lupine.api/push`: push notifications through APNs, FCM HTTP v1 and HarmonyOS Push Kit, without an SDK. Tokens that no longer belong to the app are reported as gone. The data of a tapped notification reaches `onNotification` in lupine native apps.
 - `TRUSTED_PROXY_HOPS`: the client address from `x-forwarded-for` behind several proxies (CDN, load balancer, ingress).
 - `ApiHelper.sendFile` can mark a file as immutable.
+- Where objects: a value that is `undefined` no longer widens a query to every row. All of them undefined (`{ id: req.json().id }` without an id) is an error in `selectObject` / `selectOneRow` / `selectOneResult`, and in `updateObject` / `deleteObject` any undefined where value is (a condition left out would change other rows). With MySQL, `select` / `execute` take scalar values only (mysql2 would write an object or an array into the SQL).
+- **Upgrade:** code that passes `undefined` in a where object of `updateObject` / `deleteObject` on purpose leaves that key out instead.
 
 ## 1.3.7 — 2026-12-20
 

@@ -1,5 +1,7 @@
 import { Host } from 'lupine.native.core/host';
+import { linkOf } from 'lupine.native.core';
 import { setInputValue } from 'lupine.core/dom-value';
+import { sanitizeUrlAttr } from 'lupine.core/html';
 import { baseCss, tagOf, toCss, transforms, translateCss } from './css';
 import { fetchUrl, toUrl } from './services';
 
@@ -301,7 +303,9 @@ export const domHost: Host<HTMLElement> = {
         el.appendChild(s);
       }
     } else if (name === 'src') {
-      requestOf(el).src = String(value || '');
+      // never javascript: or a page made of data (a web view of an address from content)
+      const src = String(value || '');
+      requestOf(el).src = sanitizeUrlAttr(src) === src ? src : '';
       setSource(el);
     } else if (name === 'headers') {
       requestOf(el).headers = String(value || '');
@@ -348,8 +352,10 @@ export const domHost: Host<HTMLElement> = {
     else if (name === 'placeholder') el.placeholder = value ?? '';
     else if (name === 'secureTextEntry') el.type = value ? 'password' : 'text';
     else if (name === 'href') {
-      if (value === undefined || value === null) el.removeAttribute('href');
-      else el.setAttribute('href', String(value));
+      // an address from content: never javascript: or a file (linkOf)
+      const to = value === undefined || value === null ? '' : linkOf(String(value), 'web');
+      if (!to) el.removeAttribute('href');
+      else el.setAttribute('href', to);
     } else if (name === 'testID') {
       el.dataset.testid = value;
       testOrder.set(el, ++testSeq);

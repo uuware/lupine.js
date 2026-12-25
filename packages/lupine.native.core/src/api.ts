@@ -3,6 +3,7 @@ import { createSignal, onCleanup } from 'lupine.core';
 import { services, toBuffer, withWeb } from './app-services';
 import * as web from './web-parts';
 import { Platform } from './platform';
+import { linkOf } from './links';
 
 const call = (name: string, ...args: any[]) => services().call(name, ...args);
 
@@ -112,8 +113,19 @@ export const clipboard = /* @__PURE__ */ withWeb(web.addClipboard, {
   get: (): Promise<string> => call('clipboard.get'),
 });
 
-export const openURL = /* @__PURE__ */ withWeb(web.addLinks, (url: string): Promise<void> => call('link.open', url));
-export const canOpenURL = /* @__PURE__ */ withWeb(web.addLinks, (url: string): Promise<boolean> => call('link.canOpen', url));
+/** Opens a link (another app, the browser). What linkOf refuses (javascript:, a file of the computer …) is not opened. */
+export const openURL = /* @__PURE__ */ withWeb(web.addLinks, (url: string): Promise<void> => {
+  const to = linkOf(url);
+  if (!to) {
+    console.warn(`openURL: not a link to open: ${String(url).slice(0, 80)}`);
+    return Promise.resolve();
+  }
+  return call('link.open', to);
+});
+export const canOpenURL = /* @__PURE__ */ withWeb(web.addLinks, (url: string): Promise<boolean> => {
+  const to = linkOf(url);
+  return to ? call('link.canOpen', to) : Promise.resolve(false);
+});
 /** Links that open the app. */
 export const onURL = (fn: (url: string) => void) => services().on('url', fn);
 /**

@@ -2,6 +2,7 @@
 export * from 'lupine.core';
 export * from './animation';
 export * from './api';
+export { allowLinkSchemes, linkOf } from './links';
 export { createAudioContext, createOfflineAudioContext, decodeFile, startRecording } from './audio';
 export { createImage, createOffscreen, createPath, loadImage, measureText, paintPixels, paintPng } from './canvas';
 export type { CanvasImage, CanvasSize, Context2D, ImageData, Pixels, RequestHeaders } from './canvas';

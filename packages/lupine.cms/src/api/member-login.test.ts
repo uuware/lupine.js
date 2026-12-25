@@ -3,7 +3,8 @@ import assert from 'node:assert';
 import crypto from 'crypto';
 import { apiCache, DbHelper } from 'lupine.api';
 import { defineSmsSender, identitiesOf, loginsOn, loginWith, loginWithPhone, sendPhoneCode, setLoginFetch, verifyIdToken } from './member-login';
-import { deleteMember, login, memberOf, MemberError, memberTwoStep, register, userOf } from './members';
+import { deleteMember, forgotPassword, login, memberOf, MemberError, memberTwoStep, register, resetPassword, userOf } from './members';
+import { setSiteMail } from './mail';
 import { testDb } from './test-db';
 
 const browser = (ip = '10.1.0.1') => {
@@ -105,11 +106,25 @@ test('members sign in with Apple, Google, WeChat, a mini program, a phone', asyn
   const a2 = await loginWith(browser().req(), { provider: 'apple', token: apple, nonce });
   assert.deepStrictEqual([a2.created, a2.user.id], [false, a1.user.id]);
 
-  // Google: a verified email of a member who signed up with it: the same member
+  // Google with the email of a member who signed up with a password: only once that member showed the email is theirs
+  // (anyone may sign up with any email: Eve's account with Bob's email would get Bob's sign-in, and keep her password)
   const bob = await register(browser().req(), { email: 'bob@example.com', password: 'long enough', name: 'Bob' });
   const g = (claims: object) => sign({ iss: 'https://accounts.google.com', aud: 'g-ios', sub: 'google-7', email: 'bob@example.com', email_verified: true, name: 'Bob G', exp: nowS() + 600, iat: nowS(), ...claims });
+  assert.strictEqual(await code(loginWith(browser().req(), { provider: 'google', token: g({}) })), 'email_not_shown');
+  // a new password by a code sent to the email shows it
+  const mails: any[] = [];
+  setSiteMail(async (m) => void mails.push(m));
+  t.after(() => setSiteMail(undefined));
+  await forgotPassword(browser().req(), { email: 'bob@example.com' }, 'en');
+  await new Promise((done) => setTimeout(done, 10));
+  const mailed = /\d{6}/.exec(mails[0].text)![0];
+  await resetPassword(browser().req(), { email: 'bob@example.com', code: mailed, password: 'another long one' });
   const g1 = await loginWith(browser().req(), { provider: 'google', token: g({}) });
   assert.deepStrictEqual([g1.created, g1.user.id], [false, bob.user.id]);
+  assert.deepStrictEqual((await identitiesOf(Number(String(bob.user.id).replace(/^m/, '')))).map((i) => i.provider), ['google'], 'the shown email is not a way to sign in');
+  // a member made by a provider with its email: that email is shown (Apple's relay address of Ann)
+  const ann = await loginWith(browser().req(), { provider: 'google', token: g({ sub: 'google-9', email: 'ann@privaterelay.appleid.com' }) });
+  assert.deepStrictEqual([ann.created, ann.user.id], [false, a1.user.id]);
   // an email not verified: a new member, not Bob
   const g2 = await loginWith(browser().req(), { provider: 'google', token: g({ sub: 'google-8', email_verified: false }) });
   assert.notStrictEqual(g2.user.id, bob.user.id);
@@ -153,7 +168,7 @@ test('members sign in with Apple, Google, WeChat, a mini program, a phone', asyn
 
   // deleted: what they signed in with goes too; Apple again makes a new member
   const id = Number(a1.user.id.slice(1));
-  assert.deepStrictEqual((await identitiesOf(id)).map((x) => x.provider), ['apple']);
+  assert.deepStrictEqual((await identitiesOf(id)).map((x) => x.provider), ['apple', 'google']);
   await deleteMember(id);
   assert.deepStrictEqual(await identitiesOf(id), []);
   const a3 = await loginWith(browser().req(), { provider: 'apple', token: apple, nonce });

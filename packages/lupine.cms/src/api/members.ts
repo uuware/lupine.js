@@ -375,6 +375,22 @@ const tooManyAsks = (key: string, max: number) => {
   return ++t.n > max;
 };
 
+// ---- an email shown to be the member's (a code sent to it, or a sign-in with Apple or Google that says so): a row
+// of the identities (provider email). Only such an email links a sign-in with Apple or Google to the account; an
+// account made with a password and an email that nobody checked never gets the sign-in of the email's owner.
+
+/** the email is the member's (shown by a code or a provider); an email given to another member before is not theirs */
+export const markEmailShown = async (memberId: number, email: string) => {
+  const d = await db();
+  const subject = email.toLowerCase().slice(0, 200);
+  await d.execute("DELETE FROM $__cms_member_identity WHERE provider = 'email' AND (subject = ? OR member_id = ?)", [subject, memberId]);
+  await d.insertObject('$__cms_member_identity', { provider: 'email', subject, member_id: memberId, created_at: now() });
+};
+
+/** the member has shown that this email is theirs (it is still their email) */
+export const emailShown = async (memberId: number, email: string) =>
+  !!(await (await db()).selectOneRow('$__cms_member_identity', ['member_id'], { provider: 'email', subject: email.toLowerCase().slice(0, 200), member_id: memberId }));
+
 /** { email }: a code goes to the email if it has an account (the site must send mail: CMS_MAIL or CmsApi({ mail })) */
 export const forgotPassword = async (req: ServerRequest, input: { [k: string]: unknown }, lang: string) => {
   const send = siteMail();
@@ -424,6 +440,8 @@ export const resetPassword = async (req: ServerRequest, input: { [k: string]: un
   await d.execute('DELETE FROM $__cms_member_reset WHERE member_id = ?', [r.id]);
   await d.execute('UPDATE $__cms_member SET password = ?, last_login = ? WHERE id = ?', [await CryptoUtils.hashPasswordAsync(password), now(), r.id]);
   await d.execute('DELETE FROM $__cms_member_session WHERE member_id = ?', [r.id]);
+  // the code came to the email: it is theirs
+  await markEmailShown(Number(r.id), email);
   const token = await startSession(Number(r.id));
   setCookie(req, token);
   return { user: userOf(shape(r)), token };

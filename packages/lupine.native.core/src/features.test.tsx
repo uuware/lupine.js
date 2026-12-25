@@ -147,3 +147,37 @@ describe('WebSocket', () => {
     assert.throws(() => s.close(1000, 'ä'.repeat(62)), SyntaxError);
   });
 });
+
+describe('links', () => {
+  it('linkOf: never a script, data or a file; the schemes of other apps on phones, not on Windows and macOS', async () => {
+    const { linkOf, allowLinkSchemes } = await import('./links');
+    for (const os of ['web', 'android', 'ios', 'windows', 'macos'] as const) {
+      for (const bad of ['javascript:alert(1)', ' JavaScript:x', 'java\tscript:x', 'vbscript:x', 'data:text/html,<script>x</script>', 'file:///etc/passwd', 'C:\\Windows\\calc.exe', 'c:/x.exe', '\\\\server\\share\\x.exe', '', undefined])
+        assert.equal(linkOf(bad as any, os), '', `${os} ${bad}`);
+      assert.equal(linkOf('https://example.com/a', os), 'https://example.com/a');
+      assert.equal(linkOf('mailto:a@example.com', os), 'mailto:a@example.com');
+      assert.equal(linkOf('//example.com/a', os), 'https://example.com/a');
+    }
+    assert.equal(linkOf('/about', 'web'), '/about');
+    assert.equal(linkOf('#part', 'web'), '#part');
+    assert.equal(linkOf('/about', 'windows'), '', 'a path is a file of the computer there');
+    assert.equal(linkOf('weixin://dl/scan', 'android'), 'weixin://dl/scan');
+    assert.equal(linkOf('weixin://dl/scan', 'windows'), '');
+    assert.equal(linkOf('ms-msdt:/id x', 'windows'), '');
+    assert.equal(linkOf('smb://host/share', 'macos'), '');
+    allowLinkSchemes('myapp:');
+    assert.equal(linkOf('myapp://open', 'windows'), 'myapp://open');
+  });
+
+  it('openURL opens what linkOf lets through only', async () => {
+    const calls: any[] = [];
+    const before = services();
+    installServices({ ...before, call: async (...a: any[]) => void calls.push(a) });
+    const { openURL, canOpenURL } = await import('./index');
+    await openURL('javascript:alert(1)');
+    await openURL('https://example.com');
+    assert.equal(await canOpenURL('data:text/html,x'), false);
+    assert.deepEqual(calls, [['link.open', 'https://example.com']]);
+    installServices(before);
+  });
+});

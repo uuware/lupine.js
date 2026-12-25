@@ -10,6 +10,8 @@ import { defineBlock } from './registry';
 import { num } from './common';
 import { colorValue } from '../render/style';
 import { cmsText, L } from '../shared/i18n';
+import { ownHtml } from '../shared/values';
+import { scopeOf } from '../render/context';
 
 defineBlock({
   type: 'Html',
@@ -32,7 +34,7 @@ defineBlock({
           <Text style={{ color: '#64748b', fontSize: 13 }}>{`HTML · ${String(b.get('html') || '').length}`}</Text>
         </View>
       );
-    return <Html testID={b.testID} html={String(b.get('html') || '')} style={{ minHeight, ...b.view }} />;
+    return <Html testID={b.testID} html={ownHtml(b.node.props?.html, scopeOf(b.ctx))} style={{ minHeight, ...b.view }} />;
   },
 });
 

@@ -42,9 +42,9 @@ const base64Lines = (s: string) => (Buffer.from(s, 'utf8').toString('base64').ma
 export const mimeOf = (m: MailMessage, from: string, at = new Date()) => {
   const host = addressOf(from).split('@')[1] || 'localhost';
   const head = [
-    `From: ${encodeName(from)}`,
-    `To: ${m.to.join(', ')}`,
-    ...(m.replyTo ? [`Reply-To: ${m.replyTo}`] : []),
+    `From: ${oneLine('From', encodeName(from))}`,
+    `To: ${m.to.map((x) => oneLine('To', x)).join(', ')}`,
+    ...(m.replyTo ? [`Reply-To: ${oneLine('Reply-To', m.replyTo)}`] : []),
     `Subject: ${encodeWord(m.subject.replace(/[\r\n]+/g, ' '))}`,
     `Date: ${at.toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: <${crypto.randomBytes(12).toString('hex')}@${host}>`,
@@ -58,7 +58,18 @@ export const mimeOf = (m: MailMessage, from: string, at = new Date()) => {
   return [...head, ...part(m.html ? 'text/html' : 'text/plain', m.html || m.text || ''), ''].join('\r\n');
 };
 
-const checkMessage = (m: MailMessage) => {
+/**
+ * A line break in a value of a header (an address from a form: "x\r\nBcc: …") would add headers of its own: more
+ * receivers (the site's mail as a relay for spam), another sender, another body. Such a value is refused.
+ */
+const oneLine = (what: string, v: string) => {
+  if (/[\r\n\0]/.test(v)) throw new Error(`${what}: a line break in a header of the mail`);
+  return v;
+};
+
+export const checkMessage = (m: MailMessage) => {
+  m.to.forEach((x) => oneLine('To', x));
+  if (m.replyTo) oneLine('Reply-To', m.replyTo);
   if (!m.to.length || m.to.some((x) => !ADDRESS.test(addressOf(x)))) throw new Error(`Not mail addresses: ${m.to.join(', ')}`);
   if (m.replyTo && !ADDRESS.test(addressOf(m.replyTo))) throw new Error(`Not a mail address: ${m.replyTo}`);
 };

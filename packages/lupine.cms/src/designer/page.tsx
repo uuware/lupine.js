@@ -363,7 +363,7 @@ export const DesignerPage = (p: { id: string } & DesignerOptions) => {
           setErr(T('pages.theIdMayHave', 'The id may have letters, digits, - _ . (a copy for a language: en:home)'));
           return false;
         }
-        const r = await call('admin/page/create', { id, kind, title: title && title !== titleNow ? title : undefined, path: kind === 'page' ? path || undefined : undefined, copy: d });
+        const r = await call('admin/page/create', { id, kind, title: title && title !== titleNow ? title : undefined, path: kind === 'page' ? path || undefined : undefined, copy: d, from: d.id });
         if (r.status !== 'ok') {
           setErr(r.message || r.code);
           return false;

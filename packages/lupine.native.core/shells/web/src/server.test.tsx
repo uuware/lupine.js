@@ -161,4 +161,18 @@ describe('SSR', () => {
     ));
     assert.equal(html, '<div class="ln-root"><div class="ln ln-view"><h1 class="ln ln-text">Title</h1><h3 class="ln ln-text" style="font-size:18px;">Part</h3><a class="ln ln-text" href="/x">Linked</a><div class="ln ln-text">plain</div></div></div>');
   });
+
+  it('a link of content never runs a script: no javascript: href or src', async () => {
+    const { html } = await renderToString(() => (
+      <View>
+        <Text href={'java\tscript:alert(1)'}>a</Text>
+        <Text href='https://example.com/?a=1&b=2'>b</Text>
+        <Text href='//cdn.example.com/x'>c</Text>
+        <Image source={{ uri: 'javascript:alert(1)' }} />
+      </View>
+    ));
+    assert.ok(!/javascript/i.test(html), html);
+    assert.match(html, /href="https:\/\/example.com\/\?a=1&amp;b=2"/);
+    assert.match(html, /href="https:\/\/cdn.example.com\/x"/);
+  });
 });

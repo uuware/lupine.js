@@ -6,6 +6,20 @@ title: For developers
 
 The designer covers what editors do. Code adds what a site needs beyond it: blocks of its own, functions for buttons, data for pages, steps for flows, hooks on records. They appear in the designer next to the built-in ones.
 
+## Who writes code
+
+The admins of a site (the `ADMIN_USER` of `.env`, members with an admin role) make pages, data, menus and flows with what the CMS has. Code, what runs in the visitors' browsers or on the server, is the devadmin's:
+
+| | |
+| --- | --- |
+| The html of an Html block | an admin keeps, copies (Copy, Save as) or removes the Html blocks of a page, but never adds or changes their html. A page or a card never sets it either (a prop of a global block, the values of a card); the values of `{{ }}` in it are escaped |
+| Code in the head of the site | Site › Settings |
+| `.html` files at the root | `.txt`, `.xml` and `.json` files are served so that they never run a script |
+| Steps written in the admin | **Steps** in the admin menu |
+| An import (a site file, a package) | by anyone else it keeps the code that is there |
+
+These rules are a precaution, not a wall: devadmin changes the code of the server anyway, and an admin can still change everything the site shows. Make admins of people you trust with the site.
+
 ## The parts
 
 | Import | Where | |

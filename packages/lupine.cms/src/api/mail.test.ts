@@ -7,7 +7,7 @@ import net from 'net';
 import os from 'os';
 import path from 'path';
 import { apiCache } from 'lupine.api';
-import { appEnv, mimeOf, outboxMail, setSiteMail, siteMail, smtpMail } from './mail';
+import { appEnv, checkMessage, mimeOf, outboxMail, setSiteMail, siteMail, smtpMail } from './mail';
 
 const part = (mime: string, type: string) => {
   const at = mime.indexOf(`Content-Type: ${type}`);
@@ -88,6 +88,15 @@ const fakeSmtp = async (o: { auth: 'PLAIN' | 'LOGIN'; failRcpt?: boolean }) => {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   return { got, port: (server.address() as net.AddressInfo).port, close: () => new Promise((r) => server.close(r)) };
 };
+
+test('mail: a line break in a header is refused (no headers of a form\'s value)', () => {
+  const evil = 'x\r\nBcc: spam@example.net <ok@example.com>';
+  assert.throws(() => checkMessage({ to: ['a@example.com'], subject: 's', text: 't', replyTo: evil }), /Reply-To: a line break/);
+  assert.throws(() => checkMessage({ to: [evil], subject: 's', text: 't' }), /To: a line break/);
+  assert.throws(() => mimeOf({ to: ['a@example.com'], subject: 's', text: 't', replyTo: evil }, 'shop@example.com'), /line break/);
+  assert.throws(() => mimeOf({ to: ['a@example.com'], subject: 's', text: 't' }, 'shop@example.com\r\nBcc: spam@example.net'), /From: a line break/);
+  checkMessage({ to: ['Ann <a@example.com>'], subject: 'line\nbreak in the subject is made one line', text: 't', replyTo: 'b@example.com' });
+});
 
 test('mail: SMTP', async () => {
   for (const auth of ['PLAIN', 'LOGIN'] as const) {

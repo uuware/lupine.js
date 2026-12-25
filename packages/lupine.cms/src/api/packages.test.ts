@@ -26,8 +26,10 @@ import {
   listPackages,
   PackageBundle,
   packageItems,
+  listTargets,
   releasePackage,
   savePackage,
+  saveTarget,
   setCurrentPackage,
   setPackageOf,
 } from './packages';
@@ -213,6 +215,14 @@ test('packages: check, export, releases on a live site', async (t) => {
   assert.ok(await getPage('footer'));
   assert.strictEqual((await packageItems()).find((i) => i.name === 'footer')?.package, null);
   assert.deepStrictEqual((await listPackages()).map((p) => p.name), ['books', 'core']);
+
+  // release targets: the key of a live site goes to its address only
+  await saveTarget({ name: 'live', url: 'https://live.example.com/x', key: 'k-live' } as any);
+  await saveTarget({ name: 'live', url: 'https://live.example.com', key: '' } as any);
+  await assert.rejects(saveTarget({ name: 'live', url: 'https://other.example.net', key: '' } as any), /the key of the site at the new address/);
+  await saveTarget({ name: 'live', url: 'https://other.example.net', key: 'k-other' } as any);
+  assert.deepStrictEqual((await listTargets()).map((x: any) => x.url), ['https://other.example.net']);
+  await saveTarget({ name: 'live' } as any, true);
 });
 
 test('packages: a whole site file with packages (a template)', async (t) => {

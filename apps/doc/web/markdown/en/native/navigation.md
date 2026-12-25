@@ -100,6 +100,8 @@ canOpenURL('weixin://').then((yes) => console.log(yes)); // is there an app for 
 
 On iOS `canOpenURL` answers only for schemes listed in `LSApplicationQueriesSchemes` (`lupineNative.ios.plist`). The scheme of the app is `lupineNative.scheme` (default: made from the id). `openLink(href)` of `lupine.native.components` opens an address outside and a path in the router.
 
+`openURL` (and so `openLink`, the links of `Markdown` and of lupine.cms pages) never opens `javascript:`, `vbscript:`, `data:`, `file:` or a path of the computer (`C:\…`, `\\server\…`), whatever the address comes from; `//host` is `https://host`. On Windows and macOS it opens only `http(s)`, `mailto`, `tel`, `sms` and the schemes you allow (`allowLinkSchemes('myapp')`), as the system would start any program that says it opens a scheme. On phones the schemes of other apps open too. `linkOf(url)` tells what would be opened (`''`: nothing). On the web the `href` of a `Text` goes through it as well.
+
 ## Addresses on the web
 
 On the web `router.followUrl()` lets the address bar show the path of the page (`/item/1`), lets the back and forward buttons of the browser move in the app, and opens the page of an address. The templates call it in `src/index.web.tsx`; see [The web and SSR](web-target) for the app as the page of a site and for static pages (GitHub Pages).

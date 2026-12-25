@@ -517,7 +517,7 @@ export class CmsApi implements IApiBase {
     r.post('/admin/page/create', editor(async (req, res, user) => {
       try {
         const b = body(req) as NewPage;
-        const doc = await newPage(b, user.name || user.id);
+        const doc = await newPage(b, user.name || user.id, undefined, { code: !!user.roles?.includes('devadmin') });
         // a copy stays in the draft area; something new goes to the package of new things
         if (!b.copyOf && !b.copy) await claimNew('page', doc.id);
         return ok(req, res, { page: await getPage(doc.id) });

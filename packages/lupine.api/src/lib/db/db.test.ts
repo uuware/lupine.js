@@ -475,6 +475,26 @@ test('db.ts unit test suite', async (t) => {
     assert.deepStrictEqual(db.lastQuery?.params, [10, 'guest']);
   });
 
+  await t.test('a where value that is undefined never widens a query to every row', async () => {
+    const db = new MockDb(createTestConfig('mysql', { tablePrefix: 'tbl_' }));
+    const id: any = undefined; // e.g. req.json().id of a request without an id
+    // all of the values undefined: an Error (select, update, delete), no query
+    assert.throws(() => db.testBuildWhereClause({ id }), /where value of "id" is undefined/);
+    await assert.rejects(db.selectObject('$__users', undefined, { id }), /undefined/);
+    await assert.rejects(db.selectOneRow('$__users', undefined, { id, email: undefined }), /undefined/);
+    await assert.rejects(db.updateObject('$__users', { name: 'x' }, { id }), /undefined/);
+    await assert.rejects(db.deleteObject('$__users', { id }), /undefined/);
+    // update / delete: a condition left out is an Error too (the row of another user)
+    await assert.rejects(db.updateObject('$__users', { name: 'x' }, { id: 5, user_id: undefined }), /"user_id" is undefined/);
+    await assert.rejects(db.deleteObject('$__users', { id: 5, user_id: undefined }), /"user_id" is undefined/);
+    assert.strictEqual(db.queryLog.length, 0);
+    // select: one optional filter of several is still left out; no where object at all: every row (as before)
+    await db.selectObject('$__users', undefined, { name: 'Alice', age: undefined });
+    assert.strictEqual(db.lastQuery?.sql, 'SELECT * FROM tbl_users WHERE `name` = ?');
+    await db.deleteObject('$__users', {});
+    assert.strictEqual(db.lastQuery?.sql, 'DELETE FROM tbl_users');
+  });
+
   await t.test('testConnection returns true on non-empty results and false on empty or error', async () => {
     const db = new MockDb(createTestConfig('mysql'));
 

@@ -31,7 +31,7 @@ export const isDbFieldExpression = (value: any): value is DbFieldExpressionProps
 export const isDbFieldExprssion = isDbFieldExpression; // backward compatibility
 export const isDbIn = (value: any): value is DbInValue => Boolean(value && typeof value === 'object' && value[DB_IN] === true);
 
-const isDbScalar = (value: any) =>
+export const isDbScalar = (value: any) =>
   value === null ||
   typeof value === 'string' ||
   typeof value === 'number' ||
@@ -344,9 +344,18 @@ export class Db {
     return literal;
   }
 
-  protected buildWhereClause(whereFieldValues?: DbFieldValue): { whereSql: string; params: any[] } {
+  /**
+   * The WHERE of a where object. A key whose value is undefined is left out (an optional filter), but never all of
+   * them: { id: req.id } without an id would match every row (an Error). strict (updateObject / deleteObject): no
+   * value may be undefined, as a condition left out would change rows that it should keep out.
+   */
+  protected buildWhereClause(whereFieldValues?: DbFieldValue, strict = false): { whereSql: string; params: any[] } {
     if (!whereFieldValues || Object.keys(whereFieldValues).length === 0) {
       return { whereSql: '', params: [] };
+    }
+    const missing = Object.keys(whereFieldValues).filter((key) => whereFieldValues[key] === undefined);
+    if (missing.length && (strict || missing.length === Object.keys(whereFieldValues).length)) {
+      throw new Error(`db: the where value of ${missing.map(describeKey).join(', ')} is undefined (a value that is missing would match every row)`);
     }
     const clauses: string[] = [];
     const params: any[] = [];
@@ -492,7 +501,7 @@ export class Db {
 
     if (setClauseParts.length === 0) throw new Error('db: nothing to update');
     let sql = `UPDATE ${table} SET ${setClauseParts.join(', ')}`;
-    const { whereSql, params: whereParams } = this.buildWhereClause(whereFieldValues);
+    const { whereSql, params: whereParams } = this.buildWhereClause(whereFieldValues, true);
     sql += whereSql;
     params.push(...whereParams);
 
@@ -502,7 +511,7 @@ export class Db {
   public async deleteObject(table: string, whereFieldValues: DbFieldValue): Promise<any> {
     table = this.replacePrefix(table);
     let sql = 'DELETE FROM ' + table;
-    const { whereSql, params } = this.buildWhereClause(whereFieldValues);
+    const { whereSql, params } = this.buildWhereClause(whereFieldValues, true);
     sql += whereSql;
     return await this.execute(sql, params);
   }

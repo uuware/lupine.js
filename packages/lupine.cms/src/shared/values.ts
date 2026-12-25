@@ -1,3 +1,4 @@
+import { encodeHtml } from 'lupine.core';
 import { evaluate, getPath, template } from './expr';
 import { cmsText, isCodeText, localized } from './i18n';
 import { I18nText, isBind, isExpr, isI18n, isObject, isTextRef, langKey, langText, Value } from './model';
@@ -82,4 +83,14 @@ export const withText = (v: Value | undefined, lang: string, text: string, defau
   if (typeof v === 'string' && v !== '' && lang !== defaultLang) return { [defaultLang]: v, [lang]: text };
   if (lang !== defaultLang) return { [lang]: text };
   return text;
+};
+
+/**
+ * The html of an Html block: its own value (a text, or a text in each language), as devadmin wrote it. Never an
+ * override of a page or a card, data, an expression or a text of the site, which others change; the values of
+ * {{ }} in it are escaped (a parameter of the address, a field of a record are texts, not html).
+ */
+export const ownHtml = (v: unknown, s: ValueScope): string => {
+  const text = typeof v === 'string' ? v : isI18n(v) ? pickText(v, s.lang, s.defaultLang) : '';
+  return text.includes('{{') ? text.replace(/\{\{([\s\S]+?)\}\}/g, (_, src: string) => encodeHtml(template(`{{${src}}}`, s.scope))) : text;
 };
