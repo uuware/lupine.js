@@ -13,7 +13,10 @@
 - `minHeight`, `maxHeight`, `minWidth` and `maxWidth` in percent are parts of the parent, as on the web. They were parts of the parent's parent: a content with `minHeight: '100%'` in a `ScrollView` under a header was too high by the header, so what is centered in it stood too low and its end was off the screen.
 - iOS: a `GL` without `alpha` (the default) and a stage with a `background` show 60 pictures per second instead of 40 (an iPhone with 60 Hz). macOS: the time that a frame takes no longer adds to the wait for the next.
 - New `lupineNative.httpHosts`: domains that have no https; a released app may load pages from these over http, from any other only over https (Android, iOS, macOS).
+- Android: music no longer crackles on phones whose sound device asks for its samples at the last moment (every 5 ms, with 10 ms held ready): the engine now delivers 512 frames at a time, keeps 32 ms ready, and more after each time that it was late.
+- The sound engine needs about half as much of a slow core (40 notes with a reverb of 3 seconds: 23 % instead of 42 %): sources with a steady speed, reverb, panner, compressor. What is heard is the same.
 - Android: a `TextInput` with a `lineHeight` keeps its text when its `fontSize` is set; it was emptied, also when the page was made, and `onChangeText('')` was called.
+- `share` answers what became of it: `'shared'` (an app was chosen, or it was copied), `'dismissed'` (closed, nothing chosen) or `'unknown'` (the system doesn't tell: desktops, HarmonyOS, the share dialogs of some makers). On Android it now answers when the dialog is closed, as on iOS.
 
 ## 1.1.10 — 2026-12-21
 

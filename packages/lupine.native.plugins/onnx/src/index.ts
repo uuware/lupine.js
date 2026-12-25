@@ -26,6 +26,11 @@ export interface Session {
   /** what it runs on: cpu, coreml, nnapi */
   accelerator: string;
   run(inputs: { [name: string]: Tensor }): Promise<{ [name: string]: Tensor }>;
+  /**
+   * Ends the runs that were asked for until now: their promises fail with an error whose message ends with "cancelled".
+   * On the web what is running is finished.
+   */
+  cancel(): void;
   /** Frees the memory. What is running is finished before. */
   close(): Promise<void>;
 }
@@ -51,6 +56,7 @@ export const createSession = async (source: string, options: SessionOptions = {}
   const text: string = await native.call('onnx.create', source, options.accelerator || 'cpu', options.threads || 0);
   const [head, inputs, outputs] = text.split('\f');
   const [id, accelerator] = head.split('\t');
+  let runs = 0;
   const session: Session = {
     inputs: decode(inputs),
     outputs: decode(outputs),
@@ -62,7 +68,7 @@ export const createSession = async (source: string, options: SessionOptions = {}
         return byteLength === buffer.byteLength ? buffer : buffer.slice(byteOffset, byteOffset + byteLength);
       });
       // [size of the text, text, values of 8 bytes' alignment ...]; the text: accelerator, outputs
-      const result: ArrayBuffer = await native.call('onnx.run', Number(id), encode(names.map((name) => ({ name, type: values[name].type, dims: values[name].dims }))), ...buffers);
+      const result: ArrayBuffer = await native.call('onnx.run', Number(id), encode(names.map((name) => ({ name, type: values[name].type, dims: values[name].dims }))), ...buffers, ++runs);
       const size = new Uint32Array(result, 0, 1)[0];
       let head = '';
       new Uint8Array(result, 4, size).forEach((c) => (head += String.fromCharCode(c)));
@@ -76,6 +82,11 @@ export const createSession = async (source: string, options: SessionOptions = {}
         at = (at + count * sizes[type] + 7) & ~7;
       }
       return out;
+    },
+    cancel: () => {
+      try {
+        native.callSync('onnx.cancel', Number(id), runs);
+      } catch {} // the web
     },
     close: () => native.call('onnx.close', Number(id)),
   };

@@ -91,11 +91,13 @@ import { clipboard, files, openURL, pickFiles, pickImages, print, saveImage, sha
 const [photo] = await pickImages({ camera: true }); // 路径；取消时是空数组
 const songs = await pickFiles({ types: 'audio/*', multiple: true });
 await saveImage(photo); // 相册，桌面上是“图片”文件夹
-await share({ text: 'Hello', url: 'https://example.com', file: photo });
+const result = await share({ text: 'Hello', url: 'https://example.com', file: photo }); // 'shared' | 'dismissed' | 'unknown'
 await clipboard.set('text');
 await print(`${files.documents}/report.pdf`);
 await openURL('mailto:a@example.com'); // true；false：不允许打开的地址（javascript:、file:）
 ```
+
+`share` 的结果：`'shared'` 是选了某个应用或者复制了（那个应用最后有没有发出去，哪个系统都不告诉）；`'dismissed'` 是什么都没选就关了；`'unknown'` 是系统不说：桌面、鸿蒙、小程序，以及某些安卓厂商自己的分享面板。只有 `'dismissed'` 才能当作没有分享。
 
 ## 网络
 

@@ -91,11 +91,13 @@ import { clipboard, files, openURL, pickFiles, pickImages, print, saveImage, sha
 const [photo] = await pickImages({ camera: true }); // paths; empty if cancelled
 const songs = await pickFiles({ types: 'audio/*', multiple: true });
 await saveImage(photo); // photo library; the Pictures folder on desktops
-await share({ text: 'Hello', url: 'https://example.com', file: photo });
+const result = await share({ text: 'Hello', url: 'https://example.com', file: photo }); // 'shared' | 'dismissed' | 'unknown'
 await clipboard.set('text');
 await print(`${files.documents}/report.pdf`);
 await openURL('mailto:a@example.com'); // true; false: an address that is never opened (javascript:, file:)
 ```
+
+`share` answers `'shared'` when an app was chosen or it was copied (no system tells whether that app has sent it), `'dismissed'` when the dialog was closed with nothing chosen, and `'unknown'` where the system doesn't tell: desktops, HarmonyOS, mini programs and the share dialogs of some Android makers. Take only `'dismissed'` for a no.
 
 ## Network
 

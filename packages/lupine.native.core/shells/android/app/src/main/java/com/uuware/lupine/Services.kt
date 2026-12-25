@@ -2,11 +2,15 @@ package com.uuware.lupine
 
 import android.Manifest
 import android.app.Activity
+import android.app.Application
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -58,6 +62,69 @@ class Services(private val context: Activity, private val images: Images, privat
     results[request] = done
     @Suppress("DEPRECATION")
     context.startActivityForResult(intent, request)
+  }
+
+  private var shares = 0
+
+  /**
+   * The share dialog, and what became of it. It says which app was chosen, but not that it was closed or (before
+   * Android 15) that its Copy was tapped: back in the app with nothing chosen, nothing copied since and the app never
+   * out of sight, it was closed. Dialogs of some makers say nothing at all: then the app was out of sight ("unknown").
+   */
+  private fun choose(send: Intent, title: String?, done: (String) -> Unit) {
+    val action = "${context.packageName}.SHARED${++shares}"
+    val since = System.currentTimeMillis()
+    var chosen = false
+    var paused = false
+    var hidden = false
+    var over = false
+    val receiver = object : BroadcastReceiver() {
+      override fun onReceive(c: Context?, intent: Intent?) {
+        chosen = true
+      }
+    }
+    if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, IntentFilter(action), Context.RECEIVER_NOT_EXPORTED) else context.registerReceiver(receiver, IntentFilter(action))
+    val life = object : Application.ActivityLifecycleCallbacks {
+      override fun onActivityPaused(activity: Activity) {
+        if (activity === context) paused = true
+      }
+      override fun onActivityStopped(activity: Activity) {
+        if (activity === context) hidden = true
+      }
+      override fun onActivityResumed(activity: Activity) {
+        // the broadcast may come a little later, and the clipboard can be asked when the window has the focus
+        if (activity === context && paused && !over) main.postDelayed({ finish() }, 700)
+      }
+      override fun onActivityDestroyed(activity: Activity) {
+        if (activity === context) end()
+      }
+      override fun onActivityCreated(activity: Activity, state: Bundle?) {}
+      override fun onActivityStarted(activity: Activity) {}
+      override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) {}
+
+      fun end(): Boolean {
+        if (over) return false
+        over = true
+        context.unregisterReceiver(receiver)
+        context.application.unregisterActivityLifecycleCallbacks(this)
+        return true
+      }
+      fun finish() {
+        if (!end()) return
+        // only the description: Android tells the user when an app reads what was copied
+        val copied = Build.VERSION.SDK_INT >= 26 && (clipboard().primaryClipDescription?.timestamp ?: 0) >= since
+        done(if (chosen || copied) "shared" else if (hidden || Build.VERSION.SDK_INT < 26) "unknown" else "dismissed")
+      }
+    }
+    context.application.registerActivityLifecycleCallbacks(life)
+    val flags = PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+    val told = PendingIntent.getBroadcast(context, shares, Intent(action).setPackage(context.packageName), flags)
+    try {
+      context.startActivity(Intent.createChooser(send, title, told.intentSender))
+    } catch (e: Exception) {
+      life.end()
+      throw e
+    }
   }
 
   private fun background(call: Int, work: () -> Any?) = threads.execute {
@@ -169,8 +236,7 @@ class Services(private val context: Activity, private val images: Images, privat
           send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         send.type = if (text(a, 2).isEmpty()) "text/plain" else mime(text(a, 2))
-        context.startActivity(Intent.createChooser(send, text(a, 3).ifEmpty { null }))
-        answer(call, true, null)
+        choose(send, text(a, 3).ifEmpty { null }) { answer(call, true, it) }
       }
       "haptics" -> {
         val kind = when (text(a, 0)) {

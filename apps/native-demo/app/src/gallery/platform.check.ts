@@ -90,7 +90,7 @@ export const checkPlatform = async ({ check, attempt, until }: Tools) => {
     console.log(`TEST ${name}: ${JSON.stringify(answer)}`);
     return answer;
   };
-  check('share: the panel', await away('share', () => share({ text: 'lupine', url: 'https://example.com', title: 'Lupine' }), true), 'ok');
+  check('share: the panel', await away('share', () => share({ text: 'lupine', url: 'https://example.com', title: 'Lupine' }), true), (v: unknown) => v === 'dismissed' || v === 'unknown');
   check('openSettings', await away('openSettings', () => openSettings()), 'ok');
   // API 20: a dialog in the app (the script says "later"); before: the page of AppGallery
   check('requestReview', await away('requestReview', () => (console.log('TEST LATER review'), requestReview())), (v: unknown) => v === 'ok' || /AppGallery|not|error/.test(String(v)) || v === 'no answer');

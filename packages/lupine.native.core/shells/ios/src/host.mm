@@ -1294,7 +1294,8 @@ bool IosHost::callPlatform(int call, const std::string& name, const Args& a) {
     UIActivityViewController* sheet = [[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil];
     sheet.popoverPresentationController.sourceView = controller.view;
     sheet.popoverPresentationController.sourceRect = CGRectMake(controller.view.bounds.size.width / 2, controller.view.bounds.size.height, 1, 1);
-    sheet.completionWithItemsHandler = ^(UIActivityType, BOOL, NSArray*, NSError*) { answer(call, true, {}); };
+    // completed: also when it was copied; an activity that was left again says nothing for sure
+    sheet.completionWithItemsHandler = ^(UIActivityType type, BOOL completed, NSArray*, NSError* error) { answer(call, true, std::string(completed ? "shared" : type || error ? "unknown" : "dismissed")); };
     [controller presentViewController:sheet animated:YES completion:nil];
   } else if (name == "haptics") {
     const std::string& kind = toString(arg(a, 0));

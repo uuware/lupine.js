@@ -52,7 +52,8 @@ export const BannerAd = (p: { unitId: string; style?: Style<ViewStyle>; onLoad?:
       ready()
         ? NativeBanner({
             unitId: p.unitId,
-            style: { position: 'absolute', top: 0, left: 0, right: 0, height: 100 },
+            // as high as the ad once there is one: Android puts it in the middle of its view, so its end was cut off
+            style: { position: 'absolute', top: 0, left: 0, right: 0, height: () => height() || 100 },
             onLoad: (size: { width: number; height: number }) => {
               setHeight(size.height);
               p.onLoad?.(size);

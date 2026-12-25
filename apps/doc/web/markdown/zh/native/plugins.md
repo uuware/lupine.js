@@ -222,3 +222,5 @@ const classify = async (pixels: Float32Array) => {
 ```
 
 每次调用都在单独的线程上依次执行。Windows 上，插件会把 `onnxruntime.dll` 和 VC++ 运行库放在程序旁边。网页上它在 worker 里用 `onnxruntime-web`（peer dependency）运行：worker 调用 `serveFunctions(onnxFunctions(ort, wasm))`（`serveFunctions` 来自 `lupine.native.core/web/worker`，`onnxFunctions` 来自 `lupine.native.plugins/onnx/worker`），应用调用 `lupine.native.core/web` 的 `addWorker(url, onnxNames)`，见 [写一个插件](write-plugin)。
+
+`session.cancel()` 中止已经发起的运行（它们的 promise 会失败），比如一次较长的运行还没完，用户已经往下走了；网页上正在运行的那次会做完。

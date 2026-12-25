@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.4 — 2026-12-24
+
+- `admob` on Android: the end of a `BannerAd` is no longer cut off. Android puts the ad in the middle of its view, which was higher than the ad (100), so a banner of 61 lost its last 19. The view is now as high as the ad.
+- `onnx`: `session.cancel()` ends the runs that were asked for until now, when their result isn't needed any more; their promises fail with an error that ends with "cancelled".
+
 ## 1.0.3 — 2026-12-21
 
 - New `lupine.native.plugins/push`: push notifications with `Push.token`, `Push.device`, `Push.onToken` and `Push.stop`.

@@ -79,7 +79,7 @@ export class Node {
   onRemove: (() => void) | null = null;
   name = '';
   /** @internal see inOrder */
-  order: { from: Node[]; keys: number[]; list: Node[] } | null = null;
+  _sorted: { from: Node[]; keys: number[]; list: Node[] } | null = null;
   /** @internal pictures one after the other */
   advances = false;
   /** of the last frame */
@@ -361,13 +361,13 @@ export const inOrder = (node: Node): Node[] => {
   let sorted = true;
   for (let i = 1; i < n && sorted; i++) sorted = byY ? list[i].y >= list[i - 1].y : list[i].z >= list[i - 1].z;
   if (sorted) return list;
-  let kept = node.order;
+  let kept = node._sorted;
   if (kept !== null && kept.from.length === n) {
     let same = true;
     for (let i = 0; i < n && same; i++) same = kept.from[i] === list[i] && kept.keys[i] === (byY ? list[i].y : list[i].z);
     if (same) return kept.list;
   }
-  kept = node.order = { from: list.slice(), keys: list.map((c) => (byY ? c.y : c.z)), list: byY ? list.slice().sort((p, q) => p.y - q.y) : list.slice().sort((p, q) => p.z - q.z) };
+  kept = node._sorted = { from: list.slice(), keys: list.map((c) => (byY ? c.y : c.z)), list: byY ? list.slice().sort((p, q) => p.y - q.y) : list.slice().sort((p, q) => p.z - q.z) };
   return kept.list;
 };
 /** What a finger is on: the front one that can hear it, itself or through a parent. */

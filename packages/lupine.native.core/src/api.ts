@@ -145,8 +145,16 @@ export const loadSubpackage = <T = any>(name: string): Promise<T> => {
   const load = (globalThis as any).__lupineModules?.[name];
   return load ? load() : Promise.reject(new Error(`${name}: not a subpackage of this mini program (lupineNative.weapp.subpackages)`));
 };
-/** The share dialog of the system. */
-export const share = /* @__PURE__ */ withWeb(web.addShare, (p: { text?: string; url?: string; file?: string; title?: string }): Promise<void> => call('share', p.text || '', p.url || '', p.file || '', p.title || ''));
+/**
+ * What became of a share: 'shared': an app was chosen, or it was copied (whether that app has sent it, nobody knows);
+ * 'dismissed': the dialog was closed and nothing chosen; 'unknown': the system doesn't tell.
+ */
+export type ShareResult = 'shared' | 'dismissed' | 'unknown';
+/** The share dialog of the system. It answers when the dialog is closed (iOS, Android, the web), elsewhere at once. */
+export const share = /* @__PURE__ */ withWeb(web.addShare, async (p: { text?: string; url?: string; file?: string; title?: string }): Promise<ShareResult> => {
+  const result = await call('share', p.text || '', p.url || '', p.file || '', p.title || '');
+  return result === 'shared' || result === 'dismissed' ? result : 'unknown';
+});
 export const haptics = /* @__PURE__ */ withWeb(web.addHaptics, (kind: 'light' | 'medium' | 'heavy' | 'success' | 'warning' | 'error' | 'selection' = 'light') => void call('haptics', kind).catch(() => {}));
 let awake = 0;
 /**

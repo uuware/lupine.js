@@ -10,6 +10,7 @@
   - `game/sound`: sounds described by a few numbers and a player for scores.
   - `game/three`: a view, crowds, labels, cameras, light and bodies for three.js (an optional peer dependency).
 - `lupine.native.components/game` exports what it did, and everything of `game/logic` and `game/view`. Its `createSounds` takes `tones`, sounds of your own.
+- `game/stage`: a class of an app that extends `Node` may have a field `order` of its own; the stage kept something under that name.
 
 ## 1.1.8 — 2026-12-22
 

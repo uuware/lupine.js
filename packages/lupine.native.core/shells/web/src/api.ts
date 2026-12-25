@@ -66,6 +66,7 @@ const saveImage = async (path: string) => {
 };
 export const addSaveImage = () => addDefaults({ 'save.image': saveImage });
 
+const whyNot = (e: any) => (e?.name === 'AbortError' ? 'dismissed' : 'unknown');
 export const addShare = () =>
   addDefaults({
     share: async (text, url, file, title) => {
@@ -73,12 +74,13 @@ export const addShare = () =>
         // a computer (its main pointer isn't a finger) downloads the file; a phone shares it, or keeps it when it can't
         if (matchMedia('(pointer: coarse)').matches) {
           const f = new File([await read(file)], file.split('/').pop()!, { type: file.endsWith('.pdf') ? 'application/pdf' : /\.jpe?g$/.test(file) ? 'image/jpeg' : file.endsWith('.png') ? 'image/png' : '' });
-          if (navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f], title: title || undefined }).catch(() => {});
+          if (navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f], title: title || undefined }).then(() => 'shared', whyNot);
         }
         return saveImage(file);
       }
-      if (navigator.share) return navigator.share({ text: text || undefined, url: url || undefined, title: title || undefined }).catch(() => {});
+      if (navigator.share) return navigator.share({ text: text || undefined, url: url || undefined, title: title || undefined }).then(() => 'shared', whyNot);
       await navigator.clipboard.writeText([text, url].filter(Boolean).join('\n'));
+      return 'shared';
     },
   });
 

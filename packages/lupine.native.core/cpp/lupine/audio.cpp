@@ -10,6 +10,10 @@
 #include <thread>
 #include <unordered_map>
 
+#if defined(__ANDROID__)
+#include <dlfcn.h>
+#endif
+
 #include "miniaudio.h"
 #include "modules.h"
 
@@ -259,18 +263,29 @@ struct Node::Conv {
   // after so many frames of silence nothing sounds any more
   size_t tail() const { return (parts + 4) * kPart; }
 
-  // adds what came `p` parts before the one that is being filled
-  void add(size_t p) {
-    const size_t slot = (head + parts - 1 + p) % parts;
-    for (int c = 0; c < 2; c++) {
-      const float *__restrict hr = &history[c].re[slot * kBins], *__restrict hi = &history[c].im[slot * kBins];
-      const float *__restrict fr = &ir[c].re[p * kBins], *__restrict fi = &ir[c].im[p * kBins];
-      float *__restrict sr = sum[c].re.data(), *__restrict si = sum[c].im.data();
-      for (size_t k = 0; k < kBins; k++) {
+  // adds what came `from` to `to` (without it) parts before the one that is being filled
+  void add(size_t from, size_t to) {
+    for (int c = 0; c < 2; c++)
+      for (size_t p = from; p < to; p++) {
+        const size_t slot = (head + parts - 1 + p) % parts;
+        add(&history[c].re[slot * kBins], &history[c].im[slot * kBins], &ir[c].re[p * kBins], &ir[c].im[p * kBins], sum[c].re.data(), sum[c].im.data());
+      }
+  }
+  static void add(const float* __restrict hr, const float* __restrict hi, const float* __restrict fr, const float* __restrict fi, float* __restrict sr, float* __restrict si) {
+    // (a cache line each time; small cores wait for the memory most of the time, unless they are told what comes)
+    constexpr size_t kLine = 16, kAhead = 96;
+    static_assert(kBins % kLine == 1);
+    for (size_t at = 0; at + kLine <= kBins; at += kLine) {
+#if defined(__GNUC__)
+      for (const float* x : {hr, hi, fr, fi}) __builtin_prefetch(x + at + kAhead);
+#endif
+      for (size_t k = at; k < at + kLine; k++) {
         sr[k] += hr[k] * fr[k] - hi[k] * fi[k];
         si[k] += hr[k] * fi[k] + hi[k] * fr[k];
       }
     }
+    sr[kPart] += hr[kPart] * fr[kPart] - hi[kPart] * fi[kPart];
+    si[kPart] += hr[kPart] * fi[kPart] + hi[kPart] * fr[kPart];
   }
 
   void forward() {
@@ -287,7 +302,7 @@ struct Node::Conv {
   }
 
   void backward() {
-    add(0);
+    add(0, 1);
     head = (head + parts - 1) % parts;
     for (size_t k = 0; k < kBins; k++) {
       const float lr = sum[0].re[k], li = sum[0].im[k], rr = sum[1].re[k], ri = sum[1].im[k];
@@ -318,8 +333,7 @@ struct Node::Conv {
     const size_t n = filled / kBlock, old = parts - 1;
     if (n == 0) forward();
     else if (n == 1) backward();
-    else
-      for (size_t p = 1 + old * (n - 2) / (kBlocks - 2); p < 1 + old * (n - 1) / (kBlocks - 2); p++) add(p);
+    else add(1 + old * (n - 2) / (kBlocks - 2), 1 + old * (n - 1) / (kBlocks - 2));
     filled += kBlock;
     if (filled < kPart) return;
     filled = 0;
@@ -691,6 +705,13 @@ class Audio {
     config.playback.channels = 2;
     config.sampleRate = rate;
     config.periodSizeInFrames = 512;
+#if defined(__ANDROID__)
+    // Calls of 512 frames, and room for four: without it many phones ask for 256 frames and give 5 ms for them, which is
+    // too short when a slow core has to do it (Android up to 11 decides itself: miniaudio's workaround for its errors).
+    config.periods = 4;
+    config.aaudio.allowSetBufferCapacity = MA_TRUE;
+    config.aaudio.enableCompatibilityWorkarounds = MA_TRUE;
+#endif
     config.pUserData = this;
     config.dataCallback = [](ma_device* d, void* out, const void*, ma_uint32 frames) {
       static_cast<Audio*>(d->pUserData)->render(static_cast<float*>(out), frames);
@@ -699,6 +720,9 @@ class Audio {
     const ma_result result = ma_device_init(&context_, &config, device.get());
     if (result != MA_SUCCESS) throw std::runtime_error(std::string("audio device: ") + ma_result_description(result));
     device_ = std::move(device);
+#if defined(__ANDROID__)
+    if (context_.backend == ma_backend_aaudio) aaudio_.load(context_.aaudio.hAAudio);
+#endif
   }
   void startDevice() {
     silent_ = 0;
@@ -740,7 +764,50 @@ class Audio {
 
   // ---- audio thread
 
+#if defined(__ANDROID__)
+  // How much AAudio holds ready. It begins with as little as two bursts (4 to 10 ms), and then each delay is heard as
+  // a crackle: from 32 ms on, and more for each time that it was late.
+  struct AAudio {
+    int32_t (*size)(void*) = nullptr, (*capacity)(void*) = nullptr, (*burst)(void*) = nullptr, (*missed)(void*) = nullptr;
+    int32_t (*setSize)(void*, int32_t) = nullptr;
+    void* stream = nullptr;
+    int32_t before = 0;
+
+    void load(void* library) {
+      const auto get = [&](auto& fn, const char* name) { fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(dlsym(library, name)); };
+      get(size, "AAudioStream_getBufferSizeInFrames");
+      get(capacity, "AAudioStream_getBufferCapacityInFrames");
+      get(burst, "AAudioStream_getFramesPerBurst");
+      get(missed, "AAudioStream_getXRunCount");
+      get(setSize, "AAudioStream_setBufferSizeInFrames");
+    }
+    // in each call: another way out (headphones) is another stream
+    void tune(void* now, double rate) {
+      if (!now || !size || !capacity || !burst || !missed || !setSize) return;
+      const int32_t late = missed(now);
+      const bool fresh = now != stream || late < before;
+      if (!fresh && late == before) return;
+      stream = now;
+      before = late;
+      const int32_t least = static_cast<int32_t>(rate * 0.032), step = std::max(1, burst(now));
+      const int32_t want = fresh ? least : size(now) + std::max(step, static_cast<int32_t>(rate * 0.005));
+      const int32_t most = std::min(capacity(now), static_cast<int32_t>(rate * 0.12));
+      if (want > size(now)) setSize(now, std::min(most, (want + step - 1) / step * step));
+    }
+  } aaudio_;
+#endif
+
   void render(float* out, ma_uint32 frames) {
+#if defined(__ANDROID__)
+    if (device_ && context_.backend == ma_backend_aaudio) aaudio_.tune(device_->aaudio.pStreamPlayback, rate_);
+#endif
+#if defined(__aarch64__) && !defined(_MSC_VER)
+    // numbers next to nothing count as nothing: the end of an echo is full of them, and some processors are slow with them
+    // (miniaudio does it on the others)
+    uint64_t mode;
+    __asm__ __volatile__("mrs %0, fpcr" : "=r"(mode));
+    if (!(mode & (1u << 24))) __asm__ __volatile__("msr fpcr, %0" : : "r"(mode | (1u << 24)));
+#endif
 #if LUPINE_TESTING
     const auto begin = std::chrono::steady_clock::now();
     const float lasts = static_cast<float>(frames) / static_cast<float>(rate_);
@@ -889,8 +956,12 @@ class Audio {
         break;
       case Type::Gain: {
         n.silent = silent;
+        const Param& p = n.params[0];
         for (int c = 0; c < 2 && !silent; c++)
-          for (int i = 0; i < kBlock; i++) n.out[c][i] = in[c][i] * value(n.params[0], i);
+          if (p.constant)
+            for (int i = 0; i < kBlock; i++) n.out[c][i] = in[c][i] * p.values[0];
+          else
+            for (int i = 0; i < kBlock; i++) n.out[c][i] = in[c][i] * p.values[i];
         break;
       }
       case Type::Source: source(n); break;
@@ -898,6 +969,19 @@ class Audio {
       case Type::Biquad: biquad(n, in); break;
       case Type::Panner: {
         n.silent = silent;
+        if (n.params[0].constant && !silent) {
+          const float pan = std::max(-1.0f, std::min(1.0f, n.params[0].values[0]));
+          const float x = n.mono ? (pan + 1) * kPi / 4 : pan <= 0 ? (pan + 1) * kPi / 2 : pan * kPi / 2;
+          const float cs = std::cos(x), sn = std::sin(x);
+          if (n.mono)
+            for (int i = 0; i < kBlock; i++) n.out[0][i] = in[0][i] * cs, n.out[1][i] = in[0][i] * sn;
+          else if (pan <= 0)
+            for (int i = 0; i < kBlock; i++) n.out[0][i] = in[0][i] + in[1][i] * cs, n.out[1][i] = in[1][i] * sn;
+          else
+            for (int i = 0; i < kBlock; i++) n.out[0][i] = in[0][i] * cs, n.out[1][i] = in[1][i] + in[0][i] * sn;
+          n.mono = false;
+          break;
+        }
         for (int i = 0; i < kBlock && !silent; i++) {
           const float pan = std::max(-1.0f, std::min(1.0f, value(n.params[0], i)));
           const float l = in[0][i], r = in[1][i];
@@ -1002,6 +1086,21 @@ class Audio {
     return b + 0.5f * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
   }
 
+  // the same for `count` samples, all of them inside of the recording -> where it is then
+  static double run(const float* __restrict data, double at, double by, float* __restrict out, int count) {
+    if (by == 1 && at == std::floor(at)) {
+      std::copy_n(data + static_cast<long>(at), count, out);
+      return at + count;
+    }
+    for (int k = 0; k < count; k++, at += by) {
+      const long i = static_cast<long>(at);
+      const float f = static_cast<float>(at - static_cast<double>(i));
+      const float a = data[i - 1], b = data[i], c = data[i + 1], d = data[i + 2];
+      out[k] = b + 0.5f * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
+    }
+    return at;
+  }
+
   void source(Node& n) {
     n.silent = true;
     if (!n.started || n.finished || !n.buffer || n.buffer->data.empty()) {
@@ -1018,11 +1117,29 @@ class Audio {
     const auto& right = b.data[b.data.size() > 1 ? 1 : 0];
     n.mono = b.data.size() == 1;
     const double detune = n.params[1].constant ? std::pow(2.0, n.params[1].values[0] / 1200.0) : 1;
+    // one speed for the whole block: nearly always
+    const double steady = n.params[0].constant && n.params[1].constant ? n.params[0].values[0] * detune * b.rate / rate_ : 0;
+    const bool quick = steady > 0 && (!n.pitchCorrection || std::fabs(steady - 1) <= 0.001) && n.played + (kBlock + 1) * steady / b.rate < n.duration;
     for (int i = 0; i < kBlock; i++) {
       const double now = t + i * step;
       if (now < n.when) continue;
       if (now >= n.stopAt || n.played >= n.duration) return finish(n);
       n.silent = false;
+      if (quick) {
+        // as far as it doesn't end or begin again, and all four samples are there
+        const long last = static_cast<long>(std::min(static_cast<double>(b.frames), n.loop ? end : INFINITY)) - 2;
+        const double room = (static_cast<double>(last) - n.position) / steady - 1, stay = (n.stopAt - now) * rate_ - 1;
+        const int count = n.position < 1 ? 0 : static_cast<int>(std::min({room, stay, static_cast<double>(kBlock - i)}));
+        if (count > 0) {
+          const double from = n.position;
+          n.position = run(left.data(), from, steady, n.out[0] + i, count);
+          if (n.mono) std::copy_n(n.out[0] + i, count, n.out[1] + i);
+          else run(right.data(), from, steady, n.out[1] + i, count);
+          n.played += count * steady / b.rate;
+          i += count - 1;
+          continue;
+        }
+      }
       const double rate = value(n.params[0], i) * (n.params[1].constant ? detune : std::pow(2.0, n.params[1].values[i] / 1200.0)) * b.rate / rate_;
       if (n.loop && n.position >= end) n.position = start + std::fmod(n.position - start, std::max(1.0, end - start));
       if (!n.loop && n.position >= static_cast<double>(b.frames)) return finish(n);
@@ -1178,12 +1295,15 @@ class Audio {
       return (1 / ratio - 1) * (over < knee ? over * over / (2 * knee) : over - knee / 2);
     };
     const float makeup = std::pow(10.0f, -reduce(0) * 0.6f / 20);
+    // what is below the threshold needs no logarithm
+    const float quiet = std::pow(10.0f, threshold / 20) * 0.9999f;
     for (int i = 0; i < kBlock; i++) {
       const float level = std::max(std::fabs(in[0][i]), std::fabs(in[1][i]));
-      const float want = reduce(20 * std::log10(std::max(level, 1e-6f)));
+      const float want = level <= quiet ? 0 : reduce(20 * std::log10(std::max(level, 1e-6f)));
       const float k = want < n.envelope ? attack : release;
       n.envelope = want + (n.envelope - want) * k;
-      const float g = std::pow(10.0f, n.envelope / 20) * makeup;
+      if (n.envelope > -1e-5f) n.envelope = 0;
+      const float g = n.envelope == 0 ? makeup : std::pow(10.0f, n.envelope / 20) * makeup;
       n.out[0][i] = in[0][i] * g;
       n.out[1][i] = in[1][i] * g;
     }

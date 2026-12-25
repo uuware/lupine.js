@@ -222,3 +222,5 @@ const classify = async (pixels: Float32Array) => {
 ```
 
 Every call runs on a thread of its own, one after the other. On Windows the plugin brings `onnxruntime.dll` and the VC++ runtime next to the program. On the web it runs in a worker with `onnxruntime-web` (a peer dependency): the worker calls `serveFunctions(onnxFunctions(ort, wasm))` (`serveFunctions` of `lupine.native.core/web/worker`, `onnxFunctions` of `lupine.native.plugins/onnx/worker`), the app `addWorker(url, onnxNames)` of `lupine.native.core/web`, see [Writing a plugin](write-plugin).
+
+`session.cancel()` ends the runs that were asked for (their promises fail), for example when the user goes on before a long one is done; on the web what is running is finished.

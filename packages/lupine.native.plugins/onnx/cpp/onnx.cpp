@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <stdexcept>
 #include <thread>
 
@@ -127,6 +128,42 @@ std::vector<std::string> split(const std::string& text, char by) {
   return list;
 }
 
+// run() of a session that shall end early: cancel comes from another thread than the runs
+struct Stops {
+  std::mutex mutex;
+  std::map<int, double> cancelled; // session: its runs up to this number
+  int session = 0;                 // what runs now, with its number
+  double serial = 0;
+  OrtRunOptions* options = nullptr;
+};
+struct Cancelled : std::runtime_error {
+  Cancelled() : std::runtime_error("onnx: cancelled") {}
+};
+class Running {
+ public:
+  Running(Stops& stops, int session, double serial) : stops_(stops), options_(api->ReleaseRunOptions) {
+    check(api->CreateRunOptions(&options_.p));
+    std::lock_guard<std::mutex> lock(stops_.mutex);
+    if (serial > 0 && serial <= stops_.cancelled[session]) throw Cancelled();
+    stops_.session = session;
+    stops_.serial = serial;
+    stops_.options = options_.p;
+  }
+  ~Running() {
+    std::lock_guard<std::mutex> lock(stops_.mutex);
+    stops_.options = nullptr;
+  }
+  const OrtRunOptions* options() const { return options_.p; }
+  bool cancelled() const {
+    std::lock_guard<std::mutex> lock(stops_.mutex);
+    return stops_.serial > 0 && stops_.serial <= stops_.cancelled[stops_.session];
+  }
+
+ private:
+  Stops& stops_;
+  Held<OrtRunOptions> options_;
+};
+
 struct Session {
   std::string source;
   int threads = 0;
@@ -205,7 +242,7 @@ struct Session {
     return text;
   }
 
-  Value run(const Args& args) {
+  Value run(const Args& args, Stops& stops) {
     const auto lines = split(toString(arg(args, 1)), '\n');
     std::vector<std::string> names;
     std::vector<Held<OrtValue>> values;
@@ -234,11 +271,16 @@ struct Session {
     for (auto& v : values) given.push_back(v.p);
     for (auto& n : outputs) out.push_back(n.c_str());
     std::vector<OrtValue*> raw(out.size(), nullptr);
-    OrtStatus* status = api->Run(session, nullptr, in.data(), given.data(), in.size(), out.data(), out.size(), raw.data());
+    const Running running(stops, toInt(arg(args, 0)), toNumber(arg(args, lines.size() + 2)));
+    OrtStatus* status = api->Run(session, running.options(), in.data(), given.data(), in.size(), out.data(), out.size(), raw.data());
     std::vector<Held<OrtValue>> results;
     for (auto* v : raw) {
       results.emplace_back(api->ReleaseValue);
       results.back().p = v;
+    }
+    if (status && running.cancelled()) {
+      api->ReleaseStatus(status);
+      throw Cancelled();
     }
     check(status);
 
@@ -277,6 +319,7 @@ struct Session {
 void lupineRegisterOnnx(Modules& modules) {
   struct State {
     std::map<int, std::unique_ptr<Session>> sessions;
+    Stops stops;
     int next = 1;
     Session& find(const Value& id) {
       auto it = sessions.find(toInt(id));
@@ -308,12 +351,25 @@ void lupineRegisterOnnx(Modules& modules) {
   modules.add("onnx.run", [state, &host](const Args& a) -> Value {
     Session& s = state->find(arg(a, 0));
     try {
-      return s.run(a);
+      return s.run(a, state->stops);
+    } catch (const Cancelled&) {
+      throw;
     } catch (const std::exception&) {
       if (s.accelerator == "cpu") throw;
       s.open(host, "cpu");
-      return s.run(a);
+      return s.run(a, state->stops);
     }
+  });
+  // called on the UI thread (callSync), while a run is busy on the thread of the area
+  modules.add("onnx.cancel", [state](const Args& a) -> Value {
+    Stops& stops = state->stops;
+    const int id = toInt(arg(a, 0));
+    const double serial = toNumber(arg(a, 1));
+    std::lock_guard<std::mutex> lock(stops.mutex);
+    double& last = stops.cancelled[id];
+    last = std::max(last, serial);
+    if (stops.options && stops.session == id && stops.serial > 0 && stops.serial <= last) check(api->RunOptionsSetTerminate(stops.options));
+    return {};
   });
   modules.add("onnx.close", [state](const Args& a) -> Value {
     state->sessions.erase(toInt(arg(a, 0)));
