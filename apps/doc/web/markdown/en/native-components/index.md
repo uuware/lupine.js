@@ -15,6 +15,7 @@ sidebar:
       - /en/native-components/motion
       - /en/native-components/chat
       - /en/native-components/game
+      - /en/native-components/game-parts
 ---
 
 # Native components

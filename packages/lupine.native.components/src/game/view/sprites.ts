@@ -1,5 +1,5 @@
 import { CanvasImage, Context2D, loadImage } from 'lupine.native.core';
-import type { Area, XY } from './board';
+import type { Area, XY } from '../logic/board';
 
 // Pictures on a canvas.
 

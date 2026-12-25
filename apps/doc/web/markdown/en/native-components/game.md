@@ -8,6 +8,8 @@ title: Games
 
 <img src="/lupine.js/assets/doc/demo/pebbles.png" width="280" alt="Pebbles"> <img src="/lupine.js/assets/doc/demo/levels.png" width="280" alt="LevelGrid">
 
+The parts without a look (boards, undo, loops …) and more of them (solvers, physics, a 2D stage, music, 3D) are in [Parts for games](game-parts).
+
 ## createGame
 
 ```tsx

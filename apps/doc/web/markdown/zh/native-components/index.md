@@ -15,6 +15,7 @@ sidebar:
       - /zh/native-components/motion
       - /zh/native-components/chat
       - /zh/native-components/game
+      - /zh/native-components/game-parts
 ---
 
 # 原生组件

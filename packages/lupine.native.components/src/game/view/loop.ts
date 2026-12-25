@@ -1,25 +1,13 @@
 import { appState, Easing, onFrame } from 'lupine.native.core';
 import { Accessor, createEffect, createSignal, onCleanup, untrack } from 'lupine.core';
-
-// ---- time that passes in equal steps
-
-/** dt (ms) -> how many steps of `step` ms; what is left is kept. At most `max`, so that a pause isn't made up for. */
-export const fixedSteps = (step: number, max = 8) => {
-  let owed = 0;
-  return (dt: number): { steps: number; rest: number } => {
-    owed = Math.min(owed + dt, step * max);
-    const steps = Math.floor(owed / step + 1e-9);
-    owed -= steps * step;
-    return { steps, rest: Math.max(0, owed) / step };
-  };
-};
+import { fixedSteps, formatTime } from '../logic/steps';
 
 /**
  * Runs while `running` (always, if not given) and the app is in front. update: the world, `hz` times per second whatever
  * the screen does; frame: before each picture, dt in ms, rest: how far it is to the next update (0 to 1). A canvas that
- * reads tick() is painted each time.
+ * reads tick() is painted each time. speed: 0 stands still, 0.3 is slow motion, 2 twice as fast.
  */
-export const createLoop = (o: { running?: Accessor<boolean>; hz?: number; update?: (seconds: number) => void; frame?: (dt: number, rest: number) => void }) => {
+export const createLoop = (o: { running?: Accessor<boolean>; hz?: number; speed?: () => number; update?: (seconds: number) => void; frame?: (dt: number, rest: number) => void }) => {
   const step = 1000 / (o.hz ?? 60);
   const [tick, setTick] = createSignal(0);
   createEffect(() => {
@@ -27,7 +15,7 @@ export const createLoop = (o: { running?: Accessor<boolean>; hz?: number; update
     const steps = fixedSteps(step);
     let last = 0;
     onFrame((now) => {
-      const dt = last ? Math.min(100, now - last) : step;
+      const dt = (last ? Math.min(100, now - last) : step) * (o.speed ? untrack(o.speed) : 1);
       last = now;
       const { steps: n, rest } = steps(dt);
       untrack(() => {
@@ -73,6 +61,8 @@ export const createTweens = () => {
     /** true: it came to its end; false: it was stopped */
     to: <T extends object>(target: T, to: Numbers<T>, o: { duration?: number; delay?: number; easing?: (t: number) => number } = {}): Promise<boolean> =>
       new Promise((done) => keep([...list, { target, to, from: null, age: -(o.delay ?? 0), duration: o.duration ?? 200, easing: o.easing ?? Easing.easeOut, done }])),
+    /** for steps one after the other: await tweens.wait(300) */
+    wait: (ms: number): Promise<boolean> => new Promise((done) => keep([...list, { target: {}, to: {}, from: null, age: 0, duration: ms, easing: Easing.linear, done }])),
     update: (dt: number) => {
       const over: Tween[] = [];
       for (const t of list) {
@@ -104,13 +94,6 @@ export const createTweens = () => {
 export type Tweens = ReturnType<typeof createTweens>;
 
 // ---- clock
-
-/** 65 -> 1:05, 3665 -> 1:01:05 */
-export const formatTime = (seconds: number): string => {
-  const s = Math.max(0, Math.floor(seconds));
-  const two = (n: number) => String(n).padStart(2, '0');
-  return s < 3600 ? `${Math.floor(s / 60)}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
-};
 
 /** Whole seconds that have been played; it stands still while `running` is false or the app is behind. limit: counts down from there. */
 export const createTimer = (o: { running?: Accessor<boolean>; seconds?: number; limit?: number; onEnd?: () => void } = {}) => {
@@ -151,4 +134,22 @@ export const createTimer = (o: { running?: Accessor<boolean>; seconds?: number; 
       setSeconds(Math.floor(ms / 1000));
     },
   };
+};
+
+/** A number that runs to its new value: const shown = countUp(score). */
+export const countUp = (value: Accessor<number>, o: { duration?: number } = {}): Accessor<number> => {
+  const [shown, setShown] = createSignal(untrack(value));
+  createEffect(() => {
+    const to = value();
+    const from = untrack(shown);
+    if (to === from) return;
+    let start = 0;
+    const stop = onFrame((now) => {
+      start = start || now;
+      const t = Math.min(1, (now - start) / (o.duration ?? 500));
+      setShown(Math.round(from + (to - from) * (1 - (1 - t) ** 3)));
+      if (t === 1) stop();
+    });
+  });
+  return shown;
 };

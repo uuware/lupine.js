@@ -8,6 +8,8 @@ title: 游戏
 
 <img src="/lupine.js/assets/doc/demo/pebbles.png" width="280" alt="Pebbles"> <img src="/lupine.js/assets/doc/demo/levels.png" width="280" alt="LevelGrid">
 
+没有外观的部分（棋盘、撤销、循环……）以及更多零件（求解器、物理、2D 舞台、音乐、3D）见[游戏零件](game-parts)。
+
 ## createGame
 
 ```tsx

@@ -12,5 +12,6 @@
     "skipLibCheck": true
   },
   "include": ["src"],
-  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
+  // src/game/three: three and its types are of the app (the apps that use it check it)
+  "exclude": ["src/game/three", "src/**/*.test.ts", "src/**/*.test.tsx"]
 }

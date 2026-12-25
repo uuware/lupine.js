@@ -1,6 +1,6 @@
 {
   "name": "lupine.native.components",
-  "version": "1.1.8",
+  "version": "1.1.9",
   "license": "MIT",
   "author": "uuware.com",
   "homepage": "https://github.com/uuware/lupine.js",
@@ -20,6 +20,12 @@
     ".": "./src/index.ts",
     "./charts": "./src/charts/index.ts",
     "./game": "./src/game/index.ts",
+    "./game/logic": "./src/game/logic/index.ts",
+    "./game/physics": "./src/game/physics.ts",
+    "./game/sound": "./src/game/audio/index.ts",
+    "./game/stage": "./src/game/stage/index.ts",
+    "./game/three": "./src/game/three/index.ts",
+    "./game/view": "./src/game/view/index.ts",
     "./markdown": "./src/markdown.tsx",
     "./qrcode": "./src/qrcode/index.tsx",
     "./table": "./src/table/index.tsx",
@@ -39,5 +45,13 @@
   "dependencies": {
     "lupine.core": "^1.1.7",
     "lupine.native.core": "^1.1.10"
+  },
+  "peerDependencies": {
+    "three": ">=0.170.0"
+  },
+  "peerDependenciesMeta": {
+    "three": {
+      "optional": true
+    }
   }
 }
