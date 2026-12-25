@@ -21,6 +21,7 @@
 - Android 10 and older: the app draws behind the system bars there too, `insets()` has their sizes, and their icons are dark on a light page. The bars were white with white icons before.
 - Android 10 and later: no veil behind the three buttons at the bottom. `statusBar(text, buttons)`: the color of these buttons, for a page that is dark or light down to the edge (Android 8 and later).
 - HarmonyOS 6 and later (API 20): the app asks for up to 120 pictures per second. A game that stayed at 60 on a phone with a fast screen shows 90 there now; the system decides what it gives.
+- Android and mini programs: a loop of `requestAnimationFrame` or `onFrame` that was stopped and started again between two pictures made every picture run once more from then on, so a game computed and drew the same picture twice or three times. Now a picture is made once.
 
 ## 1.1.10 — 2026-12-21
 

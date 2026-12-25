@@ -1,6 +1,7 @@
 import { appState, Child, GL, GLContext, onFrame, Style, TouchEvent, ViewStyle } from 'lupine.native.core';
 import { createEffect, createSignal, onCleanup, untrack } from 'lupine.core';
 import * as THREE from 'three';
+import { createPace, due, paced } from '../pace';
 
 /** What a game draws; made once for each view. */
 export interface World {
@@ -10,6 +11,8 @@ export interface World {
   resize(width: number, height: number): void;
   /** before each picture, dt in seconds */
   frame(dt: number): void;
+  /** true: no picture this time, the last one stays. For devices that are too slow for each of them, but not for every second one. */
+  rest?(now: number): boolean;
   dispose?(): void;
 }
 
@@ -44,6 +47,8 @@ export const disposeAll = (root: THREE.Object3D) =>
     o.shadow?.dispose?.();
   });
 
+const pace = createPace();
+
 export interface ThreePoint {
   x: number;
   y: number;
@@ -59,6 +64,10 @@ export interface ThreePoint {
  */
 export const ThreeView = (p: {
   make: (gl: GLContext) => World;
+  /** true: always all pixels. Without, a phone whose graphics card is too slow for them draws fewer after a few seconds, as long as the world leaves setPixelRatio alone */
+  sharp?: boolean;
+  /** at most as many pictures in a second: 30 for a scene behind the buttons of a first page saves half of its power */
+  fps?: number;
   running?: () => boolean;
   onTouch?: (e: TouchEvent, at: ThreePoint) => void;
   failed?: (message: string) => Child;
@@ -69,18 +78,33 @@ export const ThreeView = (p: {
   const [world, setWorld] = createSignal<World | null>(null);
   const [failure, setFailure] = createSignal('');
   let size = { width: 1, height: 1 };
+  let after: ReturnType<typeof pace.watch> | null = null;
+  const watch = (w: World) => {
+    // the pixels for a point that the world has chosen; once it sets others itself, they are its own matter
+    const full = w.renderer.getPixelRatio();
+    let set = full;
+    after = pace.watch(full, (part) => {
+      if (w.renderer.getPixelRatio() !== set) return;
+      w.renderer.setPixelRatio((set = full * part));
+      w.resize(size.width, size.height);
+    });
+  };
   createEffect(() => {
     const w = world();
     if (!w || appState() !== 'active' || (p.running && !p.running())) return;
     let last = 0;
     let [frames, busy, since] = [0, 0, 0];
     onFrame((now) => {
+      // the same picture isn't made twice
+      if (now === last || (last && !due(now - last, p.fps)) || untrack(() => w.rest?.(now))) return;
       const start = performance.now();
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
       last = now;
       untrack(() => w.frame(dt));
       w.renderer.render(w.scene, w.camera);
-      busy += performance.now() - start;
+      const spent = performance.now() - start;
+      busy += spent;
+      if (!p.fps) after?.(now, spent);
       frames++;
       since = since || now;
       if (now - since < 1000) return;
@@ -103,6 +127,7 @@ export const ThreeView = (p: {
       onContext={(gl) => {
         const w = untrack(() => p.make(gl));
         w.resize(size.width, size.height);
+        if (paced && !p.sharp) watch(w);
         setWorld(w);
       }}
       onLayout={({ width, height }) => {

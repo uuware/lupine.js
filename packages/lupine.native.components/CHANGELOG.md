@@ -9,6 +9,7 @@
   - `game/stage`: a 2D stage on the graphics card, thousands of sprites in few draw calls; `Shader`: a rectangle colored by a small program of your own (liquid, fire, fog); `Direct`: what the game draws itself with WebGL, at its place between the others.
   - `game/sound`: sounds described by a few numbers and a player for scores.
   - `game/three`: a view, crowds, labels, cameras, light and bodies for three.js (an optional peer dependency).
+  - `StageView` and `ThreeView` draw fewer pixels on phones whose graphics card is too slow for all of them, step by step; what lies over them stays sharp. `sharp` switches it off, `fps` limits the pictures in a second (30 for a scene behind the buttons of a first page).
 - `lupine.native.components/game` exports what it did, and everything of `game/logic` and `game/view`. Its `createSounds` takes `tones`, sounds of your own.
 - `game/stage`: a class of an app that extends `Node` may have a field `order` of its own; the stage kept something under that name.
 

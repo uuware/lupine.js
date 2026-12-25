@@ -191,7 +191,11 @@ class LupineHost(private val context: Activity, private val root: Box) {
     nativeFrame(handle, it / 1e6)
     hints?.took(System.nanoTime() - start)
   }
-  fun requestFrame() = Choreographer.getInstance().postFrameCallback(onFrame)
+  /** once for a picture: a loop that is stopped and started again between two pictures asks twice, and both would go on for ever */
+  fun requestFrame() = Choreographer.getInstance().run {
+    removeFrameCallback(onFrame)
+    postFrameCallback(onFrame)
+  }
 
   fun fontsChanged() = views.values.forEach { it.text?.refresh() }
 
@@ -954,7 +958,7 @@ class LupineHost(private val context: Activity, private val root: Box) {
         (view as Input).text.replace(view.selectionStart, view.selectionEnd, text ?: "")
         true
       }
-      "text" -> (view as TextView).text.toString()
+      "text" -> (view as? TextView)?.text?.toString() ?: ""
       "key" -> { // "code,modifiers"
         val (code, mods) = text!!.split(',')
         val meta = (if ('c' in mods) KeyEvent.META_CTRL_ON else 0) or (if ('m' in mods) KeyEvent.META_META_ON else 0) or (if ('a' in mods) KeyEvent.META_ALT_ON else 0) or (if ('s' in mods) KeyEvent.META_SHIFT_ON else 0)

@@ -1,5 +1,6 @@
 import { appState, Child, GL, GLContext, onFrame, Style, TouchEvent, ViewStyle } from 'lupine.native.core';
 import { createEffect, createSignal, onCleanup, untrack } from 'lupine.core';
+import { createPace, due, paced } from '../pace';
 import { Node, nodeAt, StageTouch, updateTree } from './nodes';
 import { createRenderer, stageStats } from './renderer';
 import { createTextures, Textures } from './textures';
@@ -12,6 +13,8 @@ export interface Stage {
   area: () => { x: number; y: number; width: number; height: number };
   gl: GLContext;
 }
+
+const pace = createPace();
 
 /**
  * A 2D game in a view, drawn by the graphics card: a tree of nodes, thousands of sprites in few draw calls. Children lie
@@ -33,6 +36,10 @@ export const StageView = (p: {
   running?: () => boolean;
   /** '#rrggbb'; without: what is behind the view is seen */
   background?: string;
+  /** true: always all pixels. Without, a phone whose graphics card is too slow for them draws fewer after a few seconds */
+  sharp?: boolean;
+  /** at most as many pictures in a second: 30 for a scene behind the buttons of a first page saves half of its power */
+  fps?: number;
   /** touches that no node has heard, in the units of the stage */
   onTouch?: (t: { type: StageTouch['type']; x: number; y: number; id: number; event: TouchEvent }) => void;
   failed?: (message: string) => Child;
@@ -44,6 +51,15 @@ export const StageView = (p: {
   const [failure, setFailure] = createSignal('');
   let size = { width: 1, height: 1 };
   let gone = false;
+  /** pixels for a point, and what part of them is drawn */
+  let density = 0;
+  let part = 1;
+  let after: ReturnType<typeof pace.watch> | null = null;
+  const setPixels = (gl: GLContext) => {
+    const [width, height] = [Math.round(size.width * density * part), Math.round(size.height * density * part)];
+    if (gl.canvas.width !== width) gl.canvas.width = width;
+    if (gl.canvas.height !== height) gl.canvas.height = height;
+  };
   const root = new Node();
   const fit = () => {
     if (!p.design) return;
@@ -61,6 +77,8 @@ export const StageView = (p: {
     fit();
     const made = (await untrack(() => p.make(stage))) || {};
     if (gone) return made.dispose?.();
+    density = gl.drawingBufferWidth / size.width || 1;
+    if (paced && !p.sharp) after = pace.watch(density, (n) => ((part = n), setPixels(gl)));
     setReady({
       stage,
       draw: (seconds) => {
@@ -80,11 +98,14 @@ export const StageView = (p: {
     if (!r || appState() !== 'active' || (p.running && !p.running())) return;
     let [last, frames, busy, since] = [0, 0, 0, 0];
     onFrame((now) => {
+      if (last && !due(now - last, p.fps)) return;
       const start = performance.now();
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
       last = now;
       untrack(() => r.draw(dt * (p.speed ? p.speed() : 1)));
-      busy += performance.now() - start;
+      const spent = performance.now() - start;
+      busy += spent;
+      if (!p.fps) after?.(now, spent);
       frames++;
       since = since || now;
       if (now - since < 1000) return;
@@ -120,6 +141,8 @@ export const StageView = (p: {
       onLayout={({ width, height }) => {
         size = { width, height };
         fit();
+        const r = untrack(ready);
+        if (r && part < 1) setPixels(r.stage.gl);
       }}
     >
       {p.children}

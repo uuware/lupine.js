@@ -197,6 +197,10 @@ export const Balloons = () => (
 
 `lupine.native.components/game/logic` 的 `loadAll(tasks, { onProgress })` 同时加载多个资源，用于首页进度。简单的游戏用 `boxesTouch`、`discsTouch`、`discTouchesBox` 和 `wayOut` 就够，不需要物理。
 
+### 显卡较弱的手机
+
+手机来不及画完所有像素时，`StageView` 和 `ThreeView` 会少画一些：连续几秒低于每秒约 47 帧，画面就降一档（每边 82%、68%、最低 56% 的像素，每点不少于 1.2 个），再由系统放大到原来的大小。如果降档没有效果（时间花在 JavaScript 上），会退回上一档。盖在视图上面的文字和按钮始终清晰，坐标也不变。游戏自己有画质档位时，用 `sharp` 关掉。只在首页按钮后面动的场景可以用 `fps={30}`：画面少一半，耗电也差不多少一半。
+
 ## 音效和音乐
 
 包里没有自带的声音，由游戏自己描述。

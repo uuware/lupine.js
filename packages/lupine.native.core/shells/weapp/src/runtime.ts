@@ -891,6 +891,7 @@ g.__lupineRelease = () => {
  * frame and the next.
  */
 let restoreGl = 0;
+let framesAsked = 0;
 const watchGl = () => {
   contexts.forEach((c) => {
     const size = `${c.gl.canvas.width},${c.gl.canvas.height}`;
@@ -1394,9 +1395,11 @@ g.__lupine = {
     return boxOf(id).join(',');
   },
   requestFrame: () => {
+    // the last one counts: a loop that is stopped and started again between two pictures asks twice, and both would go on for ever
+    const mine = ++framesAsked;
     // a canvas has the clock of the screen; WebGL shows only what is drawn in it
     const clock = frameClock();
-    const frame = () => (watchGl(), g.__lupineFrame(Date.now()));
+    const frame = () => mine === framesAsked && (watchGl(), g.__lupineFrame(Date.now()));
     if (clock) clock.requestAnimationFrame(frame);
     else platformTimeout(frame, 16);
   },

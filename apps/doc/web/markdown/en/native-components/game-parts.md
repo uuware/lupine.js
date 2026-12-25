@@ -197,6 +197,10 @@ Pictures: `textures.paint(width, height, draw)` paints one with the canvas, `nam
 
 `loadAll(tasks, { onProgress })` of `lupine.native.components/game/logic` loads many things at the same time for the first page. For simple games `boxesTouch`, `discsTouch`, `discTouchesBox` and `wayOut` are enough in place of physics.
 
+### Phones with a weak graphics card
+
+When a phone can't draw all its pixels in time, `StageView` and `ThreeView` draw fewer of them: after a few seconds below about 47 pictures per second the picture gets a step coarser (82 %, 68 % and at least 56 % of the pixels of a side, never fewer than 1.2 for a point), and the system makes it as large as before. A step that doesn't help, because the time is spent in JavaScript, is taken back. Texts and buttons over the view stay sharp, and coordinates don't change. `sharp` switches this off, for a game that has its own steps. `fps={30}` is for a scene that only moves behind the buttons of a first page: half the pictures, about half the power.
+
 ## Sounds and music
 
 The package has no sounds of its own: a game describes them.

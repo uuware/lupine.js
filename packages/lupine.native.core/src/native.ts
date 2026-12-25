@@ -29,6 +29,12 @@ const format = (v: any): string => {
 const logger = (level: number) => (...args: any[]) => native.log(level, args.map(format).join(' '));
 if (!own) globalThis.console = { debug: logger(0), log: logger(1), info: logger(1), warn: logger(2), error: logger(3) };
 
+/** What the app does, counted in tests only: __lupineWork() gives it. twins: frames that came at once after another one */
+const work = native.test ? { frames: 0, twins: 0, timers: 0, events: 0, props: 0, styles: 0, draws: 0, ms: 0 } : null;
+let lastFrame = 0;
+/** a turn that the platform began: its time in JavaScript */
+const spend = (from: number) => void (work!.ms += native.now() - from);
+
 const timers = new Map<number, { fn: () => void; every: number }>();
 let nextTimer = 1;
 const addTimer = (fn: (...args: any[]) => void, ms: number | undefined, repeat: boolean, args: any[]) => {
@@ -57,12 +63,14 @@ if (!globalThis.queueMicrotask) put('queueMicrotask', (fn: () => void) => void P
 globalThis.__lupineTimer = (id) => {
   const timer = timers.get(id);
   if (!timer) return;
+  const from = work ? (work.timers++, native.now()) : 0;
   if (timer.every < 0) timers.delete(id);
   else native.setTimer(id, timer.every);
   try {
     timer.fn();
   } finally {
     flush();
+    if (work) spend(from);
   }
 };
 
@@ -89,10 +97,15 @@ globalThis.__lupineFrame = () => {
   const list = (running = frames);
   frames = new Map();
   const now = native.now();
+  if (work) {
+    work.frames++;
+    if (now - lastFrame < 2) work.twins++;
+  }
   try {
     list.forEach((fn) => fn(now));
   } finally {
     flush();
+    if (work) spend(now), (lastFrame = native.now());
   }
 };
 
@@ -190,11 +203,13 @@ installServices({
 
 globalThis.__lupineEvent = (node, name, payload) => {
   const fn = handlers.get(node)?.[name];
+  const from = work ? (work.events++, native.now()) : 0;
   try {
     if (fn) fn(payload);
   } finally {
     // the UI is up to date before control goes back to the platform
     flush();
+    if (work) spend(from);
   }
 };
 
@@ -231,6 +246,38 @@ const host: Host<number> = {
     pictures.delete(node);
   },
 };
+
+if (work) {
+  const { insert, remove, setProp, setStyle, draw } = host;
+  const parents = new Map<number, number>();
+  const kids = new Map<number, Set<number>>();
+  const move = (node: number, parent?: number) => {
+    kids.get(parents.get(node)!)?.delete(node);
+    if (parent === undefined) return void parents.delete(node);
+    parents.set(node, parent);
+    if (!kids.has(parent)) kids.set(parent, new Set());
+    kids.get(parent)!.add(node);
+  };
+  const below = (node: number): number => {
+    let n = 0;
+    kids.get(node)?.forEach((k) => (n += 1 + below(k)));
+    return n;
+  };
+  host.insert = (parent, child, before) => (move(child, parent), insert(parent, child, before));
+  host.remove = (parent, child) => (move(child), remove(parent, child));
+  host.setProp = (...a) => (work.props++, setProp(...a));
+  host.setStyle = (...a) => (work.styles++, setStyle(...a));
+  host.draw = (...a) => (work.draws++, draw!(...a));
+  // nodes: what hangs on the window now; handlers: nodes with events that weren't let go
+  put('__lupineWork', () => ({
+    ...work,
+    nodes: below(native.root),
+    handlers: handlers.size,
+    pictures: pictures.size,
+    waiting: timers.size,
+    loops: frames.size,
+  }));
+}
 
 /** Start the app: the only call in the entry file of a native app. */
 export const runApp = (App: () => Child) => {
