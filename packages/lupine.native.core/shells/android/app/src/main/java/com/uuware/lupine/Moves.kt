@@ -36,6 +36,7 @@ class Moves {
 
   /** ease: null for that of Android's animation of the view (as before) */
   fun set(view: View, ms: Long, ease: TimeInterpolator?, vararg pairs: Pair<Property<View, Float>, Float>) {
+    if (view is Box && pairs.any { (p, v) -> p === View.ALPHA && (v < 1f || view.alpha < 1f) }) view.fades = true
     // a property that repeats is the repeat's; the value is its own again when the repeat ends
     var to = pairs
     if (repeats.isNotEmpty()) {
@@ -76,6 +77,7 @@ class Moves {
 
   /** The repeats of view from now on (none: an empty list): what it had and doesn't have now is its own value again. */
   fun repeat(view: View, list: List<Repeat>) {
+    if (view is Box && list.any { it.property === View.ALPHA }) view.fades = true
     val now = System.nanoTime() / 1_000_000
     val old = repeats.filter { it.view === view }
     repeats.removeAll { it.view === view }

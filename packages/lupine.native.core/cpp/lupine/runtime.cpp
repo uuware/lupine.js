@@ -465,6 +465,7 @@ void Runtime::installApi() {
 #if LUPINE_TESTING
   functions.push_back({"test", [this](const std::vector<Value>& a) -> Value {
     const std::string& name = toString(a.at(0));
+    if (toString(a.at(1)) == "profile") return engine_->profile(a.size() > 2 ? toNumber(a[2]) : 0);
     // pages on top of each other may use the same id: the newest one that is still there
     auto& ids = testIds_[name];
     while (!ids.empty() && !find(ids.back())) ids.pop_back();

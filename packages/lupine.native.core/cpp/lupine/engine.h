@@ -44,6 +44,11 @@ class JsEngine {
   // globalThis[name](...args)
   virtual void call(const std::string& name, const std::vector<Value>& args) = 0;
   virtual void drainMicrotasks() = 0;
+#if LUPINE_TESTING
+  // Where the time goes: hz > 0 begins to look at the stack so many times a second; -ms tells what was found in the last
+  // ms (and forgets what was before); 0 ends it. "" if this engine can't. See "profile" in runtime.cpp.
+  virtual std::string profile(double) { return ""; }
+#endif
 
   static std::unique_ptr<JsEngine> create(ErrorHandler onError);
 };

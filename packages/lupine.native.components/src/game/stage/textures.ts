@@ -1,4 +1,4 @@
-import { CanvasImage, Context2D, loadImage, paintPixels } from 'lupine.native.core';
+import { CanvasImage, Context2D, loadImage, paintPixels, Platform } from 'lupine.native.core';
 
 /** A picture on the graphics card: a part of a page. width, height: in points */
 export interface Texture {
@@ -48,7 +48,7 @@ export const sheetFrames = (json: any): { [name: string]: { x: number; y: number
   return out;
 };
 
-/** Colors times alpha. Whole pixels at once: most of them are clear or full, and phones run this without a compiler. */
+/** Colors times alpha, where the graphics context isn't ours (the web, mini programs). Whole pixels at once: most are clear or full. */
 export const premultiplied = (data: Uint8Array): Uint8Array => {
   const out = new Uint32Array(data.length >> 2);
   const from = data.byteOffset % 4 ? new Uint32Array(data.slice().buffer) : new Uint32Array(data.buffer, data.byteOffset, data.length >> 2);
@@ -63,6 +63,8 @@ export const premultiplied = (data: Uint8Array): Uint8Array => {
   return new Uint8Array(out.buffer);
 };
 
+/** the context is cpp/lupine/gl.cpp */
+const own = ['android', 'ios', 'macos', 'windows', 'harmony'].includes(Platform.OS);
 const size = 2048;
 /**
  * Puts pictures together in few large ones, so that a whole stage is drawn at once. Pictures are painted (with the canvas
@@ -90,11 +92,13 @@ export const createTextures = (gl: any, scale: number) => {
     return { page: p.page, ...p.put(w, h)! };
   };
   const upload = (t: Texture, data: Uint8Array) => {
-    // colors times alpha: soft edges stay clean when the picture is made smaller or larger
-    const out = premultiplied(data);
+    // colors times alpha: soft edges stay clean when the picture is made smaller or larger. Apps leave it to C++: in
+    // JavaScript, without a compiler, it was nine tenths of the time in which a page with a stage opened
     gl.bindTexture(gl.TEXTURE_2D, t.page.gl);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, t.x, t.y, t.w, t.h, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    if (own) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, t.x, t.y, t.w, t.h, gl.RGBA, gl.UNSIGNED_BYTE, own ? data : premultiplied(data));
+    if (own) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   };
   const cut = (t: Texture, f: { x: number; y: number; w: number; h: number }): Texture => ({ width: f.w, height: f.h, page: t.page, x: t.x + (f.x * t.w) / t.width, y: t.y + (f.y * t.h) / t.height, w: (f.w * t.w) / t.width, h: (f.h * t.h) / t.height });
   const made = new Map<string, Promise<Texture>>();

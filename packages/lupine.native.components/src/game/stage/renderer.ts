@@ -53,15 +53,17 @@ export const stageStats = { fps: 0, ms: 0, calls: 0, quads: 0 };
 export const createRenderer = (gl: any) => {
   const build = (vs: string, fs: string) => {
     const program = gl.createProgram();
-    for (const [type, source] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const shaders = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, source]) => {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, source);
       gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
       gl.attachShader(program, shader);
-    }
+      return shader;
+    });
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+    // not asked before: a program that is known from last time needs no compiled shaders
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error([...shaders.map((s) => gl.getShaderInfoLog(s)), gl.getProgramInfoLog(program)].filter(Boolean).join('\n'));
+    shaders.forEach((s) => gl.deleteShader(s));
     return program;
   };
   const program = build(vertex, fragment);

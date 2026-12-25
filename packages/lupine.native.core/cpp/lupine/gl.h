@@ -3,6 +3,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "engine.h"
 #include "gl_api.h"
@@ -70,6 +71,40 @@ class Context : public std::enable_shared_from_this<Context> {
   bool enough(GLenum format, GLenum type, const JsEngine::Arg* size, const JsEngine::Arg* data) const;
   void storage(GLenum target, GLsizei levels, GLenum internal, GLsizei w, GLsizei h, GLsizei depth);
   bool number(GLenum name, double& value) const;
+
+  // Shaders are only compiled when the program that they make isn't in the cache (see gl_programs.h), or when JS asks
+  // whether they could be compiled.
+  struct Shader {
+    GLuint id = 0;
+    std::string source;
+    bool waits = false;  // JS has asked for it, the driver doesn't know yet
+    bool fine = false;   // it can be compiled: a program that is in the cache was made of the same text
+  };
+  struct Program {
+    std::vector<std::shared_ptr<Shader>> shaders;
+    std::vector<std::string> places; // of the attributes
+    bool varyings = false;
+  };
+  struct Save {
+    GLuint program;
+    std::string key;
+    std::vector<std::string> sources; // the keys of its shaders
+  };
+  void source(GLuint shader, const std::string& text);
+  void compile(GLuint shader);
+  void compileNow(Shader& shader);
+  bool isFine(Shader& shader); // without compiling it
+  Shader* shaderOf(GLuint id) {
+    auto it = shaders_.find(id);
+    return it == shaders_.end() ? nullptr : it->second.get();
+  }
+  void link(GLuint program);
+  void save(size_t i = 0);
+  std::unordered_map<GLuint, std::shared_ptr<Shader>> shaders_;
+  std::unordered_map<GLuint, Program> programs_;
+  std::vector<Save> saves_; // linked here, not yet in the cache
+  int saveIn_ = 0;          // pictures until the next one
+  std::string driver_;      // empty: this driver gives no programs away
 
   static Context* current;
   std::unique_ptr<Surface> surface_;

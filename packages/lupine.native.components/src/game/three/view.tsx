@@ -1,7 +1,7 @@
 import { appState, Child, GL, GLContext, onFrame, Style, TouchEvent, ViewStyle } from 'lupine.native.core';
 import { createEffect, createSignal, onCleanup, untrack } from 'lupine.core';
 import * as THREE from 'three';
-import { createPace, due, paced } from '../pace';
+import { createPace, due, paced, inSteps } from '../pace';
 import { quicken } from './quick';
 
 /** What a game draws; made once for each view. */
@@ -144,7 +144,7 @@ export const ThreeView = (p: {
       const start = performance.now();
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
       last = now;
-      untrack(() => w.frame(dt));
+      untrack(() => inSteps(dt, (step) => w.frame(step)));
       w.renderer.render(w.scene, w.camera);
       const spent = performance.now() - start;
       busy += spent;

@@ -127,12 +127,18 @@ class Look(private val density: Float) : Drawable() {
     shadow = Shadow(x.toFloat() * density, y.toFloat() * density, (blur.toFloatOrNull() ?: 0f) * density, cssColor(color) ?: 0x4d000000)
   }
 
+  /** the shadow is seen outside of these borders */
+  fun shadowOutside(l: Float, t: Float, r: Float, b: Float): Boolean {
+    val s = shadow ?: return false
+    return bounds.left + s.x - s.blur < l || bounds.top + s.y - s.blur < t || bounds.right + s.x + s.blur > r || bounds.bottom + s.y + s.blur > b
+  }
+
   override fun draw(canvas: Canvas) {
     shape(path, 0f)
     val g = gradient
     // an opaque colour hides the inside of its shadow: one drawing for both, without a clip (that costs in every frame
-    // of an animation anywhere in the window)
-    if (shadow != null && g == null && Color.alpha(color) == 255) {
+    // of an animation anywhere in the window). Not in a view that fades: there it would be seen through the colour
+    if (shadow != null && g == null && Color.alpha(color) == 255 && (callback as? Box)?.fades != true) {
       val s = shadow!!
       paint.reset()
       paint.isAntiAlias = true

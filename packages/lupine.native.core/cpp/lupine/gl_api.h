@@ -120,6 +120,7 @@ using Pointer = const void*;
   X(void, GetInternalformativ, (GLenum, GLenum, GLenum, GLsizei, GLint*)) X(void, GetShaderPrecisionFormat, (GLenum, GLenum, GLint*, GLint*)) \
   X(void, InvalidateFramebuffer, (GLenum, GLsizei, const GLenum*)) X(void, InvalidateSubFramebuffer, (GLenum, GLsizei, const GLenum*, GLint, GLint, GLsizei, GLsizei)) \
   X(void, PrimitiveRestartIndex, (GLuint)) \
+  X(void, GetProgramBinary, (GLuint, GLsizei, GLsizei*, GLenum*, void*)) X(void, ProgramBinary, (GLuint, GLenum, Pointer, GLsizei)) X(void, ProgramParameteri, (GLuint, GLenum, GLint)) \
   X(void, TexStorage2D, (GLenum, GLsizei, GLenum, GLsizei, GLsizei)) X(void, TexStorage3D, (GLenum, GLsizei, GLenum, GLsizei, GLsizei, GLsizei)) \
   /* GL_EXT_multisampled_render_to_texture (phones): the samples stay in the GPU */ \
   X(void, FramebufferTexture2DMultisampleEXT, (GLenum, GLenum, GLenum, GLuint, GLint, GLsizei)) \

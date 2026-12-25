@@ -10,6 +10,11 @@
 - Android: pixels of a canvas or picture (`getImageData`, textures of a `GL`, `createPicture`) are read and written natively: a texture of 1024 x 640 took 40 ms on a slow phone.
 - `lupine-native test android`: only what the tested app writes is read, and a run that is broken off ends the app on the phone (it went on, and its lines were taken for those of the next app).
 - `lupine-native test --fast` on several phones at the same time: one run builds the shared shell, the others wait for it.
+- Android: a half transparent view (`opacity`, a button that is pressed, a fade) shows its shadow and what lies over its edges, such as a badge on a corner. They were cut off as long as it was not fully opaque.
+- Android: in a view with `overflow: 'hidden'` its children are cut at its own edge only. Each child was also cut at the child's edge, so a badge over the corner of a button lost a part although there was room for it.
+- Tests: `__lupine.test('', 'profile', hz)` looks at the stack of the JavaScript engine so many times a second, `-ms` tells the functions of the last ms, `0` ends it (Android, iOS, macOS).
+- `GL`: `UNPACK_PREMULTIPLY_ALPHA_WEBGL` takes a third of the time for pictures whose pixels are mostly clear or full.
+- `GL`: linked programs are kept, as the driver gives them away (Android, HarmonyOS, Windows), in the memory and in the cache folder of the app. A page with a scene is opened without compiling its shaders again: 3 ms instead of 445 for eight programs on a phone, also after the app was started anew. Nothing to do for it; a shader is compiled when its program isn't known, or when `getShaderParameter(shader, COMPILE_STATUS)` is asked for one that is new.
 
 ## 1.1.11 — 2026-12-23
 

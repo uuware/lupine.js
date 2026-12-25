@@ -82,8 +82,12 @@ const Boxes = () => {
         <View style={{ width: 70, height: 50, borderRadius: 25, backgroundColor: '#ffffff', boxShadow: '0 4px 12px rgba(0,0,0,0.35)' }} />
         <View style={{ width: 70, height: 50, borderBottomWidth: 3, borderLeftWidth: 3, borderColor: '#2e9d4b', backgroundColor: '#f0fff4' }} />
         <View style={{ width: 70, height: 50, opacity: 0.5, backgroundColor: '#000000' }}><View style={{ width: 30, height: 30, backgroundColor: '#ff0000' }} /></View>
+        <View style={{ width: 70, height: 50, opacity: 0.5, borderRadius: 12, backgroundColor: '#2e9d4b', boxShadow: '0 4px 12px rgba(0,0,0,0.6)' }}><View style={{ position: 'absolute', right: -9, top: -9, width: 20, height: 20, borderRadius: 10, backgroundColor: '#ff0000' }} /></View>
         <View style={{ width: 70, height: 50, overflow: 'hidden', borderRadius: 16, backgroundColor: '#dddddd' }}>
           <View style={{ position: 'absolute', left: 30, top: 10, width: 80, height: 80, backgroundColor: '#7c5cff' }} />
+        </View>
+        <View style={{ width: 70, height: 50, overflow: 'hidden', backgroundColor: '#dddddd', padding: 12 }}>
+          <View style={{ width: 40, height: 60, backgroundColor: '#7c5cff' }}><View style={{ position: 'absolute', right: -9, top: -9, width: 20, height: 20, borderRadius: 10, backgroundColor: '#ff0000' }} /></View>
         </View>
       </View>
       <View style={{ ...row, height: 80 }}>

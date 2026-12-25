@@ -6,6 +6,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "gl_programs.h"
 #include "modules.h"
 
 namespace lupine {
@@ -225,14 +226,14 @@ struct Functions {
 // names and arguments must match src/gl.ts
 const std::vector<JsEngine::Fast>& Functions::list() {
   static const std::vector<JsEngine::Fast> functions = {
-      DIRECT(activeTexture, ActiveTexture), DIRECT(attachShader, AttachShader), DIRECT(beginQuery, BeginQuery), DIRECT(beginTransformFeedback, BeginTransformFeedback),
+      DIRECT(activeTexture, ActiveTexture), DIRECT(beginQuery, BeginQuery), DIRECT(beginTransformFeedback, BeginTransformFeedback),
       DIRECT(bindBuffer, BindBuffer), DIRECT(bindBufferBase, BindBufferBase), DIRECT(bindBufferRange, BindBufferRange), DIRECT(bindRenderbuffer, BindRenderbuffer), DIRECT(bindSampler, BindSampler),
       DIRECT(bindTexture, BindTexture), DIRECT(blendColor, BlendColor), DIRECT(blendEquation, BlendEquation), DIRECT(blendEquationSeparate, BlendEquationSeparate), DIRECT(blendFunc, BlendFunc),
-      DIRECT(blendFuncSeparate, BlendFuncSeparate), DIRECT(checkFramebufferStatus, CheckFramebufferStatus), DIRECT(clearColor, ClearColor), DIRECT(clearStencil, ClearStencil), DIRECT(compileShader, CompileShader),
-      DIRECT(copyBufferSubData, CopyBufferSubData), DIRECT(createProgram, CreateProgram), DIRECT(createShader, CreateShader), DIRECT(cullFace, CullFace), DIRECT(deleteProgram, DeleteProgram),
-      DIRECT(deleteShader, DeleteShader), DIRECT(depthFunc, DepthFunc), DIRECT(detachShader, DetachShader), DIRECT(disableVertexAttribArray, DisableVertexAttribArray),
+      DIRECT(blendFuncSeparate, BlendFuncSeparate), DIRECT(checkFramebufferStatus, CheckFramebufferStatus), DIRECT(clearColor, ClearColor), DIRECT(clearStencil, ClearStencil),
+      DIRECT(copyBufferSubData, CopyBufferSubData), DIRECT(createProgram, CreateProgram), DIRECT(createShader, CreateShader), DIRECT(cullFace, CullFace),
+      DIRECT(depthFunc, DepthFunc), DIRECT(disableVertexAttribArray, DisableVertexAttribArray),
       DIRECT(enableVertexAttribArray, EnableVertexAttribArray), DIRECT(endQuery, EndQuery), DIRECT(endTransformFeedback, EndTransformFeedback), DIRECT(frontFace, FrontFace), DIRECT(generateMipmap, GenerateMipmap),
-      DIRECT(isEnabled, IsEnabled), DIRECT(linkProgram, LinkProgram), DIRECT(polygonOffset, PolygonOffset), DIRECT(sampleCoverage, SampleCoverage), DIRECT(samplerParameterf, SamplerParameterf),
+      DIRECT(isEnabled, IsEnabled), DIRECT(polygonOffset, PolygonOffset), DIRECT(sampleCoverage, SampleCoverage), DIRECT(samplerParameterf, SamplerParameterf),
       DIRECT(samplerParameteri, SamplerParameteri), DIRECT(scissor, Scissor), DIRECT(stencilFunc, StencilFunc), DIRECT(stencilFuncSeparate, StencilFuncSeparate), DIRECT(stencilOp, StencilOp),
       DIRECT(stencilOpSeparate, StencilOpSeparate), DIRECT(texParameterf, TexParameterf), DIRECT(texParameteri, TexParameteri), DIRECT(uniformBlockBinding, UniformBlockBinding), DIRECT(useProgram, UseProgram),
       DIRECT(validateProgram, ValidateProgram), DIRECT(vertexAttrib1f, VertexAttrib1f), DIRECT(vertexAttrib2f, VertexAttrib2f), DIRECT(vertexAttrib3f, VertexAttrib3f), DIRECT(vertexAttrib4f, VertexAttrib4f),
@@ -561,7 +562,36 @@ const std::vector<JsEngine::Fast>& Functions::list() {
         for (GLint s = most; s > 1 && n < room; s /= 2) out[n++] = s;
         return n;
       }),
-      FN(getShaderParameter, 2, GLint v = 0; gl.GetShaderiv(as<GLuint>(a[0]), as<GLenum>(a[1]), &v); return v),
+      FN(attachShader, 2, {
+        gl.AttachShader(as<GLuint>(a[0]), as<GLuint>(a[1]));
+        auto it = c->shaders_.find(as<GLuint>(a[1]));
+        if (it != c->shaders_.end()) c->programs_[as<GLuint>(a[0])].shaders.push_back(it->second);
+      }),
+      FN(detachShader, 2, {
+        gl.DetachShader(as<GLuint>(a[0]), as<GLuint>(a[1]));
+        auto& list = c->programs_[as<GLuint>(a[0])].shaders;
+        list.erase(std::remove_if(list.begin(), list.end(), [&](auto& s) { return s->id == as<GLuint>(a[1]); }), list.end());
+      }),
+      FN(compileShader, 1, c->compile(as<GLuint>(a[0]))),
+      FN(deleteShader, 1, gl.DeleteShader(as<GLuint>(a[0])); c->shaders_.erase(as<GLuint>(a[0]))),
+      FN(linkProgram, 1, c->link(as<GLuint>(a[0]))),
+      FN(deleteProgram, 1, {
+        // the end of a scene that was only drawn a few times
+        for (size_t i = c->saves_.size(); i-- > 0;)
+          if (c->saves_[i].program == as<GLuint>(a[0])) c->save(i);
+        gl.DeleteProgram(as<GLuint>(a[0]));
+        c->programs_.erase(as<GLuint>(a[0]));
+      }),
+      FN(getShaderParameter, 2, {
+        if (as<GLenum>(a[1]) == 0x8B81) { // COMPILE_STATUS
+          auto* s = c->shaderOf(as<GLuint>(a[0]));
+          if (s && c->isFine(*s)) return 1;
+          if (s) c->compileNow(*s);
+        }
+        GLint v = 0;
+        gl.GetShaderiv(as<GLuint>(a[0]), as<GLenum>(a[1]), &v);
+        return v;
+      }),
       FN(getProgramParameter, 2, GLint v = 0; gl.GetProgramiv(as<GLuint>(a[0]), as<GLenum>(a[1]), &v); return v),
       FN(getQueryParameter, 2, GLuint v = 0; gl.GetQueryObjectuiv(as<GLuint>(a[0]), as<GLenum>(a[1]), &v); return v),
       FN(getActiveUniform, 3, const GLuint i = as<GLuint>(a[1]); GLint v = 0; gl.GetActiveUniformsiv(as<GLuint>(a[0]), 1, &i, as<GLenum>(a[2]), &v); return v),
@@ -639,6 +669,14 @@ std::shared_ptr<Context> Context::open(std::unique_ptr<Surface> surface, const O
       c->tiled_ = name && std::string(name) == "GL_EXT_multisampled_render_to_texture";
     }
   }
+  GLint formats = 0;
+  if (gl.GetProgramBinary && gl.ProgramBinary && gl.ProgramParameteri) gl.GetIntegerv(0x87FE, &formats); // NUM_PROGRAM_BINARY_FORMATS
+  if (formats > 0)
+    for (GLenum name : {0x1F00u, 0x1F01u, 0x1F02u}) { // vendor, renderer, version
+      const GLubyte* s = gl.GetString(name);
+      c->driver_ += (s ? reinterpret_cast<const char*>(s) : "?") + std::string("\n");
+    }
+  gl.GetError(); // a driver that doesn't know the question
   gl.GenFramebuffers(1, &c->framebuffer_);
   if (!c->tiled_) gl.GenRenderbuffers(1, &c->color_); // a texture otherwise, made by resize
   gl.GenRenderbuffers(1, &c->depth_);
@@ -657,6 +695,8 @@ std::shared_ptr<Context> Context::open(std::unique_ptr<Surface> surface, const O
 
 void Context::close() {
   if (!surface_) return;
+  if (!saves_.empty() && use())
+    while (!saves_.empty()) save();
   contexts.erase(id);
   // its objects go with it
   surface_.reset();
@@ -781,6 +821,8 @@ void Context::copyTo(GLuint target, int width, int height, bool flip) {
 
 void Context::present() {
   if (!dirty_ || paused || !use()) return;
+  // not in the first pictures of a page, which take long enough, and one at a time
+  if (!saves_.empty() && --saveIn_ <= 0) save();
   const bool done = surface_->present(*this);
   if (done) {
     dirty_ = false;
@@ -788,6 +830,92 @@ void Context::present() {
   } else {
     bindFramebuffers();
   }
+}
+
+// ---- programs
+
+void Context::source(GLuint id, const std::string& text) {
+  auto& s = shaders_[id];
+  if (!s) s = std::make_shared<Shader>();
+  s->id = id;
+  // what was asked for before was meant for the old text
+  compileNow(*s);
+  GLint type = 0;
+  gl.GetShaderiv(id, 0x8B4F, &type);
+  s->source = options.es ? text : toDesktop(text, type == static_cast<GLint>(kVertexShader));
+  s->fine = false;
+  const char* p = s->source.c_str();
+  gl.ShaderSource(id, 1, &p, nullptr);
+}
+
+void Context::compile(GLuint id) {
+  Shader* s = shaderOf(id);
+  if (s && !driver_.empty()) s->waits = true;
+  else gl.CompileShader(id);
+}
+
+void Context::compileNow(Shader& s) {
+  if (!s.waits) return;
+  s.waits = false;
+  gl.CompileShader(s.id);
+}
+
+bool Context::isFine(Shader& s) {
+  if (!s.waits) return false;
+  if (!s.fine) s.fine = ProgramCache::find(ProgramCache::keyOf({driver_, s.source})) != nullptr;
+  return s.fine;
+}
+
+void Context::link(GLuint id) {
+  Program& p = programs_[id];
+  saves_.erase(std::remove_if(saves_.begin(), saves_.end(), [&](auto& s) { return s.program == id; }), saves_.end());
+  std::string key;
+  // drivers of phones are known to forget the varyings of a transform feedback
+  if (!driver_.empty() && !p.varyings && p.shaders.size() == 2) {
+    std::vector<std::string> parts = {driver_};
+    for (auto& s : p.shaders) parts.push_back(s->source);
+    std::sort(parts.begin() + 1, parts.end());
+    parts.insert(parts.end(), p.places.begin(), p.places.end());
+    key = ProgramCache::keyOf(parts);
+    if (auto known = ProgramCache::find(key)) {
+      fail(gl.GetError());
+      gl.ProgramBinary(id, known->format, known->bytes.data(), static_cast<GLsizei>(known->bytes.size()));
+      GLint ok = 0;
+      gl.GetProgramiv(id, 0x8B82, &ok); // LINK_STATUS
+      gl.GetError();
+      if (ok) {
+        for (auto& s : p.shaders) s->fine = true;
+        return;
+      }
+      ProgramCache::forget(key);
+    }
+  }
+  for (auto& s : p.shaders) compileNow(*s);
+  if (!key.empty()) gl.ProgramParameteri(id, 0x8257, 1); // PROGRAM_BINARY_RETRIEVABLE_HINT
+  gl.LinkProgram(id);
+  if (key.empty()) return;
+  saves_.push_back({id, key, {}});
+  for (auto& s : p.shaders) saves_.back().sources.push_back(ProgramCache::keyOf({driver_, s->source}));
+  saveIn_ = 20;
+}
+
+void Context::save(size_t i) {
+  const Save s = saves_[i];
+  saves_.erase(saves_.begin() + static_cast<long>(i));
+  saveIn_ = 2;
+  GLint ok = 0, size = 0;
+  gl.GetProgramiv(s.program, 0x8B82, &ok);
+  if (ok) gl.GetProgramiv(s.program, 0x8741, &size); // PROGRAM_BINARY_LENGTH
+  if (size <= 0) return;
+  ProgramBinary b;
+  b.bytes.resize(static_cast<size_t>(size));
+  GLsizei n = 0;
+  gl.GetProgramBinary(s.program, size, &n, &b.format, b.bytes.data());
+  if (n <= 0 || n > size) return;
+  b.bytes.resize(static_cast<size_t>(n));
+  ProgramCache::put(s.key, std::move(b));
+  // many ask whether a shader could be compiled before they link: the answer is known then as well
+  for (auto& source : s.sources) ProgramCache::put(source, {1, {1}});
 }
 
 // WebGL: the largest index always starts again. Some drivers do that without indices too.
@@ -862,6 +990,17 @@ void Context::upload(bool sub, bool picture, GLenum target, GLint level, GLint i
       std::memcpy(q, p, width * size);
       continue;
     }
+    if (size == 4 && pixel == 4) { // most pixels are clear or full
+      for (size_t k = 0; k < width; k++, p += 4, q += 4) {
+        const uint32_t alpha = p[3];
+        if (alpha == 255) std::memcpy(q, p, 4);
+        else if (alpha) { // (out is empty: nothing to do for a clear one)
+          for (int c = 0; c < 3; c++) q[c] = static_cast<uint8_t>((p[c] * alpha + 127) / 255);
+          q[3] = p[3];
+        }
+      }
+      continue;
+    }
     for (size_t k = 0; k < width; k++, p += pixel, q += size) {
       const uint32_t alpha = multiply ? p[pixel - 1] : 255;
       const auto times = [&](uint8_t v) { return static_cast<uint8_t>((v * alpha + 127) / 255); };
@@ -920,6 +1059,7 @@ void Context::storage(GLenum target, GLsizei levels, GLenum internal, GLsizei w,
 class Registry {
  public:
   static void add(Modules& m) {
+    ProgramCache::open(m);
     const auto with = [&m](const std::string& name, std::function<Value(Context&, const Args&)> fn) {
       m.add("gl." + name, [fn](const Args& a) -> Value {
         auto it = contexts.find(toInt(arg(a, 0)));
@@ -933,16 +1073,16 @@ class Registry {
       return true;
     });
     with("source", [id](Context& c, const Args& a) -> Value {
-      GLint type = 0;
-      c.gl.GetShaderiv(id(arg(a, 1)), 0x8B4F, &type);
-      const std::string text = c.options.es ? toString(arg(a, 2)) : toDesktop(toString(arg(a, 2)), type == static_cast<GLint>(kVertexShader));
-      const char* p = text.c_str();
-      c.gl.ShaderSource(id(arg(a, 1)), 1, &p, nullptr);
+      c.source(id(arg(a, 1)), toString(arg(a, 2)));
       return {};
     });
     // kind: shader | program
     with("log", [id](Context& c, const Args& a) -> Value {
       const bool program = toString(arg(a, 1)) == "program";
+      if (auto* s = program ? nullptr : c.shaderOf(id(arg(a, 2)))) {
+        if (c.isFine(*s)) return std::string();
+        c.compileNow(*s);
+      }
       GLint size = 0;
       program ? c.gl.GetProgramiv(id(arg(a, 2)), 0x8B84, &size) : c.gl.GetShaderiv(id(arg(a, 2)), 0x8B84, &size);
       std::string text(static_cast<size_t>(std::max(0, size)), '\0');
@@ -961,6 +1101,7 @@ class Registry {
     });
     with("bindAttribute", [id](Context& c, const Args& a) -> Value {
       c.gl.BindAttribLocation(id(arg(a, 1)), id(arg(a, 2)), toString(arg(a, 3)).c_str());
+      c.programs_[id(arg(a, 1))].places.push_back(std::to_string(id(arg(a, 2))) + " " + toString(arg(a, 3)));
       return {};
     });
     // kind: uniform | attribute | varying | block; program, index: "size,type,name"
@@ -992,6 +1133,7 @@ class Registry {
       const auto names = lines(toString(arg(a, 2)));
       std::vector<const char*> list;
       for (auto& name : names) list.push_back(name.c_str());
+      c.programs_[id(arg(a, 1))].varyings = true;
       c.gl.TransformFeedbackVaryings(id(arg(a, 1)), static_cast<GLsizei>(list.size()), list.data(), id(arg(a, 3)));
       return {};
     });

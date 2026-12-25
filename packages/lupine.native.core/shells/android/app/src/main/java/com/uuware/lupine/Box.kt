@@ -17,11 +17,13 @@ class Box(context: Context) : ViewGroup(context) {
   var baseAlpha = 1f
   /** invisible to touches, with everything inside */
   var through = false
-  /** overflow: hidden */
+  /**
+   * overflow: hidden. Not with clipChildren: Android then cuts each child at the child's own borders, so that a badge over
+   * the edge of a button is cut although there is room for it in this box.
+   */
   var clip = false
     set(value) {
       field = value
-      clipChildren = value
       clipToOutline = value
       invalidate()
     }
@@ -33,8 +35,37 @@ class Box(context: Context) : ViewGroup(context) {
     clipToPadding = false
   }
 
+  /**
+   * It is or was half transparent. Android then draws a view with all that is in it into a picture of the view's own size:
+   * a shadow and a badge over the edge were cut off. One with something outside gets no such picture, each part of it is
+   * half transparent for itself.
+   */
+  var fades = false
+    set(value) {
+      if (value && !field) invalidate() // the answer below is asked for while drawing
+      field = value || field
+    }
+  override fun hasOverlappingRendering() = !(fades && reaches(0f, 0f, width.toFloat(), height.toFloat()))
+
+  /** something is drawn outside of these borders (in the coordinates of this box) */
+  private fun reaches(l: Float, t: Float, r: Float, b: Float): Boolean {
+    if ((background as? Look)?.shadowOutside(l, t, r, b) == true) return true
+    if (clip) return false
+    for (i in 0 until childCount) {
+      val c = getChildAt(i)
+      if (c.visibility != VISIBLE || c.width == 0 || c.height == 0) continue
+      val x = c.left + c.translationX
+      val y = c.top + c.translationY
+      // half a pixel is only rounded
+      if (x < l - 1 || y < t - 1 || x + c.width > r + 1 || y + c.height > b + 1) return true
+      if (c is Box && c.reaches(l - x, t - y, r - x, b - y)) return true
+    }
+    return false
+  }
+
   override fun setPressed(pressed: Boolean) {
     super.setPressed(pressed)
+    if (feedback && hasOnClickListeners() && pressed) fades = true
     if (feedback && hasOnClickListeners()) alpha = if (pressed) baseAlpha * 0.6f else baseAlpha
   }
 
@@ -87,14 +118,14 @@ class Box(context: Context) : ViewGroup(context) {
   private fun drawChildren(canvas: Canvas) {
     val look = background as? Look
     if (!clip || look == null) return super.dispatchDraw(canvas)
-    if (look.uniform) super.dispatchDraw(canvas)
+    canvas.save()
+    if (look.uniform) canvas.clipRect(0, 0, width, height) // a canvas in memory knows no outlines
     else {
-      canvas.save()
       look.shape(path, 0f)
       canvas.clipPath(path)
-      super.dispatchDraw(canvas)
-      canvas.restore()
     }
+    super.dispatchDraw(canvas)
+    canvas.restore()
     look.drawBorder(canvas)
   }
 

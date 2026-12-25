@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPace, due } from './pace';
+import { createPace, due, inSteps } from './pace';
 
 /** a device that needs `ms(part)` for a picture, for some seconds; the parts that were asked for */
 const run = (pace: ReturnType<typeof createPace>, ms: (part: number) => number, o: { js?: number; seconds?: number; density?: number } = {}) => {
@@ -46,5 +46,23 @@ describe('pace', () => {
     };
     assert.deepEqual([60, 90, 120].map((hz) => drawn(hz, 30)), [30, 30, 30]);
     assert.deepEqual([60, 120].map((hz) => drawn(hz)), [60, 120]);
+  });
+});
+
+describe('inSteps', () => {
+  const steps = (dt: number) => {
+    const list: number[] = [];
+    inSteps(dt, (d) => list.push(d));
+    return list;
+  };
+  it('one step for a usual picture', () => assert.deepEqual([steps(1 / 60), steps(1 / 30), steps(0)], [[1 / 60], [1 / 30], [0]]));
+  it('several for a long one, none longer than 35 ms', () => {
+    assert.deepEqual(steps(0.1).length, 3);
+    assert.ok(Math.abs(steps(0.1).reduce((a, b) => a + b) - 0.1) < 1e-12 && Math.max(...steps(0.1)) <= 0.035);
+  });
+  it('a stiff spring comes to rest at 10 pictures in a second', () => {
+    let [x, v] = [1, 0];
+    for (let i = 0; i < 100; i++) inSteps(0.1, (d) => ((v += (-x * 900 - v * 17) * d), (x += v * d)));
+    assert.ok(Math.abs(x) < 0.001);
   });
 });

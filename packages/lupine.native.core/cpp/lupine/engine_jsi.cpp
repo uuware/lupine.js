@@ -3,6 +3,13 @@
 #include <jsi/jsi.h>
 
 #include "engine.h"
+#if LUPINE_TESTING
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <map>
+#include <set>
+#endif
 
 #ifdef LUPINE_AOT
 // lupine-native --aot: the app as machine code (shermes -exported-unit=lupine_app)
@@ -161,7 +168,59 @@ class JsiEngine : public JsEngine {
     }
   }
 
+#if LUPINE_TESTING
+  std::string profile(double what) override {
+    namespace sp = facebook::hermes::sampling_profiler;
+    auto* api = jsi::castInterface<facebook::hermes::IHermesRootAPI>(facebook::hermes::makeHermesRootAPI());
+    auto* hermes = jsi::castInterface<facebook::hermes::IHermes>(runtime_.get());
+    if (!api || !hermes) return "";
+    if (what > 0) {
+      hermes->registerForProfiling();
+      api->enableSamplingProfiler(hz_ = what);
+      return "on";
+    }
+    if (what == 0) {
+      api->disableSamplingProfiler();
+      hermes->unregisterForProfiling();
+      return "off";
+    }
+    // "12,34 name:line" of each function: how often it was at the top of the stack, and how often anywhere in it
+    const sp::Profile found = hermes->dumpSampledTraceToProfile();
+    uint64_t last = 0;
+    for (const auto& sample : found.getSamplesRange()) last = std::max(last, sample.getTimestamp());
+    std::map<std::string, std::pair<int, int>> names;
+    int count = 0;
+    for (const auto& sample : found.getSamplesRange()) {
+      if (static_cast<double>(last - sample.getTimestamp()) > -what * 1000) continue;
+      count++;
+      std::set<std::string> seen;
+      bool top = true;
+      for (const auto& frame : sample.getCallStackFramesRange()) {
+        std::string name;
+        if (auto* f = std::get_if<sp::ProfileSampleCallStackJSFunctionFrame>(&frame)) {
+          name = std::string(f->getFunctionName());
+          if (name.empty()) name = "?";
+          if (f->hasFunctionLineNumber()) name += ":" + std::to_string(f->getFunctionLineNumber());
+        } else if (auto* n = std::get_if<sp::ProfileSampleCallStackNativeFunctionFrame>(&frame)) name = "[" + std::string(n->getFunctionName()) + "]";
+        else if (auto* h = std::get_if<sp::ProfileSampleCallStackHostFunctionFrame>(&frame)) name = "<" + std::string(h->getFunctionName()) + ">";
+        else name = "(garbage collection)";
+        if (top) names[name].first++;
+        if (seen.insert(name).second) names[name].second++;
+        top = false;
+      }
+    }
+    std::vector<std::pair<std::string, std::pair<int, int>>> list(names.begin(), names.end());
+    std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.second.second > b.second.second; });
+    std::string out = std::to_string(count) + "," + std::to_string(static_cast<int>(hz_));
+    for (const auto& [name, n] : list) out += "\n" + std::to_string(n.first) + "," + std::to_string(n.second) + " " + name;
+    return out;
+  }
+#endif
+
  private:
+#if LUPINE_TESTING
+  double hz_ = 0;
+#endif
   template <typename F>
   bool guard(F&& fn) {
     try {

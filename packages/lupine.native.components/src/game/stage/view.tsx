@@ -1,6 +1,6 @@
 import { appState, Child, GL, GLContext, onFrame, Style, TouchEvent, ViewStyle } from 'lupine.native.core';
 import { createEffect, createSignal, onCleanup, untrack } from 'lupine.core';
-import { createPace, due, paced } from '../pace';
+import { createPace, due, paced, inSteps } from '../pace';
 import { Node, nodeAt, StageTouch, updateTree } from './nodes';
 import { createRenderer, stageStats } from './renderer';
 import { createTextures, Textures } from './textures';
@@ -82,8 +82,10 @@ export const StageView = (p: {
     setReady({
       stage,
       draw: (seconds) => {
-        updateTree(root, seconds);
-        made.update?.(seconds);
+        inSteps(seconds, (dt) => {
+          updateTree(root, dt);
+          made.update?.(dt);
+        });
         Object.assign(counts, renderer.render(root, size.width, size.height, background));
       },
       dispose: () => {

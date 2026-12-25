@@ -1,5 +1,13 @@
 import { Platform } from 'lupine.native.core';
 
+/** seconds: a swing or a spring that is computed in larger steps than this grows instead of coming to rest */
+const LONGEST = 0.035;
+/** The time since the last picture in steps of 35 ms at most: one, unless the device is very slow. */
+export const inSteps = (seconds: number, step: (dt: number) => void) => {
+  const n = Math.min(40, Math.max(1, Math.ceil(seconds / LONGEST - 1e-6)));
+  for (let i = 0; i < n; i++) step(seconds / n);
+};
+
 /** what part of the pixels of a side is drawn; the system makes the picture as large as the view again */
 const STEPS = [1, 0.82, 0.68, 0.56];
 /** never coarser than this: pixels for a point */

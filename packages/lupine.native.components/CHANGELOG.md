@@ -7,6 +7,8 @@
 - Games in 3D open faster: `roundBox`, `paintTogether` and three's own loops over points (moving a geometry, the sphere around it, normals) run as plain loops, 5 to 14 times as fast on engines without a JIT, with the same results. `paintTogether(parts, { indexed: true })` keeps shared corners once: less for the graphics card to do.
 - Games: songs are planned 1.2 s ahead instead of 0.35 s, so a page that takes long to make leaves no hole in them, and the app wakes 4 times a second for them instead of 12.
 - `ThreeView`: with `spread` a world is made over several frames, shaders and textures as well, instead of all before the next picture; `waiting` is shown meanwhile, and `make` may be a `function*`.
+- `game/stage`: pages with a stage open faster: the colors of its pictures are multiplied by their alpha in C++. In JavaScript that was 300 to 500 ms of a computer, nine tenths of the time in which such a page opened.
+- `StageView` and `ThreeView`: when a picture took more than 35 ms, what moves is computed in several steps of that length at most. Stiff springs grew without end on a phone with fewer than 10 to 25 pictures in a second, until everything had flown out of the view.
 
 ## 1.1.9 — 2026-12-23
 
