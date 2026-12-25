@@ -945,6 +945,7 @@ void AppleHost::loadImage(NSString* src, NSString* headers, void (^done)(CGImage
   dispatch_once(&once, ^{
     cache = [NSCache new];
     cache.countLimit = 200;
+    cache.totalCostLimit = 64 << 20; // bytes: large pictures don't stay for ever
     queue = dispatch_queue_create("lupine.images", DISPATCH_QUEUE_CONCURRENT);
   });
   NSString* key = headers.length ? [NSString stringWithFormat:@"%@\n%@", src, headers] : src;
@@ -961,7 +962,7 @@ void AppleHost::loadImage(NSString* src, NSString* headers, void (^done)(CGImage
     dispatch_async(queue, ^{
       CGImageRef image = decodeImage(data);
       dispatch_async(dispatch_get_main_queue(), ^{
-        if (image) [cache setObject:(__bridge id)image forKey:key];
+        if (image) [cache setObject:(__bridge id)image forKey:key cost:CGImageGetBytesPerRow(image) * CGImageGetHeight(image)];
         done(image, image ? nil : error ?: @"not an image");
         if (image) CGImageRelease(image);
       });

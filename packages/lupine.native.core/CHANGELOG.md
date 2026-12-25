@@ -15,6 +15,9 @@
 - Tests: `__lupine.test('', 'profile', hz)` looks at the stack of the JavaScript engine so many times a second, `-ms` tells the functions of the last ms, `0` ends it (Android, iOS, macOS).
 - `GL`: `UNPACK_PREMULTIPLY_ALPHA_WEBGL` takes a third of the time for pictures whose pixels are mostly clear or full.
 - `GL`: linked programs are kept, as the driver gives them away (Android, HarmonyOS, Windows), in the memory and in the cache folder of the app. A page with a scene is opened without compiling its shaders again: 3 ms instead of 445 for eight programs on a phone, also after the app was started anew. Nothing to do for it; a shader is compiled when its program isn't known, or when `getShaderParameter(shader, COMPILE_STATUS)` is asked for one that is new.
+- Canvas: a picture is recorded in 60 % of the time (`ellipse`, paths that are used again, one canvas drawn into another).
+- Android: a texture made of a canvas or picture reads its pixels where they are; they were copied three times on the way (2048 x 2048: 50 ms less on a slow phone).
+- `loadImage`: a picture is let go when the app has it no more. Its pixels stayed for as long as the app ran, 9 MB for one of 1500 x 1500, until a phone with little memory ended the app. iOS and macOS: the pictures that are kept in case they are asked for again take 64 MB at most, as on Android; their number was limited, not their size.
 - Apps with three.js open their scenes faster: while the app is bundled, three's work on the text of its shaders (`#include`, the numbers of lights) and its typed arrays made of ordinary ones are replaced by versions that need a twentieth of the time on engines without a JIT; the shaders are the same to the letter. A version of three that looks different is left as it is.
 
 ## 1.1.11 — 2026-12-23

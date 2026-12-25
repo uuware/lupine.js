@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstring>
 #include <mutex>
@@ -83,6 +84,30 @@ class JavaString {
   jstring ref_;
 };
 
+// the pixels of a bitmap as RGBA, not premultiplied
+void copyStraight(const AndroidBitmapInfo& info, const void* data, uint8_t* out) {
+  // a division for each part of a half-transparent pixel is slow: multiplied with 2^32 / alpha instead, the same results
+  static const auto inverse = [] {
+    std::array<uint64_t, 256> all{};
+    for (uint64_t a = 1; a < 256; a++) all[a] = (uint64_t{1} << 32) / a + 1;
+    return all;
+  }();
+  // the flags came with API 30; before, all bitmaps that apps make are premultiplied
+  const bool straight = (info.flags & ANDROID_BITMAP_FLAGS_ALPHA_MASK) == ANDROID_BITMAP_FLAGS_ALPHA_UNPREMUL;
+  const size_t row = static_cast<size_t>(info.width) * 4;
+  for (uint32_t y = 0; y < info.height; y++) {
+    auto* q = out + row * y;
+    std::memcpy(q, static_cast<const uint8_t*>(data) + static_cast<size_t>(info.stride) * y, row);
+    if (straight) continue;
+    for (uint32_t x = 0; x < info.width; x++, q += 4) {
+      const uint32_t a = q[3];
+      if (a == 255 || a == 0) continue;
+      const uint64_t k = inverse[a];
+      for (int i = 0; i < 3; i++) q[i] = static_cast<uint8_t>(std::min<uint64_t>(255, ((q[i] * 255u + a / 2) * k) >> 32));
+    }
+  }
+}
+
 class AndroidHost : public Host {
  public:
   AndroidHost(JNIEnv* env, jobject host) : env_(env), host_(env->NewGlobalRef(host)) {
@@ -115,6 +140,7 @@ class AndroidHost : public Host {
     double_ = global("java/lang/Double");
     string_ = global("java/lang/String");
     bytes_ = global("[B");
+    bitmap_ = global("android/graphics/Bitmap");
     booleanOf_ = env->GetStaticMethodID(boolean_, "valueOf", "(Z)Ljava/lang/Boolean;");
     doubleOf_ = env->GetStaticMethodID(double_, "valueOf", "(D)Ljava/lang/Double;");
     auto text = [&](const char* method) { return take(static_cast<jstring>(env->CallObjectMethod(host, env->GetMethodID(cls, method, "()Ljava/lang/String;")))); };
@@ -274,6 +300,15 @@ class AndroidHost : public Host {
       std::vector<uint8_t> data(static_cast<size_t>(env->GetArrayLength(array)));
       env->GetByteArrayRegion(array, 0, static_cast<jsize>(data.size()), reinterpret_cast<jbyte*>(data.data()));
       value = makeBytes(std::move(data));
+    } else if (env->IsInstanceOf(o, bitmap_)) {
+      // its pixels, without a stop in Kotlin: 16 MB for a texture of 2048 x 2048
+      AndroidBitmapInfo info{};
+      void* pixels = nullptr;
+      if (AndroidBitmap_getInfo(env, o, &info) != 0 || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || AndroidBitmap_lockPixels(env, o, &pixels) != 0) throw std::runtime_error("can't read the pixels of the picture");
+      std::vector<uint8_t> data(static_cast<size_t>(info.width) * info.height * 4);
+      copyStraight(info, pixels, data.data());
+      AndroidBitmap_unlockPixels(env, o);
+      value = makeBytes(std::move(data));
     }
     env->DeleteLocalRef(o);
     return value;
@@ -394,7 +429,7 @@ class AndroidHost : public Host {
   jmethodID createView_, destroyView_, insertView_, detachView_, setProp_, setPadding_, listen_, setFrame_,
       setContentSize_, measure_, setTimer_, setTranslate_, language_, getItem_, setItem_, command_, draw_, call_, callSync_,
       requestFrame_, fontsChanged_, booleanOf_, doubleOf_, test_ = nullptr;
-  jclass object_, boolean_, number_, double_, string_, bytes_;
+  jclass object_, boolean_, number_, double_, string_, bytes_, bitmap_;
   std::string documents_, cache_;
   AAssetManager* assets_;
   int wake_;
@@ -418,19 +453,7 @@ LUPINE_JNI(jboolean, nativePixels)(JNIEnv* env, jclass, jobject bitmap, jbyteArr
   if (AndroidBitmap_lockPixels(env, bitmap, &data) != 0) return false; // on the graphics card
   auto* bytes = static_cast<uint8_t*>(env->GetPrimitiveArrayCritical(out, nullptr));
   if (bytes) {
-    // the flags came with API 30; before, all bitmaps that apps make are premultiplied
-    const bool straight = (info.flags & ANDROID_BITMAP_FLAGS_ALPHA_MASK) == ANDROID_BITMAP_FLAGS_ALPHA_UNPREMUL;
-    for (uint32_t y = 0; y < info.height; y++) {
-      const auto* p = static_cast<const uint8_t*>(data) + static_cast<size_t>(info.stride) * y;
-      auto* q = bytes + at + static_cast<size_t>(info.width) * 4 * y;
-      std::memcpy(q, p, static_cast<size_t>(info.width) * 4);
-      if (straight) continue;
-      for (uint32_t x = 0; x < info.width; x++, q += 4) {
-        const uint32_t a = q[3];
-        if (a == 255 || a == 0) continue;
-        for (int i = 0; i < 3; i++) q[i] = static_cast<uint8_t>(std::min(255u, (q[i] * 255u + a / 2) / a));
-      }
-    }
+    copyStraight(info, data, bytes + at);
     env->ReleasePrimitiveArrayCritical(out, bytes, 0);
   }
   AndroidBitmap_unlockPixels(env, bitmap);

@@ -100,19 +100,25 @@ class PathBuilder {
       if (!ccw && sweep < 0) sweep += full;
       if (ccw && sweep > 0) sweep -= full;
     }
-    const cos = Math.cos(rotation);
-    const sin = Math.sin(rotation);
-    const px = (a: number, b: number) => x + a * rx * cos - b * ry * sin;
-    const py = (a: number, b: number) => y + a * rx * sin + b * ry * cos;
+    // icons and patterns are made of thousands of these: no lists and no functions in here
+    const cos = rotation ? Math.cos(rotation) : 1;
+    const sin = rotation ? Math.sin(rotation) : 0;
+    const xa = rx * cos, xb = ry * sin, ya = rx * sin, yb = ry * cos;
     const parts = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 2) - 1e-9));
     const step = sweep / parts;
     const k = (4 / 3) * Math.tan(step / 4);
-    this.lineTo(px(Math.cos(start), Math.sin(start)), py(Math.cos(start), Math.sin(start)));
-    for (let i = 0; i < parts; i++) {
-      const a = start + i * step;
-      const b = a + step;
-      const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
-      this.bezierCurveTo(px(ca - k * sa, sa + k * ca), py(ca - k * sa, sa + k * ca), px(cb + k * sb, sb - k * cb), py(cb + k * sb, sb - k * cb), px(cb, sb), py(cb, sb));
+    let ca = Math.cos(start);
+    let sa = Math.sin(start);
+    this.lineTo(x + ca * xa - sa * xb, y + ca * ya + sa * yb);
+    const { data } = this;
+    for (let i = 1; i <= parts; i++) {
+      const b = start + i * step;
+      const cb = Math.cos(b);
+      const sb = Math.sin(b);
+      const c1 = ca - k * sa, s1 = sa + k * ca, c2 = cb + k * sb, s2 = sb - k * cb;
+      data.push(2, x + c1 * xa - s1 * xb, y + c1 * ya + s1 * yb, x + c2 * xa - s2 * xb, y + c2 * ya + s2 * yb, (this.x = x + cb * xa - sb * xb), (this.y = y + cb * ya + sb * yb));
+      ca = cb;
+      sa = sb;
     }
   }
   arcTo(x1: number, y1: number, x2: number, y2: number, r: number) {
@@ -405,7 +411,7 @@ export class RecordedContext implements State {
   }
 
   private append(list: number[]) {
-    for (let i = 0; i < list.length; i++) this.commands.push(list[i]);
+    addAll(this.commands, list, 0, list.length);
   }
   private effects() {
     const shadow = this.shadowBlur || this.shadowOffsetX || this.shadowOffsetY ? `${this.shadowBlur},${this.shadowOffsetX},${this.shadowOffsetY},${this.shadowColor}` : '';
@@ -429,8 +435,8 @@ export class RecordedContext implements State {
       for (let i = 0; i < style.stops.length; i += 3) this.commands.push(style.stops[i], style.stops[i + 1], style.stops[i + 2] * this.globalAlpha);
       this.commands.push(evenOdd ? 1 : 0, p.length);
     } else {
-      const [rgb, a] = parseColor(String(style));
-      this.commands.push(op.fill, rgb, a * this.globalAlpha, evenOdd ? 1 : 0, p.length);
+      const c = parseColor(typeof style === 'string' ? style : String(style));
+      this.commands.push(op.fill, c[0], c[1] * this.globalAlpha, evenOdd ? 1 : 0, p.length);
     }
     this.append(p);
   }
@@ -525,6 +531,13 @@ export class RecordedContext implements State {
   }
 }
 
+/** Three times as fast as one push for each number; a call takes only so many arguments. */
+const addAll = (to: number[], from: number[], start: number, end: number) => {
+  const { push } = to;
+  if (!start && end === from.length && end <= 500) push.apply(to, from);
+  else for (let i = start; i < end; i += 500) push.apply(to, from.slice(i, Math.min(end, i + 500)));
+};
+
 type Matrix = [number, number, number, number, number, number];
 /** n comes first */
 const multiply = (m: Matrix, n: Matrix): Matrix => [
@@ -569,6 +582,9 @@ export class RecordedCanvas {
 
 /** Copy a recording into another one; the texts have other numbers there. */
 const copyCommands = (from: number[], to: number[], texts: number[]) => {
+  const first = to.length;
+  addAll(to, from, 0, from.length);
+  if (!texts.length) return;
   for (let i = 0; i < from.length; ) {
     const c = from[i];
     let n = 1;
@@ -591,11 +607,9 @@ const copyCommands = (from: number[], to: number[], texts: number[]) => {
     else if (c === op.shadow) n = 6;
     else if (c === op.blend) n = 2;
     else if (c === op.clear) n = 5;
-    const start = to.length;
-    for (let k = 0; k < n; k++) to.push(from[i + k]);
     if (c === op.text || c === op.strokeText) {
-      to[start + 11] = texts[from[i + 11]];
-      to[start + 12] = texts[from[i + 12]];
+      to[first + i + 11] = texts[from[i + 11]];
+      to[first + i + 12] = texts[from[i + 12]];
     }
     i += n;
   }

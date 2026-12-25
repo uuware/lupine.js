@@ -230,6 +230,19 @@ const services = async () => {
     }
     return 'both';
   }, 'both');
+  await attempt('a picture nobody has any more is let go', async () => {
+    if (Platform.OS === 'weapp' || Platform.OS === 'douyin' || Platform.OS === 'minigame') return 'let go'; // the platform does that
+    await files.write(`${dir}/large.png`, await paintPng(1000, 1000, 1, (ctx) => ctx.fillRect(0, 0, 1000, 1000)));
+    const load = async () => ((await loadImage(`${dir}/large.png`)) as any).id as number;
+    const first = await load();
+    for (let i = 0; i < 400; i++) {
+      await load();
+      if (i % 20 < 19) continue;
+      await new Promise((done) => setTimeout(done, 20));
+      try { modules.callSync('image.pixels', first); } catch { return 'let go'; }
+    }
+    return 'kept';
+  }, 'let go');
   await attempt('picture from data', async () => ((i) => `${i.width}x${i.height}`)(await loadImage(pixels)), '2x2');
   await attempt('unknown function', () => modules.call('no.such').then(() => 'answer', () => 'error'), 'error');
   check('URL, TextDecoder, atob', `${new URL('/b?c=1', 'https://a.example/x').href} ${new TextDecoder().decode(new TextEncoder().encode('你'))} ${atob(btoa('ab'))}`, 'https://a.example/b?c=1 你 ab');

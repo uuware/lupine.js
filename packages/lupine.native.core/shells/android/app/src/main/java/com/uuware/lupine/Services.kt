@@ -147,13 +147,13 @@ class Services(private val context: Activity, private val images: Images, privat
       images.free((a[0] as Double).toInt())
       null
     }
-    "image.pixels" -> pixels(images[(a[0] as Double).toInt()] ?: throw IllegalArgumentException("no such image"))
+    "image.pixels" -> raw(images[(a[0] as Double).toInt()] ?: throw IllegalArgumentException("no such image"))
     "image.create" -> {
       val bitmap = Bitmap.createBitmap((a[1] as Double).toInt(), (a[2] as Double).toInt(), Bitmap.Config.ARGB_8888)
       if (!LupineHost.nativePicture(bitmap, a[0] as ByteArray)) throw IllegalArgumentException("not as many pixels as the picture has")
       images.add(bitmap).toDouble()
     }
-    "canvas.pixels" -> pixels(paintCanvas(a))
+    "canvas.pixels" -> raw(paintCanvas(a))
     "launchArgs" -> context.intent?.getStringExtra("args") ?: ""
     else -> throw IllegalArgumentException("no such function: $name")
   }
@@ -179,6 +179,9 @@ class Services(private val context: Activity, private val images: Images, privat
     drawing.paint(canvas, images, true)
     return bitmap
   }
+
+  /** The C++ side reads such a bitmap itself: RGBA, not premultiplied. */
+  private fun raw(bitmap: Bitmap): Any = if (bitmap.config == Bitmap.Config.ARGB_8888) bitmap else pixels(bitmap)
 
   /** RGBA, not premultiplied */
   private fun pixels(bitmap: Bitmap): ByteArray {

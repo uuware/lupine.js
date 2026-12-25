@@ -168,7 +168,8 @@ installServices({
   createPath: (d) => new RecordedPath(d),
   loadImage: async (src, headers) => {
     const [id, width, height] = String(await call('image.load', src, headers)).split(',').map(Number);
-    return { id, width, height } as any;
+    // the host lets go of it when nobody has this object any more
+    return { id, width, height, handle: native.handle?.(-id, width * height * 4) } as any;
   },
   loadFont: async (family, src) => {
     let file = src;
