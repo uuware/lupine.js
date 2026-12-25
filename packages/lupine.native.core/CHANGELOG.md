@@ -5,6 +5,9 @@
 - HarmonyOS: the `repeat` of a view is run by the system, as on iOS: no frames and no JavaScript while something only turns, beats or shines (it was 60 to 120 frames a second in JavaScript). One with a `rest` is still moved in JavaScript.
 - `onMotion`: the sensors are switched on and off on a thread of their own (Android: 4 sensors, 5 to 25 ms each, 80 ms of a frame on a slow phone), and stay on for a second after the last listener is gone. What listens again at once, or in every other turn of a game, costs nothing.
 - HarmonyOS: timers of 0 ms that set each other (a long job cut into pieces with `setTimeout(…, 0)`) leave the system its turn. The app was frozen until the job was done, and ended by the system after 6 seconds.
+- The JavaScript engine is built for speed instead of size: scripts are 10 % faster (JSON, objects and garbage collection 15 %), apps 0.3 MB larger. It is built anew once per platform, about 10 minutes each.
+- `lupine-native`: a build whose engine is there no longer waits for another one that is making it for a different platform.
+- Android: pixels of a canvas or picture (`getImageData`, textures of a `GL`, `createPicture`) are read and written natively: a texture of 1024 x 640 took 40 ms on a slow phone.
 
 ## 1.1.11 — 2026-12-23
 

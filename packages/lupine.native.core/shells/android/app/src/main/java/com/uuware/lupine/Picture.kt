@@ -45,7 +45,8 @@ class Picture(host: ModuleHost) : Module(host) {
     ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN).putInt(w).putInt(h)
     val row = IntArray(w)
     var at = 8
-    for (y in 0 until h) {
+    val done = LupineHost.nativePixels(bitmap, out, at)
+    if (!done) for (y in 0 until h) {
       bitmap.getPixels(row, 0, w, 0, y, w, 1) // not premultiplied
       for (c in row) {
         out[at] = (c shr 16).toByte()

@@ -858,7 +858,7 @@ void Context::upload(bool sub, bool picture, GLenum target, GLint level, GLint i
   for (size_t i = 0; i < height; i++) {
     const uint8_t* p = from + skip + row * (flipY_ ? height - 1 - i : i);
     uint8_t* q = out.data() + width * size * i;
-    if (!picture && !multiply) {
+    if (!multiply && size == pixel) {
       std::memcpy(q, p, width * size);
       continue;
     }

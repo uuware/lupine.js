@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Point
 import android.os.Build
 import android.os.Handler
@@ -1037,6 +1038,10 @@ class LupineHost(private val context: Activity, private val root: Box) {
   companion object {
     /** 0xAARRGGBB, or the smallest number if it isn't a color */
     @JvmStatic external fun nativeColor(text: String): Long
+    /** RGBA, not premultiplied, from `at` on; false: this kind of bitmap can't be read so */
+    @JvmStatic external fun nativePixels(bitmap: Bitmap, out: ByteArray, at: Int): Boolean
+    /** the other way round: into a bitmap of Android (ARGB_8888) */
+    @JvmStatic external fun nativePicture(bitmap: Bitmap, from: ByteArray): Boolean
 
     private const val ROOT = 1
     private const val NULL = 0

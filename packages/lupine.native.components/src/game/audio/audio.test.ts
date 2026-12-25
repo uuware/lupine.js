@@ -41,6 +41,10 @@ const fake = () => {
   return ctx;
 };
 const moment = (ms = 5) => new Promise((r) => setTimeout(r, ms));
+/** a busy computer takes its time */
+const until = async (ok: () => boolean) => {
+  for (let i = 0; i < 400 && !ok(); i++) await moment();
+};
 
 describe('sounds', () => {
   it('noise is made once', () => {
@@ -60,7 +64,7 @@ describe('sounds', () => {
     const build = () => {};
     for (let i = 0; i < 3; i++) for (const k of ['a', 'b', 'c']) assert.strictEqual(renders.get(k, 8000, 1, build), undefined);
     assert.strictEqual(renders.get('rare', 8000, 1, build, 2), undefined);
-    await moment(60);
+    await until(() => rendered === 3 && !now && renders.seconds() === 3);
     assert.deepStrictEqual(['a', 'b', 'c'].map((k) => renders.get(k, 8000, 1, build).n), [1, 2, 3]);
     assert.strictEqual(most, 1);
     assert.strictEqual(renders.seconds(), 3);
@@ -68,7 +72,7 @@ describe('sounds', () => {
   it('do not take more than allowed, and go on without a renderer', async () => {
     const renders = createRenders({ offline: () => fake(), wait: 0, most: 2 });
     for (const k of ['a', 'b', 'c']) renders.get(k, 8000, 1, () => {});
-    await moment(40);
+    await until(() => !!renders.get('b', 8000, 1, () => {}));
     assert.deepStrictEqual(['a', 'b', 'c'].map((k) => !!renders.get(k, 8000, 1, () => {})), [true, true, false]);
     const none = createRenders({ offline: () => { throw new Error('none'); }, wait: 0 });
     none.get('a', 8000, 1, () => {});

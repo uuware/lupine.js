@@ -1,5 +1,6 @@
 // The Android host: forwards to LupineHost.kt.
 #include <android/asset_manager_jni.h>
+#include <android/bitmap.h>
 #include <android/log.h>
 #include <android/looper.h>
 #include <fcntl.h>
@@ -10,6 +11,7 @@
 #include <sys/eventfd.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <bit>
 #include <cstring>
 #include <mutex>
@@ -405,6 +407,58 @@ AndroidHost* at(jlong handle) { return reinterpret_cast<AndroidHost*>(handle); }
 } // namespace
 
 #define LUPINE_JNI(type, name) extern "C" JNIEXPORT type JNICALL Java_com_uuware_lupine_LupineHost_##name
+
+// pixels between a bitmap (premultiplied) and RGBA (not premultiplied). In Kotlin this took 40 ms for a picture of 1024 x 640
+// on a slow phone, where it isn't compiled yet when a game starts
+LUPINE_JNI(jboolean, nativePixels)(JNIEnv* env, jclass, jobject bitmap, jbyteArray out, jint at) {
+  AndroidBitmapInfo info{};
+  void* data = nullptr;
+  if (AndroidBitmap_getInfo(env, bitmap, &info) != 0 || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888) return false;
+  if (at < 0 || static_cast<uint64_t>(env->GetArrayLength(out)) < static_cast<uint64_t>(at) + static_cast<uint64_t>(info.width) * info.height * 4) return false;
+  if (AndroidBitmap_lockPixels(env, bitmap, &data) != 0) return false; // on the graphics card
+  auto* bytes = static_cast<uint8_t*>(env->GetPrimitiveArrayCritical(out, nullptr));
+  if (bytes) {
+    // the flags came with API 30; before, all bitmaps that apps make are premultiplied
+    const bool straight = (info.flags & ANDROID_BITMAP_FLAGS_ALPHA_MASK) == ANDROID_BITMAP_FLAGS_ALPHA_UNPREMUL;
+    for (uint32_t y = 0; y < info.height; y++) {
+      const auto* p = static_cast<const uint8_t*>(data) + static_cast<size_t>(info.stride) * y;
+      auto* q = bytes + at + static_cast<size_t>(info.width) * 4 * y;
+      std::memcpy(q, p, static_cast<size_t>(info.width) * 4);
+      if (straight) continue;
+      for (uint32_t x = 0; x < info.width; x++, q += 4) {
+        const uint32_t a = q[3];
+        if (a == 255 || a == 0) continue;
+        for (int i = 0; i < 3; i++) q[i] = static_cast<uint8_t>(std::min(255u, (q[i] * 255u + a / 2) / a));
+      }
+    }
+    env->ReleasePrimitiveArrayCritical(out, bytes, 0);
+  }
+  AndroidBitmap_unlockPixels(env, bitmap);
+  return bytes != nullptr;
+}
+LUPINE_JNI(jboolean, nativePicture)(JNIEnv* env, jclass, jobject bitmap, jbyteArray from) {
+  AndroidBitmapInfo info{};
+  void* data = nullptr;
+  if (AndroidBitmap_getInfo(env, bitmap, &info) != 0 || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888) return false;
+  if (static_cast<uint64_t>(env->GetArrayLength(from)) < static_cast<uint64_t>(info.width) * info.height * 4) return false;
+  if (AndroidBitmap_lockPixels(env, bitmap, &data) != 0) return false;
+  auto* bytes = static_cast<const uint8_t*>(env->GetPrimitiveArrayCritical(from, nullptr));
+  if (bytes) {
+    for (uint32_t y = 0; y < info.height; y++) {
+      const auto* p = bytes + static_cast<size_t>(info.width) * 4 * y;
+      auto* q = static_cast<uint8_t*>(data) + static_cast<size_t>(info.stride) * y;
+      std::memcpy(q, p, static_cast<size_t>(info.width) * 4);
+      for (uint32_t x = 0; x < info.width; x++, q += 4) {
+        const uint32_t a = q[3];
+        if (a == 255) continue;
+        for (int i = 0; i < 3; i++) q[i] = static_cast<uint8_t>((q[i] * a + 127) / 255);
+      }
+    }
+    env->ReleasePrimitiveArrayCritical(from, const_cast<uint8_t*>(bytes), JNI_ABORT);
+  }
+  AndroidBitmap_unlockPixels(env, bitmap);
+  return bytes != nullptr;
+}
 
 LUPINE_JNI(jlong, nativeCreate)(JNIEnv* env, jobject self, jfloat density) {
   auto* host = new AndroidHost(env, self);

@@ -4,6 +4,7 @@
 
 - Games: a sound that is described by tones is played from a buffer from the second time on, and so are the notes of songs. A sound of many tones took 10 ms of a slow phone each time it was played, and left dozens of nodes to be collected. Noise is made once, not for every drum and splash.
 - Games: what `store.getJson` returns is parsed once while a page is made, not at every read, and `createProgress` sorts the solved levels once. A page whose rows each asked how far one is took seconds on a slow phone. Don't change the object you get; the new `store.copyJson` gives one of your own.
+- Games in 3D open faster: `roundBox`, `paintTogether` and three's own loops over points (moving a geometry, the sphere around it, normals) run as plain loops, 5 to 14 times as fast on engines without a JIT, with the same results. `paintTogether(parts, { indexed: true })` keeps shared corners once: less for the graphics card to do.
 
 ## 1.1.9 — 2026-12-23
 

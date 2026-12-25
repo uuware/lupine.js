@@ -38,11 +38,16 @@ const lock = async (file) => {
   }
 };
 
+// -O3: scripts are 10 % faster than with -Os (JSON, objects and garbage 15 %) for 0.3 MB (measured on an Android phone)
+const TYPE = 'Release';
+
 /**
  * @param {{ platform: 'windows' | 'macos' | 'ios' | 'android', arch: string, simulator?: boolean, mingw?: string, toolchain?: string, sdk?: string }} target
  * @returns {Promise<string>} a folder with include and lib
  */
 exports.build = async (target) => {
+  const { result, done } = await place(target);
+  if (done) return result;
   // one at a time: they share the source
   const free = await lock(path.join(root, 'hermes-source.lock'));
   try {
@@ -90,6 +95,20 @@ const prepare = (name, { commit, version }) => {
   return { work, source, log, run };
 };
 
+/** Where the result for a target is, and whether all of it is there. */
+const place = async ({ platform, arch, simulator, mingw, aot }) => {
+  const { commit } = await deps.hermes();
+  const name = ['hermes', platform, simulator && 'simulator', platform === 'windows' && !mingw && 'msvc', arch].filter(Boolean).join('-');
+  // what is ours in it counts, too
+  const wanted = [commit, TYPE, ...fs.readdirSync(unicode).filter((f) => /^\w+\.(cpp|h)$/.test(f)).sort().map((f) => fs.readFileSync(path.join(unicode, f), 'utf8'))].join('\n');
+  // projects with other versions may share the folder
+  const result = path.join(root, `${name}-${crypto.createHash('sha256').update(wanted).digest('hex').slice(0, 8)}`);
+  const stamp = path.join(result, '.commit');
+  const built = fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === wanted;
+  // --aot: also the headers that the C of shermes needs (made for builds of before by configuring only)
+  return { name, wanted, result, stamp, built, done: built && (!aot || fs.existsSync(path.join(result, 'aot'))) };
+};
+
 const build = async (target) => {
   const { platform, arch, simulator, mingw, toolchain, sdk } = target;
   // that of Android has Ninja with it: Windows has no make
@@ -97,18 +116,12 @@ const build = async (target) => {
   const cmake = android ? android.cmake : 'cmake';
   const { commit, version } = await deps.hermes();
   const hermesc = await deps.hermesc();
-  const name = ['hermes', platform, simulator && 'simulator', platform === 'windows' && !mingw && 'msvc', arch].filter(Boolean).join('-');
-  // what is ours in it counts, too
-  const wanted = [commit, ...fs.readdirSync(unicode).filter((f) => /^\w+\.(cpp|h)$/.test(f)).sort().map((f) => fs.readFileSync(path.join(unicode, f), 'utf8'))].join('\n');
-  // projects with other versions may share the folder
-  const result = path.join(root, `${name}-${crypto.createHash('sha256').update(wanted).digest('hex').slice(0, 8)}`);
-  const stamp = path.join(result, '.commit');
-  const done = fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === wanted;
-  // --aot: also the headers that the C of shermes needs (made for builds of before by configuring only)
-  if (done && (!target.aot || fs.existsSync(path.join(result, 'aot')))) return result;
+  // again: another build may have made it while this one waited
+  const { name, wanted, result, stamp, built, done } = await place(target);
+  if (done) return result;
 
   const { work, source, log, run } = prepare(name, { commit, version });
-  const configureOnly = done;
+  const configureOnly = built;
   console.log(configureOnly ? `[lupine-native] Hermes ${version} for ${name.slice(7)}: what --aot needs` : `[lupine-native] building Hermes ${version} for ${name.slice(7)}, once, about 10 minutes (${path.relative(process.cwd(), log)})`);
   // the compiler for the scripts that are part of Hermes
   const host = path.join(work, 'host.cmake');
@@ -123,7 +136,7 @@ const build = async (target) => {
 
   const apple = platform === 'macos' || platform === 'ios';
   const options = {
-    CMAKE_BUILD_TYPE: 'MinSizeRel',
+    CMAKE_BUILD_TYPE: TYPE,
     CMAKE_POSITION_INDEPENDENT_CODE: 'ON',
     HERMES_ENABLE_TEST_SUITE: 'OFF',
     HERMES_ENABLE_TOOLS: 'OFF',
@@ -152,7 +165,7 @@ const build = async (target) => {
     fs.rmSync(build, { recursive: true, force: true });
     return result;
   }
-  run(cmake, ['--build', build, '--config', 'MinSizeRel', '--target', 'hermesvmlean_a', '--parallel', String(Math.max(2, Math.floor(os.cpus().length / 2)))]);
+  run(cmake, ['--build', build, '--config', TYPE, '--target', 'hermesvmlean_a', '--parallel', String(Math.max(2, Math.floor(os.cpus().length / 2)))]);
 
   fs.rmSync(result, { recursive: true, force: true });
   fs.mkdirSync(path.join(result, 'lib'), { recursive: true });

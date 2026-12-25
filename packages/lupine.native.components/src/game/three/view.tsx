@@ -2,6 +2,7 @@ import { appState, Child, GL, GLContext, onFrame, Style, TouchEvent, ViewStyle }
 import { createEffect, createSignal, onCleanup, untrack } from 'lupine.core';
 import * as THREE from 'three';
 import { createPace, due, paced } from '../pace';
+import { quicken } from './quick';
 
 /** What a game draws; made once for each view. */
 export interface World {
@@ -24,6 +25,7 @@ const isSlow = (gl: GLContext) => /software|swiftshader/i.test(gl.getParameter(g
 
 /** shadows: soft ones, where there is a graphics card. The background stays clear. */
 export const createRenderer = (gl: GLContext, o: { shadows?: boolean } = {}) => {
+  quicken();
   const renderer = new THREE.WebGLRenderer({ canvas: gl.canvas as any, context: gl as any, antialias: true, alpha: true });
   renderer.setPixelRatio(isSlow(gl) ? 0.5 : Math.min(2, gl.drawingBufferWidth / gl.canvas.clientWidth || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -125,6 +127,7 @@ export const ThreeView = (p: {
       testID={p.testID} grabTouches alpha style={{ flex: 1, ...p.style }}
       onError={setFailure}
       onContext={(gl) => {
+        quicken();
         const w = untrack(() => p.make(gl));
         w.resize(size.width, size.height);
         if (paced && !p.sharp) watch(w);

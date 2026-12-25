@@ -149,10 +149,9 @@ class Services(private val context: Activity, private val images: Images, privat
     }
     "image.pixels" -> pixels(images[(a[0] as Double).toInt()] ?: throw IllegalArgumentException("no such image"))
     "image.create" -> {
-      val data = ByteBuffer.wrap(a[0] as ByteArray).asIntBuffer()
-      val colors = IntArray(data.remaining()).also { data.get(it) }
-      for (i in colors.indices) colors[i] = (colors[i] ushr 8) or (colors[i] shl 24)
-      images.add(Bitmap.createBitmap(colors, (a[1] as Double).toInt(), (a[2] as Double).toInt(), Bitmap.Config.ARGB_8888)).toDouble()
+      val bitmap = Bitmap.createBitmap((a[1] as Double).toInt(), (a[2] as Double).toInt(), Bitmap.Config.ARGB_8888)
+      if (!LupineHost.nativePicture(bitmap, a[0] as ByteArray)) throw IllegalArgumentException("not as many pixels as the picture has")
+      images.add(bitmap).toDouble()
     }
     "canvas.pixels" -> pixels(paintCanvas(a))
     "launchArgs" -> context.intent?.getStringExtra("args") ?: ""
@@ -183,10 +182,14 @@ class Services(private val context: Activity, private val images: Images, privat
 
   /** RGBA, not premultiplied */
   private fun pixels(bitmap: Bitmap): ByteArray {
+    val out = ByteArray(bitmap.width * bitmap.height * 4)
+    if (LupineHost.nativePixels(bitmap, out, 0)) return out
+    // pixels of another kind, or only on the graphics card
     val colors = IntArray(bitmap.width * bitmap.height)
     bitmap.getPixels(colors, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
     for (i in colors.indices) colors[i] = (colors[i] shl 8) or (colors[i] ushr 24)
-    return ByteArray(colors.size * 4).also { ByteBuffer.wrap(it).asIntBuffer().put(colors) }
+    ByteBuffer.wrap(out).asIntBuffer().put(colors)
+    return out
   }
 
   private fun text(a: Array<Any?>, i: Int) = a.getOrNull(i) as? String ?: ""

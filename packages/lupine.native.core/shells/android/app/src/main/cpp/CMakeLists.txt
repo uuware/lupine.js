@@ -24,4 +24,4 @@ endif()
 add_subdirectory(${LUPINE_CORE}/cpp core)
 
 add_library(lupine SHARED android_host.cpp android_gl.cpp ${HERMES_SOURCES})
-target_link_libraries(lupine PRIVATE lupine_core ${HERMES_LIBRARIES} log android mediandk EGL)
+target_link_libraries(lupine PRIVATE lupine_core ${HERMES_LIBRARIES} log android jnigraphics mediandk EGL)
