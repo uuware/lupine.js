@@ -189,6 +189,12 @@ const run = async ({ platform, device, serial, result, id, out, seconds, sdk, vm
     await machine.stop();
     await machine.copy();
   }
+  // a run that is broken off doesn't leave the app working on the phone
+  const leave = () => {
+    quiet(...adb('shell', 'am', 'force-stop', id));
+    process.exit(1);
+  };
+  if (platform === 'android') for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, leave);
   const all = [];
   for (let start = 0; start < 2; start++) {
     const lines = [];
@@ -207,7 +213,12 @@ const run = async ({ platform, device, serial, result, id, out, seconds, sdk, vm
       quiet(...adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'));
       quiet(...adb('shell', 'wm', 'dismiss-keyguard'));
       quiet(...adb('shell', 'am', 'start', '-W', '-n', `${id}/com.uuware.lupine.MainActivity`));
-      child = spawn(...adb('logcat', '-s', 'lupine:V', 'AndroidRuntime:E'));
+      // only what this app writes: another test app that was left running writes under the same name
+      let pid = '';
+      try {
+        pid = execFileSync(...adb('shell', 'pidof', id), { encoding: 'utf8' }).trim().split(/\s+/)[0];
+      } catch {}
+      child = spawn(...adb('logcat', ...(/^\d+$/.test(pid) ? [`--pid=${pid}`] : []), '-s', 'lupine:V', 'AndroidRuntime:E'));
     } else if (simulator) child = spawn('xcrun', ['simctl', 'launch', '--console-pty', '--terminate-running-process', target, id]);
     else if (platform === 'ios') child = spawn('xcrun', ['devicectl', 'device', 'process', 'launch', '--console', '--terminate-existing', '--device', serial, id, ...(start === 0 ? ['--lupine-fresh'] : [])]);
     else if (platform === 'macos') child = spawn(path.join(result, 'Contents/MacOS', fs.readdirSync(path.join(result, 'Contents/MacOS'))[0]), [], { cwd: out, env });
@@ -251,6 +262,7 @@ const run = async ({ platform, device, serial, result, id, out, seconds, sdk, vm
     all.push(...lines);
     if (!lines.some((l) => /TEST RESTART/.test(l))) break;
   }
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.removeListener(signal, leave);
   await machine?.pictures(out);
   fs.writeFileSync(path.join(out, 'log.txt'), all.join('\n') + '\n');
   const last = all.filter((l) => /TEST RESULT/.test(l)).pop() || '';

@@ -8,6 +8,8 @@
 - The JavaScript engine is built for speed instead of size: scripts are 10 % faster (JSON, objects and garbage collection 15 %), apps 0.3 MB larger. It is built anew once per platform, about 10 minutes each.
 - `lupine-native`: a build whose engine is there no longer waits for another one that is making it for a different platform.
 - Android: pixels of a canvas or picture (`getImageData`, textures of a `GL`, `createPicture`) are read and written natively: a texture of 1024 x 640 took 40 ms on a slow phone.
+- `lupine-native test android`: only what the tested app writes is read, and a run that is broken off ends the app on the phone (it went on, and its lines were taken for those of the next app).
+- `lupine-native test --fast` on several phones at the same time: one run builds the shared shell, the others wait for it.
 
 ## 1.1.11 — 2026-12-23
 

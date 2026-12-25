@@ -896,12 +896,17 @@ const runTest = async () => {
     const note = path.join(shell, 'shell.json');
     const own = outDir;
     let made = fs.existsSync(note) ? JSON.parse(fs.readFileSync(note, 'utf8')) : null;
-    if (!made || !tests.upToDate(made.result, core, platform)) {
+    const current = () => made && tests.upToDate(made.result, core, platform);
+    // tests on several phones at the same time: one of them builds it, the others wait
+    const free = current() ? null : await hermes.lock(`${shell}.lock`);
+    if (free && fs.existsSync(note)) made = JSON.parse(fs.readFileSync(note, 'utf8'));
+    if (!current()) {
       outDir = shell;
       made = { result: await platforms[platform](), id };
       fs.writeFileSync(note, JSON.stringify(made));
       outDir = own;
     }
+    free?.();
     outDir = path.join(own, 'test');
     result = tests.swap(platform, made.result, await makeBundle(), outDir, config, sdk);
     if (platform !== 'macos') id = made.id;

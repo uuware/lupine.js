@@ -265,4 +265,19 @@ export const Cars = () => {
 };
 ```
 
-`createCrowd(parts, most)` draws many of the same thing with one draw call for each part; its members have `x`, `y`, `z`, `turn`, `tiltX`, `tiltZ`, `scale`, `squash`, `color` and `visible`. `fitCamera` shows a box of the world as large as the view allows. `paintTogether` makes one geometry of several colored ones, `outlineBody` a body of an outline that is drawn as on a canvas. `threeStats` has frames per second and draw calls, for tests.
+`createCrowd(parts, most)` draws many of the same thing with one draw call for each part; its members have `x`, `y`, `z`, `turn`, `tiltX`, `tiltZ`, `scale`, `squash`, `color` and `visible`. `fitCamera` shows a box of the world as large as the view allows. `paintTogether` makes one geometry of several colored ones (with `{ indexed: true }` corners that triangles share are kept once: less to draw; not if you bend or join the result yourself), `outlineBody` a body of an outline that is drawn as on a canvas. `threeStats` has frames per second and draw calls, for tests.
+
+A world is made before the next picture of the app: on slow phones everything stands still for half a second or more, most of it for shaders and textures. With `spread` it is made over several frames, about 8 ms in each (or as many as you give: `spread={20}` is done sooner), so the page is there at once and goes on moving; `waiting` is shown until the first picture. Large worlds can be cut, too: `make` may be a `function*` that yields between its parts.
+
+```tsx
+<ThreeView
+  spread waiting={() => <LoadingPicture />}
+  make={function* (gl) {
+    const renderer = createRenderer(gl), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40);
+    addGround(scene);
+    yield;
+    addTrees(scene);
+    return { renderer, scene, camera, resize, frame };
+  }}
+/>
+```

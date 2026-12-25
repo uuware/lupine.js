@@ -51,6 +51,36 @@ export const disposeAll = (root: THREE.Object3D) =>
 
 const pace = createPace();
 
+/**
+ * What the first picture of a world would make all at once, piece by piece: the textures and the shaders of everything in
+ * its scene. A step per material and kind of body.
+ */
+export function* warmUp(w: World): Generator<unknown, void> {
+  const known = new Set<string>();
+  const bodies: THREE.Object3D[] = [], pictures = new Set<THREE.Texture>();
+  w.scene.traverse((o: any) => {
+    if (!o.material) return;
+    for (const m of [o.material].flat()) {
+      for (const key in m) if (m[key]?.isTexture) pictures.add(m[key]);
+      for (const key in m.uniforms) if (m.uniforms[key]?.value?.isTexture) pictures.add(m.uniforms[key].value);
+      // the same material needs another program for bodies of another kind
+      const kind = [m.uuid, o.isInstancedMesh, o.isSkinnedMesh, !!o.instanceColor, o.receiveShadow, ...Object.keys(o.geometry?.attributes ?? {})].join();
+      if (known.has(kind)) continue;
+      known.add(kind);
+      bodies.push(o);
+    }
+  });
+  for (const t of pictures) {
+    if (!t.image || (t as any).isRenderTargetTexture) continue;
+    w.renderer.initTexture(t);
+    yield;
+  }
+  for (const body of bodies) {
+    w.renderer.compile(body, w.camera, w.scene);
+    yield;
+  }
+}
+
 export interface ThreePoint {
   x: number;
   y: number;
@@ -65,7 +95,16 @@ export interface ThreePoint {
  * where nothing is drawn. failed: shown when there is no OpenGL here.
  */
 export const ThreeView = (p: {
-  make: (gl: GLContext) => World;
+  /** a function* may yield between the parts of a large world: see `spread` */
+  make: (gl: GLContext) => World | Generator<unknown, World>;
+  /**
+   * The world is made over several frames: the page is there at once and what moves on it goes on. true: about 8 ms in each;
+   * a number: so many ms. With 20 it is there sooner, and what moves meanwhile has about 30 pictures a second.
+   * Without, everything is made before the next picture of the app, which takes half a second and more on slow phones.
+   */
+  spread?: boolean | number;
+  /** shown over the view until the first picture is there */
+  waiting?: () => Child;
   /** true: always all pixels. Without, a phone whose graphics card is too slow for them draws fewer after a few seconds, as long as the world leaves setPixelRatio alone */
   sharp?: boolean;
   /** at most as many pictures in a second: 30 for a scene behind the buttons of a first page saves half of its power */
@@ -79,6 +118,9 @@ export const ThreeView = (p: {
 }) => {
   const [world, setWorld] = createSignal<World | null>(null);
   const [failure, setFailure] = createSignal('');
+  const [work, setWork] = createSignal<Generator<unknown, World> | null>(null);
+  // what has been made, also when the view goes away before its first picture
+  let made: World | null = null;
   let size = { width: 1, height: 1 };
   let after: ReturnType<typeof pace.watch> | null = null;
   const watch = (w: World) => {
@@ -115,8 +157,28 @@ export const ThreeView = (p: {
       [frames, busy, since] = [0, 0, now];
     });
   });
+  const enter = (w: World) => {
+    if (paced && !p.sharp) watch(w);
+    setWorld(w);
+  };
+  createEffect(() => {
+    const steps = work();
+    if (!steps) return;
+    const most = typeof p.spread === 'number' ? p.spread : 8;
+    onFrame(() => {
+      const start = performance.now();
+      const step = untrack(() => {
+        let now = steps.next();
+        while (!now.done && performance.now() - start < most) now = steps.next();
+        return now;
+      });
+      if (!step.done) return;
+      setWork(null);
+      enter(step.value);
+    });
+  });
   onCleanup(() => {
-    const w = world();
+    const w = made;
     if (!w) return;
     w.dispose?.();
     disposeAll(w.scene);
@@ -128,17 +190,30 @@ export const ThreeView = (p: {
       onError={setFailure}
       onContext={(gl) => {
         quicken();
-        const w = untrack(() => p.make(gl));
-        w.resize(size.width, size.height);
-        if (paced && !p.sharp) watch(w);
-        setWorld(w);
+        const all = (function* (): Generator<unknown, World> {
+          const start = p.make(gl);
+          const w = (made = 'next' in start ? yield* start : start);
+          w.resize(size.width, size.height);
+          if (p.spread) {
+            yield;
+            yield* warmUp(w);
+          }
+          return w;
+        })();
+        if (p.spread) return void setWork(() => all);
+        untrack(() => {
+          let step = all.next();
+          while (!step.done) step = all.next();
+          enter(step.value);
+        });
       }}
       onLayout={({ width, height }) => {
         size = { width, height };
-        world()?.resize(width, height);
+        made?.resize(width, height);
       }}
       onTouch={(e) => p.onTouch?.(e, { x: e.point.x, y: e.point.y, ndc: new THREE.Vector2((e.point.x / size.width) * 2 - 1, 1 - (e.point.y / size.height) * 2), ...size })}
     >
+      {() => (world() || failure() || !p.waiting ? null : p.waiting())}
       {p.children}
       {() => (failure() && p.failed ? p.failed(failure()) : null)}
     </GL>

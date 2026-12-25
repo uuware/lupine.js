@@ -13,7 +13,7 @@ const { root } = deps;
 const unicode = path.join(__dirname, '..', 'cpp', 'hermes');
 
 /** Waits until no other process has it (or that has ended without giving it back). */
-const lock = async (file) => {
+const lock = (exports.lock = async (file) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   for (let told = false; ; ) {
     try {
@@ -31,12 +31,12 @@ const lock = async (file) => {
     }
     if (!lives) fs.rmSync(file, { force: true });
     else {
-      if (!told) console.log('[lupine-native] waiting for another build of Hermes');
+      if (!told) console.log('[lupine-native] waiting for another build of the same');
       told = true;
       await new Promise((done) => setTimeout(done, 1000));
     }
   }
-};
+});
 
 // -O3: scripts are 10 % faster than with -Os (JSON, objects and garbage 15 %) for 0.3 MB (measured on an Android phone)
 const TYPE = 'Release';

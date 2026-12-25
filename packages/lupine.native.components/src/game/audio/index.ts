@@ -425,10 +425,10 @@ export const createMusicPlayer = (o: { context: () => any; volume?: number }) =>
       else voice(c, gain, i, pitch, at, at + length, t.samples);
     }
   };
-  /** the notes of the next moments */
+  /** the notes of the next moments: more than a page that is being made can hold up. What has been planned ends with the gain of the piece. */
   const fill = (c: Context, p: Playing) => {
     const beat = 60 / p.score.bpm;
-    const until = c.currentTime + 0.35;
+    const until = c.currentTime + 1.2;
     const end = p.score.times ? p.start + p.score.times * p.length * beat : Infinity;
     for (const t of p.tracks) {
       if (!t.notes.length) continue;
@@ -505,7 +505,7 @@ export const createMusicPlayer = (o: { context: () => any; volume?: number }) =>
       gain.gain.setValueAtTime(0, c.currentTime);
       gain.gain.linearRampToValueAtTime(1, mine.start + Math.max(0.03, fade));
       fill(c, mine);
-      mine.timer = setInterval(() => fill(c, mine), 80);
+      mine.timer = setInterval(() => fill(c, mine), 250);
     },
     stop: (p: { fade?: number } = {}) => now && leave(now, p.fade ?? 0.6),
     volume: () => volume,
