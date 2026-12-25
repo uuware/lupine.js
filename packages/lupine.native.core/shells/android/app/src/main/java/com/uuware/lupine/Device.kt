@@ -25,6 +25,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.text.format.DateFormat
 import android.util.Base64
 import java.security.KeyStore
@@ -187,58 +188,118 @@ class BiometricsModule(host: ModuleHost) : Module(host) {
 }
 
 class SpeechModule(host: ModuleHost) : Module(host) {
+  /** from: where it goes on after a pause; base: where the text began that the engine has; run: how often it was given to the engine (an old end doesn't count) */
+  private class Item(val id: Long, val args: Array<Any?>, val answer: (Boolean, Any?) -> Unit, var from: Int = 0, var base: Int = 0, var run: Int = 0, var started: Boolean = false)
+
   override val area = "speech"
   private var voice: TextToSpeech? = null
   private var ready = false
+  private var paused = false
+  private var all: Map<String, Voice> = emptyMap()
   private val early = ArrayList<() -> Unit>()
-  private val waiting = HashMap<String, (Boolean, Any?) -> Unit>()
+  private val waiting = ArrayList<Item>() // spoken now and those behind it
 
-  private fun end(id: String, error: String? = null) = host.activity.runOnUiThread { waiting.remove(id)?.invoke(error == null, error) }
+  private fun on(tag: String, fn: (Item) -> Unit) = host.activity.runOnUiThread {
+    val (id, run) = tag.split(':').map { it.toLong() }
+    waiting.firstOrNull { it.id == id && it.run.toLong() == run }?.let(fn)
+  }
+  private fun end(item: Item, error: String? = null) {
+    if (waiting.remove(item)) item.answer(error == null, error)
+  }
 
   private fun open() {
     voice = TextToSpeech(host.activity) { status ->
       host.activity.runOnUiThread {
         ready = status == TextToSpeech.SUCCESS
         voice?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-          override fun onStart(id: String) {}
-          override fun onDone(id: String) = end(id)
-          override fun onStop(id: String, interrupted: Boolean) = end(id)
+          override fun onStart(id: String) = on(id) {
+            if (!it.started) host.emit("speech", "${it.id}")
+            it.started = true
+          }
+          override fun onRangeStart(id: String, start: Int, end: Int, frame: Int) = on(id) {
+            it.from = it.base + start
+            host.emit("speech", "${it.id},${it.from},${it.base + end}")
+          }
+          override fun onDone(id: String) = on(id) { end(it) }
+          override fun onStop(id: String, interrupted: Boolean) = on(id) { if (!paused) end(it) }
           @Deprecated("")
-          override fun onError(id: String) = end(id, "cannot speak")
+          override fun onError(id: String) = on(id) { end(it, "cannot speak") }
         })
-        if (ready) early.forEach { it() }
-        else {
-          voice = null
-          waiting.keys.toList().forEach { end(it, "no speech engine") }
-        }
+        if (ready) all = try { voice?.voices?.associateBy { it.name } } catch (e: Exception) { null } ?: emptyMap()
+        val first = ArrayList(early)
         early.clear()
+        if (!ready) {
+          voice = null
+          ArrayList(waiting).forEach { end(it, "no speech engine") }
+        }
+        first.forEach { it() }
       }
     }
   }
 
-  // speak: number, text, language, rate, pitch, volume
+  // args: number, text, language, rate, pitch, volume, voice
+  private fun give(item: Item) {
+    val engine = voice ?: return end(item, "no speech engine")
+    val args = item.args
+    item.run++
+    item.base = item.from
+    val chosen = all[args.text(6)]
+    if (chosen != null) engine.voice = chosen
+    else engine.language = if (args.text(2).isEmpty()) Locale.getDefault() else Locale.forLanguageTag(args.text(2))
+    engine.setSpeechRate(args.number(3, 1.0).toFloat())
+    engine.setPitch(args.number(4, 1.0).toFloat())
+    val options = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, args.number(5, 1.0).toFloat()) }
+    if (engine.speak(args.text(1).substring(item.base), TextToSpeech.QUEUE_ADD, options, "${item.id}:${item.run}") != TextToSpeech.SUCCESS) end(item, "cannot speak")
+  }
+
+  // "id \t name \t language \t quality \t 1 if it needs the network", one in a line; not those that would have to be downloaded
+  private fun list() = all.values.filter { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in (it.features ?: emptySet()) }.joinToString("\n") {
+    val quality = if (it.quality >= Voice.QUALITY_VERY_HIGH) "best" else if (it.quality >= Voice.QUALITY_HIGH) "high" else if (it.quality >= Voice.QUALITY_NORMAL) "normal" else "low"
+    "${it.name}\t${it.name}\t${it.locale.toLanguageTag()}\t$quality\t${if (it.isNetworkConnectionRequired) 1 else 0}"
+  }
+
   override fun call(name: String, args: Array<Any?>, answer: (Boolean, Any?) -> Unit): Boolean {
-    val id = args.number(0).toLong().toString()
-    waiting[id] = answer
-    val speak = {
-      voice!!.run {
-        language = if (args.text(2).isEmpty()) Locale.getDefault() else Locale.forLanguageTag(args.text(2))
-        setSpeechRate(args.number(3, 1.0).toFloat())
-        setPitch(args.number(4, 1.0).toFloat())
-        val options = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, args.number(5, 1.0).toFloat()) }
-        if (speak(args.text(1), TextToSpeech.QUEUE_ADD, options, id) != TextToSpeech.SUCCESS) end(id, "cannot speak")
+    if (name != "speak" && name != "voices") return false
+    if (voice == null) open()
+    val run = {
+      if (name == "voices") answer(true, list())
+      else {
+        val item = Item(args.number(0).toLong(), args, answer)
+        waiting.add(item)
+        if (!paused) give(item)
       }
     }
-    if (voice == null) open()
-    if (ready) speak() else early.add(speak)
+    if (ready) run() else early.add(run)
     return true
   }
 
-  // stop
   override fun callSync(name: String, args: Array<Any?>): Any? {
-    early.clear()
-    voice?.stop()
-    waiting.keys.toList().forEach { end(it) }
+    when (name) {
+      // the engine can only stop: resume gives it the rest, from the word (or, without ranges, the text) it was at
+      "pause" -> if (!paused) {
+        paused = true
+        voice?.stop()
+      }
+      "resume" -> if (paused) {
+        paused = false
+        if (ready) ArrayList(waiting).forEach { give(it) }
+      }
+      "stop" -> {
+        paused = false
+        val before = ArrayList(early)
+        early.clear()
+        voice?.stop()
+        ArrayList(waiting).forEach { end(it) }
+        // those that wait for the engine: into the queue and out of it, so that they are answered
+        if (before.isNotEmpty()) {
+          paused = true
+          before.forEach { it() }
+          paused = false
+          ArrayList(waiting).forEach { end(it) }
+        }
+      }
+      else -> return super.callSync(name, args)
+    }
     return null
   }
 }

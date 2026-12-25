@@ -69,6 +69,7 @@ All settings of an app are in `lupineNative` of its `package.json`; its version 
 | `photos` | | saving to the photo library (always there) |
 | `location` | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | usage text |
 | `notifications` | `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` | |
+| `backgroundAudio` | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK` and a service | `UIBackgroundModes`: `audio` |
 | `biometrics` | `USE_BIOMETRIC` | Face ID usage text |
 | `motion` | | usage text |
 

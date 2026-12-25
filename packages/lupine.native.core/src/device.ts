@@ -160,11 +160,111 @@ export const biometrics = /* @__PURE__ */ withWeb(web.addBiometrics, {
 
 // ---- speech
 
+export interface SpeakOptions {
+  /** such as en-US; without it the language of the device */
+  lang?: string;
+  /** the id of one of voices(); one that isn't there (any more) is as none: the voice of the language */
+  voice?: string;
+  /** how many times as fast as normal, 0.5 to about 3 */
+  rate?: number;
+  pitch?: number;
+  volume?: number;
+  /** it begins to sound (others may have been waiting before it) */
+  onStart?: () => void;
+  /** text.slice(start, end) comes now, about a word. Not from every voice, and not on HarmonyOS. */
+  onRange?: (start: number, end: number) => void;
+}
+export interface Voice {
+  id: string;
+  name: string;
+  /** such as zh-CN */
+  lang: string;
+  quality: 'low' | 'normal' | 'high' | 'best';
+  /** the text goes to a server to be spoken */
+  network: boolean;
+}
+
 let utterance = 0;
-/** Done when it has been spoken or stopped; another one waits for its turn. rate, pitch and volume: 1 is normal. */
-export const speak = /* @__PURE__ */ withWeb(web.addSpeech, (text: string, p: { lang?: string; rate?: number; pitch?: number; volume?: number } = {}): Promise<void> =>
-  call('speech.speak', ++utterance, text, p.lang || '', p.rate ?? 1, p.pitch ?? 1, p.volume ?? 1));
+const listening = new Map<number, SpeakOptions>();
+let listens = false;
+/** "number" when one begins, "number,start,end" for a part of it */
+const onSpeech = (text: string) => {
+  const [n, start, end] = text.split(',').map(Number);
+  const o = listening.get(n);
+  if (end === undefined) o?.onStart?.();
+  else o?.onRange?.(start, end);
+};
+/**
+ * Done when it has been spoken or stopped; another one waits for its turn (give the next sentence before this one ends
+ * and there is no gap). rate, pitch and volume: 1 is normal.
+ */
+export const speak = /* @__PURE__ */ withWeb(web.addSpeech, async (text: string, p: SpeakOptions = {}): Promise<void> => {
+  const n = ++utterance;
+  if (p.onStart || p.onRange) {
+    if (!listens) services().on('speech', onSpeech);
+    listens = true;
+    listening.set(n, p);
+  }
+  try {
+    await call('speech.speak', n, text, p.lang || '', p.rate ?? 1, p.pitch ?? 1, p.volume ?? 1, p.voice || '');
+  } finally {
+    listening.delete(n);
+  }
+});
+/** What is spoken and what waits is gone; their promises are done. */
 export const stopSpeaking = /* @__PURE__ */ withWeb(web.addSpeech, () => void services().callSync('speech.stop', utterance));
+/**
+ * Between two words (Android and HarmonyOS begin again with the word or sentence they were at). What is given to speak()
+ * meanwhile waits too; stopSpeaking() ends the pause as well.
+ */
+export const pauseSpeaking = /* @__PURE__ */ withWeb(web.addSpeech, () => void services().callSync('speech.pause'));
+export const resumeSpeaking = /* @__PURE__ */ withWeb(web.addSpeech, () => void services().callSync('speech.resume'));
+/** The voices of the device, without those that are a joke (Bells). The user gets more in the settings of the system. */
+export const voices = /* @__PURE__ */ withWeb(web.addSpeech, async (): Promise<Voice[]> =>
+  String((await call('speech.voices')) || '').split('\n').filter(Boolean).map((line) => {
+    const [id, name, lang, quality, network] = line.split('\t');
+    return { id, name, lang, quality: quality as Voice['quality'], network: network === '1' };
+  }));
+
+// ---- what plays, on the lock screen
+
+export interface NowPlaying {
+  title: string;
+  /** below it: the artist, the author */
+  subtitle?: string;
+  /** a third line, where there is one: the album, the book */
+  album?: string;
+  playing: boolean;
+  /** seconds; without a duration there is no bar */
+  duration?: number;
+  position?: number;
+  /** a path of a file or asset:/ */
+  artwork?: string;
+  /** buttons beside play and pause; 'next' and 'previous' without it. Which ones are shown is up to the system (often 2). */
+  actions?: ('next' | 'previous' | 'forward' | 'backward' | 'seek')[];
+}
+export type MediaAction = 'play' | 'pause' | 'toggle' | 'next' | 'previous' | 'forward' | 'backward' | 'stop' | 'seek';
+
+/**
+ * The controls of the system for what the app plays or speaks: the lock screen, the notification of Android, the keys of
+ * a headset. While something plays, the app goes on in the background. It needs 'backgroundAudio' in
+ * lupineNative.permissions (UIBackgroundModes audio; a foreground service on Android; a long task on HarmonyOS). Not on
+ * Windows; on the web only what the browser shows for a page with sound.
+ *
+ * The app does what on() says, plays or pauses, and tells it with set(). on() also brings 'pause' when a call comes, another
+ * app plays or the headphones are pulled out.
+ */
+export const mediaControls = /* @__PURE__ */ withWeb(web.addMediaControls, {
+  /** what plays now, again when it changes; null: nothing any more */
+  set: (p: NowPlaying | null): Promise<void> =>
+    p ? call('playback.set', p.title, p.subtitle || '', p.album || '', p.artwork || '', (p.actions || ['next', 'previous']).join(), p.playing, p.duration || 0, p.position || 0) : call('playback.clear'),
+  /** value: seconds, with 'seek' */
+  on: (fn: (action: MediaAction, value: number) => void): (() => void) =>
+    services().on('playback', (text: string) => {
+      const [action, value] = text.split(',');
+      fn(action as MediaAction, Number(value) || 0);
+    }),
+});
 
 // ---- notifications
 

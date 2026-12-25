@@ -203,48 +203,113 @@ LN_MODULE
 
 // ---- speech
 
+@interface LNUtterance : AVSpeechUtterance
+@property(nonatomic) double number;
+@property(nonatomic, copy) LNDone done;
+@end
+@implementation LNUtterance
+@end
+
 @interface LNSpeech : LNModule <AVSpeechSynthesizerDelegate>
 @end
 
 @implementation LNSpeech {
   AVSpeechSynthesizer* _voice;
-  NSMapTable<AVSpeechUtterance*, LNDone>* _waiting;
+  NSMutableArray<LNUtterance*>* _waiting; // spoken now and those behind it
+  BOOL _held;                             // paused while nothing was spoken: what comes waits
 }
 LN_MODULE
 + (NSString*)area { return @"speech"; }
 
-- (BOOL)call:(NSString*)name args:(NSArray*)args done:(LNDone)done { // speak: number, text, language, rate, pitch, volume
+// how many times as fast (measured with the voices of the system) -> the rate of an utterance
+static float rateOf(float speed) {
+  static const float points[][2] = {{0.5f, 0}, {0.59f, 0.1f}, {0.72f, 0.2f}, {0.78f, 0.28f}, {0.91f, 0.42f}, {1, 0.5f}, {1.29f, 0.55f}, {1.59f, 0.6f}, {1.83f, 0.65f}, {2.11f, 0.7f}, {2.8f, 0.8f}, {3.5f, 0.9f}, {4.04f, 1}};
+  const int n = sizeof points / sizeof *points;
+  if (speed <= points[0][0]) return points[0][1];
+  for (int i = 1; i < n; i++)
+    if (speed <= points[i][0]) return points[i - 1][1] + (points[i][1] - points[i - 1][1]) * (speed - points[i - 1][0]) / (points[i][0] - points[i - 1][0]);
+  return 1;
+}
+
+- (BOOL)call:(NSString*)name args:(NSArray*)args done:(LNDone)done {
+  if ([name isEqualToString:@"voices"]) {
+    done = onMain(done);
+    // the first time it asks another process
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ done([LNSpeech voices], nil); });
+    return YES;
+  }
+  if (![name isEqualToString:@"speak"]) return NO;
   if (!_voice) {
     _voice = [AVSpeechSynthesizer new];
     _voice.delegate = self;
-    _waiting = [NSMapTable strongToStrongObjectsMapTable];
   }
-  AVSpeechUtterance* u = [AVSpeechUtterance speechUtteranceWithString:LNText(args, 1)];
-  if (LNText(args, 2).length) u.voice = [AVSpeechSynthesisVoice voiceWithLanguage:LNText(args, 2)];
-  u.rate = MIN(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * [args[3] floatValue]);
+  if (!_waiting) _waiting = [NSMutableArray array];
+  // number, text, language, rate, pitch, volume, voice
+  LNUtterance* u = [[LNUtterance alloc] initWithString:LNText(args, 1)];
+  if (LNText(args, 6).length) u.voice = [AVSpeechSynthesisVoice voiceWithIdentifier:LNText(args, 6)];
+  if (!u.voice && LNText(args, 2).length) u.voice = [AVSpeechSynthesisVoice voiceWithLanguage:LNText(args, 2)];
+  u.rate = rateOf([args[3] floatValue]);
   u.pitchMultiplier = MAX(0.5f, MIN(2.0f, [args[4] floatValue]));
   u.volume = [args[5] floatValue];
-  [_waiting setObject:done forKey:u];
-  [_voice speakUtterance:u];
+  u.number = [args[0] doubleValue];
+  u.done = done;
+  [_waiting addObject:u];
+  if (!_held) [_voice speakUtterance:u];
   return YES;
 }
 
-- (id)callSync:(NSString*)name args:(NSArray*)args { // stop
-  [_voice stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
-  // those that haven't started get no event
-  for (AVSpeechUtterance* u in _waiting.keyEnumerator.allObjects) [self ended:u];
+// "id \t name \t language \t quality \t 0", one in a line
++ (NSString*)voices {
+  NSMutableArray* lines = [NSMutableArray array];
+  for (AVSpeechSynthesisVoice* v in AVSpeechSynthesisVoice.speechVoices) {
+    if (@available(iOS 17, macOS 14, *))
+      if (v.voiceTraits & AVSpeechSynthesisVoiceTraitIsNoveltyVoice) continue;
+    // premium is 3 (iOS 16); the small synthetic ones are at the end of a choice
+    NSString* quality = v.quality == 3 ? @"best" : v.quality == AVSpeechSynthesisVoiceQualityEnhanced ? @"high" : [v.identifier containsString:@".eloquence."] || [v.identifier containsString:@".speech.synthesis."] ? @"low" : @"normal";
+    [lines addObject:[@[ v.identifier, v.name, v.language, quality, @"0" ] componentsJoinedByString:@"\t"]];
+  }
+  return [lines componentsJoinedByString:@"\n"];
+}
+
+- (id)callSync:(NSString*)name args:(NSArray*)args {
+  if ([name isEqualToString:@"pause"]) {
+    if (!_held && ![_voice pauseSpeakingAtBoundary:AVSpeechBoundaryWord]) _held = !_voice.paused;
+  } else if ([name isEqualToString:@"resume"]) {
+    if (_held) {
+      _held = NO;
+      for (LNUtterance* u in _waiting) [_voice speakUtterance:u];
+    } else [_voice continueSpeaking];
+  } else if ([name isEqualToString:@"stop"]) {
+    _held = NO;
+    const BOOL paused = _voice.paused;
+    [_voice stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
+    if (paused) _voice = nil; // it would stay paused
+    // those that haven't started get no event
+    for (LNUtterance* u in [_waiting copy]) [self ended:u];
+  } else return [super callSync:name args:args];
   return nil;
 }
 
-- (void)ended:(AVSpeechUtterance*)u {
+- (void)ended:(AVSpeechUtterance*)utterance {
   dispatch_async(dispatch_get_main_queue(), ^{
-    LNDone done = [self->_waiting objectForKey:u];
-    [self->_waiting removeObjectForKey:u];
+    LNUtterance* u = (LNUtterance*)utterance;
+    LNDone done = u.done;
+    u.done = nil;
+    [self->_waiting removeObject:u];
     if (done) done(nil, nil);
   });
 }
 - (void)speechSynthesizer:(AVSpeechSynthesizer*)s didFinishSpeechUtterance:(AVSpeechUtterance*)u { [self ended:u]; }
 - (void)speechSynthesizer:(AVSpeechSynthesizer*)s didCancelSpeechUtterance:(AVSpeechUtterance*)u { [self ended:u]; }
+- (void)tell:(AVSpeechUtterance*)u what:(NSString*)text {
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (((LNUtterance*)u).done) [self.host emit:@"speech" payload:text];
+  });
+}
+- (void)speechSynthesizer:(AVSpeechSynthesizer*)s didStartSpeechUtterance:(AVSpeechUtterance*)u { [self tell:u what:[NSString stringWithFormat:@"%.0f", ((LNUtterance*)u).number]]; }
+- (void)speechSynthesizer:(AVSpeechSynthesizer*)s willSpeakRangeOfSpeechString:(NSRange)range utterance:(AVSpeechUtterance*)u {
+  [self tell:u what:[NSString stringWithFormat:@"%.0f,%lu,%lu", ((LNUtterance*)u).number, (unsigned long)range.location, (unsigned long)NSMaxRange(range)]];
+}
 @end
 
 // ---- motion

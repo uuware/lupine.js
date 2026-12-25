@@ -78,8 +78,44 @@ const Meter = () => {
 ## 朗读
 
 ```ts
-import { speak, stopSpeaking } from 'lupine.native.core';
+import { pauseSpeaking, resumeSpeaking, speak, stopSpeaking, voices } from 'lupine.native.core';
 
-await speak('你好', { lang: 'zh-CN', rate: 1 });
+await speak('你好', { lang: 'zh-CN', rate: 1 }); // 读完或被停止时完成
+pauseSpeaking(); // 继续：resumeSpeaking()
 stopSpeaking();
+
+const list = (await voices()).filter((v) => v.lang.startsWith('zh') && !v.network); // { id, name, lang, quality: 'low' | 'normal' | 'high' | 'best', network }
+const text = '床前明月光';
+void speak(text, { voice: list[0]?.id, rate: 1.5, onRange: (start, end) => console.log(text.slice(start, end)) }); // 正在读的词
+void speak('下一句。'); // 排队等前一句
 ```
+
+- `rate` 是正常语速的倍数：0.5 到约 3（HarmonyOS 最高 2，苹果 4）。
+- 长文本一句一句地读，在这一句结束前就把下一句交给它，中间没有停顿，app 也知道读到了哪里。
+- `onRange`：iOS、macOS、Android 8 及以上、Windows 和多数浏览器的声音会给；HarmonyOS 没有，其他平台也不是每个声音都有。`onStart` 都有。
+- `network: true`：文字要发到服务器上合成。
+- 用户可以在系统设置里下载更好的声音，app 下次询问时就能看到。
+- 引擎只能停止的平台（Android、HarmonyOS），`resumeSpeaking` 从停下的那个词开始；没有词的位置时，把那一段重读一遍。
+
+## 锁屏与后台
+
+`permissions` 里有 `backgroundAudio` 的 app，锁屏后播放或朗读不会停，并显示系统的控制（锁屏、通知、耳机按键）：
+
+```ts
+import { mediaControls, pauseSpeaking, resumeSpeaking } from 'lupine.native.core';
+
+const show = (playing: boolean) => mediaControls.set({ title: '第一章', subtitle: '伊索', playing, actions: ['previous', 'next'] });
+mediaControls.on((action) => {
+  if (action === 'play') resumeSpeaking();
+  else if (action === 'pause') pauseSpeaking(); // 按钮、来电、别的 app 播放、拔掉耳机
+  else return;
+  void show(action === 'play');
+});
+
+await show(true); // 在开始播放之前
+await mediaControls.set(null); // 不再播放
+```
+
+- iOS：`UIBackgroundModes` 加上 `audio`；声音不再受静音键影响。
+- Android：类型为 `mediaPlayback` 的前台服务。Google Play 要求这类 app 在“应用内容”里声明；没有这个权限的 app 不带这个服务。
+- HarmonyOS：长时任务（`audioPlayback`）。macOS：控制中心和媒体键。网页：浏览器自己显示的内容。Windows：调用会被拒绝。

@@ -244,6 +244,7 @@ export {
   none as addHaptics,
   none as addKeepAwake,
   none as addLinks,
+  none as addMediaControls,
   none as addMotion,
   none as addNetwork,
   none as addNotifications,

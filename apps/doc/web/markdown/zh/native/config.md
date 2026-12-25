@@ -69,6 +69,7 @@ title: 配置参考
 | `photos` | | 保存到相册（总是有） |
 | `location` | `ACCESS_FINE_LOCATION`、`ACCESS_COARSE_LOCATION` | 用途说明 |
 | `notifications` | `POST_NOTIFICATIONS`、`RECEIVE_BOOT_COMPLETED` | |
+| `backgroundAudio` | `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`WAKE_LOCK` 和一个服务 | `UIBackgroundModes`：`audio` |
 | `biometrics` | `USE_BIOMETRIC` | Face ID 用途说明 |
 | `motion` | | 用途说明 |
 

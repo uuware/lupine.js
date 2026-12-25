@@ -45,21 +45,65 @@ export const addBiometrics = () => {
 
 const speaking = new Set<() => void>();
 export const addSpeech = () => {
-  add('speech.speak', (_number: number, text: string, lang: string, rate: number, pitch: number, volume: number) => {
+  // Chrome has none at first and tells when they are there
+  const list = async (): Promise<SpeechSynthesisVoice[]> => {
+    if (!('speechSynthesis' in window)) return [];
+    const now = speechSynthesis.getVoices();
+    if (now.length) return now;
+    await new Promise<void>((done) => {
+      speechSynthesis.addEventListener?.('voiceschanged', () => done(), { once: true });
+      setTimeout(done, 1000);
+    });
+    return speechSynthesis.getVoices();
+  };
+  add('speech.speak', (number: number, text: string, lang: string, rate: number, pitch: number, volume: number, voice: string) => {
     if (!('speechSynthesis' in window)) throw new Error('no speech engine');
     return new Promise<void>((done, fail) => {
       const u = Object.assign(new SpeechSynthesisUtterance(text), { lang, rate, pitch, volume });
+      const chosen = voice && speechSynthesis.getVoices().find((v) => v.voiceURI === voice);
+      if (chosen) u.voice = chosen;
       speaking.add(done);
+      u.onstart = () => emit('speech', String(number));
+      u.onboundary = (e) => {
+        // Safari has no length: until the word ends
+        const length = e.charLength || /^[\p{L}\p{N}'’]*/u.exec(text.slice(e.charIndex))![0].length;
+        if (e.name !== 'sentence' && length) emit('speech', [number, e.charIndex, e.charIndex + length].join());
+      };
       u.onend = () => (speaking.delete(done), done());
       u.onerror = (e) => (speaking.delete(done), /cancel|interrupt/.test(e.error) ? done() : fail(new Error(e.error)));
       speechSynthesis.speak(u);
     });
   });
+  add('speech.voices', async () => (await list()).map((v) => [v.voiceURI, v.name, v.lang.replace('_', '-'), /premium/i.test(v.name) ? 'best' : /enhanced|natural/i.test(v.name) ? 'high' : /^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|eSpeak)\b/.test(v.name) ? 'low' : 'normal', v.localService ? 0 : 1].join('\t')).join('\n'));
+  add('speech.pause', () => window.speechSynthesis?.pause());
+  add('speech.resume', () => window.speechSynthesis?.resume());
   add('speech.stop', () => {
     window.speechSynthesis?.cancel();
+    window.speechSynthesis?.resume();
     // not every browser tells those that hadn't started
     speaking.forEach((done) => done());
     speaking.clear();
+  });
+};
+
+export const addMediaControls = () => {
+  const names: { [action: string]: string } = { play: 'play', pause: 'pause', stop: 'stop', nexttrack: 'next', previoustrack: 'previous', seekforward: 'forward', seekbackward: 'backward', seekto: 'seek' };
+  add('playback.set', (title: string, artist: string, album: string, artwork: string, actions: string, playing: boolean, duration: number, position: number) => {
+    const session = navigator.mediaSession;
+    if (!session) return;
+    session.metadata = new MediaMetadata({ title, artist, album, artwork: artwork && !artwork.startsWith('/files/') ? [{ src: artwork }] : [] });
+    session.playbackState = playing ? 'playing' : 'paused';
+    const wanted = ['play', 'pause', 'stop', ...actions.split(',')];
+    for (const action in names)
+      try {
+        session.setActionHandler(action as MediaSessionAction, wanted.includes(names[action]) ? (e) => emit('playback', action === 'seekto' ? `seek,${e.seekTime}` : names[action]) : null);
+      } catch {} // one that this browser doesn't know
+    if (duration > 0) session.setPositionState?.({ duration, position: Math.min(position, duration) });
+  });
+  add('playback.clear', () => {
+    if (!navigator.mediaSession) return;
+    navigator.mediaSession.metadata = null;
+    navigator.mediaSession.playbackState = 'none';
   });
 };
 

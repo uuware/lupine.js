@@ -121,7 +121,12 @@ const permissions = {
   biometrics: ['USE_BIOMETRIC'],
   motion: [],
   photos: [],
+  // what the app plays or speaks goes on in the background (mediaControls): Google Play asks for a declaration
+  backgroundAudio: ['FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_MEDIA_PLAYBACK', 'WAKE_LOCK'],
 };
+/** what a permission needs in the <application> of the manifest */
+exports.androidApplication = (config) =>
+  (config.permissions || []).includes('backgroundAudio') ? '<service android:name="com.uuware.lupine.PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />' : '';
 /**
  * HarmonyOS: the ArkTS of each plugin into entry/src/main/ets/plugins/<name> of the project, and plugins/index.ets that
  * makes them (shells/harmony/entry/src/main/ets/plugins/Plugin.ets: LupinePlugin). Its "harmony":
@@ -165,6 +170,7 @@ const harmonyPermissions = {
   // reminders of the system (reminderAgentManager), they come also when the app does not run
   notifications: [['PUBLISH_AGENT_REMINDER']],
   photos: [],
+  backgroundAudio: [['KEEP_BACKGROUND_RUNNING']],
 };
 exports.harmonyPermissions = (config) =>
   (config.permissions || []).flatMap((p) => harmonyPermissions[p] || [[p.replace(/^ohos\.permission\./, '')]]).map(([name, reason]) => ({ name: `ohos.permission.${name}`, reason: reason && `${config.title || config.name} ${reason}` }));
@@ -225,6 +231,7 @@ exports.apple = async (list, outDir, config, platform) => {
       ITSAppUsesNonExemptEncryption: false,
       ...usageTexts(config),
       ...(platform === 'ios' && orientations(config)),
+      ...(platform === 'ios' && (config.permissions || []).includes('backgroundAudio') && { UIBackgroundModes: ['audio'] }),
       ...config[platform]?.plist,
     },
     entitlements: { ...config[platform]?.entitlements },

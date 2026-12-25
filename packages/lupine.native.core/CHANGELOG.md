@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.11 — 2026-12-23
+
+- `speak`: `voice`, and `onStart` and `onRange` (the word that is spoken now: iOS, macOS, Android 8+, Windows, most browsers). New `pauseSpeaking`, `resumeSpeaking`, and `voices()`: the voices of the device with name, language and quality.
+- iOS and macOS: `rate` is how many times as fast, as on the other platforms (measured with the voices of the system); 1.2 was about 1.6 times as fast before, 2 four times.
+- New `mediaControls`: what plays or is spoken on the lock screen, in the notification of Android and on the keys of a headset, and the app goes on in the background. It needs the new permission `backgroundAudio` in `lupineNative.permissions`: `UIBackgroundModes` audio on iOS, a foreground service (`mediaPlayback`; Google Play asks for a declaration) on Android, a long task on HarmonyOS. Apps without it stay as they are.
+- `stopSpeaking` on Android also ends what waited for the engine to start; its promises were never done before.
+- Android: a message of a `WebView` that has just been taken away no longer ends the app, nor does a page whose process Android has stopped. A page that wants to open another app (`intent://`, a scheme of its own) stays where it is; it became an error page.
+- Android: `mediaControls` keeps an app that only speaks awake on phones that save power (Huawei): the sound belongs to the speech engine, so the phone put the app to sleep a few seconds after the screen went off, and it stopped after one or two sentences.
+
 ## 1.1.10 — 2026-12-21
 
 - Plugins can bring a single-value entitlement (such as `aps-environment` for push on iOS); the app's own value wins.

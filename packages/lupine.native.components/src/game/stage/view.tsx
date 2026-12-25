@@ -115,7 +115,8 @@ export const StageView = (p: {
     <GL
       testID={p.testID} grabTouches alpha={!p.background} antialias={false} style={{ flex: 1, ...p.style }}
       onError={setFailure} onTouch={touch}
-      onContext={(gl) => void open(gl).catch((e) => setFailure(String(e?.message ?? e)))}
+      // the context can be there just before the first onLayout: the stage is built when it knows its size
+      onContext={(gl) => void Promise.resolve().then(() => (gone ? undefined : open(gl))).catch((e) => setFailure(String(e?.message ?? e)))}
       onLayout={({ width, height }) => {
         size = { width, height };
         fit();

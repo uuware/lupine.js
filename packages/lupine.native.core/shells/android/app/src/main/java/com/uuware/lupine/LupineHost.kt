@@ -269,7 +269,8 @@ class LupineHost(private val context: Activity, private val root: Box) {
   }.apply {
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
-    val got = { text: String -> handler.post { if (views.containsKey(node)) emit(node, "message", text) } }
+    // of the host: a view that was just taken away has none, and a message of its page may still come
+    val got = { text: String -> this@LupineHost.handler.post { if (views.containsKey(node)) emit(node, "message", text) } }
     val listens = try {
       WebMessages.listen(this) { got(it) }
     } catch (e: LinkageError) { // built without androidx.webkit
@@ -285,6 +286,16 @@ class LupineHost(private val context: Activity, private val root: Box) {
     webViewClient = object : WebViewClient() {
       override fun onPageFinished(view: WebView, url: String) {
         if (views.containsKey(node) && views.getValue(node).loaded != null) emit(node, "load", url)
+      }
+
+      // a page that wants to open the app of its site (zhihu://, intent://): it stays as it is instead of an error page
+      override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean =
+        request.url.scheme?.lowercase() !in setOf("http", "https", "about", "data", "blob", "file", "javascript", null)
+
+      // the process of the page has ended (memory): without an answer Android ends the app, too
+      override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+        view.visibility = View.INVISIBLE
+        return true
       }
     }
   }
@@ -611,7 +622,8 @@ class LupineHost(private val context: Activity, private val root: Box) {
         e.look?.borderInFront = view.clip
       }
       "appearance" -> setAppearance(text == "dark")
-      "exit" -> context.finish()
+      // what plays goes on (mediaControls): the app only steps back
+      "exit" -> if (PlaybackService.notification != null) context.moveTaskToBack(true) else context.finish()
       "value" -> when (view) {
         is Input -> view.write(text ?: "")
         is SeekBar -> {

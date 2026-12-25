@@ -4,7 +4,7 @@
 export { addClipboard, addFiles, addHaptics, addKeepAwake, addLinks, addOrientation, addPermission, addPick, addPrint, addSaveImage, addShare } from '../shells/web/src/api';
 export { addAudio } from '../shells/web/src/audio';
 export { addCanvas, addFonts } from '../shells/web/src/canvas';
-export { addBiometrics, addCamera, addDeviceInfo, addGeolocation, addMotion, addNetwork, addNotifications, addSecure, addSpeech, addVibrate } from '../shells/web/src/device';
+export { addBiometrics, addCamera, addDeviceInfo, addGeolocation, addMediaControls, addMotion, addNetwork, addNotifications, addSecure, addSpeech, addVibrate } from '../shells/web/src/device';
 export { addGl } from '../shells/web/src/gl';
 export { addHtml } from '../shells/web/src/html';
 export { addPicture } from '../shells/web/src/picture';

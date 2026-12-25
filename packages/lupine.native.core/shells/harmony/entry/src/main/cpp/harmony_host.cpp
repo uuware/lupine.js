@@ -574,8 +574,7 @@ class HarmonyHost : public Host {
       return number(at.x / density_) + "," + number(at.y / density_);
     }
     if (name == "launchArgs") return std::string();
-    // nothing is spoken on harmony yet (speech.speak answers that it isn't available)
-    if (name == "speech.stop") return callBridge("deviceSync", {jsString(name), jsString(joined(a))}), Value();
+    if (name == "speech.stop" || name == "speech.pause" || name == "speech.resume") return callBridge("deviceSync", {jsString(name), jsString(joined(a))}), Value();
     // what ArkTS knows: "os\nmodel\nmaker\nversion\nid\ntablet\nscale\ntimezone\nclock24\nfontScale\nstill"; the network now
     // (and the changes later as "network" events)
     if (name == "device.info" || name == "network.watch") {
@@ -655,8 +654,8 @@ class HarmonyHost : public Host {
       return (void)callBridge("secure", {jsNumber(call), jsString(name.substr(7)), jsString(toString(arg(a, 0))), jsString(toString(arg(a, 1)))});
     if (name == "biometrics.available") return (void)callBridge("biometrics", {jsNumber(call)});
     if (name == "geolocation.permission") return (void)callBridge("permission", {jsNumber(call), jsString("location")});
-    // services/Device.ets: notifications, speech, motion, where it is; it answers with reply()
-    if (name.compare(0, 14, "notifications.") == 0 || name == "speech.speak" || name.compare(0, 7, "motion.") == 0 || name.compare(0, 12, "geolocation.") == 0)
+    // services/Device.ets: notifications, speech, what plays, motion, where it is; it answers with reply()
+    if (name.compare(0, 14, "notifications.") == 0 || name.compare(0, 7, "speech.") == 0 || name.compare(0, 9, "playback.") == 0 || name.compare(0, 7, "motion.") == 0 || name.compare(0, 12, "geolocation.") == 0)
       return (void)callBridge("device", {jsNumber(call), jsString(name), jsString(joined(a))});
     if (name == "clipboard.get") return work(call, [] { return Value(getClipboard()); });
     // the pixels of a file: [width, height (u32), pixels]; at most max on the longer side, turned as the camera was held

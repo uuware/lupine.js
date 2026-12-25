@@ -13,7 +13,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <functional>
 #include <stdexcept>
+#include <thread>
 #include <vector>
 #include "services.h"
 
@@ -143,29 +145,86 @@ bool authenticate(HWND window, const std::wstring& reason) {
   throw std::runtime_error("Windows Hello is not available on this computer");
 }
 
-// number, text, language, rate, pitch, volume; until it has been spoken or a later number is stopped
-void speak(const Args& a, const std::atomic<double>& stopped) {
+struct Speech {
+  std::atomic<double> stopped{0};
+  std::atomic<bool> paused{false};
+};
+
+// the voices of Windows for programs (SAPI 5): "id \t name \t language \t quality \t 0", one in a line
+std::string voices() {
+  Com com;
+  ComPtr<ISpObjectTokenCategory> category;
+  ComPtr<IEnumSpObjectTokens> tokens;
+  if (FAILED(CoCreateInstance(__uuidof(SpObjectTokenCategory), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&category))) || FAILED(category->SetId(SPCAT_VOICES, FALSE)) || FAILED(category->EnumTokens(nullptr, nullptr, &tokens))) return "";
+  std::string lines;
+  ComPtr<ISpObjectToken> token;
+  while (tokens->Next(1, token.ReleaseAndGetAddressOf(), nullptr) == S_OK) {
+    LPWSTR id = nullptr, name = nullptr, language = nullptr;
+    ComPtr<ISpDataKey> attributes;
+    wchar_t locale[LOCALE_NAME_MAX_LENGTH] = L"";
+    token->GetId(&id);
+    token->GetStringValue(nullptr, &name);
+    // "409" or "409;9"
+    if (SUCCEEDED(token->OpenKey(L"Attributes", &attributes)) && SUCCEEDED(attributes->GetStringValue(L"Language", &language)) && language) LCIDToLocaleName(static_cast<LCID>(wcstoul(language, nullptr, 16)), locale, LOCALE_NAME_MAX_LENGTH, 0);
+    if (id) lines += (lines.empty() ? "" : "\n") + toUtf8(id) + "\t" + toUtf8(name ? name : id) + "\t" + toUtf8(locale) + "\tnormal\t0";
+    for (LPWSTR text : {id, name, language}) CoTaskMemFree(text);
+  }
+  return lines;
+}
+
+// number, text, language, rate, pitch, volume, voice; until it has been spoken or a later number is stopped
+void speak(const Args& a, const Speech& speech, const std::function<void(const std::string& event, Value payload)>& emit) {
   const double number = toNumber(arg(a, 0));
-  if (number <= stopped) return;
+  while (speech.paused && number > speech.stopped) Sleep(50);
+  if (number <= speech.stopped) return;
   Com com;
   ComPtr<ISpVoice> voice;
   if (FAILED(CoCreateInstance(__uuidof(SpVoice), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&voice)))) throw std::runtime_error("no speech engine");
+  bool chosen = false;
+  if (const std::string id = toString(arg(a, 6)); !id.empty()) {
+    ComPtr<ISpObjectToken> token;
+    chosen = SUCCEEDED(CoCreateInstance(__uuidof(SpObjectToken), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&token))) && SUCCEEDED(token->SetId(nullptr, toWide(id).c_str(), FALSE)) && SUCCEEDED(voice->SetVoice(token.Get()));
+  }
+  voice->SetInterest(SPFEI(SPEI_WORD_BOUNDARY), SPFEI(SPEI_WORD_BOUNDARY));
   voice->SetRate(static_cast<long>(std::lround(10 * std::log(std::max(0.1, toNumber(arg(a, 3), 1))) / std::log(3.0))));
   voice->SetVolume(static_cast<USHORT>(std::lround(100 * std::min(1.0, toNumber(arg(a, 5), 1)))));
   std::wstring xml = L"<pitch absmiddle=\"" + std::to_wstring(std::lround(24 * std::log2(std::max(0.1, toNumber(arg(a, 4), 1))))) + L"\"/>";
-  if (const LCID language = LocaleNameToLCID(toWide(toString(arg(a, 2))).c_str(), 0); language && toString(arg(a, 2)).size()) {
+  if (const LCID language = LocaleNameToLCID(toWide(toString(arg(a, 2))).c_str(), 0); !chosen && language && toString(arg(a, 2)).size()) {
     wchar_t id[32];
     swprintf(id, 32, L"<lang langid=\"%x\"/>", static_cast<unsigned>(language));
     xml += id;
   }
-  for (wchar_t c : toWide(toString(arg(a, 1)))) xml += c == L'<' ? std::wstring(L"&lt;") : c == L'&' ? std::wstring(L"&amp;") : std::wstring(1, c);
+  // where each character of the XML comes from in the text
+  std::vector<size_t> from(xml.size(), 0);
+  const std::wstring text = toWide(toString(arg(a, 1)));
+  for (size_t i = 0; i < text.size(); i++) {
+    xml += text[i] == L'<' ? std::wstring(L"&lt;") : text[i] == L'&' ? std::wstring(L"&amp;") : std::wstring(1, text[i]);
+    from.resize(xml.size(), i);
+  }
+  from.push_back(text.size());
+  const std::string id = std::to_string(static_cast<long long>(number));
+  emit("speech", id);
   // what starts with a tag is taken for XML
   if (FAILED(voice->Speak(xml.c_str(), SPF_ASYNC, nullptr))) throw std::runtime_error("no speech engine");
-  while (voice->WaitUntilDone(100) == S_FALSE)
-    if (number <= stopped) {
+  bool paused = false;
+  while (voice->WaitUntilDone(50) == S_FALSE || paused) {
+    if (number <= speech.stopped) {
+      if (paused) voice->Resume();
       voice->Speak(nullptr, SPF_PURGEBEFORESPEAK, nullptr);
       return;
     }
+    if (paused != speech.paused) {
+      paused = !paused;
+      if (paused) voice->Pause();
+      else voice->Resume();
+    }
+    if (paused) Sleep(50);
+    SPEVENT event = {};
+    while (voice->GetEvents(1, &event, nullptr) == S_OK) {
+      const size_t start = static_cast<size_t>(event.lParam), end = start + static_cast<size_t>(event.wParam);
+      if (event.eEventId == SPEI_WORD_BOUNDARY && end < from.size()) emit("speech", id + "," + std::to_string(from[start]) + "," + std::to_string(from[end]));
+    }
+  }
 }
 
 } // namespace
@@ -199,9 +258,15 @@ void registerDevice(Modules& m, HWND window, float scale) {
     return authenticate(window, toWide(toString(arg(a, 0))));
   });
 
-  auto stopped = std::make_shared<std::atomic<double>>(0);
-  m.add("speech.speak", [stopped](const Args& a) -> Value { return speak(a, *stopped), Value(); });
-  m.add("speech.stop", [stopped](const Args& a) -> Value { return *stopped = toNumber(arg(a, 0)), Value(); }); // on the UI thread
+  // one after the other: the functions of an area share a thread, except those that run on the UI thread (callSync)
+  auto speech = std::make_shared<Speech>();
+  m.add("speech.speak", [speech, &m](const Args& a) -> Value { return speak(a, *speech, [&m](const std::string& event, Value payload) { m.host.post([&m, event, payload] { m.emit(event, payload); }); }), Value(); });
+  // not on that thread, it may be speaking
+  m.addAsync("speech.voices", [](const Args&, const Modules::Answer& answer) { std::thread([answer] { answer(true, voices()); }).detach(); });
+  m.add("speech.stop", [speech](const Args& a) -> Value { return speech->stopped = toNumber(arg(a, 0)), speech->paused = false, Value(); });
+  m.atEnd.push_back([speech] { speech->stopped = 1e300; });
+  m.add("speech.pause", [speech](const Args&) -> Value { return speech->paused = true, Value(); });
+  m.add("speech.resume", [speech](const Args&) -> Value { return speech->paused = false, Value(); });
 }
 
 } // namespace lupine

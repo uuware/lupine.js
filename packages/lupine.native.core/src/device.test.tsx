@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { installServices, services } from './app-services';
 import { createEffect, flush } from 'lupine.core';
-import { Camera, CameraHandle, deviceInfo, DeviceMotion, geolocation, keptSecret, networkState, notifications, onMotion, onNotification } from './index';
+import { Camera, CameraHandle, deviceInfo, DeviceMotion, geolocation, keptSecret, mediaControls, networkState, notifications, onMotion, onNotification, pauseSpeaking, resumeSpeaking, speak, stopSpeaking, voices } from './index';
 import { createRenderer } from './render';
 import { createTestHost, TestNode } from './test-host';
 
@@ -69,6 +69,49 @@ describe('device', () => {
     await e.set('token-3');
     assert.equal([...plain.values()][0], 'x-token-3');
     assert.equal(await keptSecret('s', { hide: (t) => 'x-' + t, show: (t) => t.slice(2) }).get(), 'token-3');
+  });
+
+  it('speech: the parts of a text as they are spoken, pause and resume, the voices', async () => {
+    let end = () => {};
+    answer = (name) => (name === 'speech.speak' ? new Promise<void>((done) => (end = done)) : name === 'speech.voices' ? 'a.b\tAnna\tde-DE\thigh\t0\nx\tNet\ten-US\tnormal\t1' : undefined);
+    const seen: string[] = [];
+    const text = 'Hello world';
+    const done = speak(text, { lang: 'en-US', voice: 'x', rate: 1.5, onStart: () => seen.push('start'), onRange: (a, b) => seen.push(text.slice(a, b)) });
+    const [name, n, ...rest] = calls[0];
+    assert.deepEqual([name, ...rest], ['speech.speak', text, 'en-US', 1.5, 1, 1, 'x']);
+    const say = listeners.get('speech')!;
+    say(`${n}`);
+    say(`${n},0,5`);
+    say(`${n + 5},0,5`); // another one
+    say(`${n},6,11`);
+    pauseSpeaking();
+    resumeSpeaking();
+    end();
+    await done;
+    say(`${n},0,5`); // too late
+    assert.deepEqual(seen, ['start', 'Hello', 'world']);
+    // as before: only a text; it needs no events
+    const plain = speak('Hi');
+    end();
+    await plain;
+    stopSpeaking();
+    assert.deepEqual(calls.slice(1), [['speech.pause'], ['speech.resume'], ['speech.speak', n + 1, 'Hi', '', 1, 1, 1, ''], ['speech.stop', n + 1]]);
+    assert.deepEqual(await voices(), [
+      { id: 'a.b', name: 'Anna', lang: 'de-DE', quality: 'high', network: false },
+      { id: 'x', name: 'Net', lang: 'en-US', quality: 'normal', network: true },
+    ]);
+  });
+
+  it('mediaControls', async () => {
+    const seen: any[] = [];
+    const off = mediaControls.on((action, value) => seen.push([action, value]));
+    await mediaControls.set({ title: 'T', subtitle: 'S', playing: true, duration: 60, position: 5, actions: ['next', 'seek'] });
+    await mediaControls.set(null);
+    assert.deepEqual(calls, [['playback.set', 'T', 'S', '', '', 'next,seek', true, 60, 5], ['playback.clear']]);
+    listeners.get('playback')!('pause');
+    listeners.get('playback')!('seek,12.5');
+    off();
+    assert.deepEqual([seen, listeners.has('playback')], [[['pause', 0], ['seek', 12.5]], false]);
   });
 
   it('the network state is a signal; it is watched once', () => {

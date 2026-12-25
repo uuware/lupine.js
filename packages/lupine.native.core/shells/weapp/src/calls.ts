@@ -532,6 +532,8 @@ export const callSync = (name: string, args: any[]): any => {
       return 'unknown';
     }
     case 'speech.stop':
+    case 'speech.pause':
+    case 'speech.resume':
       return;
     case 'image.pixels': {
       // a picture of loadImage (parts.ts): its pixels, RGBA

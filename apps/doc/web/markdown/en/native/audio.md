@@ -78,8 +78,44 @@ Analysis such as the detection of pitches is fastest in a [C++ module](cpp-modul
 ## Speech
 
 ```ts
-import { speak, stopSpeaking } from 'lupine.native.core';
+import { pauseSpeaking, resumeSpeaking, speak, stopSpeaking, voices } from 'lupine.native.core';
 
-await speak('Hello', { lang: 'en-US', rate: 1 });
+await speak('Hello', { lang: 'en-US', rate: 1 }); // done when it has been spoken or stopped
+pauseSpeaking(); // and resumeSpeaking()
 stopSpeaking();
+
+const list = (await voices()).filter((v) => v.lang.startsWith('en') && !v.network); // { id, name, lang, quality: 'low' | 'normal' | 'high' | 'best', network }
+const text = 'The quick brown fox';
+void speak(text, { voice: list[0]?.id, rate: 1.5, onRange: (start, end) => console.log(text.slice(start, end)) }); // the word that comes now
+void speak('The next sentence.'); // waits for its turn
 ```
+
+- `rate` is how many times as fast as normal: 0.5 to about 3 (HarmonyOS: 2, Apple: 4).
+- A long text: a sentence at a time, the next one given before this one ends, so there is no gap and the app knows where it is.
+- `onRange` comes from the voices of iOS, macOS, Android 8 and newer, Windows and most browsers; not from HarmonyOS, and not from every voice of the others. `onStart` comes from all.
+- `network: true`: the text goes to a server to be spoken.
+- People get better voices in the settings of their system; the app sees them the next time it asks.
+- Where the engine can only stop (Android, HarmonyOS), `resumeSpeaking` begins with the word it was at, or with that text again.
+
+## On the lock screen, in the background
+
+What an app plays or speaks goes on when the screen is locked, with the controls of the system (lock screen, notification, the keys of a headset), if it has `backgroundAudio` in `permissions`:
+
+```ts
+import { mediaControls, pauseSpeaking, resumeSpeaking } from 'lupine.native.core';
+
+const show = (playing: boolean) => mediaControls.set({ title: 'Chapter 1', subtitle: 'Aesop', playing, actions: ['previous', 'next'] });
+mediaControls.on((action) => {
+  if (action === 'play') resumeSpeaking();
+  else if (action === 'pause') pauseSpeaking(); // the button, a call, another app, the headphones pulled out
+  else return;
+  void show(action === 'play');
+});
+
+await show(true); // before it begins to play
+await mediaControls.set(null); // nothing any more
+```
+
+- iOS: `UIBackgroundModes` gets `audio`; the sound doesn't follow the silent switch any more.
+- Android: a foreground service of the type `mediaPlayback`. Google Play asks for a declaration (App content) of apps with it; apps without the permission don't have the service.
+- HarmonyOS: a long task (`audioPlayback`). macOS: the control center and the media keys. The web: what the browser shows. Windows: the call is rejected.
