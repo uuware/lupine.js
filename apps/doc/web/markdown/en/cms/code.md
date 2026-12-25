@@ -12,7 +12,7 @@ The admins of a site (the `ADMIN_USER` of `.env`, members with an admin role) ma
 
 | | |
 | --- | --- |
-| The html of an Html block | an admin keeps, copies (Copy, Save as) or removes the Html blocks of a page, but never adds or changes their html. A page or a card never sets it either (a prop of a global block, the values of a card); the values of `{{ }}` in it are escaped |
+| Code modules (html with its scripts: an ad, a map, a widget) | an admin adds the block **Code module** to a page, chooses a module and fills in its parameters; the html is only devadmin's ([below](#code-modules)) |
 | Code in the head of the site | Site › Settings |
 | `.html` files at the root | `.txt`, `.xml` and `.json` files are served so that they never run a script |
 | Steps written in the admin | **Steps** in the admin menu |
@@ -138,6 +138,29 @@ After pages are changed and published, a new pack is made in the designer, witho
 **Previews.** A pack released as a preview goes only to apps with the preview code (4 digits, Settings › Preview code). Put the block **Preview of the content** (`PackPreview`) on a settings page of the app: a switch and the code. With the right code the app asks for previews too and offers the newest at once. When the switch is off, the code is wrong or changed, or the preview is withdrawn, the app goes back to the release. **Make it the release** turns a preview into the release (the same file: apps that have it keep it). Wrong codes are counted: 10 an hour for a device and for an address. In code: `setPackPreview(code)` and `packPreview()` (`lupine.cms`).
 
 **Who may change packs.** Everybody who may edit the site sees App packs. Making, releasing, rolling back, withdrawing, deleting and the settings are for `devadmin`, and for the editors devadmin allows. The users come from the app (its hooks), so there is no list of users here: the site remembers the editors who open App packs, and devadmin ticks them in **Who may release…**. Each change goes into the audit log (`cms.app-pack.*`). The command line uses the key of the site (`RELEASE_TOKEN`).
+
+## Code modules
+
+Code that a page needs from outside (an ad, a map, the widget of another site) is a **code module**: devadmin writes its html and says which parameters it takes (Site › **Code modules**); whoever makes pages adds the block **Code module**, chooses one and fills them in. Nobody else writes html, and no value becomes code.
+
+```html
+<!-- parameters: slot (plain, needed, [0-9]{6,12}), title (text), link (link) -->
+<h3><a href="{{ link }}">{{ title }}</a></h3>
+<ins class="ads" data-slot="{{ slot }}"></ins>
+<script>
+  const { props, set } = lupineModule();   // the values, for scripts
+  showAd(document.currentScript.previousElementSibling, props.slot);
+</script>
+```
+
+- `{{ name }}` stands in a text or in an attribute in quotes. The value is escaped; in `href` or `src` it must be an address (`https://…`, `/path`, `mailto:`, `tel:`), and further on in an address it is one part of it.
+- In a script, a style, an event attribute (`onclick`), a comment, an attribute without quotes or the attributes of `<script>`, there is no `{{ }}`: such a module is not saved, and not shown either. A script asks for its values: `lupineModule().props` (before anything asynchronous).
+- Each value is checked against its parameter when the page is shown, also one that comes from data (`{{ product.sku }}`): the kind, the pattern, the length. A wrong one is replaced by the default; without a needed one the module shows nothing.
+- **Versions.** Each save is a new version, and a version never changes. A page keeps the one it was made with; the block offers the newest. When a version goes wrong, devadmin lets another one stand in for it, or switches it off, for all pages at once.
+- In a form, a module can give a value (a captcha, a signature): the page chooses the field, the script calls `set(value)`. The server checks it like any value.
+- The apps show no html: what they show instead goes into **In the apps instead** of the block.
+
+Checks of a form, fields that follow others and totals need no module: see [Forms](data#forms).
 
 ## Blocks and functions
 

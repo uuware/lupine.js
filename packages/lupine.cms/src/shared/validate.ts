@@ -14,7 +14,8 @@ export interface Problem {
   field?: string;
 }
 
-const ACTIONS = new Set(['go', 'back', 'open', 'toast', 'set', 'list', 'lang', 'theme', 'call', 'form.submit', 'reload', 'member.logout', 'member.with', 'flow.run', 'csv', 'print']);
+const ACTIONS = new Set(['go', 'back', 'open', 'toast', 'set', 'list', 'lang', 'theme', 'call', 'form.submit', 'form.set', 'form.check', 'form.reset', 'if', 'reload', 'member.logout', 'member.with', 'flow.run', 'csv', 'print']);
+const EXPR_PROPS: { [type: string]: string[] } = { FormField: ['readOnly', 'compute'], FormSubmit: ['offWhen'] };
 /** a document is at most this long (JSON) */
 export const MAX_DOC_LENGTH = 2_000_000;
 
@@ -61,11 +62,17 @@ export const validateDoc = (doc: PageDoc, opts: { schemas?: BlockSchema[]; langs
       }
     }
   };
-  const actions = (list: ActionDef[], node: string, event: string) => {
+  const actions = (list: ActionDef[], node: string, event: string, depth = 0) => {
     if (!Array.isArray(list)) return err('bad_event', `The event ${event} is not a list.`, node);
     for (const a of list) {
       if (!isObject(a) || !ACTIONS.has(a.action)) err('bad_action', `An action of ${event} is not known.`, node);
-      else values(a, node, `events.${event}`);
+      else {
+        values(a, node, `events.${event}`);
+        if (a.action === 'if') {
+          if (depth >= 3) err('bad_action', `The conditions of ${event} are too deep (3 at most).`, node);
+          else for (const l of [a.then, a.else]) if (l !== undefined) actions(l, node, event, depth + 1);
+        }
+      }
     }
   };
   const visit = (n: CmsNode, parent: CmsNode | null, slot: string | null, depth: number) => {
@@ -75,7 +82,11 @@ export const validateDoc = (doc: PageDoc, opts: { schemas?: BlockSchema[]; langs
     ids.add(n.id);
     if (typeof n.type !== 'string' || !n.type) return err('bad_node', 'A node has no type.', n.id);
     if (n.type === '$ref' && typeof n.ref !== 'string') err('bad_ref', 'A reference names no global block.', n.id);
-    if (n.props) values(n.props, n.id, 'props');
+    if (n.props) {
+      values(n.props, n.id, 'props');
+      // props that are an expression as it is
+      for (const k of EXPR_PROPS[n.type] || []) if (typeof n.props[k] === 'string' && n.props[k] && !(n.props[k] as string).includes('{{')) expr(n.props[k], n.id, k);
+    }
     if (n.when !== undefined && n.when !== '') values(n.when, n.id, 'when');
     if (n.style !== undefined) styles(n.style, n.id);
     if (n.events) for (const e of Object.keys(n.events)) actions(n.events[e], n.id, e);

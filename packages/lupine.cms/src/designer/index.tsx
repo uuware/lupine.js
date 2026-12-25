@@ -17,6 +17,7 @@ import { CmsMenusPanel } from './menus';
 import { CmsBundlePanel } from './bundle';
 import { CmsMembersPanel } from './members';
 import { CmsStepsPanel } from './steps';
+import { CmsCodeModulesPanel } from './code-modules';
 import { CmsPackagesPanel } from './packages';
 import { CmsAppPacksPanel } from './app-packs';
 import { designerLang, setDesignerLang, T } from './ui';
@@ -90,6 +91,13 @@ export const addCmsAdmin = (o: { designUrl?: string; zh?: boolean; lang?: string
             url: '',
             devAdmin: true,
             js: () => adminFrameHelper.addPanel(T('designer.steps', 'Steps'), <CmsStepsPanel />),
+          },
+          {
+            id: 'cms-code-modules',
+            text: T('designer.codeModules', 'Code modules'),
+            icon: 'code',
+            url: '',
+            js: () => adminFrameHelper.addPanel(T('designer.codeModules', 'Code modules'), <CmsCodeModulesPanel />),
           },
           {
             id: 'cms-members',

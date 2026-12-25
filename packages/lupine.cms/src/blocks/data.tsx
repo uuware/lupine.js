@@ -16,6 +16,9 @@ import { buttonView } from './basic';
 import { cellWidth, colsFields } from './layout';
 import { isObject, langKey, langText, Value } from '../shared/model';
 import { resolveNamed } from '../shared/values';
+import { CheckRule, namesOf, ruleReads, runRules } from '../shared/checks';
+import { evaluate } from '../shared/expr';
+import { flowValue } from '../shared/flows';
 import { scopeOf } from '../render/context';
 import { renderCard } from '../render/render';
 import { colorValue, paletteOf, swatchStyle } from '../render/style';
@@ -374,8 +377,15 @@ export interface FormApi {
   busy: () => boolean;
   /** true: it was saved */
   submit: () => Promise<boolean>;
-  /** a FormField says that the form has its field (only those are sent) */
-  register: (name: string) => void;
+  /** a FormField says that the form has its field (only those are sent, while what hides it by the form's values is true) */
+  register: (name: string, shown: (() => boolean)[]) => void;
+  /** the field must have a value now (its collection, or a rule: some only sometimes) */
+  needs: (name: string) => boolean;
+  /** shows what is wrong with the form, or with these fields; server: also what only the server knows; true: nothing */
+  check: (fields?: string[], server?: boolean) => Promise<boolean>;
+  reset: () => void;
+  /** form in expressions: { values, errors, valid, busy } */
+  view: { readonly values: { [name: string]: unknown }; readonly errors: { [name: string]: string }; readonly valid: boolean; readonly busy: boolean };
 }
 export const formOf = (ctx: RenderCtx) => ctx.up?.form as FormApi | undefined;
 
@@ -467,7 +477,9 @@ defineBlock({
     const [busy, setBusy] = createSignal(false);
     // the honeypot (the web): a field people don't see; a bot that fills every field fills it, and what it sends is dropped
     const [trap, setTrap] = createSignal('');
-    const names = new Set<string>();
+    /** the fields the form has, with the conditions (of the form's values) that show them */
+    const fieldsOf = new Map<string, (() => boolean)[]>();
+    const names = () => [...fieldsOf].filter(([, shown]) => untrack(() => shown.every((c) => c()))).map(([n]) => n);
     const recordId = () => {
       const n = Number(untrack(() => b.get('id')));
       return Number.isInteger(n) && n > 0 ? n : 0;
@@ -484,6 +496,86 @@ defineBlock({
       const raw = b.node.props?.extra;
       return isObject(raw) ? resolveNamed(raw as { [k: string]: Value }, scopeOf(b.ctx)) : {};
     };
+    const flowName = () => (accountDef ? '' : String(untrack(() => b.get('flow')) || ''));
+    /** the rules a form can run before it sends: of the flow it sends to, or of its collection */
+    const rules = (): CheckRule[] => {
+      const flow = flowName();
+      return (accountDef ? undefined : flow ? b.ctx.checks?.()?.[flow] : def()?.rules) || [];
+    };
+    const inputOf = (data: { [k: string]: unknown }) => {
+      const at = untrack(() => b.get('values'));
+      return { ...(isObject(at) ? (at as { [k: string]: unknown }) : {}), ...extraValues(), ...data };
+    };
+    const scopeFor = (input: { [k: string]: unknown }) => ({ input, user: b.ctx.user() ?? null, lang, now: new Date().toISOString() });
+    /** what the form would send, and what is wrong with it (as the server says it, as far as the form can know) */
+    const look = (c: FormCollection) => {
+      // through a flow: every field of the form (the flow decides)
+      const allowed = flowName() || accountDef ? undefined : recordId() ? c.update : c.create;
+      const v = values();
+      const data: { [k: string]: unknown } = {};
+      const errs: { [k: string]: ValueError } = {};
+      const have = names();
+      for (const n of have) {
+        const f = c.fields.find((x) => x.name === n);
+        if (!f || (allowed && !allowed.includes(n))) continue;
+        let raw = v[n];
+        if (f.type === 'json' && typeof raw === 'string') {
+          try {
+            raw = raw.trim() ? JSON.parse(raw) : null;
+          } catch {
+            errs[n] = { error: 'type' };
+            continue;
+          }
+        }
+        const r = checkValue(f, raw);
+        if ('error' in r) errs[n] = r;
+        else if (f.required && r.value === null) errs[n] = { error: 'required' };
+        else data[n] = r.value;
+      }
+      const input = inputOf(data);
+      // a rule is run when the form has all that it reads, and shows the field of its error
+      const list = rules().filter((r) => [...ruleReads(r).input].every((n) => n in input && !errs[n]));
+      const found = runRules(list, scopeFor(input));
+      for (const n of Object.keys(found)) if (have.includes(n)) errs[n] ||= found[n] as ValueError;
+      return { data, errs };
+    };
+    const textsOf = (errs: { [k: string]: ValueError }) => Object.fromEntries(Object.entries(errs).map(([k, e]) => [k, errorText(e, lang)]));
+    /** what the server says of the fields; those that the form doesn't show, or what went wrong: a text */
+    const serverErrors = (c: FormCollection, answer: { errors?: unknown; code: string; message: string }) => {
+      const e = textsOf((answer.errors || {}) as { [k: string]: ValueError });
+      const have = names();
+      const hidden = Object.keys(e).filter((k) => !have.includes(k));
+      const message = hidden.length
+        ? hidden.map((k) => `${labelOf(c.fields.find((f) => f.name === k)?.label, lang) || k}: ${e[k]}`).join('\n')
+        : Object.keys(e).length
+          ? ''
+          : general(answer.code, answer.message, lang);
+      return { e, message };
+    };
+    const check = async (fields?: string[], server?: boolean): Promise<boolean> => {
+      const c = def();
+      if (b.ctx.editing || !c) return true;
+      const { data, errs } = untrack(() => look(c));
+      const about = (e: { [k: string]: string }) => (fields ? Object.fromEntries(Object.entries(e).filter(([k]) => fields.includes(k))) : e);
+      // the errors of the other fields stay as they are
+      const show = (e: { [k: string]: string }) => setErrors((s) => ({ ...(fields ? Object.fromEntries(Object.entries(s).filter(([k]) => !fields.includes(k))) : {}), ...e }));
+      const mine = about(textsOf(errs));
+      show(mine);
+      if (Object.keys(mine).length) return false;
+      if (!server || accountDef) return true;
+      const id = recordId();
+      const flow = flowName();
+      const answer = flow
+        ? await cmsFlow(flow, { ...extraValues(), ...data, ...(id ? { id } : {}) }, 'check')
+        : await cmsData('check', { c: c.name, ...(id ? { id } : {}), data });
+      // no connection: said when it is sent
+      if (answer.code === 'offline') return true;
+      const theirs = about(textsOf((answer.errors || {}) as { [k: string]: ValueError }));
+      show(theirs);
+      if (Object.keys(theirs).length) return false;
+      if (answer.status !== 'ok' && !answer.errors) return Toast.error(general(answer.code, answer.message, lang)), false;
+      return true;
+    };
     const submit = async (): Promise<boolean> => {
       if (b.ctx.editing || untrack(busy)) return false;
       const c = def();
@@ -492,30 +584,9 @@ defineBlock({
         return false;
       }
       const id = recordId();
-      const flow = accountDef ? '' : String(untrack(() => b.get('flow')) || '');
-      // through a flow: every field of the form (the flow decides)
-      const allowed = flow || accountDef ? undefined : id ? c.update : c.create;
-      const v = untrack(values);
-      const data: { [k: string]: unknown } = {};
-      const errs: { [k: string]: string } = {};
-      for (const n of names) {
-        const f = c.fields.find((x) => x.name === n);
-        if (!f || (allowed && !allowed.includes(n))) continue;
-        let raw = v[n];
-        if (f.type === 'json' && typeof raw === 'string') {
-          try {
-            raw = raw.trim() ? JSON.parse(raw) : null;
-          } catch {
-            errs[n] = errorText({ error: 'type' }, lang);
-            continue;
-          }
-        }
-        const r = checkValue(f, raw);
-        if ('error' in r) errs[n] = errorText(r, lang);
-        else if (f.required && r.value === null) errs[n] = errorText({ error: 'required' }, lang);
-        else data[n] = r.value;
-      }
-      setErrors(errs);
+      const flow = flowName();
+      const { data, errs } = untrack(() => look(c));
+      setErrors(textsOf(errs));
       if (Object.keys(errs).length) return false;
       setBusy(true);
       const hp = untrack(trap);
@@ -561,16 +632,8 @@ defineBlock({
         if (!(await after('success', { record }))) Toast.success(done);
         return true;
       }
-      const e: { [k: string]: string } = {};
-      for (const k of Object.keys(answer.errors || {})) e[k] = errorText(answer.errors![k] as ValueError, lang);
+      const { e, message } = serverErrors(c, answer);
       setErrors(e);
-      // the errors of fields that the form doesn't show, or what went wrong
-      const hidden = Object.keys(e).filter((k) => !names.has(k));
-      const message = hidden.length
-        ? hidden.map((k) => `${labelOf(c.fields.find((f) => f.name === k)?.label, lang) || k}: ${e[k]}`).join('\n')
-        : Object.keys(e).length
-          ? ''
-          : general(answer.code, answer.message, lang);
       if (!(await after('error', { error: { code: answer.code, message: message || general(answer.code, answer.message, lang) } })) && message) Toast.error(message);
       return false;
     };
@@ -586,7 +649,30 @@ defineBlock({
       error: (n) => errors()[n],
       busy,
       submit,
-      register: (n) => void names.add(n),
+      register: (n, shown) => void fieldsOf.set(n, shown),
+      needs: (n) =>
+        !!def()?.fields.find((f) => f.name === n)?.required ||
+        rules().some((r) => r.type === 'check.required' && namesOf(r.opts?.fields).some((x) => x === n || x === `input.${n}`) && (r.when === undefined || !!flowValue(r.when, scopeFor(inputOf(values()))))),
+      check,
+      reset: () => {
+        setValues(start());
+        setErrors({});
+      },
+      view: {
+        get values() {
+          return values();
+        },
+        get errors() {
+          return errors();
+        },
+        get valid() {
+          const c = def();
+          return !!c && !Object.keys(look(c).errs).length;
+        },
+        get busy() {
+          return busy();
+        },
+      },
     };
     return (
       <View testID={b.testID} style={{ gap: num(b.get('gap'), 16), ...b.view }}>
@@ -606,6 +692,12 @@ defineBlock({
 });
 
 // ---- FormField
+
+/** a prop that is an expression, written as it is (form.values.a > 1), as {{ }} or as $expr: its value now */
+const exprOf = (b: BlockArgs, prop: string) => {
+  const v = b.node.props?.[prop];
+  return typeof v === 'string' && !v.includes('{{') ? evaluate(v, scopeOf(b.ctx).scope) : b.get(prop);
+};
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dateOf = (v: unknown, day: boolean): Date | null => {
@@ -634,7 +726,11 @@ defineBlock({
       ],
     },
     { name: 'rows', type: 'number', label: L('blocks.lines', 'Lines'), default: 4, min: 1, max: 30, showIf: { field: 'kind', in: ['lines'] } },
+    { name: 'readOnly', type: 'expr', label: L('blocks.readOnlyWhen', 'Read only when'), hint: L('blocks.readOnlyWhenHint', "An expression: form.values.kind == 'fixed'; true: always") },
+    { name: 'compute', type: 'expr', label: L('blocks.workedOut', 'Worked out'), hint: L('blocks.workedOutHint', 'An expression: form.values.qty * form.values.price. Shown only: what is kept is worked out on the server (compute of the field in its collection)') },
+    { name: 'optionsFilter', type: 'json', label: L('blocks.optionsFilter', 'Only the records with'), hint: L('blocks.optionsFilterHint', 'A reference: { "province": { "$bind": "form.values.province" } }') },
   ],
+  events: ['change', 'blur'],
   render: (b) => <FieldView b={b} />,
 });
 
@@ -644,8 +740,10 @@ const FieldView = (p: { b: BlockArgs }): Child => {
   const lang = b.ctx.lang;
   const name = String(untrack(() => b.get('field')) || '');
   const f = name ? form?.field(name) : undefined;
-  if (form && name) form.register(name);
-  const label = (textNow(b, 'label') || labelOf(f?.label, lang) || name || say(b, 'blocks.field', 'Field')) + (f?.required ? ' *' : '');
+  if (form && name) form.register(name, (b.ctx.up?.shownWhen as (() => boolean)[]) || []);
+  const title = textNow(b, 'label') || labelOf(f?.label, lang) || name || say(b, 'blocks.field', 'Field');
+  // (a rule may ask for it only sometimes: the star follows)
+  const label = () => ((form && !b.ctx.editing ? form.needs(name) : f?.required) ? `${title} *` : title);
   const placeholder = textNow(b, 'placeholder') || undefined;
   /** the placeholder of a field that is chosen from a list */
   const choose = placeholder || cmsText('form.choose', 'Choose', lang);
@@ -653,7 +751,28 @@ const FieldView = (p: { b: BlockArgs }): Child => {
   const kind = String(untrack(() => b.get('kind')) || 'auto');
   const id = b.ctx.editing ? undefined : b.testID || `${form?.key || 'form'}.${name}`;
   const value = () => form?.value(name);
-  const set = (v: unknown) => form?.set(name, v);
+  // what it does when it was changed (once it is still: not at each letter) or left
+  let still: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(still));
+  const fire = (event: string) => {
+    const list = b.node.events?.[event];
+    if (list?.length && !b.ctx.editing) void runActions(list, { ...b.ctx, locals: { ...b.ctx.locals, value: untrack(value) } });
+  };
+  const set = (v: unknown) => {
+    form?.set(name, v);
+    if (!b.node.events?.change?.length) return;
+    clearTimeout(still);
+    still = setTimeout(() => fire('change'), 300);
+  };
+  const left = b.node.events?.blur?.length ? () => fire('blur') : undefined;
+  const exprNow = (prop: string) => exprOf(b, prop);
+  const has = (prop: string) => b.node.props?.[prop] !== undefined && b.node.props[prop] !== '';
+  // worked out: it follows the values it reads
+  if (form && f && has('compute') && !b.ctx.editing && !serverRequest())
+    createEffect(() => {
+      const v = exprNow('compute') ?? null;
+      if (JSON.stringify(v) !== JSON.stringify(untrack(value) ?? null)) form.set(name, v);
+    });
   const error = () => form?.error(name);
   const text = () => {
     const v = value();
@@ -671,107 +790,146 @@ const FieldView = (p: { b: BlockArgs }): Child => {
   }
   const lines = kind === 'lines' || ['longtext', 'markdown', 'json'].includes(f.type);
   const rows = num(untrack(() => b.get('rows')), 4);
-  switch (f.type) {
-    case 'bool':
-      return wrap(
-        <Field error={error} hint={hint} testID={id}>
-          <Checkbox value={() => value() === true || value() === 1} onChange={set} label={label} testID={id} />
-        </Field>,
-      );
-    case 'select': {
-      const options = (f.options || []).map((o) => ({ value: o.value, label: labelOf(o.label, lang) || o.value }));
-      if (kind === 'radio')
+  if ((has('readOnly') || has('compute')) && !b.ctx.editing) {
+    const fixed = () => has('compute') || !!exprNow('readOnly');
+    /** the value as a text that can't be changed */
+    const shown = () => {
+      const v = value();
+      if (f.type === 'bool') return v === true || v === 1 ? '✓' : '✗';
+      const o = f.options?.find((x) => x.value === v);
+      if (o) return labelOf(o.label, lang) || o.value;
+      return isObject(v) ? labelOf(v as any, lang) || text() : text();
+    };
+    return () => (fixed() ? wrap(<TextField label={label} hint={hint} error={error} value={shown} editable={false} multiline={lines} minRows={lines ? rows : undefined} testID={id} />) : untrack(input));
+  }
+  return input();
+  function input(): Child {
+    if (!form || !f) return null;
+    switch (f.type) {
+      case 'bool':
         return wrap(
-          <Field label={label} error={error} hint={hint} testID={id}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
-              {options.map((o) => <Radio on={() => value() === o.value} onPress={() => set(o.value)} label={o.label} testID={id && `${id}:${o.value}`} />)}
-            </View>
+          <Field error={error} hint={hint} testID={id}>
+            <Checkbox value={() => value() === true || value() === 1} onChange={set} label={label} testID={id} />
           </Field>,
         );
-      return wrap(<Select options={options} value={() => (typeof value() === 'string' ? (value() as string) : null)} onChange={set} label={label} placeholder={choose} error={error} hint={hint} testID={id} />);
-    }
-    case 'ref': {
-      // the records it may point to (in the browser and the app, not while the server renders the page)
-      const [options, setOptions] = createSignal<{ value: number; label: string }[]>([]);
-      const title = form.collection()?.refTitles?.[f.name];
-      if (!serverRequest() && !b.ctx.editing && f.ref)
-        cmsData('list', { c: f.ref, limit: 200, ...(title ? { fields: [title] } : {}) }).then((a) => {
-          if (a.status === 'ok' && Array.isArray(a.items))
-            setOptions(a.items.map((x: any) => ({ value: Number(x.id), label: title && x[title] !== undefined && x[title] !== null ? String(isObject(x[title]) ? labelOf(x[title], lang) : x[title]) : `#${x.id}` })));
-        });
-      return wrap(
-        <>
-          {() => (
-            <Select options={options()} search={options().length > 12} value={() => (typeof value() === 'number' ? (value() as number) : null)} onChange={set} label={label} placeholder={choose} error={error} hint={hint} testID={id} />
-          )}
-        </>,
-      );
-    }
-    case 'date':
-      return wrap(<DatePicker value={() => dateOf(value(), true)} onChange={(d) => set(ymd(d))} label={label} placeholder={choose} error={error} hint={hint} testID={id} />);
-    case 'datetime':
-      return wrap(<DateTimePicker value={() => dateOf(value(), false)} onChange={(d) => set(d.toISOString())} label={label} placeholder={choose} error={error} hint={hint} testID={id} />);
-    case 'card': {
-      const options = form.collection()?.cards || [];
-      return wrap(<Select options={options} search={options.length > 12} value={() => (typeof value() === 'string' ? (value() as string) : null)} onChange={set} label={label} placeholder={choose} error={error} hint={hint} testID={id} />);
-    }
-    case 'swatch': {
-      // the swatches of the site as chips (none: the first, ×)
-      const names = Object.keys(swatchesOf(b.ctx.site, paletteOf(b.ctx.site)));
-      const chip = (n: string) => {
-        const paint = swatchStyle(() => n, b.ctx.site);
-        const on = () => String(value() || '').split('/')[0] === n;
-        return (
-            <View
-              onPress={() => set(n || null)} testID={id && `${id}:${n || 'none'}`}
-              style={{
-                ...(n ? paint.view : {}), width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center',
-                borderWidth: () => (on() ? 3 : 1), borderColor: () => colorValue(on() ? '$primary' : '$border', b.ctx.site) as any,
-              } as any}
-            >
-              {n ? null : <Text style={{ color: colorValue('$textSecondary', b.ctx.site) as any }}>×</Text>}
-            </View>
+      case 'select': {
+        const options = (f.options || []).map((o) => ({ value: o.value, label: labelOf(o.label, lang) || o.value }));
+        if (kind === 'radio')
+          return wrap(
+            <Field label={label} error={error} hint={hint} testID={id}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
+                {options.map((o) => <Radio on={() => value() === o.value} onPress={() => set(o.value)} label={o.label} testID={id && `${id}:${o.value}`} />)}
+              </View>
+            </Field>,
+          );
+        return wrap(<Select options={options} value={() => (typeof value() === 'string' ? (value() as string) : null)} onChange={set} label={label} placeholder={choose} error={error} hint={hint} testID={id} />);
+      }
+      case 'ref': {
+        // the records it may point to (in the browser and the app, not while the server renders the page)
+        const [options, setOptions] = createSignal<{ value: number; label: string }[]>([]);
+        const title = form.collection()?.refTitles?.[f.name];
+        // those that follow other fields (the cities of the province): asked again when they change
+        let asked = 0;
+        const load = (filter: unknown) => {
+          const me = ++asked;
+          const open = isObject(filter) && Object.values(filter).some((x) => x === undefined || x === null || x === '');
+          if (open) return setOptions([]);
+          void cmsData('list', { c: f.ref, limit: 200, ...(title ? { fields: [title] } : {}), ...(isObject(filter) ? { filter } : {}) }).then((a) => {
+            if (me === asked && a.status === 'ok' && Array.isArray(a.items))
+              setOptions(a.items.map((x: any) => ({ value: Number(x.id), label: title && x[title] !== undefined && x[title] !== null ? String(isObject(x[title]) ? labelOf(x[title], lang) : x[title]) : `#${x.id}` })));
+          });
+        };
+        if (!serverRequest() && !b.ctx.editing && f.ref) {
+          if (!has('optionsFilter')) load(undefined);
+          else {
+            let first = true;
+            let before = '';
+            createEffect(() => {
+              const filter = b.get('optionsFilter');
+              const now = JSON.stringify(filter);
+              if (!first && now === before) return;
+              // another province: the city chosen is not one of it
+              if (!first) form.set(name, null);
+              first = false;
+              before = now;
+              load(filter);
+            });
+          }
+        }
+        return wrap(
+          <>
+            {() => (
+              <Select options={options()} search={options().length > 12} value={() => (typeof value() === 'number' ? (value() as number) : null)} onChange={set} label={label} placeholder={choose} error={error} hint={hint} testID={id} />
+            )}
+          </>,
         );
-      };
-      return wrap(
-        <Field label={label} error={error} hint={hint} testID={id}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{['', ...names].map(chip)}</View>
-        </Field>,
-      );
+      }
+      case 'date':
+        return wrap(<DatePicker value={() => dateOf(value(), true)} onChange={(d) => set(ymd(d))} label={label} placeholder={choose} error={error} hint={hint} testID={id} />);
+      case 'datetime':
+        return wrap(<DateTimePicker value={() => dateOf(value(), false)} onChange={(d) => set(d.toISOString())} label={label} placeholder={choose} error={error} hint={hint} testID={id} />);
+      case 'card': {
+        const options = form.collection()?.cards || [];
+        return wrap(<Select options={options} search={options.length > 12} value={() => (typeof value() === 'string' ? (value() as string) : null)} onChange={set} label={label} placeholder={choose} error={error} hint={hint} testID={id} />);
+      }
+      case 'swatch': {
+        // the swatches of the site as chips (none: the first, ×)
+        const names = Object.keys(swatchesOf(b.ctx.site, paletteOf(b.ctx.site)));
+        const chip = (n: string) => {
+          const paint = swatchStyle(() => n, b.ctx.site);
+          const on = () => String(value() || '').split('/')[0] === n;
+          return (
+              <View
+                onPress={() => set(n || null)} testID={id && `${id}:${n || 'none'}`}
+                style={{
+                  ...(n ? paint.view : {}), width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center',
+                  borderWidth: () => (on() ? 3 : 1), borderColor: () => colorValue(on() ? '$primary' : '$border', b.ctx.site) as any,
+                } as any}
+              >
+                {n ? null : <Text style={{ color: colorValue('$textSecondary', b.ctx.site) as any }}>×</Text>}
+              </View>
+          );
+        };
+        return wrap(
+          <Field label={label} error={error} hint={hint} testID={id}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{['', ...names].map(chip)}</View>
+          </Field>,
+        );
+      }
+      case 'image':
+      case 'file':
+        return wrap(<UploadField b={b} form={form} f={f} label={label} hint={hint} id={id} />);
+      case 'lines':
+        return wrap(<LinesField b={b} f={f} value={value} set={set} label={label} hint={hint} error={error} id={id} lang={lang} choose={choose} />);
+      case 'tags':
+        return wrap(<TagsField b={b} value={value} set={set} label={label} hint={hint} error={error} placeholder={placeholder} id={id} />);
+      case 'markdown':
+        if (kind === 'auto') return wrap(<MarkdownField b={b} text={text} set={set} label={label} hint={hint} error={error} placeholder={placeholder} rows={rows} id={id} />);
+        break;
+      case 'i18n': {
+        // the text in the language of the page
+        const own = () => {
+          const v = value();
+          return isObject(v) ? String(langText(v as any, lang) ?? '') : typeof v === 'string' ? v : '';
+        };
+        const setOwn = (t: string) => {
+          const v = isObject(value()) ? (value() as object) : {};
+          set({ ...v, [langKey(v, lang) ?? lang]: t });
+        };
+        return wrap(<TextField label={label} placeholder={placeholder} hint={hint} error={error} value={own} onChangeText={setOwn} multiline={kind === 'lines'} minRows={rows} testID={id} />);
+      }
     }
-    case 'image':
-    case 'file':
-      return wrap(<UploadField b={b} form={form} f={f} label={label} hint={hint} id={id} />);
-    case 'lines':
-      return wrap(<LinesField b={b} f={f} value={value} set={set} label={label} hint={hint} error={error} id={id} lang={lang} choose={choose} />);
-    case 'tags':
-      return wrap(<TagsField b={b} value={value} set={set} label={label} hint={hint} error={error} placeholder={placeholder} id={id} />);
-    case 'markdown':
-      if (kind === 'auto') return wrap(<MarkdownField b={b} text={text} set={set} label={label} hint={hint} error={error} placeholder={placeholder} rows={rows} id={id} />);
-      break;
-    case 'i18n': {
-      // the text in the language of the page
-      const own = () => {
-        const v = value();
-        return isObject(v) ? String(langText(v as any, lang) ?? '') : typeof v === 'string' ? v : '';
-      };
-      const setOwn = (t: string) => {
-        const v = isObject(value()) ? (value() as object) : {};
-        set({ ...v, [langKey(v, lang) ?? lang]: t });
-      };
-      return wrap(<TextField label={label} placeholder={placeholder} hint={hint} error={error} value={own} onChangeText={setOwn} multiline={kind === 'lines'} minRows={rows} testID={id} />);
-    }
+    if (kind === 'password' || (kind === 'auto' && f.secret)) return wrap(<PasswordField label={label} placeholder={placeholder} hint={hint} error={error} value={text} onChangeText={set} testID={id} onBlur={left} />);
+    const keyboard = f.type === 'int' ? 'number' : f.type === 'number' ? 'decimal' : f.type === 'email' ? 'email' : 'default';
+    return wrap(
+      <TextField
+        label={label} placeholder={placeholder} hint={hint} error={error} value={text} onChangeText={set} multiline={lines} minRows={lines ? rows : undefined} keyboardType={keyboard} testID={id} onBlur={left}
+      />,
+    );
   }
-  if (kind === 'password' || (kind === 'auto' && f.secret)) return wrap(<PasswordField label={label} placeholder={placeholder} hint={hint} error={error} value={text} onChangeText={set} testID={id} />);
-  const keyboard = f.type === 'int' ? 'number' : f.type === 'number' ? 'decimal' : f.type === 'email' ? 'email' : 'default';
-  return wrap(
-    <TextField
-      label={label} placeholder={placeholder} hint={hint} error={error} value={text} onChangeText={set} multiline={lines} minRows={lines ? rows : undefined} keyboardType={keyboard} testID={id}
-    />,
-  );
 };
 
-type InputArgs = { b: BlockArgs; label: string; hint?: string; error: () => unknown; placeholder?: string; id?: string };
+type InputArgs = { b: BlockArgs; label: string | (() => string); hint?: string; error: () => unknown; placeholder?: string; id?: string };
 
 /**
  * Tags: chips (× takes one away) and a text where more are typed: a comma (or Enter) makes a chip of what is before it;
@@ -944,7 +1102,7 @@ const MarkdownField = (p: InputArgs & { text: () => string; set: (v: unknown) =>
  * An image or file field: the file is sent when it is chosen (/api/cms/upload, the server checks who may, the kind and
  * the size) and the record keeps its address (/api/cms/media/...). A file it already has is shown; × takes it away.
  */
-const UploadField = (p: { b: BlockArgs; form: FormApi; f: CollectionField; label: string; hint?: string; id?: string }): Child => {
+const UploadField = (p: { b: BlockArgs; form: FormApi; f: CollectionField; label: string | (() => string); hint?: string; id?: string }): Child => {
   const { b, form, f } = p;
   const lang = b.ctx.lang;
   const images = f.type === 'image';
@@ -997,11 +1155,14 @@ defineBlock({
   styleKind: 'text',
   primary: 'text',
   // the fields of a Button: sends its form
-  fields: (getBlock('Button')?.fields || []).map((f) => (f.name === 'text' ? { ...f, default: L('blocks.send', 'Send') } : f.name === 'block' ? { ...f, default: true } : f)),
+  fields: [
+    ...(getBlock('Button')?.fields || []).map((f) => (f.name === 'text' ? { ...f, default: L('blocks.send', 'Send') } : f.name === 'block' ? { ...f, default: true } : f)),
+    { name: 'offWhen', type: 'expr', label: L('blocks.offWhen', 'Off when'), hint: L('blocks.offWhenHint', 'An expression: !form.valid') },
+  ],
   render: (b) => {
     const form = formOf(b.ctx);
     const testID = b.ctx.editing ? b.testID : b.testID || `${form?.key || 'form'}.submit`;
-    return buttonView({ ...b, testID }, form && !b.ctx.editing ? () => void form.submit() : undefined, undefined, form?.busy);
+    return buttonView({ ...b, testID }, form && !b.ctx.editing ? () => void form.submit() : undefined, undefined, form?.busy, b.node.props?.offWhen && !b.ctx.editing ? () => !!exprOf(b, 'offWhen') : undefined);
   },
 });
 

@@ -22,6 +22,7 @@ const KIND: { [k: string]: string } = {
   collection: 'Collection',
   records: 'Records',
   step: 'Step',
+  module: 'Code module',
   flow: 'Flow',
   media: 'Media',
   package: 'Package',

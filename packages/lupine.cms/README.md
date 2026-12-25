@@ -270,7 +270,7 @@ definePlugin({
 });
 ```
 
-The blocks **Html** (markup with scripts on the web site: ads, widgets; devadmin only) and **App links** (store badges, open the app, a QR code on computers), the **code in the head** of the web pages and the **files at the root** (`app-ads.txt`, `.well-known/security.txt`) are in the site settings.
+The blocks **Code module** (html with scripts on the web site that devadmin wrote, with parameters: ads, widgets) and **App links** (store badges, open the app, a QR code on computers), the **code in the head** of the web pages and the **files at the root** (`app-ads.txt`, `.well-known/security.txt`) are in the site settings.
 
 ## Languages
 

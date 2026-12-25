@@ -21,6 +21,7 @@ import { askSure, closeModal, designerIn, designerLang, ModalHost, openModal, pa
 import type { PendingChange, RebuildPlan, TableCheck, TableProblem } from '../shared/tables';
 import { Column, LIST_SIZES, ListTable } from './list-table';
 import { DataTable, TableState } from 'lupine.native.components/table';
+import { RulesRow } from './rules';
 import { exportParts, openPartsExport } from './export-parts';
 import { SwatchSelect } from './fields';
 
@@ -577,6 +578,7 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
           })}
         />
       </Row>
+      <RulesRow def={def} change={change} />
       <CommentsRow def={def} change={change} />
       <OverlapRow def={def} change={change} />
       <ByKeyRow def={def} change={change} />

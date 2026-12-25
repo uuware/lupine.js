@@ -20,6 +20,10 @@ const ACTIONS: { action: ActionDef['action']; label: () => string; make: () => A
   { action: 'theme', label: () => T('events.switchTheColors', 'Switch the colors (light, dark)'), make: () => ({ action: 'theme', theme: 'toggle' }) },
   { action: 'call', label: () => T('events.callTheAppS', "Call the app's function"), make: () => ({ action: 'call', name: '' }) },
   { action: 'form.submit', label: () => T('events.sendTheFormIt', 'Send the form it is in'), make: () => ({ action: 'form.submit' }) },
+  { action: 'if', label: () => T('events.if', 'If … (otherwise …)'), make: () => ({ action: 'if', cond: { $expr: '' }, then: [] }) },
+  { action: 'form.set', label: () => T('events.formSet', 'Set a field of the form'), make: () => ({ action: 'form.set', field: '', value: '' }) },
+  { action: 'form.check', label: () => T('events.formCheck', 'Check the form (without sending it)'), make: () => ({ action: 'form.check' }) },
+  { action: 'form.reset', label: () => T('events.formReset', 'Empty the form'), make: () => ({ action: 'form.reset' }) },
   { action: 'reload', label: () => T('events.loadTheDataOf', 'Load the data of the page again'), make: () => ({ action: 'reload' }) },
   { action: 'flow.run', label: () => T('events.runAFlowOn', 'Run a flow (on the server)'), make: () => ({ action: 'flow.run', flow: '' }) },
   { action: 'member.logout', label: () => T('events.signTheMemberOut', 'Sign the member out'), make: () => ({ action: 'member.logout' }) },
@@ -31,46 +35,73 @@ const ACTIONS: { action: ActionDef['action']; label: () => string; make: () => A
 const EVENT_LABELS: { [e: string]: () => string } = {
   press: () => T('events.whenPressed', 'When pressed'),
   change: () => T('events.whenChanged', 'When changed'),
+  blur: () => T('events.whenLeft', 'When it is left'),
   submit: () => T('events.whenSubmitted', 'When submitted'),
   load: () => T('events.whenShown', 'When shown'),
   success: () => T('events.whenItWasSaved', 'When it was saved (record: the record)'),
   error: () => T('events.whenItFailedError', 'When it failed (error.message)'),
 };
 
-const setList = (id: string, event: string, fn: (list: ActionDef[]) => ActionDef[], merge?: string) =>
-  updateNode(id, (n) => {
-    const events = { ...(n.events || {}) };
-    const list = fn([...(events[event] || [])]);
-    if (list.length) events[event] = list;
-    else delete events[event];
-    return { ...n, events: Object.keys(events).length ? events : undefined };
-  }, merge);
+/** a list of actions somewhere in the events of a node: of an event, or inside an if */
+interface ActionList {
+  /** what its editors are known by (undo: one change for a field typed in) */
+  key: string;
+  get: () => ActionDef[];
+  set: (fn: (list: ActionDef[]) => ActionDef[], merge?: string) => void;
+}
+const eventList = (id: string, event: string): ActionList => ({
+  key: `${id}:${event}`,
+  get: () => node(id)?.events?.[event] || [],
+  set: (fn, merge) =>
+    updateNode(id, (n) => {
+      const events = { ...(n.events || {}) };
+      const list = fn([...(events[event] || [])]);
+      if (list.length) events[event] = list;
+      else delete events[event];
+      return { ...n, events: Object.keys(events).length ? events : undefined };
+    }, merge),
+});
+/** the actions of an if in a list: when it is true (then), otherwise (else) */
+const insideList = (of: ActionList, index: number, side: 'then' | 'else'): ActionList => ({
+  key: `${of.key}:${index}:${side}`,
+  get: () => ((of.get()[index] as any)?.[side] as ActionDef[]) || [],
+  set: (fn, merge) =>
+    of.set((list) => {
+      const a: any = { ...list[index] };
+      const next = fn([...(a[side] || [])]);
+      if (next.length || side === 'then') a[side] = next;
+      else delete a[side];
+      list[index] = a;
+      return list;
+    }, merge),
+});
 
-const ActionEditor = (p: { id: string; event: string; index: number }) => {
-  const a = () => node(p.id)?.events?.[p.event]?.[p.index];
+const ActionEditor = (p: { id: string; event: string; list: ActionList; index: number; depth: number }) => {
+  const a = () => p.list.get()[p.index];
   const set = (key: string, v: unknown) =>
-    setList(p.id, p.event, (list) => {
+    p.list.set((list) => {
       const next: any = { ...list[p.index] };
       if (v === undefined) delete next[key];
       else next[key] = v;
       list[p.index] = next;
       return list;
-    }, `action:${p.id}:${p.event}:${p.index}:${key}`);
+    }, `action:${p.list.key}:${p.index}:${key}`);
   const kind = a()?.action;
   // what the event gives: the record that was saved, the error
   const eventNames = () => {
     if (p.event === 'error') return ['error.message', 'error.code'];
-    if (p.event !== 'success') return [];
     const c = formCollectionAround(p.id);
+    if (p.event === 'change' || p.event === 'blur') return ['value', ...(c?.fields || []).map((f) => `form.values.${f.name}`)];
+    if (p.event !== 'success') return [];
     return ['record.id', ...(c?.fields || []).map((f) => `record.${f.name}`)];
   };
   const field = (name: string, type: 'text' | 'link' | 'expr' | 'select', label: string, options?: { value: string; label: string }[]) => (
     <Row label={label}>
-      <FieldEditor field={{ name, type, label, options, bindable: type !== 'select' }} value={() => (a() as any)?.[name] as Value | undefined} onChange={(v) => set(name, v)} names={eventNames} />
+      <FieldEditor field={{ name, type, label, options, bindable: type !== 'select' }} value={() => (a() as any)?.[name] as Value | undefined} onChange={(v) => set(name, type === 'expr' && typeof v === 'string' ? { $expr: v } : v)} names={eventNames} />
     </Row>
   );
   const move = (d: number) =>
-    setList(p.id, p.event, (list) => {
+    p.list.set((list) => {
       const to = p.index + d;
       if (to < 0 || to >= list.length) return list;
       [list[p.index], list[to]] = [list[to], list[p.index]];
@@ -83,7 +114,7 @@ const ActionEditor = (p: { id: string; event: string; index: number }) => {
         <span style='flex:1'>{ACTIONS.find((x) => x.action === kind)?.label() || kind}</span>
         <button class='cms-btn small' title={T('events.up', 'Up')} onClick={() => move(-1)}>↑</button>
         <button class='cms-btn small' title={T('events.down', 'Down')} onClick={() => move(1)}>↓</button>
-        <button class='cms-btn small' title={T('events.remove', 'Remove')} onClick={() => setList(p.id, p.event, (list) => list.filter((_, i) => i !== p.index))}>×</button>
+        <button class='cms-btn small' title={T('events.remove', 'Remove')} onClick={() => p.list.set((list) => list.filter((_, i) => i !== p.index))}>×</button>
       </div>
       {kind === 'go' ? (
         <>
@@ -92,6 +123,30 @@ const ActionEditor = (p: { id: string; event: string; index: number }) => {
           </Row>
           <Row label={T('events.replace', 'Replace')}>
             <input type='checkbox' checked={() => !!(a() as any)?.replace} onChange={(e: any) => set('replace', e.target.checked || undefined)} />
+          </Row>
+        </>
+      ) : kind === 'if' ? (
+        <>
+          {field('cond', 'expr', T('events.condition', 'Condition'))}
+          <div class='cms-hint' style='padding:4px 10px'>{T('events.then', 'When it is true')}</div>
+          <div style='padding-left:12px'><ActionsEditor id={p.id} event={p.event} list={insideList(p.list, p.index, 'then')} depth={p.depth + 1} /></div>
+          <div class='cms-hint' style='padding:4px 10px'>{T('events.otherwise', 'Otherwise')}</div>
+          <div style='padding-left:12px'><ActionsEditor id={p.id} event={p.event} list={insideList(p.list, p.index, 'else')} depth={p.depth + 1} /></div>
+        </>
+      ) : kind === 'form.set' ? (
+        <>
+          {field('field', 'select', T('events.field', 'Field'), [{ value: '', label: '—' }, ...(formCollectionAround(p.id)?.fields || []).map((f) => ({ value: f.name, label: labelOf(f.label as any, designerLang()) || f.name }))])}
+          <Row label={T('events.value', 'Value')} hint={T('events.formSetHint', "An expression: form.values.qty * 2. It doesn't start the field's own change event")}>
+            <FieldEditor field={{ name: 'value', type: 'text', label: 'value', bindable: true }} value={() => (a() as any)?.value} onChange={(v) => set('value', v ?? '')} names={eventNames} />
+          </Row>
+        </>
+      ) : kind === 'form.check' ? (
+        <>
+          <Row label={T('events.fields', 'Fields')} hint={T('events.formCheckHint', 'name, email (a step of a long form); empty: all. The next actions run only when they are right')}>
+            <input class='cms-input cms-code' value={() => (a() as any)?.fields || ''} onInput={(e: any) => set('fields', e.target.value.trim() || undefined)} />
+          </Row>
+          <Row label={T('events.alsoOnServer', 'Also on the server')} hint={T('events.alsoOnServerHint', 'What only the server knows (a name that is taken); nothing is saved')}>
+            <input type='checkbox' checked={() => !!(a() as any)?.server} onChange={(e: any) => set('server', e.target.checked || undefined)} />
           </Row>
         </>
       ) : kind === 'open' ? (
@@ -196,8 +251,25 @@ const ActionEditor = (p: { id: string; event: string; index: number }) => {
   );
 };
 
-/** the kinds of the actions (the editors are made again only when these change: not while a field is typed in) */
-const kindsOf = (id: string, event: string) => createMemo(() => (node(id)?.events?.[event] || []).map((a) => a.action).join(','));
+/** a list of actions and the way to add one; made again only when the kinds of its actions change: not while a field is typed in */
+const ActionsEditor = (p: { id: string; event: string; list: ActionList; depth: number }) => {
+  const kinds = createMemo(() => p.list.get().map((a) => a.action).join(','));
+  return (
+    <div>
+      {() => kinds().split(',').filter(Boolean).map((_, i) => <ActionEditor id={p.id} event={p.event} list={p.list} index={i} depth={p.depth} />)}
+      <div style='padding:6px 10px 10px'>
+        <select class='cms-input' onChange={(e: any) => {
+          const def = ACTIONS.find((x) => x.action === e.target.value);
+          e.target.value = '';
+          if (def) p.list.set((list) => [...list, def.make()]);
+        }}>
+          <option value=''>{T('events.addAnAction', '+ Add an action…')}</option>
+          {ACTIONS.filter((x) => p.depth < 3 || x.action !== 'if').map((x) => <option value={x.action}>{x.label()}</option>)}
+        </select>
+      </div>
+    </div>
+  );
+};
 
 export const EventsPanel = (p: { id: string }) => {
   const n = node(p.id);
@@ -206,25 +278,12 @@ export const EventsPanel = (p: { id: string }) => {
   if (!events.length) return <div class='cms-empty'>{T('events.thisBlockHasNo', 'This block has no events: buttons and links have.')}</div>;
   return (
     <div>
-      {events.map((event) => {
-        const kinds = kindsOf(p.id, event);
-        return (
+      {events.map((event) => (
         <div class='cms-group'>
           <div class='cms-group-title'>{EVENT_LABELS[event]?.() || event}</div>
-          {() => kinds().split(',').filter(Boolean).map((_, i) => <ActionEditor id={p.id} event={event} index={i} />)}
-          <div style='padding:6px 10px 10px'>
-            <select class='cms-input' onChange={(e: any) => {
-              const def = ACTIONS.find((x) => x.action === e.target.value);
-              e.target.value = '';
-              if (def) setList(p.id, event, (list) => [...list, def.make()]);
-            }}>
-              <option value=''>{T('events.addAnAction', '+ Add an action…')}</option>
-              {ACTIONS.map((x) => <option value={x.action}>{x.label()}</option>)}
-            </select>
-          </div>
+          <ActionsEditor id={p.id} event={event} list={eventList(p.id, event)} depth={0} />
         </div>
-        );
-      })}
+      ))}
       <div class='cms-hint' style='padding:10px'>
         {T('events.theActionsRunOne', 'The actions run one after another. A link field (the link of a button) is the same as Go to a page.')}
       </div>

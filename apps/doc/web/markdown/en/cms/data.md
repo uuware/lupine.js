@@ -154,3 +154,31 @@ A **Form** block sends what is filled in:
 - or it is an account form of a member: sign in, sign up, change the password ([Members](members)).
 
 Inside it, **Field** blocks show the fields of the collection as inputs of their type (a date picker for a date, a choice for a choice …), and the **Send button** sends it. The checks of the fields (required, formats, unique) and those of the flow show their errors at the fields. **When it was saved** and **When it failed** in Events say what happens next: a message, another page.
+
+### Checks: what a record must be
+
+**Checks** in the settings of a collection (tab **Fields**) hold for every record, whoever writes it: a form, a flow, the API, an editor. Each asks for something: a value is there, a length, a number between, the same as another field, a format, or a condition, some only when something else is true:
+
+| Check | |
+| --- | --- |
+| A condition: `input.end >= input.start`, under `end` | "The end is before the start" |
+| Must have a value: `company`, only when `input.invoice` | the company, only for an invoice |
+
+`input` is the record as it will be. A form shows the message under the field before it sends, and the server refuses the record anyway: there is no check that only runs in the browser. A change of a record is held to the checks that read what it changes, so an older record can still be edited after a new check. A form that sends to a flow runs the checks that the flow starts with ([Steps](flows#steps)). Changing a check needs no new version of an app: the checks come with the fields of the form.
+
+### Fields that follow others
+
+Inside a form, expressions know the form: `form.values.qty`, `form.errors.qty`, `form.valid`, `form.busy`. No script is needed for the usual things:
+
+| | |
+| --- | --- |
+| Show a field only sometimes | **Shown when** (Settings of this element): `form.values.invoice`. A field that the form's own values hide is not checked and not sent |
+| Needed only sometimes | a check with **Only when**; the star follows |
+| A total | **Worked out** of the field: `form.values.qty * form.values.price`. It is only shown: what is kept is worked out by `compute` of the field on the server |
+| The cities of a province | **Only the records with** of a reference: `{ "province": { "$bind": "form.values.province" } }` |
+| A field that can't be changed | **Read only when** |
+| A button that waits | **Off when** of the send button: `!form.valid` |
+| Is the name taken? | event **When it is left** of the field: **Check the form**, fields `name`, **Also on the server** |
+| A long form in steps | boxes shown when `(state.step ?? 1) == 1`, `state.step == 2` …; the button **Next** checks the fields of its step (**Check the form**), then sets `step`. What a step hides is still sent |
+
+The actions are in **Events** ([The designer](designer#events)). What needs a script of its own (a captcha, a signature) is a module of code that devadmin writes ([For developers](code)).

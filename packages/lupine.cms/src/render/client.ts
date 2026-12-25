@@ -294,7 +294,7 @@ const askPacked = async (key: string, packed: PackedPage, known: ShownUser | nul
     // the site doesn't take this page of the pack any more: not what was kept of it either (it could not be sent)
     if (json?.code === 'page_outdated') return packed.outdated(known);
     if (json?.status !== 'ok') throw new Error(json?.code || `http_${response.status}`);
-    const got: PageDataGot = { data: json.data || {}, missing: !!json.missing, user: json.user ?? null, live: json.live, collections: json.collections, menus: json.menus, panels: json.panels };
+    const got: PageDataGot = { data: json.data || {}, missing: !!json.missing, user: json.user ?? null, live: json.live, collections: json.collections, checks: json.checks, menus: json.menus, panels: json.panels };
     setKnownUser(got.user ?? null);
     const answer = await packed.finish(got, got.user ?? null, server);
     memory.set(key, answer);
@@ -365,7 +365,8 @@ export const cmsFlow = async (flow: string, input: unknown, mode: 'check' | 'sav
   }
 };
 
-export const cmsData = async (action: 'list' | 'get' | 'create' | 'update' | 'delete', args: { [key: string]: unknown }): Promise<DataAnswer> => {
+/** check { c, id?, data }: what would be wrong with it (errors), nothing is written */
+export const cmsData = async (action: 'list' | 'get' | 'create' | 'update' | 'delete' | 'check', args: { [key: string]: unknown }): Promise<DataAnswer> => {
   const read = action === 'list' || action === 'get';
   let url = `/api/cms/data/${action}`;
   if (read) {

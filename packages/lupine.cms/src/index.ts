@@ -2,17 +2,7 @@
 // SSR, iOS, Android, macOS, Windows, HarmonyOS, mini programs). This entry is for apps: the blocks, the renderer, the
 // pages. The server: 'lupine.cms/api'; the designer: 'lupine.cms/designer' (lupine.web, in the admin).
 
-import './blocks/layout';
-import './blocks/basic';
-import './blocks/nav';
-import './blocks/menus';
-import './blocks/data';
-import './blocks/social';
-import './blocks/board';
-import './blocks/schedule';
-import './blocks/app';
-import './blocks/chart';
-import './blocks/embed';
+import './blocks/all';
 
 export * from './shared/model';
 export { evaluate, check as checkExpr, template, FUNCTIONS } from './shared/expr';

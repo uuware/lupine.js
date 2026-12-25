@@ -61,6 +61,8 @@ export interface FlowStep {
   note?: string;
   /** switched off: skipped */
   off?: boolean;
+  /** check.rule: a form runs it too, before it sends (its condition goes to the visitors); the other checks do anyway */
+  client?: boolean;
 }
 
 /** a field of the input (the test runner offers them; the designer's data picker shows them) */

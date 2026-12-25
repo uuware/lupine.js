@@ -4,9 +4,10 @@
 
 import type { BlockSchema } from '../blocks/registry';
 import { CmsNode, DOC_KINDS, DocKind, isObject, newDoc, newId, PageDoc, SCHEMA_VERSION } from '../shared/model';
-import { htmlOf, walk } from '../shared/tree';
+import { walk } from '../shared/tree';
 import { ID_PATTERN } from '../shared/routes';
 import { errorsOf, Problem, validateDoc } from '../shared/validate';
+import { codeModuleProblems } from './code-modules';
 import { createPage, getPage, getSite, listPages, publishPage, saveDraft } from './store';
 
 export class PageError extends Error {
@@ -25,7 +26,8 @@ const pathTaken = async (id: string, kind: string, path: string | undefined) => 
 /** the problems of a document (errors and warnings); schemas: the blocks (unknown ones, slots, parents are checked too) */
 export const docProblems = async (doc: PageDoc, schemas?: BlockSchema[]): Promise<Problem[]> => {
   const site = await getSite();
-  return validateDoc(doc, { langs: site.langs, schemas });
+  const problems = validateDoc(doc, { langs: site.langs, schemas });
+  return errorsOf(problems).length ? problems : [...problems, ...(await codeModuleProblems(doc))];
 };
 
 /** refused: errors of the document, or its address is another page's */
@@ -72,37 +74,18 @@ export interface NewPage {
   copy?: PageDoc;
   /** a template (or a whole document): its root, frame, data, meta, access */
   doc?: Partial<PageDoc>;
-  /** the page that copy is a copy of (Save as): its Html blocks may stay in the copy */
-  from?: string;
 }
 
-/**
- * The html of Html blocks is code (scripts that run in the visitors' browsers): only devadmin adds or changes it.
- * Others use what is there: they keep, copy or remove Html blocks of a page, never write their html. Each html of
- * the new document must be one of the old one (as many times at most). A precaution: devadmin may change the code.
- */
-export const mustKeepHtml = (root: CmsNode | undefined, old: CmsNode | undefined) => {
-  const have = htmlOf(old);
-  for (const h of htmlOf(root)) {
-    const at = have.indexOf(h);
-    if (at < 0) throw new PageError(403, 'html_devadmin', 'Only devadmin adds or changes the html of an Html block.');
-    have.splice(at, 1);
-  }
-};
-
 /** a new page (its first draft): the document as it was saved */
-export const newPage = async (b: NewPage, user: string, schemas?: BlockSchema[], o: { code?: boolean } = {}): Promise<PageDoc> => {
+export const newPage = async (b: NewPage, user: string, schemas?: BlockSchema[]): Promise<PageDoc> => {
   const id = String(b.id || '');
   const kind = (DOC_KINDS.includes(b.kind as DocKind) ? b.kind : 'page') as DocKind;
   if (!ID_PATTERN.test(id)) throw new PageError(400, 'bad_id', 'The id may have letters, digits, - _ . (and a language: en:home).');
   if (await getPage(id)) throw new PageError(409, 'id_taken', 'There is a page with this id.');
   let doc: PageDoc;
-  // the Html blocks that may be in the new page (not devadmin): those of the page it is a copy of
-  let source: CmsNode | undefined;
   if (b.copyOf || isObject(b.copy)) {
     const from = isObject(b.copy) ? (b.copy as PageDoc) : (await getPage(String(b.copyOf)))?.draft;
     if (!from || !isObject(from.root)) throw new PageError(404, 'no_page', 'No page to copy.');
-    if (!o.code) source = isObject(b.copy) ? (b.from ? (await getPage(String(b.from)))?.draft?.root : undefined) : from.root;
     doc = { ...from, id };
     // a page saved as a frame or a global block (or the other way round); a menu stays a menu
     if (b.kind && b.kind !== from.kind) {
@@ -127,17 +110,14 @@ export const newPage = async (b: NewPage, user: string, schemas?: BlockSchema[],
     };
   } else doc = newDoc(id, kind, b.path === undefined ? undefined : String(b.path));
   if (b.title) doc.meta = { ...(doc.meta || {}), title: b.title as any };
-  if (!o.code) mustKeepHtml(doc.root, source);
   await mustBeFine(doc, schemas);
   await createPage(doc, user);
   return doc;
 };
 
 /** a draft saved over revision rev (nobody saved it in between): its new revision, and the warnings */
-export const saveDoc = async (doc: PageDoc, rev: number, user: string, schemas?: BlockSchema[], o: { code?: boolean } = {}): Promise<{ rev: number; warnings: Problem[] }> => {
+export const saveDoc = async (doc: PageDoc, rev: number, user: string, schemas?: BlockSchema[]): Promise<{ rev: number; warnings: Problem[] }> => {
   const warnings = (await mustBeFine(doc, schemas)).filter((p) => p.level === 'warning');
-  // the html of Html blocks (scripts that run in the visitors' browsers) only devadmin writes or changes
-  if (!o.code) mustKeepHtml(doc.root, (await getPage(doc.id))?.draft?.root);
   const next = await saveDraft({ ...doc, schemaVersion: SCHEMA_VERSION }, rev, user);
   if (next === null) {
     const now = await getPage(doc.id);
@@ -152,8 +132,7 @@ export const publishDoc = async (id: string, rev: number | undefined, user: stri
   const page = await getPage(id);
   if (!page) throw new PageError(404, 'no_page', 'No such page.');
   if (typeof rev === 'number' && rev !== page.rev) throw new PageError(409, 'conflict', 'The page was changed after it was saved here. Load it again.', { rev: page.rev });
-  const site = await getSite();
-  const errors = errorsOf(validateDoc(page.draft, { langs: site.langs }));
+  const errors = errorsOf(await docProblems(page.draft));
   if (errors.length) throw new PageError(400, errors[0].code, errors[0].message, { problems: errors });
   return (await publishPage(page.id, user, note)) ?? page.rev;
 };

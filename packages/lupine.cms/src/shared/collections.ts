@@ -4,6 +4,7 @@
 
 import { I18nText, isObject, langText } from './model';
 import { cmsText } from './i18n';
+import { CheckRule, checkRules } from './checks';
 import { check as checkExpr, evaluateFilter, filterValue, getPath } from './expr';
 
 export type FieldKind =
@@ -136,6 +137,13 @@ export interface CollectionDef {
    * count ({ status: 'cancelled' })
    */
   noOverlap?: NoOverlap;
+  /**
+   * what a record must be, whoever writes it and wherever (a form, a flow, the API, an import): checks as the steps of
+   * a flow ({ id: 'dates', type: 'check.rule', opts: { cond: { $expr: 'input.end >= input.start' }, field: 'end',
+   * message } }), some only when a condition is true (when). input is the record as it will be. A form runs them too,
+   * before it sends (those that read only fields it may write)
+   */
+  rules?: CheckRule[];
   /** fields whose values together are there once ([['created_by', 'post']]: one vote of a member on a post) */
   uniqueTogether?: string[][];
   /** what changed in each record, by whom and when (the data source history); { fields }: only these fields */
@@ -190,6 +198,8 @@ export interface FormCollection {
   update?: string[];
   /** ref fields: the field that names a record of the collection they point to */
   refTitles?: { [field: string]: string };
+  /** its rules that a form can run (they read only fields the visitor may write) */
+  rules?: CheckRule[];
   /** card fields: the cards there are (id, title) */
   cards?: { value: string; label: string }[];
 }
@@ -280,6 +290,7 @@ export const checkCollection = (def: CollectionDef, others: string[] = []): DefP
     else if (o.same !== undefined && (!Array.isArray(o.same) || o.same.some((x: unknown) => typeof x !== 'string' || !seen.has(x)))) err('bad_no_overlap', 'noOverlap.same: fields of the collection.');
     else if (o.unless !== undefined && !isObject(o.unless)) err('bad_no_overlap', 'noOverlap.unless: a filter ({ status: "cancelled" }).');
   }
+  if (def.rules !== undefined) for (const p of checkRules(def.rules, seen)) err('bad_rule', p.message);
   if (def.uniqueTogether !== undefined) {
     const known = new Set([...names, 'created_by']);
     if (!Array.isArray(def.uniqueTogether) || def.uniqueTogether.some((u) => !Array.isArray(u) || u.length < 2 || u.some((x) => typeof x !== 'string' || !known.has(x))))

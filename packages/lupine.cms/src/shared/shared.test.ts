@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { check, evaluate, roots, template } from './expr';
-import { ownHtml, pickText, resolveText, resolveValue, textIn, withText } from './values';
+import { pickText, resolveText, resolveValue, textIn, withText } from './values';
 import { allIds, cloneNew, contains, count, duplicate, find, fixIds, insert, move, remove, siblings, unwrap, update, walk, wrap } from './tree';
 import { checkPath, comparePatterns, findRoute, matchPath, splitCopy, splitLang } from './routes';
 import { errorsOf, validateDoc } from './validate';
@@ -345,20 +345,6 @@ describe('expressions: objects, members of any value, a function for each item',
   });
 });
 
-describe('the html of an Html block', () => {
-  const s = { lang: 'zh', defaultLang: 'en', texts: { ad: { en: '<script>t()</script>' } }, scope: { params: { q: '"><script>x()</script>' }, item: { n: 2 } } };
-  it('is its own text; {{ }} values are escaped', () => {
-    assert.equal(ownHtml('<div data-q="{{ params.q }}">{{ item.n }}</div>', s), '<div data-q="&quot;&gt;&lt;script&gt;x()&lt;/script&gt;">2</div>');
-    assert.equal(ownHtml({ en: '<b>en</b>', zh: '<b>zh</b>' }, s), '<b>zh</b>');
-    assert.equal(ownHtml('<i>no values</i>', s), '<i>no values</i>');
-  });
-  it('never data, an expression or a text of the site (others change those)', () => {
-    assert.equal(ownHtml({ $t: 'ad' }, s), '');
-    assert.equal(ownHtml({ $bind: 'params.q' }, s), '');
-    assert.equal(ownHtml({ $expr: 'params.q' }, s), '');
-    assert.equal(ownHtml(undefined, s), '');
-  });
-});
 
 describe('the style of a node', () => {
   const page = (style: any): any => ({ schemaVersion: 1, id: 'p', kind: 'page', path: '/p', root: { id: 'root', type: 'Page', style } });

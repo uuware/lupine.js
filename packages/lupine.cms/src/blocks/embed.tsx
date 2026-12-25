@@ -1,40 +1,83 @@
-// Blocks for things outside the CMS: html as it is (an ad, the widget of another site), and the links to a site's app
+// Blocks for things outside the CMS: the code modules of devadmin (an ad, the widget of another site), and the links to a site's app
 // (open it, or get it from its store).
 
-import { createSignal, Html, onMount, openURL, Platform, serverRequest, Text, View } from 'lupine.native.core';
+import { createSignal, Html, onCleanup, onMount, openURL, Platform, serverRequest, Text, View } from 'lupine.native.core';
 import { Icon } from 'lupine.native.components';
 import { QRCode } from 'lupine.native.components/qrcode';
 import * as icons from 'lupine.core/icons';
 import type { BlockArgs } from '../render/args';
 import { defineBlock } from './registry';
-import { num } from './common';
+import { slotOrDrop } from './common';
 import { colorValue } from '../render/style';
 import { cmsText, L } from '../shared/i18n';
-import { ownHtml } from '../shared/values';
+import { fillModule, moduleKey, moduleProps, ModuleProps, refOf } from '../shared/code-modules';
+import { resolveNamed } from '../shared/values';
+import { formOf } from './data';
 import { scopeOf } from '../render/context';
 
+/** the scripts of a module ask for what it was given: const { props, set } = lupineModule(); */
+const mounted = new Map<string, { props: ModuleProps; set: (v: unknown) => void }>();
+let nextMount = 1;
+const MOUNT = 'data-lupine-module';
+const giveModules = () => {
+  const g = globalThis as any;
+  // (document.currentScript: the script that runs now, inside its module)
+  g.lupineModule ??= (el?: any) => mounted.get((el || g.document?.currentScript)?.closest?.(`[${MOUNT}]`)?.getAttribute(MOUNT) || '') || { props: {}, set: () => undefined };
+};
+
 defineBlock({
-  type: 'Html',
-  label: L('blocks.html', 'HTML'),
+  type: 'CodeModule',
+  label: L('blocks.codeModule', 'Code module'),
   category: 'media',
   icon: (icons as any).code ?? icons.fileText,
   fields: [
-    {
-      name: 'html', type: 'longtext', label: L('blocks.html', 'HTML'), default: '',
-      hint: L('blocks.htmlHint', 'Shown on the web site as it is, scripts too (an ad, a widget): only devadmin changes it. The apps show nothing.'),
-    },
-    { name: 'minHeight', type: 'number', label: L('blocks.minHeight', 'Height at least'), default: 0, min: 0, hint: L('blocks.minHeightHint', 'Room kept while it comes (an ad: 90)') },
+    { name: 'module', type: 'codeModule', label: L('blocks.module', 'Module'), bindable: false, hint: L('blocks.moduleHint', 'Code of the web site that devadmin wrote (an ad, a map, a widget): Site › Code modules') },
+    { name: 'field', type: 'formField', label: L('blocks.moduleField', 'Its answer goes to the field'), default: '', hint: L('blocks.moduleFieldHint', 'In a form: a module that gives a value (a captcha, a signature)') },
   ],
+  slots: [{ name: 'app', label: L('blocks.moduleInApps', 'In the apps instead') }],
   render: (b) => {
-    const minHeight = num(b.get('minHeight'), 0) || undefined;
-    // the designer shows a box: its scripts (ads) don't run while a page is made
+    // its own module and values, never those of a page or a card around it (overrides)
+    const ref = refOf(b.node.props?.module);
     if (b.ctx.editing)
       return (
-        <View testID={b.testID} style={{ minHeight: minHeight ?? 48, borderWidth: 1, borderColor: '#94a3b8', backgroundColor: 'rgba(148,163,184,0.08)', borderRadius: 8, alignItems: 'center', justifyContent: 'center', padding: 8, ...b.view }}>
-          <Text style={{ color: '#64748b', fontSize: 13 }}>{`HTML · ${String(b.get('html') || '').length}`}</Text>
+        <View testID={b.testID} style={{ gap: 8, ...b.view }}>
+          <View style={{ minHeight: 48, borderWidth: 1, borderColor: '#94a3b8', backgroundColor: 'rgba(148,163,184,0.08)', borderRadius: 8, alignItems: 'center', justifyContent: 'center', padding: 8 }}>
+            <Text style={{ color: '#64748b', fontSize: 13 }}>{ref ? `</> ${ref.id} v${ref.v}` : cmsText('blocks.chooseModule', 'Choose a code module', b.ctx.lang)}</Text>
+          </View>
+          {slotOrDrop(b, 'app', cmsText('blocks.moduleInApps', 'In the apps instead', b.ctx.lang))}
         </View>
       );
-    return <Html testID={b.testID} html={ownHtml(b.node.props?.html, scopeOf(b.ctx))} style={{ minHeight, ...b.view }} />;
+    // the apps have no html: what stands in for it
+    if (Platform.OS !== 'web') return b.hasSlot('app') ? <View testID={b.testID} style={b.view}>{b.slot('app')}</View> : null;
+    const m = ref && b.ctx.modules?.()?.[moduleKey(ref)];
+    if (!ref || !m) return null;
+    const form = formOf(b.ctx);
+    const field = String(b.node.props?.field || '');
+    if (form && field) form.register(field, (b.ctx.up?.shownWhen as (() => boolean)[]) || []);
+    const id = String(nextMount++);
+    onCleanup(() => mounted.delete(id));
+    const html = () => {
+      try {
+        const props = moduleProps(m.fields, resolveNamed(ref.values, scopeOf(b.ctx)));
+        const text = fillModule(m, props);
+        if (!serverRequest()) {
+          giveModules();
+          mounted.set(id, {
+            props: Object.freeze({ ...props }),
+            set: (v) => {
+              const plain = v === null || typeof v === 'number' || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 1_000_000);
+              if (form && field && plain) form.set(field, v);
+            },
+          });
+        }
+        return `<div ${MOUNT}="${id}">${text}</div>`;
+      } catch (e: any) {
+        // a value that a parameter doesn't take, one that is missing: nothing is shown rather than something else
+        console.warn(`[lupine.cms] code module ${moduleKey(ref)}: ${e?.message || e}`);
+        return '';
+      }
+    };
+    return <Html testID={b.testID} html={html as any} style={{ minHeight: m.minHeight, ...b.view }} />;
   },
 });
 

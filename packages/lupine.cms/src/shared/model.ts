@@ -1,6 +1,8 @@
 // The documents of the CMS: a page (or a frame, or a global block) is a tree of nodes, kept as JSON. The same types are
 // used by the renderer (every platform), the designer (the web) and the API (the server).
 
+import type { CheckRule } from './checks';
+import type { CodeModuleShown } from './code-modules';
 import type { FormCollection } from './collections';
 import type { Palette, Swatch } from './swatches';
 
@@ -54,6 +56,17 @@ export type ActionDef = (
   | { action: 'call'; name: string; args?: { [key: string]: Value } }
   /** sends the Form around the block (the next actions run only when it was saved) */
   | { action: 'form.submit' }
+  /** one list of actions or the other (in each other: 3 deep at most) */
+  | { action: 'if'; cond: Value; then?: ActionDef[]; else?: ActionDef[] }
+  /** the value of a field of the Form around the block (it doesn't start the field's change event) */
+  | { action: 'form.set'; field: string; value: Value }
+  /**
+   * checks the Form around the block and shows the errors, without sending it (the next actions run only when it is
+   * right): all of it or some fields ('name, email': a step of a long form); server: also what only the server knows
+   */
+  | { action: 'form.check'; fields?: string; server?: boolean }
+  /** the Form as it was at the start */
+  | { action: 'form.reset' }
   /** loads the page again (its data fresh) */
   | { action: 'reload' }
   /** signs the member out (the pages are loaded again) */
@@ -339,6 +352,10 @@ export interface RouteResult {
   data: { [name: string]: unknown };
   /** the collections of the forms on the page: the fields that the visitor may fill in */
   collections?: { [name: string]: FormCollection };
+  /** the checks of the flows that forms send to, which the form runs before it sends (checks.ts); the server runs them all */
+  checks?: { [flow: string]: CheckRule[] };
+  /** the code modules that the page, its frame and the global blocks show, by '<id>@<version>' (code-modules.ts): the web */
+  modules?: { [key: string]: CodeModuleShown };
   /** who is signed in (a member, or the app's account), or null */
   user?: { id: string; name?: string; roles: string[]; email?: string; phone?: string } | null;
   /** the menus of the site that the page, its frame and the global blocks show (by id) */

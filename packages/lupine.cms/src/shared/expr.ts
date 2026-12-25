@@ -720,6 +720,29 @@ export const roots = (src: string): string[] => {
   return [...out];
 };
 
+/**
+ * What an expression reads, as paths of two names at most ('input.end', 'user.roles', 'now'), also in the expressions
+ * for each item (whose item, index and fields of the item are names too). Throws when it is wrong.
+ */
+export const reads = (src: string): string[] => {
+  const out = new Set<string>();
+  const walk = (n: Node) => {
+    if (n.k === 'path') {
+      const [a, b] = n.parts;
+      if (typeof a === 'string') out.add(typeof b === 'string' ? `${a}.${b}` : a);
+      n.parts.forEach((p) => typeof p !== 'string' && walk(p));
+    } else if (n.k === 'un') walk(n.a);
+    else if (n.k === 'bin') (walk(n.a), walk(n.b));
+    else if (n.k === 'cond') (walk(n.c), walk(n.a), walk(n.b));
+    else if (n.k === 'call') (n.args.forEach(walk), n.each && walk(n.each));
+    else if (n.k === 'list') n.items.forEach(walk);
+    else if (n.k === 'obj') n.values.forEach(walk);
+    else if (n.k === 'member') (walk(n.o), typeof n.key !== 'string' && walk(n.key));
+  };
+  walk(compile(src));
+  return [...out];
+};
+
 /** 'Hello {{ user.name }}, {{ len(items) }} items' with the values of scope; a text without {{ stays as it is */
 export const template = (text: string, scope: unknown): string =>
   text.includes('{{')

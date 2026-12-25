@@ -44,6 +44,10 @@ export interface RenderCtx {
   menus: () => { [id: string]: MenuView } | undefined;
   /** the collections of the forms on the page: the fields the visitor may fill in; a signal */
   collections: () => { [name: string]: FormCollection } | undefined;
+  /** the code modules of the page; a signal */
+  modules?: () => RouteResult['modules'];
+  /** the checks of the flows that the forms send to, run before they send; a signal */
+  checks?: () => RouteResult['checks'];
   /** the frame around the page: the Slot block shows this */
   inner?: { root: CmsNode; ctx: RenderCtx };
   /** the page is inside its frame (its Page block is a box then) */
@@ -71,6 +75,8 @@ export const scopeOf = (ctx: RenderCtx): ValueScope => ({
   scope: {
     user: ctx.user() ?? null,
     site: { url: ctx.origin || '', logins: ctx.logins || [] },
+    // the Form around: form.values.x, form.errors.x, form.valid, form.busy (each read when an expression asks for it)
+    ...(ctx.up?.form ? { form: (ctx.up.form as { view: unknown }).view } : {}),
     ...ctx.data(),
     data: ctx.data(),
     params: ctx.params,

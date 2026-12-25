@@ -3,6 +3,7 @@
  * collections (and their records), flows and media. Keys of webhooks and accounts are never in it.
  */
 import type { CollectionDef } from './collections';
+import type { CodeModuleVersion } from './code-modules';
 import type { CodeStep, FlowDef } from './flows';
 import { isObject, PageDoc, SiteInfo } from './model';
 import type { PackageInfo, PackageItemRef } from './packages';
@@ -33,6 +34,8 @@ export interface CmsBundle {
   flows?: FlowDef[];
   /** steps of code (with the flows): only devadmin imports them */
   steps?: CodeStep[];
+  /** code modules (with the pages): the versions that they show, and the newest; only devadmin imports them */
+  modules?: CodeModuleVersion[];
   media?: BundleMedia[];
   /** packages of the design and what is in each (no items: everything of the file; a template: one package) */
   packages?: (PackageInfo & { items?: PackageItemRef[] })[];
@@ -41,7 +44,7 @@ export interface CmsBundle {
 /** what an import does (or would do) to each thing (remove: a release of a package that no longer has it) */
 export type BundleAction = 'add' | 'replace' | 'keep' | 'remove' | 'error';
 export interface BundleItem {
-  kind: 'site' | 'page' | 'collection' | 'records' | 'step' | 'flow' | 'media' | 'package';
+  kind: 'site' | 'page' | 'collection' | 'records' | 'step' | 'module' | 'flow' | 'media' | 'package';
   name: string;
   action: BundleAction;
   message?: string;
@@ -60,7 +63,7 @@ export const BUNDLE_PARTS: BundlePart[] = ['site', 'pages', 'collections', 'reco
 export const bundleProblem = (b: unknown): string | null => {
   if (!isObject(b) || typeof b.lupineCms !== 'number') return 'Not a file of lupine.cms (no lupineCms).';
   if (b.lupineCms > BUNDLE_FORMAT) return `The file is of a newer lupine.cms (format ${b.lupineCms}).`;
-  for (const k of ['pages', 'collections', 'flows', 'steps', 'media', 'packages'] as const) if (b[k] !== undefined && !Array.isArray(b[k])) return `${k}: a list.`;
+  for (const k of ['pages', 'collections', 'flows', 'steps', 'modules', 'media', 'packages'] as const) if (b[k] !== undefined && !Array.isArray(b[k])) return `${k}: a list.`;
   if (b.site !== undefined && !isObject(b.site)) return 'site: an object.';
   if (b.records !== undefined && (!isObject(b.records) || Object.values(b.records).some((x) => !Array.isArray(x)))) return 'records: lists by collection.';
   return null;

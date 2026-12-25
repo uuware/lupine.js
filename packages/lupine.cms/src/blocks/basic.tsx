@@ -232,8 +232,9 @@ defineBlock({
   render: (b) => buttonView(b, b.on('press'), hrefOf(b)),
 });
 
-/** a button of the CMS (Button, the button of a form): busy, it is pale and can't be pressed */
-export const buttonView = (b: BlockArgs, onPress: (() => void) | undefined, href?: string, busy?: () => boolean) => {
+/** a button of the CMS (Button, the button of a form): busy or off, it is pale and can't be pressed */
+export const buttonView = (b: BlockArgs, onPress: (() => void) | undefined, href?: string, busy?: () => boolean, off?: () => boolean) => {
+  const still = () => !!busy?.() || !!off?.();
   {
     const k = KINDS[b.get<string>('kind') || 'primary'] || KINDS.primary;
     const size = SIZES_BUTTON[b.get<string>('size') || 'medium'] || SIZES_BUTTON.medium;
@@ -247,11 +248,11 @@ export const buttonView = (b: BlockArgs, onPress: (() => void) | undefined, href
       // the box around: in a column the button is as wide as its text (not stretched), unless it is a block
       <View style={{ flexDirection: 'row', ...(block ? { alignSelf: 'stretch' } : null), ...place }}>
         <View
-          testID={b.testID} href={href} onPress={busy ? () => !busy() && onPress?.() : onPress}
+          testID={b.testID} href={href} onPress={busy || off ? () => !still() && onPress?.() : onPress}
           style={{
             flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: size.height, paddingHorizontal: size.px, borderRadius: 10, borderWidth: 1,
             backgroundColor: colorValue(k.bg, b.ctx.site) as any, borderColor: colorValue(k.border, b.ctx.site) as any, ...(block || place.width !== undefined ? { flexGrow: 1 } : null), ...look,
-            ...(busy ? { opacity: () => (busy() ? 0.6 : 1) } : null),
+            ...(busy || off ? { opacity: () => (still() ? 0.6 : 1) } : null),
           }}
         >
           {busy ? () => (busy() ? <Spinner size='small' style={{ color: fg }} /> : icon ? <Icon name={icon} size={size.icon} color={fg} /> : null) : icon ? <Icon name={icon} size={size.icon} color={fg} /> : null}

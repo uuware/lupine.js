@@ -5,6 +5,7 @@ import { lookup } from 'dns/promises';
 import { isIP } from 'net';
 import { getPath } from '../shared/expr';
 import { isObject, Value } from '../shared/model';
+import { CheckType, runCheck } from '../shared/checks';
 import { CollectionDef, Filter } from '../shared/collections';
 import { aggregateRecords, createRecord, DataError, deleteRecord, getCollection, getRecord, listRecords, restoreRecord, updateRecord, Who } from './collections';
 import { changed, db, now } from './db';
@@ -47,25 +48,16 @@ const filterOf = (v: unknown): Filter | undefined => (isObject(v) ? (v as Filter
 
 // ---- checks (the run goes on to the end of the checks; all their errors come back together)
 
+/** the checks that need only the values: shared/checks.ts (a form runs them too) */
+const check = (type: CheckType) => (o: { [key: string]: unknown }, ctx: FlowContext) => runCheck(type, o, ctx.scope as any, (field, error, params) => ctx.invalid(field, error, params));
+
 defineAction({
   type: 'check.required',
   label: L('steps.checkRequired', 'Check: required'),
   group: 'check',
   mode: 'check',
   options: [{ name: 'fields', type: 'paths', label: L('steps.fields', 'Fields'), raw: true, required: true, hint: L('steps.namesOfTheInput', 'Names of the input: name, email (or paths: input.a.b)') }, msg],
-  run: (o, ctx) => {
-    const list = Array.isArray(o.fields) ? o.fields.map(String) : String(o.fields || '').split(',').map((x) => x.trim()).filter(Boolean);
-    const missing: string[] = [];
-    for (const p of list) {
-      const v = p.includes('.') ? getPath(ctx.scope, p) : getPath(ctx.scope.input, p);
-      const name = p.split('.').pop()!;
-      if (empty(typeof v === 'string' ? v.trim() : v)) {
-        missing.push(name);
-        ctx.invalid(name, 'required', params(o));
-      }
-    }
-    return missing.length ? { missing } : true;
-  },
+  run: check('check.required'),
 });
 
 defineAction({
@@ -74,12 +66,7 @@ defineAction({
   group: 'check',
   mode: 'check',
   options: [value, field, msg],
-  run: (o, ctx) => {
-    if (empty(o.value)) return true;
-    const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(o.value).trim());
-    if (!ok) fail(ctx, o, 'email');
-    return ok;
-  },
+  run: check('check.email'),
 });
 
 defineAction({
@@ -88,13 +75,7 @@ defineAction({
   group: 'check',
   mode: 'check',
   options: [value, field, { name: 'min', type: 'number', label: L('steps.atLeast', 'At least') }, { name: 'max', type: 'number', label: L('steps.atMost', 'At most') }, msg],
-  run: (o, ctx) => {
-    if (empty(o.value)) return true;
-    const n = [...String(o.value)].length;
-    if (o.min !== undefined && n < Number(o.min)) return (fail(ctx, o, 'too_short', { min: o.min }), false);
-    if (o.max !== undefined && n > Number(o.max)) return (fail(ctx, o, 'too_long', { max: o.max }), false);
-    return true;
-  },
+  run: check('check.length'),
 });
 
 defineAction({
@@ -103,14 +84,7 @@ defineAction({
   group: 'check',
   mode: 'check',
   options: [value, field, { name: 'min', type: 'number', label: L('steps.smallest', 'Smallest') }, { name: 'max', type: 'number', label: L('steps.largest', 'Largest') }, msg],
-  run: (o, ctx) => {
-    if (empty(o.value)) return true;
-    const n = Number(o.value);
-    if (!Number.isFinite(n)) return (fail(ctx, o, 'number'), false);
-    if (o.min !== undefined && n < Number(o.min)) return (fail(ctx, o, 'too_small', { min: o.min }), false);
-    if (o.max !== undefined && n > Number(o.max)) return (fail(ctx, o, 'too_big', { max: o.max }), false);
-    return true;
-  },
+  run: check('check.range'),
 });
 
 defineAction({
@@ -120,36 +94,8 @@ defineAction({
   mode: 'check',
   hint: L('steps.aPasswordAndIts', 'A password and its repeat'),
   options: [value, { name: 'other', type: 'value', label: L('steps.theOther', 'The other'), hint: L('steps.inputPassword2', '{{input.password2}}') }, field, msg],
-  run: (o, ctx) => {
-    const ok = String(o.value ?? '') === String(o.other ?? '');
-    if (!ok) fail(ctx, o, 'same');
-    return ok;
-  },
+  run: check('check.same'),
 });
-
-/** a date that exists (2026-02-30 does not) */
-const realDate = (s: string) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (!m) return false;
-  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
-};
-const realTime = (s: string) => /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(s);
-const FORMATS: { [name: string]: (s: string) => boolean } = {
-  digits: (s) => /^[0-9]+$/.test(s),
-  letters: (s) => /^[A-Za-z]+$/.test(s),
-  alnum: (s) => /^[A-Za-z0-9]+$/.test(s),
-  phone: (s) => /^\+?[0-9][0-9 \-()]{5,19}$/.test(s),
-  mobile_cn: (s) => /^1[3-9][0-9]{9}$/.test(s),
-  zip_cn: (s) => /^[0-9]{6}$/.test(s),
-  date: realDate,
-  time: realTime,
-  datetime: (s) => {
-    const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(:\d{2})?)$/.exec(s);
-    return !!m && realDate(m[1]) && realTime(m[2]);
-  },
-  url: (s) => /^https?:\/\/[^\s]+$/.test(s),
-};
 
 defineAction({
   type: 'check.format',
@@ -170,14 +116,7 @@ defineAction({
     field,
     msg,
   ],
-  run: (o, ctx) => {
-    if (empty(o.value)) return true;
-    const test = FORMATS[String(o.format)];
-    if (!test) throw new FlowError(500, 'bad_step', `No format ${o.format}.`);
-    const ok = test(String(o.value).trim());
-    if (!ok) fail(ctx, o, 'format');
-    return ok;
-  },
+  run: check('check.format'),
 });
 
 defineAction({
@@ -213,10 +152,7 @@ defineAction({
   mode: 'check',
   hint: L('steps.anErrorWhenIt', 'An error when it is not true: {{ input.end > input.start }}'),
   options: [{ name: 'cond', type: 'expr', label: L('steps.mustBeTrue', 'Must be true'), required: true }, field, { ...msg, required: true }],
-  run: (o, ctx) => {
-    if (!o.cond) fail(ctx, o, 'message');
-    return !!o.cond;
-  },
+  run: check('check.rule'),
 });
 
 // ---- records

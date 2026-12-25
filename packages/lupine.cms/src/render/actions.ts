@@ -85,6 +85,19 @@ const runAction = async (a: ActionDef, ctx: RenderCtx): Promise<unknown> => {
       if (!form) throw new Error('not in a form');
       return form.submit();
     }
+    case 'if': {
+      const list = resolveValue(a.cond, s) ? a.then : a.else;
+      return list?.length ? runActions(list, ctx) : undefined;
+    }
+    case 'form.set':
+    case 'form.check':
+    case 'form.reset': {
+      const form = ctx.up?.form as { set: (n: string, v: unknown) => void; check: (fields?: string[], server?: boolean) => Promise<boolean>; reset: () => void } | undefined;
+      if (!form) throw new Error('not in a form');
+      if (a.action === 'form.check') return form.check(a.fields ? a.fields.split(',').map((x) => x.trim()).filter(Boolean) : undefined, a.server);
+      if (a.action === 'form.reset') return form.reset();
+      return form.set(a.field, resolveValue(a.value, s));
+    }
     case 'reload':
       return reloadPages();
     case 'member.logout': {

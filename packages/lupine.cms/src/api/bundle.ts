@@ -10,10 +10,11 @@ import { migrateDoc } from '../shared/migrate';
 import { isObject, PageDoc, SiteInfo } from '../shared/model';
 import { ID_PATTERN, splitCopy } from '../shared/routes';
 import { checkSwatches } from '../shared/swatches';
-import { htmlOf } from '../shared/tree';
 import { errorsOf, validateDoc } from '../shared/validate';
 import { allCollections, DataError, deleteCollection, listCollections, listRecords, recomputeRollups, restoreRecord, saveCollection, withComputed } from './collections';
 import { actionsReady, deleteFlow, FlowError, listFlows, problemsOf, saveFlow } from './flows';
+import { moduleKey } from '../shared/code-modules';
+import { allCodeModules, codeModulesIn, deleteCodeModule, exportCodeModules, importCodeModule, listCodeModules } from './code-modules';
 import { codeStepProblem, deleteCodeStep, listCodeSteps, saveCodeStep } from './code-steps';
 import { deleteMedia, isMediaName, listMedia, mediaStat, putMedia, readMedia } from './media';
 import { createPage, deletePage, getPage, getSite, listPages, publishPage, resetSite, saveDraft, saveSite } from './store';
@@ -49,6 +50,9 @@ export const exportBundle = async (parts: BundlePart[], only: BundleChoice = {})
       if (!p) continue;
       out.pages.push({ draft: p.draft, published: p.published ? (same(p.published, p.draft) ? 'draft' : p.published) : undefined });
     }
+    // the code modules that these pages show (all of them: with every page)
+    const modules = await exportCodeModules(out.pages.flatMap((p) => [p.draft, isObject(p.published) ? p.published : undefined]), only.pages ? [] : (await listCodeModules()).map((m) => m.id));
+    if (modules.length) out.modules = modules;
   }
   if (want.has('collections') || want.has('records')) {
     const list = await listCollections();
@@ -84,6 +88,7 @@ export const exportBundle = async (parts: BundlePart[], only: BundleChoice = {})
       ...(out.collections || []).map((c) => `collection:${c.name}`),
       ...(out.flows || []).map((f) => `flow:${f.name}`),
       ...(out.steps || []).map((s) => `step:${s.type}`),
+      ...(out.modules || []).map((m) => `module:${m.id}`),
     ]);
     const items = (await pk.packageItems()).filter((i) => i.package && !i.inherited && inFile.has(`${i.kind}:${i.name}`));
     out.packages = pkgs.map(({ releases, ...p }) => ({ ...p, items: items.filter((i) => i.package === p.name).map((i) => ({ kind: i.kind, name: i.name })) }));
@@ -315,6 +320,22 @@ export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<Bund
     add({ kind: 'media', name, action: 'exists' in r ? 'keep' : 'error' in r ? 'error' : 'add', message: 'error' in r ? r.message : undefined });
   }
 
+  // ---- code modules (before the pages that show them)
+  const modules = new Set((await listCodeModules()).length ? (await allCodeModules()).map((m) => moduleKey({ id: m.id, v: m.version })) : []);
+  for (const m of b.modules || []) {
+    const name = `${String(m?.id ?? '')}@${String(m?.version ?? '')}`;
+    if (!o.code) {
+      if (!modules.has(name)) add({ kind: 'module', name, action: 'error', message: 'Only devadmin imports code modules.' });
+      continue;
+    }
+    try {
+      add({ kind: 'module', name, action: await importCodeModule(m, { write, user: o.user, replace }) });
+      modules.add(name);
+    } catch (e) {
+      add({ kind: 'module', name, action: 'error', message: messageOf(e) });
+    }
+  }
+
   // ---- pages: frames and global blocks first (pages point to them)
   const rows = new Map((await listPages()).map((p) => [p.id, p]));
   const order = { global: 0, frame: 1, page: 2 } as { [k: string]: number };
@@ -347,13 +368,11 @@ export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<Bund
       add({ kind: 'page', name: id, action: 'keep' });
       continue;
     }
-    if (!o.code) {
-      const now = there ? await getPage(id) : null;
-      const own = htmlOf(now?.draft?.root).join('\n');
-      if (htmlOf(draft.root).join('\n') !== own || (published && htmlOf(published.root).join('\n') !== htmlOf(now?.published?.root ?? now?.draft?.root).join('\n'))) {
-        fail('Only devadmin imports the html of Html blocks.');
-        continue;
-      }
+    // the modules they name: here, or in the file
+    const gone = [draft, published].flatMap((x) => (x ? codeModulesIn(x) : [])).find((m) => !modules.has(moduleKey(m)));
+    if (gone) {
+      fail(`There is no code module ${gone.id} of version ${gone.v}.`);
+      continue;
     }
     const key = draft.kind === 'page' && draft.path ? `${splitCopy(id).lang || ''} ${draft.path}` : '';
     if (key && paths.get(key) && paths.get(key) !== id) {
@@ -394,6 +413,7 @@ export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<Bund
       ...(b.collections || []).map((c) => ({ kind: 'collection' as const, name: String(c?.name ?? '') })),
       ...(b.flows || []).map((f) => ({ kind: 'flow' as const, name: String(f?.name ?? '') })),
       ...(b.steps || []).map((s) => ({ kind: 'step' as const, name: String(s?.type ?? '') })),
+      ...[...new Set((b.modules || []).map((m) => String(m?.id ?? '')))].map((name) => ({ kind: 'module' as const, name })),
     ].filter((i) => i.name);
     const failed = new Set(items.filter((i) => i.action === 'error').map((i) => `${i.kind}:${i.name}`));
     for (const p of b.packages) {
@@ -446,6 +466,7 @@ export const resetToBundle = async (bundle: CmsBundle, o: { user: string; code?:
   for (const p of await listPages()) await deletePage(p.id);
   for (const f of await listFlows()) await deleteFlow(f.name);
   for (const s of await listCodeSteps()) await deleteCodeStep(s.type);
+  for (const m of await listCodeModules()) await deleteCodeModule(m.id);
   // collections that others point to go last
   let left = (await listCollections()).map((c) => c.name);
   for (let pass = 0; left.length && pass < 20; pass++) {

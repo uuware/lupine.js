@@ -23,6 +23,7 @@ import { splitCopy } from '../shared/routes';
 import { importBundle } from './bundle';
 import { allCollections, DataError, deleteCollection, listCollections, listRecords } from './collections';
 import { compareCollection } from './collection-drafts';
+import { deleteCodeModule, exportCodeModules, listCodeModules } from './code-modules';
 import { deleteCodeStep, listCodeSteps } from './code-steps';
 import { db, now } from './db';
 import { actionInfos, deleteFlow, listFlows } from './flows';
@@ -109,6 +110,7 @@ export const packageItems = async (): Promise<PackageItem[]> => {
   for (const c of await listCollections()) add('collection', c.name, { label: labelOf(c.def?.label) });
   for (const f of await listFlows()) add('flow', f.name, { label: labelOf(f.def?.label) });
   for (const s of await listCodeSteps()) add('step', s.type, { label: labelOf(s.label) });
+  for (const m of await listCodeModules()) add('module', m.id, { label: m.label || '' });
   // what is gone (deleted, renamed): no longer in a package (a new thing of the same name starts in the draft area)
   const gone = [...map.keys()].filter((k) => !seen.has(k));
   if (gone.length) {
@@ -178,6 +180,7 @@ export const pageRefs = (doc: PageDoc, defaultFrame?: string): PackageItemRef[] 
     if (fixed(v.collection)) out.push({ kind: 'collection', name: v.collection });
     if (fixed(v.flow)) out.push({ kind: 'flow', name: v.flow });
     if (fixed(v.menu)) out.push({ kind: 'page', name: v.menu });
+    if (v.type === 'CodeModule' && isObject(v.props) && isObject(v.props.module) && fixed(v.props.module.id)) out.push({ kind: 'module', name: v.props.module.id });
     // the card of a List (a block's props)
     if (isObject(v.props) && fixed(v.props.card)) out.push({ kind: 'page', name: v.props.card });
     // an item of a menu
@@ -324,6 +327,10 @@ export const exportPackage = async (name: string, o: { data?: boolean } = {}): P
   const steps = new Set(check.items.filter((i) => i.kind === 'step').map((i) => i.name));
   const code = (await listCodeSteps()).filter((s) => steps.has(s.type)).map(({ updated_at, updated_by, ...s }) => s);
   if (code.length) out.steps = code;
+  // the code modules in it: the versions its pages show, and the newest
+  const mine = new Set(check.items.filter((i) => i.kind === 'module').map((i) => i.name));
+  const modules = (await exportCodeModules((out.pages || []).map((p) => p.draft), [...mine])).filter((m) => mine.has(m.id));
+  if (modules.length) out.modules = modules;
   out.media = [];
   for (const m of check.media) {
     if (o.data === false) out.media.push({ name: m, data: '' });
@@ -428,6 +435,13 @@ export const releasePackage = async (b: PackageBundle, o: ReleaseOptions): Promi
     if (c && c.code === s.code && same(c.options || [], s.options || []) && same(c.label, s.label)) keep('step', s.type);
     else sub.steps.push(s);
   }
+  // a version never changes: the import keeps those that are there (another one of the same number: an error)
+  sub.modules = [];
+  const elsewhere = new Map<string, boolean>();
+  for (const m of b.modules || []) {
+    if (!elsewhere.has(m.id)) elsewhere.set(m.id, taken('module', m.id));
+    if (!elsewhere.get(m.id)) sub.modules.push(m);
+  }
   if (b.media?.length) sub.media = b.media;
 
   // what the release no longer has
@@ -455,7 +469,7 @@ export const releasePackage = async (b: PackageBundle, o: ReleaseOptions): Promi
 
   if (b.site) await importBundle({ lupineCms: b.lupineCms, site: b.site }, { write: true, replace: false, user: o.user });
   const written = await importBundle(sub, { write: true, replace: true, user: o.user, code: o.code });
-  const order: PackageItemKind[] = ['page', 'flow', 'step', 'collection'];
+  const order: PackageItemKind[] = ['page', 'flow', 'step', 'module', 'collection'];
   const removed: BundleItem[] = [];
   for (const kind of order) {
     for (const r of removals.filter((x) => x.kind === kind)) {
@@ -463,6 +477,7 @@ export const releasePackage = async (b: PackageBundle, o: ReleaseOptions): Promi
         if (kind === 'page') await deletePage(r.name);
         else if (kind === 'flow') await deleteFlow(r.name);
         else if (kind === 'step') await deleteCodeStep(r.name);
+        else if (kind === 'module') await deleteCodeModule(r.name);
         else await deleteCollection(r.name);
         await forgetItem(kind, r.name);
         removed.push({ kind, name: r.name, action: 'remove' });

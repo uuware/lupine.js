@@ -6,6 +6,7 @@ import { Child, Show, Text, View } from 'lupine.native.core';
 import { col } from 'lupine.native.components';
 import { CmsNode, PageDoc } from '../shared/model';
 import { resolveValue, Settled } from '../shared/values';
+import { valueReads } from '../shared/checks';
 import { getBlock } from '../blocks/registry';
 import { makeArgs } from './args';
 import { RenderCtx, scopeOf } from './context';
@@ -13,11 +14,25 @@ import { hiddenEverywhere } from './style';
 
 export const renderNodes = (nodes: CmsNode[] | undefined, ctx: RenderCtx): Child => (nodes?.length ? nodes.map((n) => renderNode(n, ctx)) : null);
 
+const readsForm = (v: unknown) => {
+  try {
+    return valueReads(v).some((p) => p.split('.')[0] === 'form');
+  } catch {
+    return false;
+  }
+};
+
 export const renderNode = (node: CmsNode, ctx: RenderCtx): Child => {
   if (node.hidden || hiddenEverywhere(node.visible)) return null;
   if (node.type === '$ref') return renderRef(node, ctx);
   const block = getBlock(node.type);
   if (!block) return ctx.editing ? <Missing node={node} text={`? ${node.type}`} /> : null;
+  // what a Form hides by its own values is not sent: the fields inside know the conditions around them
+  if (ctx.up?.form && !ctx.editing && readsForm(node.when)) {
+    const when = node.when;
+    const outer = ctx;
+    ctx = { ...ctx, up: { ...ctx.up, shownWhen: [...((ctx.up.shownWhen as (() => boolean)[]) || []), () => !!resolveValue(when, scopeOf(outer))] } };
+  }
   let out: Child;
   try {
     out = block.render(makeArgs(node, block, ctx, renderNodes));

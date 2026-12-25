@@ -146,6 +146,7 @@ export interface PageDataGot {
   user: RouteResult['user'];
   live?: { [name: string]: number };
   collections?: RouteResult['collections'];
+  checks?: RouteResult['checks'];
   menus?: { [id: string]: MenuView };
   panels?: { [id: string]: PageDoc };
 }
@@ -262,6 +263,7 @@ export const packedPage = (r: { path?: string; id?: string; lang?: string }, use
         origin,
         ...(got?.live && status === 200 ? { live: got.live } : {}),
         ...(got?.collections ? { collections: got.collections } : {}),
+        ...(got?.checks ? { checks: got.checks } : {}),
         ...(Object.keys(menus).length ? { menus } : {}),
       };
       return { route, site };

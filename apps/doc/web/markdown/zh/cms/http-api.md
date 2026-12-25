@@ -145,6 +145,7 @@ title: HTTP 接口
 | `GET /data/get` | `?c=news&id=12&expand=author` | `{ item }` |
 | `POST /data/create` | `{ c, data }` | `{ item }` |
 | `POST /data/update` | `{ c, id, data, base? }` | `{ item }` |
+| `POST /data/check` | `{ c, id?, data }` | `{ errors }`: 写入会有什么问题；不会保存 |
 | `POST /data/delete` | `{ c, id }` | `{ done }` |
 | `GET /data/csv` | `?c=news&filter={…}` | CSV 文件 |
 

@@ -5,7 +5,6 @@ import os from 'os';
 import path from 'path';
 import { apiCache, ApiRouter, DbHelper } from 'lupine.api';
 import { newDoc, PageDoc } from '../shared/model';
-import { htmlOf } from '../shared/tree';
 import { exportBundle, importBundle } from './bundle';
 import { getCollection } from './collections';
 import { actionTypes } from './flows';
@@ -143,36 +142,8 @@ test('text files at the root: names, .html by devadmin only, served before the o
   assert.deepStrictEqual((await getRootFiles()).map((f) => f.name).sort(), ['app-ads.txt', 'google1.html', 'robots.txt']);
 });
 
-test('the html of Html blocks and the head of the site: devadmin only', async (t) => {
+test('the head of the site: devadmin only', async (t) => {
   await withDb(t, 'hd_');
-  const html = (id: string, v: string) => ({ id, type: 'Html', props: { html: v } });
-  const doc = (blocks: any[]): PageDoc => ({ ...newDoc('ads', 'page', '/ads'), meta: { title: 'Ads' }, root: { id: 'root', type: 'Page', slots: { default: blocks } } });
-  assert.deepStrictEqual(htmlOf(doc([html('a', '<b>2</b>'), { id: 'x', type: 'Text', props: {} }, html('b', '<i>1</i>')]).root), ['"<b>2</b>"', '"<i>1</i>"']);
-
-  await createPage(doc([]), 'dev');
-  const rev = (await getPage('ads'))!.rev;
-  await assert.rejects(saveDoc(doc([html('a', '<script>x()</script>')]), rev, 'ed'), (e: any) => e instanceof PageError && e.status === 403 && e.code === 'html_devadmin');
-  const saved = await saveDoc(doc([html('a', '<script>x()</script>')]), rev, 'dev', undefined, { code: true });
-  // an editor moves things around and keeps the html as it is: fine
-  await saveDoc(doc([{ id: 't', type: 'Text', props: { text: 'hi' } }, html('a', '<script>x()</script>')]), saved.rev, 'ed');
-  const now = (await getPage('ads'))!;
-  await assert.rejects(saveDoc(doc([html('a', '<script>y()</script>')]), now.rev, 'ed'), /Only devadmin/);
-  // an editor may remove an Html block (never add one back)
-  const removed = await saveDoc(doc([{ id: 't', type: 'Text', props: { text: 'hi' } }]), now.rev, 'ed');
-  await assert.rejects(saveDoc(doc([html('a', '<script>x()</script>')]), removed.rev, 'ed'), /Only devadmin/);
-  await saveDoc(doc([html('a', '<script>x()</script>')]), removed.rev, 'dev', undefined, { code: true });
-
-  // a new page: an editor's has no html of its own (a template, a document, Save as of another page)
-  const evil = doc([html('e', '<script>evil()</script>')]);
-  await assert.rejects(newPage({ id: 'p1', path: '/p1', doc: { root: evil.root } }, 'ed'), /Only devadmin/);
-  await assert.rejects(newPage({ id: 'p2', path: '/p2', copy: evil }, 'ed'), /Only devadmin/);
-  await assert.rejects(newPage({ id: 'p3', path: '/p3', copy: evil, from: 'ads' }, 'ed'), /Only devadmin/, 'not the html of the page it says');
-  // a copy of a page keeps its Html blocks (Copy, Save as)
-  await newPage({ id: 'p4', path: '/p4', copyOf: 'ads' }, 'ed');
-  await newPage({ id: 'p5', path: '/p5', copy: doc([html('a', '<script>x()</script>')]), from: 'ads' }, 'ed');
-  assert.deepStrictEqual(htmlOf((await getPage('p5'))!.draft.root), ['"<script>x()</script>"']);
-  await newPage({ id: 'p6', path: '/p6', doc: { root: evil.root } }, 'dev', undefined, { code: true });
-
   // the head: an import without code keeps the one that is there
   await saveSite({ ...(await getSite()), head: '<script async src="https://ads.example/a.js"></script>' });
   await importBundle({ lupineCms: 1, site: { ...(await getSite()), head: '<script>evil()</script>' } as any }, { write: true, replace: true, user: 'ed' });

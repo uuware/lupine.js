@@ -13,6 +13,8 @@
 import { createHash } from 'crypto';
 import { ServerResponse } from 'http';
 import { checkAccessToken, loginGuard, ServerRequest } from 'lupine.api';
+import { codeModuleVersions, listCodeModules, saveCodeModule } from './code-modules';
+import type { CodeModuleDef } from '../shared/code-modules';
 import type { BlockSchema, FieldDef } from '../blocks/registry';
 import { BUNDLE_PARTS, BundlePart, CmsBundle } from '../shared/bundle';
 import type { CollectionDef } from '../shared/collections';
@@ -141,6 +143,24 @@ const TOOLS: Tool[] = [
         functions: c.functions.map((f) => ({ name: f.name, label: label(f.label), args: (f.args || []).map(field) })),
         reported: c.at,
       };
+    },
+  },
+  {
+    name: 'code_modules', read: true,
+    description: 'The code modules (html with scripts for the web site: ads, widgets), their parameters and versions; a page shows one with the block CodeModule. With id: its html too.',
+    inputSchema: schema({ id: S.str('a module') }),
+    run: async (a) => {
+      if (a.id) return (await codeModuleVersions(String(a.id)))[0] ?? { note: 'No such module.' };
+      return { modules: (await listCodeModules()).map(({ html, ...m }) => m) };
+    },
+  },
+  {
+    name: 'save_code_module',
+    description: 'A new version of a code module (or a new one): { id, label, hint, fields: [{ name, type, label, required, default, pattern, options, min, max }], html, minHeight }. Pages keep the version they name. The guide says how values get into the html.',
+    inputSchema: schema({ module: S.obj('the module') }, ['module']),
+    run: async (a) => {
+      const m = await saveCodeModule(a.module as CodeModuleDef, MCP_USER.name!);
+      return { id: m.id, version: m.version };
     },
   },
   // ---- pages

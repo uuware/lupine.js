@@ -10,6 +10,7 @@ import { check } from '../shared/expr';
 import { isBind, isExpr, isI18n, isObject, isTextRef, SiteInfo, Value } from '../shared/model';
 import { textIn, withText } from '../shared/values';
 import { localized } from '../shared/i18n';
+import { CodeModuleEditor } from './code-modules';
 import { ds, ensureGlobal, formCollectionAround, namesAround, openCollections, openFlows, openMenus } from './store';
 import { Swatch, swatchesOf } from '../shared/swatches';
 import { openMediaLibrary } from './media';
@@ -186,6 +187,8 @@ export const FieldEditor = (p: {
         return <CardSelect value={() => (typeof p.value() === 'string' ? (p.value() as string) : '')} onChange={(v) => p.onChange(v || undefined)} />;
       case 'swatch':
         return <SwatchSelect value={() => (typeof p.value() === 'string' ? (p.value() as string) : '')} onChange={(v) => p.onChange(v || undefined)} />;
+      case 'codeModule':
+        return <CodeModuleEditor value={p.value} onChange={p.onChange} />;
       case 'formField':
         return <FormFieldSelect value={() => (typeof p.value() === 'string' ? (p.value() as string) : '')} onChange={(v) => p.onChange(v || undefined)} />;
       case 'link':

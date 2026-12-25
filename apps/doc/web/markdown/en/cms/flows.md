@@ -65,7 +65,9 @@ A step opens with its options. The values are texts with expressions in `{{ }}`:
 | On an error | stop (the writes of a run that answers right away are undone), go on (`error` is the error), or retry in the background some times, waiting twice as long each time |
 | Note, Switched off | a note for editors; a step that is switched off is passed over |
 
-A check's error shows under the field of the form that it names (**Field**), with its **Message** or the usual one.
+A check's error shows under the field of the form that it names (**Field**), with its **Message** or the usual one. The form runs the checks that the flow starts with before it sends; a condition only with **Also in the form** (its text goes to the visitors, so not one with a secret in it). The server runs all of them anyway.
+
+In a **Filter**, what comes from the input is a value, never more of the filter: `{ "code": "{{input.code}}" }` finds the record with that code or none.
 
 ### Steps written in the admin
 

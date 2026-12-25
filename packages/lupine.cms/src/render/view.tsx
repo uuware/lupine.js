@@ -32,7 +32,7 @@ const FRESH_FOR = 5 * 60 * 1000;
 const RETRY_OFFLINE = 15000;
 
 /** what of a page needs it to be made again: all but its data (another visitor signed in, other menus or fields of forms) */
-const shapeOf = (r: RouteResult) => JSON.stringify([r.status, r.lang, r.page, r.frame, r.globals, r.user, r.menus, r.collections, r.outdated]);
+const shapeOf = (r: RouteResult) => JSON.stringify([r.status, r.lang, r.page, r.frame, r.globals, r.user, r.menus, r.collections, r.checks, r.modules, r.outdated]);
 
 /**
  * A loaded page: the frame around it, its title and description, the status on the server. request: how it is asked
@@ -70,6 +70,8 @@ export const CmsPage = (p: {
       menus: () => route().menus,
       title: r.page?.meta?.title,
       collections: () => route().collections,
+      checks: () => route().checks,
+      modules: () => route().modules,
       user: () => route().user ?? null,
       origin: r.origin,
       logins: r.logins,

@@ -7,6 +7,8 @@ import { slotsData } from './slots';
 import { accessOf, DataSource, I18nText, isObject, MenuView, PageDoc, RouteResult, sameLang, SiteInfo, Value } from '../shared/model';
 import { MenuContext, menuAlone, resolveMenus } from './menus';
 import { findRoute, splitLang } from '../shared/routes';
+import { formChecksOf } from '../shared/checks';
+import { codeModulesOf } from './code-modules';
 import { limitCost } from '../shared/expr';
 import { pickText, resolveNamed, resolveValue, ValueScope } from '../shared/values';
 import { FormUse, formsIn, liveNamesOf, refsOf } from '../shared/page-parts';
@@ -171,10 +173,12 @@ export const resolveRoute = async (
   const forms: FormUse[] = [];
   for (const d of [page, frame, ...Object.values(globals)]) if (d) forms.push(...formsIn(d.root));
   const collections = await formCollections(forms, who);
+  const checks = await flowChecks(forms, who);
+  const modules = await codeModulesOf([page, frame, ...Object.values(globals)]);
   // who is signed in (pages show their name, or Sign in): the page is theirs then (not kept by browsers)
   const shown = user ? { id: user.id, name: user.name, roles: user.roles || [], ...(user.email ? { email: user.email } : {}), ...((user as any).phone ? { phone: (user as any).phone } : {}) } : null;
   return {
-    route: { status, lang, path: split.path, params, page, frame, globals, data, user: shown, origin: originOf(req), logins: loginsOn(), ...(mediaPublicUrl() ? { media: mediaPublicUrl() } : {}), ...(live && status === 200 ? { live } : {}), ...(collections ? { collections } : {}), ...(Object.keys(menus).length ? { menus } : {}) },
+    route: { status, lang, path: split.path, params, page, frame, globals, data, user: shown, origin: originOf(req), logins: loginsOn(), ...(mediaPublicUrl() ? { media: mediaPublicUrl() } : {}), ...(live && status === 200 ? { live } : {}), ...(collections ? { collections } : {}), ...(checks ? { checks } : {}), ...(modules ? { modules } : {}), ...(Object.keys(menus).length ? { menus } : {}) },
     site,
     personal: !!user,
   };
@@ -211,6 +215,17 @@ const formCollections = async (forms: FormUse[], who: () => Promise<Who>) => {
   return collections;
 };
 
+/** the checks of the flows that the forms send to, which a form runs before it sends (formChecksOf) */
+const flowChecks = async (forms: FormUse[], who: () => Promise<Who>) => {
+  let out: RouteResult['checks'];
+  for (const name of new Set(forms.slice(0, 50).map((f) => f?.flow))) {
+    const def = name ? await getFlow(name) : undefined;
+    const list = def && mayRunFlow(def, await who()) ? formChecksOf(def.steps) : [];
+    if (list.length) (out ||= {})[name!] = list;
+  }
+  return out;
+};
+
 /** what a page of an app's pack needs: its plan, kept by the site (page-plans.ts), and the address and params the app sent */
 export interface PageDataQuery {
   /** the address of the page (without the language): its params come with it */
@@ -244,7 +259,9 @@ export const pageData = async (q: PageDataQuery, req: ServerRequest, currentUser
   let live = names.length ? await changesOf(names) : undefined;
   const { data, missing } = await loadData(sources, ctx, who);
   live = await keyLive(sources, data, live);
-  const collections = await formCollections(Array.isArray(q.forms) ? q.forms : [], who);
+  const forms = Array.isArray(q.forms) ? q.forms : [];
+  const collections = await formCollections(forms, who);
+  const checks = await flowChecks(forms, who);
   const menus: { [id: string]: MenuView } = {};
   const panels: { [id: string]: PageDoc } = {};
   for (const id of (Array.isArray(q.menus) ? q.menus : []).slice(0, 20)) {
@@ -260,6 +277,7 @@ export const pageData = async (q: PageDataQuery, req: ServerRequest, currentUser
     user: shown,
     ...(live && !missing ? { live } : {}),
     ...(collections ? { collections } : {}),
+    ...(checks ? { checks } : {}),
     ...(Object.keys(menus).length ? { menus } : {}),
     ...(Object.keys(panels).length ? { panels } : {}),
   };

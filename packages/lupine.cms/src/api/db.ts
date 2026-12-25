@@ -13,6 +13,7 @@ import { apiCache, Db } from 'lupine.api';
 //   cms_member, cms_member_session: the accounts of visitors (members.ts) and their sign-ins (the hash of the token);
 //   cms_member_reset: a code by mail to set a new password (its hash)
 //   cms_package, cms_package_item: packages of the design (packages.ts) and what is in each (none: the draft area)
+//   cms_code_module: the code modules of devadmin, each version (code-modules.ts)
 //   cms_plan: what the pages of the apps' packs ask the server for, by its id (page-plans.ts)
 //   cms_change: a number for each collection (and each member's notices) that grows with every change (live.ts: pages
 //   that follow their data); cms_notice: the notices of members (notices.ts); cms_comment: comments on records
@@ -178,6 +179,15 @@ const SQLITE = [
     name VARCHAR(90) NOT NULL,
     package VARCHAR(40) NOT NULL,
     PRIMARY KEY (kind, name)
+  )`,
+  `CREATE TABLE IF NOT EXISTS $__cms_code_module (
+    id VARCHAR(40) NOT NULL,
+    version INTEGER NOT NULL,
+    def TEXT NOT NULL,
+    state VARCHAR(12) NOT NULL,
+    created_at VARCHAR(30) NOT NULL,
+    created_by VARCHAR(80) NOT NULL,
+    PRIMARY KEY (id, version)
   )`,
   `CREATE TABLE IF NOT EXISTS $__cms_plan (
     id VARCHAR(40) NOT NULL PRIMARY KEY,
@@ -419,6 +429,15 @@ const MYSQL = [
     name VARCHAR(90) NOT NULL,
     package VARCHAR(40) NOT NULL,
     PRIMARY KEY (kind, name)
+  ) DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS $__cms_code_module (
+    id VARCHAR(40) NOT NULL,
+    version INT NOT NULL,
+    def MEDIUMTEXT NOT NULL,
+    state VARCHAR(12) NOT NULL,
+    created_at VARCHAR(30) NOT NULL,
+    created_by VARCHAR(80) NOT NULL,
+    PRIMARY KEY (id, version)
   ) DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS $__cms_plan (
     id VARCHAR(40) NOT NULL,

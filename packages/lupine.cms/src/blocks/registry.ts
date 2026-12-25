@@ -48,7 +48,9 @@ export type FieldType =
   /** a card (a document of kind card, by its id) */
   | 'card'
   /** a swatch of the site: a background with its text (by its name) */
-  | 'swatch';
+  | 'swatch'
+  /** a code module of the site, its version and its values ({ id, v, values }) */
+  | 'codeModule';
 
 export interface FieldDef {
   name: string;

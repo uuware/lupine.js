@@ -319,6 +319,30 @@ export const zhDesigner: CmsTexts = {
     'kind.tags': '标签（一组词）', // Tags (a list of words)
     'kind.lines': '明细行（如发票的行）', // Rows (an invoice's lines)
   },
+  rules: {
+    title: '检查', // Checks
+    hint: '记录必须满足的条件，不管谁写入（表单、流程、API）。input：写入后的记录。表单在提交前显示提示；服务器无论如何都会拒绝', // What a record must be, whoever writes it (a form, a flow, the API). input: the record as it will be. A form shows the message before it sends; the server refuses it anyway
+    type: {
+      required: '必须有值', // Must have a value
+      rule: '条件', // A condition
+      length: '文字长度', // Length of a text
+      range: '数字范围', // A number between
+      same: '和另一个字段相同', // The same as another field
+      format: '格式', // A format
+      email: '邮箱地址', // An email address
+    },
+    field: '（字段）', // (field)
+    fieldsPlace: '字段：name, email', // fields: name, email
+    under: '错误显示在它下面', // The error is shown under it
+    other: '另一个字段', // The other field
+    format: '（格式）', // (format)
+    atLeast: '至少', // at least
+    atMost: '最多', // at most
+    onlyWhen: '仅当', // Only when
+    message: '提示（空：默认文字）', // Message (empty: the usual one)
+    remove: '删除检查', // Remove the check
+    add: '+ 检查', // + A check
+  },
   data: {
     theNameNameWon: '名字 {name} 不行：字母、数字和 _', // The name {name} won't do: letters, digits and _
     thereIsNameAlready: '已经有 {name}', // There is {name} already
@@ -406,6 +430,20 @@ export const zhDesigner: CmsTexts = {
     historyId: '哪条记录', // Of the record
   },
   events: {
+    if: '如果 …（否则 …）', // If … (otherwise …)
+    condition: '条件', // Condition
+    then: '成立时', // When it is true
+    otherwise: '否则', // Otherwise
+    formSet: '设置表单的字段', // Set a field of the form
+    formCheck: '检查表单（不提交）', // Check the form (without sending it)
+    formReset: '清空表单', // Empty the form
+    whenLeft: '离开时', // When it is left
+    field: '字段', // Field
+    formSetHint: '表达式：form.values.qty * 2。不会触发这个字段自己的"改变时"', // An expression: form.values.qty * 2. It doesn't start the field's own change event
+    fields: '字段', // Fields
+    formCheckHint: 'name, email（长表单的一步）；空：全部。都正确时才执行后面的动作', // name, email (a step of a long form); empty: all. The next actions run only when they are right
+    alsoOnServer: '服务器也检查', // Also on the server
+    alsoOnServerHint: '只有服务器知道的（名字已被占用）；不会保存', // What only the server knows (a name that is taken); nothing is saved
     goToAPage: '打开页面', // Go to a page
     goBack: '返回', // Go back
     openAnAddress: '打开网址（新窗口）', // Open an address
@@ -549,6 +587,8 @@ export const zhDesigner: CmsTexts = {
     changedBy: '修改者', // Changed by
   },
   flows: {
+    alsoInForms: '表单里也检查', // Also in the form
+    alsoInFormsHint: '表单提交前先跑一遍：条件会发给访客（条件里不要有秘密）', // The form runs it before it sends: its condition goes to the visitors (not one with a secret in it)
     flow: '流程', // Flow
     exportSome: '导出…', // Export…
     exportHint: '把流程存成一个文件，在「导出 / 导入」里导入', // Flows in a file, to import in Site › Export / import
@@ -571,6 +611,7 @@ export const zhDesigner: CmsTexts = {
     addAStep: '加一步', // Add a step
     case: '情况', // Case
     step: '步骤', // Step
+    module: '代码模块', // Code module
     if: '有条件', // if
     goesOn: '出错继续', // goes on
     up: '上移', // Up
@@ -712,6 +753,7 @@ export const zhDesigner: CmsTexts = {
     onlyWhenHint: 'input（记录）和 trigger.old（修改前）的表达式：input.status == \'done\' && trigger.old.status != \'done\'', // An expression of input (the record) and trigger.old (before a change): input.status == 'done' && trigger.old.status != 'done'
   },
   designer: {
+    codeModules: '代码模块', // Code modules
     steps: '步骤', // Steps
     manage: '管理', // Manage
     site: '网站', // Site
@@ -763,6 +805,50 @@ export const zhDesigner: CmsTexts = {
     copyAddress: '复制地址', // Copy address
     delete: '删除', // Delete
     deleteName: '删除 {name}？用到它的页面会显示不出来。', // Delete {name}? Pages that show it will miss it.
+  },
+  modulesPanel: {
+    modules: '代码模块', // Code modules
+    module: '模块', // Module
+    pages: '页面', // Pages
+    new: '新建', // New
+    noneYet: '还没有。由 devadmin 编写；页面用「代码模块」区块显示它。', // None yet. Devadmin writes them; pages show them with the block Code module.
+    choose: '网站用的带脚本的 HTML：广告、地图、别的网站的组件。devadmin 编写并声明它要什么参数；做页面的人放一个「代码模块」区块，填参数。', // Html with its scripts, for the web site: an ad, a map, the widget of another site. Devadmin writes it and says what it takes; whoever makes pages adds the block Code module and fills that in.
+    off: '已停用', // off
+    replacedBy: '→ v{v}', // → v{v}
+    leaveUnsaved: '模块没有保存，要离开吗？', // The module is not saved. Leave it?
+    saved: '已保存为版本 {v}。页面继续用原来的版本，直到在页面里换掉。', // Saved as version {v}. Pages go on with the version they have until it is changed there.
+    save: '保存', // Save
+    saveVersion: '保存为版本 {v}', // Save as version {v}
+    delete: '删除', // Delete
+    deleteSure: '删除模块 {id} 和它的所有版本？', // Delete the module {id} with all its versions?
+    idHint: 'a-z 0-9 -：ad-banner。页面用它来指定模块', // a-z 0-9 -: ad-banner. Pages know it by this
+    label: '名称', // Label
+    hint: '用途', // What it is for
+    params: '参数', // Parameters
+    paramsHint: '页面要填的内容', // What the pages fill in
+    addParam: '参数', // Parameter
+    name: '名字', // Name
+    kind: '类型', // Kind
+    default: '默认值', // Default
+    takes: '接受', // Takes
+    patternHint: '文字：整个值必须匹配的正则表达式。选项：用逗号分开的值。数字：从–到（1-10）', // A text: a regular expression that the whole value must be. A choice: the values, with commas. A number: from–to (1-10)
+    needed: '必填', // Needed
+    neededHint: '没有它就什么都不显示', // Nothing is shown without it
+    howValuesGo: '参数怎么进到 HTML 里', // How the values get into it
+    preview: '用默认值预览', // Preview with the defaults
+    versions: '版本', // Versions
+    usedBy: '{n} 个页面在用：{pages}', // shown by {n}: {pages}
+    open: '打开', // Open
+    openHint: '放进编辑器（保存后成为最新版本）', // Into the editor (saved, it is the newest version)
+    stateHint: '用这个版本的页面显示什么', // What pages with this version show
+    shows: '显示自己', // shows itself
+    showsNothing: '什么都不显示', // shows nothing
+    showsOther: '显示 v{v}', // shows v{v}
+    chooseOne: '（选择）', // (choose)
+    noModules: '（还没有代码模块：由 devadmin 编写）', // (no code modules yet: devadmin writes them)
+    gone: '已经没有模块 {id} v{v}。', // There is no module {id} v{v} any more.
+    older: '现在显示 v{v}；已有 v{newest}', // v{v} is shown; v{newest} is there
+    useNewest: '改用 v{v}', // Use v{v}
   },
   members: {
     member: '会员', // Member
@@ -1214,6 +1300,21 @@ export const zhDesigner: CmsTexts = {
     delete: '删除', // Delete
   },
   blocks: {
+    codeModule: '代码模块', // Code module
+    module: '模块', // Module
+    moduleHint: 'devadmin 写的网站代码（广告、地图、组件）：网站 › 代码模块', // Code of the web site that devadmin wrote (an ad, a map, a widget): Site › Code modules
+    moduleField: '结果写入字段', // Its answer goes to the field
+    moduleFieldHint: '在表单里：会给出一个值的模块（验证码、手写签名）', // In a form: a module that gives a value (a captcha, a signature)
+    moduleInApps: 'App 里改为显示', // In the apps instead
+    chooseModule: '选择一个代码模块', // Choose a code module
+    readOnlyWhen: '什么时候只读', // Read only when
+    readOnlyWhenHint: '表达式：form.values.kind == \'fixed\'；true：总是', // An expression: form.values.kind == 'fixed'; true: always
+    workedOut: '自动计算', // Worked out
+    workedOutHint: '表达式：form.values.qty * form.values.price。只用来显示：保存的值由服务器算（集合里这个字段的 compute）', // An expression: form.values.qty * form.values.price. Shown only: what is kept is worked out on the server (compute of the field in its collection)
+    optionsFilter: '只列出这些记录', // Only the records with
+    optionsFilterHint: '引用字段：{ "province": { "$bind": "form.values.province" } }', // A reference: { "province": { "$bind": "form.values.province" } }
+    offWhen: '什么时候不可用', // Off when
+    offWhenHint: '表达式：!form.valid', // An expression: !form.valid
     layout: '排列', // Layout
     'layout.grid': '网格（按宽度分列）', // Grid (columns by width)
     'layout.wide': '上下排列', // One under another
@@ -1489,8 +1590,6 @@ export const zhDesigner: CmsTexts = {
     withoutPictureHint: '没有图片时，在专属颜色上显示一段文字（书名、人名）', // A text on a color of its own (the title of a book, a name) when there is no picture
     withoutPictureSmall: '小字', // Its small text
     qrCode: '二维码', // QR code
-    html: 'HTML', // HTML
-    htmlHint: '在网站上原样显示，脚本也会运行（广告、小组件）：只有 devadmin 能修改。应用里不显示。', // Shown on the web site as it is…
     minHeight: '最小高度', // Height at least
     minHeightHint: '加载前预留的空间（广告：90）', // Room kept while it comes (an ad: 90)
     appLinks: '应用下载', // App links
@@ -2123,5 +2222,6 @@ export const zhDesigner: CmsTexts = {
     'kind.collection': '集合', // Collection
     'kind.flow': '流程', // Flow
     'kind.step': '代码步骤', // Step of code
+    'kind.module': '代码模块', // Code module
   },
 };

@@ -8,6 +8,7 @@ import {
 } from '../shared/collections';
 import { isObject } from '../shared/model';
 import { evaluate } from '../shared/expr';
+import { forForms, ruleReads, runRules } from '../shared/checks';
 import type { CmsUser } from './route';
 import { changed, db, now } from './db';
 import { recordLive, touchLater } from './live';
@@ -374,8 +375,10 @@ export const formCollection = async (def: CollectionDef, who: Who): Promise<Form
   const cards = fields.some((f) => f.type === 'card')
     ? (await listPages()).filter((p) => p.kind === 'card' && !p.id.includes(':')).map((p) => ({ value: p.id, label: p.title || p.id }))
     : undefined;
+  const writable = new Set(fields.map((f) => f.name));
+  const rules = (def.rules || []).filter((r) => forForms(r) && [...ruleReads(r).input].every((n) => writable.has(n)));
   return {
-    name: def.name, label: def.label, titleField: def.titleField, fields, ...(c ? { create: c } : {}), ...(u ? { update: u } : {}),
+    name: def.name, label: def.label, titleField: def.titleField, fields, ...(rules.length ? { rules } : {}), ...(c ? { create: c } : {}), ...(u ? { update: u } : {}),
     ...(Object.keys(refTitles).length ? { refTitles } : {}),
     ...(cards ? { cards } : {}),
   };
@@ -844,6 +847,56 @@ const conflicts = async (d: Db, def: CollectionDef, values: { [key: string]: unk
 };
 const invalid = (errors: RecordErrors) => new DataError(400, 'invalid', 'Some values are not valid.', errors);
 
+/**
+ * The rules of the collection on the record as it will be (input). changed: the fields that a change of a record
+ * writes; a rule that reads none of them stays as it was (an older record may not hold to a newer rule).
+ */
+const ruleErrors = (def: CollectionDef, input: { [key: string]: unknown }, who: Who, changed?: Set<string>): RecordErrors => {
+  if (!def.rules?.length) return {};
+  const rules = changed
+    ? def.rules.filter((r) => {
+        const { input: reads } = ruleReads(r);
+        return reads.has('*') || [...reads].some((n) => changed.has(n));
+      })
+    : def.rules;
+  const user = who.user ? { id: who.user.id, name: who.user.name, roles: who.user.roles || [] } : null;
+  return runRules(rules, { input, user, now: now() });
+};
+const mustHold = (errors: RecordErrors) => {
+  if (Object.keys(errors).length) throw invalid(errors);
+};
+
+/**
+ * What is wrong with a record that a form would write (form.check: nothing is written): its fields, the rules, values
+ * that are taken. id: a change of that record. The same rights as writing it.
+ */
+export const tryRecord = async (def: CollectionDef, data: { [key: string]: unknown }, who: Who, id?: number): Promise<RecordErrors> => {
+  const grant = allow(def, id ? 'update' : 'create', who);
+  const d = await db();
+  const r = checkRecord(def, data, id ? 'update' : 'create', grant.fields);
+  let old: { [key: string]: unknown } | null = null;
+  if (id) {
+    await mayWrite(d, def, whereOf(d, def, grant, { id }, ['id'], who));
+    old = await wholeRecord(def, id);
+  }
+  const errors: RecordErrors = { ...r.errors };
+  const add = (more: RecordErrors) => {
+    for (const k of Object.keys(more)) errors[k] ||= more[k];
+  };
+  try {
+    Object.assign(r.values, computed(def, { ...(old || {}), ...r.values }));
+    checkTransitions(def, r.values, old, who);
+  } catch (e) {
+    if (!(e instanceof DataError) || !e.errors) throw e;
+    add(e.errors);
+  }
+  const whole = { ...(old || {}), ...r.values };
+  add(ruleErrors(def, whole, who, id ? new Set(Object.keys(r.values)) : undefined));
+  add(await conflicts(d, def, r.values, id, id ? whole : { ...whole, created_by: who.user?.id ?? null }));
+  add(await overlapOf(d, def, whole, id));
+  return errors;
+};
+
 // ---- times that may not overlap (noOverlap: bookings)
 
 /** a record matches a simple filter ({ status: 'cancelled' }, { status: { _in: [...] } }, _nin, _neq): those that don't count */
@@ -922,7 +975,7 @@ export const createRecord = async (def: CollectionDef, data: { [key: string]: un
   const grant = allow(def, 'create', who);
   const d = await db();
   // { _inc: n } of a new record is n
-  const { incs, rest } = takeIncrements(def, data, grant.fields);
+  const { incs, rest } = takeIncrements(def, data, grant.fields, who);
   data = { ...rest, ...incs };
   const r = checkRecord(def, data, 'create', grant.fields);
   if (!r.ok) throw invalid(r.errors);
@@ -930,7 +983,12 @@ export const createRecord = async (def: CollectionDef, data: { [key: string]: un
   // counts and sums of the records that will point here: none yet
   for (const f of def.fields) if (f.rollup && (f.rollup.op === 'count' || f.rollup.op === 'sum')) r.values[f.name] = 0;
   checkTransitions(def, r.values, null, who);
-  if (hasHooks(def, 'before')) await runHooks('before', { collection: def, action: 'create', who, data: r.values });
+  mustHold(ruleErrors(def, r.values, who));
+  if (hasHooks(def, 'before')) {
+    await runHooks('before', { collection: def, action: 'create', who, data: r.values });
+    // (what a hook changed)
+    mustHold(ruleErrors(def, r.values, who));
+  }
   await withinLimit(d, def, who);
   const id = await oneAtATime(def, async () => {
     const taken = { ...(await conflicts(d, def, r.values, undefined, { ...r.values, created_by: who.user?.id ?? null })), ...(await overlapOf(d, def, r.values)) };
@@ -1065,15 +1123,18 @@ export const withComputed = (def: CollectionDef, values: { [key: string]: unknow
   def.fields.some((f) => f.compute) ? { ...values, ...computed(def, values) } : values;
 
 /** base: the updated_at of the record when it was opened (an editor): refused (conflict) when it was saved after that */
-/** { points: { _inc: 5 } }: added to what is stored (int and number fields), apart from the other values */
-const takeIncrements = (def: CollectionDef, data: { [key: string]: unknown }, fields?: Set<string>) => {
+/**
+ * { points: { _inc: 5 } }: added to what is stored (int and number fields), apart from the other values. Not to what
+ * the server works out (rollup, compute; views: not by visitors)
+ */
+const takeIncrements = (def: CollectionDef, data: { [key: string]: unknown }, fields: Set<string> | undefined, who: Who) => {
   const incs: { [key: string]: number } = {};
   const rest: { [key: string]: unknown } = {};
   for (const [k, v] of Object.entries(data || {})) {
     if (isObject(v) && '_inc' in v) {
       const f = def.fields.find((x) => x.name === k);
       const n = Number((v as any)._inc);
-      if (!f || (f.type !== 'int' && f.type !== 'number') || !Number.isFinite(n) || (fields && !fields.has(k)))
+      if (!f || (f.type !== 'int' && f.type !== 'number') || !Number.isFinite(n) || (fields && !fields.has(k)) || f.rollup || f.compute || (f.views && !who.editor))
         throw new DataError(400, 'invalid', 'Some values are not valid.', { [k]: { error: 'type' } });
       incs[k] = f.type === 'int' ? Math.trunc(n) : n;
     } else rest[k] = v;
@@ -1084,7 +1145,7 @@ const takeIncrements = (def: CollectionDef, data: { [key: string]: unknown }, fi
 export const updateRecord = async (def: CollectionDef, id: number, data: { [key: string]: unknown }, who: Who, base?: string) => {
   const grant = allow(def, 'update', who);
   const d = await db();
-  const { incs, rest } = takeIncrements(def, data, grant.fields);
+  const { incs, rest } = takeIncrements(def, data, grant.fields, who);
   data = rest;
   const r = checkRecord(def, data, 'update', grant.fields);
   if (!r.ok) throw invalid(r.errors);
@@ -1093,32 +1154,64 @@ export const updateRecord = async (def: CollectionDef, id: number, data: { [key:
     const now2 = (await d.select<{ updated_at: string; updated_by: string | null }>(`SELECT updated_at, updated_by FROM ${table(def.name)}${where.sql}`, where.params))[0];
     if (now2 && now2.updated_at !== base) throw new DataError(409, 'conflict', 'Someone else saved this record after you opened it.', undefined, { base: now2.updated_at, at: now2.updated_at, by: now2.updated_by ?? '' });
   }
-  const hooked = hasHooks(def, 'before') || hasHooks(def, 'after') || def.fields.some((f) => f.compute) || !!def.noOverlap || !!def.uniqueTogether?.length || !!def.history || transitionsSent(def, r.values);
+  const hooked = hasHooks(def, 'before') || hasHooks(def, 'after') || def.fields.some((f) => f.compute) || !!def.noOverlap || !!def.uniqueTogether?.length || !!def.history || !!def.rules?.length || transitionsSent(def, r.values);
   let old: { [key: string]: unknown } | null = null;
   if (hooked) {
     await mayWrite(d, def, where);
     old = await wholeRecord(def, id);
   }
-  // what was there and what is sent (a number added to: after the update, so not here)
-  if (old) Object.assign(r.values, computed(def, { ...old, ...r.values }));
+  // what was there and what is sent, and the numbers added to (another write meanwhile: the fields' min and max are
+  // held by the update itself)
+  const added = () => Object.fromEntries(Object.keys(incs).map((k) => [k, (Number(old?.[k]) || 0) + incs[k]]));
+  if (old) Object.assign(r.values, computed(def, { ...old, ...r.values, ...added() }));
+  const holds = () => old && mustHold(ruleErrors(def, { ...old, ...r.values, ...added() }, who, new Set([...Object.keys(r.values), ...Object.keys(incs)])));
+  holds();
   if (old) checkTransitions(def, r.values, old, who);
-  if (hasHooks(def, 'before')) await runHooks('before', { collection: def, action: 'update', who, id, data: r.values, old });
+  if (hasHooks(def, 'before')) {
+    await runHooks('before', { collection: def, action: 'update', who, id, data: r.values, old });
+    holds();
+  }
   const by = new Map(def.fields.map((f) => [f.name, f]));
   const set: { [key: string]: unknown } = { updated_at: now(), updated_by: who.user?.id ?? null };
   for (const k of Object.keys(r.values)) if (by.has(k) && !(k in incs)) set[k] = encode(by.get(k)!, r.values[k]);
   const keys = Object.keys(set);
   const incKeys = Object.keys(incs);
   const sets = [...keys.map((k) => `${d.escapeId(k)} = ?`), ...incKeys.map((k) => `${d.escapeId(k)} = COALESCE(${d.escapeId(k)}, 0) + ?`)];
+  // a number added to stays between the min and max of its field
+  const limits = { sql: '', params: [] as unknown[] };
+  for (const k of incKeys) {
+    const { min, max } = by.get(k)!;
+    for (const [op, n] of [['>=', min], ['<=', max]] as const) {
+      // (a number that is past it already may come back)
+      if (typeof n !== 'number' || (op === '>=' ? incs[k] >= 0 : incs[k] <= 0)) continue;
+      limits.sql += ` AND COALESCE(${d.escapeId(k)}, 0) + ? ${op} ?`;
+      limits.params.push(incs[k], n);
+    }
+  }
   // a change of what the rule looks at (moved to another team): it must still be one they may change
-  const ruled = grant.filter ? [...filterFields(grant.filter)].filter((k) => k in r.values && by.has(k)) : [];
+  const ruled = grant.filter ? [...filterFields(grant.filter)].filter((k) => (k in r.values || k in incs) && by.has(k)) : [];
   const before = ruled.length ? (await d.select<{ [k: string]: unknown }>(`SELECT ${ruled.map((k) => d.escapeId(k)).join(', ')} FROM ${table(def.name)}${where.sql}`, where.params))[0] : undefined;
   const result = await oneAtATime(def, async () => {
     // the times as they will be (what is sent over what is there)
     const taken = { ...(await conflicts(d, def, r.values, id, old ? { ...old, ...r.values } : undefined)), ...(old ? await overlapOf(d, def, { ...old, ...r.values }, id) : {}) };
     if (Object.keys(taken).length) throw invalid(taken);
-    return d.execute(`UPDATE ${table(def.name)} SET ${sets.join(', ')}${where.sql}`, [...keys.map((k) => set[k]), ...incKeys.map((k) => incs[k]), ...where.params]);
+    return d.execute(`UPDATE ${table(def.name)} SET ${sets.join(', ')}${where.sql}${limits.sql}`, [...keys.map((k) => set[k]), ...incKeys.map((k) => incs[k]), ...where.params, ...limits.params]);
   });
-  if (!changed(result)) throw new DataError(404, 'no_record', 'No such record (or not yours).');
+  if (!changed(result)) {
+    // the record is there: a number would go past its min or max
+    if (limits.sql) {
+      const now2 = (await d.select<{ [k: string]: unknown }>(`SELECT ${incKeys.map((k) => d.escapeId(k)).join(', ')} FROM ${table(def.name)}${where.sql}`, where.params))[0];
+      const past: RecordErrors = {};
+      for (const k of now2 ? incKeys : []) {
+        const { min, max } = by.get(k)!;
+        const n = (Number(now2[k]) || 0) + incs[k];
+        if (typeof min === 'number' && n < min) past[k] = { error: 'too_small', params: { min } };
+        else if (typeof max === 'number' && n > max) past[k] = { error: 'too_big', params: { max } };
+      }
+      mustHold(past);
+    }
+    throw new DataError(404, 'no_record', 'No such record (or not yours).');
+  }
   if (before) {
     const w = whereOf(d, def, grant, { id }, ['id'], who);
     if (!(await d.select(`SELECT id FROM ${table(def.name)}${w.sql} LIMIT 1`, w.params)).length) {

@@ -11,15 +11,11 @@
 import { runApp } from 'lupine.native.core/web';
 import { createEffect, createSignal, View } from 'lupine.native.core';
 import { col, OverlayHost, setThemePref, syncAppearance, Toast } from 'lupine.native.components';
-import '../blocks/layout';
-import '../blocks/basic';
+import '../blocks/all';
 import { blockSchemas, functionList, getBlock, labelOf } from '../blocks/registry';
 import { CmsPage } from '../render/view';
 import { setNavigator } from '../render/nav';
 import { setEditSelection } from '../render/context';
-import '../blocks/nav';
-import '../blocks/menus';
-import '../blocks/data';
 import { contains, find } from '../shared/tree';
 import type { CmsNode, MenuView, PageDoc, SiteInfo } from '../shared/model';
 import type { FormCollection } from '../shared/collections';

@@ -679,6 +679,11 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
                 <OptionEditor s={s} o={o} />
               </Row>
             ))}
+            {s.type === 'check.rule' ? (
+              <Row label={T('flows.alsoInForms', 'Also in the form')} hint={T('flows.alsoInFormsHint', 'The form runs it before it sends: its condition goes to the visitors (not one with a secret in it)')}>
+                <input type='checkbox' checked={!!s.client} onChange={(e: any) => patchStep(s.id, { client: e.target.checked || undefined })} />
+              </Row>
+            ) : null}
             {!a ? <div class='cms-error'>{T('flows.noActionType', 'No action {type}', { type: s.type })}</div> : null}
             <details style='margin-top:6px'>
               <summary class='cms-hint' style='cursor:pointer'>{T('flows.moreItsNameWhen', 'More: its name, when it runs, errors…')}</summary>

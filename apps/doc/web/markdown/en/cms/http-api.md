@@ -145,6 +145,7 @@ The records of collections. The rules of each collection decide who may list, ge
 | `GET /data/get` | `?c=news&id=12&expand=author` | `{ item }` |
 | `POST /data/create` | `{ c, data }` | `{ item }` |
 | `POST /data/update` | `{ c, id, data, base? }` | `{ item }` |
+| `POST /data/check` | `{ c, id?, data }` | `{ errors }`: what would be wrong with it; nothing is written |
 | `POST /data/delete` | `{ c, id }` | `{ done }` |
 | `GET /data/csv` | `?c=news&filter={…}` | a CSV file |
 

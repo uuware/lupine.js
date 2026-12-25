@@ -102,6 +102,11 @@ between. Read again and redo the change.
   a day as a timetable, a column for each resource; ‹ › change ?day=.
 - Chart { "data": { "$bind": "byMonth" }, "kind": "column|bar|line|area|pie|donut|bars", "label": "created_at",
   "values": "income, spending", "names": "Income, Spending", "prefix": "¥", "stacked": false }: rows of a data source.
+- In a Form, expressions know form.values.x, form.errors.x, form.valid, form.busy: a FormField with "when": { "$expr":
+  "form.values.invoice" } (hidden: not checked, not sent); its props readOnly and compute (expressions: "form.values.qty
+  * form.values.price"), optionsFilter (a reference: { "province": { "$bind": "form.values.province" } }), its events
+  change and blur; FormSubmit { "offWhen": "!form.valid" }. Checks belong in the rules of the collection or at the start
+  of the flow (never only in the page).
 - Form { "offline": true }: a new record without a connection waits on the device (local.outbox) and is sent later.
 - Comments { "collection": "task", "record": "{{ record.id }}" } (a collection with comments); NoticeBell { "to":
   "/notices" } and NoticeList: the notices of the member.
@@ -110,7 +115,9 @@ between. Read again and redo the change.
   list {name: "local.cart", op: add|toggle|update|remove|clear, item: { "$expr": "{ id: item.id, qty: 1 }" }, key: ["id"],
   sum: "qty", max}, lang {lang}, theme {theme: toggle|light|dark|system} (the colors the visitor chose; {{ theme }}
   is "light" or "dark": a sun or a moon on the button),
-  call {name, args} (a function of the app), form.submit, reload, member.logout,
+  call {name, args} (a function of the app), form.submit, form.check {fields: "name, email", server: true} (shows the
+  errors without sending; the next actions run only when it is right), form.set {field, value}, form.reset,
+  if {cond: { "$expr": "…" }, then: [ … ], else: [ … ]}, reload, member.logout,
   flow.run {flow, mode, input, onSuccess, onError, confirm}, csv {collection, filter, name} (its records as a CSV file:
   shared on a phone, downloaded on a computer; by the rules of export), print (the page in the browser without the
   nodes with "when": { "$expr": "!printing" }; in an app the page opens in the browser with ?print=1).
@@ -170,6 +177,10 @@ between. Read again and redo the change.
   "filter": { "member": "$USER" } } } } (the member's teams). A written record must still fit the rule.
 - comments: { "roles": ["login"], "rating": true, "moderate": false, "moderators": ["admin"], "notify": ["assignee"],
   "link": "/tasks/{{id}}" }: comments on its records (the Comments block).
+- rules: what a record must be, whoever writes it: [{ "id": "dates", "type": "check.rule", "opts": { "cond": { "$expr":
+  "input.end >= input.start" }, "field": "end", "message": { "en": "…" } } }, { "id": "company", "type": "check.required",
+  "when": { "$expr": "input.invoice" }, "opts": { "fields": "company" } }] (also check.email length range same format, as
+  in flows; input: the record as it will be). Forms show the message before they send; the server refuses it anyway.
 - noOverlap: { "start": "start", "end": "end", "same": ["staff"], "unless": { "status": "cancelled" } }: a record whose
   time meets another of the same staff is refused (error overlap on start), one at a time (no double booking).
 - uniqueTogether: [["created_by", "post"]]: one record for each pair (a vote of a member); error unique.
@@ -183,8 +194,12 @@ between. Read again and redo the change.
 - Search engines: /api/cms/sitemap.xml (published pages anyone may see, in each language; a page /q/:id with
   "sitemap": { "collection", "filter" } lists its records; "sitemap": false leaves a page out), /api/cms/rss.xml
   (site.rss: { "collection", "filter", "link": "/q/{id}", "titleField", "textField" }), /api/cms/robots.txt.
-- Ads and apps: the block Html (props.html: markup with scripts, web only; only devadmin writes it, so leave it to them)
-  and AppLinks (googlePlay, appStore, deepLink, androidIntent: store badges, open the app, a QR code on computers).
+- Code of the web site (an ad, a map, a widget with scripts) is a code module (tools code_modules, save_code_module), shown
+  with CodeModule { "module": { "id": "ad-banner", "v": 3, "values": { "slot": "123" } } } (web only; its slot "app" is
+  what the apps show instead; "field": the form field that its set(value) fills). In its html {{ name }} is a parameter,
+  only in a text or an attribute in quotes; a script asks: const { props, set } = lupineModule();. No scripts are needed
+  for checks of forms (rules), fields that follow others or totals.
+- AppLinks (googlePlay, appStore, deepLink, androidIntent: store badges, open the app, a QR code on computers).
   site.head (code in the head of the web pages) and the files at the root (app-ads.txt …) are devadmin's too.
 
 ## Members

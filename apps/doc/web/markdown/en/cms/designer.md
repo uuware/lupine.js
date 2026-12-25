@@ -114,6 +114,9 @@ Colors may be colors of the theme (`$text`, `$textSecondary` …: they change wi
 | Switch the language | |
 | Switch the colors (light, dark) | light ⇄ dark, light, dark or as the device; kept on the device. `{{theme}}` is `light` or `dark` (a sun or a moon on the button) |
 | Send the form it is in | |
+| Check the form | without sending it: all of it or some fields (a step of a long form), **Also on the server** for what only the server knows; the next actions run only when it is right |
+| Set a field of the form, Empty the form | |
+| If … (otherwise …) | actions for each case; in each other up to 3 deep |
 | Load the data of the page again | |
 | Run a flow (on the server) | with an input (`{"id": "{{item.id}}"}`); the next actions run only when it went right. **Ask first** asks before |
 | Call the app's function | functions that the app defines ([For developers](code)) |

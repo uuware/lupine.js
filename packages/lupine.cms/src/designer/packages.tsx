@@ -12,7 +12,7 @@ import { putMediaFiles, ResultTable } from './bundle';
 import { call } from './store';
 import { askSure, ModalHost, openModal, panelCss, Row, T, timeText } from './ui';
 
-const KIND: { [k: string]: string } = { page: 'Page', frame: 'Frame', global: 'Global block', menu: 'Menu', collection: 'Collection', flow: 'Flow', step: 'Step of code' };
+const KIND: { [k: string]: string } = { page: 'Page', frame: 'Frame', global: 'Global block', menu: 'Menu', collection: 'Collection', flow: 'Flow', step: 'Step of code', module: 'Code module' };
 const kindOf = (i: PackageItem) => (i.kind === 'page' ? i.type || 'page' : i.kind);
 const kindText = (k: string) => T(`packages.kind.${k}`, KIND[k] || k);
 const DRAFT = '';

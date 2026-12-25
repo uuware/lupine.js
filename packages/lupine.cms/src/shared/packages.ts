@@ -1,13 +1,13 @@
 /**
- * Packages of the design: each page (frames, global blocks and menus too), collection, flow and step of code is in one
+ * Packages of the design: each page (frames, global blocks and menus too), collection, flow, step of code and code module is in one
  * package or in none (the draft area: copies and tries, never exported or released). A package is exported and
  * released as a whole: the live site gets what is new, what changed, and loses what the package no longer has.
  */
 
 export const PACKAGE_NAME = /^[a-z][a-z0-9_-]{0,39}$/;
 
-export type PackageItemKind = 'page' | 'collection' | 'flow' | 'step';
-export const PACKAGE_ITEM_KINDS: PackageItemKind[] = ['page', 'collection', 'flow', 'step'];
+export type PackageItemKind = 'page' | 'collection' | 'flow' | 'step' | 'module';
+export const PACKAGE_ITEM_KINDS: PackageItemKind[] = ['page', 'collection', 'flow', 'step', 'module'];
 
 export interface PackageRelease {
   version: string;

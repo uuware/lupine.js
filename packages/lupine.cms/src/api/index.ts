@@ -59,7 +59,7 @@ import { cmsWebhook } from './webhooks';
 import { pushPlatforms, registerDevice, removeDevice } from './push';
 import { applyCollectionDraft, compareCollection, discardDraft, draftOf, planRebuild, saveCollectionDraft } from './collection-drafts';
 import {
-  createRecord, DataError, deleteCollection, grantOf, deleteRecord, getCollection, getRecord, listCollections, listRecords, saveCollection, updateRecord, Who,
+  createRecord, DataError, deleteCollection, grantOf, deleteRecord, getCollection, getRecord, listCollections, listRecords, saveCollection, tryRecord, updateRecord, Who,
 } from './collections';
 import type { CollectionDef } from '../shared/collections';
 import type { FlowDef, RunMode } from '../shared/flows';
@@ -78,6 +78,8 @@ import { listPlugins, pluginsReady } from './plugins';
 import { getRootFiles, rootFilesProblem, saveRootFiles } from './root-files';
 import type { RootFile } from './root-files';
 import { exportBundle, importBundle, resetToBundle, seedBundleIfEmpty } from './bundle';
+import { CodeModuleError, codeModuleUse, codeModuleVersions, deleteCodeModule, getCodeModule, listCodeModules, saveCodeModule, setCodeModuleState } from './code-modules';
+import type { CodeModuleDef } from '../shared/code-modules';
 import { allSteps, deleteCodeStep, saveCodeStep, StepError, syncCodeSteps } from './code-steps';
 import { makeModule, ModuleInput } from './module';
 import { UPLOAD_MAX, uploadToField } from './uploads';
@@ -117,6 +119,8 @@ export { makeModule } from './module';
 export { listPackages, packageItems, checkPackage, exportPackage, releasePackage, setPackageOf } from './packages';
 export type { PackageBundle } from './packages';
 export type { ModuleInput, ModulePart } from './module';
+export { listCodeModules, saveCodeModule, setCodeModuleState } from './code-modules';
+export type { CodeModuleDef, CodeModuleVersion, ModuleField } from '../shared/code-modules';
 export { listCodeSteps, saveCodeStep, deleteCodeStep, cmsOf } from './code-steps';
 export type { CmsStepApi } from './code-steps';
 export type { CodeStep } from '../shared/flows';
@@ -238,6 +242,9 @@ const tooMany = (req: ServerRequest, counts = creates, most = CREATES_A_MINUTE) 
   }
   return ++c.n > most;
 };
+/** forms that ask what is wrong before they are sent (a field left, a step of a form): at most this many a minute from one address */
+const CHECKS_A_MINUTE = 60;
+const checks = new Map<string, { at: number; n: number }>();
 /** calls of webhooks (services send bursts): at most this many a minute from one address */
 const HOOKS_A_MINUTE = 120;
 const hookCalls = new Map<string, { at: number; n: number }>();
@@ -525,7 +532,7 @@ export class CmsApi implements IApiBase {
     r.post('/admin/page/create', editor(async (req, res, user) => {
       try {
         const b = body(req) as NewPage;
-        const doc = await newPage(b, user.name || user.id, undefined, { code: !!user.roles?.includes('devadmin') });
+        const doc = await newPage(b, user.name || user.id);
         // a copy stays in the draft area; something new goes to the package of new things
         if (!b.copyOf && !b.copy) await claimNew('page', doc.id);
         return ok(req, res, { page: await getPage(doc.id) });
@@ -537,7 +544,7 @@ export class CmsApi implements IApiBase {
       const b = body(req);
       if (!isObject(b.doc) || typeof b.rev !== 'number') return fail(req, res, 400, 'bad_request', 'doc and rev are needed.');
       try {
-        return ok(req, res, { rev: (await saveDoc(b.doc as PageDoc, b.rev, user.name || user.id, undefined, { code: !!user.roles?.includes('devadmin') })).rev });
+        return ok(req, res, { rev: (await saveDoc(b.doc as PageDoc, b.rev, user.name || user.id)).rev });
       } catch (e) {
         return pageFail(req, res, e);
       }
@@ -885,6 +892,12 @@ export class CmsApi implements IApiBase {
       r.post(`${prefix}/update`, handle(async (req, res, def, who) => {
         const b = body(req);
         return ok(req, res, { item: await updateRecord(def, Number(b.id), isObject(b.data) ? b.data : {}, who, typeof b.base === 'string' ? b.base : undefined) });
+      }));
+      // { c, id?, data }: what would be wrong with it ({ errors }); nothing is written
+      r.post(`${prefix}/check`, handle(async (req, res, def, who) => {
+        const b = body(req);
+        if (!who.editor && tooMany(req, checks, CHECKS_A_MINUTE)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
+        return ok(req, res, { errors: await tryRecord(def, isObject(b.data) ? b.data : {}, who, Number(b.id) || undefined) });
       }));
       r.post(`${prefix}/delete`, handle(async (req, res, def, who) => ok(req, res, { done: await deleteRecord(def, Number(body(req).id), who) })));
       // ?c=&filter= : the records as CSV, by the rules of export (a member: their own, the fields it allows)
@@ -1252,7 +1265,7 @@ export class CmsApi implements IApiBase {
       if (!mayRunFlow(def, who)) return fail(req, res, user ? 403 : 401, user ? 'forbidden' : 'sign_in', 'You may not run this.');
       const mode: RunMode = b.mode === 'check' ? 'check' : 'save';
       if (!who.editor && mode === 'save' && caught(req)) return ok(req, res, { output: null });
-      if (!who.editor && mode === 'save' && tooMany(req)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
+      if (!who.editor && (mode === 'save' ? tooMany(req) : tooMany(req, checks, CHECKS_A_MINUTE))) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
       const r = await runFlow(def, { input: isObject(b.input) ? b.input : {}, mode, who, via: def.trigger.type });
       if (r.ok) return ok(req, res, { output: r.output ?? null });
       return fail(req, res, r.status && r.status < 500 ? r.status : 500, r.code || 'error', r.status && r.status < 500 ? r.message || '' : 'The flow failed.', r.errors ? { errors: r.errors } : {});
@@ -1367,6 +1380,58 @@ export class CmsApi implements IApiBase {
           throw e;
         }
       });
+    // ---- code modules (code-modules.ts): whoever makes pages chooses one and fills in its parameters; only devadmin
+    // sees and writes the html
+    r.get('/admin/code-modules', editor(async (req, res, user) => {
+      const used = await codeModuleUse();
+      const modules = (await listCodeModules()).map(async (m) => ({
+        id: m.id,
+        versions: (await codeModuleVersions(m.id)).map(({ html, ...v }) => v),
+        used: used.filter((u) => u.id === m.id).map(({ id, ...u }) => u),
+      }));
+      return ok(req, res, { modules: await Promise.all(modules), mayWrite: !!user.roles?.includes('devadmin') });
+    }));
+    const moduleFail = (req: ServerRequest, res: ServerResponse, e: unknown) => {
+      if (e instanceof CodeModuleError) return fail(req, res, e.status, e.code, e.message, e.extra);
+      throw e;
+    };
+    // { module: { id, label, hint, fields, html, minHeight }, base (the version it was opened with; 0: a new one) }
+    r.post('/admin/code-module/save', devadmin(async (req, res, user) => {
+      const b = body(req);
+      try {
+        const module = await saveCodeModule(b.module as CodeModuleDef, user.name || user.id, typeof b.base === 'number' ? b.base : undefined);
+        if (module.version === 1) await claimNew('module', module.id);
+        await adminAudit(req, 'cms.code-module.save', { id: module.id, version: module.version }, user.name || user.id);
+        return ok(req, res, { module });
+      } catch (e) {
+        return moduleFail(req, res, e);
+      }
+    }));
+    // { id, version, replacedBy | off }: another version stands in for it, nothing is shown, or (neither) it is shown again
+    r.post('/admin/code-module/state', devadmin(async (req, res, user) => {
+      const b = body(req);
+      try {
+        const by = Number(b.replacedBy) || undefined;
+        await setCodeModuleState(String(b.id || ''), Number(b.version), { off: b.off === true, replacedBy: by });
+        await adminAudit(req, 'cms.code-module.state', { id: b.id, version: b.version, ...(b.off === true ? { off: true } : {}), ...(by ? { replacedBy: by } : {}) }, user.name || user.id);
+        return ok(req, res, { done: true });
+      } catch (e) {
+        return moduleFail(req, res, e);
+      }
+    }));
+    r.post('/admin/code-module/delete', devadmin(async (req, res, user) => {
+      const id = String(body(req).id || '');
+      const pages = [...new Set((await codeModuleUse()).filter((u) => u.id === id).map((u) => u.page))];
+      if (pages.length) return fail(req, res, 409, 'in_use', `These pages show it: ${pages.slice(0, 10).join(', ')}.`, { pages });
+      const done = await deleteCodeModule(id);
+      if (done) await forgetItem('module', id);
+      await adminAudit(req, 'cms.code-module.delete', { id }, user.name || user.id);
+      return ok(req, res, { done });
+    }));
+    r.get('/admin/code-module', devadmin(async (req, res) => {
+      const m = await getCodeModule(q(req, 'id') || '', Number(q(req, 'v')) || (await codeModuleVersions(q(req, 'id') || ''))[0]?.version || 0);
+      return m ? ok(req, res, { module: m }) : fail(req, res, 404, 'no_module', 'No such code module.');
+    }));
     r.get('/admin/steps', editor(async (req, res, user) => ok(req, res, { steps: await allSteps(), mayWrite: !!user.roles?.includes('devadmin') })));
     // { step, oldType? }
     r.post('/admin/step/save', devadmin(async (req, res, user) => {

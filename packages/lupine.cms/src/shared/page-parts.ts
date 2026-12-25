@@ -44,6 +44,10 @@ export const sendsOf = (root: CmsNode): Sends[] => {
   const out: Sends[] = [];
   const actions = (list: ActionDef[] | undefined) => {
     for (const a of Array.isArray(list) ? list : []) {
+      if (a?.action === 'if') {
+        actions(a.then);
+        actions(a.else);
+      }
       if (a?.action !== 'flow.run') continue;
       if (typeof a.flow === 'string' && a.flow) out.push({ flow: a.flow, gives: Object.keys(a.input || {}).sort() });
       actions(a.onSuccess);
