@@ -11,7 +11,8 @@ const plain = (a: any): a is THREE.BufferAttribute => !!a && a.isBufferAttribute
 
 /** [x, y, z] of each point moved by a matrix, as Vector3.applyMatrix4 does */
 export const movePoints = (from: Floats, to: Floats, m: readonly number[]) => {
-  const [a, b, c, d, e, f, g, h, i, j, k, l, n, o, p, q] = m;
+  // one by one: [a, b] = m asks an iterator for each of them
+  const a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5], g = m[6], h = m[7], i = m[8], j = m[9], k = m[10], l = m[11], n = m[12], o = m[13], p = m[14], q = m[15];
   // turned, moved and scaled only: nothing to divide by
   const flat = d === 0 && h === 0 && l === 0 && q === 1;
   for (let s = 0, end = from.length; s < end; s += 3) {
@@ -24,7 +25,7 @@ export const movePoints = (from: Floats, to: Floats, m: readonly number[]) => {
 };
 /** normals turned by a matrix of 3 x 3, of length 1 again */
 export const turnNormals = (from: Floats, to: Floats, m: readonly number[]) => {
-  const [a, b, c, d, e, f, g, h, i] = m;
+  const a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5], g = m[6], h = m[7], i = m[8];
   for (let s = 0, end = from.length; s < end; s += 3) {
     const x = from[s], y = from[s + 1], z = from[s + 2];
     const u = a * x + d * y + g * z, v = b * x + e * y + h * z, w = c * x + f * y + i * z;
@@ -129,5 +130,34 @@ export const quicken = () => {
       n[i + 2] = z * k;
     }
     normal.needsUpdate = true;
+  };
+  const toNonIndexed = geometry.toNonIndexed;
+  geometry.toNonIndexed = function (this: THREE.BufferGeometry) {
+    const index = this.index, names = Object.keys(this.attributes);
+    if (!index || Object.keys(this.morphAttributes).length) return toNonIndexed.call(this);
+    for (const name of names) if ((this.attributes[name] as any).isInterleavedBufferAttribute) return toNonIndexed.call(this);
+    const list = index.array, count = list.length;
+    const out = new THREE.BufferGeometry();
+    for (const name of names) {
+      const old = this.attributes[name] as THREE.BufferAttribute, size = old.itemSize, from = old.array;
+      const to = new (from.constructor as Float32ArrayConstructor)(count * size);
+      if (size === 3) {
+        for (let i = 0, k = 0; i < count; i++, k += 3) {
+          const j = list[i] * 3;
+          to[k] = from[j];
+          to[k + 1] = from[j + 1];
+          to[k + 2] = from[j + 2];
+        }
+      } else if (size === 2) {
+        for (let i = 0, k = 0; i < count; i++, k += 2) {
+          const j = list[i] * 2;
+          to[k] = from[j];
+          to[k + 1] = from[j + 1];
+        }
+      } else for (let i = 0, k = 0; i < count; i++) for (let j = list[i] * size, end = j + size; j < end; j++) to[k++] = from[j];
+      out.setAttribute(name, new THREE.BufferAttribute(to, size, old.normalized));
+    }
+    for (const { start, count: n, materialIndex } of this.groups) out.addGroup(start, n, materialIndex);
+    return out;
   };
 };

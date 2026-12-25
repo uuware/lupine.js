@@ -265,7 +265,7 @@ export const Cars = () => {
 };
 ```
 
-`createCrowd(parts, most)` 用每个部件一次绘制画出很多相同的东西；成员有 `x`、`y`、`z`、`turn`、`tiltX`、`tiltZ`、`scale`、`squash`、`color` 和 `visible`。`fitCamera` 让场景里的一个盒子在视图里尽量大。`paintTogether` 把几个带颜色的几何体合成一个（加上 `{ indexed: true }`，三角形共用的顶点只存一份，绘制更省；如果之后还要自己弯曲或拼接它，就不要加），`outlineBody` 把像画布上那样画的轮廓变成立体。`threeStats` 有帧率和绘制次数，供测试使用。
+`createCrowd(parts, most)` 用每个部件一次绘制画出很多相同的东西；成员有 `x`、`y`、`z`、`turn`、`tiltX`、`tiltZ`、`scale`、`squash`、`color` 和 `visible`。`fitCamera` 让场景里的一个盒子在视图里尽量大。`paintTogether` 把几个带颜色的几何体合成一个（加上 `{ indexed: true }`，三角形共用的顶点只存一份，绘制更省；如果之后还要自己弯曲或拼接它，就不要加），`joinParts` 与它相同，但每个部件的顶点可以带自己的属性（`values: { color: [1, 0, 0], kind: [2] }`），`outlineBody` 把像画布上那样画的轮廓变成立体。`threeStats` 有帧率和绘制次数，供测试使用。
 
 场景默认在应用的下一帧之前一次做完：在慢手机上，画面会停住半秒甚至更久，大部分时间花在着色器和贴图上。加上 `spread`，它会分到很多帧里去做，每帧只用几毫秒，所以页面马上出现，动画也不会停；第一帧画好之前显示 `waiting`。大的场景自己也可以切开：`make` 可以是 `function*`，在各部分之间 `yield`。
 

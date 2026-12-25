@@ -65,7 +65,7 @@ export const App = () => (
 | `side` | 宽窗口里，children 变成左侧这个宽度的一列，和页面并排 |
 | `title` | 页面或标签页没有标题时用的标题 |
 
-路由路径可以带参数（`'/item/:id'`）；`'*'` 匹配任何路径（放在最后；`params.path` 是路径）。推入路径的查询参数也会变成参数：`router.push('/item/1', { from: 'home' })` 打开 `/item/1?from=home`，页面收到 `{ id: '1', from: 'home' }`。某个路由设 `swipe: false` 可以关闭从边缘拖回。
+路由路径可以带参数（`'/item/:id'`）；`'*'` 匹配任何路径（放在最后；`params.path` 是路径）。被盖住的页面保留状态，但在手机和桌面端不再绘制，不占用上面页面的性能。推入路径的查询参数也会变成参数：`router.push('/item/1', { from: 'home' })` 打开 `/item/1?from=home`，页面收到 `{ id: '1', from: 'home' }`。某个路由设 `swipe: false` 可以关闭从边缘拖回。
 
 当前显示的页面的 `title`（没有就用 `Pages` 的）通过 `setTitle` 设置：浏览器标签页、服务器渲染的页面，以及 macOS 和 Windows 的窗口标题。没有 `title` 的页面可以自己调用 `setTitle`。
 

@@ -4,10 +4,11 @@
 
 - Games: a sound that is described by tones is played from a buffer from the second time on, and so are the notes of songs. A sound of many tones took 10 ms of a slow phone each time it was played, and left dozens of nodes to be collected. Noise is made once, not for every drum and splash.
 - Games: what `store.getJson` returns is parsed once while a page is made, not at every read, and `createProgress` sorts the solved levels once. A page whose rows each asked how far one is took seconds on a slow phone. Don't change the object you get; the new `store.copyJson` gives one of your own.
-- Games in 3D open faster: `roundBox`, `paintTogether` and three's own loops over points (moving a geometry, the sphere around it, normals) run as plain loops, 5 to 14 times as fast on engines without a JIT, with the same results. `paintTogether(parts, { indexed: true })` keeps shared corners once: less for the graphics card to do.
+- Games in 3D open faster: `roundBox`, `paintTogether` and three's own loops over points (moving a geometry, the sphere around it, normals, `toNonIndexed`) run as plain loops, 5 to 14 times as fast on engines without a JIT, with the same results. `paintTogether(parts, { indexed: true })` keeps shared corners once: less for the graphics card to do. `joinParts` is new: the same with attributes of your own for the points of each part.
 - Games: songs are planned 1.2 s ahead instead of 0.35 s, so a page that takes long to make leaves no hole in them, and the app wakes 4 times a second for them instead of 12.
 - `ThreeView`: with `spread` a world is made over several frames, shaders and textures as well, instead of all before the next picture; `waiting` is shown meanwhile, and `make` may be a `function*`.
 - `game/stage`: pages with a stage open faster: the colors of its pictures are multiplied by their alpha in C++. In JavaScript that was 300 to 500 ms of a computer, nine tenths of the time in which such a page opened.
+- `Pages`: what lies under a page that is still in its place is hidden (its layout, its state and its scroll positions stay), and seen again before that page moves. What moves in a covered page is no longer drawn for nobody. Not on the web.
 - `StageView` and `ThreeView`: when a picture took more than 35 ms, what moves is computed in several steps of that length at most. Stiff springs grew without end on a phone with fewer than 10 to 25 pictures in a second, until everything had flown out of the view.
 
 ## 1.1.9 — 2026-12-23

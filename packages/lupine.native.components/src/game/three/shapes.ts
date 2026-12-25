@@ -70,17 +70,25 @@ export const roundBox = (width: number, height: number, depth: number, radius: n
   g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(way), 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv.slice(), 2));
   for (const { start, count, materialIndex } of groups) g.addGroup(start, count, materialIndex);
-  g.computeBoundingSphere();
+  // three computes the sphere around it when it is asked for: a part of paintTogether never is
   return g;
 };
 
-export interface PaintedPart {
+export interface PlacedPart {
   geometry: THREE.BufferGeometry;
-  color: THREE.ColorRepresentation;
   at?: [number, number, number];
   turn?: [number, number, number];
   scale?: number | [number, number, number];
 }
+export interface JoinedPart extends PlacedPart {
+  /** attributes of all points of this part: { color: [r, g, b], kind: [2] }; the first part says which there are */
+  values?: { readonly [name: string]: readonly number[] };
+}
+export interface PaintedPart extends PlacedPart {
+  color: THREE.ColorRepresentation;
+}
+/** for points that are used at once: it only grows */
+let [spareA, spareB] = [new Float32Array(0), new Float32Array(0)];
 const floatsOf = (a: any): Float32Array => {
   if (a.array instanceof Float32Array && !a.isInterleavedBufferAttribute) return a.array;
   const out = new Float32Array(a.count * 3);
@@ -89,12 +97,12 @@ const floatsOf = (a: any): Float32Array => {
 };
 
 /**
- * Several geometries as one, each with a color of its own (vertex colors: material.vertexColors = true): a whole figure
- * with one draw call. indexed: corners that triangles share are kept once, a fifth to a half of the points, less work for
- * the graphics card and faster to make; without, every triangle has three points of its own, as long as you bend, cut or
- * join the result yourself.
+ * Several geometries as one, placed, turned and scaled: a whole figure with one draw call. What the points of a part have
+ * in common (its color, what it is made of) are its values. indexed: corners that triangles share are kept once, a fifth
+ * to a half of the points, less work for the graphics card and faster to make; without, every triangle has three points
+ * of its own, as long as you bend, cut or join the result yourself. The parts are left as they were.
  */
-export const paintTogether = (parts: PaintedPart[], o: { indexed?: boolean } = {}): THREE.BufferGeometry => {
+export const joinParts = (parts: JoinedPart[], o: { indexed?: boolean } = {}): THREE.BufferGeometry => {
   quicken();
   let points = 0, corners = 0;
   for (const { geometry: g } of parts) {
@@ -102,26 +110,32 @@ export const paintTogether = (parts: PaintedPart[], o: { indexed?: boolean } = {
     points += o.indexed ? n : c;
     corners += c;
   }
-  const [position, normal, color] = [new Float32Array(points * 3), new Float32Array(points * 3), new Float32Array(points * 3)];
+  const [position, normal] = [new Float32Array(points * 3), new Float32Array(points * 3)];
+  const extra = Object.entries(parts[0]?.values ?? {}).map(([name, v]) => ({ name, size: v.length, list: new Float32Array(points * v.length) }));
   const index = !o.indexed ? null : points > 65535 ? new Uint32Array(corners) : new Uint16Array(corners);
-  const [c, m, n3, move, turn, size, angles] = [new THREE.Color(), new THREE.Matrix4(), new THREE.Matrix3(), new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Euler()];
+  const [m, n3, move, turn, size, angles] = [new THREE.Matrix4(), new THREE.Matrix3(), new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Euler()];
   let [point, corner] = [0, 0];
   for (const p of parts) {
     const s = p.scale ?? 1;
-    m.compose(move.set(...(p.at ?? [0, 0, 0])), turn.setFromEuler(angles.set(...(p.turn ?? [0, 0, 0]))), typeof s === 'number' ? size.set(s, s, s) : size.set(...s));
-    c.set(p.color);
+    const { at: place, turn: way } = p;
+    if (place) move.set(place[0], place[1], place[2]);
+    else move.set(0, 0, 0);
+    if (way) turn.setFromEuler(angles.set(way[0], way[1], way[2]));
+    else turn.identity();
+    m.compose(move, turn, typeof s === 'number' ? size.set(s, s, s) : size.set(s[0], s[1], s[2]));
     const from = floatsOf(p.geometry.attributes.position), list = p.geometry.index?.array;
     // each point once
     const direct = o.indexed || !list;
-    const at = direct ? position.subarray(point * 3, point * 3 + from.length) : new Float32Array(from.length);
-    const to = direct ? normal.subarray(point * 3, point * 3 + from.length) : new Float32Array(from.length);
+    if (!direct && spareA.length < from.length) [spareA, spareB] = [new Float32Array(from.length * 2), new Float32Array(from.length * 2)];
+    const at = direct ? position.subarray(point * 3, point * 3 + from.length) : spareA;
+    const to = direct ? normal.subarray(point * 3, point * 3 + from.length) : spareB;
     movePoints(from, at, m.elements);
     turnNormals(floatsOf(p.geometry.attributes.normal), to, n3.getNormalMatrix(m).elements);
     const first = point * 3;
     if (direct) {
       if (index) {
-        const count = list ? list.length : from.length / 3;
-        for (let i = 0; i < count; i++) index[corner++] = point + (list ? list[i] : i);
+        if (list) for (let i = 0, end = list.length; i < end; i++) index[corner++] = point + list[i];
+        else for (let i = point, end = point + from.length / 3; i < end; i++) index[corner++] = i;
       }
       point += from.length / 3;
     } else {
@@ -137,17 +151,29 @@ export const paintTogether = (parts: PaintedPart[], o: { indexed?: boolean } = {
       }
       point += list.length;
     }
-    const { r, g, b } = c;
-    for (let k = first, end = point * 3; k < end; k += 3) {
-      color[k] = r;
-      color[k + 1] = g;
-      color[k + 2] = b;
+    if (point * 3 === first) continue;
+    for (const { name, size, list: all } of extra) {
+      const value = p.values?.[name];
+      if (!value) continue;
+      // the first one, then what is there once more behind it: a few copies instead of a loop
+      const [start, end] = [(first / 3) * size, point * size];
+      for (let i = 0; i < size; i++) all[start + i] = value[i];
+      for (let had = size; start + had < end; had *= 2) all.copyWithin(start + had, start, Math.min(start + had, end - had));
     }
   }
   const out = new THREE.BufferGeometry();
   if (index) out.setIndex(new THREE.BufferAttribute(index, 1));
   out.setAttribute('position', new THREE.BufferAttribute(position, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-  out.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  for (const { name, size, list } of extra) out.setAttribute(name, new THREE.BufferAttribute(list, size));
   return out;
+};
+
+/** Several geometries as one (joinParts), each with a color of its own: vertex colors, material.vertexColors = true. */
+export const paintTogether = (parts: PaintedPart[], o: { indexed?: boolean } = {}): THREE.BufferGeometry => {
+  const c = new THREE.Color();
+  const g = joinParts(parts.map((p) => (c.set(p.color), { geometry: p.geometry, at: p.at, turn: p.turn, scale: p.scale, values: { color: [c.r, c.g, c.b] } })), o);
+  // no parts: still a geometry that a material with vertex colors takes
+  if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(0), 3));
+  return g;
 };

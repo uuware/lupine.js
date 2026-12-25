@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { it } from 'node:test';
 import * as THREE from 'three';
 import { quicken } from './quick';
-import { PaintedPart, paintTogether, roundBox } from './shapes';
+import { joinParts, PaintedPart, paintTogether, roundBox } from './shapes';
 
 const near = (a: ArrayLike<number>, b: ArrayLike<number>, by: number, what: string) => {
   assert.equal(a.length, b.length, what);
@@ -56,13 +56,15 @@ it('the plain loops give what three gives', () => {
     const [p, n, s, b] = [g.attributes.position.array.slice(), g.attributes.normal.array.slice(), g.boundingSphere!.clone(), g.boundingBox!.clone()];
     g.computeVertexNormals();
     const loose = g.toNonIndexed();
+    const flat = Object.values(loose.attributes).flatMap((a) => [...a.array, a.itemSize]);
     loose.computeVertexNormals();
-    return { p, n, s, b, v: g.attributes.normal.array.slice(), l: loose.attributes.normal.array.slice() };
+    return { flat, p, n, s, b, v: g.attributes.normal.array.slice(), l: loose.attributes.normal.array.slice() };
   };
   const a = run();
   const [boxes, all] = [[[1, 1, 1, 0.19, 4], [3, 0.2, 1, 0.5, 3], [2, 2, 2, 0.1, 1]].map((v) => slowBox(v[0], v[1], v[2], v[3], v[4])), slowTogether(parts())];
   quicken();
   const b = run();
+  near(a.flat, b.flat, 1e-6, 'a point for each corner');
   near(a.p, b.p, 1e-6, 'points');
   near(a.n, b.n, 1e-6, 'normals');
   near(a.v, b.v, 1e-6, 'normals of corners');
@@ -79,6 +81,11 @@ it('the plain loops give what three gives', () => {
     near(all[name], wide.attributes[name].array, 1e-6, `${name}, indexed`);
   }
   assert.ok(small.attributes.position.count < now.attributes.position.count * 0.5);
+  // values of any size, for all points of a part
+  const box = () => new THREE.BoxGeometry(1, 1, 1);
+  const mixed = joinParts([{ geometry: box(), values: { kind: [3, 1], slot: [7] } }, { geometry: box(), at: [0, 2, 0], values: { kind: [5, 0], slot: [9] } }]);
+  assert.deepEqual([...mixed.attributes.kind.array], [...Array(36).fill([3, 1]).flat(), ...Array(36).fill([5, 0]).flat()]);
+  assert.deepEqual([...mixed.attributes.slot.array], [...Array(36).fill(7), ...Array(36).fill(9)]);
   // two of them can be thrown away on their own
   assert.notEqual(roundBox(1, 1, 1, 0.1).index, roundBox(1, 1, 1, 0.1).index);
 });

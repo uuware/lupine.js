@@ -192,7 +192,6 @@ class JsiEngine : public JsEngine {
     int count = 0;
     for (const auto& sample : found.getSamplesRange()) {
       if (static_cast<double>(last - sample.getTimestamp()) > -what * 1000) continue;
-      count++;
       std::set<std::string> seen;
       bool top = true;
       for (const auto& frame : sample.getCallStackFramesRange()) {
@@ -208,6 +207,7 @@ class JsiEngine : public JsEngine {
         if (seen.insert(name).second) names[name].second++;
         top = false;
       }
+      if (!top) count++; // nothing on the stack: it waited
     }
     std::vector<std::pair<std::string, std::pair<int, int>>> list(names.begin(), names.end());
     std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.second.second > b.second.second; });

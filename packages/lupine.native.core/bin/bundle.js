@@ -3,6 +3,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const esbuild = require('esbuild');
+const { fasterThree } = require('./three');
 const { loaders, natives, resolveExtensions } = require('./web-build');
 
 // Code that touches the DOM can't get into a native bundle.
@@ -49,7 +50,8 @@ exports.bundle = async ({ entry, out, platform, release, minify = release, compi
     sourcemap: !release && !native ? 'inline' : false,
     resolveExtensions: resolveExtensions(platform),
     define,
-    plugins: native ? [nativeGuard] : [],
+    // browsers compile JavaScript, the engines of apps and mini programs often don't
+    plugins: native ? [nativeGuard, fasterThree] : platform === 'web' ? [] : [fasterThree],
     logLevel: watch ? 'info' : 'warning',
   };
   if (watch && !native) {

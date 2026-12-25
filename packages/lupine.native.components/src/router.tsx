@@ -345,6 +345,27 @@ const shownEntry = () => {
   const list = stack();
   return (closing() ? list[list.length - 2] : list[list.length - 1]) || null;
 };
+// Pages that lie still in their place (after the 240 ms in which they come). What is under the uppermost of them can't
+// be seen: it is hidden, its layout kept. Otherwise a phone goes on with all that moves in it, such as the falling snow
+// of a home page under a game.
+const [still, setStill] = createSignal<readonly Entry[]>([]);
+const cover = createMemo<Entry | null>(() => {
+  const list = stackSignal();
+  const lying = still();
+  const going = closing();
+  for (let i = list.length - 1; i >= 0; i--) if (list[i] !== going && lying.includes(list[i])) return list[i];
+  return null;
+});
+/** nothing of it can be seen; own: a page of the stack, null: the tabs */
+const covered = (own: Entry | null): boolean => {
+  const top = cover();
+  if (!top || top === own) return false;
+  const list = stackSignal();
+  return !own || list.indexOf(own) < list.indexOf(top);
+};
+/** The property of a view with a page in it: hidden while it is covered (only where apps are native; see runtime.cpp, display). */
+const hideCovered = (own: Entry | null): { [name: string]: () => boolean } => (Platform.OS === 'web' ? {} : { hidden: () => covered(own) });
+
 /** Is this page the one on top? Call it while the page is created. */
 /** A link of the app (href of Row, T, Button): a path is a page of the router, an address (https:, mailto: ...) opens outside. */
 export const openLink = (href: string) => (/^[a-z][a-z0-9+.-]*:/i.test(href) ? void openURL(href) : router.push(href));
@@ -495,7 +516,7 @@ export const Pages = (p: { tabs: PageTab[]; routes: Route[]; notFound: () => Chi
   const signalNow = () => new AbortController().signal;
   return (
     <View style={{ flex: 1, overflow: 'hidden', flexDirection: p.side ? media<'column' | 'row-reverse'>({ base: 'column', mobileAbove: 'row-reverse' }) : 'column' }}>
-      <View style={{ flex: 1 }}>
+      <View {...hideCovered(null)} style={{ flex: 1 }}>
         {p.tabs.map((tp) => {
           const { path } = tp;
           // a tab is created on its first visit and kept; one with a load not under a page opened by its address
@@ -540,6 +561,16 @@ export const Pages = (p: { tabs: PageTab[]; routes: Route[]; notFound: () => Chi
           // an address that the app doesn't know
           if (!own && !found && server) setStatus(404);
           const swipe = createSwipeBack({ back: router.back });
+          if (Platform.OS !== 'web') {
+            const lies = createMemo(() => shown() && closing() !== entry && swipe.x() === null);
+            const lift = () => still().includes(entry) && setStill((l) => l.filter((x) => x !== entry));
+            createEffect(() => {
+              if (!lies()) return void untrack(lift);
+              const timer = setTimeout(() => setStill((l) => [...l, entry]), 300);
+              onCleanup(() => clearTimeout(timer));
+            });
+            onCleanup(lift);
+          }
           const Page = () => {
             const make = (render: (value?: unknown) => Child, load: (() => Promise<unknown>) | null) => {
               const draw = (value?: unknown) => {
@@ -571,6 +602,7 @@ export const Pages = (p: { tabs: PageTab[]; routes: Route[]; notFound: () => Chi
           };
           return (
             <View
+              {...hideCovered(entry)}
               transition={() => (swipe.x() === null ? 240 : 0)} catchTouches
               style={{ position: 'absolute', top: 0, left, right: 0, bottom: 0, backgroundColor: col('bg'), translateX: () => swipe.x() ?? (shown() && closing() !== entry ? '0%' : '100%') }}
             >

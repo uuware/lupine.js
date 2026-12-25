@@ -65,7 +65,7 @@ export const App = () => (
 | `side` | on wide windows the children are a column of this width on the left, beside the pages |
 | `title` | the title when the page or tab has none |
 
-A route path has parameters (`'/item/:id'`); `'*'` takes any path (put it last; `params.path` is the path). The query of a pushed path becomes parameters too: `router.push('/item/1', { from: 'home' })` opens `/item/1?from=home`, and the page gets `{ id: '1', from: 'home' }`. `swipe: false` turns off the drag back from the edge for a route.
+A route path has parameters (`'/item/:id'`); `'*'` takes any path (put it last; `params.path` is the path). A page under a pushed one keeps its state, but is not drawn while it is covered (phones and desktops). The query of a pushed path becomes parameters too: `router.push('/item/1', { from: 'home' })` opens `/item/1?from=home`, and the page gets `{ id: '1', from: 'home' }`. `swipe: false` turns off the drag back from the edge for a route.
 
 The `title` of the page shown (else of `Pages`) is set with `setTitle`: the tab of the browser, the page that the server renders, and the window on macOS and Windows. A page without `title` can call `setTitle` itself.
 
