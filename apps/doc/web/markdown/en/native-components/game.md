@@ -98,7 +98,7 @@ export const keep = (state: () => Saved | null) => autosave(store, state); // in
 
 | Name | Meaning |
 | --- | --- |
-| `createStore(prefix)` | `get`, `set`, `getJson`, `setJson`, `flag(name, initial?)`: values under names with a prefix; reading them in JSX or an effect follows changes |
+| `createStore(prefix)` | `get`, `set`, `getJson` (parsed once per turn: don't change the object), `copyJson` (one of your own), `setJson`, `flag(name, initial?)`: values under names with a prefix; reading them in JSX or an effect follows changes |
 | `createProgress(store, name?)` | packs of levels from 1: `save(pack, level, result)`, `best`, `isOpen`, `count`, `next`, `stars()`, `clear()` |
 | `bestResult(a, b)` | each value on its own: less `time` and `moves`, more `score` and `stars` |
 | `createScore(store, name?)` | `score()`, `best()`, `set(n)`, `add(n)` |

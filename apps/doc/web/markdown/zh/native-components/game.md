@@ -98,7 +98,7 @@ export const keep = (state: () => Saved | null) => autosave(store, state); // �
 
 | 名称 | 说明 |
 | --- | --- |
-| `createStore(prefix)` | `get`、`set`、`getJson`、`setJson`、`flag(name, initial?)`：带前缀名字下的值；在 JSX 或 effect 里读取时会跟随变化 |
+| `createStore(prefix)` | `get`、`set`、`getJson`（同一轮里只解析一次，不要改动得到的对象）、`copyJson`（给你自己的一份）、`setJson`、`flag(name, initial?)`：带前缀名字下的值；在 JSX 或 effect 里读取时会跟随变化 |
 | `createProgress(store, name?)` | 从 1 开始编号的关卡组：`save(pack, level, result)`、`best`、`isOpen`、`count`、`next`、`stars()`、`clear()` |
 | `bestResult(a, b)` | 每项单独取最好：`time` 和 `moves` 取小，`score` 和 `stars` 取大 |
 | `createScore(store, name?)` | `score()`、`best()`、`set(n)`、`add(n)` |

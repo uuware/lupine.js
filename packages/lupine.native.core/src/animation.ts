@@ -293,9 +293,9 @@ const follow = <T extends Animatable>(target: Accessor<T>, go: (m: Motion<any>, 
 
 /**
  * A change that repeats for as long as the view is there: the `repeat` of a View, Text or Image. iOS (Core Animation),
- * Android (in the steps of decoration, see decorationRate) and the web (Web Animations) run it themselves, with no
- * JavaScript in its frames; elsewhere it is a frame loop in JavaScript. Best leave its property out of the style: iOS,
- * Android and the web add a translation or a rotation to that of the style (a scale: multiplied, on iOS added to what
+ * Android (in the steps of decoration, see decorationRate), HarmonyOS (without `rest`) and the web (Web Animations) run
+ * it themselves, with no JavaScript in its frames; elsewhere it is a frame loop in JavaScript. Best leave its property out
+ * of the style: iOS, Android, HarmonyOS and the web add a translation or a rotation to that of the style (a scale: multiplied, on iOS added to what
  * the style has more than 1), and when it ends the style's is there again; elsewhere it replaces it, and then it is the
  * default.
  * { prop: 'rotate', from: 0, to: 360, duration: 1200 } spins; { prop: 'scale', from: 1, to: 1.1, duration: 600,

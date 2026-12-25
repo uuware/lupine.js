@@ -19,7 +19,7 @@ const Panel = () => {
 
 ## Again and again: repeat
 
-`repeat` on a view, a text or a picture changes `opacity`, `translateX`, `translateY`, `scale`, `scaleX`, `scaleY` or `rotate` again and again, for as long as it is there. iOS (Core Animation), Android and the web (Web Animations) run it themselves, with no JavaScript in its frames; the other platforms run it in JavaScript.
+`repeat` on a view, a text or a picture changes `opacity`, `translateX`, `translateY`, `scale`, `scaleX`, `scaleY` or `rotate` again and again, for as long as it is there. iOS (Core Animation), Android, HarmonyOS and the web (Web Animations) run it themselves, with no JavaScript in its frames (on HarmonyOS one with a `rest` is the exception); the other platforms run it in JavaScript.
 
 ```tsx
 import { createSignal, View } from 'lupine.native.core';
@@ -50,7 +50,7 @@ const Loading = () => {
 
 A list of them changes several properties; `null` or `false` ends it. Leave its property out of the style: while it runs, it sets the property (iOS, Android and the web add a translation or a rotation to the style's); when it ends, the style's value is back.
 
-Something that moves for ever costs for as long as it is shown. iOS moves it at almost no cost to the app. Android draws the whole window again for every step, so a page with endless decoration keeps a part of a core busy (measured on a Huawei: three lines moving over twelve cards, 34 % of a core). The steps of decoration (a `transition` of half a second or more, and `repeat`) come 30 times a second there; `decorationRate(20)` makes them 20 (22 % on that page), `decorationRate(15)` 15 (19 %):
+Something that moves for ever costs for as long as it is shown. iOS and HarmonyOS move it at almost no cost to the app. Android draws the whole window again for every step, so a page with endless decoration keeps a part of a core busy (measured on a Huawei: three lines moving over twelve cards, 34 % of a core). The steps of decoration (a `transition` of half a second or more, and `repeat`) come 30 times a second there; `decorationRate(20)` makes them 20 (22 % on that page), `decorationRate(15)` 15 (19 %):
 
 ```tsx
 import { decorationRate } from 'lupine.native.core';

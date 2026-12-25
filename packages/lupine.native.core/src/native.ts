@@ -29,9 +29,10 @@ const format = (v: any): string => {
 const logger = (level: number) => (...args: any[]) => native.log(level, args.map(format).join(' '));
 if (!own) globalThis.console = { debug: logger(0), log: logger(1), info: logger(1), warn: logger(2), error: logger(3) };
 
-/** What the app does, counted in tests only: __lupineWork() gives it. twins: frames that came at once after another one */
+/** What the app does, counted in tests only: __lupineWork() gives it. twins: frames that came at once after another one that was in time */
 const work = native.test ? { frames: 0, twins: 0, timers: 0, events: 0, props: 0, styles: 0, draws: 0, ms: 0 } : null;
 let lastFrame = 0;
+let lastTook = 0;
 /** a turn that the platform began: its time in JavaScript */
 const spend = (from: number) => void (work!.ms += native.now() - from);
 
@@ -99,13 +100,14 @@ globalThis.__lupineFrame = () => {
   const now = native.now();
   if (work) {
     work.frames++;
-    if (now - lastFrame < 2) work.twins++;
+    // after one that took too long the next one comes at once anyway
+    if (now - lastFrame < 2 && lastTook < 8) work.twins++;
   }
   try {
     list.forEach((fn) => fn(now));
   } finally {
     flush();
-    if (work) spend(now), (lastFrame = native.now());
+    if (work) spend(now), (lastFrame = native.now()), (lastTook = lastFrame - now);
   }
 };
 

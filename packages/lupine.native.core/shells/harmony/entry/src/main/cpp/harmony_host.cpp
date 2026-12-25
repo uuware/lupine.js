@@ -1,5 +1,6 @@
 // The HarmonyOS host: ArkUI nodes made from C++ (the C API of ArkUI), placed where Yoga says. ArkTS only starts it
 // (pages/Index.ets: a ContentSlot) and passes the window, see EntryAbility.ets.
+#include <arkui/native_animate.h>
 #include <arkui/native_interface.h>
 #include <arkui/native_gesture.h>
 #include <arkui/native_node.h>
@@ -197,7 +198,10 @@ struct View {
   // look
   float radius = 0, corners[4] = {-1, -1, -1, -1}, borderWidth = 0;
   uint32_t borderColor = 0xff000000;
-  float scale = 1, scaleX = 1, scaleY = 1, rotate = 0, rotateX = 0, rotateY = 0;
+  float scale = 1, scaleX = 1, scaleY = 1, rotate = 0, rotateX = 0, rotateY = 0, opacity = 1, translateX = 0, translateY = 0;
+  std::string repeat;     // as it came; empty: none
+  bool repeating = false; // it runs
+  bool turns = false, scales = false; // what of the style's is in the repeat instead of in the matrix
   bool catchTouches = false, disabled = false;
   std::string pointerEvents;
   // controls
@@ -471,7 +475,12 @@ class HarmonyHost : public Host {
   }
 
   void setTranslate(int id, float x, float y) override {
-    if (View* v = find(id)) setF(v->node, NODE_TRANSLATE, {x, y, 0});
+    View* v = find(id);
+    if (!v || (v->translateX == x && v->translateY == y)) return;
+    v->translateX = x;
+    v->translateY = y;
+    if (v->repeating && v->repeat.find("translate") != std::string::npos) startRepeat(*v);
+    else setF(v->node, NODE_TRANSLATE, {x, y, 0});
   }
 
   void setContentSize(int id, const Size& s) override {
@@ -514,7 +523,9 @@ class HarmonyHost : public Host {
         current_->guard([&] { current_->runtime->fireTimer(timer); });
         if (scope) napi_close_handle_scope(current_->env_, scope);
       }
-    }, static_cast<uint64_t>(std::max(0.0, ms)), 0);
+      // at least 1 ms: libuv runs all that is due in one go, by a clock that stands still meanwhile. A timer of 0 ms set by a
+      // timer would be due in the same go, and a chain of them kept the system from its turn (it ends an app after 6 s)
+    }, static_cast<uint64_t>(std::max(1.0, ms)), 0);
   }
 
   void log(int level, const std::string& message) override {
@@ -834,7 +845,19 @@ class HarmonyHost : public Host {
       } else {
         api->resetAttribute(n, NODE_CUSTOM_SHADOW);
       }
-    } else if (name == "opacity") setF(n, NODE_OPACITY, {static_cast<float>(toNumber(value, 1))});
+    } else if (name == "opacity") {
+      v->opacity = static_cast<float>(toNumber(value, 1));
+      if (!v->repeating || v->repeat.find("opacity") == std::string::npos) setF(n, NODE_OPACITY, {v->opacity});
+    } else if (name == "repeat") {
+      v->repeat = toString(value);
+      if (v->repeating) stopRepeat(*v);
+      // once it is in its parent
+      if (!v->repeat.empty())
+        post([this, id] {
+          View* w = find(id);
+          if (w && !w->repeat.empty() && !w->repeating) startRepeat(*w);
+        });
+    }
     else if (name == "borderWidth") {
       v->borderWidth = static_cast<float>(toNumber(value));
       setF(n, NODE_BORDER_WIDTH, {v->borderWidth});
@@ -855,7 +878,8 @@ class HarmonyHost : public Host {
       const bool scale = name.compare(0, 5, "scale") == 0;
       (name == "scale" ? v->scale : name == "scaleX" ? v->scaleX : name == "scaleY" ? v->scaleY : name == "rotate" ? v->rotate : name == "rotateX" ? v->rotateX : v->rotateY) =
           static_cast<float>(toNumber(value, scale ? 1 : 0));
-      transform(*v);
+      if (scale ? v->scales : v->turns && name == "rotate") startRepeat(*v);
+      else transform(*v);
     } else if (name == "hidden") setI(n, NODE_VISIBILITY, toBool(value) ? ARKUI_VISIBILITY_HIDDEN : ARKUI_VISIBILITY_VISIBLE);
     else if (name == "catchTouches") {
       v->catchTouches = toBool(value);
@@ -1314,15 +1338,101 @@ class HarmonyHost : public Host {
       if (axis == 0) return M{1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1};
       return M{c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1};
     };
-    M m{v.scale * v.scaleX, 0, 0, 0, 0, v.scale * v.scaleY, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    M m{v.scales ? 1 : v.scale * v.scaleX, 0, 0, 0, 0, v.scales ? 1 : v.scale * v.scaleY, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
     if (v.rotateY) m = mul(m, turn(v.rotateY, 1));
     if (v.rotateX) m = mul(m, turn(v.rotateX, 0));
-    if (v.rotate) m = mul(m, turn(v.rotate, 2));
+    if (v.rotate && !v.turns) m = mul(m, turn(v.rotate, 2));
     if (v.rotateX || v.rotateY) m = mul(m, M{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1.f / (1000 * density_), 0, 0, 0, 1});
     ArkUI_NumberValue n[16];
     for (int i = 0; i < 16; i++) n[i].f32 = m[i];
     ArkUI_AttributeItem item = {n, 16};
     api->setAttribute(v.node, NODE_TRANSFORM, &item);
+  }
+
+  // repeat (repeatText of animation.ts): "prop,from,to,ms,alternate,easing,offset,rest; ...". The render service runs it:
+  // no frames and no JS of the app. (One with a rest stays a frame loop in JS.) It has attributes of its own; what
+  // the style says of the same kind goes into them, too, instead of into the matrix (whose turn would win).
+  static ArkUI_NativeAnimateAPI_1* animate() {
+    static ArkUI_NativeAnimateAPI_1* a = [] {
+      ArkUI_NativeAnimateAPI_1* x = nullptr;
+      OH_ArkUI_GetModuleInterface(ARKUI_NATIVE_ANIMATE, ArkUI_NativeAnimateAPI_1, x);
+      return x;
+    }();
+    return a;
+  }
+  struct Moving { ArkUI_NodeHandle node; float opacity, tx, ty, sx, sy, angle; bool o, t, s, r; };
+  static void show(const Moving& m) {
+    if (m.o) setF(m.node, NODE_OPACITY, {m.opacity});
+    if (m.t) setF(m.node, NODE_TRANSLATE, {m.tx, m.ty, 0});
+    if (m.s) setF(m.node, NODE_SCALE, {m.sx, m.sy});
+    if (m.r) setF(m.node, NODE_ROTATE, {0, 0, 1, m.angle, 0});
+  }
+  /** the values are there after ms; ms 0: at once, and what was running has ended */
+  void moveTo(Moving& m, int ms, int delay, bool forever, bool alternate, const std::string& ease) {
+    ArkUI_ContextHandle context = OH_ArkUI_GetContextByNode(m.node);
+    if (!context || !animate()) return show(m);
+    ArkUI_AnimateOption* o = OH_ArkUI_AnimateOption_Create();
+    OH_ArkUI_AnimateOption_SetDuration(o, ms);
+    OH_ArkUI_AnimateOption_SetDelay(o, delay);
+    OH_ArkUI_AnimateOption_SetIterations(o, forever ? -1 : 1);
+    OH_ArkUI_AnimateOption_SetPlayMode(o, alternate ? ARKUI_ANIMATION_PLAY_MODE_ALTERNATE : ARKUI_ANIMATION_PLAY_MODE_NORMAL);
+    ArkUI_CurveHandle curve = ease == "easeIn" ? OH_ArkUI_Curve_CreateCubicBezierCurve(0.42f, 0, 1, 1) : ease == "easeOut" ? OH_ArkUI_Curve_CreateCubicBezierCurve(0, 0, 0.58f, 1)
+        : ease == "easeInOut" ? OH_ArkUI_Curve_CreateCubicBezierCurve(0.42f, 0, 0.58f, 1) : OH_ArkUI_Curve_CreateCubicBezierCurve(0, 0, 1, 1);
+    OH_ArkUI_AnimateOption_SetICurve(o, curve);
+    ArkUI_ContextCallback update{&m, [](void* data) { show(*static_cast<Moving*>(data)); }};
+    animate()->animateTo(context, o, &update, nullptr);
+    OH_ArkUI_Curve_DisposeCurve(curve);
+    OH_ArkUI_AnimateOption_Dispose(o);
+  }
+  void startRepeat(View& v) {
+    if (v.repeating) stopRepeat(v);
+    v.repeating = true;
+    struct Part { std::string prop, ease; float to; double ms, offset; bool alternate; };
+    std::vector<Part> parts;
+    Moving all{v.node, v.opacity, v.translateX, v.translateY, v.scale * v.scaleX, v.scale * v.scaleY, v.rotate, false, false, false, false};
+    auto put = [&](Moving& m, const std::string& prop, float value) {
+      if (prop == "opacity") m.o = true, m.opacity = value;
+      else if (prop == "translateX") m.t = true, m.tx = v.translateX + value;
+      else if (prop == "translateY") m.t = true, m.ty = v.translateY + value;
+      else if (prop == "scale") m.s = true, m.sx = v.scale * v.scaleX * value, m.sy = v.scale * v.scaleY * value;
+      else if (prop == "scaleX") m.s = true, m.sx = v.scale * v.scaleX * value;
+      else if (prop == "scaleY") m.s = true, m.sy = v.scale * v.scaleY * value;
+      else if (prop == "rotate") m.r = true, m.angle = v.rotate + value;
+    };
+    for (size_t at = 0; at < v.repeat.size();) {
+      size_t end = v.repeat.find(';', at);
+      if (end == std::string::npos) end = v.repeat.size();
+      char prop[32] = {0}, ease[16] = "linear";
+      double from = 0, to = 0, ms = 1, alternate = 0, offset = 0;
+      if (std::sscanf(v.repeat.substr(at, end - at).c_str(), "%31[^,],%lf,%lf,%lf,%lf,%15[^,],%lf", prop, &from, &to, &ms, &alternate, ease, &offset) >= 4) {
+        put(all, prop, static_cast<float>(from));
+        parts.push_back({prop, ease, static_cast<float>(to), ms, offset, alternate != 0});
+      }
+      at = end + 1;
+    }
+    v.turns = all.r;
+    v.scales = all.s;
+    if (all.r || all.s) transform(v);
+    show(all);
+    for (const Part& p : parts) {
+      // each by itself: only its attribute, on top of what the ones before it have set
+      all.o = all.t = all.s = all.r = false;
+      put(all, p.prop, p.to);
+      moveTo(all, std::max(1, static_cast<int>(std::lround(p.ms))), -static_cast<int>(std::lround(p.offset)), true, p.alternate, p.ease);
+    }
+  }
+  /** what the style says is there again */
+  void stopRepeat(View& v) {
+    v.repeating = false;
+    // a value like the one it goes to is no change for ArkUI, and the old animation would go on: a little beside it first
+    Moving m{v.node, v.opacity > 0.5f ? v.opacity - 0.01f : v.opacity + 0.01f, v.translateX + 0.01f, v.translateY + 0.01f, 1.001f, 1.001f, 0.01f, true, true, true, true};
+    moveTo(m, 0, 0, false, false, "linear");
+    m = {v.node, v.opacity, v.translateX, v.translateY, 1, 1, 0, true, true, true, true};
+    moveTo(m, 0, 0, false, false, "linear");
+    if (v.turns || v.scales) {
+      v.turns = v.scales = false;
+      transform(v);
+    }
   }
 
   // press: NODE_ON_CLICK (a finger, the mouse, the keyboard), as a tap gesture of our own loses against it. longPress:

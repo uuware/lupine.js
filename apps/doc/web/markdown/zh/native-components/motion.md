@@ -171,7 +171,7 @@ export const Neon = () => <DecoLine kind='neon' colors={neonColors.cool} />;
 
 用户在系统里要求减少动态效果（减弱动态效果、关闭动画）时，`reduceMotion()` 为 true；它只读取一次。这时只为好看而动的效果会保持静止或只淡入淡出：`FadeIn`、`Pulse`、`Spin`、`Shake`，以及上面所有的效果（`WordRotate` 改为淡入淡出，`confetti` 什么都不显示）。自己做动画时也请检查它。
 
-一直在动的效果（`Pulse`、`Spin`、`TextWave`、`Shimmer`、`Marquee`、加载转圈和动画图标）由平台用 [`repeat`](../native/animation) 来动：在 iOS 和网页上不占应用的 CPU；在 Android 上每一步都要重画窗口（见 `decorationRate`）。
+一直在动的效果（`Pulse`、`Spin`、`TextWave`、`Shimmer`、`Marquee`、加载转圈和动画图标）由平台用 [`repeat`](../native/animation) 来动：在 iOS、鸿蒙和网页上不占应用的 CPU；在 Android 上每一步都要重画窗口（见 `decorationRate`）。
 
 ## 粒子
 

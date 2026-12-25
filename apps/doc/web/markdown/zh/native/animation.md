@@ -19,7 +19,7 @@ const Panel = () => {
 
 ## 循环：repeat
 
-视图、文字、图片上的 `repeat` 让 `opacity`、`translateX`、`translateY`、`scale`、`scaleX`、`scaleY` 或 `rotate` 反复变化，只要它还在就一直动。iOS（Core Animation）、Android 和网页（Web Animations）由平台自己运行，每一帧都不经过 JavaScript；其他平台用 JavaScript 运行。
+视图、文字、图片上的 `repeat` 让 `opacity`、`translateX`、`translateY`、`scale`、`scaleX`、`scaleY` 或 `rotate` 反复变化，只要它还在就一直动。iOS（Core Animation）、Android、鸿蒙和网页（Web Animations）由平台自己运行，每一帧都不经过 JavaScript（鸿蒙上带 `rest` 的除外）；其他平台用 JavaScript 运行。
 
 ```tsx
 import { createSignal, View } from 'lupine.native.core';
@@ -50,7 +50,7 @@ const Loading = () => {
 
 传一个数组可以同时改几个属性；`null` 或 `false` 结束。样式里不要再写同一个属性：运行时由它设置这个属性（iOS、Android 和网页会把位移、旋转加在样式的值上），结束后恢复样式里的值。
 
-一直在动的东西，显示多久就花多久的 CPU。iOS 几乎不占应用的 CPU。Android 每一步都要重画整个窗口，所以有无限装饰动画的页面会一直占用一部分 CPU（华为实测：十二张卡片上有三条移动的线，占一个核的 34 %）。装饰动画（半秒以上的 `transition` 和 `repeat`）在 Android 上每秒走 30 步；`decorationRate(20)` 改成 20 步（同一页 22 %），`decorationRate(15)` 改成 15 步（19 %）：
+一直在动的东西，显示多久就花多久的 CPU。iOS 和鸿蒙几乎不占应用的 CPU。Android 每一步都要重画整个窗口，所以有无限装饰动画的页面会一直占用一部分 CPU（华为实测：十二张卡片上有三条移动的线，占一个核的 34 %）。装饰动画（半秒以上的 `transition` 和 `repeat`）在 Android 上每秒走 30 步；`decorationRate(20)` 改成 20 步（同一页 22 %），`decorationRate(15)` 改成 15 步（19 %）：
 
 ```tsx
 import { decorationRate } from 'lupine.native.core';

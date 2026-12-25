@@ -418,9 +418,27 @@ const deg = (rad: number) => (rad * 180) / Math.PI;
 
 const movers = new Map<(m: DeviceMotion) => void, number>();
 let moving = false;
-const updateMotion = async () => {
-  if (movers.size) await call('motion.start', Math.min(...movers.values()));
-  else await call('motion.stop');
+/** what the sensors run at, ms; 0: off */
+let sensing = 0;
+let started: Promise<unknown> = Promise.resolve();
+let resting: any;
+// Switching sensors on and off takes the system long (Android: 4 sensors, 5 to 25 ms each). An effect that runs again stops and
+// starts within the same moment, a game listens in every other turn: they rest a second later, and what is on stays on.
+const updateMotion = (): Promise<unknown> => {
+  clearTimeout(resting);
+  if (!movers.size) {
+    resting = setTimeout(() => {
+      sensing = 0;
+      call('motion.stop').catch(() => {});
+    }, 1000);
+    return started;
+  }
+  const interval = Math.min(...movers.values());
+  if (interval === sensing) return started;
+  sensing = interval;
+  started = call('motion.start', interval);
+  started.catch(() => (sensing = 0));
+  return started;
 };
 
 /** Until the owner is gone or the result is called. interval: ms. Phones only; onError if there are no sensors. */

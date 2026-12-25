@@ -41,12 +41,15 @@ export const nativeHost = <N>(host: Host<N>): Host<N> => {
     return true;
   };
 
-  /** repeat: the host runs it (iOS, Android, the web: no JavaScript in its frames); elsewhere a frame loop here */
+  /** repeat: the host runs it (iOS, Android, HarmonyOS, the web: no JavaScript in its frames); elsewhere a frame loop here */
   const bindRepeat = (node: N, value: any) => {
     createRenderEffect(() => {
       const v = typeof value === 'function' ? value() : value;
       const list: Repeat[] = !v ? [] : Array.isArray(v) ? v : [v];
-      if (hostRepeats) return host.setProp(node, 'repeat', list.length ? repeatText(list) : undefined);
+      // HarmonyOS: all but those that rest
+      const harmony = Platform.OS === 'harmony';
+      if (hostRepeats || (harmony && list.every((l) => !l.rest))) return host.setProp(node, 'repeat', list.length ? repeatText(list) : undefined);
+      if (harmony) host.setProp(node, 'repeat', undefined);
       if (!list.length) return;
       let start: number | null = null;
       const stop = onFrame((now) => {

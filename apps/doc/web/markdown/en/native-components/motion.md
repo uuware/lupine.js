@@ -171,7 +171,7 @@ The lines step instead of moving smoothly: one clock moves all of them a step th
 
 `reduceMotion()` is true when the user asks the system for less motion (reduce motion, animations off); it is read once. Effects that only move for their looks then stay still or only fade: `FadeIn`, `Pulse`, `Spin`, `Shake` and all the effects above (`WordRotate` fades, `confetti` shows nothing). Check it in movements of your own.
 
-What moves for ever (`Pulse`, `Spin`, `TextWave`, `Shimmer`, `Marquee`, the spinners and the animated icons) is moved by the platform with [`repeat`](../native/animation): on iOS and the web it costs the app nothing; on Android every step draws the window again (see `decorationRate`).
+What moves for ever (`Pulse`, `Spin`, `TextWave`, `Shimmer`, `Marquee`, the spinners and the animated icons) is moved by the platform with [`repeat`](../native/animation): on iOS, HarmonyOS and the web it costs the app nothing; on Android every step draws the window again (see `decorationRate`).
 
 ## Particles
 

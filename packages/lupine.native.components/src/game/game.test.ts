@@ -21,6 +21,29 @@ describe('store', () => {
     assert.deepEqual(bestResult({ score: 5 }, { score: 3, stars: 2 }), { score: 5, stars: 2 });
     assert.equal(createProgress(createStore('test')).count('easy', 10), 2);
   });
+  it('what is stored is parsed once a turn', async () => {
+    const store = createStore('once'), parse = JSON.parse;
+    let parses = 0;
+    JSON.parse = ((...a: [string]) => (parses++, parse(...a))) as typeof parse;
+    try {
+      const p = createProgress(store);
+      for (const l of [1, 2, 3, 12, 7]) p.save('a_b', l, { stars: 2 });
+      parses = 0;
+      assert.equal(Array.from({ length: 200 }, (_, i) => p.isOpen('a_b', i + 1)).filter(Boolean).length, 13);
+      assert.deepEqual([p.isOpen('a_b', 8, 10), p.isOpen('a_b', 9, 10), p.count('a_b', 10), p.next('a_b', 3), p.next('a_b', 4)], [true, false, 4, null, 4]);
+      assert.equal(parses, 1, 'once after the last save');
+      // the next turn gets what is stored, whatever somebody did to the object
+      store.setJson('-list', [1]);
+      store.getJson<number[]>('-list', []).push(2);
+      store.copyJson<number[]>('-list', []).push(3);
+      await Promise.resolve();
+      assert.deepEqual(store.getJson('-list', []), [1]);
+      store.setJson('-list', [4]);
+      assert.deepEqual(store.getJson('-list', []), [4]);
+    } finally {
+      JSON.parse = parse;
+    }
+  });
   it('score, flags', () => {
     const store = createStore('s');
     const s = createScore(store);

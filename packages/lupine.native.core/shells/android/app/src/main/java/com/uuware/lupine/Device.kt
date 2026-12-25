@@ -18,6 +18,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
@@ -311,7 +314,7 @@ class MotionModule(host: ModuleHost) : Module(host), SensorEventListener {
   private val gravity = FloatArray(3)
   private val turning = FloatArray(3)
   private val matrix = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)
-  private var interval = 0 // ms
+  @Volatile private var interval = 0 // ms
   private var last = 0L
 
   override fun call(name: String, args: Array<Any?>, answer: (Boolean, Any?) -> Unit): Boolean {
@@ -325,15 +328,31 @@ class MotionModule(host: ModuleHost) : Module(host), SensorEventListener {
     return true
   }
 
+  // the system takes 5 to 25 ms for every sensor that is switched on or off: not on the thread that draws
+  private val switcher by lazy { Handler(HandlerThread("lupine.motion").apply { start() }.looper) }
+  private val main = Handler(Looper.getMainLooper())
+  @Volatile private var paused = false
+
   private fun listen() {
-    manager.unregisterListener(this)
-    if (interval > 0) listOf(Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GYROSCOPE, Sensor.TYPE_LINEAR_ACCELERATION, Sensor.TYPE_ACCELEROMETER)
-      .mapNotNull(manager::getDefaultSensor).forEach { manager.registerListener(this, it, interval * 1000) }
+    switcher.removeCallbacksAndMessages(null)
+    switcher.post {
+      manager.unregisterListener(this)
+      val ms = interval
+      if (ms > 0 && !paused) listOf(Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GYROSCOPE, Sensor.TYPE_LINEAR_ACCELERATION, Sensor.TYPE_ACCELEROMETER)
+        .mapNotNull(manager::getDefaultSensor).forEach { manager.registerListener(this, it, ms * 1000, main) }
+    }
   }
-  override fun onPause() = manager.unregisterListener(this)
-  override fun onResume() = listen()
+  override fun onPause() {
+    paused = true
+    if (interval > 0) listen()
+  }
+  override fun onResume() {
+    paused = false
+    if (interval > 0) listen()
+  }
 
   override fun onSensorChanged(e: SensorEvent) {
+    if (interval == 0 || paused) return // on its way when they were switched off
     when (e.sensor.type) {
       Sensor.TYPE_ROTATION_VECTOR -> return SensorManager.getRotationMatrixFromVector(matrix, e.values)
       Sensor.TYPE_GYROSCOPE -> return e.values.copyInto(turning, 0, 0, 3).let {}

@@ -1,4 +1,4 @@
-import { appState, createAudioContext, decodeFile } from 'lupine.native.core';
+import { appState, createAudioContext, createOfflineAudioContext, decodeFile } from 'lupine.native.core';
 import { Accessor, createEffect, createRoot, createSignal } from 'lupine.core';
 
 // Sounds and music without files: a game describes its own. The package brings no sounds and no songs.
@@ -27,6 +27,97 @@ export interface Tone {
 }
 export type ToneSounds = { [name: string]: Tone[] };
 
+// a buffer belongs to no context, only to a rate
+const noises = new Map<number, any>();
+/** Noise from start to end, from a place of its own in two seconds of it that are made once: random numbers for every drum and splash would hold up the game. */
+const playNoise = (ctx: Context, out: Node, start: number, end: number) => {
+  let buffer = noises.get(ctx.sampleRate);
+  if (!buffer) {
+    buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 2), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    noises.set(ctx.sampleRate, buffer);
+  }
+  const noise = ctx.createBufferSource();
+  noise.buffer = buffer;
+  noise.loop = true;
+  noise.connect(out);
+  noise.start(start, Math.random() * 1.9);
+  noise.stop(end);
+};
+
+/**
+ * What was heard before is played from a buffer: a sound of many tones takes dozens of nodes, which costs a slow phone
+ * 10 ms each time, and as much again when they are collected. `build` puts the sound into a context (from its time on);
+ * it is rendered on a thread of its own, one at a time, a moment after it was asked for. Undefined: not there (yet).
+ * With `most` seconds nothing more is added, except in place of what nobody has asked for in a minute.
+ */
+export const createRenders = (o: { most?: number; offline?: (seconds: number, rate: number) => any; wait?: number } = {}) => {
+  const offline = o.offline ?? ((seconds: number, rate: number) => createOfflineAudioContext(1, Math.ceil(seconds * rate), rate));
+  interface Entry { asked: number; seconds: number; used: number; buffer?: any; waiting?: boolean }
+  const all = new Map<string, Entry>();
+  const queue: (() => Promise<void>)[] = [];
+  let busy = false, off = false, taken = 0;
+  const next = () => {
+    const job = queue.shift();
+    if (!job) return void (busy = false);
+    busy = true;
+    // not in the frame in which it was played
+    setTimeout(() => void job().then(next), o.wait ?? 120);
+  };
+  const room = (seconds: number) => {
+    const most = o.most ?? 60;
+    if (taken + seconds <= most) return true;
+    const old = Date.now() - 60000;
+    for (const [key, e] of all) {
+      if (!e.buffer || e.used > old) continue;
+      all.delete(key);
+      taken -= e.seconds;
+      if (taken + seconds <= most) return true;
+    }
+    return false;
+  };
+  return {
+    /** after: how often it is asked for before it is worth it */
+    get: (key: string, rate: number, seconds: number, build: (ctx: Context, out: Node) => void, after = 1): any => {
+      let e = all.get(key);
+      if (!e) {
+        // a pitch by chance is never the same again
+        if (all.size > 600) for (const [k, x] of all) if (!x.buffer && !x.waiting) all.delete(k);
+        all.set(key, (e = { asked: 0, seconds, used: 0 }));
+      }
+      e.asked++;
+      e.used = Date.now();
+      if (e.buffer || off || e.waiting || e.asked < after || !room(seconds)) return e.buffer;
+      const mine = e;
+      mine.waiting = true;
+      taken += seconds;
+      queue.push(async () => {
+        try {
+          const ctx = offline(seconds, rate);
+          build(ctx, ctx.destination);
+          mine.buffer = await ctx.startRendering();
+        } catch {
+          // no such context here (mini programs): as before
+          off = true;
+          taken -= seconds;
+        }
+        mine.waiting = false;
+      });
+      if (!busy) next();
+      return undefined;
+    },
+    seconds: () => taken,
+  };
+};
+type Renders = ReturnType<typeof createRenders>;
+const playBuffer = (c: Context, buffer: any, out: Node, at?: number) => {
+  const source = c.createBufferSource();
+  source.buffer = buffer;
+  source.connect(out);
+  source.start(at);
+};
+
 const playTone = (ctx: Context, out: Node, v: Tone, rate: number) => {
   const start = ctx.currentTime + (v.at ?? 0);
   const end = start + v.length;
@@ -46,17 +137,7 @@ const playTone = (ctx: Context, out: Node, v: Tone, rate: number) => {
     filter.connect(env);
     target = filter;
   }
-  if (v.wave === 'noise') {
-    const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * v.length), ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
-    noise.connect(target);
-    noise.start(start);
-    noise.stop(end);
-    return;
-  }
+  if (v.wave === 'noise') return playNoise(ctx, target, start, end);
   const osc = ctx.createOscillator();
   osc.type = v.wave;
   osc.frequency.setValueAtTime(v.from * rate, start);
@@ -67,7 +148,7 @@ const playTone = (ctx: Context, out: Node, v: Tone, rate: number) => {
 };
 
 /**
- * The sounds of a game: tones (made while they play) and files (name -> address, up to 4 of one at the same time).
+ * The sounds of a game: tones (made when they are first played) and files (name -> address, up to 4 of one at the same time).
  *   const sounds = createSounds({ tones: { pop: [{ wave: 'sine', from: 500, to: 900, volume: 0.3, length: 0.09 }] } });
  *   sounds.play('pop', { rate: 1.2 });
  * The sound device is opened with the first sound, and closed while the app is behind. Without one nothing happens.
@@ -78,6 +159,7 @@ export const createSounds = (o: { enabled?: Accessor<boolean>; tones?: ToneSound
   let out: Node;
   const buffers: { [name: string]: any } = {};
   const playing: { [name: string]: Node[] } = {};
+  const renders = createRenders();
   const context = (): Context | null => {
     if (ctx !== undefined) return ctx;
     const made = (ctx = o.device ? o.device() : createAudioContext({ ambient: true }) || null);
@@ -129,7 +211,14 @@ export const createSounds = (o: { enabled?: Accessor<boolean>; tones?: ToneSound
         pan.pan.value = p.pan;
         put(pan);
       }
-      if (!o.files?.[name]) return (o.tones?.[name] || []).forEach((v) => playTone(c, target, v, p.rate ?? 1));
+      if (!o.files?.[name]) {
+        const tones = o.tones?.[name];
+        if (!tones?.length) return;
+        const rate = p.rate ?? 1;
+        const build = (ctx: Context, to: Node) => tones.forEach((v) => playTone(ctx, to, v, rate));
+        const made = renders.get(`${name}|${rate}`, c.sampleRate, Math.max(...tones.map((v) => (v.at ?? 0) + v.length)) + 0.02, build, rate === 1 ? 1 : 2);
+        return made ? playBuffer(c, made, target) : build(c, target);
+      }
       if (!buffers[name]) return void load(name).catch(() => {});
       const list = (playing[name] = playing[name] || []);
       if (list.length >= 4) list.shift()!.stop();
@@ -249,79 +338,91 @@ export const createMusicPlayer = (o: { context: () => any; volume?: number }) =>
   let now: Playing | null = null;
   const files = new Map<string, Promise<any>>();
 
-  const sound = (c: Context, p: Playing, t: Playing['tracks'][number], n: Note, at: number, beat: number) => {
-    const i = t.track.instrument;
+  const renders = createRenders();
+  const kinds = new Map<string, number>();
+  const known = new WeakMap<Instrument, number>();
+  /** instruments that are written the same are the same: some games make their scores anew */
+  const kind = (i: Instrument) => {
+    let k = known.get(i);
+    if (k === undefined) {
+      const text = JSON.stringify(i);
+      if (!kinds.has(text)) kinds.set(text, kinds.size);
+      known.set(i, (k = kinds.get(text)!));
+    }
+    return k;
+  };
+  /** one pitch, as loud as 1 */
+  const voice = (c: Context, out: Node, i: Instrument, pitch: number, at: number, end: number, samples?: { pitch: number; buffer: any }[]) => {
     const [attack, decay, sustain, release] = [i.attack ?? 0.01, i.decay ?? 0.15, i.sustain ?? 0.6, i.release ?? 0.15];
-    const end = at + Math.max(attack, n.length * beat * 0.96);
+    const env = c.createGain();
+    env.gain.setValueAtTime(0, at);
+    env.gain.linearRampToValueAtTime(1, at + attack);
+    if (!samples) env.gain.setTargetAtTime(sustain, at + attack, Math.max(0.01, decay / 3));
+    env.gain.setTargetAtTime(0, end, Math.max(0.01, release / 4));
+    let target: Node = env;
+    if (i.filter) {
+      const filter = c.createBiquadFilter();
+      filter.type = i.wave === 'noise' ? 'bandpass' : 'lowpass';
+      const [from, to] = Array.isArray(i.filter) ? i.filter : [i.filter, i.filter];
+      filter.frequency.setValueAtTime(from, at);
+      if (to !== from) filter.frequency.exponentialRampToValueAtTime(to, at + attack + decay);
+      filter.connect(env);
+      target = filter;
+    }
+    env.connect(out);
+    const stop = end + release + 0.05;
+    if (samples) {
+      const best = samples.reduce((a, b) => (Math.abs(Math.log2(b.pitch / pitch)) < Math.abs(Math.log2(a.pitch / pitch)) ? b : a));
+      const source = c.createBufferSource();
+      source.buffer = best.buffer;
+      source.playbackRate.value = pitch / best.pitch;
+      source.connect(target);
+      source.start(at);
+      source.stop(stop);
+      return;
+    }
+    if (i.wave === 'noise') return playNoise(c, target, at, stop);
+    // a wave of its own is made of its harmonics
+    const waves: { type: string; times: number; loud: number }[] = Array.isArray(i.wave) ? i.wave.map((loud, k) => ({ type: 'sine', times: k + 1, loud })).filter((w) => w.loud > 0) : [{ type: i.wave ?? 'triangle', times: 1, loud: 1 }];
+    for (const w of waves) {
+      let into: Node = target;
+      if (w.loud !== 1) {
+        into = c.createGain();
+        into.gain.value = w.loud;
+        into.connect(target);
+      }
+      for (const cents of i.detune ? [-i.detune / 2, i.detune / 2] : [0]) {
+        const osc = c.createOscillator();
+        osc.type = w.type;
+        osc.frequency.setValueAtTime(pitch * w.times * 2 ** (cents / 1200), at);
+        if (i.vibrato) {
+          const lfo = c.createOscillator();
+          const depth = c.createGain();
+          lfo.frequency.value = i.vibrato[1];
+          depth.gain.value = pitch * w.times * (2 ** (i.vibrato[0] / 1200) - 1);
+          lfo.connect(depth);
+          depth.connect(osc.frequency);
+          lfo.start(at);
+          lfo.stop(stop);
+        }
+        osc.connect(into);
+        osc.start(at);
+        osc.stop(stop);
+      }
+    }
+  };
+  const sound = (c: Context, t: Playing['tracks'][number], n: Note, at: number, beat: number) => {
+    const i = t.track.instrument;
+    if (t.samples && !t.samples.length) return;
+    const length = Math.max(i.attack ?? 0.01, n.length * beat * 0.96);
+    const gain = c.createGain();
+    gain.gain.value = (n.volume * (t.track.volume ?? 0.5)) / Math.sqrt(n.pitches.length);
+    gain.connect(t.out);
     for (const pitch of n.pitches) {
-      const env = c.createGain();
-      const loud = (n.volume * (t.track.volume ?? 0.5)) / Math.sqrt(n.pitches.length);
-      env.gain.setValueAtTime(0, at);
-      env.gain.linearRampToValueAtTime(loud, at + attack);
-      if (!t.samples) env.gain.setTargetAtTime(loud * sustain, at + attack, Math.max(0.01, decay / 3));
-      env.gain.setTargetAtTime(0, end, Math.max(0.01, release / 4));
-      let target: Node = env;
-      if (i.filter) {
-        const filter = c.createBiquadFilter();
-        filter.type = i.wave === 'noise' ? 'bandpass' : 'lowpass';
-        const [from, to] = Array.isArray(i.filter) ? i.filter : [i.filter, i.filter];
-        filter.frequency.setValueAtTime(from, at);
-        if (to !== from) filter.frequency.exponentialRampToValueAtTime(to, at + attack + decay);
-        filter.connect(env);
-        target = filter;
-      }
-      env.connect(t.out);
-      const stop = end + release + 0.05;
-      if (t.samples) {
-        if (!t.samples.length) return;
-        const best = t.samples.reduce((a, b) => (Math.abs(Math.log2(b.pitch / pitch)) < Math.abs(Math.log2(a.pitch / pitch)) ? b : a));
-        const source = c.createBufferSource();
-        source.buffer = best.buffer;
-        source.playbackRate.value = pitch / best.pitch;
-        source.connect(target);
-        source.start(at);
-        source.stop(stop);
-        continue;
-      }
-      if (i.wave === 'noise') {
-        const seconds = Math.max(0.05, stop - at);
-        const buffer = c.createBuffer(1, Math.ceil(c.sampleRate * seconds), c.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let k = 0; k < data.length; k++) data[k] = Math.random() * 2 - 1;
-        const source = c.createBufferSource();
-        source.buffer = buffer;
-        source.connect(target);
-        source.start(at);
-        continue;
-      }
-      // a wave of its own is made of its harmonics
-      const waves: { type: string; times: number; loud: number }[] = Array.isArray(i.wave) ? i.wave.map((loud, k) => ({ type: 'sine', times: k + 1, loud })).filter((w) => w.loud > 0) : [{ type: i.wave ?? 'triangle', times: 1, loud: 1 }];
-      for (const w of waves) {
-        let into: Node = target;
-        if (w.loud !== 1) {
-          into = c.createGain();
-          into.gain.value = w.loud;
-          into.connect(target);
-        }
-        for (const cents of i.detune ? [-i.detune / 2, i.detune / 2] : [0]) {
-          const osc = c.createOscillator();
-          osc.type = w.type;
-          osc.frequency.setValueAtTime(pitch * w.times * 2 ** (cents / 1200), at);
-          if (i.vibrato) {
-            const lfo = c.createOscillator();
-            const depth = c.createGain();
-            lfo.frequency.value = i.vibrato[1];
-            depth.gain.value = pitch * w.times * (2 ** (i.vibrato[0] / 1200) - 1);
-            lfo.connect(depth);
-            depth.connect(osc.frequency);
-            lfo.start(at);
-            lfo.stop(stop);
-          }
-          osc.connect(into);
-          osc.start(at);
-          osc.stop(stop);
-        }
-      }
+      // songs come back to the same notes all the time: from the second time on they are played from a buffer
+      const made = !t.samples && renders.get(`${kind(i)}|${pitch.toFixed(2)}|${length.toFixed(3)}`, c.sampleRate, length + (i.release ?? 0.15) + 0.06, (ctx, out) => voice(ctx, out, i, pitch, 0, length), 2);
+      if (made) playBuffer(c, made, gain, at);
+      else voice(c, gain, i, pitch, at, at + length, t.samples);
     }
   };
   /** the notes of the next moments */
@@ -338,7 +439,7 @@ export const createMusicPlayer = (o: { context: () => any; volume?: number }) =>
         const at = p.start + swung * beat;
         if (at >= until || at >= end - 0.001) break;
         // the app was behind for a while: what is over is left out
-        if (at > c.currentTime - 0.05) sound(c, p, t, n, Math.max(at, c.currentTime), beat);
+        if (at > c.currentTime - 0.05) sound(c, t, n, Math.max(at, c.currentTime), beat);
         if (++t.next === t.notes.length) {
           t.next = 0;
           t.round++;

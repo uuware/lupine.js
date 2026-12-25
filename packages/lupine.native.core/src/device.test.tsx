@@ -196,8 +196,43 @@ describe('device', () => {
     assert.equal(of(1, 0, 0, 0, -c, -s, 0, s, -c), '0,120,0'); // leaning forward
     assert.equal(of(1, 0, 0, 0, -1, 0, 0, 0, -1).split(',')[1], '-180'); // on its face
     stop();
-    await tick();
+    await new Promise((done) => setTimeout(done, 1050));
     assert.deepEqual(calls, [['motion.start', 20], ['motion.stop']]);
+  });
+
+  it('motion: what listens again at once, or beside others, does not switch the sensors', async () => {
+    const got: string[] = [];
+    let stop = onMotion(() => got.push('a'), { interval: 50 });
+    for (let i = 0; i < 5; i++) {
+      stop();
+      stop = onMotion(() => got.push('a'), { interval: 50 });
+    }
+    const second = onMotion(() => got.push('b'), { interval: 50 });
+    await tick();
+    assert.deepEqual(calls, [['motion.start', 50]]);
+    const fast = onMotion(() => {}, { interval: 20 });
+    fast();
+    second();
+    assert.deepEqual(calls, [['motion.start', 50], ['motion.start', 20], ['motion.start', 50]]);
+    listeners.get('motion')!([1, 2, 3, 4, 5, 6, 7, 8, 9, 1, 0, 0, 0, 1, 0, 0, 0, 1].join());
+    assert.deepEqual(got, ['a']);
+    stop();
+    await new Promise((done) => setTimeout(done, 1050));
+    assert.deepEqual(calls.slice(3), [['motion.stop']]);
+  });
+
+  it('motion: without sensors everyone is told, and asked again later', async () => {
+    answer = () => { throw new Error('no motion sensors'); };
+    const told: string[] = [];
+    const [a, b] = [1, 2].map((n) => onMotion(() => {}, { onError: (e) => told.push(`${n} ${e}`) }));
+    await tick();
+    assert.deepEqual([told, calls.length], [['1 no motion sensors', '2 no motion sensors'], 1]);
+    onMotion(() => {}, { onError: () => told.push('3') })();
+    await tick();
+    assert.equal(calls.length, 2);
+    a();
+    b();
+    await new Promise((done) => setTimeout(done, 1050));
   });
 
   it('camera: answers find their calls', async () => {
