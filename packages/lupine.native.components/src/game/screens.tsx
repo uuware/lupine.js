@@ -188,6 +188,7 @@ const Settings = (p: { game: Game }) => {
         <Row label={tr('settings.sound', 'Sound')} icon={icons.volume2} iconColor='#FF9500' right={<Switch value={g.sound} onValueChange={(on) => (g.setSound(on), g.play('click'))} testID='settings-sound' />} />
         <Row label={tr('settings.vibrate', 'Vibration')} icon={icons.vibrate} iconColor='#34C759' right={<Switch value={g.vibration} onValueChange={g.setVibration} testID='settings-vibrate' />} />
       </Section>
+      {g.settings?.()}
       <Section title={tr('settings.app_group', 'Application & Legal')}>
         {g.share && <Row label={tr('settings.share_app', 'Share App')} icon={icons.shareNodes} iconColor='#34C759' onPress={g.share} testID='settings-share' />}
         <Row label={tr('settings.privacy', 'Privacy Policy')} icon={icons.shield} iconColor='#32ADE6' right={<Icon name={icons.externalLink} size={16} color={col('textTertiary')} />} chevron={false} onPress={() => link(links.privacy)} />

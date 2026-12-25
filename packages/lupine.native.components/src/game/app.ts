@@ -1,4 +1,4 @@
-import { haptics } from 'lupine.native.core';
+import { Child, haptics } from 'lupine.native.core';
 import { addLnTexts, languageNames, lnJa, lnZhHans, untrack } from 'lupine.core';
 import { addTexts, setLanguages, Texts } from '../index';
 import { gameTexts } from './locales';
@@ -38,6 +38,8 @@ export interface GameOptions {
   music?: Music;
   share?: () => void;
   links?: { privacy?: string; terms?: string; website?: string; support?: string };
+  /** groups of rows that only this game has, on the page of the settings below the first group */
+  settings?: () => Child;
 }
 
 /** Called once, before anything is shown: languages, themes, settings, sounds. */

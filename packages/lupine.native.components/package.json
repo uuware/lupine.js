@@ -26,6 +26,8 @@
     "./game/stage": "./src/game/stage/index.ts",
     "./game/three": "./src/game/three/index.ts",
     "./game/view": "./src/game/view/index.ts",
+    "./game/world": "./src/game/world/index.ts",
+    "./game/world/view3": "./src/game/world/view3/index.ts",
     "./markdown": "./src/markdown.tsx",
     "./qrcode": "./src/qrcode/index.tsx",
     "./table": "./src/table/index.tsx",

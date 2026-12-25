@@ -12,6 +12,8 @@
   - `StageView` and `ThreeView` draw fewer pixels on phones whose graphics card is too slow for all of them, step by step; what lies over them stays sharp. `sharp` switches it off, `fps` limits the pictures in a second (30 for a scene behind the buttons of a first page).
 - `lupine.native.components/game` exports what it did, and everything of `game/logic` and `game/view`. Its `createSounds` takes `tones`, sounds of your own.
 - `game/stage`: a class of an app that extends `Node` may have a field `order` of its own; the stage kept something under that name.
+- New `lupine.native.components/game/world` (rules, no drawing) and `game/world/view3` (three.js): an engine for games in which one walks through a large land seen from above, hunts, gathers and crafts; a theme of data makes a game of it. It is still growing and may change; see its README.
+- `settings` of a game: groups of rows that only this game has, on its page of settings.
 
 ## 1.1.8 — 2026-12-22
 

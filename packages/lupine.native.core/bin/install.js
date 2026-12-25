@@ -20,7 +20,59 @@ const ask = (question) =>
     });
   });
 
-const run = (cmd, list) => execFileSync(cmd, list, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const run = (cmd, list, opts) => execFileSync(cmd, list, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+
+const MARKET_PROPS = [
+  'ro.product.marketname',
+  'ro.product.vendor.marketname',
+  'ro.product.odm.marketname',
+  'ro.config.marketing_name',
+  'ro.vendor.oplus.market.name',
+  'ro.oplus.market.name',
+  'ro.oppo.market.name',
+  'ro.vivo.market.name',
+  'ro.semc.product.name',
+  'persist.sys.device_name',
+  'persist.sys.market_name',
+];
+
+const parseProps = (exports.parseProps = (out) => {
+  const props = {};
+  for (const m of out.replace(/\r/g, '').matchAll(/^\[([^\]]+)\]: \[([^\]]*)\]$/gm)) props[m[1]] = m[2].trim();
+  return props;
+});
+
+/** Friendly Android device label: brand + marketing name (and model code when different). */
+const formatAndroidName = (exports.formatAndroidName = (props, deviceName, fallback) => {
+  const brandRaw = (props['ro.product.brand'] || props['ro.product.vendor.brand'] || '').trim();
+  const makerRaw = (props['ro.product.manufacturer'] || props['ro.product.vendor.manufacturer'] || '').trim();
+  const brand = brandRaw && makerRaw && brandRaw.toLowerCase() === makerRaw.toLowerCase() ? makerRaw : brandRaw || makerRaw;
+  const model = (props['ro.product.model'] || props['ro.product.vendor.model'] || fallback || '').trim();
+  const market =
+    MARKET_PROPS.map((k) => (props[k] || '').trim()).find(Boolean) ||
+    (deviceName && deviceName.trim() && deviceName.trim() !== 'null' ? deviceName.trim() : '');
+
+  const norm = (s) => s.toLowerCase().replace(/[\s_-]+/g, '');
+  const base = market || model;
+  if (!base) return brand || '';
+  const withBrand = brand && !base.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${base}` : base;
+  return model && !norm(withBrand).includes(norm(model)) ? `${withBrand} (${model})` : withBrand;
+});
+
+const androidName = (adb, id, fallback) => {
+  try {
+    const props = parseProps(run(adb, ['-s', id, 'shell', 'getprop'], { timeout: 3000 }));
+    let deviceName = '';
+    if (!MARKET_PROPS.some((k) => props[k])) {
+      try {
+        deviceName = run(adb, ['-s', id, 'shell', 'settings', 'get', 'global', 'device_name'], { timeout: 2000 }).trim();
+      } catch {}
+    }
+    return formatAndroidName(props, deviceName, fallback) || fallback || id;
+  } catch {
+    return fallback || id;
+  }
+};
 
 /** Phones and tablets that are connected: { id, name, ready, note } */
 const devices = (exports.devices = (platform, adb) => {
@@ -34,7 +86,8 @@ const devices = (exports.devices = (platform, adb) => {
         const [id, state, ...rest] = line.split(/\s+/);
         const model = (rest.find((p) => p.startsWith('model:')) || '').slice(6).replace(/_/g, ' ');
         const notes = { unauthorized: 'allow USB debugging on the phone', offline: 'offline: plug it in again' };
-        return { id, name: model || id, ready: state === 'device', note: notes[state] || (state === 'device' ? '' : state) };
+        const ready = state === 'device';
+        return { id, name: (ready ? androidName(adb, id, model) : model) || id, ready, note: notes[state] || (ready ? '' : state) };
       });
   }
   // iOS: devices paired with this Mac; "disconnected" ones are reached when needed, "unavailable" ones not
