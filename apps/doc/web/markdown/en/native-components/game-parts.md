@@ -106,13 +106,15 @@ Lengths are points and y goes down. A step is 1/60 second (`dt`). Only `+ - * /`
 | | |
 | --- | --- |
 | shapes | `circle(r)`, `box(w, h, round)`, `capsule(a, b, r)`, `hull(points, round)`; a body can have several (at most 32) |
-| `world.add(options)` | `x`, `y`, `angle`, `fixed`, `driven`, `sensor`, `density`, `friction`, `bounce`, `vx`, `vy`, `spin`, `drag`, `gravity`, `turns`, `group` and `touches` (bits), `data` |
+| `world.add(options)` | `x`, `y`, `angle`, `fixed`, `driven`, `sensor`, `density`, `friction`, `bounce`, `vx`, `vy`, `spin`, `drag`, `gravity`, `turns`, `weight` (the middle of its mass: low in a round body, and it stands up again), `asleep` (it rests already), `group` and `touches` (bits), `data` |
 | `world.join(options)` | `kind`: `pin`, `rod`, `rope`; `spring` and `damping` make it soft, `strength` lets it break |
 | `addRope(world, { a, b })` | a rope of small bodies between two places |
 | `world.move(body, x, y)` | a `driven` body goes there and pushes what is in its way |
 | `world.hits()` | what began to touch in the last step, with its place and speed |
 | `world.at(x, y)`, `ray`, `touching`, `quiet` | questions |
-| `world.save()`, `load(numbers)` | go on from there later |
+| `world.pairs((a, b) => …)` | all bodies that touch now, two by two: what may join, break, burn |
+| `world.reshape(body, shapes)` | other shapes, for a body that grows |
+| `world.save()`, `load(numbers)` | go on from there later, exactly as without the break |
 
 ## Touches and effects
 
@@ -184,6 +186,8 @@ export const Balloons = () => (
 | `Frames` | pictures one after the other: `fps`, `loop`, `onEnd`, `play(frames)` |
 | `Panel` | a picture whose corners stay as they are when it is made larger |
 | `Mesh` | triangles of your own: water, ropes, the output of skeleton runtimes |
+| `Shader` | a rectangle whose colors a small program of your own computes on the graphics card (GLSL): `vec4 shade(vec2 uv)`, with `uniforms`, a `texture` as `picture(uv)` and `size`: liquid, fire, fog |
+| `Direct` | what the game draws itself with WebGL, at its place between the others: `new Direct(({ gl, world, alpha, width, height, ratio }) => …)`: tens of thousands of grains, a program with textures of its own |
 | `onTouch(t)` | the front node under the finger hears it, then its parents (`t.stop()` ends that); a finger stays with the node on which it was put down. `hit`: another area |
 | `onUpdate(seconds)` `onRemove()` | before each frame, and when the node is gone |
 

@@ -1,8 +1,9 @@
 import assert from 'node:assert';
 import { describe, it } from 'node:test';
 import { boxesTouch, discsTouch, discTouchesBox, loadAll, wayOut } from '../logic';
-import { Frames, inOrder, Node, nodeAt, Panel, Pen, place, Sprite, updateTree } from './nodes';
-import { createShelves, sheetFrames } from './textures';
+import { Direct, Frames, inOrder, Node, nodeAt, Panel, Pen, place, Shader, Sprite, updateTree } from './nodes';
+import { createRenderer, shadeFragment } from './renderer';
+import { createShelves, premultiplied, sheetFrames } from './textures';
 
 const texture = (width: number, height: number) => ({ width, height, page: { gl: null, size: { w: 100, h: 100 } }, x: 0, y: 0, w: width, h: height });
 const all = (n: Node) => {
@@ -46,6 +47,22 @@ describe('nodes', () => {
     front.clip = { x: 0, y: 0, w: 10, h: 10 };
     assert.strictEqual(nodeAt(root, 80, 55), null);
   });
+  it('the order is kept, and found again when something moves', () => {
+    const root = new Node();
+    const [a, b, c] = [1, 0, 0.5].map((z) => root.add(new Node({ z })));
+    assert.deepStrictEqual(inOrder(root), [b, c, a]);
+    assert.strictEqual(inOrder(root), inOrder(root));
+    // equal ones as they were added
+    c.z = 1;
+    assert.deepStrictEqual(inOrder(root), [b, a, c]);
+    const d = root.add(new Node({ z: 0.2 }));
+    assert.deepStrictEqual(inOrder(root), [b, d, a, c]);
+    b.remove();
+    assert.deepStrictEqual(inOrder(root), [d, a, c]);
+    root.sortByY = true;
+    [a.y, c.y, d.y] = [3, 2, 1];
+    assert.deepStrictEqual(inOrder(root), [d, c, a]);
+  });
   it('a tree that changes while it is updated; removing', () => {
     const root = new Node();
     const log: string[] = [];
@@ -88,6 +105,13 @@ describe('nodes', () => {
 });
 
 describe('pages, sheets, loading, overlap', () => {
+  it('colors times alpha', () => {
+    const pixels = [10, 20, 30, 255, 200, 100, 50, 128, 255, 255, 255, 1, 9, 9, 9, 0];
+    const expected = pixels.map((v, i) => (i % 4 === 3 ? v : Math.floor((v * pixels[i - (i % 4) + 3] + 127) / 255)));
+    assert.deepStrictEqual([...premultiplied(new Uint8Array(pixels))], expected);
+    // a part of a larger buffer that doesn't begin at a whole pixel
+    assert.deepStrictEqual([...premultiplied(new Uint8Array([7, ...pixels]).subarray(1))], expected);
+  });
   it('pictures on a page never overlap', () => {
     const put = createShelves(256, 256);
     const placed: { x: number; y: number; w: number; h: number }[] = [];
@@ -125,5 +149,38 @@ describe('pages, sheets, loading, overlap', () => {
     assert.ok(discTouchesBox({ x: 12, y: 5, r: 3 }, b) && !discTouchesBox({ x: 13, y: 13, r: 4 }, b));
     assert.deepStrictEqual(wayOut({ x: 8, y: 2, w: 5, h: 5 }, b), { x: 2, y: 0 });
     assert.strictEqual(wayOut({ x: 20, y: 2, w: 5, h: 5 }, b), null);
+  });
+});
+
+describe('a program of the game', () => {
+  it('is built once and gets its numbers', () => {
+    const calls: [string, ...any[]][] = [];
+    const active = [{ name: 'time', type: 1, size: 1 }, { name: 'levels[0]', type: 3, size: 2 }, { name: 'page', type: 9, size: 1 }];
+    const gl: any = new Proxy({ FLOAT: 1, FLOAT_VEC2: 2, FLOAT_VEC3: 3, FLOAT_VEC4: 4, ACTIVE_UNIFORMS: 'n', drawingBufferWidth: 100, drawingBufferHeight: 100 } as any, {
+      get: (own, name: string) =>
+        name in own ? own[name] : name === 'getProgramParameter' ? (_: any, what: any) => (what === 'n' ? active.length : true) : name === 'getActiveUniform' ? (_: any, i: number) => active[i] : name === 'getUniformLocation' ? (_: any, n: string) => n
+          : (...a: any[]) => (calls.push([name, ...a.map((v) => (v instanceof Float32Array ? [...v] : v))]), /^getShader/.test(name) || /^create/.test(name) ? {} : undefined),
+    });
+    const root = new Node();
+    const s = root.add(new Shader('uniform float time; uniform vec3 levels[2]; vec4 shade(vec2 uv) { return vec4(1.); }', 40, 20, { x: 50, y: 50, uniforms: { time: 2, levels: [1, 2, 3, 4, 5, 6], nobody: 7 } }));
+    assert.deepStrictEqual(s.bounds(), { x: -20, y: -10, w: 40, h: 20 });
+    const r = createRenderer(gl);
+    const before = calls.filter(([n]) => n === 'linkProgram').length;
+    assert.deepStrictEqual(r.render(root, 100, 100, [0, 0, 0, 0]), { calls: 1, quads: 0 });
+    s.uniforms.time = 3;
+    r.render(root, 100, 100, [0, 0, 0, 0]);
+    assert.strictEqual(calls.filter(([n]) => n === 'linkProgram').length, before + 1);
+    assert.deepStrictEqual(calls.filter(([n, at]) => n === 'uniform1fv' && at === 'time').map((c) => c[2]), [[2], [3]]);
+    assert.deepStrictEqual(calls.find(([n]) => n === 'uniform3fv'), ['uniform3fv', 'levels[0]', [1, 2, 3, 4, 5, 6]]);
+    assert.ok(shadeFragment(s.source).includes('uniform vec3 levels[2]'));
+    // what the game draws itself: in its place, and the stage goes on as before
+    const seen: any[] = [];
+    const d = root.add(new Direct((at) => seen.push([at.world.tx, at.world.a, at.alpha, at.width, at.ratio]), { x: 30, y: 7, scale: 2, alpha: 0.5 }));
+    root.add(new Shader(s.source, 40, 20, { uniforms: { time: 9 } }));
+    calls.length = 0;
+    assert.deepStrictEqual(r.render(root, 50, 100, [0, 0, 0, 0]), { calls: 3, quads: 0 });
+    assert.deepStrictEqual(seen, [[30, 2, 0.5, 50, 2]]);
+    assert.strictEqual(calls.filter(([n]) => n === 'useProgram').length, 2);
+    assert.ok(d.bounds() === null);
   });
 });

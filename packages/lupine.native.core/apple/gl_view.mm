@@ -192,7 +192,13 @@ class LayerSurface : public gl::Surface {
 - (void)open {
   if (_gone) return;
   _options.es = !TARGET_OS_OSX;
+#if TARGET_OS_OSX
   self.layer.opaque = !_options.alpha;
+#else
+  // an opaque layer goes to the screen by a way of its own on iOS, and then every third picture comes too late (40
+  // instead of 60 a second), however little is drawn. Without alpha all pixels are opaque anyway, see copyTo
+  self.layer.opaque = NO;
+#endif
   try {
     _context = gl::Context::open(std::make_unique<LayerSurface>(self.layer), _options);
   } catch (const std::exception& e) {

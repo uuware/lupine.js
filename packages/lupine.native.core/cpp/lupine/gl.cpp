@@ -764,7 +764,12 @@ void Context::copyTo(GLuint target, int width, int height, bool flip) {
   gl.BindFramebuffer(kReadFramebuffer, source);
   gl.BindFramebuffer(kDrawFramebuffer, target);
   gl.BlitFramebuffer(0, 0, width_, height_, 0, flip ? height : 0, width, flip ? 0 : height, kColorBufferBit, same ? kNearest : kLinear);
-  if (!options.alpha && !options.es) {
+#ifdef __APPLE__
+  constexpr bool opaqueLayer = false; // see apple/gl_view.mm
+#else
+  const bool opaqueLayer = options.es;
+#endif
+  if (!options.alpha && !opaqueLayer) {
     // nothing behind it is to be seen
     const GLfloat opaque[4] = {0, 0, 0, 1};
     gl.ColorMask(0, 0, 0, 1);

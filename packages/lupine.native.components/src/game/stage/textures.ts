@@ -48,6 +48,21 @@ export const sheetFrames = (json: any): { [name: string]: { x: number; y: number
   return out;
 };
 
+/** Colors times alpha. Whole pixels at once: most of them are clear or full, and phones run this without a compiler. */
+export const premultiplied = (data: Uint8Array): Uint8Array => {
+  const out = new Uint32Array(data.length >> 2);
+  const from = data.byteOffset % 4 ? new Uint32Array(data.slice().buffer) : new Uint32Array(data.buffer, data.byteOffset, data.length >> 2);
+  // the length is asked once: without a compiler that is a call for each pixel
+  for (let i = 0, n = from.length; i < n; i++) {
+    const p = from[i];
+    if (!p) continue;
+    const a = p >>> 24;
+    if (a === 255) out[i] = p;
+    else if (a) out[i] = (((p & 255) * a + 127) / 255) | ((((p >>> 8) & 255) * a + 127) / 255) << 8 | ((((p >>> 16) & 255) * a + 127) / 255) << 16 | a << 24;
+  }
+  return new Uint8Array(out.buffer);
+};
+
 const size = 2048;
 /**
  * Puts pictures together in few large ones, so that a whole stage is drawn at once. Pictures are painted (with the canvas
@@ -76,21 +91,7 @@ export const createTextures = (gl: any, scale: number) => {
   };
   const upload = (t: Texture, data: Uint8Array) => {
     // colors times alpha: soft edges stay clean when the picture is made smaller or larger
-    const out = new Uint8Array(data.length);
-    for (let i = 0; i < data.length; i += 4) {
-      const a = data[i + 3];
-      if (!a) continue;
-      if (a === 255) {
-        out[i] = data[i];
-        out[i + 1] = data[i + 1];
-        out[i + 2] = data[i + 2];
-      } else {
-        out[i] = (data[i] * a + 127) / 255;
-        out[i + 1] = (data[i + 1] * a + 127) / 255;
-        out[i + 2] = (data[i + 2] * a + 127) / 255;
-      }
-      out[i + 3] = a;
-    }
+    const out = premultiplied(data);
     gl.bindTexture(gl.TEXTURE_2D, t.page.gl);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, t.x, t.y, t.w, t.h, gl.RGBA, gl.UNSIGNED_BYTE, out);

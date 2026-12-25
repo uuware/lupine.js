@@ -77,6 +77,8 @@ export interface BodyOptions {
   spinDrag?: number;
   /** false: it doesn't turn */
   turns?: boolean;
+  /** where the middle of its mass is, in its own coordinates (default: as its shapes say): low in a round body, and it stands up again like a tumbler toy */
+  weight?: Vec;
   /** 1: as the others; 0: floats */
   gravity?: number;
   /** touches are reported, nothing is pushed */
@@ -84,19 +86,21 @@ export interface BodyOptions {
   /** bits: what it is, and what it touches */
   group?: number;
   touches?: number;
+  /** true: it rests already (a pile that is put together from numbers of an earlier game) until something wakes it */
+  asleep?: boolean;
   /** anything of the game */
   data?: any;
 }
-export interface Body extends Required<Omit<BodyOptions, 'angle' | 'shapes'>> {
+export interface Body extends Required<Omit<BodyOptions, 'angle' | 'shapes' | 'weight'>> {
   readonly id: number;
   shapes: BodyShape[];
   angle: number;
   /** cos and sin of the angle */
   turn: Vec;
   mass: number;
-  asleep: boolean;
 }
 interface Inner extends Body {
+  weight?: Vec;
   invMass: number;
   invInertia: number;
   cx: number;
@@ -105,13 +109,51 @@ interface Inner extends Body {
   /** the middle of its mass in its own coordinates */
   middle: Vec;
   moved: Vec & { angle: number };
+  parts: Part[];
+  /** its parts have to be looked at though it doesn't move: it is new, or was put somewhere */
+  fresh: boolean;
+  /** of the bodies that touch or hang together: the way to the first one */
+  up: Inner | null;
+  least: number;
 }
+/** A shape in the world, with a box around it. */
+interface Part {
+  b: Inner;
+  s: number;
+  n: number;
+  r: number;
+  /** corners and the directions of the sides, from the middle of the body in its own coordinates; then in the world */
+  lx: number[];
+  ly: number[];
+  lnx: number[];
+  lny: number[];
+  x: number[];
+  y: number[];
+  nx: number[];
+  ny: number[];
+  /** a circle around it: its middle (own and in the world) and radius */
+  lmx: number;
+  lmy: number;
+  mx: number;
+  my: number;
+  round: number;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+// Everything that is done in each step works on plain numbers in objects that stay: phones run this without a compiler,
+// where lists and small objects that are made and thrown away cost more than the physics itself.
 interface Point {
-  /** from the middle of the body, in its own coordinates and in the world */
-  la: Vec;
-  lb: Vec;
-  ra: Vec;
-  rb: Vec;
+  /** from the middle of the bodies: in the world, and in their own coordinates */
+  rax: number;
+  ray: number;
+  rbx: number;
+  rby: number;
+  lax: number;
+  lay: number;
+  lbx: number;
+  lby: number;
   gap: number;
   id: number;
   normal: number;
@@ -122,17 +164,24 @@ interface Point {
   speed: number;
 }
 interface Contact {
+  key: number;
   a: Inner;
   b: Inner;
   nx: number;
   ny: number;
-  points: Point[];
+  /** how many of the two points there are */
+  n: number;
+  p: Point;
+  q: Point;
   friction: number;
   bounce: number;
   sensor: boolean;
   /** it has been told */
   struck: boolean;
+  /** the step in which it was seen last */
+  seen: number;
 }
+const newPoint = (): Point => ({ rax: 0, ray: 0, rbx: 0, rby: 0, lax: 0, lay: 0, lbx: 0, lby: 0, gap: 0, id: 0, normal: 0, tangent: 0, most: 0, massN: 0, massT: 0, speed: 0 });
 export interface Hit {
   a: Body;
   b: Body;
@@ -202,10 +251,15 @@ export const createWorld = (o: WorldOptions = {}) => {
   const canSleep = o.sleep ?? true;
   let bodies: Inner[] = [];
   let joints: InnerJoint[] = [];
-  let contacts = new Map<number, Contact>();
+  /** by the numbers of what touches, and in their order */
+  const contacts = new Map<number, Contact>();
+  let touches: Contact[] = [];
+  /** all shapes from left to right */
+  let row: Part[] = [];
   let hits: Hit[] = [];
   let ids = 1;
   let steps = 0;
+  let looks = 0;
 
   const soft = (hertz: number, ratio: number) => {
     const w = 2 * Math.PI * hertz;
@@ -253,12 +307,34 @@ export const createWorld = (o: WorldOptions = {}) => {
       inertia += i;
     }
     const still = b.fixed || b.driven;
-    b.middle = area > 0 && !still ? { x: mx / area, y: my / area } : { x: 0, y: 0 };
+    const middle = area > 0 && !still ? { x: mx / area, y: my / area } : { x: 0, y: 0 };
+    b.middle = b.weight && !still ? { ...b.weight } : middle;
     b.mass = area * b.density;
     b.invMass = still || !b.mass ? 0 : 1 / b.mass;
-    const around = (inertia - area * dot(b.middle, b.middle)) * b.density;
+    const off = sub(b.middle, middle);
+    const around = (inertia - area * dot(middle, middle) + area * dot(off, off)) * b.density;
     b.invInertia = still || !b.turns || around <= 0 ? 0 : 1 / around;
     place(b);
+    b.fresh = true;
+    const old = b.parts;
+    b.parts = b.shapes.map((shape, s) => {
+      const lx = shape.points.map((p) => p.x - b.middle.x);
+      const ly = shape.points.map((p) => p.y - b.middle.y);
+      const n = lx.length;
+      const [lnx, lny]: [number[], number[]] = [[], []];
+      for (let i = 0; n > 1 && i < n; i++) {
+        const [ex, ey] = [lx[(i + 1) % n] - lx[i], ly[(i + 1) % n] - ly[i]];
+        const l = Math.sqrt(ex * ex + ey * ey);
+        lnx.push(l < 1e-9 ? 0 : ey / l);
+        lny.push(l < 1e-9 ? 0 : -ex / l);
+      }
+      const lmx = lx.reduce((a, v) => a + v, 0) / n;
+      const lmy = ly.reduce((a, v) => a + v, 0) / n;
+      const far = Math.sqrt(lx.reduce((a, v, i) => Math.max(a, (v - lmx) * (v - lmx) + (ly[i] - lmy) * (ly[i] - lmy)), 0));
+      return { b, s, n, r: shape.radius, lx, ly, lnx, lny, x: lx.slice(), y: ly.slice(), nx: lnx.slice(), ny: lny.slice(), lmx, lmy, mx: 0, my: 0, round: far + shape.radius + 1e-6, x1: 0, y1: 0, x2: 0, y2: 0 };
+    });
+    if (old.length) row = row.filter((p) => p.b !== b);
+    row.push(...b.parts);
   };
   /** the middle of the mass from the place, and the other way round */
   const place = (b: Inner) => {
@@ -279,199 +355,376 @@ export const createWorld = (o: WorldOptions = {}) => {
     b.asleep = false;
     (b as Inner).still = 0;
   };
+  /** what touches a body that isn't as it was */
+  const wakeAround = (b: Body) => {
+    for (const c of touches) if (c.a === b || c.b === b) wake(c.a === b ? c.b : c.a);
+  };
 
-  // ---- where two shapes touch: a normal from a to b, one or two points with the gap between the shapes (negative: inside)
-  type Touch = { nx: number; ny: number; points: { x: number; y: number; gap: number; id: number }[] } | null;
   const nearest = (p: Vec, a: Vec, b: Vec) => {
     const e = sub(b, a);
     const l = dot(e, e);
     const t = l > 0 ? Math.max(0, Math.min(1, dot(sub(p, a), e) / l)) : 0;
     return { x: a.x + e.x * t, y: a.y + e.y * t };
   };
-  const roundTouch = (p: Vec, q: Vec, ra: number, rb: number, id: number, far: number): Touch => {
-    const d = sub(q, p);
-    const l = Math.sqrt(dot(d, d));
-    if (l - ra - rb > far) return null;
-    const n = l > 1e-9 ? { x: d.x / l, y: d.y / l } : { x: 0, y: -1 };
+
+  // ---- where two shapes touch: a direction from the first to the second, one or two points with the gap between the
+  // shapes (negative: inside). The answer is in `hit`; how many points there are is returned.
+  const hit = { nx: 0, ny: 0, x0: 0, y0: 0, gap0: 0, id0: 0, x1: 0, y1: 0, gap1: 0, id1: 0 };
+  /** two round ends, at px, py and qx, qy */
+  const roundTouch = (px: number, py: number, qx: number, qy: number, ra: number, rb: number, id: number, far: number): number => {
+    const dx = qx - px;
+    const dy = qy - py;
+    const l = Math.sqrt(dx * dx + dy * dy);
     const gap = l - ra - rb;
+    if (gap > far) return 0;
+    const nx = l > 1e-9 ? dx / l : 0;
+    const ny = l > 1e-9 ? dy / l : -1;
     const m = ra + gap / 2;
-    return { nx: n.x, ny: n.y, points: [{ x: p.x + n.x * m, y: p.y + n.y * m, gap, id }] };
+    hit.nx = nx;
+    hit.ny = ny;
+    hit.x0 = px + nx * m;
+    hit.y0 = py + ny * m;
+    hit.gap0 = gap;
+    hit.id0 = id;
+    return 1;
   };
-  /** the side of a that is farthest from b */
-  const farthest = (a: Vec[], b: Vec[]) => {
-    let best = { gap: -Infinity, side: 0, nx: 0, ny: 0 };
-    for (let i = 0; i < a.length; i++) {
-      const [p, q] = [a[i], a[(i + 1) % a.length]];
-      const e = sub(q, p);
-      const l = Math.sqrt(dot(e, e));
-      if (l < 1e-9) continue;
-      const n = { x: e.y / l, y: -e.x / l };
-      let least = Infinity;
-      for (const v of b) least = Math.min(least, (v.x - p.x) * n.x + (v.y - p.y) * n.y);
-      if (least > best.gap) best = { gap: least, side: i, nx: n.x, ny: n.y };
-    }
-    return best;
-  };
-  const touch = (a: Vec[], ra: number, b: Vec[], rb: number, far: number): Touch => {
-    if (a.length === 1 && b.length === 1) return roundTouch(a[0], b[0], ra, rb, 0, far);
-    if (a.length === 1 || b.length === 1) {
-      const flip = a.length === 1;
-      const [poly, rp, c, rc] = flip ? [b, rb, a[0], ra] : [a, ra, b[0], rb];
-      let t: Touch;
-      const best = poly.length > 2 ? farthest(poly, [c]) : null;
-      if (best && best.gap <= 0) {
-        // the middle of the circle is inside
-        const gap = best.gap - rp - rc;
-        const m = -best.gap + rp + gap / 2;
-        t = { nx: best.nx, ny: best.ny, points: [{ x: c.x + best.nx * m, y: c.y + best.ny * m, gap, id: 0 }] };
-      } else {
-        let [q, least, id] = [poly[0], Infinity, 0];
-        for (let i = 0; i < (poly.length === 2 ? 1 : poly.length); i++) {
-          const p = nearest(c, poly[i], poly[(i + 1) % poly.length]);
-          const d = dot(sub(c, p), sub(c, p));
-          if (d < least) [q, least, id] = [p, d, i];
+  /** the side of a that is farthest from b, and how far */
+  let farGap = 0;
+  const farthest = (a: Part, b: Part): number => {
+    let side = 0;
+    farGap = -Infinity;
+    // first only the sides that look at the middle of the other one: if there is a gap, it is at one of them
+    for (let all = 0; all < 2 && farGap <= 0; all++)
+      for (let i = 0; i < a.n; i++) {
+        const nx = a.nx[i];
+        const ny = a.ny[i];
+        if (nx === 0 && ny === 0) continue;
+        const own = a.x[i] * nx + a.y[i] * ny;
+        if (!all && b.mx * nx + b.my * ny <= own) continue;
+        let least = Infinity;
+        for (let k = 0; k < b.n; k++) {
+          const d = b.x[k] * nx + b.y[k] * ny;
+          if (d < least) least = d;
         }
-        t = roundTouch(q, c, rp, rc, id, far);
+        least -= own;
+        if (least > farGap) {
+          farGap = least;
+          side = i;
+        }
       }
-      return t && flip ? { ...t, nx: -t.nx, ny: -t.ny } : t;
-    }
-    const [sa, sb] = [farthest(a, b), farthest(b, a)];
-    if (sa.gap > ra + rb + far || sb.gap > ra + rb + far) return null;
-    // corners that are nearer to each other than to a side
-    if ((ra + rb > 0 && Math.max(sa.gap, sb.gap) > 0.1 * slop) || a.length === 2 || b.length === 2) {
-      let best: { p: Vec; q: Vec; d: number; corners: boolean } | null = null;
-      const look = (v: Vec, list: Vec[], swap: boolean) => {
-        for (let i = 0; i < (list.length === 2 ? 1 : list.length); i++) {
-          const [s, e] = [list[i], list[(i + 1) % list.length]];
-          const p = nearest(v, s, e);
-          const d = dot(sub(v, p), sub(v, p));
-          if (!best || d < best.d - 1e-9) best = { p: swap ? p : v, q: swap ? v : p, d, corners: (p.x === s.x && p.y === s.y) || (p.x === e.x && p.y === e.y) };
+    return side;
+  };
+  /** a shape with corners and a circle */
+  const sideTouch = (a: Part, c: Part, far: number): number => {
+    const x = c.x[0];
+    const y = c.y[0];
+    let side = 0;
+    if (a.n > 2) {
+      let best = -Infinity;
+      for (let i = 0; i < a.n; i++) {
+        const d = (x - a.x[i]) * a.nx[i] + (y - a.y[i]) * a.ny[i];
+        if (d > best && (a.nx[i] !== 0 || a.ny[i] !== 0)) {
+          best = d;
+          side = i;
         }
-      };
-      for (const v of a) look(v, b, false);
-      for (const v of b) look(v, a, true);
-      const { p, q, d, corners } = best!;
-      if (corners && d > 1e-12 && Math.max(sa.gap, sb.gap) > 0) return roundTouch(p, q, ra, rb, 100, far);
+      }
+      if (best - a.r - c.r > far) return 0;
+      if (best <= 0) {
+        // the middle of the circle is inside
+        const gap = best - a.r - c.r;
+        const m = -best + a.r + gap / 2;
+        hit.nx = a.nx[side];
+        hit.ny = a.ny[side];
+        hit.x0 = x + hit.nx * m;
+        hit.y0 = y + hit.ny * m;
+        hit.gap0 = gap;
+        hit.id0 = 0;
+        return 1;
+      }
     }
-    // the sides that face each other, cut to each other
-    const flip = sb.gap > sa.gap + 0.1 * slop;
-    const [ref, inc, best, rr, ri] = flip ? [b, a, sb, rb, ra] : [a, b, sa, ra, rb];
-    const n = { x: best.nx, y: best.ny };
-    const [r1, r2] = [ref[best.side], ref[(best.side + 1) % ref.length]];
-    let [side, least] = [0, Infinity];
-    for (let i = 0; i < inc.length; i++) {
-      const e = sub(inc[(i + 1) % inc.length], inc[i]);
-      const l = Math.sqrt(dot(e, e)) || 1;
-      const d = (e.y * n.x - e.x * n.y) / l;
-      if (d < least) [side, least] = [i, d];
+    // the nearest place of that side
+    const px = a.x[side];
+    const py = a.y[side];
+    const j = side + 1 === a.n ? 0 : side + 1;
+    const ex = a.x[j] - px;
+    const ey = a.y[j] - py;
+    const l = ex * ex + ey * ey;
+    let t = l > 0 ? ((x - px) * ex + (y - py) * ey) / l : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return roundTouch(px + ex * t, py + ey * t, x, y, a.r, c.r, 0, far);
+  };
+  const touch = (a: Part, b: Part, far: number): number => {
+    if (a.n === 1) {
+      if (b.n === 1) return roundTouch(a.x[0], a.y[0], b.x[0], b.y[0], a.r, b.r, 0, far);
+      const n = sideTouch(b, a, far);
+      hit.nx = -hit.nx;
+      hit.ny = -hit.ny;
+      return n;
     }
-    const [i1, i2] = [inc[side], inc[(side + 1) % inc.length]];
-    const t = { x: -n.y, y: n.x };
-    const [lo, hi] = [dot(r1, t), dot(r2, t)].sort((x, y) => x - y);
-    const [d1, d2] = [dot(i1, t), dot(i2, t)];
-    const cut = (want: number) => (Math.abs(d2 - d1) < 1e-9 ? 0 : Math.max(0, Math.min(1, (want - d1) / (d2 - d1))));
-    const ends = [
-      { k: d1 < lo ? cut(lo) : d1 > hi ? cut(hi) : 0, id: 0 },
-      { k: d2 < lo ? cut(lo) : d2 > hi ? cut(hi) : 1, id: 1 },
-    ];
-    const points = [];
-    for (const { k, id } of ends) {
-      const p = { x: i1.x + (i2.x - i1.x) * k, y: i1.y + (i2.y - i1.y) * k };
-      const deep = dot(sub(p, r1), n);
-      const gap = deep - rr - ri;
+    if (b.n === 1) return sideTouch(a, b, far);
+    const radii = a.r + b.r;
+    const sideA = farthest(a, b);
+    const gapA = farGap;
+    if (gapA > radii + far) return 0;
+    const sideB = farthest(b, a);
+    const gapB = farGap;
+    if (gapB > radii + far) return 0;
+    // the sides that face each other
+    const flip = gapB > gapA + 0.1 * slop;
+    const ref = flip ? b : a;
+    const inc = flip ? a : b;
+    const i1 = flip ? sideB : sideA;
+    const i2 = i1 + 1 === ref.n ? 0 : i1 + 1;
+    const nx = ref.nx[i1];
+    const ny = ref.ny[i1];
+    let k1 = 0;
+    let least = Infinity;
+    for (let i = 0; i < inc.n; i++) {
+      const d = inc.nx[i] * nx + inc.ny[i] * ny;
+      if (d < least && (inc.nx[i] !== 0 || inc.ny[i] !== 0)) {
+        least = d;
+        k1 = i;
+      }
+    }
+    const k2 = k1 + 1 === inc.n ? 0 : k1 + 1;
+    const r1x = ref.x[i1];
+    const r1y = ref.y[i1];
+    const r2x = ref.x[i2];
+    const r2y = ref.y[i2];
+    const q1x = inc.x[k1];
+    const q1y = inc.y[k1];
+    const q2x = inc.x[k2];
+    const q2y = inc.y[k2];
+    // along the side: where the ends of the other one are
+    const tx = -ny;
+    const ty = nx;
+    const lo0 = r1x * tx + r1y * ty;
+    const hi0 = r2x * tx + r2y * ty;
+    const lo = lo0 < hi0 ? lo0 : hi0;
+    const hi = lo0 < hi0 ? hi0 : lo0;
+    const d1 = q1x * tx + q1y * ty;
+    const d2 = q2x * tx + q2y * ty;
+    if (((gapA > gapB ? gapA : gapB) > 0.1 * slop && radii > 0) || a.n === 2 || b.n === 2) {
+      // the nearest places of the two sides: are both of them corners?
+      const ux = r2x - r1x;
+      const uy = r2y - r1y;
+      const vx = q2x - q1x;
+      const vy = q2y - q1y;
+      const wx = r1x - q1x;
+      const wy = r1y - q1y;
+      const uu = ux * ux + uy * uy;
+      const vv = vx * vx + vy * vy;
+      const uv = ux * vx + uy * vy;
+      const uw = ux * wx + uy * wy;
+      const vw = vx * wx + vy * wy;
+      const det = uu * vv - uv * uv;
+      let j = det > 1e-9 * uu * vv ? (uv * vw - uw * vv) / det : 0;
+      j = j < 0 ? 0 : j > 1 ? 1 : j;
+      let k = (uv * j + vw) / vv;
+      if (k < 0 || k > 1) {
+        k = k < 0 ? 0 : 1;
+        j = (uv * k - uw) / uu;
+        j = j < 0 ? 0 : j > 1 ? 1 : j;
+      }
+      const beside = d1 < lo ? d2 < lo : d1 > hi && d2 > hi;
+      // sides that lie on each other are cut to each other below, even if their corners are at the same place
+      if ((j === 0 || j === 1) && (k === 0 || k === 1) && (beside || (least > -0.999 && (gapA > gapB ? gapA : gapB) > 0.1 * slop))) {
+        const px = j ? r2x : r1x;
+        const py = j ? r2y : r1y;
+        const qx = k ? q2x : q1x;
+        const qy = k ? q2y : q1y;
+        return flip ? roundTouch(qx, qy, px, py, a.r, b.r, 1, far) : roundTouch(px, py, qx, qy, a.r, b.r, 1, far);
+      }
+    }
+    // cut to each other
+    let count = 0;
+    for (let e = 0; e < 2; e++) {
+      const own = e ? d2 : d1;
+      let k = e;
+      if (own < lo || own > hi) {
+        const want = own < lo ? lo : hi;
+        k = Math.abs(d2 - d1) < 1e-9 ? 0 : (want - d1) / (d2 - d1);
+        k = k < 0 ? 0 : k > 1 ? 1 : k;
+      }
+      const x = q1x + (q2x - q1x) * k;
+      const y = q1y + (q2y - q1y) * k;
+      const deep = (x - r1x) * nx + (y - r1y) * ny;
+      const gap = deep - radii;
       if (gap > far) continue;
-      const m = -deep + rr + gap / 2;
-      points.push({ x: p.x + n.x * m, y: p.y + n.y * m, gap, id: (flip ? 200 : 0) + best.side * 8 + side * 2 + id });
+      const m = -deep + ref.r + gap / 2;
+      const id = ((flip ? 1 : 0) * 4096 + i1 * 64 + k1) * 2 + e + 2;
+      if (count++) {
+        hit.x1 = x + nx * m;
+        hit.y1 = y + ny * m;
+        hit.gap1 = gap;
+        hit.id1 = id;
+      } else {
+        hit.x0 = x + nx * m;
+        hit.y0 = y + ny * m;
+        hit.gap0 = gap;
+        hit.id0 = id;
+      }
     }
-    if (!points.length) return null;
-    return { nx: flip ? -n.x : n.x, ny: flip ? -n.y : n.y, points };
+    hit.nx = flip ? -nx : nx;
+    hit.ny = flip ? -ny : ny;
+    return count;
   };
 
-  const collide = () => {
-    const linked = new Set(joints.filter((j) => !j.collide && j.b).map((j) => Math.min(j.a.id, j.b!.id) * 2097152 + Math.max(j.a.id, j.b!.id)));
-    // in the world, with a box around each
-    interface Part {
-      b: Inner;
-      s: number;
-      points: Vec[];
-      r: number;
-      x1: number;
-      y1: number;
-      x2: number;
-      y2: number;
+  /** the shapes of a body as they are now */
+  const locate = (b: Inner) => {
+    b.fresh = false;
+    const { x: c, y: s } = b.turn;
+    const { cx, cy } = b;
+    // what moves fast is looked for earlier
+    const vx = b.vx < 0 ? -b.vx : b.vx;
+    const vy = b.vy < 0 ? -b.vy : b.vy;
+    const m = 2 * slop + (vx > vy ? vx : vy) * dt;
+    for (const p of b.parts) {
+      let x1 = Infinity;
+      let y1 = Infinity;
+      let x2 = -Infinity;
+      let y2 = -Infinity;
+      for (let i = 0; i < p.n; i++) {
+        const x = cx + c * p.lx[i] - s * p.ly[i];
+        const y = cy + s * p.lx[i] + c * p.ly[i];
+        p.x[i] = x;
+        p.y[i] = y;
+        if (x < x1) x1 = x;
+        if (y < y1) y1 = y;
+        if (x > x2) x2 = x;
+        if (y > y2) y2 = y;
+        if (p.n > 1) {
+          p.nx[i] = c * p.lnx[i] - s * p.lny[i];
+          p.ny[i] = s * p.lnx[i] + c * p.lny[i];
+        }
+      }
+      p.mx = cx + c * p.lmx - s * p.lmy;
+      p.my = cy + s * p.lmx + c * p.lmy;
+      const far = p.r + m;
+      p.x1 = x1 - far;
+      p.y1 = y1 - far;
+      p.x2 = x2 + far;
+      p.y2 = y2 + far;
     }
-    const parts: Part[] = [];
-    for (const b of bodies)
-      b.shapes.forEach((shape, s) => {
-        const points = shape.points.map((p) => out(b, p));
-        const r = shape.radius;
-        // what moves fast is looked for earlier
-        const m = 2 * slop + Math.max(Math.abs(b.vx), Math.abs(b.vy)) * dt;
-        let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity];
-        for (const p of points) {
-          x1 = Math.min(x1, p.x);
-          y1 = Math.min(y1, p.y);
-          x2 = Math.max(x2, p.x);
-          y2 = Math.max(y2, p.y);
-        }
-        parts.push({ b, s, points, r, x1: x1 - r - m, y1: y1 - r - m, x2: x2 + r + m, y2: y2 + r + m });
-      });
-    parts.sort((p, q) => p.x1 - q.x1 || p.b.id - q.b.id || p.s - q.s);
-    const next = new Map<number, Contact>();
-    const found: [number, Contact][] = [];
-    for (let i = 0; i < parts.length; i++)
-      for (let k = i + 1; k < parts.length && parts[k].x1 <= parts[i].x2; k++) {
-        let [p, q] = [parts[i], parts[k]];
-        if (p.b === q.b || p.y1 > q.y2 || q.y1 > p.y2) continue;
-        if (p.b.id > q.b.id) [p, q] = [q, p];
-        const [a, b] = [p.b, q.b];
-        if ((!a.invMass && !b.invMass && !(a.sensor || b.sensor)) || !(a.touches & b.group) || !(b.touches & a.group)) continue;
-        if ((a.asleep || !a.invMass) && (b.asleep || !b.invMass)) {
-          const key = (a.id * 32 + p.s) * 2097152 * 32 + b.id * 32 + q.s;
-          const old = contacts.get(key);
-          if (old) found.push([key, old]);
-          continue;
-        }
-        if (linked.has(a.id * 2097152 + b.id)) continue;
-        const far = 4 * slop + (Math.abs(a.vx - b.vx) + Math.abs(a.vy - b.vy)) * dt;
-        if (p.points.length === 1 && q.points.length === 1 && (p.points[0].x - q.points[0].x) ** 2 + (p.points[0].y - q.points[0].y) ** 2 > (p.r + q.r + far) ** 2) continue;
-        const t = touch(p.points, p.r, q.points, q.r, far);
-        if (!t) continue;
-        const key = (a.id * 32 + p.s) * 2097152 * 32 + b.id * 32 + q.s;
-        const old = contacts.get(key);
+  };
+  /** puts a point of `hit` into a contact; the pushes of the last step go on if it is the same place */
+  const setPoint = (c: Contact, p: Point, x: number, y: number, gap: number, id: number, normal: number, tangent: number) => {
+    const { a, b } = c;
+    p.rax = x - a.cx;
+    p.ray = y - a.cy;
+    p.rbx = x - b.cx;
+    p.rby = y - b.cy;
+    p.lax = a.turn.x * p.rax + a.turn.y * p.ray;
+    p.lay = -a.turn.y * p.rax + a.turn.x * p.ray;
+    p.lbx = b.turn.x * p.rbx + b.turn.y * p.rby;
+    p.lby = -b.turn.y * p.rbx + b.turn.x * p.rby;
+    p.gap = gap;
+    p.id = id;
+    p.normal = normal;
+    p.tangent = tangent;
+  };
+  const rests = (b: Inner) => b.asleep || !b.invMass;
+  const collide = () => {
+    looks++;
+    const linked = joints.length ? new Set(joints.filter((j) => !j.collide && j.b).map((j) => Math.min(j.a.id, j.b!.id) * 2097152 + Math.max(j.a.id, j.b!.id))) : null;
+    for (const b of bodies) if (b.fresh || (!b.asleep && (b.invMass || b.driven))) locate(b);
+    // from left to right; they are nearly in order since the last step
+    for (let i = 1; i < row.length; i++) {
+      const p = row[i];
+      const x = p.x1;
+      let k = i - 1;
+      for (; k >= 0; k--) {
+        const q = row[k];
+        if (q.x1 < x || (q.x1 === x && (q.b.id < p.b.id || (q.b.id === p.b.id && q.s < p.s)))) break;
+        row[k + 1] = q;
+      }
+      row[k + 1] = p;
+    }
+    let added = false;
+    const count = row.length;
+    for (let i = 0; i < count; i++) {
+      const first = row[i];
+      const { x2, y1, y2 } = first;
+      const still = rests(first.b);
+      for (let k = i + 1; k < count; k++) {
+        const second = row[k];
+        if (second.x1 > x2) break;
+        if (y1 > second.y2 || second.y1 > y2 || first.b === second.b) continue;
+        // what rests goes on touching
+        if (still && rests(second.b) && !(first.b.sensor || second.b.sensor)) continue;
+        const swap = first.b.id > second.b.id;
+        const p = swap ? second : first;
+        const q = swap ? first : second;
+        const a = p.b;
+        const b = q.b;
         const sensor = a.sensor || b.sensor;
-        const contact: Contact = { a, b, nx: t.nx, ny: t.ny, points: [], friction: Math.sqrt(a.friction * b.friction), bounce: Math.max(a.bounce, b.bounce), sensor, struck: old?.struck ?? false };
-        for (const { x, y, gap, id } of t.points) {
-          if (sensor && gap > 0) continue;
-          const [ra, rb] = [{ x: x - a.cx, y: y - a.cy }, { x: x - b.cx, y: y - b.cy }];
-          const same = old?.points.find((o) => o.id === id);
-          contact.points.push({
-            ra, rb, gap, id,
-            la: { x: a.turn.x * ra.x + a.turn.y * ra.y, y: -a.turn.y * ra.x + a.turn.x * ra.y },
-            lb: { x: b.turn.x * rb.x + b.turn.y * rb.y, y: -b.turn.y * rb.x + b.turn.x * rb.y },
-            normal: same?.normal ?? 0, tangent: same?.tangent ?? 0, most: 0, massN: 0, massT: 0, speed: 0,
-          });
+        if (sensor && rests(a) && rests(b) && (a.invMass || b.invMass)) continue;
+        if ((!a.invMass && !b.invMass && !sensor) || !(a.touches & b.group) || !(b.touches & a.group)) continue;
+        if (linked && linked.has(a.id * 2097152 + b.id)) continue;
+        const dvx = a.vx - b.vx;
+        const dvy = a.vy - b.vy;
+        const far = 4 * slop + ((dvx < 0 ? -dvx : dvx) + (dvy < 0 ? -dvy : dvy)) * dt;
+        const mx = p.mx - q.mx;
+        const my = p.my - q.my;
+        const most = p.round + q.round + far;
+        if (mx * mx + my * my > most * most) continue;
+        const n = touch(p, q, far);
+        if (!n || (sensor && hit.gap0 > 0 && (n < 2 || hit.gap1 > 0))) continue;
+        const key = (a.id * 32 + p.s) * 2097152 * 32 + b.id * 32 + q.s;
+        let c = contacts.get(key);
+        if (!c) {
+          c = { key, a, b, nx: 0, ny: 0, n: 0, p: newPoint(), q: newPoint(), friction: 0, bounce: 0, sensor, struck: false, seen: 0 };
+          contacts.set(key, c);
+          touches.push(c);
+          added = true;
         }
-        if (!contact.points.length) continue;
-        if (sensor && !contact.struck) {
-          contact.struck = true;
-          tell(contact, contact.points[0], 0);
-        } else if (!sensor) {
+        // the pushes of the last step
+        const { id: id0, normal: normal0, tangent: tangent0 } = c.p;
+        const { id: id1, normal: normal1, tangent: tangent1 } = c.q;
+        const one = c.n > 0;
+        const two = c.n > 1;
+        c.nx = hit.nx;
+        c.ny = hit.ny;
+        c.n = n;
+        c.friction = Math.sqrt(a.friction * b.friction);
+        c.bounce = a.bounce > b.bounce ? a.bounce : b.bounce;
+        c.sensor = sensor;
+        c.seen = looks;
+        const same0 = one && id0 === hit.id0 ? 1 : two && id1 === hit.id0 ? 2 : 0;
+        setPoint(c, c.p, hit.x0, hit.y0, hit.gap0, hit.id0, same0 === 1 ? normal0 : same0 ? normal1 : 0, same0 === 1 ? tangent0 : same0 ? tangent1 : 0);
+        if (n > 1) {
+          const same1 = one && id0 === hit.id1 ? 1 : two && id1 === hit.id1 ? 2 : 0;
+          setPoint(c, c.q, hit.x1, hit.y1, hit.gap1, hit.id1, same1 === 1 ? normal0 : same1 ? normal1 : 0, same1 === 1 ? tangent0 : same1 ? tangent1 : 0);
+        }
+        if (sensor) {
+          if (!c.struck) {
+            c.struck = true;
+            tell(c, c.p, 0);
+          }
+        } else {
           if (a.asleep) wake(a);
           if (b.asleep) wake(b);
         }
-        found.push([key, contact]);
       }
-    // always in the same order
-    found.sort((x, y) => x[0] - y[0]);
-    for (const [key, c] of found) next.set(key, c);
-    contacts = next;
+    }
+    // those that are over; the others always in the same order
+    let kept = 0;
+    for (let i = 0; i < touches.length; i++) {
+      const c = touches[i];
+      if (c.seen === looks || (rests(c.a) && rests(c.b) && !(c.sensor && !c.a.invMass && !c.b.invMass))) touches[kept++] = c;
+      else contacts.delete(c.key);
+    }
+    touches.length = kept;
+    if (!added) return;
+    for (let i = 1; i < kept; i++) {
+      const c = touches[i];
+      let k = i - 1;
+      for (; k >= 0 && touches[k].key > c.key; k--) touches[k + 1] = touches[k];
+      touches[k + 1] = c;
+    }
   };
-  const tell = (c: Contact, p: Point, speed: number) => hits.push({ a: c.a, b: c.b, x: c.a.cx + p.ra.x, y: c.a.cy + p.ra.y, speed, nx: c.nx, ny: c.ny });
-  const speedAt = (c: Contact, p: Point): Vec => ({
-    x: c.b.vx - c.b.spin * p.rb.y - c.a.vx + c.a.spin * p.ra.y,
-    y: c.b.vy + c.b.spin * p.rb.x - c.a.vy - c.a.spin * p.ra.x,
-  });
+  const tell = (c: Contact, p: Point, speed: number) => hits.push({ a: c.a, b: c.b, x: c.a.cx + p.rax, y: c.a.cy + p.ray, speed, nx: c.nx, ny: c.ny });
+  const close = (c: Contact) => c.n > 0 && (c.p.gap < slop || (c.n > 1 && c.q.gap < slop));
   const push = (a: Inner | null, b: Inner | null, ra: Vec, rb: Vec, x: number, y: number) => {
     if (a?.invMass) {
       a.vx -= x * a.invMass;
@@ -486,48 +739,121 @@ export const createWorld = (o: WorldOptions = {}) => {
   };
 
   const prepare = (list: Contact[]) => {
-    for (const c of list)
-      for (const p of c.points) {
-        const m = c.a.invMass + c.b.invMass;
-        const [an, bn] = [cross(p.ra, { x: c.nx, y: c.ny }), cross(p.rb, { x: c.nx, y: c.ny })];
-        const [at, bt] = [cross(p.ra, { x: -c.ny, y: c.nx }), cross(p.rb, { x: -c.ny, y: c.nx })];
-        p.massN = 1 / (m + an * an * c.a.invInertia + bn * bn * c.b.invInertia);
-        p.massT = 1 / (m + at * at * c.a.invInertia + bt * bt * c.b.invInertia);
-        const v = speedAt(c, p);
-        p.speed = v.x * c.nx + v.y * c.ny;
+    for (let i = 0; i < list.length; i++) {
+      const { a, b, nx, ny, n, p: first, q: second } = list[i];
+      const m = a.invMass + b.invMass;
+      for (let k = 0; k < n; k++) {
+        const p = k ? second : first;
+        const an = p.rax * ny - p.ray * nx;
+        const bn = p.rbx * ny - p.rby * nx;
+        const at = p.rax * nx + p.ray * ny;
+        const bt = p.rbx * nx + p.rby * ny;
+        p.massN = 1 / (m + an * an * a.invInertia + bn * bn * b.invInertia);
+        p.massT = 1 / (m + at * at * a.invInertia + bt * bt * b.invInertia);
+        p.speed = (b.vx - b.spin * p.rby - a.vx + a.spin * p.ray) * nx + (b.vy + b.spin * p.rbx - a.vy - a.spin * p.rax) * ny;
         p.most = 0;
       }
+    }
   };
   const warm = (list: Contact[]) => {
-    for (const c of list) for (const p of c.points) push(c.a, c.b, p.ra, p.rb, c.nx * p.normal - c.ny * p.tangent, c.ny * p.normal + c.nx * p.tangent);
+    for (let i = 0; i < list.length; i++) {
+      const { a, b, nx, ny, n, p: first, q: second } = list[i];
+      for (let k = 0; k < n; k++) {
+        const p = k ? second : first;
+        const x = nx * p.normal - ny * p.tangent;
+        const y = ny * p.normal + nx * p.tangent;
+        if (a.invMass) {
+          a.vx -= x * a.invMass;
+          a.vy -= y * a.invMass;
+          a.spin -= a.invInertia * (p.rax * y - p.ray * x);
+        }
+        if (b.invMass) {
+          b.vx += x * b.invMass;
+          b.vy += y * b.invMass;
+          b.spin += b.invInertia * (p.rbx * y - p.rby * x);
+        }
+      }
+    }
   };
   const solveContacts = (list: Contact[], bias: boolean) => {
-    for (const c of list) {
-      const s = c.a.invMass && c.b.invMass ? contactSoft : fixedSoft;
-      for (const p of c.points) {
+    for (let i = 0; i < list.length; i++) {
+      const { a, b, nx, ny, n, p: first, q: second, friction } = list[i];
+      const ma = a.invMass;
+      const mb = b.invMass;
+      const ia = a.invInertia;
+      const ib = b.invInertia;
+      const soft = ma && mb ? contactSoft : fixedSoft;
+      const ac = a.turn.x;
+      const as = a.turn.y;
+      const bc = b.turn.x;
+      const bs = b.turn.y;
+      const px = b.cx - a.cx;
+      const py = b.cy - a.cy;
+      let avx = a.vx;
+      let avy = a.vy;
+      let aspin = a.spin;
+      let bvx = b.vx;
+      let bvy = b.vy;
+      let bspin = b.spin;
+      for (let k = 0; k < n; k++) {
+        const p = k ? second : first;
         // the gap now, from how the bodies have moved since they were looked at
-        const dx = c.b.cx + c.b.turn.x * p.lb.x - c.b.turn.y * p.lb.y - c.a.cx - c.a.turn.x * p.la.x + c.a.turn.y * p.la.y;
-        const dy = c.b.cy + c.b.turn.y * p.lb.x + c.b.turn.x * p.lb.y - c.a.cy - c.a.turn.y * p.la.x - c.a.turn.x * p.la.y;
-        const gap = p.gap + dx * c.nx + dy * c.ny;
-        let [extra, mass, less] = [0, 1, 0];
+        const dx = px + bc * p.lbx - bs * p.lby - ac * p.lax + as * p.lay;
+        const dy = py + bs * p.lbx + bc * p.lby - as * p.lax - ac * p.lay;
+        const gap = p.gap + dx * nx + dy * ny;
+        let extra = 0;
+        let mass = 1;
+        let less = 0;
         if (gap > 0) extra = gap / h;
-        else if (bias) [extra, mass, less] = [Math.max(s.rate * Math.min(0, gap + slop), -4 * scale), s.mass, s.impulse];
-        const v = speedAt(c, p);
-        const vn = v.x * c.nx + v.y * c.ny;
-        const want = Math.max(0, p.normal - p.massN * mass * (vn + extra) - less * p.normal);
+        else if (bias) {
+          extra = gap + slop < 0 ? soft.rate * (gap + slop) : 0;
+          if (extra < -4 * scale) extra = -4 * scale;
+          mass = soft.mass;
+          less = soft.impulse;
+        }
+        const { rax, ray, rbx, rby } = p;
+        const vn = (bvx - bspin * rby - avx + aspin * ray) * nx + (bvy + bspin * rbx - avy - aspin * rax) * ny;
+        let want = p.normal - p.massN * mass * (vn + extra) - less * p.normal;
+        if (want < 0) want = 0;
         const d = want - p.normal;
         p.normal = want;
-        p.most = Math.max(p.most, want);
-        push(c.a, c.b, p.ra, p.rb, c.nx * d, c.ny * d);
+        if (want > p.most) p.most = want;
+        const x = nx * d;
+        const y = ny * d;
+        avx -= x * ma;
+        avy -= y * ma;
+        aspin -= ia * (rax * y - ray * x);
+        bvx += x * mb;
+        bvy += y * mb;
+        bspin += ib * (rbx * y - rby * x);
       }
-      for (const p of c.points) {
-        const v = speedAt(c, p);
-        const vt = -v.x * c.ny + v.y * c.nx;
-        const most = c.friction * p.normal;
-        const want = Math.max(-most, Math.min(most, p.tangent - p.massT * vt));
+      for (let k = 0; k < n; k++) {
+        const p = k ? second : first;
+        const { rax, ray, rbx, rby } = p;
+        const vt = (bvy + bspin * rbx - avy - aspin * rax) * nx - (bvx - bspin * rby - avx + aspin * ray) * ny;
+        const most = friction * p.normal;
+        let want = p.tangent - p.massT * vt;
+        want = want > most ? most : want < -most ? -most : want;
         const d = want - p.tangent;
         p.tangent = want;
-        push(c.a, c.b, p.ra, p.rb, -c.ny * d, c.nx * d);
+        const x = -ny * d;
+        const y = nx * d;
+        avx -= x * ma;
+        avy -= y * ma;
+        aspin -= ia * (rax * y - ray * x);
+        bvx += x * mb;
+        bvy += y * mb;
+        bspin += ib * (rbx * y - rby * x);
+      }
+      if (ma) {
+        a.vx = avx;
+        a.vy = avy;
+        a.spin = aspin;
+      }
+      if (mb) {
+        b.vx = bvx;
+        b.vy = bvy;
+        b.spin = bspin;
       }
     }
   };
@@ -578,33 +904,47 @@ export const createWorld = (o: WorldOptions = {}) => {
     }
   };
 
+  const top = (b: Inner): Inner => {
+    let r = b;
+    while (r.up) r = r.up;
+    // the next one finds it sooner
+    while (b !== r) {
+      const next = b.up!;
+      b.up = r;
+      b = next;
+    }
+    return r;
+  };
+  const together = (a: Inner, b: Inner | null) => {
+    if (!b || !a.invMass || !b.invMass) return;
+    const x = top(a);
+    const y = top(b);
+    if (x === y) return;
+    if (x.id > y.id) x.up = y;
+    else y.up = x;
+  };
   const rest = () => {
     // what touches or hangs together falls asleep together
-    const parent = new Map<Inner, Inner>();
-    const root = (b: Inner): Inner => {
-      let r = b;
-      while (parent.has(r)) r = parent.get(r)!;
-      return r;
-    };
-    const join = (a: Inner, b: Inner | null) => {
-      if (!b || !a.invMass || !b.invMass) return;
-      const [x, y] = [root(a), root(b)];
-      if (x !== y) parent.set(x.id > y.id ? x : y, x.id > y.id ? y : x);
-    };
-    for (const c of contacts.values()) if (!c.sensor) join(c.a, c.b);
-    for (const j of joints) join(j.a as Inner, j.b as Inner | null);
-    const least = new Map<Inner, number>();
+    for (const b of bodies) {
+      b.up = null;
+      b.least = Infinity;
+    }
+    for (const c of touches) if (!c.sensor) together(c.a, c.b);
+    for (const j of joints) together(j.a as Inner, j.b as Inner | null);
+    const slow = 0.05 * scale * (0.05 * scale);
     for (const b of bodies) {
       if (!b.invMass) continue;
-      const slow = b.vx * b.vx + b.vy * b.vy < (0.05 * scale) ** 2 && Math.abs(b.spin) < 0.05;
-      b.still = slow ? b.still + dt : 0;
-      const r = root(b);
-      least.set(r, Math.min(least.get(r) ?? Infinity, b.still));
+      b.still = b.vx * b.vx + b.vy * b.vy < slow && b.spin < 0.05 && b.spin > -0.05 ? b.still + dt : 0;
+      const r = top(b);
+      if (b.still < r.least) r.least = b.still;
     }
     for (const b of bodies) {
       if (!b.invMass) continue;
-      const sleeps = least.get(root(b))! > 0.5;
-      if (sleeps && !b.asleep) [b.vx, b.vy, b.spin] = [0, 0, 0];
+      const sleeps = top(b).least > 0.5;
+      if (sleeps && !b.asleep) {
+        b.vx = b.vy = b.spin = 0;
+        b.fresh = true;
+      }
       b.asleep = sleeps;
     }
   };
@@ -632,7 +972,7 @@ export const createWorld = (o: WorldOptions = {}) => {
       const angle = b.angle ?? 0;
       const body = {
         fixed: false, driven: false, density: 1, friction: 0.5, bounce: 0, vx: 0, vy: 0, spin: 0, drag: 0, spinDrag: 0, turns: true, gravity: 1, sensor: false, group: 1, touches: 0x7fffffff, data: undefined,
-        ...b, id: ids++, angle, turn: turned(angle), mass: 0, asleep: false, invMass: 0, invInertia: 0, cx: 0, cy: 0, still: 0, middle: { x: 0, y: 0 }, moved: { x: 0, y: 0, angle: 0 },
+        ...b, id: ids++, angle, turn: turned(angle), mass: 0, asleep: b.asleep ?? false, invMass: 0, invInertia: 0, cx: 0, cy: 0, still: b.asleep ? 1 : 0, middle: { x: 0, y: 0 }, moved: { x: 0, y: 0, angle: 0 }, parts: [], fresh: true, up: null, least: 0,
       } as Inner;
       weigh(body);
       bodies.push(body);
@@ -641,24 +981,23 @@ export const createWorld = (o: WorldOptions = {}) => {
     remove: (body: Body) => {
       bodies = bodies.filter((b) => b !== body);
       drop((j) => j.a === body || j.b === body);
-      for (const [key, c] of contacts)
-        if (c.a === body || c.b === body) {
-          wake(c.a);
-          wake(c.b);
-          contacts.delete(key);
-        }
+      row = row.filter((p) => p.b !== body);
+      wakeAround(body);
+      touches = touches.filter((c) => (c.a !== body && c.b !== body) || !contacts.delete(c.key));
     },
     /** other shapes, for a body that grows or loses a part */
     reshape: (body: Body, shapes: BodyShape[]) => {
       body.shapes = shapes;
       weigh(body as Inner);
+      wakeAround(body);
       wake(body);
     },
     /** puts a body somewhere at once */
     put: (body: Body, x: number, y: number, angle = body.angle) => {
       Object.assign(body, { x, y, angle, turn: turned(angle) });
       place(body as Inner);
-      for (const c of contacts.values()) if (c.a === body || c.b === body) wake(c.a === body ? c.b : c.a);
+      (body as Inner).fresh = true;
+      wakeAround(body);
       wake(body);
     },
     /** a driven body goes there during the next step, and pushes what is in its way */
@@ -667,7 +1006,7 @@ export const createWorld = (o: WorldOptions = {}) => {
       body.vy = (y - body.y) / dt;
       body.spin = (angle - body.angle) / dt;
       (body as Inner).moved = { x, y, angle };
-      for (const c of contacts.values()) if (c.a === body || c.b === body) wake(c.a === body ? c.b : c.a);
+      wakeAround(body);
     },
     /** a push (mass × speed) at a place of the world, default at the middle */
     push: (body: Body, x: number, y: number, at?: Vec) => {
@@ -742,11 +1081,20 @@ export const createWorld = (o: WorldOptions = {}) => {
     /** are two bodies touching now? */
     touching: (a: Body, b?: Body): Body[] => {
       const list: Body[] = [];
-      for (const c of contacts.values()) {
+      for (const c of touches) {
         const other = c.a === a ? c.b : c.b === a ? c.a : null;
-        if (other && (!b || other === b) && c.points.some((p) => p.gap < slop)) list.push(other);
+        if (other && (!b || other === b) && close(c)) list.push(other);
       }
       return list;
+    },
+    /** all bodies that touch each other now, two by two, always in the same order: what may join, break, burn */
+    pairs: (tell: (a: Body, b: Body) => void) => {
+      let last: Contact | null = null;
+      for (const c of touches.slice()) {
+        if (!close(c) || (last && last.a === c.a && last.b === c.b)) continue;
+        last = c;
+        tell(c.a, c.b);
+      }
     },
     /** everything rests */
     quiet: () => bodies.every((b) => !b.invMass || b.asleep),
@@ -754,76 +1102,112 @@ export const createWorld = (o: WorldOptions = {}) => {
       steps++;
       hits = [];
       collide();
-      const list = [...contacts.values()].filter((c) => !c.sensor && !((c.a.asleep || !c.a.invMass) && (c.b.asleep || !c.b.invMass)));
+      const list: Contact[] = [];
+      for (const c of touches) if (!c.sensor && !(rests(c.a) && rests(c.b))) list.push(c);
       prepare(list);
-      const moving = bodies.filter((b) => b.invMass && !b.asleep);
-      const driven = bodies.filter((b) => b.driven);
+      const moving: Inner[] = [];
+      const driven: Inner[] = [];
+      for (const b of bodies) {
+        if (b.invMass && !b.asleep) moving.push(b);
+        else if (b.driven) driven.push(b);
+      }
+      const go = (b: Inner) => {
+        b.cx += b.vx * h;
+        b.cy += b.vy * h;
+        const a = b.spin * h;
+        const t = b.turn;
+        const c = t.x - t.y * a;
+        const s = t.y + t.x * a;
+        const l = Math.sqrt(c * c + s * s);
+        t.x = c / l;
+        t.y = s / l;
+        b.angle += a;
+      };
+      const gx = gravity.x * h;
+      const gy = gravity.y * h;
       for (let i = 0; i < substeps; i++) {
         for (const b of moving) {
-          b.vx = (b.vx + gravity.x * b.gravity * h) / (1 + b.drag * h);
-          b.vy = (b.vy + gravity.y * b.gravity * h) / (1 + b.drag * h);
+          const slower = 1 + b.drag * h;
+          b.vx = (b.vx + gx * b.gravity) / slower;
+          b.vy = (b.vy + gy * b.gravity) / slower;
           b.spin /= 1 + b.spinDrag * h;
         }
         warm(list);
-        solveJoints(true, true);
+        if (joints.length) solveJoints(true, true);
         solveContacts(list, true);
-        for (const b of [...moving, ...driven]) {
-          b.cx += b.vx * h;
-          b.cy += b.vy * h;
-          const a = b.spin * h;
-          const c = b.turn.x - b.turn.y * a;
-          const s = b.turn.y + b.turn.x * a;
-          const l = Math.sqrt(c * c + s * s);
-          b.turn = { x: c / l, y: s / l };
-          b.angle += a;
-        }
-        solveJoints(false, false);
+        for (const b of moving) go(b);
+        for (const b of driven) go(b);
+        if (joints.length) solveJoints(false, false);
         solveContacts(list, false);
       }
       for (const c of list) {
         if (!c.struck) {
-          const p = c.points.find((p) => p.most > 0);
+          const p = c.p.most > 0 ? c.p : c.n > 1 && c.q.most > 0 ? c.q : null;
           if (p) {
             c.struck = true;
             tell(c, p, Math.max(0, -p.speed));
           }
         }
         if (!c.bounce) continue;
-        for (const p of c.points) {
+        const { a, b, nx, ny } = c;
+        for (let k = 0; k < c.n; k++) {
+          const p = k ? c.q : c.p;
           if (p.speed > -1 * scale || !p.most) continue;
-          const v = speedAt(c, p);
-          const d = Math.max(0, p.normal - p.massN * (v.x * c.nx + v.y * c.ny + c.bounce * p.speed)) - p.normal;
+          const vn = (b.vx - b.spin * p.rby - a.vx + a.spin * p.ray) * nx + (b.vy + b.spin * p.rbx - a.vy - a.spin * p.rax) * ny;
+          const d = Math.max(0, p.normal - p.massN * (vn + c.bounce * p.speed)) - p.normal;
           p.normal += d;
-          push(c.a, c.b, p.ra, p.rb, c.nx * d, c.ny * d);
+          push(a, b, { x: p.rax, y: p.ray }, { x: p.rbx, y: p.rby }, nx * d, ny * d);
         }
       }
       for (const b of moving) back(b);
       for (const b of driven) {
-        if (b.vx || b.vy || b.spin) Object.assign(b, { x: b.moved.x, y: b.moved.y, angle: b.moved.angle, turn: turned(b.moved.angle), vx: 0, vy: 0, spin: 0 });
+        if (b.vx || b.vy || b.spin) Object.assign(b, { x: b.moved.x, y: b.moved.y, angle: b.moved.angle, turn: turned(b.moved.angle), vx: 0, vy: 0, spin: 0, fresh: true });
         place(b);
       }
-      const torn = joints.filter((j) => j.strength && Math.sqrt(j.ix * j.ix + j.iy * j.iy) / h > j.strength);
-      for (const j of torn) {
-        j.broken = true;
-        world.cut(j);
+      if (joints.length) {
+        const torn = joints.filter((j) => j.strength && Math.sqrt(j.ix * j.ix + j.iy * j.iy) / h > j.strength);
+        for (const j of torn) {
+          j.broken = true;
+          world.cut(j);
+        }
       }
       if (canSleep) rest();
     },
-    /** all numbers of the bodies, to go on from there later (undo, a saved game): the same bodies and joints must be there */
-    save: (): number[] => [steps, ...bodies.flatMap((b) => [b.id, b.x, b.y, b.angle, b.turn.x, b.turn.y, b.vx, b.vy, b.spin, b.asleep ? 1 : 0, b.still])],
+    /** all numbers of the bodies and of what pushes them, to go on from there later (undo, a saved game) exactly as without the break: the same bodies and joints must be there */
+    save: (): number[] => [
+      steps, ...bodies.flatMap((b) => [b.id, b.x, b.y, b.angle, b.turn.x, b.turn.y, b.vx, b.vy, b.spin, b.asleep ? 1 : 0, b.still, b.cx, b.cy]),
+      -1, ...touches.flatMap((c) => [c.a.id, c.b.id, c.key, c.nx, c.ny, c.n, c.struck ? 1 : 0, ...[c.p, c.q].flatMap((p) => [p.gap, p.id, p.normal, p.tangent])]),
+      -1, ...joints.flatMap((j) => [j.id, j.ix, j.iy]),
+    ],
     load: (numbers: readonly number[]) => {
       steps = numbers[0];
-      for (let i = 1; i + 10 < numbers.length + 1; i += 11) {
-        const b = bodies.find((x) => x.id === numbers[i]);
+      let i = 1;
+      const known = new Map(bodies.map((b) => [b.id, b]));
+      for (; i < numbers.length && numbers[i] !== -1; i += 13) {
+        const b = known.get(numbers[i]);
         if (!b) continue;
         [b.x, b.y, b.angle] = [numbers[i + 1], numbers[i + 2], numbers[i + 3]];
         b.turn = { x: numbers[i + 4], y: numbers[i + 5] };
         [b.vx, b.vy, b.spin, b.still] = [numbers[i + 6], numbers[i + 7], numbers[i + 8], numbers[i + 10]];
         b.asleep = numbers[i + 9] === 1;
-        place(b);
+        [b.cx, b.cy] = [numbers[i + 11], numbers[i + 12]];
+        b.fresh = true;
       }
       contacts.clear();
-      for (const j of joints) [j.ix, j.iy] = [0, 0];
+      touches = [];
+      for (i++; i < numbers.length && numbers[i] !== -1; i += 15) {
+        const [a, b] = [known.get(numbers[i]), known.get(numbers[i + 1])];
+        if (!a || !b) continue;
+        const [p, q] = [7, 11].map((k) => ({ ...newPoint(), gap: numbers[i + k], id: numbers[i + k + 1], normal: numbers[i + k + 2], tangent: numbers[i + k + 3] }));
+        const c: Contact = { key: numbers[i + 2], a, b, nx: numbers[i + 3], ny: numbers[i + 4], n: numbers[i + 5], p, q, friction: 0, bounce: 0, sensor: a.sensor || b.sensor, struck: numbers[i + 6] === 1, seen: 0 };
+        contacts.set(c.key, c);
+        touches.push(c);
+      }
+      for (const j of joints) j.ix = j.iy = 0;
+      for (i++; i < numbers.length; i += 3) {
+        const j = joints.find((x) => x.id === numbers[i]);
+        if (j) [j.ix, j.iy] = [numbers[i + 1], numbers[i + 2]];
+      }
     },
   };
   return world;

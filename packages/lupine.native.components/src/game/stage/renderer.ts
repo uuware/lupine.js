@@ -34,6 +34,19 @@ const meshFragment = `#version 300 es
 precision mediump float; uniform sampler2D page; uniform vec4 tint; uniform float plain; in highp vec2 uv; out vec4 result;
 void main() { result = (plain > .5 ? vec4(1.) : texture(page, uv)) * tint; }`;
 
+const shadeVertex = `#version 300 es
+layout(location=0) in vec2 corner; uniform vec2 view; uniform vec4 axes; uniform vec2 at; out vec2 uv;
+void main() {
+  vec2 p = axes.xy * corner.x + axes.zw * corner.y + at;
+  gl_Position = vec4(p.x / view.x * 2. - 1., 1. - p.y / view.y * 2., 0., 1.); uv = corner;
+}`;
+/** the program of a Shader around its function */
+export const shadeFragment = (source: string) => `#version 300 es
+precision highp float; precision highp int; uniform sampler2D page; uniform vec4 area; uniform vec2 size; uniform float faint; uniform float bare; in vec2 uv; out vec4 result;
+vec4 picture(vec2 at) { return bare > .5 ? vec4(0.) : texture(page, area.xy + area.zw * clamp(at, 0., 1.)); }
+${source}
+void main() { result = shade(uv) * faint; }`;
+
 /** frames per second, ms of JS for a frame, draw calls, quads: of the last second, for tests */
 export const stageStats = { fps: 0, ms: 0, calls: 0, quads: 0 };
 
@@ -80,6 +93,51 @@ export const createRenderer = (gl: any) => {
 
   // meshes keep their buffers while they are drawn
   const meshes = new WeakMap<Float32Array, { array: any; place: any; part: any; index: any; version: number }>();
+  // programs of the game's own, by their source
+  interface Own {
+    program: any;
+    u: any;
+    set: { [name: string]: (v: any) => void };
+    /** what the program was told last */
+    now: { w: number; h: number; alpha: number; bare: boolean | null; page: Page | null };
+  }
+  const shaders = new Map<string, Own>();
+  /** the one that was used just before, nothing else since */
+  let shading: Own | null = null;
+  let corners: { array: any } | null = null;
+  const shaderOf = (source: string) => {
+    let own = shaders.get(source);
+    if (own) return own;
+    const p = build(shadeVertex, shadeFragment(source));
+    const set: { [name: string]: (v: any) => void } = {};
+    for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) {
+      const { name, type, size } = gl.getActiveUniform(p, i);
+      const at = gl.getUniformLocation(p, name);
+      const width = type === gl.FLOAT_VEC2 ? 2 : type === gl.FLOAT_VEC3 ? 3 : type === gl.FLOAT_VEC4 ? 4 : 1;
+      const all = new Float32Array(width * size);
+      const put = `uniform${width}fv`;
+      if (type === gl.FLOAT || width > 1)
+        set[name.replace(/\[0\]$/, '')] = (v) => {
+          if (typeof v === 'number') all[0] = v;
+          else all.set(v.length > all.length ? v.slice(0, all.length) : v);
+          gl[put](at, all);
+        };
+    }
+    own = { program: p, u: uniforms(p, ['view', 'axes', 'at', 'area', 'size', 'faint', 'bare', 'page']), set, now: { w: -1, h: -1, alpha: -1, bare: null, page: null } };
+    shaders.set(source, own);
+    return own;
+  };
+  const cornersOf = () => {
+    if (corners) return corners.array;
+    const made = gl.createVertexArray();
+    gl.bindVertexArray(made);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    corners = { array: made };
+    return made;
+  };
   let n = 0;
   let calls = 0;
   let drawn = 0;
@@ -89,6 +147,7 @@ export const createRenderer = (gl: any) => {
 
   const flush = () => {
     if (!n) return;
+    shading = null;
     gl.useProgram(program);
     gl.uniform2f(u.view, view.width, view.height);
     pages.forEach((p, i) => {
@@ -97,7 +156,8 @@ export const createRenderer = (gl: any) => {
     });
     gl.bindVertexArray(array);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, f32, 0, n * words);
+    // new memory each time: the graphics card may still draw from what was written before, and phones of Apple wait for it
+    gl.bufferData(gl.ARRAY_BUFFER, f32, gl.STREAM_DRAW, 0, n * words);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     gl.bindVertexArray(null);
     calls++;
@@ -106,6 +166,8 @@ export const createRenderer = (gl: any) => {
     pages = [];
   };
   const pageOf = (p: Page) => {
+    const last = pages.length - 1;
+    if (last >= 0 && pages[last] === p) return last;
     let i = pages.indexOf(p);
     if (i < 0) {
       if (pages.length === units) flush();
@@ -124,7 +186,10 @@ export const createRenderer = (gl: any) => {
       f32[i + 3] = m.d * h;
       f32[i + 4] = m.a * x + m.c * y + m.tx;
       f32[i + 5] = m.b * x + m.d * y + m.ty;
-      const [pw, ph, k] = [65535 / t.page.size.w, 65535 / t.page.size.h, i * 2 + 12];
+      const size = t.page.size;
+      const pw = 65535 / size.w;
+      const ph = 65535 / size.h;
+      const k = i * 2 + 12;
       if (part) {
         u16[k] = (t.x + part.u * t.w) * pw;
         u16[k + 1] = (t.y + part.v * t.h) * ph;
@@ -142,6 +207,7 @@ export const createRenderer = (gl: any) => {
     },
     mesh(t, m, vertices, uvs, indices, color, alpha, _add, version) {
       flush();
+      shading = null;
       let own = meshes.get(vertices);
       const fresh = !own;
       if (!own) {
@@ -182,6 +248,42 @@ export const createRenderer = (gl: any) => {
       gl.bindVertexArray(null);
       calls++;
     },
+    shade(source, t, m, x, y, w, h, values, alpha) {
+      flush();
+      const own = shaderOf(source);
+      const { u: v, now } = own;
+      // several one after the other: what stays the same is not said again
+      if (shading !== own) {
+        gl.bindVertexArray(cornersOf());
+        gl.useProgram(own.program);
+        gl.uniform2f(v.view, view.width, view.height);
+        gl.uniform1i(v.page, 0);
+        gl.activeTexture(gl.TEXTURE0);
+        shading = own;
+        now.page = null;
+      }
+      gl.uniform4f(v.axes, m.a * w, m.b * w, m.c * h, m.d * h);
+      gl.uniform2f(v.at, m.a * x + m.c * y + m.tx, m.b * x + m.d * y + m.ty);
+      if (now.w !== w || now.h !== h) gl.uniform2f(v.size, (now.w = w), (now.h = h));
+      if (now.alpha !== alpha) gl.uniform1f(v.faint, (now.alpha = alpha));
+      if (now.bare !== !t) gl.uniform1f(v.bare, (now.bare = !t) ? 1 : 0);
+      if (t) {
+        gl.uniform4f(v.area, t.x / t.page.size.w, t.y / t.page.size.h, t.w / t.page.size.w, t.h / t.page.size.h);
+        if (now.page !== t.page) gl.bindTexture(gl.TEXTURE_2D, (now.page = t.page).gl);
+      }
+      for (const name in values) own.set[name]?.(values[name]);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      calls++;
+    },
+    direct(paint, m, alpha) {
+      flush();
+      shading = null;
+      paint({ gl, world: m, alpha, width: view.width, height: view.height, ratio });
+      gl.bindVertexArray(null);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      calls++;
+    },
   };
 
   // rectangles in pixels of the picture, from its bottom
@@ -206,7 +308,10 @@ export const createRenderer = (gl: any) => {
       cut(clips[clips.length - 1]);
     }
     node.draw(pen, Math.min(1, a));
-    if (node.children.length) for (const child of inOrder(node)) walk(child, node.world, a);
+    if (node.children.length !== 0) {
+      const list = inOrder(node);
+      for (let i = 0; i < list.length; i++) walk(list[i], node.world, a);
+    }
     if (node.clip) {
       flush();
       clips.pop();
@@ -219,7 +324,7 @@ export const createRenderer = (gl: any) => {
     render: (root: Node, width: number, height: number, background: [number, number, number, number]) => {
       view = { width, height };
       ratio = gl.drawingBufferWidth / width;
-      [calls, drawn, clips] = [0, 0, []];
+      [calls, drawn, clips, shading] = [0, 0, [], null];
       gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.CULL_FACE);
@@ -230,6 +335,7 @@ export const createRenderer = (gl: any) => {
       gl.clear(gl.COLOR_BUFFER_BIT);
       walk(root, { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, 1);
       flush();
+      if (shading) gl.bindVertexArray(null);
       return { calls, quads: drawn };
     },
   };

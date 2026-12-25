@@ -1401,9 +1401,12 @@ void MacHost::draw(int node, Bytes commands, const std::string& texts) {
 
 void MacHost::requestFrame() {
   if (frames_) return;
-  // a display link of the window needs macOS 14
-  frames_ = [NSTimer timerWithTimeInterval:1 / 60.0 repeats:NO block:^(NSTimer*) {
+  // a display link of the window needs macOS 14. The time that a frame takes counts: the next one begins 1/60 s after it began
+  static double began = 0;
+  const double wait = std::max(0.001, std::min(1 / 60.0, began + 1 / 60.0 - CACurrentMediaTime()));
+  frames_ = [NSTimer timerWithTimeInterval:wait repeats:NO block:^(NSTimer*) {
     frames_ = nil;
+    began = CACurrentMediaTime();
     if (runtime_) runtime_->frame(CACurrentMediaTime() * 1000);
   }];
   [NSRunLoop.mainRunLoop addTimer:frames_ forMode:NSRunLoopCommonModes];
@@ -1422,7 +1425,7 @@ bool MacHost::callPlatform(int call, const std::string& name, const Args& a) {
     [NSPasteboard.generalPasteboard setString:toNS(arg(a, 0)) forType:NSPasteboardTypeString];
     answer(call, true, {});
   } else if (name == "clipboard.get") {
-    answer(call, true, fromNS([NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString] ?: @""));
+    answer(call, true, fromNS([NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString] ?: [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeURL] ?: @""));
   } else if (name == "link.open") {
     NSURL* url = [NSURL URLWithString:toNS(arg(a, 0))];
     const bool ok = url && [NSWorkspace.sharedWorkspace openURL:url];

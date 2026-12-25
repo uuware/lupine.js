@@ -32,7 +32,23 @@ export type Tint = number;
 export interface Pen {
   quad(texture: Texture, m: Transform, x: number, y: number, w: number, h: number, color: number, alpha: number, add: boolean, part?: { u: number; v: number; w: number; h: number }): void;
   mesh(texture: Texture | null, m: Transform, vertices: Float32Array, uvs: Float32Array | null, indices: Uint16Array, color: number, alpha: number, add: boolean, version: number): void;
+  shade?(source: string, texture: Texture | null, m: Transform, x: number, y: number, w: number, h: number, uniforms: { [name: string]: Uniform }, alpha: number): void;
+  direct?(paint: (at: DirectAt) => void, m: Transform, alpha: number): void;
 }
+/** What a Direct is told before each frame. */
+export interface DirectAt {
+  gl: any;
+  /** where the node lies, in points of the view: x' = a x + c y + tx, y' = b x + d y + ty */
+  world: Transform;
+  alpha: number;
+  /** the view in points; on the graphics card x goes from -1 to 1 for 0 to width, y from 1 to -1 for 0 to height */
+  width: number;
+  height: number;
+  /** pixels of a point */
+  ratio: number;
+}
+/** a number, or two to four of them (vec2 to vec4); for arrays (uniform vec3 levels[8]) all their numbers in one list */
+export type Uniform = number | readonly number[] | Float32Array;
 
 /**
  * Something in a tree: its place, size, turn and alpha count for everything in it. A plain Node is a group. Change its
@@ -62,6 +78,10 @@ export class Node {
   onUpdate: ((seconds: number) => void) | null = null;
   onRemove: (() => void) | null = null;
   name = '';
+  /** @internal see inOrder */
+  order: { from: Node[]; keys: number[]; list: Node[] } | null = null;
+  /** @internal pictures one after the other */
+  advances = false;
   /** of the last frame */
   readonly world: Transform = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
 
@@ -174,6 +194,7 @@ export class Frames extends Sprite {
   constructor(public frames: Texture[], public fps: number, o: ConstructorParameters<typeof Sprite>[1] & { loop?: boolean; onEnd?: () => void; start?: number } = {}) {
     const { loop, onEnd, start, ...rest } = o;
     super(frames[0], rest);
+    this.advances = true;
     this.loop = loop ?? true;
     this.onEnd = onEnd ?? null;
     this.at = start ?? 0;
@@ -253,34 +274,101 @@ export class Mesh extends Node {
   }
 }
 
+/**
+ * A rectangle whose colors a small program of your own computes on the graphics card (GLSL ES 3.00): liquid, fire, fog,
+ * light. It has a function `vec4 shade(vec2 uv)`, uv from 0, 0 (top left) to 1, 1, that returns a color times its alpha,
+ * and can declare uniforms: their values are in `uniforms`, change them as you like. `size` is the size in points;
+ * `picture(uv)` is the color of the texture there (clear without one). Each of them is a draw call of its own.
+ *   new Shader('uniform float time; vec4 shade(vec2 uv) { return vec4(uv * abs(sin(time)), 0., 1.); }', 100, 60, { uniforms: { time: 0 } })
+ */
+export class Shader extends Node {
+  uniforms: { [name: string]: Uniform };
+  texture: Texture | null;
+  anchorX: number;
+  anchorY: number;
+  constructor(readonly source: string, public width: number, public height: number, o: NodeOptions & { uniforms?: { [name: string]: Uniform }; texture?: Texture | null; anchorX?: number; anchorY?: number } = {}) {
+    const { uniforms, texture, anchorX, anchorY, ...rest } = o;
+    super(rest);
+    this.uniforms = uniforms ?? {};
+    this.texture = texture ?? null;
+    this.anchorX = anchorX ?? 0.5;
+    this.anchorY = anchorY ?? 0.5;
+  }
+  bounds() {
+    return { x: -this.anchorX * this.width, y: -this.anchorY * this.height, w: this.width, h: this.height };
+  }
+  draw(pen: Pen, alpha: number) {
+    pen.shade?.(this.source, this.texture, this.world, -this.anchorX * this.width, -this.anchorY * this.height, this.width, this.height, this.uniforms, alpha);
+  }
+}
+
+/**
+ * What the game draws itself with WebGL, at its place between the other nodes: tens of thousands of grains, a program with
+ * textures of its own. Bind what you use (program, vertex array, textures) each time and unbind nothing: the stage sets
+ * what it needs again. Textures of whole numbers (R8UI, RG16UI …) belong on the units from 8 on: those of the stage are 0
+ * to 7. Colors are times their alpha.
+ *   new Direct(({ gl, world, width, height }) => { gl.useProgram(mine); …; gl.drawArrays(gl.POINTS, 0, 50000); })
+ */
+export class Direct extends Node {
+  constructor(public paint: (at: DirectAt) => void, o: NodeOptions = {}) {
+    super(o);
+  }
+  draw(pen: Pen, alpha: number) {
+    pen.direct?.(this.paint, this.world, alpha);
+  }
+}
+
 // ---- the tree
 
 /** Moves what moves by itself; a list that changes meanwhile does no harm. */
+// These run for every node in every frame, by an interpreter on phones: no arrays, no iterators.
 export const updateTree = (node: Node, seconds: number) => {
-  node.onUpdate?.(seconds);
-  if (node instanceof Frames) node.advance(seconds);
-  if (node.children.length) for (const child of node.children.slice()) if (child.parent === node) updateTree(child, seconds);
+  if (node.onUpdate !== null) node.onUpdate(seconds);
+  if (node.advances) (node as Frames).advance(seconds);
+  if (node.children.length === 0) return;
+  // (it may change meanwhile)
+  const list = node.children.slice();
+  for (let i = 0; i < list.length; i++) {
+    const child = list[i];
+    if (child.parent === node && (child.onUpdate !== null || child.advances || child.children.length !== 0)) updateTree(child, seconds);
+  }
 };
 export const place = (node: Node, p: Transform) => {
   const w = node.world;
-  let [a, b, c, d] = [node.scaleX, 0, 0, node.scaleY];
-  if (node.rotation) {
-    const [cos, sin] = [Math.cos(node.rotation), Math.sin(node.rotation)];
-    [a, b, c, d] = [cos * node.scaleX, sin * node.scaleX, -sin * node.scaleY, cos * node.scaleY];
+  const { x, y, scaleX, scaleY, rotation } = node;
+  const { a, b, c, d } = p;
+  if (rotation) {
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+    w.a = (a * cos + c * sin) * scaleX;
+    w.b = (b * cos + d * sin) * scaleX;
+    w.c = (c * cos - a * sin) * scaleY;
+    w.d = (d * cos - b * sin) * scaleY;
+  } else {
+    w.a = a * scaleX;
+    w.b = b * scaleX;
+    w.c = c * scaleY;
+    w.d = d * scaleY;
   }
-  w.a = p.a * a + p.c * b;
-  w.b = p.b * a + p.d * b;
-  w.c = p.a * c + p.c * d;
-  w.d = p.b * c + p.d * d;
-  w.tx = p.a * node.x + p.c * node.y + p.tx;
-  w.ty = p.b * node.x + p.d * node.y + p.ty;
+  w.tx = a * x + c * y + p.tx;
+  w.ty = b * x + d * y + p.ty;
 };
-/** the children as they lie over each other */
+/** the children from the back to the front; the order is kept until one of them moves in it */
 export const inOrder = (node: Node): Node[] => {
   const list = node.children;
-  if (node.sortByY) return list.slice().sort((p, q) => p.y - q.y);
-  for (let i = 1; i < list.length; i++) if (list[i].z < list[i - 1].z) return list.slice().sort((p, q) => p.z - q.z);
-  return list;
+  const n = list.length;
+  const byY = node.sortByY;
+  let sorted = true;
+  for (let i = 1; i < n && sorted; i++) sorted = byY ? list[i].y >= list[i - 1].y : list[i].z >= list[i - 1].z;
+  if (sorted) return list;
+  let kept = node.order;
+  if (kept !== null && kept.from.length === n) {
+    let same = true;
+    for (let i = 0; i < n && same; i++) same = kept.from[i] === list[i] && kept.keys[i] === (byY ? list[i].y : list[i].z);
+    if (same) return kept.list;
+  }
+  kept = node.order = { from: list.slice(), keys: list.map((c) => (byY ? c.y : c.z)), list: byY ? list.slice().sort((p, q) => p.y - q.y) : list.slice().sort((p, q) => p.z - q.z) };
+  return kept.list;
 };
 /** What a finger is on: the front one that can hear it, itself or through a parent. */
 export const nodeAt = (node: Node, x: number, y: number, heard = false): Node | null => {

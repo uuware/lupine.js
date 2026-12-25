@@ -6,7 +6,7 @@
   - `game/logic` (runs in Node too): rules with undo and replay (`createPlay`), solvers (`solve`, `solveDeep`, `countSolutions`), bots that measure levels (`winRate`, `playout`, `greedyBot`), `packNumbers`, `createNearby`, `loadAll` with progress, overlaps, easing and springs; boards and random numbers as before.
   - `game/view`: pan and zoom, effects on a canvas (`createEffects`), `countUp`, loops with a `speed`; loops, tweens, undo, dragging as before.
   - `game/physics`: bodies in 2D, the same numbers on every platform.
-  - `game/stage`: a 2D stage on the graphics card, thousands of sprites in few draw calls.
+  - `game/stage`: a 2D stage on the graphics card, thousands of sprites in few draw calls; `Shader`: a rectangle colored by a small program of your own (liquid, fire, fog); `Direct`: what the game draws itself with WebGL, at its place between the others.
   - `game/sound`: sounds described by a few numbers and a player for scores.
   - `game/three`: a view, crowds, labels, cameras, light and bodies for three.js (an optional peer dependency).
 - `lupine.native.components/game` exports what it did, and everything of `game/logic` and `game/view`. Its `createSounds` takes `tones`, sounds of your own.

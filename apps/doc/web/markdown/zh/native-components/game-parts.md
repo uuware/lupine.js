@@ -106,13 +106,15 @@ export const Balls = () => {
 | | |
 | --- | --- |
 | 形状 | `circle(r)`、`box(w, h, round)`、`capsule(a, b, r)`、`hull(points, round)`；一个物体可以有多个（最多 32 个） |
-| `world.add(options)` | `x`、`y`、`angle`、`fixed`、`driven`、`sensor`、`density`、`friction`、`bounce`、`vx`、`vy`、`spin`、`drag`、`gravity`、`turns`、`group` 和 `touches`（位）、`data` |
+| `world.add(options)` | `x`、`y`、`angle`、`fixed`、`driven`、`sensor`、`density`、`friction`、`bounce`、`vx`、`vy`、`spin`、`drag`、`gravity`、`turns`、`weight`（重心的位置：圆的物体重心低，就会像不倒翁一样自己站起来）、`asleep`（一开始就静止）、`group` 和 `touches`（位）、`data` |
 | `world.join(options)` | `kind`：`pin`、`rod`、`rope`；`spring` 和 `damping` 让它变软，`strength` 让它会断 |
 | `addRope(world, { a, b })` | 两点之间由小物体组成的绳子 |
 | `world.move(body, x, y)` | `driven` 物体移到那里，推开路上的东西 |
 | `world.hits()` | 上一步开始接触的物体，带位置和速度 |
 | `world.at(x, y)`、`ray`、`touching`、`quiet` | 查询 |
-| `world.save()`、`load(numbers)` | 以后从这里继续 |
+| `world.pairs((a, b) => …)` | 现在碰在一起的所有物体，两个两个给出：合成、破碎、点燃都用它 |
+| `world.reshape(body, shapes)` | 换形状，用于会变大的物体 |
+| `world.save()`、`load(numbers)` | 以后从这里继续，和没有中断过完全一样 |
 
 ## 触摸和特效
 
@@ -184,6 +186,8 @@ export const Balloons = () => (
 | `Frames` | 序列帧：`fps`、`loop`、`onEnd`、`play(frames)` |
 | `Panel` | 九宫格：放大时四角不变 |
 | `Mesh` | 自己的三角形：水面、绳子、骨骼动画运行时的输出 |
+| `Shader` | 一块矩形，颜色由自己的一小段显卡程序（GLSL）算出：`vec4 shade(vec2 uv)`，可带 `uniforms`、用 `picture(uv)` 取 `texture`、`size` 是大小：液体、火、雾 |
+| `Direct` | 游戏自己用 WebGL 画的东西，按它在其他节点之间的位置画：`new Direct(({ gl, world, alpha, width, height, ratio }) => …)`，例如几万粒沙、带自己纹理的程序 |
 | `onTouch(t)` | 手指下最前面的节点先收到，再到它的父节点（`t.stop()` 停止）；手指一直属于按下时的节点。`hit`：另设触摸区域 |
 | `onUpdate(seconds)` `onRemove()` | 每帧之前，以及节点移除时 |
 

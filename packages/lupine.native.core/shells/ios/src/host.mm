@@ -357,11 +357,14 @@ static BOOL sideways(UIScrollView* s) { return s.contentSize.width > s.bounds.si
 @interface LNFrames : NSObject
 @property(nonatomic, copy) void (^onFrame)(void);
 @property(nonatomic) CADisplayLink* link;
+@property(nonatomic) BOOL wanted;
 @end
 @implementation LNFrames
+// it goes on as long as somebody wants the next frame, and isn't paused and started again in each one
 - (void)tick {
-  self.link.paused = YES;
+  self.wanted = NO;
   self.onFrame();
+  if (!self.wanted) self.link.paused = YES;
 }
 @end
 
@@ -1240,6 +1243,7 @@ void IosHost::requestFrame() {
     frames.link = [CADisplayLink displayLinkWithTarget:frames selector:@selector(tick)];
     [frames.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
   }
+  frames.wanted = YES;
   frames.link.paused = NO;
 }
 
@@ -1251,13 +1255,30 @@ CGPoint IosHost::positionInWindow(int node) {
 
 LNPlatformController* IosHost::controllerForModules() { return controller_; }
 
+// a link may be copied as an address alone, without a text; has… doesn't ask the user
+static NSString* clipboardText() {
+  UIPasteboard* board = UIPasteboard.generalPasteboard;
+  NSString* text = board.hasStrings || !board.hasURLs ? board.string : nil;
+  return text.length || !board.hasURLs ? text : board.URL.absoluteString;
+}
+
 bool IosHost::callPlatform(int call, const std::string& name, const Args& a) {
   UIViewController* controller = controller_;
   if (name == "clipboard.set") {
     UIPasteboard.generalPasteboard.string = toNS(arg(a, 0));
     answer(call, true, {});
   } else if (name == "clipboard.get") {
-    answer(call, true, fromNS(UIPasteboard.generalPasteboard.string ?: @""));
+    // iOS asks the user before it gives the text, and the call waits so long: not on the main thread
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      NSDate* start = NSDate.date;
+      NSString* text = clipboardText();
+      // empty although there is something: right after the question it sometimes isn't there yet
+      if (!text.length && -start.timeIntervalSinceNow > 0.3 && (UIPasteboard.generalPasteboard.hasStrings || UIPasteboard.generalPasteboard.hasURLs)) {
+        [NSThread sleepForTimeInterval:0.25];
+        text = clipboardText();
+      }
+      dispatch_async(dispatch_get_main_queue(), ^{ answer(call, true, fromNS(text ?: @"")); });
+    });
   } else if (name == "link.open") {
     NSURL* url = [NSURL URLWithString:toNS(arg(a, 0))];
     if (!url) return answer(call, false, std::string("bad url")), true;
