@@ -1,6 +1,7 @@
 export * from './cookie-util';
 export * from './cors-helper';
 export * from './crypto';
+export * from './sealed';
 export * from './csv-util';
 export * from './date-utils';
 export * from './deep-merge';

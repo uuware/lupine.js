@@ -20,6 +20,7 @@ import { AdminMaintenance } from './admin-maintenance';
 import { AdminServer } from './admin-server';
 import { AdminTwoStep } from './admin-two-step';
 import { AdminJobs } from './admin-jobs';
+import { AdminCloudStorage } from './admin-cloud-storage';
 import { getMaintenance, maintenanceStatus } from '../api/maintenance';
 import { adminApiHelper } from './admin-api-helper';
 import { ApiHelper } from '../api/api-helper';
@@ -75,6 +76,8 @@ export class AdminApi implements IApiBase {
     // the whole site: the admin, or lupine-backup with the key; the cloud drives send the admin back to /oauth
     this.router.get('/site-backup/oauth', siteBackupOAuth);
     this.router.use('/site-backup', needDevAdminOrKey, new AdminSiteBackup().getRouter());
+    // the cloud storages with their keys, who uses them
+    this.router.use('/cloud-storage', needDevAdminSession, new AdminCloudStorage().getRouter());
     this.router.use('/files', needDevAdminSession, new AdminFiles().getRouter());
     this.router.use('/logs', needDevAdminSession, new AdminLogs().getRouter());
     this.router.use('/maintenance', needDevAdminSession, new AdminMaintenance().getRouter());

@@ -55,6 +55,7 @@ import { keyOf, mcpGet, mcpPost, saveBlockCatalog } from './mcp';
 import { deleteMedia, isMediaName, listMedia, putMedia, saveMedia, sendMedia } from './media';
 import { mediaPublicUrl, sendStored } from './media-store';
 import { useCmsBackups } from './site-backup';
+import { defineMediaUse } from './media-store';
 import { cmsWebhook } from './webhooks';
 import { pushPlatforms, registerDevice, removeDevice } from './push';
 import { applyCollectionDraft, compareCollection, discardDraft, draftOf, planRebuild, saveCollectionDraft } from './collection-drafts';
@@ -65,8 +66,8 @@ import type { CollectionDef } from '../shared/collections';
 import type { FlowDef, RunMode } from '../shared/flows';
 import { TRIGGERS } from '../shared/flows';
 import {
-  actionInfos, actionsReady, deleteFlow, envNames, FlowError, startFlowJobs, flowVersion, flowVersions, getFlow, getRun, hookFlows, hookKey, hookKeyIs, listFlows, listJobs, listRuns, mayRunFlow,
-  problemsOf, retryJob, runFlow, saveFlow, setFlowServices, FlowServices,
+  actionInfos, actionsReady, deleteFlow, envNames, FlowError, startFlowJobs, flowVersion, flowVersions, getFlow, getRun, hookFlows, hookKey, hookKeyIs, inRequest, listFlows, listJobs, listRuns, mayRunFlow,
+  problemsOf, retryJob, runFlow, RunResult, saveFlow, setFlowServices, FlowServices, warningsNow,
 } from './flows';
 import './flow-actions';
 import { exportCsv, importCsv } from './csv';
@@ -201,9 +202,23 @@ const send = (req: ServerRequest, res: ServerResponse, answer: Answer, httpStatu
   ApiHelper.sendJson(req, res, answer as any, httpStatus, { 'Cache-Control': cache });
   return true;
 };
-const ok = (req: ServerRequest, res: ServerResponse, data: Answer = {}) => send(req, res, { status: 'ok', code: 'ok', message: 'OK.', ...data });
+const ok = (req: ServerRequest, res: ServerResponse, data: Answer = {}) => {
+  // what went wrong besides (a mail of the write): [{ code, message }]
+  const warnings = warningsNow();
+  return send(req, res, { status: 'ok', code: 'ok', message: 'OK.', ...data, ...(warnings.length ? { warnings } : {}) });
+};
 const fail = (req: ServerRequest, res: ServerResponse, httpStatus: number, code: string, message: string, data: Answer = {}) =>
   send(req, res, { status: 'error', code, message, ...data }, httpStatus);
+/**
+ * A flow that failed: what is wrong with the input is told, not what broke on the server; but a mail that didn't go out
+ * is (mail_failed, no_mail): who sent the form must know that nobody got it. Editors see what the mail server said.
+ */
+const flowFailed = (req: ServerRequest, res: ServerResponse, r: RunResult, editor = false) => {
+  const theirs = !!r.status && r.status < 500;
+  const mail = r.code === 'mail_failed' || r.code === 'no_mail';
+  const message = theirs ? r.message || '' : r.code === 'no_mail' ? "This site can't send mail." : mail ? r.message || '' : 'The flow failed.';
+  return fail(req, res, theirs ? r.status! : 500, r.code || 'error', message, { ...(r.errors ? { errors: r.errors } : {}), ...(editor && r.detail ? { detail: r.detail } : {}) });
+};
 /** the honeypot of a form (_hp: a field people don't see) was filled: a bot; it is told ok and nothing is written */
 const caught = (req: ServerRequest) => {
   const v = body(req)._hp;
@@ -309,6 +324,7 @@ export class CmsApi implements IApiBase {
   constructor(options: CmsApiOptions = {}) {
     setSiteDefaults({ ...(options.site || {}), ...(options.langs ? { langs: options.langs } : {}) });
     if (options.backups !== false) useCmsBackups();
+    defineMediaUse();
     const members = !!options.members;
     if (members) setMemberOptions(options.members === true ? {} : (options.members as MemberOptions));
     const appUser = options.currentUser;
@@ -334,7 +350,7 @@ export class CmsApi implements IApiBase {
         if (seedBundle) await seedBundleIfEmpty(seedBundle);
         if (seed) await seedIfEmpty(seed);
         await pluginsReady();
-        return await handler(req, res);
+        return await inRequest(() => handler(req, res));
       } catch (e: any) {
         console.error(`cms ${req.method} ${req.locals.urlWithoutQuery}: ${e?.stack || e?.message || e}`);
         if (!res.headersSent) fail(req, res, 500, 'server_error', 'Internal server error.');
@@ -1289,7 +1305,7 @@ export class CmsApi implements IApiBase {
       if (!who.editor && (mode === 'save' ? tooMany(req) : tooMany(req, checks, CHECKS_A_MINUTE))) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
       const r = await runFlow(def, { input: isObject(b.input) ? b.input : {}, mode, who, via: def.trigger.type });
       if (r.ok) return ok(req, res, { output: r.output ?? null });
-      return fail(req, res, r.status && r.status < 500 ? r.status : 500, r.code || 'error', r.status && r.status < 500 ? r.message || '' : 'The flow failed.', r.errors ? { errors: r.errors } : {});
+      return flowFailed(req, res, r, who.editor);
     }));
     // an outside service (a payment, another site): POST /api/cms/hook/<flow>?key=… (or the header X-Cms-Key); the body is the input.
     // A hook of code (defineCmsWebhook) of that name comes first.
@@ -1328,7 +1344,7 @@ export class CmsApi implements IApiBase {
         return true;
       }
       if (r.ok) return ok(req, res, { output: r.output ?? null });
-      return fail(req, res, r.status && r.status < 500 ? r.status : 500, r.code || 'error', r.status && r.status < 500 ? r.message || '' : 'The flow failed.', r.errors ? { errors: r.errors } : {});
+      return flowFailed(req, res, r);
     }));
     // ---- payments (payments.ts): the page of the mock provider, the calls of a provider, how one went
     const mockOn = () => paymentProvider()?.name === 'mock';

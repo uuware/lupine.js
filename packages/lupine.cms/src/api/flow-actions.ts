@@ -8,12 +8,12 @@ import { CheckType, runCheck } from '../shared/checks';
 import { CollectionDef, Filter } from '../shared/collections';
 import { aggregateRecords, createRecord, DataError, deleteRecord, getCollection, getRecord, listRecords, restoreRecord, updateRecord, Who } from './collections';
 import { changed, db, now } from './db';
-import { ActionDef, defineAction as defineAny, FlowContext, FlowError } from './flows';
+import { ActionDef, defineAction as defineAny, FlowContext, FlowError, mailError, warn } from './flows';
 import { L } from '../shared/i18n';
 import { splitSections } from './text-sections';
 import { slotsData } from './slots';
-import { isAddress, siteMail } from './mail';
-import { membersOf, notify } from './notices';
+import { isAddress, sendNow, siteMail } from './mail';
+import { MailsSent, membersOf, notify } from './notices';
 import { pushTo } from './push';
 import { createPayment, PaymentError } from './payments';
 import { flowValue, OptionDef } from '../shared/flows';
@@ -515,7 +515,10 @@ defineAction({
     const written = step.opts?.to;
     const most = typeof written === 'string' && FROM_VISITOR.test(written) ? written.replace(/\{\{[\s\S]*?\}\}/g, 'x').split(/[,;]/).filter((x) => x.trim()).length : 50;
     if (to.length > most) throw new FlowError(400, 'bad_mail', most === 50 ? '50 addresses at most.' : 'One address only.');
-    await send({ to, subject: String(o.subject).slice(0, 300), text: o.text ? String(o.text) : undefined, html: htmlOf(step.opts?.html, o.html, ctx.scope), replyTo: o.replyTo ? String(o.replyTo) : undefined });
+    // now, while the page waits: it is told at once when it didn't work, nothing is queued
+    await sendNow(send, { to, subject: String(o.subject).slice(0, 300), text: o.text ? String(o.text) : undefined, html: htmlOf(step.opts?.html, o.html, ctx.scope), replyTo: o.replyTo ? String(o.replyTo) : undefined }).catch((e) => {
+      throw mailError(e);
+    });
     return { to };
   },
 });
@@ -540,8 +543,11 @@ defineAction({
     { name: 'me', type: 'bool', label: L('steps.notifyMe', 'Also to who runs it') },
   ],
   run: async (o, ctx) => {
-    const to = await notify({ to: o.to, title: textOrLangs(o.title), body: o.body ? textOrLangs(o.body) : undefined, link: o.link ? String(o.link) : undefined, kind: 'flow', mail: o.mail === true || o.mail === 'true', push: o.push === true || o.push === 'true', except: o.me === true || o.me === 'true' ? null : ctx.who.user?.id });
-    return { to, count: to.length };
+    let mails: MailsSent | undefined;
+    const to = await notify({ to: o.to, title: textOrLangs(o.title), body: o.body ? textOrLangs(o.body) : undefined, link: o.link ? String(o.link) : undefined, kind: 'flow', mail: o.mail === true || o.mail === 'true', push: o.push === true || o.push === 'true', except: o.me === true || o.me === 'true' ? null : ctx.who.user?.id }, (m) => (mails = m));
+    // (the notices stand: a mail that failed is in the answer of the request, and in what the step gives)
+    if (mails?.failed) warn({ code: 'mail_failed', message: 'The mail could not be sent. Try again later.' });
+    return { to, count: to.length, ...(mails ? { mails } : {}) };
   },
 });
 

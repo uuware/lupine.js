@@ -130,7 +130,7 @@ The server may run in several pods with http only, behind an ingress, a load bal
 - **The database**: MySQL or PostgreSQL ([Database](database)); SQLite is a file of one server.
 - **Files the apps write**: a shared volume as the data folder, or object storage. lupine.cms keeps its media and app packs on S3 with `useS3Media()`; your own code can use `S3Client` of `lupine.api/s3` (AWS S3, R2, OSS, COS, MinIO; signed with node's crypto, no SDK).
 - **The address of the client**: set `CLIENT_IP_HEADER` and `TRUSTED_PROXY_HOPS` ([Security](security)), or the login lockout counts the address of the proxy.
-- **Jobs and backups**: each time of a [job](jobs) (the backup of the whole site too) runs on one pod only (they claim it in the database); send backups to S3, WebDAV or a cloud drive, not only to the data folder of a pod ([Database › The whole site](database)). The maintenance mode is kept in the database too, so all pods close and open together.
+- **Jobs and backups**: each time of a [job](jobs) (the backup of the whole site too) runs on one pod only (they claim it in the database); send backups to S3, WebDAV or a cloud drive, not only to the data folder of a pod ([Database › The whole site](database)). The time of the backup is set on one pod (its settings are in the data folder), or on any when they share it. The maintenance mode is kept in the database too, so all pods close and open together.
 
 What a CDN may keep, by the headers the server sends:
 
@@ -190,7 +190,7 @@ The key is `RELEASE_TOKEN` (in the environment, or in `.env`, never in `.env.pro
 The database follows by itself, only by adding:
 
 - lupine.cms makes its tables when they are first needed (`CREATE TABLE IF NOT EXISTS`): the tables of a new version appear on its first request. The columns of its existing tables have not changed in 1.x; if a release ever changes one, its changelog gives the SQL to run.
-- lupine.api makes its own table (`$__lupine_state`: jobs, backups, the maintenance mode) only when it first writes something there.
+- lupine.api makes its own table (`$__lupine_state`: jobs, the maintenance mode) only when it first writes something there.
 - The table of a collection follows its definition when the collection is saved in the designer. Its **Table** tab ([Data](../cms/data)) shows where a table and its definition differ, with the SQL of each change; the safe ones are done at a click, a rebuild keeps the old table as a backup.
 - SQL Server and Oracle: make the tables yourself (the same columns as on MySQL).
 - Your app's own tables are yours: make them with `CREATE TABLE IF NOT EXISTS` and add a column after checking `db.getTableInfo(table)`.

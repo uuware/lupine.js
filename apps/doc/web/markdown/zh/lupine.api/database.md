@@ -124,7 +124,7 @@ apiStorage.setTemp(`code:${email}`, undefined); // 删除
 const strokes = await apiStorage.getTempWithPrefix('board:main:'); // { key: value }，最早写入的在前
 ```
 
-- 设置：`get` / `set`（任意键）、`getWeb` / `setWeb`（`WEB.` 键，前端可以读取）、`getApi` / `setApi`（`API.` 键）、`getWebAll()`、`getApiAll()`、`getWithPrefix(prefix)`。`save()` 写入 `config.json`，服务器停止时也会保存。没有 `config.json` 时，设置来自 `<app>_data/resources/config_default.json`。管理后台可以编辑它们（Settings、Web Settings、API Settings）。
+- 设置：`get` / `set`（任意键）、`getWeb` / `setWeb`（`WEB.` 键，前端可以读取）、`getApi` / `setApi`（`API.` 键）、`getWebAll()`、`getApiAll()`、`getWithPrefix(prefix)`。`save()` 写入 `config.json`，服务器停止时也会保存。没有 `config.json` 时，设置来自 `<app>_data/resources/config_default.json`。管理后台可以编辑它们（Settings、Web Settings、API Settings）。`config.json` 里的值是加密的（[安全](security)）。
 - 临时值是字符串；每个应用最多 `TEMP_MAX_ENTRIES`（10000）个，超过时最早的被删除。在请求之外也能用（WebSocket 的 `onMessage`、定时器里）。
 
 `apiCache` 是某个 worker 里 API 的缓存：`getDb()`、`getAppData()`（`appName`、`hosts`、`webPath`、`dataPath`、`apiPath`、`dbConfig`），以及请求内的 `getAppName()`、`getLang()`、`getUuid()`。
@@ -143,13 +143,24 @@ const strokes = await apiStorage.getTempWithPrefix('board:main:'); // { key: val
 | `files/<目录>/…` | 应用指定的数据目录：`defineBackupFolder('uploads')`；lupine.cms 指定了 `cms-media` 和 `cms-packs` |
 | `manifest.json` | 应用、时间、数据库、附注（`defineBackupNote`：媒体放在存储桶里时，CMS 只记下文件清单），以及每个文件的大小和 sha256 |
 
-DB > Backups > **The whole site** 可以马上备份一份，也可以每天定时备份（选星期几、时区），每个位置只保留最新的 *keep* 份，并列出最近几次的结果和用时。时间就是[定时任务](jobs) `site-backup` 的时间（后台 Jobs 页也能看到）：多台服务器（pod）共用一个数据库时，只有一台去做。失败时发到 `BACKUP_NOTIFY_URL`（POST 一个带 `text` 的 JSON：聊天工具的 webhook、ntfy），用 lupine.cms 时还会发邮件给 `BACKUP_NOTIFY_EMAIL`（用站点的邮件设置 `CMS_MAIL`）。
+DB > Backups > **The whole site** 可以马上备份一份，也可以每天定时备份（选星期几、时区），每个位置只保留最新的 *keep* 份，并列出最近几次的结果和用时。时间就是[定时任务](jobs) `site-backup` 的时间（后台 Jobs 页也能看到）：共用一个数据库的所有服务器上，同一时间只会有一个备份或恢复在运行，不管是谁启动的。设置和运行记录存在数据目录的文件里（`.lupine-state`，加密），不在数据库里：不共享数据目录的几个 pod 各有各的设置，所以只在其中一个上设定时间。失败时发到 `BACKUP_NOTIFY_URL`（POST 一个带 `text` 的 JSON：聊天工具的 webhook、ntfy），用 lupine.cms 时还会发邮件给 `BACKUP_NOTIFY_EMAIL`（用站点的邮件设置 `CMS_MAIL`）。
 
-**备份时暂停网站**（默认勾上）：访客看到一个提示页（503，带 `Retry-After`），按访客的语言显示（页面上有英文和中文两句，可以改），API 也回 503。这样备份里的表和文件是网站同一时刻的样子；不勾时，访客这段时间里的改动（订单、评论、上传）可能只有一部分进了备份，所以取消勾选时会再问一次。已登录的管理员照常看到网站，右下角有一个提示（提示文字、从什么时候开始、预计什么时候结束）；维护模式里允许的地址也照常访问。文件做好后（发送到各个位置在这之后）网站马上恢复，备份失败也一样；管理员自己打开的维护模式不会被关掉。服务器中途停掉时，最多十分钟后自动恢复。页面上显示上次备份用了多久，大致就是网站要暂停的时间。健康检查照样回 200（带 `maintenance: true`），负载均衡不会把服务器摘掉。
+**备份时暂停网站**（默认勾上），恢复时总是暂停：访客看到一个提示页（503，带 `Retry-After`），按访客的语言显示（页面上有英文和中文两句，可以改），API 也回 503。这样备份里的表和文件是网站同一时刻的样子；不勾时，访客这段时间里的改动（订单、评论、上传）可能只有一部分进了备份，所以取消勾选时会再问一次。已登录的管理员照常看到网站，右下角有一个提示（提示文字、从什么时候开始、预计什么时候结束）；维护模式里允许的地址也照常访问。文件做好后（发送到各个位置在这之后）网站马上恢复，备份失败也一样；管理员自己打开的维护模式不会被关掉。服务器中途停掉时，最多十分钟后自动恢复。页面上显示上次备份用了多久，大致就是网站要暂停的时间。健康检查照样回 200（带 `maintenance: true`），负载均衡不会把服务器摘掉。
 
-**恢复**时先按清单校验每个文件，把现在的表导出一份，在一个事务里替换所有表（缺的表会建出来：同类数据库用 `CREATE` 语句，否则按列建，所以 SQLite 的备份也能恢复到 PostgreSQL），最后替换目录。中途出错时目录换回原样，表也保持原样。
+**恢复**时先按清单校验每个文件，把现在的表导出一份，对访客关闭网站（管理员之前已经关闭的，恢复后保持关闭），暂停定时任务，在一个事务里替换所有表（缺的表会建出来：同类数据库用 `CREATE` 语句，否则按列建，所以 SQLite 的备份也能恢复到 PostgreSQL），最后替换目录。中途出错时目录换回原样，表也保持原样。服务器自己的状态（`$__lupine_state`：定时任务、维护模式）从不替换，按表恢复时也一样。
 
-**备份位置。** 数据目录（`backups`）总是有。其他位置在服务器代码里引入，不用的不会打进包里，钥匙放在 `.env`（`KEY:<app>` 优先于 `KEY`）：
+**备份位置。** 数据目录（`backups`）总是有。其他位置直接在页面上添加：点 **+ S3**、**+ WebDAV**、**+ Dropbox**、**+ Google Drive**、**+ OneDrive** 或 **+ Email**，填名字和凭证，保存。每种都可以加多个。然后勾选备份放到哪里，一个或多个都行：每天的定时备份（点 Save）和 **Back up now** 都按勾选的来。某个位置失败时，其他位置照样收到文件，运行记录会写明哪个失败了。
+
+它们就是 Server Info > **Cloud Storage** 里的云存储：在那里修改、连接、测试、删除，网站的其他功能也从那里选用（lupine.cms：[媒体文件存在哪里](../cms/site#文件存在哪里)）。凭证用 `CRYPTO_KEY` 加密后存在应用的设置里（`config.json`），不会再发回浏览器。正在使用的不能删除。
+
+- **S3**（AWS S3、R2、OSS、COS、MinIO、B2）：备份放在你填的目录下的 `backups/`。用一个外网读不到的桶，不要用媒体的公开桶。大文件分片上传。
+- **WebDAV**：Nextcloud、ownCloud、坚果云、NAS，用应用密码。
+- **Dropbox、Google Drive、OneDrive**：先在服务商那里注册一个应用。对话框里会显示它需要的回调地址（`https://<站点>/api/admin/site-backup/oauth`；代理改了地址时设 `BACKUP_OAUTH_REDIRECT`）。保存应用的 id 和密钥，再点 **Connect** 登录账号。刷新令牌加密后存在数据目录里（`.lupine-state`）。
+- **Email**：通过你的 SMTP 服务器，把文件作为附件发出去。只适合小网站：超过上限（默认 20 MB，可以改）就不发，运行记录会说明。邮箱里的备份，服务器列不出、恢复不了、也删不掉：从邮箱下载后再恢复这个文件。
+
+**Test** 会写入、列出再删除一个小文件（Email：发一封测试邮件）。
+
+**写在代码里的位置。** 不用后台配置的服务器，也可以在代码里引入，凭证放在 `.env`（`KEY:<app>` 优先于 `KEY`）：
 
 ```ts
 import { useS3Backup } from 'lupine.api/backup-s3';
@@ -168,7 +179,7 @@ useS3Backup();
 | Google Drive | `BACKUP_GDRIVE_CLIENT_ID`、`BACKUP_GDRIVE_CLIENT_SECRET`、`BACKUP_GDRIVE_FOLDER`（默认 `lupine-backups`；应用只能看到自己建的文件） |
 | OneDrive | `BACKUP_ONEDRIVE_CLIENT_ID`、`BACKUP_ONEDRIVE_CLIENT_SECRET`、`BACKUP_ONEDRIVE_PATH`、`BACKUP_ONEDRIVE_TENANT`（默认 `common`） |
 
-Dropbox、Google Drive、OneDrive 要先在服务商那里注册一个应用（回调地址 `https://<站点>/api/admin/site-backup/oauth`；代理改了地址时设 `BACKUP_OAUTH_REDIRECT`），然后在页面上点 **Connect** 登录账号。刷新令牌用 `DEV_CRYPTO_KEY` 加密后存在数据库里；别处拿到的令牌也可以放在 `BACKUP_<名字>_REFRESH_TOKEN`。**Test** 会写入、列出再删除一个小文件。
+其中的网盘同样在页面上点 **Connect**；别处拿到的令牌可以放在 `BACKUP_<名字>_REFRESH_TOKEN`。
 
 不写代码也能加目录：`BACKUP_FOLDERS=uploads,exports`。`BACKUP_SCHEDULE=off`：这台服务器不做定时备份（`JOBS=off`：不跑任何定时任务）。自己的位置：`defineBackupTarget({ name, put, list, get, remove })`。恢复之后会调用 `onSiteRestored(fn)`（清缓存）；每次运行之后调用 `onSiteBackup(fn)`。
 
@@ -183,6 +194,8 @@ npx lupine-backup download shop-site-20261221-033000-123.tar.gz --site=… --env
 npx lupine-backup restore backups/shop-site-20261221-033000-123.tar.gz --site=https://new.example.com --env=.env --yes
 npx lupine-backup schedule --site=… --env=.env --on=true --time=03:30 --tz=Asia/Shanghai --keep=14 --targets=local,s3 --offline=true
 ```
+
+`--target` 和 `--targets` 可以是 `local`、写在代码里的位置（`s3`、`webdav` ……），或后台添加的云存储的 id（`dropbox-1a2b3c`；写错时会列出有哪些）。
 
 `restore` 先把本机的文件传到服务器；用 `--target=s3` 加文件名时，由服务器从那里取。搬家：先启动新服务器（表会建好），再把文件 `restore` 过去。
 

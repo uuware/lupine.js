@@ -8,27 +8,31 @@
 // folder in My Drive, default lupine-backups: the app only sees what it made, scope drive.file). Then Backups ›
 // Google Drive › Connect in the admin. (Or a refresh token got elsewhere: BACKUP_GDRIVE_REFRESH_TOKEN.)
 
-import { BackupTarget, backupEnv, defineBackupTarget, responseToFile } from 'lupine.api';
-import { bytesOf, failure, fileParts, oauthAccount } from './common';
+import { BackupTarget, defineBackupTarget, responseToFile } from 'lupine.api';
+import { bytesOf, failure, fileParts, envFor, oauthAccount, TargetName } from './common';
 
-export type GoogleDriveBackupOptions = { clientId?: string; clientSecret?: string; folder?: string };
+export type GoogleDriveBackupOptions = TargetName & { clientId?: string; clientSecret?: string; folder?: string };
 
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 
 export const googleDriveBackupTarget = (o: GoogleDriveBackupOptions = {}): BackupTarget => {
+  const env = envFor(o);
+  const id = o.name || 'gdrive';
+  const label = o.label || 'Google Drive';
   const account = oauthAccount({
-    name: 'gdrive',
-    label: 'Google Drive',
+    name: id,
+    label,
+    env,
     authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: 'https://oauth2.googleapis.com/token',
     scope: 'https://www.googleapis.com/auth/drive.file',
     authParams: { access_type: 'offline', prompt: 'consent' },
-    clientId: () => o.clientId || backupEnv('BACKUP_GDRIVE_CLIENT_ID'),
-    clientSecret: () => o.clientSecret || backupEnv('BACKUP_GDRIVE_CLIENT_SECRET'),
+    clientId: () => o.clientId || env('BACKUP_GDRIVE_CLIENT_ID'),
+    clientSecret: () => o.clientSecret || env('BACKUP_GDRIVE_CLIENT_SECRET'),
     refreshEnv: 'BACKUP_GDRIVE_REFRESH_TOKEN',
     idEnv: 'BACKUP_GDRIVE_CLIENT_ID',
   });
-  const folderName = () => o.folder || backupEnv('BACKUP_GDRIVE_FOLDER') || 'lupine-backups';
+  const folderName = () => o.folder || env('BACKUP_GDRIVE_FOLDER') || 'lupine-backups';
   let folderId = '';
   const q = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
   const find = async (query: string) => {
@@ -59,8 +63,8 @@ export const googleDriveBackupTarget = (o: GoogleDriveBackupOptions = {}): Backu
     return (await find(`name='${q(name)}' and '${parent}' in parents and trashed=false`))[0]?.id || '';
   };
   return {
-    name: 'gdrive',
-    label: 'Google Drive',
+    name: id,
+    label,
     ready: account.ready,
     connect: account.connect,
     put: async (name, file, size) => {

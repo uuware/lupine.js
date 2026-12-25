@@ -16,6 +16,7 @@ import { loadSsrRoots } from './app-load-roots';
 import { ServerControlProxyServer } from './server-control-proxy-server';
 import { getRealtimeWorker, initRealtimePrimary } from './realtime';
 import { getLoginGuardWorker, initLoginGuardPrimary } from './login-guard';
+import { getJobLeaderWorker, initJobLeaderPrimary } from './job-leader';
 
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
@@ -79,6 +80,7 @@ class AppStart {
       process.on('message', processMessageFromPrimary);
       appCache.set(AppCacheGlobal, AppCacheKeys.REALTIME, getRealtimeWorker());
       appCache.set(AppCacheGlobal, AppCacheKeys.LOGIN_GUARD, getLoginGuardWorker());
+      appCache.set(AppCacheGlobal, AppCacheKeys.JOB_LEADER, getJobLeaderWorker());
 
       HostToPath.setHostToPathList(props.apiConfig.webHostMap);
       await appHelper.loadApi(props.apiConfig);
@@ -90,6 +92,7 @@ class AppStart {
       receiveMessageFromLoader();
       initRealtimePrimary();
       initLoginGuardPrimary();
+      initJobLeaderPrimary();
 
       const spawnWorker = () => {
         const worker = cluster.fork();

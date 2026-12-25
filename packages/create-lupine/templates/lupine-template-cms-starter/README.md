@@ -31,7 +31,7 @@ A new site starts with a sample site in Chinese and English (`/` and `/en/...`),
 | `/app` | a page like an app, with a tab bar at the bottom |
 | `/contact` | a form whose flow checks the message and saves it |
 | `/examples` | the examples of pages, data and flows together; its numbers come from a flow (`site-stats`) |
-| `/events`, `/events/:id` | events (collection `event`) with a signup form: the flow `signup` checks the seats and the email and gives a number; `signup-count` counts the signups after each write; `close-events` closes the events that are over each night |
+| `/events`, `/events/:id` | events (collection `event`) with a signup form: the flow `signup` checks the day, the seats and the email and gives a number; `signup-count` counts the signups after each write |
 | `/faq`, `/faq/:cat` | questions by category: the categories are fixed values of the page, each category page filters the collection `faq` by its address |
 | `/promo` | a page without a frame: a value of the page and expressions |
 | `404` | the page of addresses that have none |
@@ -42,7 +42,7 @@ A new site starts with a sample site in Chinese and English (`/` and `/en/...`),
 | Frames | `site` (a header on top, the page, a footer), `docs`, `dashboard`, `portal`, `app` |
 | Global blocks | `header` (the menu, with Articles and Examples, and the language switch), `footer` |
 | Collections | `post`, `news`, `doc` and `article` (visitors see what is published; the admins all of it; made like Data › + Module), `message` (what the contact form sent), `event` and `signup` (events and who signed up), `faq` (questions with a category) |
-| Flows | `contact` (a form): checks name, email and text, saves a message, answers the form; `signup` (a form), `signup-count` (after a signup is written), `close-events` (every night at 00:05), `site-stats` (a data source of `/examples`) |
+| Flows | `contact` (a form): checks name, email and text, saves a message, answers the form; `signup` (a form), `signup-count` (after a signup is written), `site-stats` (a data source of `/examples`) |
 | Members | on: visitors may sign up and sign in; a member with the role `admin` signs in to `/admin` and manages the site |
 | The admin | `/admin`: Manage (blog, news, docs, articles), Site › Pages (the designer), Data, Flows, Members, Export / import (its danger zone puts back this sample site); the developer also sees Steps (steps of the flows written in code there) and the tools of the server |
 

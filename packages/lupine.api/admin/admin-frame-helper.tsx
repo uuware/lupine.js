@@ -41,6 +41,7 @@ import { AdminFilesPage } from './admin-files';
 import { AdminLogsPage } from './admin-logs';
 import { AdminMaintenancePage } from './admin-maintenance';
 import { AdminJobsPage } from './admin-jobs';
+import { AdminCloudStoragePage } from './admin-cloud-storage';
 import { AdminServerPage } from './admin-server';
 import { TestCssComponent } from './admin-test-css';
 
@@ -315,6 +316,13 @@ export class AdminFrameHelper {
           icon: 'terminal',
           url: '',
           js: () => this.addPanel('Shell', <AdminShellPage />),
+        },
+        {
+          id: 'cloud-storage',
+          text: 'Cloud Storage',
+          icon: 'upload',
+          url: '',
+          js: () => this.addPanel('Cloud Storage', <AdminCloudStoragePage />),
         },
         {
           id: 'maintenance',

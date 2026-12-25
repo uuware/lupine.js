@@ -4,9 +4,10 @@ import { Db } from '../lib/db/db';
 import { Logger } from '../lib/logger';
 import { apiCache } from './api-cache';
 
-// What lupine.api keeps for itself (the jobs: their claims, runs and settings; the backups; the maintenance mode): in a
-// table of the database when there is one (every server of the site sees the same), else in files of the data folder
-// (.lupine-state: the processes of one server). The table is made the first time something is written: sites that
+// What lupine.api keeps for itself (the jobs: their claims, runs and settings; the maintenance mode; that a backup or a
+// restore runs): in a table of the database when there is one (every server of the site sees the same), else in files of
+// the data folder (.lupine-state: the processes of one server). The settings and runs of the backups are always in those
+// files (fileState): they don't depend on the database that is saved or replaced. The table is made the first time something is written: sites that
 // never write get none.
 
 const logger = new Logger('lupine-state');
@@ -65,16 +66,110 @@ const stateFile = (name: string) => path.join(stateDir(), encodeURIComponent(nam
 /** LIKE 'prefix%' up to the first character that LIKE reads (the rows are checked again) */
 const likeOf = (prefix: string) => prefix.split(/[%_\\[]/)[0] + '%';
 
-export const lupineState = {
-  async get(name: string): Promise<string | null> {
-    const db = apiCache.getDb();
-    if (db) {
-      if (!(await stateTable(db))) return null;
-      const rows = await db.select<StateRow>(`SELECT value FROM $__${STATE_TABLE} WHERE name = ?`, [name]);
-      return rows[0] ? String(rows[0].value ?? '') : null;
-    }
-    return fs.readFile(stateFile(name), 'utf8').catch(() => null);
+type StateStore = {
+  get(name: string): Promise<string | null>;
+  set(name: string, value: string): Promise<void>;
+  claim(name: string, value: string): Promise<boolean>;
+  /** the value takes the place of old, if that is still there */
+  swap(name: string, old: string, value: string): Promise<boolean>;
+  list(prefix: string): Promise<StateRow[]>;
+  names(prefix: string): Promise<string[]>;
+  remove(name: string): Promise<void>;
+};
+
+/** in files of the data folder (.lupine-state): the processes of one server see the same, whatever the database does */
+export const fileState: StateStore = {
+  get: (name) => fs.readFile(stateFile(name), 'utf8').catch(() => null),
+  async set(name, value) {
+    await fs.mkdir(stateDir(), { recursive: true, mode: 0o700 });
+    const tmp = stateFile(name) + '.' + process.pid + '.' + Math.random().toString(36).slice(2, 6);
+    await fs.writeFile(tmp, value, { mode: 0o600 });
+    await fs.rename(tmp, stateFile(name));
   },
+  async claim(name, value) {
+    await fs.mkdir(stateDir(), { recursive: true, mode: 0o700 });
+    return fs.writeFile(stateFile(name), value, { flag: 'wx', mode: 0o600 }).then(
+      () => true,
+      () => false
+    );
+  },
+  async swap(name, old, value) {
+    // one process of all moves the old file away, then the place is free for one
+    const away = stateFile(name) + '.' + process.pid + '.' + Math.random().toString(36).slice(2, 6);
+    if ((await this.get(name)) !== old) return false;
+    if (!(await fs.rename(stateFile(name), away).then(() => true, () => false))) return false;
+    const mine = (await fs.readFile(away, 'utf8').catch(() => null)) === old;
+    const done = mine ? await this.claim(name, value) : false;
+    if (!mine) await fs.link(away, stateFile(name)).catch(() => undefined); // a newer one: back
+    await fs.rm(away, { force: true });
+    return done;
+  },
+  async list(prefix) {
+    const out: StateRow[] = [];
+    for (const name of await this.names(prefix)) {
+      const value = await this.get(name);
+      if (value !== null) out.push({ name, value });
+    }
+    return out;
+  },
+  async names(prefix) {
+    const files = await fs.readdir(stateDir()).catch(() => [] as string[]);
+    // (with a dot: a file being written)
+    return files.filter((f) => !f.includes('.')).map((f) => decodeURIComponent(f)).filter((n) => n.startsWith(prefix));
+  },
+  remove: (name) => fs.rm(stateFile(name), { force: true }),
+};
+
+const dbState = (db: Db): StateStore => ({
+  async get(name) {
+    if (!(await stateTable(db))) return null;
+    const rows = await db.select<StateRow>(`SELECT value FROM $__${STATE_TABLE} WHERE name = ?`, [name]);
+    return rows[0] ? String(rows[0].value ?? '') : null;
+  },
+  async set(name, value) {
+    await stateTable(db, true);
+    if ((await this.get(name)) === null && (await this.claim(name, value))) return;
+    await db.execute(`UPDATE $__${STATE_TABLE} SET value = ?, updated_at = ? WHERE name = ?`, [value, new Date().toISOString(), name]);
+  },
+  async claim(name, value) {
+    await stateTable(db, true);
+    return db.execute(`INSERT INTO $__${STATE_TABLE} (name, value, updated_at) VALUES (?, ?, ?)`, [name, value, new Date().toISOString()]).then(
+      () => true,
+      () => false
+    );
+  },
+  async swap(name, old, value) {
+    await stateTable(db, true);
+    // (the text of Oracle and SQL Server can't be compared with =: the value has the token of who wrote it, read again)
+    await db.execute(`UPDATE $__${STATE_TABLE} SET value = ?, updated_at = ? WHERE name = ? AND value LIKE ?`, [value, new Date().toISOString(), name, old]);
+    return (await this.get(name)) === value;
+  },
+  async list(prefix) {
+    if (!(await stateTable(db))) return [];
+    const rows = await db.select<StateRow>(`SELECT name, value, updated_at FROM $__${STATE_TABLE} WHERE name LIKE ?`, [likeOf(prefix)]);
+    return rows
+      .filter((r) => String(r.name).startsWith(prefix))
+      .map((r) => ({ name: String(r.name), value: String(r.value ?? ''), updated_at: r.updated_at ? String(r.updated_at) : undefined }));
+  },
+  async names(prefix) {
+    if (!(await stateTable(db))) return [];
+    const rows = await db.select<{ name: string }>(`SELECT name FROM $__${STATE_TABLE} WHERE name LIKE ?`, [likeOf(prefix)]);
+    return rows.map((r) => String(r.name)).filter((n) => n.startsWith(prefix));
+  },
+  async remove(name) {
+    if (!(await stateTable(db))) return;
+    await db.execute(`DELETE FROM $__${STATE_TABLE} WHERE name = ?`, [name]);
+  },
+});
+const now = (): StateStore => {
+  const db = apiCache.getDb();
+  return db ? dbState(db) : fileState;
+};
+
+export type StateLock = { token: string; until: number; [key: string]: unknown };
+
+export const lupineState = {
+  get: (name: string) => now().get(name),
   async getJson<T = any>(name: string): Promise<T | null> {
     const v = await this.get(name);
     try {
@@ -83,84 +178,42 @@ export const lupineState = {
       return null;
     }
   },
-  async set(name: string, value: string) {
-    const db = apiCache.getDb();
-    if (db) {
-      await stateTable(db, true);
-      const at = new Date().toISOString();
-      if ((await this.get(name)) === null) {
-        if (await this.claim(name, value)) return;
-      }
-      await db.execute(`UPDATE $__${STATE_TABLE} SET value = ?, updated_at = ? WHERE name = ?`, [value, at, name]);
-      return;
-    }
-    await fs.mkdir(stateDir(), { recursive: true, mode: 0o700 });
-    const tmp = stateFile(name) + '.' + process.pid + '.' + Math.random().toString(36).slice(2, 6);
-    await fs.writeFile(tmp, value, { mode: 0o600 });
-    await fs.rename(tmp, stateFile(name));
-  },
+  set: (name: string, value: string) => now().set(name, value),
   setJson(name: string, value: unknown) {
     return this.set(name, JSON.stringify(value));
   },
   /** true: it was not there and is now (of all processes and servers, one gets true) */
-  async claim(name: string, value: string): Promise<boolean> {
-    const db = apiCache.getDb();
-    if (db) {
-      await stateTable(db, true);
-      return db.execute(`INSERT INTO $__${STATE_TABLE} (name, value, updated_at) VALUES (?, ?, ?)`, [name, value, new Date().toISOString()]).then(
-        () => true,
-        () => false
-      );
-    }
-    await fs.mkdir(stateDir(), { recursive: true, mode: 0o700 });
-    return fs.writeFile(stateFile(name), value, { flag: 'wx', mode: 0o600 }).then(
-      () => true,
-      () => false
-    );
-  },
+  claim: (name: string, value: string) => now().claim(name, value),
   /** the rows whose names start with prefix */
-  async list(prefix: string): Promise<StateRow[]> {
-    const db = apiCache.getDb();
-    if (db) {
-      if (!(await stateTable(db))) return [];
-      const rows = await db.select<StateRow>(`SELECT name, value, updated_at FROM $__${STATE_TABLE} WHERE name LIKE ?`, [likeOf(prefix)]);
-      return rows
-        .filter((r) => String(r.name).startsWith(prefix))
-        .map((r) => ({ name: String(r.name), value: String(r.value ?? ''), updated_at: r.updated_at ? String(r.updated_at) : undefined }));
-    }
-    const names = await fs.readdir(stateDir()).catch(() => [] as string[]);
-    const out: StateRow[] = [];
-    for (const f of names) {
-      if (f.includes('.')) continue; // a file being written
-      const name = decodeURIComponent(f);
-      if (!name.startsWith(prefix)) continue;
-      const value = await fs.readFile(path.join(stateDir(), f), 'utf8').catch(() => null);
-      if (value !== null) out.push({ name, value });
-    }
-    return out;
-  },
+  list: (prefix: string) => now().list(prefix),
   /** the names that start with prefix (without reading the values) */
-  async names(prefix: string): Promise<string[]> {
-    const db = apiCache.getDb();
-    if (db) {
-      if (!(await stateTable(db))) return [];
-      const rows = await db.select<{ name: string }>(`SELECT name FROM $__${STATE_TABLE} WHERE name LIKE ?`, [likeOf(prefix)]);
-      return rows.map((r) => String(r.name)).filter((n) => n.startsWith(prefix));
-    }
-    const names = await fs.readdir(stateDir()).catch(() => [] as string[]);
-    return names.filter((f) => !f.includes('.')).map((f) => decodeURIComponent(f)).filter((n) => n.startsWith(prefix));
-  },
-  async remove(name: string) {
-    const db = apiCache.getDb();
-    if (db) {
-      if (!(await stateTable(db))) return;
-      await db.execute(`DELETE FROM $__${STATE_TABLE} WHERE name = ?`, [name]);
-      return;
-    }
-    await fs.rm(stateFile(name), { force: true });
-  },
+  names: (prefix: string) => now().names(prefix),
+  remove: (name: string) => now().remove(name),
   /** removes the rows of prefix whose names sort before the name (prefix + an ISO time: the older ones) */
   async removeBefore(prefix: string, name: string) {
     for (const n of await this.names(prefix)) if (n < name) await this.remove(n);
+  },
+  /**
+   * Holds name until a time: one of all processes and servers gets true. One that is past its time (its process
+   * stopped) is taken over. extendLock moves the time, unlock ends it (only with the token it was taken with).
+   */
+  async lock(name: string, lock: StateLock): Promise<boolean> {
+    const value = JSON.stringify(lock);
+    const old = await this.get(name);
+    if (old === null) return this.claim(name, value);
+    if ((await this.lockOf(name))) return false;
+    return now().swap(name, old, value);
+  },
+  /** the lock that holds name now, or null */
+  async lockOf(name: string): Promise<StateLock | null> {
+    const l = await this.getJson<StateLock>(name);
+    return l && Number(l.until) > Date.now() ? l : null;
+  },
+  async extendLock(name: string, token: string, until: number) {
+    const l = await this.getJson<StateLock>(name);
+    if (l?.token === token) await this.setJson(name, { ...l, until });
+  },
+  async unlock(name: string, token: string) {
+    if ((await this.getJson<StateLock>(name))?.token === token) await this.remove(name);
   },
 };

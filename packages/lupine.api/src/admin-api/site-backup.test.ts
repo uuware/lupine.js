@@ -19,6 +19,8 @@ import {
   setMaintenanceSettle,
   listRuns,
   onSiteBackup,
+  onSiteRestored,
+  siteBackupRunning,
   restoreSiteBackup,
   runSiteBackup,
   setSchedule,
@@ -27,7 +29,8 @@ import {
 import { s3BackupTarget } from '../lib/backup/s3';
 import { webdavBackupTarget } from '../lib/backup/webdav';
 import { oauthAccount } from '../lib/backup/common';
-import { getJobSettings } from '../api/jobs';
+import { getJobSettings, setJobSettings, SITE_LOCK } from '../api/jobs';
+import { lupineState } from '../api/lupine-state';
 import { getMaintenance, setMaintenance } from '../api/maintenance';
 import http from 'http';
 
@@ -112,6 +115,7 @@ describe('site backup', () => {
     defineBackupNote('bucket', async () => ({ keys: 2 }));
     onSiteBackup((r) => void runs.push(r));
     setMaintenanceSettle(0);
+    process.env.CRYPTO_KEY = process.env.CRYPTO_KEY || 'a-key-of-the-test';
   });
   after(async () => {
     await db.close?.();
@@ -120,26 +124,29 @@ describe('site backup', () => {
     fs.rmSync(dataPath, { recursive: true, force: true });
   });
 
-  it('keeps the schedule; no table until it is used', async () => {
+  it('keeps the schedule in encrypted files, not in the database', async () => {
     assert.equal(await backupState.get('schedule'), null);
     assert.equal((await db.getAllTableNames()).includes('t_lupine_state'), false);
     const s = await getSchedule();
     assert.equal(s.on, false);
     assert.equal(s.offline, true);
-    assert.match(s.messages.zh, /备份/);
+    assert.match(s.messages.zh, /例行维护/);
+    assert.doesNotMatch(JSON.stringify(s.messages), /备份|back(ed)? ?up/i);
     await assert.rejects(setSchedule({ time: '25:00' }), /HH:MM/);
     await assert.rejects(setSchedule({ targets: ['nowhere'] }), /Unknown targets/);
     await setSchedule({ on: true, time: '00:00', days: [1, 2, 3, 4, 5], tz: 'UTC', keep: 2 });
     assert.equal((await getSchedule()).keep, 2);
     assert.deepEqual((await getSchedule()).days, [1, 2, 3, 4, 5]);
-    assert.equal((await db.getAllTableNames()).includes('t_lupine_state'), true);
-    // the time is the job's
+    assert.equal((await db.getAllTableNames()).includes('t_lupine_state'), false);
+    const file = fs.readFileSync(path.join(dataPath, '.lupine-state', 'backup%3Aschedule'), 'utf8');
+    assert.match(file, /^enc1:/);
+    // the time is the job's (Admin › Jobs changes the same)
+    await setJobSettings('site-backup', { when: { at: ['01:00'], tz: 'UTC' }, paused: true });
+    assert.deepEqual([(await getSchedule()).on, (await getSchedule()).time, (await getSchedule()).keep], [false, '01:00', 2]);
+    await setSchedule({ on: true, time: '00:00', days: [1, 2, 3, 4, 5] });
     assert.deepEqual(await getJobSettings('site-backup'), { when: { at: ['00:00'], days: [1, 2, 3, 4, 5], tz: 'UTC' }, paused: false });
     await setSchedule({ on: false, days: [0, 1, 2, 3, 4, 5, 6] });
     assert.deepEqual(await getJobSettings('site-backup'), { when: { at: ['00:00'], tz: 'UTC' }, paused: true });
-    // one process of all claims a name
-    assert.equal(await backupState.claim('x', '1'), true);
-    assert.equal(await backupState.claim('x', '1'), false);
   });
 
   it('closes the site while the archive is made, only when it was open', async () => {
@@ -202,6 +209,8 @@ describe('site backup', () => {
     fs.writeFileSync(path.join(dataPath, 'media', 'b.txt'), 'other');
     fs.writeFileSync(path.join(dataPath, 'media', 'new.txt'), 'new');
     await db.execute('DROP TABLE t_item');
+    const closed: any[] = [];
+    onSiteRestored(async () => void closed.push(await inApp(() => getMaintenance(true))));
     const r = await inApp(() => restoreSiteBackup(last.name!, { by: 'test' }));
     assert.equal(r.status, 'ok', r.error);
     assert.deepEqual((r.report as any).created, ['t_item']);
@@ -216,6 +225,17 @@ describe('site backup', () => {
     assert.equal(fs.readFileSync(path.join(dataPath, 'media', 'b.txt'), 'utf8'), 'hello');
     assert.equal(fs.existsSync(path.join(dataPath, 'media', 'new.txt')), false);
     assert.equal(fs.readdirSync(dataPath).some((n) => n.includes('before-restore')), false);
+    // closed meanwhile (also seen by a hook at its end), open again; an admin's mode stays
+    assert.equal(r.offline, true);
+    assert.equal(closed[0].enabled, true);
+    assert.equal(closed[0].by, 'restore');
+    assert.equal((await inApp(() => getMaintenance(true))).enabled, false);
+    await inApp(() => setMaintenance({ enabled: true, message: 'mine', by: 'admin', since: Date.now() }));
+    assert.equal((await inApp(() => restoreSiteBackup(last.name!, { by: 'test' }))).status, 'ok');
+    assert.equal(closed[1].by, 'admin');
+    assert.equal((await inApp(() => getMaintenance(true))).message, 'mine');
+    assert.equal((await inApp(() => getMaintenance(true))).enabled, true);
+    await inApp(() => setMaintenance({ enabled: false }));
     // the schedule and runs were not replaced by those in the backup
     assert.equal((await getSchedule()).keep, 2);
     assert.ok(runs.some((x) => x.kind === 'restore' && x.status === 'ok'));
@@ -237,6 +257,21 @@ describe('site backup', () => {
     assert.ok(runs.some((x) => x.kind === 'restore' && x.status === 'failed'));
   });
 
+  it('one at a time, also when another process or server has it; a stopped one is taken over', async () => {
+    const both = await Promise.allSettled([inApp(() => runSiteBackup({ by: 'a' })), inApp(() => runSiteBackup({ by: 'b' }))]);
+    assert.deepEqual(both.map((x) => x.status).sort(), ['fulfilled', 'rejected']);
+    await lupineState.setJson(SITE_LOCK, { token: 'other', until: Date.now() + 60000, kind: 'backup' });
+    assert.equal(await siteBackupRunning(), true);
+    const name = (await listRuns()).find((x) => x.kind === 'backup' && x.name)!.name!;
+    await assert.rejects(inApp(() => restoreSiteBackup(name, { by: 'test' })), /is running/);
+    await assert.rejects(inApp(() => runSiteBackup({ by: 'test' })), /is running/);
+    await lupineState.setJson(SITE_LOCK, { token: 'other', until: Date.now() - 1, kind: 'backup' });
+    await backupState.set('run:20200101-000000-000-dead', JSON.stringify({ id: '20200101-000000-000-dead', kind: 'backup', by: 'x', at: '2020-01-01T00:00:00Z', status: 'running' }));
+    assert.equal((await inApp(() => runSiteBackup({ by: 'test' }))).status, 'ok');
+    assert.equal(await siteBackupRunning(), false);
+    assert.equal((await listRuns()).find((x) => x.id.endsWith('dead'))!.status, 'failed');
+  });
+
   it('a target that fails makes the run partly done', async () => {
     defineBackupTarget({
       name: 'broken',
@@ -249,10 +284,13 @@ describe('site backup', () => {
     });
     const r = await inApp(() => runSiteBackup({ by: 'test', targets: ['local', 'broken'] }));
     assert.equal(r.status, 'partly');
-    assert.deepEqual(r.targets, [
-      { target: 'local', ok: true },
-      { target: 'broken', ok: false, error: 'disk full' },
-    ]);
+    assert.deepEqual(
+      r.targets!.map((x) => [x.target, x.ok, x.error]),
+      [
+        ['local', true, undefined],
+        ['broken', false, 'disk full'],
+      ]
+    );
     // without local, the file is not kept here
     const before = fs.readdirSync(path.join(dataPath, 'backups')).filter((n) => n.endsWith('.tar.gz')).length;
     const r2 = await inApp(() => runSiteBackup({ by: 'test', targets: ['broken'] }));
@@ -342,6 +380,7 @@ describe('site backup', () => {
         authParams: { access_type: 'offline' },
         clientId: () => 'cid',
         clientSecret: () => 'sec',
+        env: () => '',
         refreshEnv: 'BACKUP_MOCK_REFRESH_TOKEN',
         idEnv: 'BACKUP_MOCK_CLIENT_ID',
       });
@@ -353,7 +392,8 @@ describe('site backup', () => {
       await account.connect.exchange('c1', 'https://site/api/admin/site-backup/oauth');
       assert.equal(await account.ready(), null);
       // kept encrypted
-      assert.doesNotMatch(String(await backupState.get('secret:mock')), /r1/);
+      assert.match(String(await backupState.get('secret:mock')), /r1/);
+      assert.doesNotMatch(fs.readFileSync(path.join(dataPath, '.lupine-state', 'backup%3Asecret%3Amock'), 'utf8'), /r1/);
       // a0 is not taken (n = 0 means a0 works) … then a refresh after 401
       n = 5;
       const res = await account.request(base + '/api');

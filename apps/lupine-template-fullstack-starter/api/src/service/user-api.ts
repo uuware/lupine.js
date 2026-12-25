@@ -23,7 +23,7 @@ import {
   getClientIp,
   ipLimitKey,
 } from 'lupine.api';
-import { sendEmail } from './send-email';
+import { checkEmail, sendEmail } from './send-email';
 
 const PW_RETRY_MAX = 5;
 const PW_RETRY_RESET_MINUTES = 15;
@@ -755,16 +755,38 @@ export const userResetCode = async (req: ServerRequest, res: ServerResponse) => 
 
   const db = apiCache.getDb();
   const [account] = (await db.selectObject('$__s_user', ['id', 'email', 'activation', 'block'], { username })) || [];
-  // the same answer whether the address is known or not: nobody learns who has an account here
-  ApiHelper.sendJson(req, res, { status: 'ok', message: langHelper.getLang('shared:send_and_copy_activation') });
-  if (!account || account.block === '1') return true;
+  // The mail goes out now, and the page hears at once when it doesn't. The same answer whether the address is known or
+  // not (nobody learns who has an account here): for an unknown one the mail server is asked too, nothing is sent, and
+  // both answers take whole half seconds.
+  const started = Date.now();
+  let failed = false;
+  try {
+    if (account && account.block !== '1') await mailCode(username, String(account.activation || ''));
+    else await checkEmail();
+  } catch (e: any) {
+    failed = true;
+    logger.error(`the code could not be sent: ${e?.message || e}`);
+  }
+  await new Promise((r) => setTimeout(r, 500 - ((Date.now() - started) % 500)));
+  ApiHelper.sendJson(
+    req,
+    res,
+    failed
+      ? { status: 'error', message: langHelper.getLang('shared:mail_failed') }
+      : { status: 'ok', message: langHelper.getLang('shared:send_and_copy_activation') }
+  );
+  return true;
+};
+
+const mailCode = async (username: string, activation: string) => {
+  const db = apiCache.getDb();
   // one mail a minute: the form can't be used to flood a mailbox
-  const now = codeOf(account.activation);
+  const now = codeOf(activation);
   const age = Date.now() - now.issued;
-  if (age < 60 * 1000) return true;
+  if (age < 60 * 1000) return;
   // asked again while the last one is good: the same code (or anybody could make a code useless that was just sent)
   const again = now.code.length >= 6 && now.tries < CODE_TRIES && age < (CODE_MINUTES * 60 * 1000) / 2;
-  if (again && (mailed.get(username) || 0) > Date.now() - 60 * 1000) return true;
+  if (again && (mailed.get(username) || 0) > Date.now() - 60 * 1000) return;
   const code = again ? now.code : CryptoUtils.randomNumberString(8);
   if (!again) await db.updateObject('$__s_user', { activation: `${code}.${Date.now()}.0` }, { username });
   if (mailed.size > 10000) mailed.clear();
@@ -773,9 +795,14 @@ export const userResetCode = async (req: ServerRequest, res: ServerResponse) => 
   const siteUrl = (await apiStorage.getWeb('siteUrl')) || 'https://your-site.com';
   const emailTitle = 'Authentication code';
   const body = `This is the authentication code [${code}] for your account at ${siteUrl}. Please copy this Authentication code to login or reset your password.`;
-  // after the answer, which doesn't tell that a mail goes out
-  sendEmail(username, emailTitle, body).catch((e) => logger.error(`the code could not be sent: ${e?.message || e}`));
-  return true;
+  try {
+    await sendEmail(username, emailTitle, body);
+  } catch (e) {
+    // nobody got it: asked again at once is all right
+    mailed.delete(username);
+    if (!again) await db.updateObject('$__s_user', { activation }, { username });
+    throw e;
+  }
 };
 /** when a code was last mailed to a name */
 const mailed = new Map<string, number>();

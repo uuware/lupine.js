@@ -53,6 +53,8 @@ export const zhSite: CmsTexts = {
     sent: '已提交', // Sent.
     choose: '请选择', // Choose
     no_mail: '这个网站不能发邮件。', // This site can't send mail.
+    mail_failed: '邮件没有发出去，请稍后再试。', // The mail could not be sent. Try again later.
+    saved_no_mail: '已保存，但邮件没有发出去。', // Saved, but the mail could not be sent.
     choosePicture: '选择图片', // Choose a picture
     chooseFile: '选择文件', // Choose a file
     fileTooBig: '文件超过 {mb} MB。', // The file is larger than {mb} MB.

@@ -332,6 +332,8 @@ export interface DataAnswer {
   message: string;
   /** the fields that are not valid: { name: { error, params } } */
   errors?: { [field: string]: { error: string; params?: { [key: string]: unknown } } };
+  /** done, but a mail of it didn't go out: [{ code: 'mail_failed' }] (mail-warning.ts) */
+  warnings?: { code: string; message: string }[];
   [key: string]: unknown;
 }
 

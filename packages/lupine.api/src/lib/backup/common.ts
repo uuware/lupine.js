@@ -1,6 +1,11 @@
 import * as fs from 'fs/promises';
 import { backupEnv, targetSecret } from 'lupine.api';
 
+/** a storage added in the admin (Cloud storage): its name (id) and label; nothing of it comes from the .env then */
+export type TargetName = { name?: string; label?: string };
+/** the settings of the .env, not for a storage of the admin */
+export const envFor = (o: TargetName) => (key: string) => (o.name ? '' : backupEnv(key));
+
 // What the targets of the backups share: parts of a file, errors of a service, the tokens of an account (OAuth).
 
 export const CHUNK = 320 * 1024 * 100; // 32,768,000: a multiple of 320 KB (OneDrive) and of 256 KB (Google Drive)
@@ -45,6 +50,7 @@ export type OAuthApp = {
   clientSecret: () => string;
   /** the env key of a refresh token given by hand (instead of connecting) */
   refreshEnv: string;
+  env: (key: string) => string;
   /** the env key of the id, for the message when it is missing */
   idEnv: string;
 };
@@ -57,7 +63,7 @@ export type OAuthApp = {
 export const oauthAccount = (app: OAuthApp) => {
   let access = '';
   let until = 0;
-  const refreshToken = async (): Promise<string> => (await targetSecret.get(app.name))?.refreshToken || backupEnv(app.refreshEnv);
+  const refreshToken = async (): Promise<string> => (await targetSecret.get(app.name))?.refreshToken || app.env(app.refreshEnv);
   const token = async (fresh = false): Promise<string> => {
     if (access && !fresh && Date.now() < until) return access;
     const refresh = await refreshToken();

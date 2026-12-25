@@ -9,6 +9,8 @@
 - Payments with Stripe (Checkout, signed webhook), Alipay (page and wap pay) and WeChat Pay (API v3, H5 and a QR code on `/api/cms/pay/qr`), each on its own import path (`lupine.cms/pay-stripe`, `pay-alipay`, `pay-wechat`), no SDK. Several providers at once (`CMS_PAYMENT=wechat,alipay`, and the step's "Pay with"); `PAY_ORIGIN`; callbacks are checked for the amount.
 - `lupine.cms/revenuecat`: member roles from in-app purchases. New `defineCmsWebhook` (`/api/cms/hook/<name>`) and `changeMemberRoles`.
 - Site files (media and app packs) in a store: the data folder by default, as before, or your own (`defineMediaStore`). `lupine.cms/s3` (`useS3Media`, `MEDIA_S3_*`) keeps them in S3-compatible storage. Files are sent with ranges, ETag and immutable caching from any store.
+- The dev admin can move the media and app packs to a bucket (Admin > Cloud Storage > Where files are kept): the files are copied first, then used, and back the same way.
+- Mails go out at once, while the page waits: no queue, no tries later (`retry` of a mail step does nothing now). A mail that fails is told right away: a form gets `mail_failed` and its writes are undone; a flow that goes on after the error, or runs after a record was written, puts `warnings` in the answer, and forms and buttons show them. Also for a forgotten password. At most 20 at a time and 30 seconds each; what the mail server said is in Runs.
 - `MEDIA_PUBLIC_URL`: pages point to the bucket or its CDN, and `/api/cms/media/...` redirects there.
 - Whole-site backups (lupine.api 1.3.8) include the media and app packs (with S3: the list of files in the bucket). A failed backup is mailed to `BACKUP_NOTIFY_EMAIL`. Turn this off with `CmsApi({ backups: false })`.
 - Push to the site's apps: devices register with `POST /api/cms/push/device` (owned by the signed-in member) and `/push/device/remove`. New flow step `push.send` (members or all), `notify` with push, `pushTo` in each device's language. Gone tokens are forgotten; a deleted member's devices are removed. `lupine.cms/push` (`usePush`: `APNS_*`, `FCM_SERVICE_ACCOUNT`, `HARMONY_PUSH_*`) and `definePushSender`.
@@ -37,6 +39,8 @@
 - The address of the site (payments, sitemap) no longer comes from an `X-Forwarded-Host` that a visitor can send.
 - App links: values inside the addresses are encoded. The file of a preview pack needs the preview code.
 - Apps keep the member's token in the secrets of the device (Keychain, Keystore …); one kept by an older version moves over. Links of pages open only `http(s)`, `mailto`, `tel`, `sms` and the schemes of `allowLinkSchemes`, on phones too.
+- The keys of release targets and webhooks are encrypted with `CRYPTO_KEY` in the database.
+- Starter site: an event takes no signups after its day by its date, in the page and in the flow; the nightly flow `close-events` is gone.
 - Expressions have limits: 200,000 steps each, 1,000,000 for the data of a page, 5,000,000 for a run of a flow, 10,000 characters of source, texts of a million characters. Over it the value is empty and the log says which one. Before, one request with nested lists could hold the server for minutes.
 - Only what is written in a page, a flow or a collection is an expression, never data: a `{{ }}` in a record that a List passes to its card stays a text, and a value sent to a flow can't bring operators into a filter (`{ "code": "{{input.code}}" }` with `{ "_neq": "" }` is refused: `bad_filter`).
 - The styles of a page are checked when it is saved: names of styles and plain values.

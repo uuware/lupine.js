@@ -76,7 +76,7 @@ bindRouter(pageRouter);
 | DB | Table List | open a table: filter, add, change, delete rows; import and export CSV / JSON. Columns such as passwords, tokens and hashes are masked |
 | | Create Tables | runs `<app>_data/resources/install.<DB_TYPE>.sql` |
 | | Run SQL | any SQL; writes ask first and are audited |
-| | Backups | all tables as gzipped JSON, or a copy of the SQLite file; restore chosen tables; the whole site now or every day, to S3, WebDAV, Dropbox, Google Drive, OneDrive ([Database](database)) |
+| | Backups | all tables as gzipped JSON, or a copy of the SQLite file; restore chosen tables; the whole site now or every day, to S3, WebDAV, Dropbox, Google Drive, OneDrive, by mail ([Database](database)) |
 | Access | Release | send a build to another server, refresh its cache, reload certificates, restart, read its logs |
 | | Tokens | access tokens for releases; shown once, when made; may expire |
 | Server Info | Status | CPU, memory, event loop, requests |
@@ -87,6 +87,7 @@ bindRouter(pageRouter);
 | | Settings, Web Settings, API Settings | `config.json` of the app ([Database](database)) |
 | | Shell | a terminal in the page; needs `DEV_ENABLE_SHELL=true` |
 | | Maintenance | the maintenance mode; removing expired tokens and old audit entries |
+| | Cloud Storage | buckets, cloud drives and mailboxes with their keys (encrypted): add, connect, test; what uses them ([Database](database)) |
 | | Jobs | the [jobs at times](jobs): next and last run, run now, pause, another time |
 | Test, Help | Test Themes, Test CSS, Components, About | |
 

@@ -8,18 +8,22 @@
 // BACKUP_ONEDRIVE_PATH (default lupine-backups), BACKUP_ONEDRIVE_TENANT (default common; consumers: personal accounts
 // only). Then Backups › OneDrive › Connect in the admin. (Or a refresh token: BACKUP_ONEDRIVE_REFRESH_TOKEN.)
 
-import { BackupTarget, backupEnv, defineBackupTarget, responseToFile } from 'lupine.api';
-import { bytesOf, failure, fileParts, oauthAccount } from './common';
+import { BackupTarget, defineBackupTarget, responseToFile } from 'lupine.api';
+import { bytesOf, failure, fileParts, envFor, oauthAccount, TargetName } from './common';
 
-export type OneDriveBackupOptions = { clientId?: string; clientSecret?: string; path?: string; tenant?: string };
+export type OneDriveBackupOptions = TargetName & { clientId?: string; clientSecret?: string; path?: string; tenant?: string };
 
 const GRAPH = 'https://graph.microsoft.com/v1.0/me/drive';
 
 export const oneDriveBackupTarget = (o: OneDriveBackupOptions = {}): BackupTarget => {
-  const tenant = () => o.tenant || backupEnv('BACKUP_ONEDRIVE_TENANT') || 'common';
+  const env = envFor(o);
+  const id = o.name || 'onedrive';
+  const label = o.label || 'OneDrive';
+  const tenant = () => o.tenant || env('BACKUP_ONEDRIVE_TENANT') || 'common';
   const account = oauthAccount({
-    name: 'onedrive',
-    label: 'OneDrive',
+    name: id,
+    label,
+    env,
     get authUrl() {
       return `https://login.microsoftonline.com/${tenant()}/oauth2/v2.0/authorize`;
     },
@@ -27,16 +31,16 @@ export const oneDriveBackupTarget = (o: OneDriveBackupOptions = {}): BackupTarge
       return `https://login.microsoftonline.com/${tenant()}/oauth2/v2.0/token`;
     },
     scope: 'offline_access Files.ReadWrite',
-    clientId: () => o.clientId || backupEnv('BACKUP_ONEDRIVE_CLIENT_ID'),
-    clientSecret: () => o.clientSecret || backupEnv('BACKUP_ONEDRIVE_CLIENT_SECRET'),
+    clientId: () => o.clientId || env('BACKUP_ONEDRIVE_CLIENT_ID'),
+    clientSecret: () => o.clientSecret || env('BACKUP_ONEDRIVE_CLIENT_SECRET'),
     refreshEnv: 'BACKUP_ONEDRIVE_REFRESH_TOKEN',
     idEnv: 'BACKUP_ONEDRIVE_CLIENT_ID',
   });
-  const folder = () => (o.path || backupEnv('BACKUP_ONEDRIVE_PATH') || 'lupine-backups').replace(/^\/+|\/+$/g, '');
+  const folder = () => (o.path || env('BACKUP_ONEDRIVE_PATH') || 'lupine-backups').replace(/^\/+|\/+$/g, '');
   const item = (name?: string) => `${GRAPH}/root:/${encodeURI(name ? `${folder()}/${name}` : folder())}`;
   return {
-    name: 'onedrive',
-    label: 'OneDrive',
+    name: id,
+    label,
     ready: account.ready,
     connect: account.connect,
     put: async (name, file, size) => {

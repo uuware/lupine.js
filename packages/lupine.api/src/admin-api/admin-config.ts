@@ -10,6 +10,8 @@ import {
   langHelper,
   FsUtils,
   apiStorage,
+  openValues,
+  sealValues,
 } from 'lupine.api';
 import path from 'path';
 import { adminAudit } from './admin-audit';
@@ -61,7 +63,8 @@ export class AdminConfig implements IApiBase {
     const response = {
       status: 'ok',
       message: langHelper.getLang('shared:operation_success'),
-      result: jsonCfg,
+      // as they were set (they are encrypted in the file: sealed.ts), without those of another CRYPTO_KEY
+      result: openValues(jsonCfg).values,
     };
     ApiHelper.sendJson(req, res, response);
     return true;
@@ -81,7 +84,8 @@ export class AdminConfig implements IApiBase {
 
     const appData = apiCache.getAppData();
     const cfgPath = path.join(appData.dataPath, 'config.json');
-    await fs.writeFile(cfgPath, JSON.stringify(data.json));
+    const old = await fs.readFile(cfgPath, 'utf8').then((s) => JSON.parse(s || '{}'), () => ({}));
+    await fs.writeFile(cfgPath, JSON.stringify(sealValues(data.json as any, openValues(old).unreadable)), { mode: 0o600 });
     await adminAudit(req, 'config.save');
 
     await apiStorage.getAppSharedStorage().load(appData.appName, appData.dataPath);

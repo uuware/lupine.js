@@ -6,15 +6,20 @@
 // has one connection, so a database transaction around steps that wait would take in other requests' writes too.
 // Runs for later (after a record was written, at a time) go through cms_flow_job: a step with retry is tried again
 // later; a failed job can be run again from the step that failed.
+//
+// Mails are the exception: they go out while the page waits and are never tried again by themselves (a mail server that
+// is down would fill the queue, and nobody would know). A mail that fails is an error of the form at once (mail_failed);
+// a flow after a record was written that sends one runs with the request that wrote it, whose answer has warnings.
 
 import { AsyncLocalStorage } from 'async_hooks';
-import { apiCache, defineJob, defineJobSource, JobWhen } from 'lupine.api';
+import { apiCache, defineJob, defineJobSource, JobWhen, openValue, sealValue } from 'lupine.api';
 import { randomBytes, timingSafeEqual } from 'crypto';
 import { changed, db, now } from './db';
 import { DataError, getCollection, onRecord, RecordEvent, Who } from './collections';
 import { getSetting, setSetting } from './store';
 import type { CmsUser } from './route';
 import type { RecordErrors } from '../shared/collections';
+import { MailError, MailMessage } from './mail';
 import { limitCost, MAX_STEPS_REQUEST, shareCost } from '../shared/expr';
 import { ActionInfo, checkFlow, findStep, FlowDef, FlowProblem, FlowStep, flowFilter, flowValue, forLog, OptionDef, RunMode, runsIn, StepMode, walkSteps } from '../shared/flows';
 import { isObject, Value } from '../shared/model';
@@ -28,13 +33,7 @@ export class FlowError extends Error {
 class Stop {}
 export const isStop = (e: unknown) => e instanceof Stop;
 
-export interface MailMessage {
-  to: string[];
-  subject: string;
-  text?: string;
-  html?: string;
-  replyTo?: string;
-}
+export type { MailMessage };
 export interface FlowServices {
   /** sends a mail (the app's way: SMTP, a service); none: mail.send fails */
   mail?: (m: MailMessage) => Promise<void>;
@@ -117,7 +116,28 @@ export interface RunResult {
   runId?: number;
   /** the step that failed */
   step?: string;
+  /** more for editors and the log: what the mail server said */
+  detail?: string;
 }
+
+// ---- what the page is told besides the answer: the write went right, a mail of it didn't
+
+export interface Warning {
+  code: string;
+  message: string;
+}
+const request = new AsyncLocalStorage<{ runs: number; warnings: Warning[] }>();
+/** a request (CmsApi): flows with mails that a write starts run in it */
+export const inRequest = <T>(fn: () => Promise<T>) => request.run({ runs: 0, warnings: [] }, fn);
+export const warningsNow = () => request.getStore()?.warnings || [];
+/** in the answer of this request (each code once) */
+export const warn = (w: Warning) => {
+  const list = request.getStore()?.warnings;
+  if (list && !list.some((x) => x.code === w.code)) list.push({ code: w.code, message: w.message });
+};
+const MAIL_CODES = ['mail_failed', 'no_mail'];
+/** mail.send, and code: an error of a mail as one of the flow */
+export const mailError = (e: unknown) => (e instanceof MailError ? new FlowError(e.status, e.code, e.message, undefined, { detail: e.detail }) : e);
 
 interface RunState {
   def: FlowDef;
@@ -169,6 +189,8 @@ const envOf = () => {
 /** the names of env (not their values): the designer offers them */
 export const envNames = () => Object.keys(envOf()).sort();
 const messageOf = (e: unknown) => String((e as any)?.message || e);
+/** what the log of runs says: with what the mail server said */
+const logged = (e: unknown) => (e instanceof FlowError && e.extra?.detail ? `${messageOf(e)} (${e.extra.detail})` : messageOf(e));
 const codeOf = (e: unknown) => (e instanceof FlowError || e instanceof DataError ? e.code : 'error');
 
 const groupOf = (s: FlowStep) => s.group || (actions.get(s.type)?.group === 'check' ? '#check' : `#${s.id}`);
@@ -208,7 +230,7 @@ const ctxOf = (st: RunState): FlowContext => ({
     const def = await getFlow(name);
     if (!def) throw new FlowError(404, 'no_flow', `No flow ${name}.`);
     const r = await runFlow(def, { input, mode: st.mode, who: st.who, now: st.now, log: false, parent: st } as RunOptions);
-    if (!r.ok) throw new FlowError(r.status || 500, r.code || 'error', r.message || 'The flow failed.', r.errors);
+    if (!r.ok) throw new FlowError(r.status || 500, r.code || 'error', r.message || 'The flow failed.', r.errors, r.detail ? { detail: r.detail } : undefined);
     return r.output;
   },
   respond: (value) => void (st.output = value),
@@ -302,8 +324,9 @@ const runStep = async (st: RunState, s: FlowStep) => {
   } catch (e) {
     if (e instanceof Stop) throw e;
     entry.status = e instanceof FlowError && e.code === 'invalid' ? 'invalid' : 'error';
-    entry.error = messageOf(e);
+    entry.error = logged(e);
     if (s.onError === 'continue' && entry.status === 'error') {
+      if (MAIL_CODES.includes(codeOf(e))) warn({ code: codeOf(e), message: messageOf(e) });
       st.scope.error = { step: s.id, code: codeOf(e), message: messageOf(e) };
       st.scope.steps[s.id] = null;
       return;
@@ -373,6 +396,7 @@ const runInside = async (def: FlowDef, o: RunOptions & { parent?: RunState }): P
         errors: fe?.errors,
         steps: st.log,
         step: (e as any)?.step,
+        ...(fe instanceof FlowError && fe.extra?.detail ? { detail: String(fe.extra.detail) } : {}),
       };
     }
   }
@@ -521,18 +545,18 @@ export const deleteFlow = async (name: string) => {
 
 // ---- webhooks: POST /api/cms/hook/<name>?key=…
 
-/** the key of a webhook flow: kept apart from its definition (an export never carries it) */
+/** the key of a webhook flow: kept apart from its definition (an export never carries it), encrypted with CRYPTO_KEY */
 const HOOK_KEY = 'hook-key:';
 export const hookKey = async (name: string, renew = false): Promise<string> => {
-  let key = renew ? undefined : await getSetting<string>(HOOK_KEY + name);
+  let key = renew ? undefined : openValue<string>(await getSetting(HOOK_KEY + name));
   if (!key) {
     key = randomBytes(24).toString('base64url');
-    await setSetting(HOOK_KEY + name, key);
+    await setSetting(HOOK_KEY + name, sealValue(key));
   }
   return key;
 };
 export const hookKeyIs = async (name: string, given: string | undefined) => {
-  const key = await getSetting<string>(HOOK_KEY + name);
+  const key = openValue<string>(await getSetting(HOOK_KEY + name));
   if (!key || !given) return false;
   const a = Buffer.from(key);
   const b = Buffer.from(given);
@@ -583,7 +607,7 @@ const logRun = async (def: FlowDef, o: RunOptions, st: RunState, r: RunResult) =
       String(o.who.user?.name || o.who.user?.id || (o.who.editor ? 'editor' : 'visitor')).slice(0, 80),
       cut(forLog(o.input), 20000),
       cut(st.log, 60000),
-      r.ok ? null : cut({ code: r.code, message: r.message, errors: r.errors, step: r.step }, 4000),
+      r.ok ? null : cut({ code: r.code, message: r.message, detail: r.detail, errors: r.errors, step: r.step }, 4000),
       o.jobId ?? null,
     ],
   );
@@ -647,7 +671,7 @@ export interface Job {
 // then no more, or two flows that answer each other would never end
 const DEPTH_MAX = 20;
 const depthNow = new AsyncLocalStorage<number>();
-export const enqueue = async (name: string, input: unknown, o: { who: Who; trigger?: unknown; via: string; at?: string }) => {
+export const enqueue = async (name: string, input: unknown, o: { who: Who; trigger?: unknown; via: string; at?: string; hold?: boolean }) => {
   const depth = o.via === 'record.after' ? (depthNow.getStore() ?? 0) + 1 : 0;
   if (depth > DEPTH_MAX) {
     console.error(`cms flow ${name}: not started, it is the end of ${DEPTH_MAX} flows that each started the next (two that write each other's records?)`);
@@ -656,10 +680,24 @@ export const enqueue = async (name: string, input: unknown, o: { who: Who; trigg
   const d = await db();
   const r = await d.execute(
     'INSERT INTO $__cms_flow_job (flow, version, trig, input, ctx, state, status, attempts, run_at, created_at, updated_at, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [name, await versionOf(name), o.via, JSON.stringify(input ?? null), JSON.stringify({ user: o.who.user, trigger: o.trigger ?? null, ...(depth > 1 ? { depth } : {}) }), null, 'queued', 0, o.at || now(), now(), now(), null],
+    [name, await versionOf(name), o.via, JSON.stringify(input ?? null), JSON.stringify({ user: o.who.user, trigger: o.trigger ?? null, ...(depth > 1 ? { depth } : {}) }), null, o.hold ? 'running' : 'queued', 0, o.at || now(), now(), now(), null],
   );
-  kick();
+  if (!o.hold) kick();
   return Number(r?.[0]?.insertId ?? r?.insertId);
+};
+
+/** a run after a write that is run now, with the request: a job like the others, taken by who queues it */
+const runHeld = async (name: string, input: unknown, o: { who: Who; trigger?: unknown; via: string }) => {
+  const id = await enqueue(name, input, { ...o, hold: true });
+  if (id === 0) return;
+  const d = await db();
+  const rows = id
+    ? await d.select<any>('SELECT * FROM $__cms_flow_job WHERE id = ?', [id])
+    : await d.select<any>("SELECT * FROM $__cms_flow_job WHERE flow = ? AND status = 'running' ORDER BY id DESC LIMIT 1", [name]);
+  if (!rows[0]) return;
+  // (not inside the run that wrote the record: a run of its own, as from the queue)
+  const r = await chain.run([], () => runJob(rows[0]));
+  if (r && !r.ok && MAIL_CODES.includes(r.code || '')) warn({ code: r.code!, message: r.message || '' });
 };
 
 export const listJobs = async (flow: string, status?: string) => {
@@ -702,9 +740,9 @@ const runJob = async (j: any) => {
   const d = await db();
   const id = Number(j.id);
   const def = (await flowVersion(j.flow, Number(j.version))) || (await getFlow(j.flow));
-  const finish = (status: string, extra: { [k: string]: unknown } = {}) =>
-    d.execute(`UPDATE $__cms_flow_job SET status = ?, updated_at = ?${Object.keys(extra).map((k) => `, ${k} = ?`).join('')} WHERE id = ?`, [status, now(), ...Object.values(extra), id]);
-  if (!def) return finish('failed', { error: JSON.stringify({ code: 'no_flow', message: `No flow ${j.flow}.` }) });
+  const finish = async (status: string, extra: { [k: string]: unknown } = {}) =>
+    void await d.execute(`UPDATE $__cms_flow_job SET status = ?, updated_at = ?${Object.keys(extra).map((k) => `, ${k} = ?`).join('')} WHERE id = ?`, [status, now(), ...Object.values(extra), id]);
+  if (!def) return void (await finish('failed', { error: JSON.stringify({ code: 'no_flow', message: `No flow ${j.flow}.` }) }));
   const ctx = parse(j.ctx) || {};
   const state = parse(j.state);
   const r = await depthNow.run(Number(ctx.depth) || (j.trig === 'record.after' ? 1 : 0), () => runFlow(def, {
@@ -716,20 +754,23 @@ const runJob = async (j: any) => {
     jobId: id,
     resume: state ? { from: state.from, steps: state.steps || {}, vars: state.vars || {} } : undefined,
   }));
-  if (r.ok) return finish('done', { error: null });
+  if (r.ok) {
+    await finish('done', { error: null });
+    return r;
+  }
   // where it failed: from there next time (what the steps before gave is kept)
   const scope = (r as any).scope as RunScope | undefined;
   const at = (r as any).at as number;
   const keep = JSON.stringify({ from: at, steps: scope?.steps || {}, vars: scope?.vars || {} });
   const attempts = Number(j.attempts) + 1;
-  // the step that failed says (or the top step it is in)
-  const retry = (r.step ? findStep(def.steps, r.step)?.retry : undefined) ?? def.steps[at]?.retry;
-  const error = JSON.stringify({ code: r.code, message: r.message, step: r.step, errors: r.errors });
+  // the step that failed says (or the top step it is in); a mail is never sent again by itself
+  const retry = MAIL_CODES.includes(r.code || '') ? undefined : (r.step ? findStep(def.steps, r.step)?.retry : undefined) ?? def.steps[at]?.retry;
+  const error = JSON.stringify({ code: r.code, message: r.message, detail: r.detail, step: r.step, errors: r.errors });
   if (retry && attempts <= retry.max) {
     const wait = Math.min(86400, (retry.delay ?? 60) * 2 ** (attempts - 1));
-    return finish('queued', { attempts, state: keep, run_at: new Date(Date.now() + wait * 1000).toISOString(), error });
-  }
-  return finish('failed', { attempts, state: keep, error });
+    await finish('queued', { attempts, state: keep, run_at: new Date(Date.now() + wait * 1000).toISOString(), error });
+  } else await finish('failed', { attempts, state: keep, error });
+  return r;
 };
 
 // ---- triggers
@@ -751,6 +792,15 @@ const recordFlows = async (when: 'record.before' | 'record.after', e: RecordEven
 /** what a record flow knows of the write: trigger.collection, action, id, old (the record before an update or delete) */
 const triggerOf = (e: RecordEvent) => ({ collection: e.collection.name, action: e.action, id: e.id, ...(e.old ? { old: e.old } : {}) });
 
+/** a flow that sends mails: run with the request that wrote the record, who wrote it hears of a mail that failed */
+const sendsMail = (def: FlowDef) => {
+  let yes = false;
+  walkSteps(def.steps, (s) => void (yes ||= !s.off && (s.type === 'mail.send' || (s.type === 'notify' && !!s.opts?.mail))));
+  return yes;
+};
+/** so many of a request; those of more writes (an import) go one after the other from the queue */
+const IN_REQUEST = 5;
+
 let hooked = false;
 /** record flows run from the hooks of collections (every way a record is written) */
 export const hookFlows = () => {
@@ -770,8 +820,14 @@ export const hookFlows = () => {
       // a flow that writes records of its own collection does not start itself again
       const running = chain.getStore() || [];
       for (const def of await recordFlows('record.after', e))
-        if (!running.includes(def.name))
-          await enqueue(def.name, e.data, { who: e.who, trigger: triggerOf(e), via: 'record.after' });
+        if (!running.includes(def.name)) {
+          const o = { who: e.who, trigger: triggerOf(e), via: 'record.after' };
+          const here = request.getStore();
+          if (here && here.runs < IN_REQUEST && sendsMail(def)) {
+            here.runs++;
+            await runHeld(def.name, e.data, o);
+          } else await enqueue(def.name, e.data, o);
+        }
     },
   });
 };

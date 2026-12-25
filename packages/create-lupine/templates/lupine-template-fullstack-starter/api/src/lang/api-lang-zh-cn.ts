@@ -24,6 +24,7 @@ export const apiLangZhCn: OneLangProps = {
     'shared:register_failed': '注册失败，请联系管理员。',
     'shared:register_success': '您已成功注册。请登录您的账号。',
     'shared:send_email_notification': '已发送邮件通知。',
+    'shared:mail_failed': '邮件没有发出去，请稍后再试。',
     'shared:updated_profile': '更新了个人资料。',
     'shared:password_length_wrong': '密码长度错误，必须至少 {len} 个字符。',
     'shared:no_update_for_special_user': '这是特殊用户，不能更新个人资料。',

@@ -22,7 +22,7 @@ import './flow-actions';
 import { cmsTestSite } from './testing';
 import { appPackEntries } from './app-pack';
 import { putMedia } from './media';
-import { mediaStore } from './media-store';
+import { localMediaStore, mediaStore } from './media-store';
 import { keepPlans, planData } from './page-plans';
 import { getCollection, saveCollection } from './collections';
 import { deleteFlow, saveFlow } from './flows';
@@ -295,7 +295,7 @@ test('app-pack: made in the designer, previews with a code, rollback, delete, th
     await publishPage('home', 'ed');
   };
   const homeOf = async (version: number) => {
-    const f = mediaStore().localPath!((await appPackFile('demo', version))!.key)!;
+    const f = localMediaStore().localPath!((await appPackFile('demo', version))!.key)!;
     const p = readPack(new Uint8Array(await fs.readFile(f)), (b) => zlib.inflateRawSync(b));
     return JSON.stringify(JSON.parse(p.text('d/home')!).root);
   };

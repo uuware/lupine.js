@@ -175,4 +175,22 @@ test('members: a forgotten password, a code by mail', async (t) => {
   // codes asked for again and again: 3 for an email in 15 minutes
   await forgotPassword(browser('10.0.3.1').req(), { email: 'bo@example.com' }, 'en');
   await fails(forgotPassword(browser('10.0.3.2').req(), { email: 'bo@example.com' }, 'en'), 'too_many');
+
+  // the mail doesn't go out: said at once, and no code is left that nobody got
+  await register(browser('10.0.4.1').req(), { email: 'cy@example.com', password: 'first password', name: 'Cy' });
+  setSiteMail(async () => {
+    throw new Error('SMTP 421');
+  });
+  await fails(forgotPassword(browser('10.0.4.2').req(), { email: 'cy@example.com' }, 'en'), 'mail_failed');
+  assert.strictEqual((await db.select('SELECT member_id FROM $__cms_member_reset r WHERE member_id = (SELECT id FROM $__cms_member WHERE email = ?)', ['cy@example.com'])).length, 0);
+  // a mail server that is down: the same answer for an email without an account
+  setSiteMail(undefined);
+  process.env.CMS_MAIL = 'smtp://127.0.0.1:9';
+  process.env.CMS_MAIL_FROM = 'shop@example.com';
+  try {
+    for (const email of ['cy@example.com', 'nobody2@example.com']) await fails(forgotPassword(browser('10.0.4.3').req(), { email }, 'en'), 'mail_failed');
+  } finally {
+    delete process.env.CMS_MAIL;
+    delete process.env.CMS_MAIL_FROM;
+  }
 });

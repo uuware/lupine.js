@@ -238,8 +238,12 @@ test('the site a new app starts with: every page, collection, record and flow co
   assert.deepStrictEqual(stats.output, { articles: 3, events: 2, signups: 2, questions: 6, messages: 1 });
   const old = (await createRecord(events, { title: { en: 'Old' }, date: '2020-01-01', seats: 5 }, ed)) as any;
   assert.strictEqual(old.open, true);
-  assert.ok((await runFlow((await getFlow('close-events'))!, { input: {}, who: { user: null, editor: true } })).ok);
-  assert.deepStrictEqual((await listRecords(events, { filter: { open: true } }, visitor)).items.map((x: any) => x.id), [1, 2]);
+  // its day is over: no signups, nothing has to close it; it isn't counted as open
+  assert.deepStrictEqual(Object.keys((await runFlow(signup, { input: { event: old.id, name: 'Dee', email: 'dee@x.io' }, who: visitor })).errors || {}), ['event']);
+  assert.strictEqual(((await runFlow((await getFlow('site-stats'))!, { input: {}, mode: 'init', who: visitor })).output as any).events, 2);
+  // the day itself still takes them
+  const today = (await createRecord(events, { title: { en: 'Today' }, date: new Date().toLocaleDateString('sv'), seats: 5 }, ed)) as any;
+  assert.ok((await runFlow(signup, { input: { event: today.id, name: 'Dee', email: 'dee@x.io' }, who: visitor })).ok);
   // started once only (the same answer, nothing written again)
   const pages = (await listPages()).length;
   assert.strictEqual(await seedBundleIfEmpty(() => starterBundle()), r);

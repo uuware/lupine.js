@@ -14,7 +14,7 @@ import type { CmsUser } from './route';
 import { likeOf } from '../shared/collections';
 import { cmsText, L } from '../shared/i18n';
 import { pickText } from '../shared/values';
-import { siteMail } from './mail';
+import { checkSiteMail, siteMail } from './mail';
 import { getSite } from './store';
 
 export interface MemberOptions {
@@ -444,6 +444,8 @@ export const saveMember = async (input: { [k: string]: unknown }): Promise<Membe
 // "send me a code" is the same whether there is such an account or not (and as quick: the mail goes after it).
 
 const RESET_MINUTES = 15;
+/** the answer of a forgotten password comes after a multiple of this */
+const ANSWER_STEP_MS = 500;
 const RESET_TRIES = 5;
 /** asks for codes: so many for one email, more for one address, in 15 minutes */
 const asks = new Map<string, { at: number; n: number }>();
@@ -476,12 +478,16 @@ export const emailShown = async (memberId: number, email: string) =>
 
 /** { email }: a code goes to the email if it has an account (the site must send mail: CMS_MAIL or CmsApi({ mail })) */
 export const forgotPassword = async (req: ServerRequest, input: { [k: string]: unknown }, lang: string) => {
+  const started = Date.now();
   const send = siteMail();
   if (!send) throw new MemberError(404, 'no_mail', "This site can't send mail.");
   const email = checkEmail(input.email);
   if (tooManyAsks(`ip:${ipOf(req)}`, 10) || tooManyAsks(`email:${email}`, 3)) throw new MemberError(429, 'too_many', 'Too many codes asked for. Wait a few minutes.');
   const d = await db();
   const r = await d.selectOneRow<Row>('$__cms_member', ['id', 'status'], { email });
+  // The mail goes out now, and the page hears at once when it doesn't. For an email without an account the mail server is
+  // asked too (nothing is sent), and both answers take whole steps of time: they don't tell which accounts exist.
+  let failed: any = null;
   if (r && r.status === 'active') {
     const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
     await d.execute('DELETE FROM $__cms_member_reset WHERE member_id = ?', [r.id]);
@@ -489,11 +495,19 @@ export const forgotPassword = async (req: ServerRequest, input: { [k: string]: u
     const site = await getSite().catch(() => null);
     const name = (typeof site?.name === 'string' ? site.name : site?.name ? pickText(site.name, lang, site.langs?.[0] || lang) : '') || String(req.headers.host || '').split(':')[0];
     const t = (key: string, english: string) => cmsText(key, english, lang, { code, site: name, minutes: RESET_MINUTES });
-    void send({
+    await send({
       to: [email],
       subject: t('account.codeSubject', '{code} is your code for {site}'),
       text: [t('account.codeLine', 'Your code to set a new password: {code}'), t('account.codeMinutes', 'It works for {minutes} minutes.'), t('account.codeNotYou', "If you didn't ask for it, nothing needs to be done.")].join('\n\n'),
-    }).catch((e) => console.error(`cms mail to a member: ${e?.message || e}`));
+    }).catch((e) => (failed = e));
+    // (no code that nobody got)
+    if (failed) await d.execute('DELETE FROM $__cms_member_reset WHERE member_id = ?', [r.id]);
+  } else await checkSiteMail().catch((e) => (failed = e));
+  const took = Date.now() - started;
+  await new Promise((done) => setTimeout(done, ANSWER_STEP_MS - (took % ANSWER_STEP_MS)));
+  if (failed) {
+    console.error(`cms mail to a member: ${failed.detail || failed.message || failed}`);
+    throw new MemberError(500, 'mail_failed', 'The mail could not be sent. Try again later.');
   }
   return { email };
 };

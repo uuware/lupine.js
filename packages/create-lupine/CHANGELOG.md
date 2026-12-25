@@ -7,6 +7,7 @@
 - Generated keys use only letters, digits, `-` and `_`, so shells and docker compose read them as they are.
 - The server of new projects: cookies are taken from other sites only with `DOMAINS:<app>` or `CORS_HOSTS:<app>` (subdomains by name). `.env` explains `CORS_HOSTS`, `CLIENT_IP_HEADER` and `TRUSTED_PROXY_IPS`.
 - Full-stack Starter: a code by mail that activates an account removes the password someone else may have chosen; a new password needs the old one; tries are counted before they are checked and answers don't tell which accounts exist; codes work while the password is locked; limits for new accounts and codes; user names are unique and in lower case; mail needs `SEND_EMAIL_USER` (no default sender); settings and routes that nobody used are gone.
+- Full-stack Starter: the code by mail is sent before the answer, so the page says at once when the mail didn't go out (the same for known and unknown addresses).
 - Full-stack Note: tries at the same time are limited too. Both full-stack apps keep the session in the secrets of the device.
 - CMS Starter: `ADMIN_SESSION_INVALID_BEFORE` ends older sessions of the admin.
 - `pg` counts as a database driver: a project that has it doesn't also get `better-sqlite3`.

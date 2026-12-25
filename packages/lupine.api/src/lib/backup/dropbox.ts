@@ -8,24 +8,28 @@
 // BACKUP_DROPBOX_PATH (default /lupine-backups). Then Backups › Dropbox › Connect in the admin. (Or a refresh token
 // got elsewhere: BACKUP_DROPBOX_REFRESH_TOKEN.)
 
-import { BackupTarget, backupEnv, defineBackupTarget, responseToFile } from 'lupine.api';
-import { CHUNK, bytesOf, failure, fileParts, oauthAccount } from './common';
+import { BackupTarget, defineBackupTarget, responseToFile } from 'lupine.api';
+import { CHUNK, bytesOf, failure, fileParts, envFor, oauthAccount, TargetName } from './common';
 
-export type DropboxBackupOptions = { appKey?: string; appSecret?: string; path?: string };
+export type DropboxBackupOptions = TargetName & { appKey?: string; appSecret?: string; path?: string };
 
 export const dropboxBackupTarget = (o: DropboxBackupOptions = {}): BackupTarget => {
+  const env = envFor(o);
+  const id = o.name || 'dropbox';
+  const label = o.label || 'Dropbox';
   const account = oauthAccount({
-    name: 'dropbox',
-    label: 'Dropbox',
+    name: id,
+    label,
+    env,
     authUrl: 'https://www.dropbox.com/oauth2/authorize',
     tokenUrl: 'https://api.dropboxapi.com/oauth2/token',
     authParams: { token_access_type: 'offline' },
-    clientId: () => o.appKey || backupEnv('BACKUP_DROPBOX_APP_KEY'),
-    clientSecret: () => o.appSecret || backupEnv('BACKUP_DROPBOX_APP_SECRET'),
+    clientId: () => o.appKey || env('BACKUP_DROPBOX_APP_KEY'),
+    clientSecret: () => o.appSecret || env('BACKUP_DROPBOX_APP_SECRET'),
     refreshEnv: 'BACKUP_DROPBOX_REFRESH_TOKEN',
     idEnv: 'BACKUP_DROPBOX_APP_KEY',
   });
-  const folder = () => '/' + (o.path || backupEnv('BACKUP_DROPBOX_PATH') || '/lupine-backups').replace(/^\/+|\/+$/g, '');
+  const folder = () => '/' + (o.path || env('BACKUP_DROPBOX_PATH') || '/lupine-backups').replace(/^\/+|\/+$/g, '');
   const api = async (endpoint: string, body: any) => {
     const res = await account.request(`https://api.dropboxapi.com/2/${endpoint}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 60000);
     return res;
@@ -37,8 +41,8 @@ export const dropboxBackupTarget = (o: DropboxBackupOptions = {}): BackupTarget 
       body: data ? bytesOf(data) : undefined,
     });
   return {
-    name: 'dropbox',
-    label: 'Dropbox',
+    name: id,
+    label,
     ready: account.ready,
     connect: account.connect,
     put: async (name, file, size) => {

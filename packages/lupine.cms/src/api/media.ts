@@ -64,9 +64,6 @@ const NAME = /^\d{4}-\d{2}\/[a-z0-9][a-z0-9_-]*\.[a-z0-9]+$/;
 export const isMediaName = (name: string) => NAME.test(name);
 const keyOf = (name: string) => `media/${name}`;
 
-/** the file of a name on this computer (the local store), or null: not a name of ours, or another store */
-export const mediaPath = (name: string): string | null => (NAME.test(name) ? mediaStore().localPath?.(keyOf(name)) || null : null);
-
 const kindOf = (name: string): MediaFile['kind'] => TYPES[path.extname(name).toLowerCase()]?.kind || 'file';
 
 /** all files, the newest first */

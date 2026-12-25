@@ -10,7 +10,8 @@ lupine.api 替你做了什么，全栈模板又加了什么，以及 `.env` 里�
 
 | 键 | 谁使用 | |
 | --- | --- | --- |
-| `CRYPTO_KEY` | 模板 | 加密用户的会话；换了新密钥，所有人都会退出登录 |
+| `CRYPTO_KEY` | 模板、设置 | 加密用户的会话（换了新密钥，所有人都会退出登录）和后台保存的内容（[见下](#后台保存的内容是加密的)） |
+| `CRYPTO_KEY_OLD` | 设置 | 更换 `CRYPTO_KEY` 之前的密钥（多个用逗号分隔），这样用它保存的设置仍能读取 |
 | `ADMIN_USER`、`ADMIN_PASS` | fullstack-starter | 应用的管理员；`ADMIN_PASS` 是 `scrypt2$...` 哈希 |
 | `DEV_ADMIN_USER`、`DEV_ADMIN_PASS` | 管理后台 | 开发者；`DEV_ADMIN_PASS` 是 `scrypt2$...` 哈希 |
 | `DEV_CRYPTO_KEY` | 管理后台 | 加密后台的会话；没有它谁都登录不了后台 |
@@ -142,6 +143,15 @@ nginx 必须覆盖这个头：`proxy_set_header X-Real-IP $remote_addr;`（[部�
 - 只有密码正确之后才会要验证码；输错验证码算作一次登录失败（登录保护会计数）。每个验证码只能用一次。
 
 自己的登录：密码正确后调用 `secondStep(store, user, code)`，store 用你自己的（`get`、`set`；用 `sealTwoStep` / `openTwoStep` 加密），再用 `adminApiHelper.setTwoStepStore(store)` 让页面能开启它。
+
+## 后台保存的内容是加密的
+
+`config.json` 里的值（Web Settings、API Settings、访问令牌的哈希）、备份的设置和云盘的令牌（`.lupine-state`），以及 lupine.cms 里发布目标和 webhook 的密钥，都用 `CRYPTO_KEY` 加密（没有设置时用 `DEV_CRYPTO_KEY`）。只拿到这些文件或数据库的副本，没有 `.env` 就看不到内容；同时拿到 `.env` 的人可以读取，所以 `.env` 要和备份分开存放。
+
+- 旧版本保存的明文会照常读取，并自动加密。旧版本的 lupine.api 读不了加密后的值。
+- 更换 `CRYPTO_KEY` 时，把旧的放进 `CRYPTO_KEY_OLD`。否则这些设置读不出来：日志会列出是哪些，它们仍留在文件里。
+- 网站搬到另一台服务器时，`CRYPTO_KEY` 要一起带过去。
+- 自己的值可以用 `sealValue(value)` 和 `openValue(text)`。
 
 ## 来自其他网站的 POST
 

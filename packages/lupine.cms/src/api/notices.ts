@@ -5,7 +5,7 @@
 import { pushTo } from './push';
 import { db, now } from './db';
 import { touchLater } from './live';
-import { siteMail } from './mail';
+import { MailError, siteMail } from './mail';
 
 export interface NoticeInput {
   /** members: their ids ('m12'), one or a list */
@@ -73,8 +73,48 @@ export const membersOf = (v: unknown): string[] => {
   return [...out];
 };
 
-/** adds the notices (and the mails); returns the members it went to */
-export const notify = async (n: NoticeInput): Promise<string[]> => {
+// the mails of a notice: so many side by side, for so long at most; a mail server that says no so many times one after
+// the other isn't asked again
+const MAILS_AT_ONCE = 5;
+const MAILS_MS = 60000;
+const MAILS_NO = 3;
+export interface MailsSent {
+  sent: number;
+  failed: number;
+  /** what the mail server said last */
+  error?: string;
+}
+const sendAll = async (send: NonNullable<ReturnType<typeof siteMail>>, to: string[], message: { subject: string; text: string }): Promise<MailsSent> => {
+  const out: MailsSent = { sent: 0, failed: 0 };
+  const until = Date.now() + MAILS_MS;
+  let next = 0;
+  let no = 0;
+  const one = async () => {
+    while (next < to.length) {
+      const address = to[next++];
+      if (no >= MAILS_NO || Date.now() > until) {
+        out.failed++;
+        if (no < MAILS_NO) out.error = 'it took too long';
+        continue;
+      }
+      try {
+        await send({ to: [address], ...message });
+        out.sent++;
+        no = 0;
+      } catch (e: any) {
+        out.failed++;
+        no++;
+        out.error = e instanceof MailError ? e.detail : String(e?.message || e);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: MAILS_AT_ONCE }, one));
+  if (out.failed) console.error(`[lupine.cms] notice mail: ${out.failed} of ${to.length} not sent: ${out.error}`);
+  return out;
+};
+
+/** adds the notices (and the mails: told, how they went); returns the members it went to */
+export const notify = async (n: NoticeInput, told?: (mails: MailsSent) => void): Promise<string[]> => {
   const to = membersOf(n.to).filter((m) => m !== n.except).slice(0, 500);
   const title = keep(n.title, 300);
   const body = keep(n.body, 4000);
@@ -94,7 +134,9 @@ export const notify = async (n: NoticeInput): Promise<string[]> => {
     const link = n.link && /^https?:\/\//.test(n.link) ? `\n\n${n.link}` : '';
     const lang = String(n.lang || 'en');
     // (a member without an email: phone:…, wechat:… in its place)
-    for (const r of rows.filter((x) => x.email.includes('@') && !/^[a-z]+:/.test(x.email))) await send({ to: [r.email], subject: textIn(title, lang)!, text: `${textIn(body, lang) || textIn(title, lang)}${link}` }).catch((e) => console.error(`[lupine.cms] notice mail: ${e?.message || e}`));
+    const addresses = rows.map((r) => r.email).filter((x) => x.includes('@') && !/^[a-z]+:/.test(x));
+    const mails = await sendAll(send, addresses, { subject: textIn(title, lang)!, text: `${textIn(body, lang) || textIn(title, lang)}${link}` });
+    told?.(mails);
   }
   if (n.push) await pushTo(to, { title, body, data: n.link ? { link: String(n.link).slice(0, 500) } : undefined }).catch((e) => console.error(`[lupine.cms] notice push: ${e?.message || e}`));
   return to;

@@ -9,10 +9,10 @@
 import http from 'http';
 import https from 'https';
 import { createReadStream } from 'fs';
-import { BackupTarget, backupEnv, defineBackupTarget, responseToFile } from 'lupine.api';
-import { failure } from './common';
+import { BackupTarget, defineBackupTarget, responseToFile } from 'lupine.api';
+import { envFor, failure, TargetName } from './common';
 
-export type WebdavBackupOptions = { url?: string; user?: string; password?: string };
+export type WebdavBackupOptions = TargetName & { url?: string; user?: string; password?: string };
 
 const xmlText = (s: string) => s.replace(/&(lt|gt|quot|apos|amp);/g, (_m, n) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' } as any)[n]);
 const prop = (xml: string, name: string) => {
@@ -21,11 +21,12 @@ const prop = (xml: string, name: string) => {
 };
 
 export const webdavBackupTarget = (o: WebdavBackupOptions = {}): BackupTarget => {
+  const env = envFor(o);
   const base = () => {
-    const u = o.url || backupEnv('BACKUP_WEBDAV_URL');
+    const u = o.url || env('BACKUP_WEBDAV_URL');
     return u ? u.replace(/\/*$/, '/') : '';
   };
-  const auth = () => 'Basic ' + Buffer.from(`${o.user ?? backupEnv('BACKUP_WEBDAV_USER')}:${o.password ?? backupEnv('BACKUP_WEBDAV_PASSWORD')}`).toString('base64');
+  const auth = () => 'Basic ' + Buffer.from(`${o.user ?? env('BACKUP_WEBDAV_USER')}:${o.password ?? env('BACKUP_WEBDAV_PASSWORD')}`).toString('base64');
   const urlOf = (name = '') => base() + encodeURIComponent(name);
   const request = (method: string, url: string, headers: Record<string, string> = {}, body?: string) =>
     fetch(url, { method, headers: { Authorization: auth(), ...headers }, body, signal: AbortSignal.timeout(300000) });
@@ -60,8 +61,8 @@ export const webdavBackupTarget = (o: WebdavBackupOptions = {}): BackupTarget =>
       createReadStream(file).on('error', reject).pipe(req);
     });
   return {
-    name: 'webdav',
-    label: 'WebDAV',
+    name: o.name || 'webdav',
+    label: o.label || 'WebDAV',
     ready: async () => (base() ? null : 'BACKUP_WEBDAV_URL is not set'),
     put: async (name, file, size) => {
       await makeFolder();

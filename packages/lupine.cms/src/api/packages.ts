@@ -5,6 +5,7 @@
 import type { CmsBundle, BundleItem, BundleResult } from '../shared/bundle';
 import { bundleProblem } from '../shared/bundle';
 import type { CollectionDef } from '../shared/collections';
+import { openValue, sealValue } from 'lupine.api';
 import { FlowDef, walkSteps } from '../shared/flows';
 import { isObject, PageDoc } from '../shared/model';
 import {
@@ -512,13 +513,16 @@ const setReleases = async (name: string, releases: PackageInfo['releases']) => {
 
 // ---- where releases go (kept on this site; the keys never leave it)
 
-export const listTargets = async (): Promise<ReleaseTarget[]> => ((await getSetting<ReleaseTarget[]>(TARGETS)) || []).map(({ key, ...t }) => ({ ...t, hasKey: !!key }));
+// (the keys encrypted with CRYPTO_KEY: a dump of the database doesn't show them; without that key they are given again)
+const targetsKept = async (): Promise<ReleaseTarget[]> => ((await getSetting<ReleaseTarget[]>(TARGETS)) || []).map((t) => ({ ...t, key: openValue<string>(t.key) || '' }));
 
-export const targetOf = async (name: string) => ((await getSetting<ReleaseTarget[]>(TARGETS)) || []).find((t) => t.name === name);
+export const listTargets = async (): Promise<ReleaseTarget[]> => (await targetsKept()).map(({ key, ...t }) => ({ ...t, hasKey: !!key }));
+
+export const targetOf = async (name: string) => (await targetsKept()).find((t) => t.name === name);
 
 /** a target added or changed (key empty: the one it had stays, for the same address only); remove: it goes */
 export const saveTarget = async (t: ReleaseTarget, remove = false) => {
-  const list = (await getSetting<ReleaseTarget[]>(TARGETS)) || [];
+  const list = await targetsKept();
   const old = list.find((x) => x.name === t.name);
   const rest = list.filter((x) => x.name !== t.name);
   if (!remove) {
@@ -534,7 +538,7 @@ export const saveTarget = async (t: ReleaseTarget, remove = false) => {
     if (!t.key && old?.key && old.url !== url.origin) throw new DataError(400, 'bad_target', 'key: the key of the site at the new address.');
     rest.push({ name: t.name, url: url.origin, key: t.key || old?.key || '' });
   }
-  await setSetting(TARGETS, rest);
+  await setSetting(TARGETS, rest.map((t) => ({ ...t, key: t.key ? sealValue(t.key) : '' })));
   return listTargets();
 };
 

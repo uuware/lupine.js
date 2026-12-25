@@ -9,7 +9,7 @@ export * from './dev-service-proxy';
 export * from './health';
 export * from './maintenance';
 export * from './jobs';
-export { lupineState, isStateTable } from './lupine-state';
+export { lupineState, fileState, isStateTable } from './lupine-state';
 export type { StateRow } from './lupine-state';
 export * from './mini-web-socket';
 export * from './ws-rooms';

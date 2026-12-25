@@ -7,7 +7,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import cluster from 'cluster';
 import { SimpleStorage } from '../shared';
-import { FsUtils, Logger } from '../lib';
+import { canSeal, FsUtils, Logger, openValues, sealValues } from '../lib';
 import {
   SimpleStorageDataProps,
   AppSharedStorageApiPrefix,
@@ -26,7 +26,7 @@ const tempMaxEntries = () => parseInt(process.env.TEMP_MAX_ENTRIES || '', 10) ||
 
 export class AppSharedStorage implements IAppSharedStorage {
   private static instance: IAppSharedStorage;
-  configMap: { [key: string]: { fPath: string; storage: SimpleStorage } } = {};
+  configMap: { [key: string]: { fPath: string; storage: SimpleStorage; unreadable?: { [key: string]: unknown } } } = {};
   // temporary values, only in the primary process and never saved: appName -> key -> value (the oldest first)
   private tempMap = new Map<string, Map<string, { value: string; expires: number }>>();
   private tempTimer: NodeJS.Timeout | undefined;
@@ -233,8 +233,15 @@ export class AppSharedStorage implements IAppSharedStorage {
       let json;
       if ((json = await fs.readFile(tempPath, 'utf-8'))) {
         // it will still save to map.fPath
-        map.storage.setContent(JSON.parse(json));
-        map.storage.Dirty = false;
+        // the values are encrypted in the file (sealed.ts), plain ones are read too
+        const { values, unreadable, plain } = openValues(JSON.parse(json));
+        map.storage.setContent(values);
+        map.unreadable = unreadable;
+        const lost = Object.keys(unreadable);
+        if (lost.length) this.logger.error(`${tempPath}: ${lost.length} settings can't be read with CRYPTO_KEY (is it another one? the old one goes into CRYPTO_KEY_OLD): ${lost.join(', ')}`);
+        // plain ones of an older version, or written by hand: encrypted now
+        map.storage.Dirty = tempPath === map.fPath && plain && canSeal();
+        if (map.storage.Dirty) void this.save(appName);
         this.logger.info(`Loading shared storage for [ ${appName} ] from ${tempPath}`);
       }
     } catch (e: any) {
@@ -251,12 +258,14 @@ export class AppSharedStorage implements IAppSharedStorage {
       return;
     }
 
-    const saveMap = async (targetAppName: string, map: { fPath: string; storage: SimpleStorage }) => {
+    const saveMap = async (targetAppName: string, map: { fPath: string; storage: SimpleStorage; unreadable?: { [key: string]: unknown } }) => {
       if (map && map.fPath && map.storage.Dirty) {
         const tempPath = map.fPath + '.tmp';
         console.log(`${process.pid} - AppStorage save, appName: ${targetAppName}, tempPath: ${tempPath}`);
         try {
-          await map.storage.saveContent(tempPath);
+          // (what is set while it is written is saved the next time)
+          map.storage.Dirty = false;
+          await fs.writeFile(tempPath, JSON.stringify(sealValues(map.storage.getContent(), map.unreadable)), { mode: 0o600 });
           const stats = await fs.stat(tempPath);
           if (stats.size > 0) {
             await fs.rename(tempPath, map.fPath);
@@ -264,7 +273,9 @@ export class AppSharedStorage implements IAppSharedStorage {
             this.logger.error(`Saved temp config is empty, aborting save for ${map.fPath}`);
             await fs.unlink(tempPath).catch(() => {});
           }
+          for (const k of Object.keys(map.unreadable || {})) if (k in map.storage.getContent()) delete map.unreadable![k];
         } catch (e: any) {
+          map.storage.Dirty = true;
           this.logger.error(`Failed to save config for ${map.fPath}`, e.message);
           await fs.unlink(tempPath).catch(() => {});
         }

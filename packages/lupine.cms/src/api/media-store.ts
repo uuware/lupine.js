@@ -1,13 +1,15 @@
 // Where the files of the site are kept: the media (media/2026-12/hero-x7k2pq.jpg) and the packs of the apps
 // (packs/<app>/<version>.lcp). By default the data folder of the app (cms-media/…, cms-packs/…, as always); several
 // servers (pods) share one store: a shared volume as the data folder, or an object storage (lupine.cms/s3, or a store
-// of your own: defineMediaStore). Files never change under their names, so a CDN may keep them for good.
+// of your own: defineMediaStore), or a storage that the admin added (Admin › Cloud storage › Where files are kept: the
+// files are copied there first). Files never change under their names, so a CDN may keep them for good.
 
 import { mkdirSync, promises as fs } from 'fs';
 import path from 'path';
 import { ServerResponse } from 'http';
-import { apiCache, ApiHelper, defaultServerContentType, resolveSafePath, ServerRequest, setSafeCorsHeaders } from 'lupine.api';
+import { apiCache, ApiHelper, apiStorage, defaultServerContentType, defineStorageUse, getStorage, resolveSafePath, s3OptionsOf, ServerRequest, setSafeCorsHeaders } from 'lupine.api';
 import { appEnv } from './mail';
+import { s3MediaStore } from './media-s3';
 
 export interface StoredFile {
   /** media/2026-12/hero-x7k2pq.jpg */
@@ -126,9 +128,142 @@ export const localMediaStore = (): MediaStore => {
 };
 
 let store: MediaStore | null = null;
-/** the store of the files of the site (lupine.cms/s3: useS3Media) */
+/** the store of the files of the site (lupine.cms/s3: useS3Media): it goes before the one of the admin */
 export const defineMediaStore = (s: MediaStore | null) => (store = s);
-export const mediaStore = (): MediaStore => (store ??= localMediaStore());
+
+// ---- a storage of the admin (Admin › Cloud storage): its id in the settings of the app
+
+const CHOICE = 'storage-use:cms-media';
+/** how long a process goes on with the choice it knows */
+const CHOICE_MS = 3000;
+const local = localMediaStore();
+const settings = () => {
+  try {
+    return apiStorage.getAppSharedStorage();
+  } catch {
+    return null; // no server (tests)
+  }
+};
+const appName = () => apiCache.getAppData()?.appName || '';
+const known = new Map<string, { at: number; store: MediaStore }>();
+const opened = new Map<string, { as: string; store: MediaStore }>();
+/** the store of a storage ('': the data folder) */
+const storeOf = async (id: string): Promise<MediaStore> => {
+  if (!id) return local;
+  const s = await getStorage(id);
+  if (!s) throw new Error('The storage of the media is not there any more (Admin › Cloud storage)');
+  const o = s3OptionsOf(s);
+  const as = JSON.stringify(o);
+  const have = opened.get(id);
+  if (have?.as === as) return have.store;
+  const made = s3MediaStore(o);
+  opened.set(id, { as, store: made });
+  return made;
+};
+const choice = async () => (await settings()?.get(appName(), CHOICE)) || '';
+/** where the files are now: of code, of the admin, the data folder */
+export const currentStore = async (): Promise<MediaStore> => {
+  if (store) return store;
+  const app = appName();
+  const have = known.get(app);
+  if (have && Date.now() - have.at < CHOICE_MS) return have.store;
+  const now = await storeOf(await choice());
+  known.set(app, { at: Date.now(), store: now });
+  return now;
+};
+/** the current store, whichever it is at each call */
+const chosen: MediaStore = {
+  kind: 'chosen',
+  put: async (...a) => (await currentStore()).put(...a),
+  get: async (...a) => (await currentStore()).get(...a),
+  stat: async (...a) => (await currentStore()).stat(...a),
+  delete: async (...a) => (await currentStore()).delete(...a),
+  list: async (...a) => (await currentStore()).list(...a),
+};
+export const mediaStore = (): MediaStore => store || chosen;
+
+type Copying = { to: string; done: number; total: number; at: number; error?: string };
+const COPYING = 'cms-media-copy';
+/** a process that stopped while it copied: after this it isn't going on any more */
+const COPY_LOST_MS = 10 * 60000;
+const copying = async (): Promise<Copying | null> => {
+  const v = await apiStorage.getTemp(COPYING).catch(() => undefined);
+  return v ? JSON.parse(v) : null;
+};
+
+/** the files of one store into another: those that aren't there yet (by their size); how many were copied */
+export const copyStore = async (from: MediaStore, to: MediaStore, tell?: (done: number, total: number) => void) => {
+  const files = [...(await from.list('media/')), ...(await from.list('packs/'))];
+  const there = new Map([...(await to.list('media/')), ...(await to.list('packs/'))].map((f) => [f.key, f.size]));
+  const left = files.filter((f) => there.get(f.key) !== f.size);
+  let next = 0;
+  let done = 0;
+  const one = async () => {
+    while (next < left.length) {
+      const f = left[next++];
+      const got = await from.get(f.key);
+      // (deleted meanwhile: not there any more)
+      if (got) await to.put(f.key, got.data, { contentType: contentTypeOf(f.key), immutable: f.key.startsWith('media/') });
+      tell?.(++done, left.length);
+    }
+  };
+  await Promise.all([one(), one(), one(), one()]);
+  return done;
+};
+
+/** the media and app packs go to another storage: copied first, then used; copied again, what came meanwhile */
+const moveTo = async (id: string, from: MediaStore, to: MediaStore) => {
+  const say = (c: Partial<Copying>) => apiStorage.setTemp(COPYING, JSON.stringify({ to: id, done: 0, total: 0, at: Date.now(), ...c }), 24 * 3600);
+  let told = 0;
+  const tell = (done: number, total: number) => {
+    if (Date.now() - told < 1000) return;
+    told = Date.now();
+    say({ done, total });
+  };
+  say({});
+  try {
+    await copyStore(from, to, tell);
+    const s = settings()!;
+    s.set(appName(), CHOICE, id || undefined);
+    await s.save(appName());
+    known.delete(appName());
+    // the other processes know it a moment later
+    await new Promise((r) => setTimeout(r, CHOICE_MS + 1000));
+    await copyStore(from, to, tell);
+    apiStorage.setTemp(COPYING, undefined);
+  } catch (e: any) {
+    console.error(`cms media to ${id || 'the data folder'}: ${e?.stack || e}`);
+    say({ error: String(e?.message || e).slice(0, 300) });
+  }
+};
+
+/** in Admin › Cloud storage: where the media are (CmsApi) */
+export const defineMediaUse = () =>
+  defineStorageUse({
+    name: 'cms-media',
+    label: 'Media and app packs of the CMS',
+    none: 'The data folder of the server',
+    hint: 'In a bucket (S3) several servers share them. With MEDIA_PUBLIC_URL pages name the files at that address: it has to be the one of the bucket.',
+    kinds: ['s3'],
+    get: async () => {
+      if (store) return { id: '', note: "The server's code chooses it (defineMediaStore, useS3Media)", busy: true };
+      const c = await copying();
+      const id = await choice();
+      if (c?.error) return { id, note: `Not all files were copied: ${c.error}` };
+      if (c && Date.now() - c.at < COPY_LOST_MS) return { id, note: c.total ? `Copying: ${c.done} of ${c.total} files` : 'Copying the files …', busy: true };
+      return { id };
+    },
+    set: async (id) => {
+      if (store) throw new Error("The server's code chooses the storage of the media");
+      const c = await copying();
+      if (c && !c.error && Date.now() - c.at < COPY_LOST_MS) throw new Error('The files are being copied: wait until it is done');
+      if (id === (await choice())) return;
+      // (wrong keys, no such bucket: said now)
+      const to = await storeOf(id);
+      await to.list('media/');
+      void moveTo(id, await currentStore(), to);
+    },
+  });
 
 /** MEDIA_PUBLIC_URL: the address of the media on a bucket or a CDN of their own (https://media.example.com: its
  * media/… is that of the store); pages name the files there, not on the server */
@@ -142,11 +277,11 @@ export const contentTypeOf = (key: string) => defaultServerContentType[path.extn
  * store, ETag, 304). immutable: a file that never changes under its name (media): a year, CDNs keep it.
  */
 export const sendStored = async (req: ServerRequest, res: ServerResponse, key: string, o: { contentType?: string; immutable?: boolean } = {}): Promise<boolean> => {
-  const s = mediaStore();
-  const local = s.localPath?.(key);
-  if (local !== undefined) {
-    if (!local || !(await fs.stat(local).catch(() => null))?.isFile()) return false;
-    await ApiHelper.sendFile(req, res, local, o.contentType, { immutable: o.immutable });
+  const s = await currentStore();
+  const file = s.localPath?.(key);
+  if (file !== undefined) {
+    if (!file || !(await fs.stat(file).catch(() => null))?.isFile()) return false;
+    await ApiHelper.sendFile(req, res, file, o.contentType, { immutable: o.immutable });
     return true;
   }
   const st = await s.stat(key);

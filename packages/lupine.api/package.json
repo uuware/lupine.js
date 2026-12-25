@@ -47,6 +47,11 @@
       "import": "./src/lib/s3/index.ts",
       "require": "./src/lib/s3/index.ts"
     },
+    "./mail": {
+      "types": "./src/lib/mail/index.ts",
+      "import": "./src/lib/mail/index.ts",
+      "require": "./src/lib/mail/index.ts"
+    },
     "./backup-s3": {
       "types": "./src/lib/backup/s3.ts",
       "import": "./src/lib/backup/s3.ts",

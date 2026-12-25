@@ -5,6 +5,7 @@ import path from 'path';
 import zlib from 'zlib';
 import { ServerResponse } from 'http';
 import { finished, pipeline } from 'stream/promises';
+import { isStateTable } from '../api/lupine-state';
 import {
   ApiHelper,
   ApiRouter,
@@ -259,7 +260,7 @@ export class AdminBackup implements IApiBase {
     const db = apiCache.getDb();
     const dump = await readDump(file);
     const current: any[] = await db.getAllTables(true);
-    const tables = Object.entries(dump.tables).map(([table, t]) => {
+    const tables = Object.entries(dump.tables).filter(([table]) => !isStateTable(apiCache.getDb(), table)).map(([table, t]) => {
       const now = current.find((c) => c.name === table);
       return { name: table, rows: t.rows.length, current: now ? Number(now.count) : null };
     });
@@ -276,7 +277,8 @@ export class AdminBackup implements IApiBase {
     const dump = await readDump(file);
     let report;
     try {
-      report = await restoreTables(apiCache.getDb(), dump, data.tables.map(String));
+      // (the state of this server is not part of a backup: its jobs, the maintenance mode)
+      report = await restoreTables(apiCache.getDb(), dump, data.tables.map(String).filter((t: string) => !isStateTable(apiCache.getDb(), t)));
     } catch (e: any) {
       throw e instanceof HttpException ? e : new BadRequestException(`${e?.message}. Nothing was changed.`);
     }

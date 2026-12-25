@@ -2,6 +2,7 @@ import os from 'os';
 import { Logger } from '../lib/logger';
 import { apiCache } from './api-cache';
 import { asyncLocalStorage } from './async-storage';
+import { AppCacheGlobal, AppCacheKeys, getAppCache } from '../models/app-cache-props';
 import { lupineState } from './lupine-state';
 
 // Jobs at times: the code names them (defineJob), the admin can pause one, run it now or give it another time
@@ -11,6 +12,7 @@ import { lupineState } from './lupine-state';
 //   days: [1, 3, 5]                    only on these days of the week (0 = Sunday)
 //   monthDays: [1, 15, -1]             only on these days of the month (-1 = the last day)
 //   tz: 'Pacific/Auckland'             in this time zone (default: the server's)
+// Of the processes of a server one has the timer (the primary says which: server/job-leader.ts).
 // Each time runs once over all the processes and servers of the site (the first to claim it in the database, or in a
 // file without a database), never twice at once (a run still going: that time is skipped), and a time missed while the
 // server was down is not made up (catchUp: the last missed one is). Runs are kept (the last 50 of each job); one that
@@ -20,6 +22,8 @@ const logger = new Logger('jobs');
 const TICK_MS = 30000;
 const MAX_RUNS = 50;
 const DEFAULT_TIMEOUT = 3600; // seconds
+/** held while a backup or a restore of the whole site runs (site-backup.ts): one at a time over all servers */
+export const SITE_LOCK = 'site-backup:lock';
 
 export type JobWhen = { every?: number; at?: string | string[]; days?: number[]; monthDays?: number[]; tz?: string };
 export type JobContext = { name: string; slot: string; by: string; signal: AbortSignal };
@@ -36,6 +40,8 @@ export type JobOptions = {
   quiet?: boolean;
   /** false: no JOB_NOTIFY_URL when it fails (the job tells someone itself) */
   notify?: boolean;
+  /** where the admin's time and pause of this job are kept instead of the state of lupine.api (the backups: in files) */
+  settings?: { get(): Promise<JobSettings | null>; set(s: JobSettings | null): Promise<void> };
 };
 export type JobFn = (ctx: JobContext) => unknown | Promise<unknown>;
 export type JobRun = {
@@ -248,16 +254,25 @@ const settingsOf = async (): Promise<Map<string, JobSettings>> => {
       out.set(r.name.slice('job:set:'.length), JSON.parse(r.value));
     } catch {}
   }
+  for (const job of jobs.values()) {
+    if (!job.options.settings) continue;
+    const own = await job.options.settings.get().catch(() => null);
+    if (own) out.set(job.name, own);
+    else out.delete(job.name);
+  }
   return out;
 };
-export const getJobSettings = async (name: string): Promise<JobSettings> => (await lupineState.getJson('job:set:' + name)) || {};
+export const getJobSettings = async (name: string): Promise<JobSettings> =>
+  (jobs.get(name)?.options.settings ? await jobs.get(name)!.options.settings!.get() : await lupineState.getJson('job:set:' + name)) || {};
 /** the admin's time and pause of a job; null: back to what the code says */
 export const setJobSettings = async (name: string, s: JobSettings | null) => {
-  if (!s) return lupineState.remove('job:set:' + name);
+  const own = jobs.get(name)?.options.settings;
+  if (!s) return own ? own.set(null) : lupineState.remove('job:set:' + name);
   const out: JobSettings = {};
   if (s.when) out.when = checkWhen(s.when);
   if (s.paused !== undefined) out.paused = !!s.paused;
-  await lupineState.setJson('job:set:' + name, out);
+  if (own) await own.set(out);
+  else await lupineState.setJson('job:set:' + name, out);
 };
 const effective = (job: Job, s: JobSettings | undefined) => ({
   when: s?.when || job.when,
@@ -336,8 +351,8 @@ const execute = async (job: Job, slot: string, by: string): Promise<JobRun> => {
   const run: JobRun = { id, job: job.name, slot, by, at: new Date(start).toISOString(), status: 'running', until: start + timeout + 60000 };
   const quiet = !!job.options.quiet && by === 'schedule';
   const lockName = 'job:lock:' + job.name;
-  const lock = await lupineState.getJson<{ until: number }>(lockName);
-  if (lock && lock.until > start) {
+  const token = id;
+  if (!(await lupineState.lock(lockName, { token, until: run.until!, host: os.hostname(), pid: process.pid }))) {
     run.status = 'skipped';
     run.error = 'still running';
     run.end = run.at;
@@ -346,8 +361,6 @@ const execute = async (job: Job, slot: string, by: string): Promise<JobRun> => {
     await announce(job, run);
     return run;
   }
-  const token = id;
-  await lupineState.setJson(lockName, { token, until: run.until, host: os.hostname(), pid: process.pid });
   if (!quiet) await saveRun(run);
   const ac = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -372,8 +385,7 @@ const execute = async (job: Job, slot: string, by: string): Promise<JobRun> => {
   run.end = new Date().toISOString();
   run.ms = Date.now() - start;
   delete run.until;
-  const now = await lupineState.getJson<{ token: string }>(lockName).catch(() => null);
-  if (now?.token === token) await lupineState.remove(lockName).catch(() => undefined);
+  await lupineState.unlock(lockName, token).catch(() => undefined);
   if (!quiet || run.status !== 'ok' || run.note) {
     await saveRun(run).catch((e) => logger.error('job run', e?.message));
     await pruneRuns(job.name).catch(() => undefined);
@@ -401,8 +413,7 @@ export const runJobNow = async (name: string, by: string, wait = true): Promise<
   const job = jobs.get(name);
   if (!job) throw new Error('No job ' + name);
   if (running.has(name)) throw new Error('The job is running');
-  const lock = await lupineState.getJson<{ until: number }>('job:lock:' + name);
-  if (lock && lock.until > Date.now()) throw new Error('The job is running on a server');
+  if (await lupineState.lockOf('job:lock:' + name)) throw new Error('The job is running on a server');
   const p = start(job, 'now:' + new Date().toISOString(), by);
   if (!wait) {
     await new Promise((r) => setTimeout(r, 50));
@@ -439,6 +450,8 @@ export const runDueJobs = async (now = Date.now()): Promise<Promise<JobRun>[]> =
   await readSources();
   const started: Promise<JobRun>[] = [];
   if (!jobs.size) return started;
+  // the site is being restored: nothing is written meanwhile
+  if ((await lupineState.lockOf(SITE_LOCK))?.kind === 'restore') return started;
   const settings = await settingsOf();
   for (const job of jobs.values()) {
     try {
@@ -473,7 +486,6 @@ export const listJobs = async (): Promise<JobInfo[]> => {
     const when = { ...e.when, tz: e.when.tz || serverTz() };
     const next = e.paused ? null : nextSlot(when);
     const runs = await jobRuns(job.name);
-    const lock = await lupineState.getJson<{ until: number }>('job:lock:' + job.name);
     out.push({
       name: job.name,
       label: job.options.label || job.name,
@@ -482,7 +494,7 @@ export const listJobs = async (): Promise<JobInfo[]> => {
       changed: !!s?.when,
       paused: e.paused,
       next: next ? new Date(next.at).toISOString() : null,
-      running: running.has(job.name) || !!(lock && lock.until > Date.now()),
+      running: running.has(job.name) || !!(await lupineState.lockOf('job:lock:' + job.name)),
       last: runs[0],
       timeout: job.options.timeout || DEFAULT_TIMEOUT,
       catchUp: !!job.options.catchUp,
@@ -498,6 +510,9 @@ const tick = async () => {
   if (ticking) return;
   ticking = true;
   try {
+    // one worker of the server (an older server bundle doesn't say: then all look, and the claims decide)
+    const leader = getAppCache()?.get(AppCacheGlobal, AppCacheKeys.JOB_LEADER);
+    if (leader && !(await leader.isLeader())) return;
     await runDueJobs();
   } catch (e: any) {
     logger.error('jobs', e?.message || e);

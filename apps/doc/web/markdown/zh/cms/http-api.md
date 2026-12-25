@@ -33,6 +33,7 @@ title: HTTP 接口
 | 429 | 太频繁 | `too_many` |
 | 500 | 服务器出错 | `server_error` |
 
+- `500` `mail_failed`：请求里的邮件没发出去，什么都没有保存。返回 `ok` 但带 `warnings: [{ code: 'mail_failed', message }]`：已经保存，但邮件没发出去。
 - 值不对时会带上 `errors`，按字段列出：`{ "email": { "error": "email" }, "password": { "error": "too_short", "params": { "min": 8 } } }`。表单会把它们显示在对应的字段下面。
 - 不存在的地址返回 `404` `not_found`。
 
@@ -117,7 +118,7 @@ title: HTTP 接口
 - **login**：邮箱或密码错误：`401` `wrong_login`。账号已停用：`403` `disabled`。
 - **两步登录**：在后台开启了两步登录的会员，不管用哪种方式登录，都还要输入验证器应用的验证码。第一次请求返回 `401` `two_step`。`/member/login` 之后带上 `code` 再发一次同样的请求，`/member/reset` 之后带上 `second`。`/member/external` 和 `/member/phone` 的返回里有 `step`，5 分钟内有效：把 `{ step, code }` 发到 `/member/two-step`（超时：`401` `too_late`）。验证码错误：`401` `wrong_code`。
 - **password**：没有密码的账号（用 Apple、手机号等登录的）不用 `old` 就能设置密码。`old` 不对：`400` `invalid`。
-- **forgot**：6 位验证码通过邮件发出，15 分钟内有效，最多试 5 次。不管这个邮箱有没有账号，返回都一样。网站不能发邮件：`404` `no_mail`。
+- **forgot**：6 位验证码通过邮件发出，15 分钟内有效，最多试 5 次。不管这个邮箱有没有账号，返回都一样。邮件发出后才返回；没发出去：`500` `mail_failed`（对所有邮箱都一样）。网站不能发邮件：`404` `no_mail`。
 - **reset**：设置新密码，让这个会员所有的登录和设备推送失效，再开始这一次登录。验证码错误或过期：`400` `invalid`，带 `errors.code`。
 - **delete**：删除账号和会员的数据（[会员](members#删除账号)）。没有密码的账号要求 10 分钟内登录过；否则 `403` `sign_in_again`。
 - **external**：`provider` 是 `apple`、`google`（id token，以及应用交给 Apple 或 Google 的 nonce：为别的登录生成的 token 会被拒绝），或 `wechat`、`weapp`、`douyin`（应用或小程序的 code）。第一次登录会新建会员（`created: true`）。没有配置：`404` `no_login`；token 无效：`401` `wrong_token`；连不上对方的服务：`502` `provider_down`。邮箱属于一个还没证明邮箱是自己的会员（只用密码注册过）：`409` `email_not_shown`，直到他通过邮件重设密码。网站不能发邮件时，账号归 Apple 或 Google 确认的邮箱主人：原来注册的人的密码和登录全部失效。

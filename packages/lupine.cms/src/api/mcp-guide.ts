@@ -9,7 +9,7 @@ The same pages are rendered on the web (by the server first), in the apps and in
 ## How to work
 1. site, then list_pages / list_collections / list_flows: what is there.
 2. Read a page like the one you need (get_page) and copy its patterns. The starter's examples (ids examples, events,
-   events-item, faq, faq-cat; flows signup, signup-count, close-events, site-stats) show pages, data and flows together.
+   events-item, faq, faq-cat; flows signup, signup-count, site-stats) show pages, data and flows together.
 3. blocks: the block types with their fields and slots (blocks {type} for one in full).
 4. check_page while writing, save_page to save the draft, preview to see its data, publish_page when it is right.
    Visitors see only what is published. Every save keeps revisions (page_revisions, revert_page).
@@ -235,5 +235,8 @@ between. Read again and redo the change.
   "{{result.url}}"). When it is paid the flow runs as the server with { payment, collection, id } (mark the order paid);
   the payer comes back to back (a path). CMS_PAYMENT names the provider; in development a mock page (Pay, Fail, Cancel).
 - flow_actions lists every step type with its options; steps of if/loop/switch go in steps (and else).
+- Mail goes out while the request waits, never from a queue, never tried again (retry of mail.send does nothing): when it
+  fails the form gets the error mail_failed (its writes are undone), or, with onError "continue" or in a record.after flow,
+  warnings: [{ code: "mail_failed" }] in the answer.
 - Flows run only on the server. test_flow mode check runs the checks; mode save really writes records and sends mail.
 `;

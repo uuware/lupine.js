@@ -10,11 +10,22 @@ export const sendSiteEmail = async (subject: string, body: string) => {
 };
 
 /** SEND_EMAIL_USER and SEND_EMAIL_PASS (an app password) of .env: a Gmail account that sends the mails; throws without them */
-export const sendEmail = async (to: string, subject: string, body: string) => {
+const account = () => {
   const user = process.env['SEND_EMAIL_USER'];
   const pass = process.env['SEND_EMAIL_PASS'];
   if (!user || !pass) throw new Error('SEND_EMAIL_USER and SEND_EMAIL_PASS are not set in .env');
-  const transporter = NodeMailer.createTransport({ service: 'gmail', auth: { user, pass } });
+  const transporter = NodeMailer.createTransport({ service: 'gmail', auth: { user, pass }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000 });
+  return { user, transporter };
+};
+
+/** does the mail work now? (signs in, sends nothing); throws when it doesn't */
+export const checkEmail = async () => {
+  await account().transporter.verify();
+};
+
+/** sends while the caller waits (no queue, no second try): throws when it didn't go out, so that the page can say it at once */
+export const sendEmail = async (to: string, subject: string, body: string) => {
+  const { user, transporter } = account();
   const info = await transporter.sendMail({ from: user, to, subject, text: body });
   logger.info(`mail sent: ${info.response}`);
 };

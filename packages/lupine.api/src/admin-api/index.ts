@@ -28,5 +28,7 @@ export {
   responseToFile,
 } from './site-backup';
 export type { BackupTarget, BackupEntry, BackupRun, BackupSchedule, SiteManifest } from './site-backup';
+export { STORAGE_KINDS, defineStorageUse, getStorage, listStorages, s3OptionsOf, saveStorage, storageTarget, storageUses } from './cloud-storage';
+export type { CloudStorage, StorageKind, StorageUse } from './cloud-storage';
 export { secondStep, sealTwoStep, openTwoStep, devAdminTwoStep } from './admin-two-step';
 export type { TwoStepStore } from './admin-two-step';

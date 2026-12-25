@@ -6,7 +6,7 @@ import type { FlowDef } from '../shared/flows';
 import { createRecord, getRecord, listRecords, saveCollection, Who } from './collections';
 import {
   autoRunJobs, defineAction, deleteFlow, enqueue, FlowError, flowVersion, getRun, hookFlows, hookKey, hookKeyIs, listJobs, listRuns, mayRunFlow, flowJobs, scheduleOf,
-  problemsOf, retryJob, runFlow, runJobs, saveFlow, setFlowServices,
+  problemsOf, inRequest, retryJob, runFlow, runJobs, saveFlow, setFlowServices, warningsNow,
 } from './flows';
 import './flow-actions';
 import { testDb } from './test-db';
@@ -293,6 +293,58 @@ test('flows: checks, writes undone, logic, record triggers, jobs, schedules', as
     assert.strictEqual(jobs.length, 1);
     assert.strictEqual(((await getRecord(contact, rec.id, ed)) as any).note, 'seen');
     assert.deepStrictEqual(mails, ['office@x.io|New: Eve']);
+  });
+
+  await t.test('mails: now, never tried again; who sent the form or wrote the record is told', async () => {
+    let sent = 0;
+    let down = true;
+    setFlowServices({ mail: async () => { if (down) throw new Error('SMTP 421 try later'); sent++; } });
+    const mail = { id: 'mail', type: 'mail.send', opts: { to: 'office@x.io', subject: 'Hi' }, retry: { max: 3, delay: 0 } } as any;
+    // a form: the error at once, its writes undone, the words of the mail server only in the log
+    const send: FlowDef = { name: 'send', trigger: { type: 'form' }, access: { roles: ['public'] }, steps: [
+      { id: 'save', type: 'record.create', opts: { collection: 'contact', data: { name: 'Ida' } } }, mail,
+    ] };
+    await deleteFlow('notify');
+    const r = await runFlow(send, { input: {}, who: nobody });
+    assert.deepStrictEqual([r.ok, r.code, /421/.test(r.message!), r.detail], [false, 'mail_failed', false, 'SMTP 421 try later']);
+    assert.match(String((await getRun(r.runId!))!.steps[1].error), /421/);
+    const ida = async () => (await listRecords(contact, { filter: { name: 'Ida' }, limit: 5 }, ed)).items.length;
+    assert.strictEqual(await ida(), 0);
+    // it goes on after the error: saved, with a warning
+    await inRequest(async () => {
+      const w = await runFlow({ ...send, steps: [send.steps[0], { ...mail, onError: 'continue' }] }, { input: {}, who: nobody });
+      assert.strictEqual(w.ok, true);
+      assert.deepStrictEqual(warningsNow().map((x) => x.code), ['mail_failed']);
+    });
+    assert.strictEqual(await ida(), 1);
+
+    // after a write: with the request that writes, no try later
+    await saveFlow({ name: 'tell', trigger: { type: 'record.after', collection: 'contact', actions: ['create'] }, steps: [mail] }, 0, 'ed');
+    await inRequest(async () => {
+      await createRecord(contact, { name: 'Jo' }, ed);
+      assert.deepStrictEqual(warningsNow().map((x) => x.code), ['mail_failed']);
+    });
+    let [job] = await listJobs('tell');
+    assert.strictEqual(job.status, 'failed');
+    assert.match(JSON.stringify(job.error), /421/);
+    down = false;
+    await inRequest(async () => {
+      await createRecord(contact, { name: 'Jo' }, ed);
+      assert.deepStrictEqual([warningsNow().length, sent], [0, 1]);
+      // many writes of one request (an import): the rest from the queue
+      for (let i = 0; i < 6; i++) await createRecord(contact, { name: 'Many' }, ed);
+      assert.strictEqual(sent, 5);
+    });
+    await runJobs(new Date(Date.now() + 1000).toISOString());
+    assert.strictEqual(sent, 7);
+    // from the queue it isn't tried again either
+    down = true;
+    await createRecord(contact, { name: 'Kim' }, ed);
+    await runJobs(new Date(Date.now() + 1000).toISOString());
+    [job] = await listJobs('tell');
+    assert.deepStrictEqual([job.status, job.attempts], ['failed', 1]);
+    await deleteFlow('tell');
+    setFlowServices({ mail: async () => {} });
   });
 
   await t.test('a flow that writes its own collection after a write does not start itself again', async () => {

@@ -24,6 +24,7 @@ export const apiLangEn: OneLangProps = {
     'shared:register_failed': 'Register failed, please contact administrator.',
     'shared:register_success': 'You have successfully registered. Please login to your account.',
     'shared:send_email_notification': 'Email notification sent.',
+    'shared:mail_failed': 'The mail could not be sent. Please try again later.',
     'shared:updated_profile': 'Profile updated.',
     'shared:password_length_wrong': 'Password length is wrong, must be at least {len} characters.',
     'shared:no_update_for_special_user': 'This is a special user, cannot update profile.',

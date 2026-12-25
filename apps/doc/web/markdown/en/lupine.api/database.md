@@ -124,7 +124,7 @@ apiStorage.setTemp(`code:${email}`, undefined); // removed
 const strokes = await apiStorage.getTempWithPrefix('board:main:'); // { key: value }, the oldest first
 ```
 
-- Settings: `get` / `set` (any key), `getWeb` / `setWeb` (`WEB.` keys, which the front end may read), `getApi` / `setApi` (`API.` keys), `getWebAll()`, `getApiAll()`, `getWithPrefix(prefix)`. `save()` writes `config.json`; the server saves it when it stops, too. Without `config.json` the settings come from `<app>_data/resources/config_default.json`. The admin console edits them (Settings, Web Settings, API Settings).
+- Settings: `get` / `set` (any key), `getWeb` / `setWeb` (`WEB.` keys, which the front end may read), `getApi` / `setApi` (`API.` keys), `getWebAll()`, `getApiAll()`, `getWithPrefix(prefix)`. `save()` writes `config.json`; the server saves it when it stops, too. Without `config.json` the settings come from `<app>_data/resources/config_default.json`. The admin console edits them (Settings, Web Settings, API Settings). The values are encrypted in `config.json` ([Security](security)).
 - Temporary values are strings; at most `TEMP_MAX_ENTRIES` (10000) per app, then the oldest go. They also work outside a request (in `onMessage` of a WebSocket, in a timer).
 
 `apiCache` is the cache of the API in one worker: `getDb()`, `getAppData()` (`appName`, `hosts`, `webPath`, `dataPath`, `apiPath`, `dbConfig`), and inside a request `getAppName()`, `getLang()`, `getUuid()`.
@@ -143,13 +143,24 @@ A backup of the whole site is one file, `<app>-site-<time>.tar.gz`, that any tar
 | `files/<folder>/…` | the folders of the data that the app names: `defineBackupFolder('uploads')`; lupine.cms names `cms-media` and `cms-packs` |
 | `manifest.json` | the app, the time, the database, notes (`defineBackupNote`: the CMS lists the files that are in a bucket instead of on the disk), and the size and sha256 of each file |
 
-DB > Backups > **The whole site** makes one now, or every day at a time (days of the week, a time zone), keeps the newest *keep* in each place, and lists the last runs and how long they took. The time is the [job](jobs) `site-backup` (Admin > Jobs shows it too): when several servers (pods) share the database, only one of them makes it. A run that fails goes to `BACKUP_NOTIFY_URL` (a POST of JSON with `text`: a chat webhook, ntfy) and, with lupine.cms, by mail to `BACKUP_NOTIFY_EMAIL` (the site's mail, `CMS_MAIL`).
+DB > Backups > **The whole site** makes one now, or every day at a time (days of the week, a time zone), keeps the newest *keep* in each place, and lists the last runs and how long they took. The time is the [job](jobs) `site-backup` (Admin > Jobs shows it too): one backup or restore runs at a time over all servers that share the database, whoever starts it. The settings and the runs are in files of the data folder (`.lupine-state`, encrypted), not in the database: pods without a shared data folder have settings of their own, so set the time on one of them. A run that fails goes to `BACKUP_NOTIFY_URL` (a POST of JSON with `text`: a chat webhook, ntfy) and, with lupine.cms, by mail to `BACKUP_NOTIFY_EMAIL` (the site's mail, `CMS_MAIL`).
 
-**The site is closed while the backup is made** (on by default): visitors get a page with a message (503, `Retry-After`), in their language (the page has an English and a Chinese one to change), and the API answers 503 too. The tables and files in the backup are then one moment of the site; with it off, what visitors change meanwhile (orders, comments, uploads) may be in it only in part, so turning it off asks again. Signed-in admins still see the site, with a note in the bottom right corner (the message, since when, when it should end); so do the allowed addresses of the maintenance mode. The site opens again when the file is made (sending it to the places comes after), also when the backup fails; a maintenance mode that an admin turned on stays as it is. If the server stops halfway, it opens by itself within ten minutes. The page shows how long the last backup took: that is about how long the site is closed. The health check stays 200 (with `maintenance: true`), so a load balancer keeps the server.
+**The site is closed while the backup is made** (on by default), and always during a restore: visitors get a page with a message (503, `Retry-After`), in their language (the page has an English and a Chinese one to change), and the API answers 503 too. The tables and files in the backup are then one moment of the site; with it off, what visitors change meanwhile (orders, comments, uploads) may be in it only in part, so turning it off asks again. Signed-in admins still see the site, with a note in the bottom right corner (the message, since when, when it should end); so do the allowed addresses of the maintenance mode. The site opens again when the file is made (sending it to the places comes after), also when the backup fails; a maintenance mode that an admin turned on stays as it is. If the server stops halfway, it opens by itself within ten minutes. The page shows how long the last backup took: that is about how long the site is closed. The health check stays 200 (with `maintenance: true`), so a load balancer keeps the server.
 
-A **restore** checks every file against the manifest first, makes a dump of the tables as they are, replaces all tables in one transaction (tables that are missing are made: from the `CREATE` statements on the same kind of database, else from the columns, so a backup of SQLite goes into PostgreSQL), then swaps the folders. When something fails, the folders go back and the tables are as they were.
+A **restore** checks every file against the manifest first, makes a dump of the tables as they are, closes the site to visitors (it stays closed when an admin had closed it before) and pauses the jobs, replaces all tables in one transaction (tables that are missing are made: from the `CREATE` statements on the same kind of database, else from the columns, so a backup of SQLite goes into PostgreSQL), then swaps the folders. When something fails, the folders go back and the tables are as they were. The state of the server (`$__lupine_state`: its jobs, the maintenance mode) is never replaced, also not by a restore of single tables.
 
-**Places.** The data folder (`backups`) is always there. Others are imported in the server's code, so a site that doesn't use one doesn't bundle it, and take their keys from `.env` (`KEY:<app>` before `KEY`):
+**Places.** The data folder (`backups`) is always there. Add others on the page, with **+ S3**, **+ WebDAV**, **+ Dropbox**, **+ Google Drive**, **+ OneDrive** or **+ Email**: a name, the keys, Save. As many of each kind as you want. Then tick where backups go: one or more, for the daily ones (Save) and for **Back up now**. When one place fails, the others still get the file, and the run says which one failed.
+
+They are the same storages as in Server Info > **Cloud Storage**, where they are changed, connected, tested and deleted, and where other parts of the site choose one (lupine.cms: [where the media are kept](../cms/site#where-the-files-are-kept)). Their keys are kept encrypted with `CRYPTO_KEY` in the settings of the app (`config.json`) and are never sent back to the browser. One that is in use can't be deleted.
+
+- **S3** (AWS S3, R2, OSS, COS, MinIO, B2): backups go to `backups/` in the folder you name. Use a bucket that nobody can read from the web, not the public one of the media. Large files go in parts.
+- **WebDAV**: Nextcloud, ownCloud, Nutstore, a NAS, with an app password.
+- **Dropbox, Google Drive, OneDrive**: register an app with the service. The dialog shows the redirect address it needs (`https://<site>/api/admin/site-backup/oauth`; behind a proxy that changes the address, `BACKUP_OAUTH_REDIRECT`). Save its id and secret, then **Connect** signs in to the account. The refresh token is kept in the data folder (`.lupine-state`), encrypted.
+- **Email**: the file as an attachment, by your SMTP server. Only for small sites: a backup over the limit (20 MB unless you change it) isn't sent, and the run says so. The server can't list, restore or delete what is in a mailbox: download it there and restore the file.
+
+**Test** writes, lists and removes a small file (Email: sends one).
+
+**Places in code.** A place can also be set in the server's code, with its keys in `.env` (`KEY:<app>` before `KEY`), for servers that are set up without the admin:
 
 ```ts
 import { useS3Backup } from 'lupine.api/backup-s3';
@@ -168,7 +179,7 @@ useS3Backup();
 | Google Drive | `BACKUP_GDRIVE_CLIENT_ID`, `BACKUP_GDRIVE_CLIENT_SECRET`, `BACKUP_GDRIVE_FOLDER` (default `lupine-backups`; the app sees only what it made) |
 | OneDrive | `BACKUP_ONEDRIVE_CLIENT_ID`, `BACKUP_ONEDRIVE_CLIENT_SECRET`, `BACKUP_ONEDRIVE_PATH`, `BACKUP_ONEDRIVE_TENANT` (default `common`) |
 
-For Dropbox, Google Drive and OneDrive you register an app with the service (its redirect address `https://<site>/api/admin/site-backup/oauth`; behind a proxy that changes the address, `BACKUP_OAUTH_REDIRECT`), then **Connect** on the page signs in to the account. The refresh token is kept in the database, encrypted with `DEV_CRYPTO_KEY`; a token got elsewhere can go in `BACKUP_<NAME>_REFRESH_TOKEN`. **Test** writes, lists and removes a small file.
+The cloud drives among them are connected on the page too; a token got elsewhere can go in `BACKUP_<NAME>_REFRESH_TOKEN`.
 
 More folders without code: `BACKUP_FOLDERS=uploads,exports`. `BACKUP_SCHEDULE=off`: a server that never makes the scheduled ones (`JOBS=off`: no jobs at all). Your own place: `defineBackupTarget({ name, put, list, get, remove })`. After a restore, `onSiteRestored(fn)` runs (caches to empty); after each run, `onSiteBackup(fn)`.
 
@@ -183,6 +194,8 @@ npx lupine-backup download shop-site-20261221-033000-123.tar.gz --site=… --env
 npx lupine-backup restore backups/shop-site-20261221-033000-123.tar.gz --site=https://new.example.com --env=.env --yes
 npx lupine-backup schedule --site=… --env=.env --on=true --time=03:30 --tz=Asia/Shanghai --keep=14 --targets=local,s3 --offline=true
 ```
+
+`--target` and `--targets` take `local`, the names of places in code (`s3`, `webdav` …) and the ids of storages added in the admin (`dropbox-1a2b3c`; a name that isn't there is answered with the list of them).
 
 `restore` sends a file of this computer to the server first; with `--target=s3` and a name, the server fetches it from there. Moving a site: start the new server (its tables are made), then `restore` the file there.
 

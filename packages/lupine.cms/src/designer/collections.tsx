@@ -17,7 +17,8 @@ type TableBackup = { table: string; at: string; count: number };
 import { openMediaLibrary } from './media';
 import { when } from './pages';
 import { FilterEditor } from './filter';
-import { askSure, closeModal, designerIn, designerLang, ModalHost, openModal, panelCss, Row, saveChecked, T, timeText } from './ui';
+import { askSure, closeModal, designerIn, designerLang, ModalHost, openModal, panelCss, Row, saveChecked, T, tell, timeText } from './ui';
+import { mailWarning } from '../render/mail-warning';
 import type { PendingChange, RebuildPlan, TableCheck, TableProblem } from '../shared/tables';
 import { Column, LIST_SIZES, ListTable } from './list-table';
 import { DataTable, TableState } from 'lupine.native.components/table';
@@ -1216,6 +1217,8 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
         return false;
       }
       done();
+      const warning = mailWarning(r as any, designerLang());
+      if (warning) void tell(warning);
     };
     const del = async () => {
       if (!item || !(await askSure(T('collections.deleteRecordId', 'Delete record #{id}?', { id: item.id }), { okText: T('collections.delete', 'Delete'), destructive: true }))) return;

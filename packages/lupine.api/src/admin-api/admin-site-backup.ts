@@ -10,7 +10,7 @@ import { checkAccessToken } from './admin-access-token';
 import {
   SITE_NAME,
   backupDir,
-  backupRunning,
+  siteBackupRunning,
   backupFolders,
   backupTargets,
   fetchFromTarget,
@@ -57,7 +57,8 @@ export const needDevAdminOrKey = async (req: ServerRequest, res: ServerResponse)
 const originOf = (req: ServerRequest) => {
   return `${isHttpsRequest(req) ? 'https' : 'http'}://${req.headers.host}`;
 };
-const redirectUri = (req: ServerRequest) => (process.env.BACKUP_OAUTH_REDIRECT || '').trim() || originOf(req) + OAUTH_PATH;
+/** the address that is registered at the cloud drive (its redirect URI) */
+export const redirectUri = (req: ServerRequest) => (process.env.BACKUP_OAUTH_REDIRECT || '').trim() || originOf(req) + OAUTH_PATH;
 
 /** Backups of the whole site (site-backup.ts): now, on a schedule, to targets; restore. */
 export class AdminSiteBackup implements IApiBase {
@@ -89,8 +90,8 @@ export class AdminSiteBackup implements IApiBase {
     return data;
   }
 
-  private target(name: unknown) {
-    const t = backupTargets().find((x) => x.name === name);
+  private async target(name: unknown) {
+    const t = (await backupTargets()).find((x) => x.name === name);
     if (!t) throw new BadRequestException('Unknown target: ' + name);
     return t;
   }
@@ -102,8 +103,8 @@ export class AdminSiteBackup implements IApiBase {
 
   async state(req: ServerRequest, res: ServerResponse) {
     const targets = [];
-    for (const t of backupTargets()) {
-      targets.push({ name: t.name, label: t.label || t.name, missing: t.ready ? await t.ready().catch((e) => String(e?.message || e)) : null, connect: !!t.connect });
+    for (const t of await backupTargets()) {
+      targets.push({ name: t.name, label: t.label || t.name, missing: t.ready ? await t.ready().catch((e) => String(e?.message || e)) : null, connect: !!t.connect, sendOnly: !!t.sendOnly });
     }
     return ApiHelper.sendJson(req, res, {
       status: 'ok',
@@ -113,7 +114,7 @@ export class AdminSiteBackup implements IApiBase {
       schedule: await getSchedule(),
       targets,
       runs: (await listRuns()).slice(0, 20) as any,
-      running: backupRunning(),
+      running: await siteBackupRunning(),
       lastMs: await lastBackupMs(),
       defaultMessages: BACKUP_MESSAGES,
     });
@@ -152,22 +153,22 @@ export class AdminSiteBackup implements IApiBase {
     const id = req.locals.query.get('id') || (req.locals.json() as any)?.id;
     const run = typeof id === 'string' && (await getRun(id));
     if (!run) throw new NotFoundException('No such run');
-    return ApiHelper.sendJson(req, res, { status: 'ok', run: run as any, running: backupRunning() });
+    return ApiHelper.sendJson(req, res, { status: 'ok', run: run as any, running: await siteBackupRunning() });
   }
 
   async list(req: ServerRequest, res: ServerResponse) {
-    const t = this.target(this.body(req).target);
+    const t = await this.target(this.body(req).target);
     try {
       const rows = (await t.list()).filter((e) => SITE_NAME.test(e.name)).sort((a, b) => (a.name < b.name ? 1 : -1));
       return ApiHelper.sendJson(req, res, { status: 'ok', rows });
     } catch (e: any) {
-      throw new BadRequestException(`${t.name}: ${e?.message || e}`);
+      throw new BadRequestException(`${t.label || t.name}: ${e?.message || e}`);
     }
   }
 
   // writes, lists and removes a small file
   async test(req: ServerRequest, res: ServerResponse) {
-    const t = this.target(this.body(req).target);
+    const t = await this.target(this.body(req).target);
     const name = `.lupine-test-${Date.now()}.txt`;
     const file = path.join(backupDir(), name);
     try {
@@ -176,11 +177,12 @@ export class AdminSiteBackup implements IApiBase {
       await fs.mkdir(backupDir(), { recursive: true, mode: 0o700 });
       await fs.writeFile(file, 'lupine backup test\n');
       await t.put(name, file, (await fs.stat(file)).size);
-      const count = (await t.list()).length;
+      // (a mail is only sent)
+      const count = t.sendOnly ? undefined : (await t.list()).length;
       await t.remove(name);
-      return ApiHelper.sendJson(req, res, { status: 'ok', count });
+      return ApiHelper.sendJson(req, res, { status: 'ok', ...(count === undefined ? {} : { count }) });
     } catch (e: any) {
-      throw new BadRequestException(`${t.name}: ${e?.message || e}`);
+      throw new BadRequestException(`${t.label || t.name}: ${e?.message || e}`);
     } finally {
       await fs.rm(file, { force: true });
     }
@@ -190,7 +192,7 @@ export class AdminSiteBackup implements IApiBase {
   async fetch(req: ServerRequest, res: ServerResponse) {
     const data = this.body(req);
     try {
-      await fetchFromTarget(this.target(data.target).name, this.name(data.name));
+      await fetchFromTarget((await this.target(data.target)).name, this.name(data.name));
       await adminAudit(req, 'site-backup.fetch', { target: data.target, name: data.name });
       return ApiHelper.sendJson(req, res, { status: 'ok' });
     } catch (e: any) {
@@ -200,7 +202,7 @@ export class AdminSiteBackup implements IApiBase {
 
   async remove(req: ServerRequest, res: ServerResponse) {
     const data = this.body(req);
-    const t = this.target(data.target);
+    const t = await this.target(data.target);
     await t.remove(this.name(data.name));
     await adminAudit(req, 'site-backup.remove', { target: t.name, name: data.name });
     return ApiHelper.sendJson(req, res, { status: 'ok' });
@@ -212,7 +214,7 @@ export class AdminSiteBackup implements IApiBase {
     const target = req.locals.query.get('target') || 'local';
     let file: string;
     try {
-      file = await fetchFromTarget(this.target(target).name, name);
+      file = await fetchFromTarget((await this.target(target)).name, name);
     } catch (e: any) {
       throw new NotFoundException(e?.message || 'Not found');
     }
@@ -263,7 +265,7 @@ export class AdminSiteBackup implements IApiBase {
     if (data.confirm !== 'REPLACE') throw new BadRequestException('Please confirm with "REPLACE"');
     const name = this.name(data.name);
     try {
-      if (data.target && data.target !== 'local') await fetchFromTarget(this.target(data.target).name, name);
+      if (data.target && data.target !== 'local') await fetchFromTarget((await this.target(data.target)).name, name);
       const run = await restoreSiteBackup(name, { by: (req.locals as any).backupBy || 'admin', wait: !!data.wait });
       await adminAudit(req, 'site-backup.restore', { name, id: run.id });
       return ApiHelper.sendJson(req, res, { status: 'ok', run: run as any });
@@ -274,7 +276,7 @@ export class AdminSiteBackup implements IApiBase {
 
   // { target }: the address to sign in at (the account of the cloud drive)
   async connect(req: ServerRequest, res: ServerResponse) {
-    const t = this.target(this.body(req).target);
+    const t = await this.target(this.body(req).target);
     if (!t.connect) throw new BadRequestException(t.name + ' needs no sign-in');
     const state = adminApiHelper.encryptJson({ target: t.name, until: Date.now() + 15 * 60 * 1000, back: String(req.headers.referer || '') });
     if (!state) throw new BadRequestException('DEV_CRYPTO_KEY is needed');
@@ -282,7 +284,7 @@ export class AdminSiteBackup implements IApiBase {
   }
 
   async disconnect(req: ServerRequest, res: ServerResponse) {
-    const t = this.target(this.body(req).target);
+    const t = await this.target(this.body(req).target);
     await t.connect?.disconnect();
     await adminAudit(req, 'site-backup.disconnect', { target: t.name });
     return ApiHelper.sendJson(req, res, { status: 'ok' });
@@ -303,16 +305,16 @@ export const siteBackupOAuth = async (req: ServerRequest, res: ServerResponse) =
     res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)}</title><body style="font-family:sans-serif;padding:2em"><h2>${esc(title)}</h2><p>${esc(text)}</p>${back}</body>`);
     return true;
   };
-  if (!state || typeof state.target !== 'string' || !(state.until > Date.now())) return page('Backups', 'The link has expired: connect again from the admin page.');
-  const t = backupTargets().find((x) => x.name === state.target);
-  if (!t?.connect) return page('Backups', 'Unknown target.');
+  if (!state || typeof state.target !== 'string' || !(state.until > Date.now())) return page('Cloud storage', 'The link has expired: connect again from the admin page.');
+  const t = (await backupTargets()).find((x) => x.name === state.target);
+  if (!t?.connect) return page('Cloud storage', 'Unknown target.');
   const code = q.get('code');
-  if (!code) return page('Backups', `${t.label || t.name}: ${q.get('error_description') || q.get('error') || 'not connected'}`);
+  if (!code) return page('Cloud storage', `${t.label || t.name}: ${q.get('error_description') || q.get('error') || 'not connected'}`);
   try {
     await t.connect.exchange(code, redirectUri(req));
     await adminAudit(req, 'site-backup.connect', { target: t.name }, 'devadmin');
-    return page('Backups', `${t.label || t.name} is connected. You can close this page.`);
+    return page('Cloud storage', `${t.label || t.name} is connected. You can close this page.`);
   } catch (e: any) {
-    return page('Backups', `${t.label || t.name}: ${e?.message || e}`);
+    return page('Cloud storage', `${t.label || t.name}: ${e?.message || e}`);
   }
 };

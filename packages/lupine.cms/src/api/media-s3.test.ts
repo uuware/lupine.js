@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { S3Client } from 'lupine.api/s3';
-import { deleteMedia, listMedia, mediaPath, mediaStat, putMedia, readMedia, saveMedia, sendMedia } from './media';
+import { deleteMedia, listMedia, mediaStat, putMedia, readMedia, saveMedia, sendMedia } from './media';
 import { defineMediaStore, sendStored } from './media-store';
 import { s3MediaStore } from './media-s3';
 
@@ -33,7 +33,6 @@ test('media and packs on S3: saved, listed, read, sent with ranges and 304, dele
   assert.ok('file' in saved);
   const name = (saved as any).file.name as string;
   assert.match(name, /^\d{4}-\d{2}\/hero-picture-[a-z0-9]{6}\.png$/);
-  assert.strictEqual(mediaPath(name), null); // not on this computer
   assert.deepStrictEqual((await listMedia()).map((m) => m.name), [name]);
   assert.strictEqual((await mediaStat(name))?.size, PNG.length);
   assert.deepStrictEqual(await readMedia(name), PNG);

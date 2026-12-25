@@ -1,10 +1,10 @@
 // Examples of the starter site that show how pages, data (collections) and flows work together, each a small story:
 //
 //   /examples            what each example uses; its numbers come from a flow (a flow as a data source of a page)
-//   /events, /events/:id events (collection event) and a signup form that a flow checks and saves (signup: seats
-//                        left, once per email, a number in turn); a flow after each write of a signup counts the
-//                        signups of the event (signup-count); a flow at night closes the events that are over
-//                        (close-events)
+//   /events, /events/:id events (collection event) and a signup form that a flow checks and saves (signup: the
+//                        day, seats left, once per email, a number in turn); a flow after each write of a signup
+//                        counts the signups of the event (signup-count). An event whose day is over takes no signups: the page
+//                        and the flow look at its date, nothing has to close it
 //   /faq, /faq/:cat      the categories are fixed values of the page (a static data source); each category page asks
 //                        the collection faq with a filter from its address
 //
@@ -33,8 +33,8 @@ export const eventCollection: CollectionDef = {
     { name: 'seats', type: 'int', label: t('名额', 'Seats'), required: true, min: 1, default: 20 },
     // written by the flow signup-count (after each signup)
     { name: 'taken', type: 'int', label: t('已报名', 'Signed up'), default: 0, hint: t('流程 signup-count 自动更新', 'Kept up to date by the flow signup-count') },
-    // closed by the flow close-events when the day is over (or by hand)
-    { name: 'open', type: 'bool', label: t('可以报名', 'Open for signups'), default: true },
+    // off by hand; after its day an event is closed by its date (the page and the flow signup look at both)
+    { name: 'open', type: 'bool', label: t('可以报名', 'Open for signups'), default: true, hint: t('活动日期过了自动停止报名', 'Signups end by themselves after the day of the event') },
   ],
   access: { list: [{ roles: ['public'] }], get: [{ roles: ['public'] }] },
 };
@@ -89,7 +89,7 @@ export const signupFlow: FlowDef = {
     { id: 'mail_ok', type: 'check.email', opts: { value: '{{input.email}}', field: 'email' } },
     // the event of the form (the page sends its id along: the form's "More values for the flow")
     { id: 'event', type: 'record.get', opts: { collection: 'event', id: '{{input.event}}' } },
-    { id: 'is_open', type: 'check.rule', opts: { cond: expr('steps.event.open'), field: 'event', message: t('这个活动已经不能报名了。', 'This event is closed for signups.') } },
+    { id: 'is_open', type: 'check.rule', opts: { cond: expr('steps.event.open && steps.event.date >= today()'), field: 'event', message: t('这个活动已经不能报名了。', 'This event is closed for signups.') } },
     { id: 'taken', type: 'record.count', opts: { collection: 'signup', filter: { event: '{{input.event}}' } } },
     { id: 'has_seats', type: 'check.rule', opts: { cond: expr('steps.taken < steps.event.seats'), field: 'event', message: t('名额已满。', 'All seats are taken.') } },
     { id: 'same', type: 'record.count', opts: { collection: 'signup', filter: { event: '{{input.event}}', email: '{{input.email}}' } } },
@@ -112,20 +112,6 @@ export const signupCountFlow: FlowDef = {
   ],
 };
 
-/** every night: the events whose day is over are closed */
-export const closeEventsFlow: FlowDef = {
-  name: 'close-events',
-  label: t('关闭过期的活动', 'Close the events that are over'),
-  trigger: { type: 'schedule', at: '00:05' },
-  steps: [
-    { id: 'over', type: 'record.list', opts: { collection: 'event', filter: { open: true, date: { _lt: '{{today()}}' } }, limit: 200 } },
-    {
-      id: 'each', type: 'loop', opts: { list: '{{steps.over}}', as: 'ev' },
-      steps: [{ id: 'close', type: 'record.update', opts: { collection: 'event', id: '{{ev.id}}', data: { open: false } } }],
-    },
-  ],
-};
-
 /** the numbers of the examples page (a data source of the page: run when it opens, reading only) */
 export const siteStatsFlow: FlowDef = {
   name: 'site-stats',
@@ -134,7 +120,7 @@ export const siteStatsFlow: FlowDef = {
   access: { roles: ['public'] },
   steps: [
     { id: 'articles', type: 'record.count', opts: { collection: 'article' } },
-    { id: 'events', type: 'record.count', opts: { collection: 'event', filter: { open: true } } },
+    { id: 'events', type: 'record.count', opts: { collection: 'event', filter: { open: true, date: { _gte: '{{today()}}' } } } },
     { id: 'signups', type: 'record.count', opts: { collection: 'signup' } },
     { id: 'questions', type: 'record.count', opts: { collection: 'faq' } },
     { id: 'messages', type: 'record.count', opts: { collection: 'message' } },
@@ -154,7 +140,7 @@ const EVENTS: [I18nText, number, I18nText, I18nText, number, boolean][] = [
   [t('工作坊：数据和流程', 'Workshop: data and flows'), 51, t('上海 · 3 号会议室', 'Shanghai · Room 3'),
     t('做一个集合和它的页面，再用流程检查和保存表单。\n\n只有两个名额：报两次名，就能看到「名额已满」。', 'Make a collection and its pages, then check and save a form with a flow.\n\nOnly two seats: sign up twice to see "All seats are taken".'), 2, true],
   [t('见面会：去年的作品', 'Meetup: last year\'s sites'), -17, t('东京', 'Tokyo'),
-    t('已经结束：流程 close-events 每天夜里关闭过期的活动。', 'Over: the flow close-events closes the events that are over each night.'), 50, false],
+    t('已经结束：日期过了就不能报名，页面和流程 signup 都看活动的日期。', 'Over: after its day an event takes no signups; the page and the flow signup look at its date.'), 50, true],
 ];
 
 const QUESTIONS: [string, number, I18nText, I18nText][] = [
@@ -208,7 +194,7 @@ const examplesPage = (): PageDoc => {
       n('Grid', { cols: 1, colsMobileAbove: 2, gap: 16 }, [
         example('/events', t('活动和报名', 'Events and signups'),
           t('活动列表、活动页和报名表单。报名时流程检查名额、每个邮箱只能报一次，再给一个号码。', 'A list of events, a page for each, and a signup form. A flow checks the seats left and that each email signs up once, then gives a number.'),
-          t('页面 events、events-item · 集合 event、signup · 流程 signup（表单）、signup-count（写入之后）、close-events（定时）', 'Pages events, events-item · collections event, signup · flows signup (form), signup-count (after a write), close-events (at a time)')),
+          t('页面 events、events-item · 集合 event、signup · 流程 signup（表单）、signup-count（写入之后）', 'Pages events, events-item · collections event, signup · flows signup (form), signup-count (after a write)')),
         example('/faq', t('常见问题', 'Questions'),
           t('分类是页面里固定的值；每个分类的页面用地址里的分类筛选集合 faq。', 'The categories are fixed values of the page; the page of a category filters the collection faq by the category in its address.'),
           t('页面 faq、faq-cat · 数据来源：固定的值、带筛选的集合 · 集合 faq', 'Pages faq, faq-cat · data sources: fixed values, a collection with a filter · collection faq')),
@@ -228,11 +214,13 @@ const examplesPage = (): PageDoc => {
   });
 };
 
+/** an event takes signups: open, and its day is not over */
+const takes = (path: string) => `${path}.open && ${path}.date >= today()`;
 /** the state of an event: seats left, full, or closed */
 const seatsOf = (path: string) => [
-  n('Text', { text: t(`还剩 {{ ${path}.seats - ${path}.taken }} 个名额`, `Seats left: {{ ${path}.seats - ${path}.taken }}`) }, null, { when: expr(`${path}.open && ${path}.taken < ${path}.seats`), style: { base: { color: '$success', fontWeight: '600', fontSize: 14 } } }),
-  n('Text', { text: t('名额已满', 'All seats are taken') }, null, { when: expr(`${path}.open && ${path}.taken >= ${path}.seats`), style: { base: { color: '$warning', fontWeight: '600', fontSize: 14 } } }),
-  n('Text', { text: t('已结束', 'Closed') }, null, { when: expr(`!${path}.open`), style: { base: { color: '$textTertiary', fontWeight: '600', fontSize: 14 } } }),
+  n('Text', { text: t(`还剩 {{ ${path}.seats - ${path}.taken }} 个名额`, `Seats left: {{ ${path}.seats - ${path}.taken }}`) }, null, { when: expr(`${takes(path)} && ${path}.taken < ${path}.seats`), style: { base: { color: '$success', fontWeight: '600', fontSize: 14 } } }),
+  n('Text', { text: t('名额已满', 'All seats are taken') }, null, { when: expr(`${takes(path)} && ${path}.taken >= ${path}.seats`), style: { base: { color: '$warning', fontWeight: '600', fontSize: 14 } } }),
+  n('Text', { text: t('已结束', 'Closed') }, null, { when: expr(`!(${takes(path)})`), style: { base: { color: '$textTertiary', fontWeight: '600', fontSize: 14 } } }),
 ];
 
 const eventsPage = (): PageDoc => {
@@ -266,7 +254,7 @@ const eventPage = (): PageDoc => {
     n('FormSubmit', { text: t('报名', 'Sign up') }),
   ], {
     name: 'Signup form',
-    when: expr('record.open && record.taken < record.seats'),
+    when: expr(`${takes('record')} && record.taken < record.seats`),
     events: {
       success: [
         { action: 'toast', text: t('报名成功！你的号码是 {{record.ticket}}', 'You are in! Your number is {{record.ticket}}'), kind: 'success' },
@@ -282,10 +270,10 @@ const eventPage = (): PageDoc => {
       n('Row', null, [n('Text', { text: bind('record.date') }, null, { style: { base: muted } }), n('Text', { text: bind('record.place') }, null, { style: { base: muted } })], { style: { base: { gap: 12 } } }),
       ...seatsOf('record'),
       n('Markdown', { text: bind('record.summary') }),
-      n('Heading', { text: t('报名', 'Sign up'), level: 3 }, null, { when: expr('record.open && record.taken < record.seats') }),
+      n('Heading', { text: t('报名', 'Sign up'), level: 3 }, null, { when: expr(`${takes('record')} && record.taken < record.seats`) }),
       form,
-      how('数据来源 `record` 用地址里的 `params.id` 取集合 **event** 的一条记录。表单的字段来自集合 **signup**，但它发给流程 **signup**：检查名额和邮箱，取下一个号码，保存报名，再把号码回答给表单（成功时的提示显示它的 `record.ticket`）。保存之后，流程 **signup-count** 数这个活动的报名，写进 `taken`。',
-        'The data source `record` gets a record of the collection **event** by `params.id` of the address. The fields of the form come from the collection **signup**, but it sends to the flow **signup**: it checks the seats and the email, takes the next number, saves the signup and answers the form with the number (the success note shows its `record.ticket`). After the save, the flow **signup-count** counts the signups of the event into `taken`.'),
+      how('数据来源 `record` 用地址里的 `params.id` 取集合 **event** 的一条记录。表单的字段来自集合 **signup**，但它发给流程 **signup**：检查日期、名额和邮箱，取下一个号码，保存报名，再把号码回答给表单（成功时的提示显示它的 `record.ticket`）。保存之后，流程 **signup-count** 数这个活动的报名，写进 `taken`。',
+        'The data source `record` gets a record of the collection **event** by `params.id` of the address. The fields of the form come from the collection **signup**, but it sends to the flow **signup**: it checks the day, the seats and the email, takes the next number, saves the signup and answers the form with the number (the success note shows its `record.ticket`). After the save, the flow **signup-count** counts the signups of the event into `taken`.'),
     ], 'Event', 760),
   ], {
     meta: { title: bind('record.title') },
@@ -349,7 +337,7 @@ const faqCategoryPage = (): PageDoc => {
 export const exampleParts = () => ({
   pages: [examplesPage(), eventsPage(), eventPage(), faqPage(), faqCategoryPage()],
   collections: [eventCollection, signupCollection, faqCollection],
-  flows: [signupFlow, signupCountFlow, closeEventsFlow, siteStatsFlow],
+  flows: [signupFlow, signupCountFlow, siteStatsFlow],
   records: {
     event: EVENTS.map(([title, days, place, summary, seats, open], i) => ({ id: i + 1, title: { ...title }, date: new Date(Date.now() + days * 86400000).toLocaleDateString('sv'), place: { ...place }, summary: { ...summary }, seats, taken: 0, open })),
     faq: QUESTIONS.map(([category, order, question, answer], i) => ({ id: i + 1, category, order, question: { ...question }, answer: { ...answer } })),

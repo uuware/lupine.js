@@ -19,6 +19,7 @@ export enum AppCacheKeys {
   SSR_ROOTS = 'SSR_ROOTS',
   REALTIME = 'REALTIME',
   LOGIN_GUARD = 'LOGIN_GUARD',
+  JOB_LEADER = 'JOB_LEADER',
 }
 
 export interface IAppCache {

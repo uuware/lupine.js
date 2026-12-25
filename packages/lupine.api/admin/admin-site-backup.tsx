@@ -1,4 +1,5 @@
 import { createSignal } from 'lupine.core';
+import { AddStorageButtons, connectStorage, disconnectStorage, testStorage } from './admin-cloud-storage';
 import { For, Show, createField } from 'lupine.web';
 import {
   adminCall,
@@ -19,7 +20,7 @@ import {
   when,
 } from './ui/admin-ui';
 
-type Target = { name: string; label: string; missing: string | null; connect: boolean };
+type Target = { name: string; label: string; missing: string | null; connect: boolean; sendOnly?: boolean };
 type Run = {
   id: string;
   kind: 'backup' | 'restore';
@@ -30,7 +31,7 @@ type Run = {
   name?: string;
   size?: number;
   files?: number;
-  targets?: { target: string; ok: boolean; error?: string }[];
+  targets?: { target: string; label?: string; ok: boolean; error?: string }[];
   error?: string;
   offline?: boolean;
 };
@@ -69,7 +70,7 @@ const tookOf = (r: Run) => (r.end ? tookText(Date.parse(r.end) - Date.parse(r.at
 const outcome = (r: Run) =>
   r.status === 'running'
     ? 'running …'
-    : r.error || (r.targets || []).map((t) => `${t.target}: ${t.ok ? 'ok' : t.error}`).join('; ') || r.status;
+    : r.error || (r.targets || []).map((t) => `${t.label || t.target}: ${t.ok ? 'ok' : t.error}`).join('; ') || r.status;
 
 export const restoreSite = async (target: string, e: Entry, done: () => void) => {
   const word = createField('');
@@ -81,7 +82,8 @@ export const restoreSite = async (target: string, e: Entry, done: () => void) =>
         <Notice kind='err'>
           All tables of the database are emptied and filled with the rows of the backup, the folders of the data in it
           (the media) are replaced. What was added since is lost. A dump of the tables as they are is made first (Backups
-          of the database).
+          of the database). Visitors see the message of the maintenance meanwhile, unless you closed the site yourself
+          already (then it stays closed).
         </Notice>
         <Field label='Type REPLACE to confirm'>
           <input class='adm-input' autocomplete='off' {...word.input} />
@@ -169,10 +171,13 @@ export const SiteBackupCard = (props: { onChange?: () => void }) => {
   const edit = (change: Partial<Schedule>) => setForm({ ...(s() as Schedule), ...change });
   const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+  // (one of them may be gone: deleted in Cloud storage, or not in the code any more)
+  const chosen = () => (s()?.targets || []).filter((n) => data()?.targets.some((t) => t.name === n));
   const make = async () => {
+    if (!chosen().length) return toastError('Choose where the backup goes');
     setBusy(true);
     await attempt(async () => {
-      const { run } = await adminCall('/site-backup/make', { offline: !!s()?.offline, messages: s()?.messages });
+      const { run } = await adminCall('/site-backup/make', { targets: chosen(), offline: !!s()?.offline, messages: s()?.messages });
       toast('Making a backup of the site …');
       data.reload();
       const r = await waitFor(run.id);
@@ -184,7 +189,7 @@ export const SiteBackupCard = (props: { onChange?: () => void }) => {
   };
   const save = () =>
     attempt(async () => {
-      await adminCall('/site-backup/schedule', s());
+      await adminCall('/site-backup/schedule', { ...s(), targets: chosen() });
       setForm(null);
       toast('Saved');
       data.reload();
@@ -202,21 +207,6 @@ export const SiteBackupCard = (props: { onChange?: () => void }) => {
   };
   const message = (lang: string) => s()?.messages?.[lang] ?? '';
   const setMessage = (lang: string, v: string) => edit({ messages: { ...(s()?.messages || {}), [lang]: v } });
-  const connect = (t: Target) =>
-    attempt(async () => {
-      const { url } = await adminCall('/site-backup/connect', { target: t.name });
-      window.open(url, '_blank');
-    });
-  const disconnect = async (t: Target) => {
-    if (!(await confirmSheet(`Disconnect ${t.label}? Backups can't go there until it is connected again.`, 'Disconnect'))) return;
-    await attempt(() => adminCall('/site-backup/disconnect', { target: t.name }));
-    data.reload();
-  };
-  const test = (t: Target) =>
-    attempt(async () => {
-      const { count } = await adminCall('/site-backup/test', { target: t.name });
-      toast(`${t.label}: a file was written, listed (${count}) and removed`);
-    });
 
   return (
     <>
@@ -295,7 +285,7 @@ export const SiteBackupCard = (props: { onChange?: () => void }) => {
             <div class='adm-row' style={{ flexWrap: 'wrap', gap: '12px' }}>
               <For each={['en', 'zh']}>
                 {(lang: string) => (
-                  <Field label={`Visitors see (${lang})`}>
+                  <Field label={`Visitors see (${lang}), also during a restore`}>
                     <input
                       class='adm-input'
                       style={{ minWidth: '320px' }}
@@ -309,7 +299,7 @@ export const SiteBackupCard = (props: { onChange?: () => void }) => {
             </div>
           </Show>
           <div class='adm-row' style={{ flexWrap: 'wrap', gap: '12px' }}>
-            <span class='adm-muted'>to</span>
+            <span class='adm-muted'>Backups go to (also Back up now)</span>
             <For each={() => data()?.targets || []}>
               {(t: Target) => (
                 <label class='adm-check'>
@@ -332,9 +322,10 @@ export const SiteBackupCard = (props: { onChange?: () => void }) => {
       </Card>
       <Card title='Where backups go'>
         <p class='adm-hint'>
-          More places with a line in the server's code and keys in .env: lupine.api/backup-s3, backup-webdav,
-          backup-dropbox, backup-gdrive, backup-onedrive (see the docs). The newest of each are kept, as many as "keep".
+          Add a cloud, then tick it above. The newest of each are kept, as many as "keep". A mail is only sent: it is not
+          for large sites. Their keys are changed in Cloud Storage (menu).
         </p>
+        <AddStorageButtons onDone={data.reload} />
         <Table
           columns={[
             { title: 'Target', cell: (t: Target) => t.label },
@@ -344,10 +335,10 @@ export const SiteBackupCard = (props: { onChange?: () => void }) => {
               class: 'act',
               cell: (t) => (
                 <div class='adm-row tight' style={{ flexWrap: 'nowrap' }}>
-                  {t.connect && t.missing && <Button onClick={() => connect(t)}>Connect</Button>}
-                  {t.connect && !t.missing && <Button kind='ghost' onClick={() => disconnect(t)}>Disconnect</Button>}
-                  {t.name !== 'local' && !t.missing && <Button kind='ghost' onClick={() => test(t)}>Test</Button>}
-                  <Button onClick={() => openTarget(t, () => (data.reload(), props.onChange?.()))}>Backups ...</Button>
+                  {t.connect && t.missing && <Button onClick={() => connectStorage(t.name, data.reload)}>Connect</Button>}
+                  {t.connect && !t.missing && <Button kind='ghost' onClick={() => disconnectStorage(t.name, t.label, data.reload)}>Disconnect</Button>}
+                  {t.name !== 'local' && !t.missing && <Button kind='ghost' onClick={() => testStorage(t.name, t.label)}>Test</Button>}
+                  {!t.sendOnly && <Button onClick={() => openTarget(t, () => (data.reload(), props.onChange?.()))}>Backups ...</Button>}
                 </div>
               ),
             },

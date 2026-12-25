@@ -40,7 +40,11 @@ The fields that take a picture have **Choose…**, which opens the library to pi
 
 By default the media and the files of the app packs are in the data folder of the app (`cms-media/`, `cms-packs/`). A file never changes under its name, so it is sent with `Cache-Control: public, max-age=31536000, immutable`: browsers and CDNs keep it, nothing needs to be purged.
 
-Several servers (pods) must share them. Either the data folder is a shared volume (NFS, EFS, NAS: nothing to change), or the files go to an S3-compatible storage (AWS S3, Cloudflare R2, Aliyun OSS, Tencent COS, MinIO), with one line in the api of the app:
+Several servers (pods) must share them. Either the data folder is a shared volume (NFS, EFS, NAS: nothing to change), or the files go to an S3-compatible storage (AWS S3, Cloudflare R2, Aliyun OSS, Tencent COS, MinIO), chosen in the admin or in code.
+
+**In the admin** (dev admin): add the bucket in **Cloud Storage** (+ S3), then choose it under **Where files are kept**. The files are copied there first, then the site uses it; those in the data folder stay as they are. The same way back.
+
+**In code**, with one line in the api of the app (it goes before the choice of the admin):
 
 ```ts
 import { useS3Media } from 'lupine.cms/s3';
@@ -56,7 +60,7 @@ useS3Media();
 | `MEDIA_S3_PATH_STYLE` | `1`: the bucket in the path (MinIO); by default in the host name, except for an address with a port |
 | `MEDIA_PUBLIC_URL` | the bucket (or its CDN) as the public address of the media: `https://media.example.com` serves `media/2026-12/…` of the store. Pages then point there; `/api/cms/media/…` answers with a redirect |
 
-Without `MEDIA_PUBLIC_URL` the server sends the files from the store (ranges, ETag, 304), and a CDN in front keeps them after the first request. The files of a site that moves to S3: copy `cms-media/` to `<prefix>media/` and `cms-packs/` to `<prefix>packs/` of the bucket. Your own store: `defineMediaStore({ put, get, stat, delete, list })` (`lupine.cms/api`).
+Without `MEDIA_PUBLIC_URL` the server sends the files from the store (ranges, ETag, 304), and a CDN in front keeps them after the first request. The files of a site that moves to S3 with this line: copy `cms-media/` to `<prefix>media/` and `cms-packs/` to `<prefix>packs/` of the bucket. Your own store: `defineMediaStore({ put, get, stat, delete, list })` (`lupine.cms/api`).
 
 Backups of the whole site (Admin › Backups, `lupine-backup`: [Database › The whole site](../lupine.api/database)) take `cms-media/` and `cms-packs/` with the database; with S3 they list the files of the bucket instead (back up the bucket with its own tools, or turn on its versioning). A backup that fails is mailed to `BACKUP_NOTIFY_EMAIL`. `CmsApi({ backups: false })` leaves the CMS out of them.
 

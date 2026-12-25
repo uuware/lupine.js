@@ -33,6 +33,7 @@ Every answer is JSON (except files, CSV, XML and a few pages, noted below):
 | 429 | too many at once | `too_many` |
 | 500 | an error of the server | `server_error` |
 
+- `500` `mail_failed`: a mail of the request didn't go out, and nothing was saved. An answer that is `ok` with `warnings: [{ code: 'mail_failed', message }]`: it is saved, but the mail didn't go out.
 - A value that is not right comes with `errors`, by field: `{ "email": { "error": "email" }, "password": { "error": "too_short", "params": { "min": 8 } } }`. A form shows them under its fields.
 - An address that is not there answers `404` `not_found`.
 
@@ -117,7 +118,7 @@ Every sign-in answers `{ user, token }` and sets the cookie. `user` is `{ id: 'm
 - **login**: wrong email or password: `401` `wrong_login`. A switched-off account: `403` `disabled`.
 - **Two-step sign-in**: a member who turned it on in the admin is asked for the code of the authenticator app, however they sign in. The first try answers `401` `two_step`. After `/member/login` send the same request again with `code`, after `/member/reset` with `second`. After `/member/external` and `/member/phone` the answer has a `step`, good for 5 minutes: send `{ step, code }` to `/member/two-step` (too late: `401` `too_late`). A wrong code: `401` `wrong_code`.
 - **password**: an account without a password (signed in with Apple, a phone …) sets one without `old`. Wrong `old`: `400` `invalid`.
-- **forgot**: a code of 6 digits goes by mail; it works for 15 minutes and 5 tries. The answer is the same whether the email has an account or not. A site without mail: `404` `no_mail`.
+- **forgot**: a code of 6 digits goes by mail; it works for 15 minutes and 5 tries. The answer is the same whether the email has an account or not. The mail goes out before the answer; when it doesn't: `500` `mail_failed` (also the same for every email). A site without mail: `404` `no_mail`.
 - **reset**: sets the new password, ends every sign-in of the member and the push notifications to their devices, and starts this one. A wrong or old code: `400` `invalid` with `errors.code`.
 - **delete**: deletes the account and what is the member's ([Members](members#deleting-the-account)). An account without a password needs a sign-in of the last 10 minutes instead; else `403` `sign_in_again`.
 - **external**: `provider` is `apple`, `google` (the id token, and the nonce that the app gave Apple or Google: a token made for another sign-in is refused), `wechat`, `weapp` or `douyin` (the code of the app or mini program). The first time makes a member (`created: true`). Not set up: `404` `no_login`; a token that is not valid: `401` `wrong_token`; the service can't be reached: `502` `provider_down`. The email of a member who has not shown it is theirs (signed up with a password only): `409` `email_not_shown`, until they set a new password by email. On a site without mail the account goes to the one Apple or Google say owns the email: the password and the sign-ins of whoever made it end.

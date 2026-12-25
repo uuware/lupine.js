@@ -10,7 +10,8 @@ What lupine.api does for you, what the full-stack templates add, and the keys in
 
 | Key | Used by | |
 | --- | --- | --- |
-| `CRYPTO_KEY` | the templates | encrypts the sessions of users; a new key signs everybody out |
+| `CRYPTO_KEY` | the templates, the settings | encrypts the sessions of users (a new key signs everybody out) and what the admin saves ([below](#what-the-admin-saves-is-encrypted)) |
+| `CRYPTO_KEY_OLD` | the settings | the key before a change of `CRYPTO_KEY` (comma separated), so that settings kept with it are still read |
 | `ADMIN_USER`, `ADMIN_PASS` | fullstack-starter | the admin of the app; `ADMIN_PASS` is a `scrypt2$...` hash |
 | `DEV_ADMIN_USER`, `DEV_ADMIN_PASS` | admin console | the developer; `DEV_ADMIN_PASS` is a `scrypt2$...` hash |
 | `DEV_CRYPTO_KEY` | admin console | encrypts its session; without it nobody can sign in there |
@@ -142,6 +143,15 @@ After the password, a code of an authenticator app on the phone (Google Authenti
 - The code is asked for after a right password only; a wrong code counts as a failed sign-in for the login guard. A code works once.
 
 Your own sign-ins: `secondStep(store, user, code)` after the password, with a store of yours (`get`, `set`; `sealTwoStep` / `openTwoStep` encrypt), and `adminApiHelper.setTwoStepStore(store)` so that the page can turn it on.
+
+## What the admin saves is encrypted
+
+The values in `config.json` (Web Settings, API Settings, the hashes of access tokens), the settings of the backups and the tokens of cloud drives (`.lupine-state`), and in lupine.cms the keys of release targets and of webhooks are encrypted with `CRYPTO_KEY` (`DEV_CRYPTO_KEY` when it isn't set). A copy of these files or of the database doesn't show them without the `.env`; who has the `.env` too can read them, so keep it apart from backups.
+
+- Plain values of an older version are read and encrypted by themselves. An older lupine.api can't read encrypted ones.
+- A new `CRYPTO_KEY`: put the old one into `CRYPTO_KEY_OLD`. Without it the settings can't be read; the log names them, and they stay in the file.
+- A site that moves to another server takes its `CRYPTO_KEY` along.
+- Your own values: `sealValue(value)` and `openValue(text)`.
 
 ## POST from other sites
 

@@ -28,6 +28,7 @@ import { checkValue, CollectionField, errorText, FormCollection, tagsOf, uploadR
 import { navigator, pathIn } from '../render/nav';
 import { runActions } from '../render/actions';
 import { assetUrl, authHeaders, cmsData, cmsFlow, cmsMember, cmsServer, reloadPages } from '../render/client';
+import { mailWarning } from '../render/mail-warning';
 import { secondStepOf } from '../render/two-step';
 import { ACCOUNT_LABELS, accountForm, AccountForm } from '../shared/account';
 import type { BlockArgs } from '../render/args';
@@ -413,6 +414,7 @@ const GENERAL: { [code: string]: string } = {
   no_collection: 'The form has no collection.',
   invalid: 'Some values are not valid.',
   no_mail: "This site can't send mail.",
+  mail_failed: 'The mail could not be sent. Try again later.',
 };
 const general = (code: string, message: string, lang: string) => {
   const m = GENERAL[code];
@@ -622,7 +624,9 @@ defineBlock({
               : account === 'delete'
               ? cmsText('account.deleted', 'The account is deleted.', lang)
               : accountDef ? cmsText('form.done', 'Done.', lang) : cmsText('form.sent', 'Sent.', lang);
-        if (!(await after('success', { record }))) Toast.success(done);
+        const warning = mailWarning(answer, lang);
+        if (!(await after('success', { record })) && !warning) Toast.success(done);
+        if (warning) Toast.error(warning);
         return true;
       }
       const { e, message } = serverErrors(c, answer);

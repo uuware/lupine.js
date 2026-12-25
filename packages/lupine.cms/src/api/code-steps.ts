@@ -23,7 +23,8 @@ import { apiCache, apiStorage, getAppCache } from 'lupine.api';
 import type { ActionInfo, CodeStep, OptionKind, StepMode } from '../shared/flows';
 import { isObject } from '../shared/model';
 import { DataError } from './collections';
-import { actionInfos, defineAction, FlowContext, FlowError, getAction, isStop, MailMessage, removeAction, setActionsSync } from './flows';
+import { actionInfos, defineAction, FlowContext, FlowError, getAction, isStop, mailError, MailMessage, removeAction, setActionsSync } from './flows';
+import { sendNow, siteMail } from './mail';
 import { getSetting, setSetting } from './store';
 import { now } from './db';
 
@@ -97,7 +98,7 @@ export interface CmsStepApi extends FlowContext {
     delete: (collection: string, id: unknown) => Promise<any>;
     count: (collection: string, filter?: unknown) => Promise<number>;
   };
-  /** a mail, the app's way (setFlowServices) */
+  /** a mail (setFlowServices, CMS_MAIL): sent now, it throws when it didn't go out (mail_failed) */
   mail: (m: MailMessage) => Promise<void>;
   /** the database (lupine.api's Db: select, execute; tables as $__name). Its writes are not undone when the run fails */
   readonly db: ReturnType<typeof apiCache.getDb>;
@@ -169,7 +170,13 @@ export const cmsOf = (ctx: FlowContext, step: { id: string }): CmsStepApi => {
       delete: (collection, id) => run('record.delete', { collection, id }),
       count: async (collection, filter) => Number(await run('record.count', { collection, filter })),
     },
-    mail: (m) => (ctx.services.mail ? ctx.services.mail(m) : fail('There is no way to send mail (setFlowServices).', 500)),
+    mail: async (m) => {
+      const send = ctx.services.mail || siteMail();
+      if (!send) return fail('The site has no way to send mail (CMS_MAIL).', 500);
+      await sendNow(send, m).catch((e) => {
+        throw mailError(e);
+      });
+    },
     get db() {
       return apiCache.getDb();
     },

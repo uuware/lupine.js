@@ -9,8 +9,9 @@
 
 import { BackupTarget, backupEnv, defineBackupTarget } from 'lupine.api';
 import { S3Client, S3Options } from '../s3/index';
+import { TargetName } from './common';
 
-export type S3BackupOptions = Partial<S3Options> & { prefix?: string };
+export type S3BackupOptions = TargetName & Partial<S3Options> & { prefix?: string };
 
 export const s3BackupOptionsFromEnv = (): S3BackupOptions => {
   const pathStyle = backupEnv('BACKUP_S3_PATH_STYLE');
@@ -27,12 +28,12 @@ export const s3BackupOptionsFromEnv = (): S3BackupOptions => {
 
 export const s3BackupTarget = (options?: S3BackupOptions): BackupTarget => {
   let client: S3Client | null = null;
-  const o = () => ({ ...s3BackupOptionsFromEnv(), ...options });
+  const o = () => ({ ...(options?.name ? {} : s3BackupOptionsFromEnv()), ...options });
   const prefix = () => (o().prefix ?? 'backups/').replace(/^\/+/, '');
   const s3 = () => (client ||= new S3Client({ ...(o() as S3Options), timeout: 120000 }));
   return {
-    name: 's3',
-    label: 'S3',
+    name: options?.name || 's3',
+    label: options?.label || 'S3',
     ready: async () => {
       const c = o();
       const missing = (['endpoint', 'bucket', 'accessKeyId', 'secretAccessKey'] as const).filter((k) => !c[k]);

@@ -39,6 +39,7 @@ ADMIN_USER=admin
 # ADMIN_PASS and DEV_ADMIN_PASS use layered salted scrypt ("scrypt2$<saltHex>$<sha256(scryptKeyHex)>"):
 # node -e 'const pwd="YOUR PASSWORD",c=require("crypto"),s=c.randomBytes(16).toString("hex"),k=c.scryptSync(pwd,Buffer.from(s,"hex"),32,{N:16384,r:8,p:1,maxmem:64*1024*1024}).toString("hex");console.log(`scrypt2$${s}$${c.createHash("sha256").update(k).digest("hex")}`)'
 ADMIN_PASS=
+# encrypts sessions and what the admin saves (config.json, backup settings); before a change: the old one in CRYPTO_KEY_OLD
 CRYPTO_KEY=
 # Admin session expiration in days (default: 90)
 # ADMIN_SESSION_EXPIRE_DAYS=90

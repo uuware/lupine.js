@@ -7,7 +7,7 @@ import net from 'net';
 import os from 'os';
 import path from 'path';
 import { apiCache } from 'lupine.api';
-import { appEnv, checkMessage, mimeOf, outboxMail, setSiteMail, siteMail, smtpMail } from './mail';
+import { appEnv, checkMessage, checkSiteMail, MailError, mimeOf, outboxMail, sendNow, setSiteMail, siteMail, smtpMail } from './mail';
 
 const part = (mime: string, type: string) => {
   const at = mime.indexOf(`Content-Type: ${type}`);
@@ -96,6 +96,58 @@ test('mail: a line break in a header is refused (no headers of a form\'s value)'
   assert.throws(() => mimeOf({ to: ['a@example.com'], subject: 's', text: 't', replyTo: evil }, 'shop@example.com'), /line break/);
   assert.throws(() => mimeOf({ to: ['a@example.com'], subject: 's', text: 't' }, 'shop@example.com\r\nBcc: spam@example.net'), /From: a line break/);
   checkMessage({ to: ['Ann <a@example.com>'], subject: 'line\nbreak in the subject is made one line', text: 't', replyTo: 'b@example.com' });
+});
+
+test('mail: attachments', () => {
+  const content = Buffer.from(Array.from({ length: 300 }, (_, i) => i % 256));
+  const m = mimeOf({ to: ['a@example.com'], subject: 'S', text: 'text', html: '<b>html</b>', attachments: [{ name: 'a "b".gz', content, type: 'application/gzip' }, { name: '备份.txt', content: Buffer.from('x') }] }, 'shop@example.com');
+  assert.match(m, /Content-Type: multipart\/mixed; boundary=/);
+  assert.match(m, /Content-Type: multipart\/alternative; boundary=/);
+  assert.match(m, /Content-Disposition: attachment; filename="a _b_\.gz"/);
+  assert.match(m, /filename\*=UTF-8''%E5%A4%87%E4%BB%BD\.txt/);
+  assert.strictEqual(part(m, 'text/html'), '<b>html</b>');
+  const at = m.indexOf('Content-Type: application/gzip');
+  assert.deepStrictEqual(Buffer.from(m.slice(m.indexOf('\r\n\r\n', at) + 4).split('\r\n--')[0], 'base64'), content);
+  assert.throws(() => mimeOf({ to: ['a@example.com'], subject: 'S', attachments: [{ name: 'a', content, type: 'x/y\r\nBcc: b@example.com' }] }, 'shop@example.com'), /line break/);
+});
+
+test('mail: now or an error at once: a server that says nothing, too many at the same time, the check', async () => {
+  // a server that never answers
+  const dead = net.createServer(() => {});
+  await new Promise<void>((r) => dead.listen(0, '127.0.0.1', r));
+  const port = (dead.address() as net.AddressInfo).port;
+  const t = Date.now();
+  await assert.rejects(smtpMail(`smtp://127.0.0.1:${port}`, 'shop@example.com', { timeout: 200 })({ to: ['a@example.com'], subject: 'S' }), /too long/);
+  assert.ok(Date.now() - t < 2000);
+  dead.close();
+
+  let go = () => {};
+  const wait = new Promise<void>((r) => (go = r));
+  const m = { to: ['a@example.com'], subject: 'S' };
+  const slow = Array.from({ length: 20 }, () => sendNow(() => wait, m));
+  await assert.rejects(sendNow(async () => {}, m), (e: any) => e instanceof MailError && e.code === 'mail_failed' && /already/.test(e.detail));
+  go();
+  await Promise.all(slow);
+  await sendNow(async () => {}, m);
+
+  // the check signs in and sends nothing
+  const s = await fakeSmtp({ auth: 'PLAIN' });
+  try {
+    await smtpMail(`smtp://u:p@127.0.0.1:${s.port}`, 'shop@example.com').check();
+    assert.deepStrictEqual(s.got[0].lines.map((l) => l.split(' ')[0]), ['EHLO', 'AUTH', 'MAIL', 'QUIT']);
+  } finally {
+    await s.close();
+  }
+  process.env.CMS_MAIL = 'smtp://127.0.0.1:9';
+  process.env.CMS_MAIL_FROM = 'shop@example.com';
+  try {
+    await assert.rejects(checkSiteMail(), (e: any) => e.code === 'mail_failed');
+    await assert.rejects(siteMail()!(m), (e: any) => e.code === 'mail_failed' && !/127/.test(e.message) && /127/.test(e.detail));
+  } finally {
+    delete process.env.CMS_MAIL;
+    delete process.env.CMS_MAIL_FROM;
+  }
+  await checkSiteMail();
 });
 
 test('mail: SMTP', async () => {

@@ -1,6 +1,6 @@
 import { apiCache, defineBackupFolder, defineBackupNote, onSiteBackup } from 'lupine.api';
 import type { BackupRun } from 'lupine.api';
-import { mediaStore } from './media-store';
+import { currentStore } from './media-store';
 import { appEnv, siteMail } from './mail';
 
 // What backups of the whole site (lupine.api: Backups › The whole site, lupine-backup) take of the CMS: the folders of
@@ -15,7 +15,7 @@ export const useCmsBackups = () => {
   defineBackupFolder('cms-media');
   defineBackupFolder('cms-packs');
   defineBackupNote('cms-store', async () => {
-    const store = mediaStore();
+    const store = await currentStore();
     if (store.kind === 'local') return { kind: 'local' };
     const files = [...(await store.list('media/')), ...(await store.list('packs/'))];
     return { kind: store.kind, count: files.length, size: files.reduce((n, f) => n + f.size, 0), files: files.map((f) => [f.key, f.size, f.etag || '']) };
@@ -28,7 +28,7 @@ export const useCmsBackups = () => {
       `The ${run.kind} of the site (${run.by}) at ${run.at}: ${run.status}.`,
       run.name ? `File: ${run.name}` : '',
       run.error ? `Error: ${run.error}` : '',
-      ...(run.targets || []).map((t) => `${t.target}: ${t.ok ? 'ok' : t.error}`),
+      ...(run.targets || []).map((t) => `${t.label || t.target}: ${t.ok ? 'ok' : t.error}`),
       '',
       'Admin › Backups shows the last runs.',
     ];

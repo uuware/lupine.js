@@ -139,7 +139,7 @@ const waitFor = async (id, key) => {
 
 const show = (run) => {
   console.log(`${run.kind} ${run.status}${run.name ? ': ' + run.name : ''}${run.size ? ` (${mb(run.size)}, ${run.files} files)` : ''}`);
-  for (const t of run.targets || []) console.log(`  ${t.target}: ${t.ok ? 'ok' : t.error}`);
+  for (const t of run.targets || []) console.log(`  ${t.label ? `${t.label} (${t.target})` : t.target}: ${t.ok ? 'ok' : t.error}`);
   if (run.error) console.log('  ' + run.error);
 };
 

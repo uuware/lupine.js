@@ -49,7 +49,7 @@ const TRIGGER_HINT: { [k in FlowTriggerType]: string } = {
   'record.before':
     'Before a record of the collection is written (any way: forms, the admin, the API, flows): input is the values; the object it answers is written too; a refusal or a failed check stops the write.',
   'record.after':
-    'Runs in the background after the write (which stands). input is the whole record. A step that fails is tried again as its retry says; failed runs can be run again from the log.',
+    'Runs in the background after the write (which stands). input is the whole record. A step that fails is tried again as its retry says; failed runs can be run again from the log. With a mail in it, it runs with the write: a mail goes out at once, is not tried again, and who wrote the record is told when it failed.',
   schedule: 'Runs in the background at times (the time of the server).',
   webhook:
     'Runs when another service (a payment, another site) POSTs to the address below: input is what it sent (JSON, a form or { text }); trigger.query, trigger.headers and trigger.body are the query, the headers and the text. A text answer is sent as it is (some services want "success"), others as JSON.',
@@ -136,7 +136,7 @@ const TEMPLATES: { key: string; label: string; make: (name: string) => FlowDef }
     key: 'notify', label: 'After a record was written: a mail',
     make: (name) => ({
       name, trigger: { type: 'record.after', collection: '', actions: ['create'] },
-      steps: [{ id: 'send1', type: 'mail.send', opts: { to: '{{env.SITE_MAIL}}', subject: 'New: {{input.id}}', text: '{{input}}' }, retry: { max: 3, delay: 60 } }],
+      steps: [{ id: 'send1', type: 'mail.send', opts: { to: '{{env.SITE_MAIL}}', subject: 'New: {{input.id}}', text: '{{input}}' } }],
     }),
   },
   { key: 'schedule', label: 'Every day', make: (name) => ({ name, trigger: { type: 'schedule', at: '03:00' }, steps: [] }) },
@@ -719,7 +719,7 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
                   <option value='continue' selected={s.onError === 'continue'}>{T('flows.goOnErrorIs', 'Go on (error is the error)')}</option>
                 </select>
               </Row>
-              {later ? (
+              {later && s.type !== 'mail.send' ? (
                 <Row label={T('flows.retry', 'Retry')} hint={T('flows.inTheBackgroundTries', 'In the background: tries again, waiting twice as long each time')}>
                   <div class='cms-line'>
                     <input class='cms-input' type='number' min='0' max='10' value={String(s.retry?.max ?? '')} placeholder={T('flows.times', 'times')} onInput={(e: any) => {

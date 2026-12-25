@@ -9,6 +9,7 @@ import { RenderCtx, scopeOf, setPrinting } from './context';
 import { navigator, pathIn } from './nav';
 import { files, Platform, share } from 'lupine.native.core';
 import { assetUrl, cmsFlow, cmsMember, cmsMemberWith, cmsText, reloadPages } from './client';
+import { mailErrorText, mailWarning } from './mail-warning';
 import { secondStepOf } from './two-step';
 import { changeList, localState, setLocal } from './local';
 
@@ -149,13 +150,16 @@ const runAction = async (a: ActionDef, ctx: RenderCtx): Promise<unknown> => {
       if (ask && (await MessageBox.confirm({ message: ask })) !== true) return false;
       const r = await cmsFlow(a.flow, resolveNamed(a.input, s), a.mode === 'check' ? 'check' : 'save');
       const ok = r.status === 'ok';
-      const locals = ok ? { result: r.output } : { error: { code: r.code, message: r.message, errors: r.errors } };
+      const locals = ok ? { result: r.output } : { error: { code: r.code, message: mailErrorText(r.code, ctx.lang) || r.message, errors: r.errors } };
       const next = ok ? a.onSuccess : a.onError;
+      const warning = ok ? mailWarning(r, ctx.lang) : '';
       if (next?.length) {
         const done = await runActions(next, { ...ctx, locals: { ...ctx.locals, ...locals } });
+        if (warning) Toast.error(warning);
         return ok && done;
       }
-      if (!ok) Toast.error(r.message || r.code);
+      if (!ok) Toast.error(mailErrorText(r.code, ctx.lang) || r.message || r.code);
+      else if (warning) Toast.error(warning);
       return ok;
     }
   }

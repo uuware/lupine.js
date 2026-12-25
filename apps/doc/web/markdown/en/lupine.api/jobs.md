@@ -38,7 +38,7 @@ The function gets `{ name, slot, by, signal }`: `slot` is the time it was due (`
 
 ## Several servers
 
-Each time runs **once over all servers and processes** of the site: the first one that claims it (in the database, or with a file in the data folder when there is no database) runs it; the others do nothing. A job never runs **twice at once**: while a run is going (on any server), a time that comes is kept as `skipped`. A server that stops halfway leaves no lock for long: the lock ends at the job's timeout.
+On each server one worker process looks for jobs that are due (the primary process says which; when it ends, another takes over). Each time runs **once over all servers and processes** of the site: the first one that claims it (in the database, or with a file in the data folder when there is no database) runs it; the others do nothing. A job never runs **twice at once**: while a run is going (on any server), a time that comes is kept as `skipped`. A server that stops halfway leaves no lock for long: the lock ends at the job's timeout.
 
 `JOBS=off` in the `.env` of a server: it runs no jobs (the others do).
 
@@ -68,6 +68,6 @@ Also `runs`, `reset`.
 
 ## Where it is kept
 
-The claims, locks, runs and the admin's times are in lupine.api's own table `$__lupine_state` (made the first time something is written), or in `<data>/.lupine-state` without a database. The table is not in backups of the site and a restore leaves it as it is.
+The claims, locks, runs and the admin's times are in lupine.api's own table `$__lupine_state` (made the first time something is written), or in `<data>/.lupine-state` without a database (the time of the backup of the site is always there, with its other settings). The table is not in backups of the site and a restore leaves it as it is.
 
 See also: [Database › Backups](database), [Admin console](admin).

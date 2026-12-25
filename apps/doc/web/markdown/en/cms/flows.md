@@ -28,7 +28,7 @@ The list of flows has a search, and shows 50 at a time when it is longer. **Expo
 | By hand | the action **Run a flow** of a button, a data source of a page, or a test here |
 | A form is sent | a Form whose **Send to a flow** is this one: `input` is what was filled in; **Answer** goes to the form's success |
 | Before a record is written | any write of the collection (forms, the admin, the API, flows): `input` is the values; what it answers is written too; a refusal or a failed check stops the write |
-| After a record was written | in the background, after the write: `input` is the whole record. A step that fails is tried again as its retry says |
+| After a record was written | in the background, after the write: `input` is the whole record. A step that fails is tried again as its retry says. A flow with a mail in it runs with the write ([Mail](#mail)) |
 | At times | in the background: every some minutes (5 to 1440), or every day at a time; only on some days of the week or of the month; in a time zone (default: the server's). Each flow is a [job](../lupine.api/jobs) `flow:<name>`: one server of the site runs it, Admin > Jobs can pause it or run it now |
 | Called from outside | a webhook: another service (a payment, another site) POSTs to the address shown after it is saved. Whoever has the address (its key) can run it: give it only to that service |
 
@@ -62,7 +62,7 @@ A step opens with its options. The values are texts with expressions in `{{ }}`:
 | Runs in | the modes it runs in (save, only check, open) |
 | Only when | a condition; the step is passed over when it is false |
 | Check group | the checks of a group all run and their errors come together (one group by default), so a form shows every error at once |
-| On an error | stop (the writes of a run that answers right away are undone), go on (`error` is the error), or retry in the background some times, waiting twice as long each time |
+| On an error | stop (the writes of a run that answers right away are undone), go on (`error` is the error), or retry in the background some times, waiting twice as long each time (not a mail) |
 | Note, Switched off | a note for editors; a step that is switched off is passed over |
 
 A check's error shows under the field of the form that it names (**Field**), with its **Message** or the usual one. The form runs the checks that the flow starts with before it sends; a condition only with **Also in the form** (its text goes to the visitors, so not one with a secret in it). The server runs all of them anyway.
@@ -112,7 +112,13 @@ Each **Save** is a version; the list at the top shows them (`v3 · 2026-12-15 10
 
 ## Mail
 
-**Send a mail** needs the server to send mail: the developer sets `mail` of `CmsApi` ([For developers](code)). Until then a mail step fails with an error in Runs.
+**Send a mail** needs the server to send mail: the developer sets `CMS_MAIL` of `.env`, or `mail` of `CmsApi` ([For developers](code)). Until then a mail step fails (`no_mail`).
+
+- **A mail goes out at once**, while the page waits. It isn't queued and never tried again by itself, so a mail server that is down doesn't fill up the server; 20 at the same time at most for one server process, 30 seconds each.
+- **When it fails, the visitor is told at once.** A form shows "The mail could not be sent. Try again later." and the records the flow wrote are undone. To keep the record all the same, set **On an error** of the mail step to go on: the form is saved, and the visitor reads that the mail didn't go out.
+- **After a record was written**: the record stays, and who wrote it is told the same way. When one request writes many records (an import), the first five flows with a mail run with it, the others go one after the other in the background.
+- What the mail server said is in **Runs**, not on the page. **Again from the failed step** there sends it once more.
+- **Tell members** with a mail: the notices are written in any case; `steps.name.mails` has how many went out (`sent`, `failed`). It stops asking a mail server that refuses three in a row.
 
 - **To** with something a visitor sent (`{{input.email}}`) takes one address, not a list: nobody can send mail to others through your form. Addresses that you write yourself: 50 at most.
 - **HTML**: what a `{{ }}` gives is shown as a text, so a name with tags in it stays letters. An html that another step made goes as it is when the field is only that: `{{steps.letter.html}}`.

@@ -734,7 +734,7 @@ export const zhDesigner: CmsTexts = {
     'triggerHint.record.before':
       '这个集合的记录写入之前（表单、后台、接口、别的流程，所有方式）运行：输入是要写的值；「回答」的对象和记录一起写入；拒绝或检查不过就不写。', // Before a record of the collection is written (any way: forms, the admin, the API, flows): input is the values; the object it answers is written too; a refusal or a failed check stops the write.
     'triggerHint.record.after':
-      '写入之后在后台运行，不影响写入。输入是整条记录。步骤失败时按它的「重试」再试；失败的可以在运行记录里重跑。', // Runs in the background after the write (which stands). input is the whole record. A step that fails is tried again as its retry says; failed runs can be run again from the log.
+      '写入之后在后台运行，不影响写入。输入是整条记录。步骤失败时按它的「重试」再试；失败的可以在运行记录里重跑。流程里有发邮件的，随写入一起运行：邮件当场发送，不再重试，没发出去会马上告诉写记录的人。', // Runs in the background after the write (which stands). input is the whole record. A step that fails is tried again as its retry says; failed runs can be run again from the log. With a mail in it, it runs with the write: a mail goes out at once, is not tried again, and who wrote the record is told when it failed.
     'triggerHint.schedule': '按时间在后台运行（服务器的时间）。', // Runs in the background at times (the time of the server).
     'triggerHint.webhook':
       '别的服务（支付、别的网站）POST 到下面的地址时运行：输入是请求的内容（JSON、表单或 { text }），trigger.query、trigger.headers、trigger.body 是地址参数、请求头和原文。「回答」是文字时原样返回（有的服务要 success），否则返回 JSON。', // Runs when another service (a payment, another site) POSTs to the address below: input is what it sent (JSON, a form or { text }); trigger.query, trigger.headers and trigger.body are the query, the headers and the text. A text answer is sent as it is (some services want "success"), others as JSON.
