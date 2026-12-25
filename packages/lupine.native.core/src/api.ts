@@ -171,8 +171,11 @@ export const decorationRate = (perSecond: number) => {
 /** The screen stays on until every keepAwake(true) has had its keepAwake(false). */
 export const keepAwake = /* @__PURE__ */ withWeb(web.addKeepAwake, (on: boolean) => void call('keepAwake', (awake += on ? 1 : -1) > 0).catch(() => {}));
 export const lockOrientation = /* @__PURE__ */ withWeb(web.addOrientation, (o: 'portrait' | 'landscape' | 'any') => void call('orientation', o).catch(() => {}));
-/** The color of the texts in the status bar (phones), if it isn't the one of the appearance. */
-export const statusBar = (text: 'light' | 'dark') => void call('statusBar', text).catch(() => {});
+/**
+ * The color of the texts in the status bar (phones), if it isn't the one of the appearance. buttons: that of the buttons
+ * below the app (Android, 8 and later), for a page that is dark or light down to the edge.
+ */
+export const statusBar = (text: 'light' | 'dark', buttons?: 'light' | 'dark') => void call('statusBar', text, buttons ?? '').catch(() => {});
 /** 'granted' or 'denied'; asks if it hasn't been asked before */
 export const requestPermission = /* @__PURE__ */ withWeb(() => (web.addPermission?.(), web.addGeolocation?.(), web.addNotifications?.()), (kind: 'microphone' | 'camera' | 'photos' | 'location' | 'notifications'): Promise<'granted' | 'denied'> =>
   call(kind === 'location' ? 'geolocation.permission' : kind === 'notifications' ? 'notifications.permission' : 'permission', kind));

@@ -56,6 +56,7 @@ All settings of an app are in `lupineNative` of its `package.json`; its version 
 | `variants` | | settings for one store or edition, chosen with `--variant`, see [Release](release) |
 | `env` | | keys of the env file that the app has too though they don't start with `WEB.`, such as `["CMS_PACK_KEY"]` (see below) |
 | `android.signing` | | properties file with the release key, see [Release](release) |
+| `harmony.signing` | `dist/cert/harmony/sign-release.json5` | the `sign-config.json5` of DevEco Studio, see [Release](release) |
 | `ios`, `macos`: `plist`, `entitlements` | | added to Info.plist and to the entitlements |
 | `ios.privacy` | | more reasons for the privacy manifest: `{ "<category>": ["<reason>"] }` (see [Release](release)) |
 | `macos`, `windows`: `files` | | `{ "folder": "source folder" }`: folders that come with the program, see [Desktops](desktop) |

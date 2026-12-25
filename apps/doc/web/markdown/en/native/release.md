@@ -36,6 +36,25 @@ keytool -genkeypair -v -keystore my-release.keystore -alias my-app -keyalg RSA -
 
 Without it a release build is signed with the debug key, which is only for trying it out. With Google Play App Signing this key is the upload key. Release builds refuse plain `http://` and `ws://`; debug builds allow them, for the server on your computer.
 
+## Signing for HarmonyOS
+
+HarmonyOS installs only signed packages. Sign one project in DevEco Studio (Project Structure, Signing Configs) or make the files in AppGallery Connect, and keep them together, out of git, in `dist/cert/harmony`:
+
+| | |
+| --- | --- |
+| `harmony.p12`, `material/` | the key, and what DevEco Studio encrypts its passwords with (it has to lie beside the key): for all apps |
+| `debug.cer`, `release.cer` | the two certificates: for all apps |
+| `<bundle name>-debug.p7b` | profile for your own phones, whose ids are in it |
+| `<bundle name>-release.p7b` | profile for AppGallery and its cloud phones; a phone refuses to install such a package directly (9568322) |
+| `sign-debug.json5`, `sign-release.json5` | the `sign-config.json5` of DevEco Studio; paths may be relative to the file, `{id}` is the bundle name: `"profile": "{id}-debug.p7b"` |
+
+```bash
+npx lupine-native harmony --app=my-app --signing=debug --id=com.example.test   # for a phone of your own
+npx lupine-native harmony --app=my-app --release --bundle                      # .app for AppGallery Connect, sign-release.json5
+```
+
+Unlike a keystore of Android, a profile belongs to one bundle name. To try out several apps one test id is enough: `--id` builds each of them with it (they replace each other on the phone). Only an app that goes into the store needs a release profile of its own. `--signing` and `lupineNative.harmony.signing` also take the path of any `sign-config.json5`.
+
 ## iOS, macOS
 
 - `--device --team=<id>` signs with the certificates and profiles that are on this Mac; `--provision` lets Xcode register the app id and the device with Apple. The team can also come from the variable `LUPINE_TEAM`.

@@ -36,6 +36,25 @@ keytool -genkeypair -v -keystore my-release.keystore -alias my-app -keyalg RSA -
 
 没有设置时，发布版用调试密钥签名，只能自己试用。使用 Google Play 应用签名时，这个密钥就是上传密钥。发布版拒绝明文的 `http://` 和 `ws://`；调试版允许，方便连接你电脑上的服务器。
 
+## HarmonyOS 签名
+
+HarmonyOS 只安装签过名的包。在 DevEco Studio 里给一个项目签名（Project Structure → Signing Configs），或者在 AppGallery Connect 里申请这些文件，然后一起放在 `dist/cert/harmony`，不要提交到 git：
+
+| | |
+| --- | --- |
+| `harmony.p12`、`material/` | 密钥，以及 DevEco Studio 加密密码用的材料（必须和密钥放在一起）：所有应用共用 |
+| `debug.cer`、`release.cer` | 两张证书：所有应用共用 |
+| `<包名>-debug.p7b` | 装到自己手机上用的 Profile，里面登记了手机的 id |
+| `<包名>-release.p7b` | 上架 AppGallery 和云手机用的 Profile；这样签名的包不能直接装到手机上（9568322） |
+| `sign-debug.json5`、`sign-release.json5` | DevEco Studio 的 `sign-config.json5`；路径可以相对于这个文件，`{id}` 代表包名：`"profile": "{id}-debug.p7b"` |
+
+```bash
+npx lupine-native harmony --app=my-app --signing=debug --id=com.example.test   # 装到自己的手机上
+npx lupine-native harmony --app=my-app --release --bundle                      # 上传 AppGallery Connect 的 .app，用 sign-release.json5
+```
+
+和 Android 的 keystore 不同，一个 Profile 只属于一个包名。试用多个应用时，一个测试包名就够了：用 `--id` 让每个应用都以它构建（在手机上后装的会替换先装的）。只有要上架的应用才需要自己的发布 Profile。`--signing` 和 `lupineNative.harmony.signing` 也接受任何 `sign-config.json5` 的路径。
+
 ## iOS、macOS
 
 - `--device --team=<id>` 用这台 Mac 上已有的证书和描述文件签名；`--provision` 让 Xcode 向 Apple 登记应用 id 和设备。team 也可以用环境变量 `LUPINE_TEAM` 给。

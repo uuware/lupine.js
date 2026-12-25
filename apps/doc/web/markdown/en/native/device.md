@@ -25,7 +25,7 @@ haptics('success'); // light medium heavy success warning error selection
 vibrate([100, 50, 100]);
 keepAwake(true); // needs its keepAwake(false)
 lockOrientation('landscape'); // portrait landscape any
-statusBar('light'); // color of its texts
+statusBar('light'); // color of its texts; statusBar('light', 'light') also of Android's buttons at the bottom
 setAppearance('dark'); // look of the system's controls
 await brightness.set(0.8);
 await brightness.set(null); // back to the system's

@@ -115,9 +115,23 @@ class LupineHost(private val context: Activity, private val root: Box) {
       val i = metrics.windowInsets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
       intArrayOf(i.top, i.right, i.bottom, i.left).copyInto(insets)
       metrics.bounds.width() to metrics.bounds.height()
-    } else Point().also { if (context.isInMultiWindowMode) windows.defaultDisplay.getSize(it) else windows.defaultDisplay.getRealSize(it) }.let { it.x to it.y }
+    } else {
+      val size = Point().also { windows.defaultDisplay.getSize(it) }
+      if (!context.isInMultiWindowMode) {
+        val real = Point().also { windows.defaultDisplay.getRealSize(it) }
+        val bar = systemSize("navigation_bar_height")
+        insets[0] = systemSize("status_bar_height")
+        insets[1] = if (real.x - size.x >= bar) bar else 0
+        insets[2] = if (real.y - size.y >= bar) bar else 0
+        size.set(real.x, real.y)
+      }
+      size.x to size.y
+    }
     tellWindow(width, height)
   }
+
+  @Suppress("DiscouragedApi", "InternalInsetResource")
+  private fun systemSize(name: String) = context.resources.getIdentifier(name, "dimen", "android").let { if (it > 0) context.resources.getDimensionPixelSize(it) else 0 }
 
   fun back() = emit(0, "back")
   /** an event of the app itself */
@@ -171,7 +185,12 @@ class LupineHost(private val context: Activity, private val root: Box) {
     return "${at[0] / density},${at[1] / density}"
   }
 
-  private val onFrame = Choreographer.FrameCallback { nativeFrame(handle, it / 1e6) }
+  private val hints = if (Build.VERSION.SDK_INT >= 31) FrameHints(context) else null
+  private val onFrame = Choreographer.FrameCallback {
+    val start = System.nanoTime()
+    nativeFrame(handle, it / 1e6)
+    hints?.took(System.nanoTime() - start)
+  }
   fun requestFrame() = Choreographer.getInstance().postFrameCallback(onFrame)
 
   fun fontsChanged() = views.values.forEach { it.text?.refresh() }

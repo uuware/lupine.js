@@ -32,7 +32,6 @@ import android.print.PrintManager
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.view.HapticFeedbackConstants
-import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
@@ -261,8 +260,9 @@ class Services(private val context: Activity, private val images: Images, privat
         answer(call, true, null)
       }
       "statusBar" -> {
-        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-        if (Build.VERSION.SDK_INT >= 30) context.window.insetsController?.setSystemBarsAppearance(if (text(a, 0) == "light") 0 else light, light)
+        context.window.darkIcons(text(a, 0) != "light")
+        val buttons = text(a, 1)
+        if (Build.VERSION.SDK_INT >= 26 && buttons.isNotEmpty()) context.window.darkIcons(buttons != "light", navigation = true)
         answer(call, true, null)
       }
       "orientation" -> {

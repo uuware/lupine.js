@@ -25,7 +25,7 @@ haptics('success'); // light medium heavy success warning error selection
 vibrate([100, 50, 100]);
 keepAwake(true); // 与 keepAwake(false) 成对
 lockOrientation('landscape'); // portrait landscape any
-statusBar('light'); // 状态栏文字的颜色
+statusBar('light'); // 状态栏文字的颜色；statusBar('light', 'light') 连同安卓底部导航按钮的颜色
 setAppearance('dark'); // 系统控件的明暗
 await brightness.set(0.8);
 await brightness.set(null); // 恢复

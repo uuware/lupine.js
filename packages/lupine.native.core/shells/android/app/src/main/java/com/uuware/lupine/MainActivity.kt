@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.inputmethod.InputMethodManager
@@ -20,6 +21,18 @@ import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.SeekBar
 import android.window.OnBackInvokedDispatcher
+
+/** Dark icons (for a light ground) in the status bar, or dark buttons in the navigation bar (Android 8). */
+@Suppress("DEPRECATION")
+internal fun Window.darkIcons(on: Boolean, navigation: Boolean = false) {
+  if (Build.VERSION.SDK_INT >= 30) {
+    val bar = if (navigation) WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+    insetsController?.setSystemBarsAppearance(if (on) bar else 0, bar)
+    return
+  }
+  val flag = if (navigation) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+  decorView.systemUiVisibility = decorView.systemUiVisibility.let { if (on) it or flag else it and flag.inv() }
+}
 
 class MainActivity : Activity() {
   private lateinit var host: LupineHost
@@ -32,10 +45,14 @@ class MainActivity : Activity() {
     // the app draws behind the system bars and gets their sizes
     window.statusBarColor = Color.TRANSPARENT
     window.navigationBarColor = Color.TRANSPARENT
-    if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
     if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+    else window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+    // its buttons are always white there
+    if (Build.VERSION.SDK_INT < 26) window.navigationBarColor = 0x66000000
     root.isFocusableInTouchMode = true // takes the focus from a field
     setContentView(root)
+    // no veil behind its buttons (making the content above sets this to the theme's value)
+    if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
 
     host = LupineHost(this, root)
     // the splash screen stays until the app has been laid out
@@ -56,10 +73,8 @@ class MainActivity : Activity() {
       }
     }
     host.onAppearance = { dark ->
-      if (Build.VERSION.SDK_INT >= 30) {
-        val bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (dark) 0 else bars, bars)
-      }
+      window.darkIcons(!dark)
+      if (Build.VERSION.SDK_INT >= 26) window.darkIcons(!dark, navigation = true)
     }
     if (Build.VERSION.SDK_INT >= 33)
       onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { host.back() }

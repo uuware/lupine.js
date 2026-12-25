@@ -6,6 +6,7 @@
 #include <arkui/native_node_napi.h>
 #include <arkui/ui_input_event.h>
 #include <deviceinfo.h>
+#include <dlfcn.h>
 #include <filemanagement/file_uri/oh_file_uri.h>
 #include <multimedia/image_framework/image/pixelmap_native.h>
 #include <hilog/log.h>
@@ -235,6 +236,14 @@ struct View {
 };
 
 // a picture of image.create: red, green, blue, alpha, not premultiplied
+// up to 120 pictures a second where the screen is able to; without a wish the system stays at 60 (HarmonyOS 6, API 20)
+void fastFrames(OH_NativeVSync* vsync) {
+  struct Range { int32_t min, max, expected; } range{30, 120, 120};
+  static void* library = dlopen("libnative_vsync.so", RTLD_NOW);
+  static const auto set = library ? reinterpret_cast<int (*)(OH_NativeVSync*, Range*)>(dlsym(library, "OH_NativeVSync_SetExpectedFrameRateRange")) : nullptr;
+  if (set && vsync) set(vsync, &range);
+}
+
 struct Picture {
   std::vector<uint8_t> rgba;
   OH_Drawing_Bitmap* bitmap = nullptr;
@@ -251,6 +260,7 @@ class HarmonyHost : public Host {
     wake_.data = this;
     uv_async_init(loop_, &wake_, [](uv_async_t* a) { static_cast<HarmonyHost*>(a->data)->runTasks(); });
     vsync_ = OH_NativeVSync_Create("lupine", 6);
+    fastFrames(vsync_);
     current_ = this;
     auto root = std::make_unique<View>();
     root->id = Runtime::kRoot;
