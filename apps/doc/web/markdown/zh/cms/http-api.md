@@ -124,13 +124,13 @@ title: HTTP 接口
 | 地址 | 接收 | 返回 | 谁 |
 | --- | --- | --- | --- |
 | `GET /route` | `?path=/en/news/12` 或 `?id=home`；`lang`、`draft=1` | `{ route, site }` | 任何人；`draft=1`：编辑者 |
-| `POST /page-data` | `{ path, lang, params, sources, forms, menus }` | `{ data, missing, user, live?, collections?, menus?, panels? }` | 任何人 |
+| `POST /page-data` | `{ plan, path, lang, params }` | `{ data, missing, user, live?, collections?, menus?, panels? }` | 任何人 |
 | `GET /site` | | `{ site }` | 任何人 |
 | `GET /menu` | `?id=main&path=/en/news&lang=en` | `{ menu, panels }` | 任何人 |
 | `GET /files` | | `{ names }`（网站根目录下的文本文件） | 任何人 |
 
 - **route** 和网站一样，按地址找到页面。`route` 里有 `status`（`200`、`404` 或 `403`）、`lang`、`path`、`params`（路径和查询参数里的）、`page`、`frame`、`globals`（全局块）、`data`（页面的数据源，按调用者的权限读取）、`user`、`menus`、`collections`（调用者在页面表单里可以填写的字段）、`live`。页面不存在，或者调用者不能看，HTTP 仍然是 200：`route.status` 是 `404` 或 `403`，`route.page` 是网站的 `404` 或 `403` 页面。
-- **page-data**：把页面带在自己里面的应用，只来要页面的数据。`sources` 是数据源，和页面里的一样；按调用者的权限运行。某个数据源需要的记录不存在时，`missing` 为 true。
+- **page-data**：页面在包里的应用，只来要页面的数据。`plan` 是这个页面需要什么（数据源、表单、菜单）的 id，做包或发布包时由网站保存；应用不发送自己的数据源或表达式。按调用者的权限运行。`409 page_outdated`：网站不认识这个 id，或者页面的表单已经不能提供流程或集合现在需要的值；应用会提示加载新页面。某个数据源需要的记录不存在时，`missing` 为 true。
 - **menu**：调用者看到的菜单。`path` 标出当前项。菜单不存在：`404` `no_menu`。
 
 ## 集合

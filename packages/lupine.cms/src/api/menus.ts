@@ -45,7 +45,7 @@ export const resolveMenu = (doc: PageDoc, ctx: MenuContext, panels?: Set<string>
       records: async (n, p, scope) => {
         const def = p.collection ? await getCollection(p.collection) : undefined;
         if (!def) return { items: [] };
-        const filter = p.filter ? (bindFilter(p.filter, (v) => resolveValue(v as Value, scope)) as Filter) : undefined;
+        const filter = p.filter ? (bindFilter(p.filter, scope.scope) as Filter) : undefined;
         const limit = Math.min(Math.max(Math.floor(Number(p.limit) || 10), 1), 50);
         try {
           return { items: (await listRecords(def, { filter, sort: Array.isArray(p.sort) && p.sort.length ? p.sort : undefined, limit }, await ctx.who())).items, titleField: def.titleField };

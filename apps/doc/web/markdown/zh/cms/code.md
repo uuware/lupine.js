@@ -101,6 +101,8 @@ npx lupine-cms app-pack info apps/shop/app/src/pages.lcp
 - 没有 `CMS_PACK_KEY`（或者为空）时包不加密。应用只读用它构建时的密钥做的包：构建时没有密钥，就只读没有密钥的包。所以包发布以后不要再换密钥：换了以后，已经装好的应用读不了新的包（会提示用户更新应用，见下文）。
 - 网页从不用它：网页的页面由服务器渲染。
 
+- 页面向服务器要什么（数据源和表单），在做包时由网站按 id 保存，应用只发送 id。所以访客不能让服务器计算自己写的表达式，旧应用里的页面也照常工作。页面没法继续用时（表单不提供流程或集合现在需要的值，或者网站不认识这个页面），应用会提示"这个页面有新版本"并加载它：更新的包，或者从服务器取这个页面。新页面里有应用没有的区块时，提示更新 App。
+
 ### 不发新版应用也能更新页面
 
 ```bash
@@ -209,6 +211,8 @@ export const gameHub = definePlugin({
 | 日期 | `date(v, 'YYYY/MM/DD HH:mm')`、`now()`、`today()`、`addDays(day, n)`、`days(a, b)`、`monthStart(day)`、`monthEnd(day)`（日期：`2026-12-15`；月份：`2026-12`） |
 | 列表 | `first last pluck where without append unique keys range`：没有重复的值写成 `len(unique(input.rows, 'code')) == len(input.rows)` |
 | 其他 | `if default empty boolean code(n)`（随机码） |
+
+表达式不会执行代码：只有这些名字、运算符和函数，没有 JavaScript。`map`、`filter`、`find`、`sumOf`、`countOf` 对每一项算一个表达式，写成引号里的文字：`sumOf(cart, 'price * qty')`。数据永远不是表达式：会员写进记录里的 `{{ }}` 原样显示；过滤条件里只有写在页面或步骤里的运算符才算数。一个表达式最多 20 万步（5000 行的列表没有问题），一个页面的数据合起来最多 100 万步；超过时值为空，服务器日志会写出是哪个表达式。
 
 用代码写的流程里，条件（检查或 `if` 的 `cond`、步骤的 `when`）要写成 `{ $expr: 'input.n > 1' }` 或 `'{{ input.n > 1 }}'`。普通文字永远是真，所以保存流程时会被拒绝。
 

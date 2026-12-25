@@ -38,6 +38,26 @@ describe('styles', () => {
   });
 });
 
+describe('a page of a pack that the site does not take any more', () => {
+  it('says so, with a way to the new one', async () => {
+    const out = await html(() => <CmsPage route={{ ...route(doc('x', node('root', 'Page'))), page: undefined, outdated: true, lang: 'en' }} site={site} />);
+    assert.ok(out.includes('This page has a new version.') && out.includes('cms-outdated-load'), out);
+  });
+});
+
+describe('data is never worked out again', () => {
+  it('a {{ }} in a record that a List gives its card is a text', async () => {
+    const card = doc('c1', node('cr', 'Box', { slots: { default: [node('ct', 'Text', { props: { text: 'x' } })] } }), { kind: 'card', exposed: { note: { node: 'ct', prop: 'text' } } } as any);
+    const root = node('root', 'Page', { slots: { default: [node('l', 'List', { props: { items: [{ id: 1 }], card: 'c1', cardProps: { note: { $bind: 'rec.note' } } } })] } });
+    const show = (note: unknown) =>
+      html(() => <CmsPage route={route(doc('p', root), { globals: { c1: card }, user: { id: '7', email: 'ann@example.com' } as any, data: { rec: { note } } })} site={site} />);
+    const out = await show('my {{ user.email }}');
+    assert.ok(out.includes('my {{ user.email }}'), out);
+    assert.ok(!out.includes('ann@example.com'));
+    assert.ok((await show({ zh: '你好', en: 'Hi' })).includes('你好'), 'a text in languages is still picked');
+  });
+});
+
 describe('pages on the server', () => {
   it('renders texts in the language, with data and the site texts', async () => {
     const root = node('root', 'Page', {

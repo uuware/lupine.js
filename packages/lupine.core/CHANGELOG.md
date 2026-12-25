@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.7 — 2026-12-22
+
+- `renderToHtml`: the css of the primitives of lupine.native can't end its `<style>`, whatever a value holds.
+
 ## 1.1.6 — 2026-12-20
 
 - New `setHeadHtml(key, html)`: puts markup into the `<head>` of the page under a key. On the server it goes into the rendered page. In the browser it replaces the part between its marks, and only when the markup changed. Its scripts run. `undefined` or `''` removes it. Use it only for HTML you trust.

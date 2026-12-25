@@ -85,7 +85,7 @@ export const choosePack = (builtIn: string): string => {
   const usable = (i: Installed | undefined) => {
     if (!i || i.version <= own.version) return false;
     const b = bootOf(i.file);
-    return !!b && b.app === own.app && b.version === i.version && b.format <= PACK_FORMAT;
+    return !!b && b.app === own.app && b.version === i.version && b.format === PACK_FORMAT;
   };
   if (s.current?.trial && (s.current.tries || 0) >= 2) {
     s.bad = [...new Set([...(s.bad || []), s.current.version])].slice(-20);
@@ -146,7 +146,7 @@ const readable = async (file: string, app: string, version: number) => {
   try {
     const c = await packs.check(file);
     const b = bootOf(file);
-    return c.name === app && !!b && b.version === version && b.format <= PACK_FORMAT;
+    return c.name === app && !!b && b.app === app && b.version === version && b.format === PACK_FORMAT;
   } catch {
     return false;
   }
@@ -250,7 +250,8 @@ const tellOld = async (u: PackUpdater, version: number) => {
 };
 
 /** asks the site for a newer pack: downloads it, installs it, offers it (now or at the next start) */
-export const checkPack = async (u: PackUpdater, mode: PackUpdate): Promise<void> => {
+/** now: used at once when it is there (the visitor asked for it: a page that is outdated) */
+export const checkPack = async (u: PackUpdater, mode: PackUpdate, now = false): Promise<void> => {
   if (busy || mode === false) return;
   let own = u.inUse();
   const server = u.server();
@@ -310,12 +311,18 @@ export const checkPack = async (u: PackUpdater, mode: PackUpdate): Promise<void>
     }
     await install(file, latest.version, latest.preview === true);
     previewNow();
+    if (now) {
+      offered = latest.version;
+      u.use(file);
+      setTimeout(() => passed(file), 10000);
+      return;
+    }
     if (mode === 'next-launch' && !must && !latest.preview) return;
     // once a run (or again when it must)
     if (offered === latest.version && !must) return;
     offered = latest.version;
     const lang = u.lang() || '';
-    const now = await ActionSheet.select({
+    const chosen = await ActionSheet.select({
       title: must
         ? cmsText('pack.must', 'The app has new content: it loads it now.', lang)
         : latest.preview
@@ -323,7 +330,7 @@ export const checkPack = async (u: PackUpdater, mode: PackUpdate): Promise<void>
           : cmsText('pack.updated', 'The app has new content.', lang),
       options: [{ label: cmsText('pack.now', 'Load it now', lang), value: 'now' }, ...(must ? [] : [{ label: cmsText('pack.later', 'At the next start', lang), value: 'later' }])],
     });
-    if (now === 'now' || must) {
+    if (chosen === 'now' || must) {
       u.use(file);
       setTimeout(() => passed(file), 10000);
     }
@@ -354,6 +361,17 @@ export const startPackUpdates = (u: PackUpdater, mode: PackUpdate) => {
 export const packOnFront = (u: PackUpdater, mode: PackUpdate) => {
   if (!started || mode === false || appState() !== 'active') return;
   if (Date.now() - (readState().lastCheck || 0) >= HOUR) void checkPack(u, mode);
+};
+
+/** a newer pack now (the visitor asked: a page that is outdated); true: its pages are used */
+export const updatePackNow = async (): Promise<boolean> => {
+  if (!active || active.mode === false) return false;
+  const u = active.u;
+  // one on its way: after it
+  for (let i = 0; busy && i < 300; i++) await pause(200);
+  const before = u.inUse()?.version || 0;
+  await checkPack(u, 'ask', true);
+  return (u.inUse()?.version || 0) > before;
 };
 
 /** the preview of the content on this device: its code ('' none), whether the site took it, the preview version in use */

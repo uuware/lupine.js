@@ -124,13 +124,13 @@ Every sign-in answers `{ user, token }` and sets the cookie. `user` is `{ id: 'm
 | Route | Takes | Answers | Who |
 | --- | --- | --- | --- |
 | `GET /route` | `?path=/en/news/12` or `?id=home`; `lang`, `draft=1` | `{ route, site }` | anybody; `draft=1`: editors |
-| `POST /page-data` | `{ path, lang, params, sources, forms, menus }` | `{ data, missing, user, live?, collections?, menus?, panels? }` | anybody |
+| `POST /page-data` | `{ plan, path, lang, params }` | `{ data, missing, user, live?, collections?, menus?, panels? }` | anybody |
 | `GET /site` | | `{ site }` | anybody |
 | `GET /menu` | `?id=main&path=/en/news&lang=en` | `{ menu, panels }` | anybody |
 | `GET /files` | | `{ names }` (the text files at the root of the site) | anybody |
 
 - **route** finds the page of an address, as the site does. `route` has `status` (`200`, `404` or `403`), `lang`, `path`, `params` (of the path and the query), `page`, `frame`, `globals` (global blocks), `data` (the data sources of the page, read with the caller's rights), `user`, `menus`, `collections` (the fields that the caller may fill in on its forms), `live`. A page that isn't there, or that the caller may not see, still answers HTTP 200: `route.status` is `404` or `403` and `route.page` is the page `404` or `403` of the site.
-- **page-data**: an app that brought its pages along asks only for their data. `sources` are data sources as in a page; they run with the caller's rights. `missing` is true when a record a source needs is not there.
+- **page-data**: an app that has its pages in a pack asks only for their data. `plan` is the id of what the page needs (its data sources, forms and menus), which the site keeps when the pack is made or released; the app sends no sources or expressions of its own. They run with the caller's rights. `409 page_outdated`: the site doesn't know the id, or the page's form no longer gives what its flow or collection needs; the app offers the new page. `missing` is true when a record a source needs is not there.
 - **menu**: a menu as the caller sees it. `path` marks the active item. No such menu: `404` `no_menu`.
 
 ## Collections

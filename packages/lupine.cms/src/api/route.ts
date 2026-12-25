@@ -7,6 +7,7 @@ import { slotsData } from './slots';
 import { accessOf, DataSource, I18nText, isObject, MenuView, PageDoc, RouteResult, sameLang, SiteInfo, Value } from '../shared/model';
 import { MenuContext, menuAlone, resolveMenus } from './menus';
 import { findRoute, splitLang } from '../shared/routes';
+import { limitCost } from '../shared/expr';
 import { pickText, resolveNamed, resolveValue, ValueScope } from '../shared/values';
 import { FormUse, formsIn, liveNamesOf, refsOf } from '../shared/page-parts';
 import { DocSet, draftSet, getSite, publishedSet } from './store';
@@ -195,27 +196,22 @@ const keyLive = async (sources: { [name: string]: DataSource } | undefined, data
  * field; the flow decides what is saved)
  */
 const formCollections = async (forms: FormUse[], who: () => Promise<Who>) => {
+  // each collection: does a form of it send to a flow that the visitor may run
   const viaFlow = new Map<string, boolean>();
-  const flows = new Set<string>();
   for (const f of forms.slice(0, 50)) {
     if (typeof f?.collection !== 'string' || !f.collection) continue;
-    viaFlow.set(f.collection, (viaFlow.get(f.collection) || false) || !!f.flow);
-    if (typeof f.flow === 'string' && f.flow) flows.add(f.flow);
-  }
-  let mayFlow = false;
-  for (const f of flows) {
-    const def = await getFlow(f);
-    if (def && mayRunFlow(def, await who())) mayFlow = true;
+    const def = typeof f.flow === 'string' && f.flow && !viaFlow.get(f.collection) ? await getFlow(f.flow) : undefined;
+    viaFlow.set(f.collection, !!viaFlow.get(f.collection) || (!!def && mayRunFlow(def, await who())));
   }
   let collections: { [name: string]: FormCollection } | undefined;
   for (const [name, flow] of viaFlow) {
     const def = await getCollection(name);
-    if (def) (collections ||= {})[name] = await formCollection(def, flow && mayFlow ? { user: (await who()).user, editor: true } : await who());
+    if (def) (collections ||= {})[name] = await formCollection(def, flow ? { user: (await who()).user, editor: true } : await who());
   }
   return collections;
 };
 
-/** what a page brought along in the app (its own definition) asks for: POST /api/cms/page-data */
+/** what a page of an app's pack needs: its plan, kept by the site (page-plans.ts), and the address and params the app sent */
 export interface PageDataQuery {
   /** the address of the page (without the language): its params come with it */
   path?: string;
@@ -230,7 +226,7 @@ export interface PageDataQuery {
 }
 
 /**
- * The data of a page whose definition the app brought along: its data sources run here with the visitor's rights
+ * The data of a page of an app's pack: its data sources run here with the visitor's rights
  * (as those of a page of the server do: the rules of the collections decide what they get), with who is signed in, the
  * fields of its forms, its menus and the live counters. missing: a record it needs is not there (a 404).
  */
@@ -314,7 +310,8 @@ const loadData = async (sources: { [name: string]: DataSource }, ctx: DataContex
   const scope = {
     lang: ctx.lang,
     defaultLang: ctx.lang,
-    scope: { params: ctx.params, lang: ctx.lang, site: { url: originOf(ctx.req) }, user: ctx.user ? { id: ctx.user.id, name: ctx.user.name, roles: ctx.user.roles || [] } : null, data } as { [k: string]: unknown },
+    // (all the expressions of the page together: limitCost)
+    scope: limitCost({ params: ctx.params, lang: ctx.lang, site: { url: originOf(ctx.req) }, user: ctx.user ? { id: ctx.user.id, name: ctx.user.name, roles: ctx.user.roles || [] } : null, data } as { [k: string]: unknown }),
   };
   for (const name of Object.keys(sources)) {
     const s = sources[name];
@@ -335,14 +332,14 @@ const loadData = async (sources: { [name: string]: DataSource }, ctx: DataContex
         if (s.notFound && (s.one || s.id !== undefined || s.key) && !data[name]) missing = true;
       } else if (s.from === 'aggregate') {
         const def = await getCollection(s.collection);
-        const filter = s.filter ? (bindFilter(s.filter, (v) => resolveValue(v as Value, scope)) as Filter) : undefined;
+        const filter = s.filter ? (bindFilter(s.filter, scope.scope) as Filter) : undefined;
         data[name] = def ? await aggregateRecords(def, { filter, group: s.group, measures: s.measures, sort: s.sort, limit: s.limit, expand: s.expand }, await who()) : null;
       } else if (s.from === 'history') {
         const def = await getCollection(s.collection);
         const id = Number(resolveValue(s.id, scope));
         data[name] = def && Number.isInteger(id) ? historyShown(def, await recordHistory(def, id, await who(), s.limit), ctx.lang) : null;
       } else if (s.from === 'slots') {
-        data[name] = await slotsData(s, (v) => resolveValue(v as Value, scope));
+        data[name] = await slotsData(s, (v) => resolveValue(v as Value, scope), scope.scope);
       } else if (s.from === 'flow') {
         // run to open a page (init): only its reading steps; logged when it fails
         const def = await getFlow(s.flow);
@@ -439,7 +436,7 @@ const keepFields = (f: Filter, fields: Set<string>): Filter | undefined => {
 const collectionData = async (s: Extract<DataSource, { from: 'collection' }>, scope: ValueScope, who: Who) => {
   const def = await getCollection(s.collection);
   if (!def) return null;
-  let filter = s.filter ? (bindFilter(s.filter, (v) => resolveValue(v as Value, scope)) as Filter) : undefined;
+  let filter = s.filter ? (bindFilter(s.filter, scope.scope) as Filter) : undefined;
   if (s.key) {
     // a secret of its own, as the collection allows (byKey): its field, a value long enough, only its fields (some
     // of them: fields) and the filter (a table in use) by those fields

@@ -3,7 +3,7 @@
 
 import { Child, Style, TextStyle, untrack } from 'lupine.native.core';
 import { CmsNode, isDynamic, isObject, Value } from '../shared/model';
-import { resolveText, resolveValue } from '../shared/values';
+import { resolveText, resolveValue, Settled } from '../shared/values';
 import type { Block } from '../blocks/registry';
 import { RenderCtx, scopeOf } from './context';
 import { inheritText, NodeStyle, toStyle } from './style';
@@ -50,6 +50,7 @@ export interface BlockArgs {
 /** a value changes with the data or the state: bindings, expressions, {{ }} in a text */
 export const isLive = (v: unknown): boolean => {
   if (typeof v === 'string') return v.includes('{{');
+  if (v instanceof Settled) return false;
   if (Array.isArray(v)) return v.some(isLive);
   if (isDynamic(v)) return true;
   if (isObject(v)) return Object.values(v).some(isLive);

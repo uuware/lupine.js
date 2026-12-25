@@ -196,7 +196,9 @@ defineAction({
   run: async (o, ctx) => {
     if (empty(o.value)) return true;
     const def = await collection(o.collection);
-    const filter: Filter = { [String(o.by)]: o.value };
+    // (an object sent as the value is no filter of its own)
+    if (typeof o.value === 'object') return (fail(ctx, o, 'type'), false);
+    const filter: Filter = { [String(o.by)]: { _eq: o.value } };
     if (!empty(o.except)) filter.id = { _neq: idOf(o.except) };
     const r = await listRecords(def, { filter, limit: 1, fields: ['id'] }, asFlow(ctx));
     if (r.total) fail(ctx, o, 'unique');

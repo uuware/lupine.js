@@ -10,17 +10,19 @@
 
 import { appState, Child, createEffect, createSignal, insets, networkState, onCleanup, Platform, serverRequest, setMeta, setStatus, setTitle, Show, Spinner, Text, untrack, View } from 'lupine.native.core';
 import { setHeadHtml } from 'lupine.core';
-import { Button, col, Icon, OverlayHost, Pages, Route, router, syncAppearance, useShown } from 'lupine.native.components';
+import { Button, col, Icon, OverlayHost, Pages, Route, router, syncAppearance, Toast, useShown } from 'lupine.native.components';
 import * as icons from 'lupine.core/icons';
 import { CmsNode, PageDoc, RouteResult, SiteInfo } from '../shared/model';
 import { pickText, resolveText } from '../shared/values';
 import { RenderCtx, scopeOf, setShownDoc, shownDoc } from './context';
-import { cmsReloads, cmsServer, keptAnswer, setMediaBase, loadRoute, pageAnswer, reloadPages, RouteAnswer, RouteRequest, watchLive } from './client';
+import { cmsReloads, cmsServer, keptAnswer, setMediaBase, loadRoute, pageAnswer, reloadPages, RouteAnswer, RouteRequest, takeFromServer, watchLive } from './client';
 import { appLang, followLang, pathIn, setNavigator, splitLang } from './nav';
 import { renderDoc, renderNode } from './render';
 import { cmsText } from '../shared/i18n';
 import { packInUse, packUpdateMode, usePackFile } from './pack';
-import { PackUpdater, packOnFront, startPackUpdates } from './pack-update';
+import { PackUpdater, packOnFront, startPackUpdates, updatePackNow } from './pack-update';
+import { getBlock } from '../blocks/registry';
+import { walk } from '../shared/tree';
 
 /** the first page is being made: on the web it is the server's (its html stays until it is made here); an app shows what it kept */
 let booting = true;
@@ -30,7 +32,7 @@ const FRESH_FOR = 5 * 60 * 1000;
 const RETRY_OFFLINE = 15000;
 
 /** what of a page needs it to be made again: all but its data (another visitor signed in, other menus or fields of forms) */
-const shapeOf = (r: RouteResult) => JSON.stringify([r.status, r.lang, r.page, r.frame, r.globals, r.user, r.menus, r.collections]);
+const shapeOf = (r: RouteResult) => JSON.stringify([r.status, r.lang, r.page, r.frame, r.globals, r.user, r.menus, r.collections, r.outdated]);
 
 /**
  * A loaded page: the frame around it, its title and description, the status on the server. request: how it is asked
@@ -79,6 +81,7 @@ export const CmsPage = (p: {
     ctxNow = ctx;
     setMediaBase(r.media);
     if (!p.editing) showMeta(r.page, ctx);
+    if (r.outdated) return <Outdated lang={r.lang} request={p.request} />;
     if (!r.page) return p.notFound ? p.notFound() : <NotFound status={r.status} lang={r.lang} />;
     if (!p.editing) followLiveData(r);
     return renderDoc(r.page, ctx, r.frame);
@@ -247,6 +250,48 @@ const NotFound = (p: { status: number; lang: string }) => {
       <Text style={{ fontSize: 48, fontWeight: '700', color: col('textTertiary') }}>{String(p.status)}</Text>
       <Text style={{ fontSize: 16, color: col('textSecondary') }}>{text}</Text>
       <Button title={cmsText('site.home', 'Home', p.lang)} onPress={() => router.navigate('/')} />
+    </View>
+  );
+};
+
+/** the blocks of a page that this app doesn't have (a page made for a newer version of the app) */
+const unknownBlocks = (r: RouteResult) => {
+  let n = 0;
+  for (const d of [r.page, r.frame, ...Object.values(r.globals || {})]) if (d) walk(d.root, (x) => void (x.type !== '$ref' && !x.hidden && !getBlock(x.type) && n++));
+  return n;
+};
+/**
+ * An app: the site doesn't take this page of its pack any more (the page changed, or what its form has to send): the
+ * visitor loads the new one, from a newer pack or, without one, from the server. A page with blocks that this app
+ * doesn't have needs a newer app.
+ */
+const Outdated = (p: { lang: string; request?: () => RouteRequest }) => {
+  const [busy, setBusy] = createSignal(false);
+  const [oldApp, setOldApp] = createSignal(false);
+  const load = async () => {
+    const r = p.request && untrack(p.request);
+    if (!r || untrack(busy)) return;
+    setBusy(true);
+    try {
+      // (the pages shown are asked again when a newer pack is used)
+      if (await updatePackNow()) return;
+      takeFromServer(r);
+      const a = await loadRoute(r, { fresh: true });
+      if (!a || a.stale) Toast.error(cmsText('site.noAnswer', 'The site does not answer.', p.lang));
+      else if (unknownBlocks(a.route)) setOldApp(true);
+      else reloadPages();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View testID='cms-outdated' style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16, backgroundColor: col('bg') }}>
+      <Text style={{ fontSize: 16, color: col('textSecondary'), textAlign: 'center' }}>
+        {() => (oldApp() ? cmsText('site.updateApp', 'This page needs a newer version of the app. Update the app to use it.', p.lang) : cmsText('site.outdated', 'This page has a new version. Load it to go on.', p.lang))}
+      </Text>
+      <Show when={() => !oldApp()}>
+        <Button testID='cms-outdated-load' title={cmsText('site.loadNew', 'Load the new version', p.lang)} loading={busy} onPress={() => void load()} />
+      </Show>
     </View>
   );
 };

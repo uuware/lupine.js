@@ -102,6 +102,8 @@ npx lupine-cms app-pack info apps/shop/app/src/pages.lcp
 - Without `CMS_PACK_KEY` (or empty) the packs are not encrypted. An app reads only packs made with the key it was built with: built without one, only packs without one. So keep the key once packs are released: after a change, the apps already installed can't read the new packs (they tell the visitor to update the app, below).
 - The web never uses it: the server renders its pages.
 
+- What a page needs of the server (its data sources and forms) is kept on the site by an id when the pack is made; the app sends only the id. So a visitor can't have the server work out expressions of their own, and the pages of older apps go on working. When a page can't go on (its form doesn't give a value that the flow or the collection needs by now, or the site doesn't know the page), the app says "This page has a new version" and loads it: a newer pack, or the page from the server. A page with blocks that the app doesn't have asks for a newer app.
+
 ### A newer pack without a new app
 
 ```bash
@@ -212,6 +214,8 @@ Bound values, conditions and the values of flow steps are expressions (`{{ }}` i
 | other | `if default empty boolean code(n)` (a random code) |
 
 In a flow written in code, a condition (`cond` of a check or an `if`, `when` of a step) is `{ $expr: 'input.n > 1' }` or `'{{ input.n > 1 }}'`. A plain text would always be true, so saving the flow refuses it.
+
+An expression never runs code: only these names, operators and functions, no JavaScript. `map`, `filter`, `find`, `sumOf` and `countOf` take an expression for each item, as a text in quotes: `sumOf(cart, 'price * qty')`. Data is never an expression: a `{{ }}` that a member writes into a record is shown as it is, and in a filter only the operators written in the page or the step count. An expression takes at most 200,000 steps (a list of 5,000 rows is fine), all those of a page's data 1,000,000; over it the value is empty and the server's log names the expression.
 
 The names a page has: `params` (of the address), `state` (values of the page), `user` (the member), `lang`, `path`, the data sources by their names, `item` inside a List. A flow has `input`, `steps`, `vars`, `user`, `env`.
 

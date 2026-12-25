@@ -106,6 +106,9 @@ export const zhSite: CmsTexts = {
     noSuchPage: '没有这个页面。', // There is no such page.
     home: '首页', // Home
     noAnswer: '无法连接服务器。', // The site does not answer.
+    outdated: '这个页面有新版本，加载后才能继续使用。', // This page has a new version. Load it to go on.
+    loadNew: '加载新版本', // Load the new version
+    updateApp: '这个页面需要更新版本的 App，请更新 App 后使用。', // This page needs a newer version of the app. Update the app to use it.
     tryAgain: '重试', // Try again
     updating: '正在更新…', // Updating…
     offline: '离线 · 联网后自动更新', // Offline · updates when online

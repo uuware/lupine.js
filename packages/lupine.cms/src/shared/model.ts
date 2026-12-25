@@ -351,6 +351,8 @@ export interface RouteResult {
   media?: string;
   /** the live data sources: the numbers of changes of their collections when the data was read (live.ts) */
   live?: { [name: string]: number };
+  /** an app: the site doesn't take this page of its pack any more (what it needs or sends changed): no page */
+  outdated?: boolean;
 }
 
 /** the settings of a site that the renderer needs */

@@ -18,11 +18,14 @@ import {
 } from './app-packs';
 import { CmsNode, newDoc, PageDoc } from '../shared/model';
 import type { CmsBundle } from '../shared/bundle';
+import './flow-actions';
 import { cmsTestSite } from './testing';
 import { appPackEntries } from './app-pack';
 import { putMedia } from './media';
 import { mediaStore } from './media-store';
-import { pageData } from './route';
+import { keepPlans, planData } from './page-plans';
+import { getCollection, saveCollection } from './collections';
+import { deleteFlow, saveFlow } from './flows';
 import { makePack, readPack } from '../static/pack.mjs';
 import { packedPage, setCmsPack } from '../render/pack';
 
@@ -111,7 +114,11 @@ test('app-pack: what goes in, the file, the pages of an app', async (t) => {
 
   setCmsPack({ read: (name) => pack.text(name) });
   t.after(() => setCmsPack(null));
-  const ask = (q: any) => pageData(q, req, async () => null);
+  // the site keeps what the pages need by its id (the pack of the CLI, released or not); the app sends only the id
+  const ask = async (q: any) => (await planData(q, req, async () => null))!;
+  assert.strictEqual(await planData({ plan: all.boot.plans.posts, path: '/posts' }, req, async () => null), null, 'not kept yet');
+  await keepPlans(all.plans);
+  assert.strictEqual(all.boot.plans['zh:posts'], undefined, 'the same in every language: once');
 
   // a page that needs nothing of the server: whole at once (its frame, blocks, menus for this visitor, static data)
   const home = packedPage({ path: '/' }, true)!;
@@ -131,7 +138,8 @@ test('app-pack: what goes in, the file, the pages of an app', async (t) => {
   assert.deepStrictEqual(hm.menus!.main.items.map((i) => i.label), ['Home', 'Posts', 'Members']);
   assert.strictEqual(hm.user?.name, 'Mo');
   // the app doesn't know who is signed in: it asks
-  assert.deepStrictEqual(packedPage({ path: '/' }, false)!.ask?.sources, { hello: { from: 'static', value: 'there' } });
+  assert.deepStrictEqual(packedPage({ path: '/' }, false)!.ask, { plan: all.boot.plans.home, path: '/', lang: 'en', params: {} });
+  assert.deepStrictEqual((await ask(packedPage({ path: '/' }, false)!.ask)).data, { hello: 'there' });
   // the copy of a language
   const zh = (await packedPage({ path: '/zh' }, true)!.finish(null, null, origin)).route;
   assert.strictEqual(zh.page?.id, 'zh:home');
@@ -139,14 +147,16 @@ test('app-pack: what goes in, the file, the pages of an app', async (t) => {
 
   // data of the server: one request, its data sources, the menu of records; then the page with them
   const posts = packedPage({ path: '/posts?page=1' }, true)!;
-  assert.deepStrictEqual(posts.ask && { path: posts.ask.path, params: posts.ask.params, menus: posts.ask.menus, sources: Object.keys(posts.ask.sources) }, { path: '/posts', params: { page: '1' }, menus: ['cats'], sources: ['list'] });
+  assert.deepStrictEqual(posts.ask, { plan: all.boot.plans.posts, path: '/posts', lang: 'en', params: { page: '1' } });
+  const plan = all.plans.get(all.boot.plans.posts)!;
+  assert.deepStrictEqual([Object.keys(plan.sources), plan.menus], [['list'], ['cats']]);
   const p = (await posts.finish(await ask(posts.ask), null, origin)).route;
   assert.deepStrictEqual((p.data.list as any).items.map((x: any) => x.title).sort(), ['First', 'Second']);
   assert.deepStrictEqual(p.menus!.cats.items[0].items.map((i) => i.label).sort(), ['First', 'Second']);
   assert.deepStrictEqual(p.menus!.main.items.find((i) => i.label === 'Posts')?.active, true);
   // a form: the fields of its collection come with it
   const contact = packedPage({ path: '/contact' }, true)!;
-  assert.deepStrictEqual(contact.ask?.forms, [{ collection: 'post' }]);
+  assert.deepStrictEqual(all.plans.get(contact.ask!.plan)!.forms, [{ collection: 'post' }]);
   assert.ok((await contact.finish(await ask(contact.ask), null, origin)).route.collections?.post);
   // a record by the address; one that isn't there: the page 404 of the pack
   const one = packedPage({ path: '/p/2' }, true)!;
@@ -155,6 +165,23 @@ test('app-pack: what goes in, the file, the pages of an app', async (t) => {
   const nf = (await none.finish(await ask(none.ask), null, origin)).route;
   assert.strictEqual(nf.status, 404);
   assert.strictEqual(nf.page?.id, '404');
+
+  // an expression of a visitor's own is not taken, whatever comes with it
+  for (const q of [{}, { plan: 'x' }, { plan: 'f'.repeat(32) }, { sources: { a: { from: 'static', value: { $expr: '1 + 1' } } } }]) assert.strictEqual(await planData(q as any, req, async () => null), null);
+  const extra: any = await planData({ ...home.ask, plan: all.boot.plans.home, sources: { a: { from: 'static', value: 1 } }, forms: [{ collection: 'post' }] } as any, req, async () => null);
+  assert.deepStrictEqual([extra.data, extra.collections], [{ hello: 'there' }, undefined]);
+
+  // the collection needs a value that the form of the pack doesn't give: the page is outdated, until a pack is made of it
+  const def = (await getCollection('post'))!;
+  const fields = [...def.fields, { name: 'phone', type: 'text' as const, required: true }];
+  await saveCollection({ ...def, fields, access: { ...def.access, create: [{ roles: ['public'], fields: ['title'] }] } }, 1, 'ed');
+  assert.ok(await ask(contact.ask), 'a value that visitors may not write is not missing');
+  await saveCollection({ ...def, fields, access: { ...def.access, create: [{ roles: ['public'] }] } }, 2, 'ed');
+  assert.strictEqual(await planData(contact.ask!, req, async () => null), null);
+  assert.ok(await planData(posts.ask!, req, async () => null), 'the other pages go on');
+  assert.deepStrictEqual(contact.outdated(null).route, { status: 200, lang: 'en', path: '/contact', params: {}, globals: {}, data: {}, user: null, outdated: true });
+  await keepPlans((await appPackEntries({ app: 'demo', version: 4 })).plans);
+  assert.ok(await planData(contact.ask!, req, async () => null), 'released again as it is: the editors know');
 
   // not in the pack: the server's (only for some; a path the pack doesn't know, a newer page)
   assert.strictEqual(packedPage({ path: '/secret' }, true), undefined);
@@ -376,4 +403,51 @@ test('app-pack: made in the designer, previews with a code, rollback, delete, th
   assert.deepStrictEqual((await packAdmins()).editors.map((e) => `${e.id}:${e.name}`), ['e1:Ed']);
   await setPackAdmins(['e1', 'e1', '']);
   assert.deepStrictEqual([(await packAdmins()).admins, await mayChangePacks(ed)], [['e1'], true]);
+});
+
+test('app-pack: a form of an old pack and its flow; what a pack may hold', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cms-packs-'));
+  const flow = (fields: string[], more: any[] = []) => ({ name: 'order', trigger: { type: 'form' as const }, access: { roles: ['public'] }, steps: [{ id: 'need', type: 'check.required', opts: { fields } }, ...more] });
+  const button = { id: 'b', type: 'Button', props: { text: 'Call me' }, events: { press: [{ action: 'flow.run', flow: 'order', input: { name: 'x', phone: '{{state.p}}' } }] } } as CmsNode;
+  const form = node('f', 'Form', { collection: 'orders', flow: 'order', extra: { items: [] } }, { default: [node('f1', 'FormField', { field: 'name' })] });
+  const site = await cmsTestSite({
+    lupineCms: 1,
+    site: { langs: ['en'] },
+    collections: [{ name: 'orders', fields: [{ name: 'name', type: 'text' }] }],
+    flows: [flow(['name', 'items'])],
+    pages: [doc('buy', 'page', '/buy', [form]), doc('call', 'page', '/call', [button])],
+  } as any);
+  apiCache.set(apiCache.KEYS.APP_DATA, { dataPath: dir } as any);
+  t.after(async () => {
+    await site.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+  const v = await buildAppPack('shop', 'ed');
+  const pack = readPack(new Uint8Array((await mediaStore().get(`packs/shop/${v.version}.lcp`))!.data), (b) => zlib.inflateRawSync(b));
+  const boot = JSON.parse(pack.text('boot')!);
+  const ok = async (id: string) => !!(await planData({ plan: boot.plans[id], path: '/' }, req, async () => null));
+  assert.deepStrictEqual([await ok('buy'), await ok('call')], [true, true]);
+  // the flow needs a phone now: the form doesn't give it, the button does
+  await saveFlow(flow(['name', 'items', 'phone']) as any, 1, 'ed');
+  assert.deepStrictEqual([await ok('buy'), await ok('call')], [false, true]);
+  // needed only sometimes: the form may go on
+  await saveFlow({ ...flow(['name', 'items'], [{ id: 'p', type: 'check.required', when: '{{ input.call }}', opts: { fields: ['phone'] } }]) } as any, 2, 'ed');
+  assert.deepStrictEqual([await ok('buy'), await ok('call')], [true, true]);
+  await deleteFlow('order');
+  assert.deepStrictEqual([await ok('buy'), await ok('call')], [false, false]);
+
+  // a file made by hand: the name of its app, its docs, its plans
+  const send = (change: (e: [string, any][]) => [string, any][]) => {
+    const e: [string, any][] = pack.names().map((n) => [n, n === 'boot' ? { ...boot, version: 9 } : JSON.parse(pack.text(n)!)]);
+    return putAppPack('shop', Buffer.from(makePack('shop', change(e).map(([k, x]) => [k, JSON.stringify(x)] as [string, string]), (b) => zlib.deflateRawSync(b))), 'ed');
+  };
+  const inBoot = (more: object) => (e: [string, any][]) => e.map(([k, x]) => [k, k === 'boot' ? { ...x, ...more } : x] as [string, any]);
+  await assert.rejects(send(inBoot({ app: 'x/../../y' })), /not of shop/);
+  await assert.rejects(send(inBoot({ format: 1 })), /older lupine.cms/);
+  await assert.rejects(send(inBoot({ plans: {} })), /plans/);
+  await assert.rejects(send((e) => [...e, ['m/../../x', 1]]), /name of a picture/);
+  await assert.rejects(send((e) => [...e, ['x/y', 1]]), /Not known/);
+  await assert.rejects(send((e) => e.map(([k, d]) => [k, k === 'd/buy' ? { ...d, data: { a: { from: 'static', value: 1 } } } : d])), /plans/);
+  await assert.rejects(send((e) => e.map(([k, d]) => [k, k === 'd/buy' ? { ...d, root: { ...d.root, style: { base: { color: '</style>' } } } } : d])), /style/);
+  assert.strictEqual((await send((e) => e)).version, 9);
 });

@@ -20,7 +20,8 @@ import { openLive, touch, waitForChange } from './live';
 import { errorsOf, validateDoc } from '../shared/validate';
 import { cmsText } from '../shared/i18n';
 import { pickText } from '../shared/values';
-import { adminMenuOf, CmsUser, pageData, PageDataQuery, resolveRoute } from './route';
+import { adminMenuOf, CmsUser, resolveRoute } from './route';
+import { keepPlans, planData, PlanQuery } from './page-plans';
 import { menuAlone } from './menus';
 import { AppPackQuery, appPackEntries } from './app-pack';
 import {
@@ -356,9 +357,13 @@ export class CmsApi implements IApiBase {
       const open = !draft && !personal && result.status === 200 && !(result.page && accessOf(result.page));
       return send(req, res, { status: 'ok', code: 'ok', message: 'OK.', route: result, site }, 200, open ? 'public, max-age=10' : 'no-store');
     }));
-    // the data of a page that an app brought along (its definition is in the app): its data sources run with the
-    // visitor's rights
-    r.post('/page-data', route(async (req, res) => ok(req, res, await pageData(body(req) as PageDataQuery, req, this.currentUser))));
+    // the data of a page of an app's pack, by the id of what the page needs (page-plans.ts: the site keeps it when the
+    // pack is made): its data sources run with the visitor's rights
+    r.post('/page-data', route(async (req, res) => {
+      const got = await planData(body(req) as PlanQuery, req, this.currentUser);
+      if (!got) return fail(req, res, 409, 'page_outdated', 'This page has changed: load the new one.');
+      return ok(req, res, got);
+    }));
     r.get('/site', route(async (req, res) => ok(req, res, { site: await getSite() })));
     // a menu of the site for the visitor (an app's own navigation): ?id=main&path=/en/news (the active item)&lang=
     r.get('/menu', route(async (req, res) => {
@@ -1227,7 +1232,10 @@ export class CmsApi implements IApiBase {
     r.post('/release/app-pack', released(async (req, res) => {
       const b = body(req) as AppPackQuery;
       if (typeof b.app === 'string' && /^[A-Za-z0-9._-]{1,60}$/.test(b.app)) await setAppPackOptions(b.app, b);
-      return ok(req, res, { ...(await appPackEntries(b)) });
+      const made = await appPackEntries(b);
+      await keepPlans(made.plans);
+      const { plans, ...answer } = made;
+      return ok(req, res, { ...answer });
     }));
     r.post('/release', released(async (req, res) => {
       const b = body(req);

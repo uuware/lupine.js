@@ -120,6 +120,9 @@ export const authHeaders = (): { [k: string]: string } => {
 };
 
 const memory = new Map<string, RouteAnswer>();
+/** pages of the pack taken from the server instead, until the next start: the site doesn't take the pack's any more */
+const fromServer = new Set<string>();
+export const takeFromServer = (r: RouteRequest) => void fromServer.add(queryOf(r));
 /** the requests on their way (the page of the app's start, asked before its pages are made: preloadPage) */
 const asking = new Map<string, Promise<RouteAnswer | undefined>>();
 /** how long a page may take to come (then: the server doesn't answer) */
@@ -180,7 +183,7 @@ export const keptAnswer = async (r: RouteRequest): Promise<RouteAnswer | undefin
   if (!keep || r.draft) return undefined;
   const key = queryOf(r);
   const k = knownUser();
-  const packed = packedPage(r, k.known);
+  const packed = fromServer.has(key) ? undefined : packedPage(r, k.known);
   if (packed) {
     if (!packed.ask) return askPacked(key, packed, k.user);
     const got = keptGot(key);
@@ -240,7 +243,7 @@ const askRoute = async (r: RouteRequest, opts: { fresh?: boolean }): Promise<Rou
   // a page of the app's pack: only its data from the server
   if (keep && !r.draft) {
     const k = knownUser();
-    const packed = packedPage(r, k.known);
+    const packed = fromServer.has(key) ? undefined : packedPage(r, k.known);
     if (packed) return askPacked(key, packed, k.user);
   }
   try {
@@ -288,6 +291,8 @@ const askPacked = async (key: string, packed: PackedPage, known: ShownUser | nul
       } as any),
     );
     const json: any = await withTimeout(response.json());
+    // the site doesn't take this page of the pack any more: not what was kept of it either (it could not be sent)
+    if (json?.code === 'page_outdated') return packed.outdated(known);
     if (json?.status !== 'ok') throw new Error(json?.code || `http_${response.status}`);
     const got: PageDataGot = { data: json.data || {}, missing: !!json.missing, user: json.user ?? null, live: json.live, collections: json.collections, menus: json.menus, panels: json.panels };
     setKnownUser(got.user ?? null);

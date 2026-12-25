@@ -5,7 +5,7 @@
 import { Child, Show, Text, View } from 'lupine.native.core';
 import { col } from 'lupine.native.components';
 import { CmsNode, PageDoc } from '../shared/model';
-import { resolveValue } from '../shared/values';
+import { resolveValue, Settled } from '../shared/values';
 import { getBlock } from '../blocks/registry';
 import { makeArgs } from './args';
 import { RenderCtx, scopeOf } from './context';
@@ -43,9 +43,15 @@ const renderRef = (node: CmsNode, ctx: RenderCtx): Child => {
   return ctx.editing ? <View testID={`n:${node.id}`}>{inner}</View> : inner;
 };
 
-/** a card (a document of kind card, or a global block) with the data of ctx (item …); props: its exposed props */
-export const renderCard = (id: string, ctx: RenderCtx, props?: { [name: string]: unknown }): Child =>
-  renderRef({ id: `card:${id}`, type: '$ref', ref: id, ...(props ? { overrides: props as any } : {}) }, { ...ctx, editing: false });
+/**
+ * a card (a document of kind card, or a global block) with the data of ctx (item …); props: its exposed props, worked
+ * out already (they are data now: not worked out again)
+ */
+export const renderCard = (id: string, ctx: RenderCtx, props?: { [name: string]: unknown }): Child => {
+  const overrides: { [name: string]: any } = {};
+  for (const k of Object.keys(props || {})) overrides[k] = new Settled(props![k]);
+  return renderRef({ id: `card:${id}`, type: '$ref', ref: id, ...(props ? { overrides } : {}) }, { ...ctx, editing: false });
+};
 
 const Missing = (p: { node: CmsNode; text: string }) => (
   <View testID={`n:${p.node.id}`} style={{ padding: 8, borderWidth: 1, borderColor: col('error'), backgroundColor: col('errorBg') }}>

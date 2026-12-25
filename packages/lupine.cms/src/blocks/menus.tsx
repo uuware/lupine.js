@@ -8,7 +8,7 @@ import { col, Icon, showPopover, theme, webHref } from 'lupine.native.components
 import * as icons from 'lupine.core/icons';
 import type { MenuLink } from '../shared/model';
 import { isObject } from '../shared/model';
-import { resolveText } from '../shared/values';
+import { resolveText, Settled } from '../shared/values';
 import type { BlockArgs } from '../render/args';
 import { scopeOf } from '../render/context';
 import { isExternal, navigator, pathIn } from '../render/nav';
@@ -76,7 +76,7 @@ const ownLinks = (b: BlockArgs): MenuLink[] => {
       const items = conv(it.children, `${prefix}-${i}`);
       const external = !!link && isExternal(link);
       const active = !!link && !external && here === link.split(/[?#]/)[0];
-      return { id: `${prefix}-${i}`, label: resolveText(it.label, s), ...(link ? { href: link } : {}), ...(external ? { external } : {}), ...(it.icon ? { icon: it.icon } : {}), ...(active ? { active } : {}), ...(active || items.some((x) => x.trail) ? { trail: true } : {}), items };
+      return { id: `${prefix}-${i}`, label: resolveText(new Settled(it.label) as any, s), ...(link ? { href: link } : {}), ...(external ? { external } : {}), ...(it.icon ? { icon: it.icon } : {}), ...(active ? { active } : {}), ...(active || items.some((x) => x.trail) ? { trail: true } : {}), items };
     });
   return conv(b.get('items'), b.node.id);
 };

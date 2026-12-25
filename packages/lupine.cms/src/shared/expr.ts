@@ -1,6 +1,11 @@
 // A small expression language for pages and flows, parsed here (no eval, no Function): literals, paths into the data
 // (item.title, news[0].price, params.id), + - * / %, comparisons, && || !, a ? b : c, and the functions of FUNCTIONS
 // only. A path never reaches __proto__, constructor or prototype. Strings in pages may hold {{ expression }} parts.
+//
+// Only what was written in a definition (a page, a flow, a collection) is an expression, never data: the expression of
+// map, filter, find, sumOf and countOf is a text in quotes, read when the whole is parsed, so a value of a visitor is
+// not run as one. And what it may cost is limited: the steps of an expression, those of a request or a run
+// (limitCost), the length of a text it makes.
 
 type Node =
   | { k: 'lit'; v: unknown }
@@ -8,7 +13,8 @@ type Node =
   | { k: 'un'; op: string; a: Node }
   | { k: 'bin'; op: string; a: Node; b: Node }
   | { k: 'cond'; c: Node; a: Node; b: Node }
-  | { k: 'call'; name: string; args: Node[] }
+  /** each: the expression for each item (map, filter …) */
+  | { k: 'call'; name: string; args: Node[]; each?: Node }
   | { k: 'list'; items: Node[] }
   | { k: 'obj'; keys: string[]; values: Node[] }
   | { k: 'member'; o: Node; key: string | Node };
@@ -16,6 +22,11 @@ type Node =
 type Tok = { t: 'num' | 'str' | 'id' | 'op' | 'end'; v: string; at: number };
 
 export class ExprError extends Error {}
+
+/** the longest expression */
+export const MAX_EXPR = 10_000;
+/** the functions with an expression for each item of a list */
+const EACH_NAMES = new Set(['map', 'filter', 'find', 'sumOf', 'countOf']);
 
 const OPS = ['===', '!==', '==', '!=', '<=', '>=', '&&', '||', '??', '<', '>', '+', '-', '*', '/', '%', '!', '?', ':', '(', ')', '[', ']', '{', '}', ',', '.'];
 
@@ -144,6 +155,11 @@ const parse = (src: string): Node => {
         }
         expect(')');
         if (!Object.prototype.hasOwnProperty.call(FUNCTIONS, t.v)) throw new ExprError(`unknown function ${t.v}()`);
+        if (EACH_NAMES.has(t.v)) {
+          const own = args[1];
+          if (own && !(own.k === 'lit' && typeof own.v === 'string')) throw new ExprError(`${t.v}(): the expression for each item is a text in quotes`);
+          return { k: 'call', name: t.v, args: args.slice(0, 1), each: parse(own ? String((own as { v: unknown }).v) : 'item') };
+        }
         return { k: 'call', name: t.v, args };
       }
       const parts: (string | Node)[] = [t.v];
@@ -220,21 +236,81 @@ export const getPath = (scope: unknown, path: string): unknown => {
 };
 
 const num = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0);
-const str = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+// ---- what an expression may cost
+
+/** the steps of one expression: a step is a part of it worked out, an item looked at, about 100 characters made */
+export const MAX_STEPS_EXPR = 200_000;
+/** the steps of all expressions of a request (page-data, the data of a page) */
+export const MAX_STEPS_REQUEST = 1_000_000;
+/** the longest text an expression makes */
+export const MAX_TEXT = 1_000_000;
+export interface Budget {
+  left: number;
+}
+const budgets = new WeakMap<object, Budget>();
+/** the expressions that read this scope share these steps (a request, a run of a flow), besides the limit of each */
+export const limitCost = <T extends object>(scope: T, steps = MAX_STEPS_REQUEST): T => {
+  budgets.set(scope, { left: steps });
+  return scope;
+};
+/** a scope made of another (a run inside a run, the same in another language) uses up the steps of that one */
+export const shareCost = <T extends object>(scope: T, of: object): T => {
+  const b = budgets.get(of);
+  if (b) budgets.set(scope, b);
+  return scope;
+};
+/** the limit of the expression that is worked out now (evaluate is not async); none outside of one */
+let budget: Budget = { left: Infinity };
+const spend = (n: number) => {
+  budget.left -= n;
+  if (budget.left < 0) throw new ExprError('it takes too long');
+};
+/** a text about to be made, by its length */
+const making = (length: number) => {
+  if (length > MAX_TEXT) throw new ExprError('it makes a text that is too long');
+  spend(length / 100);
+};
+/** about how long the JSON of a value is (looks no further than the limit) */
+const jsonLength = (v: unknown): number => {
+  let n = 0;
+  const go = (x: unknown) => {
+    n += typeof x === 'string' ? x.length + 2 : 5;
+    if (n > MAX_TEXT) return;
+    if (Array.isArray(x)) for (const y of x) go(y);
+    else if (x && typeof x === 'object') for (const k of Object.keys(x)) (n += k.length + 3), go((x as any)[k]);
+  };
+  go(v);
+  return n;
+};
+const str = (v: unknown): string => {
+  if (v === null || v === undefined) return '';
+  if (typeof v !== 'object') return String(v);
+  making(jsonLength(v));
+  return JSON.stringify(v) ?? '';
+};
+/** texts put together, checked before they are */
+const glue = (parts: string[], sep = '') => {
+  let n = sep.length * Math.max(0, parts.length - 1);
+  for (const p of parts) n += p.length;
+  making(n);
+  return parts.join(sep);
+};
 /**
  * a Markdown text as plain text (a description of a page, a feed): blocks of code, pictures and tags away, the text of
- * links, the marks of titles, lists, quotes, bold and code away; at most n characters (n > 0: … at the end)
+ * links, the marks of titles, lists, quotes, bold and code away; at most n characters (n > 0: … at the end). Members
+ * write such texts: each pattern looks a limited way ahead (no text makes it slow), and only the start of a long one is read
  */
 export const plainText = (v: unknown, n = 0) => {
-  let s = str(v)
+  let s = (n > 0 ? str(v).slice(0, Math.max(20_000, n * 20)) : str(v))
     .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
-    .replace(/^\s*([-*_]\s*){3,}$/gm, ' ')
-    .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
-    .replace(/(^|[^\w*])\*(\S(?:.*?\S)?)\*(?!\w)/g, '$1$2')
+    .replace(/<[^<>]{0,1000}>/g, ' ')
+    .replace(/!\[[^[\]]{0,1000}\]\([^()]{0,1000}\)/g, ' ')
+    .replace(/\[([^[\]]{0,1000})\]\([^()]{0,1000}\)/g, '$1')
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d{1,9}[.)])[ \t]+/gm, '')
+    .replace(/^[ \t]*[-*_][-*_ \t]{2,}$/gm, ' ')
+    .replace(/(\*\*|__|~~)(?!\1)([^\n]{1,1000}?)\1/g, '$2')
+    .replace(/(^|[^\w*])\*(?!\s)([^*\n]{0,1000}[^\s*])\*(?!\w)/g, '$1$2')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
@@ -276,11 +352,11 @@ export const FUNCTIONS: { [name: string]: (...a: any[]) => unknown } = {
   upper: (v) => str(v).toUpperCase(),
   lower: (v) => str(v).toLowerCase(),
   trim: (v) => str(v).trim(),
-  concat: (...a) => a.map(str).join(''),
-  join: (list, sep = ', ') => (Array.isArray(list) ? list.map(str).join(str(sep)) : str(list)),
+  concat: (...a) => glue(a.map(str)),
+  join: (list, sep = ', ') => (Array.isArray(list) ? glue(list.map(str), str(sep)) : str(list)),
   split: (v, sep = ',') => str(v).split(str(sep)),
   slice: (v, a, b) => (Array.isArray(v) ? v.slice(num(a), b === undefined ? undefined : num(b)) : str(v).slice(num(a), b === undefined ? undefined : num(b))),
-  replace: (v, a, b) => str(v).split(str(a)).join(str(b)),
+  replace: (v, a, b) => glue(str(v).split(str(a)), str(b)),
   contains: (v, x) => (Array.isArray(v) ? v.includes(x) : str(v).includes(str(x))),
   startsWith: (v, x) => str(v).startsWith(str(x)),
   endsWith: (v, x) => str(v).endsWith(str(x)),
@@ -443,7 +519,7 @@ function trOf(v: unknown, lang: unknown): string {
   const k = keys.find((x) => x.toLowerCase() === l) ?? keys.find((x) => x.toLowerCase() === l.split('-')[0]) ?? keys.find((x) => typeof v[x] === 'string' && v[x] !== '');
   return k === undefined ? '' : String(v[k] ?? '');
 }
-/** the functions that work out an expression for each item of a list */
+/** the functions that work out an expression for each item of a list (EACH_NAMES) */
 const EACH: { [name: string]: (items: unknown[], at: (item: unknown, index: number) => unknown) => unknown } = {
   map: (items, at) => items.map(at),
   filter: (items, at) => items.filter((x, i) => !!at(x, i)),
@@ -461,6 +537,7 @@ const same = (a: unknown, b: unknown) =>
   a === b || (a == null && b == null) || (((typeof a === 'number' && typeof b === 'string') || (typeof a === 'string' && typeof b === 'number')) && a !== '' && b !== '' && String(a) === String(b));
 
 const evaluateNode = (n: Node, scope: unknown): unknown => {
+  spend(1);
   switch (n.k) {
     case 'lit':
       return n.v;
@@ -487,17 +564,22 @@ const evaluateNode = (n: Node, scope: unknown): unknown => {
     case 'cond':
       return evaluateNode(n.c, scope) ? evaluateNode(n.a, scope) : evaluateNode(n.b, scope);
     case 'call': {
-      const each = EACH[n.name];
-      if (each) {
+      if (n.each) {
         const list = evaluateNode(n.args[0], scope);
-        const src = n.args[1] ? str(evaluateNode(n.args[1], scope)) : 'item';
+        const own = n.each;
         const items = Array.isArray(list) ? list.slice(0, 5000) : [];
         // the item's fields first, then item and index, then what is around
-        const at = (item: unknown, index: number) => evaluateNode(compile(src), { ...(isObj(scope) ? scope : {}), ...(isObj(item) ? item : {}), item, index });
-        return each(items, at);
+        const around = isObj(scope) ? scope : {};
+        const at = (item: unknown, index: number) => evaluateNode(own, { ...around, ...(isObj(item) ? item : {}), item, index });
+        return EACH[n.name](items, at);
       }
       if (n.name === 'tr') return trOf(evaluateNode(n.args[0], scope), isObj(scope) ? scope.lang : undefined);
-      return FUNCTIONS[n.name](...n.args.map((x) => evaluateNode(x, scope)));
+      const args = n.args.map((x) => evaluateNode(x, scope));
+      for (const x of args) if (Array.isArray(x)) spend(x.length);
+        else if (typeof x === 'string') spend(x.length / 100);
+      const out = FUNCTIONS[n.name](...args);
+      if (Array.isArray(out)) spend(out.length);
+      return out;
     }
     case 'bin': {
       if (n.op === '&&') return evaluateNode(n.a, scope) && evaluateNode(n.b, scope);
@@ -507,7 +589,7 @@ const evaluateNode = (n: Node, scope: unknown): unknown => {
       const b = evaluateNode(n.b, scope) as any;
       switch (n.op) {
         case '+':
-          return typeof a === 'string' || typeof b === 'string' ? str(a) + str(b) : num(a) + num(b);
+          return typeof a === 'string' || typeof b === 'string' ? glue([str(a), str(b)]) : num(a) + num(b);
         case '-':
           return num(a) - num(b);
         case '*':
@@ -541,6 +623,7 @@ const cache = new Map<string, Node>();
 export const compile = (src: string): Node => {
   let n = cache.get(src);
   if (!n) {
+    if (src.length > MAX_EXPR) throw new ExprError(`longer than ${MAX_EXPR} characters`);
     n = parse(src);
     if (cache.size > 2000) cache.clear();
     cache.set(src, n);
@@ -548,13 +631,60 @@ export const compile = (src: string): Node => {
   return n;
 };
 
-/** the value of an expression in scope; a wrong expression is undefined (check() tells why) */
+let told = 0;
+/** works a parsed expression out within its steps and those left for its scope */
+const within = <T,>(src: string, scope: unknown, fn: (n: Node) => T): T => {
+  const shared = scope && typeof scope === 'object' ? budgets.get(scope) : undefined;
+  const start = Math.min(MAX_STEPS_EXPR, shared ? shared.left : MAX_STEPS_EXPR);
+  const before = budget;
+  const own = (budget = { left: start });
+  try {
+    return fn(compile(src));
+  } finally {
+    budget = before;
+    if (shared) shared.left = Math.max(0, shared.left - (start - Math.max(0, own.left)));
+    // too long: said in the log (now and then: a page may work it out again and again)
+    if (own.left < 0 && Date.now() - told > 10_000) {
+      told = Date.now();
+      console.warn(`[lupine.cms] an expression takes too long: ${src.slice(0, 200)}`);
+    }
+  }
+};
+/** the value of an expression in scope; a wrong expression, or one that takes too long, is undefined (check() tells why) */
 export const evaluate = (src: string, scope: unknown): unknown => {
   try {
-    return evaluateNode(compile(src), scope);
+    return within(src, scope, (n) => evaluateNode(n, scope));
   } catch {
     return undefined;
   }
+};
+
+const isPlain = (x: unknown) => x === undefined || x === null || typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean';
+/**
+ * A value inside a filter: a text, a number, true or false, nothing, or a list of them. Never an object: { _neq: '' }
+ * or { _starts: 'a' } sent as a value would become the operators of the filter.
+ */
+export const filterValue = (v: unknown): unknown => {
+  if (isPlain(v) || (Array.isArray(v) && v.every(isPlain))) return v;
+  throw new ExprError('a value of the filter is not a text or a number');
+};
+/**
+ * The filter that an expression gives ("params.tag ? { tags: { _has: params.tag } } : {}"): the objects written in it
+ * are its fields and operators, what comes from the data are values only (filterValue). Throws when they aren't.
+ */
+export const evaluateFilter = (src: string, scope: unknown): unknown => {
+  const go = (n: Node): unknown => {
+    if (n.k === 'cond') return go(evaluateNode(n.c, scope) ? n.a : n.b);
+    if (n.k === 'call' && n.name === 'if') return go(n.args[evaluateNode(n.args[0], scope) ? 1 : 2] ?? { k: 'lit', v: undefined });
+    if (n.k === 'list') return n.items.map(go);
+    if (n.k === 'obj') {
+      const out: { [k: string]: unknown } = {};
+      n.keys.forEach((k, i) => (out[k] = go(n.values[i])));
+      return out;
+    }
+    return filterValue(evaluateNode(n, scope));
+  };
+  return within(src, scope, go);
 };
 
 /** null when the expression is right, otherwise what is wrong (the designer shows it) */
@@ -592,4 +722,13 @@ export const roots = (src: string): string[] => {
 
 /** 'Hello {{ user.name }}, {{ len(items) }} items' with the values of scope; a text without {{ stays as it is */
 export const template = (text: string, scope: unknown): string =>
-  text.includes('{{') ? text.replace(/\{\{([\s\S]+?)\}\}/g, (_, src: string) => str(evaluate(src.trim(), scope))) : text;
+  text.includes('{{')
+    ? text.replace(/\{\{([\s\S]+?)\}\}/g, (_, src: string) => {
+        try {
+          return str(evaluate(src.trim(), scope));
+        } catch {
+          // an object too big to be a text
+          return '';
+        }
+      })
+    : text;

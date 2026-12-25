@@ -156,5 +156,6 @@ export const renderToServerNodes = async (child: Child): Promise<ServerNode[]> =
 export const renderToHtml = async (child: Child): Promise<string> => {
   const nodes = await renderToServerNodes(child);
   const css = nativeHosts.css ? nativeHosts.css(nodes) : '';
-  return (css ? `<style>${css}</style>` : '') + nodes.map(serverNodeToHtml).join('');
+  // (a value from data can't end the <style>)
+  return (css ? `<style>${css.replace(/<\/(style)/gi, '<\\/$1')}</style>` : '') + nodes.map(serverNodeToHtml).join('');
 };

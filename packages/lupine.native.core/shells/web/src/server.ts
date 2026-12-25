@@ -2,7 +2,7 @@ import { Child, linkOf, nativeHost } from 'lupine.native.core';
 import { Host } from 'lupine.native.core/host';
 import { encodeHtml } from 'lupine.core';
 import { createServerElement, renderToServerNodes, sanitizeUrlAttr, ServerElement, ServerNode, serverNodeToHtml, setNativeHosts } from 'lupine.core/html';
-import { baseCss, ROW_CHILD, tagOf, toCss, transforms, translateCss } from './css';
+import { baseCss, ROW_CHILD, safeCss, tagOf, toCss, transforms, translateCss } from './css';
 
 // SSR exists only for the web. The primitives become elements of the server host of lupine.core/html, so they can be
 // in a page of lupine.web, with html elements around them and in them.
@@ -12,6 +12,13 @@ interface NativeElement extends ServerElement {
   ln: string;
   /** of requests */
   headers?: boolean;
+  /** the rules of its values of media() */
+  media?: MediaRule[];
+}
+interface MediaRule {
+  cls: string;
+  from: number;
+  rule: string;
 }
 
 const attr = (name: string, value: any) => ` ${name}="${encodeHtml(value)}"`;
@@ -92,16 +99,13 @@ const host: Host<NativeElement> = {
   setMedia: (node, name, base, steps) => {
     host.setStyle(node, name, base);
     for (const [from, value] of steps) {
-      const decls = toCss(name, value).filter(([, v]) => v !== null).map(([n, v]) => `${n}:${v} !important;`).join('');
-      const key = `${from} ${decls}`;
-      let cls = mediaClasses.get(key);
-      if (!cls) {
-        cls = `ln-m${mediaClasses.size}`;
-        mediaClasses.set(key, cls);
-        // the children of a row from this width on (ln-dr in the base styles)
-        const kids = name === 'flexDirection' ? `.ln-view.${cls}>.ln{max-width:${String(value ?? '').startsWith('row') ? ROW_CHILD : 'none'}}` : '';
-        mediaRules.set(cls, { from, rule: `@media (min-width:${from}px){.${cls}{${decls}}${kids}}` });
-      }
+      // a value may come from content (a page of a CMS, a record): what could end the rule or the <style> is left out
+      const decls = toCss(name, value).filter(([n, v]) => v !== null && safeCss(n, v)).map(([n, v]) => `${n}:${v} !important;`).join('');
+      if (!decls) continue;
+      const cls = `ln-m${hashOf(`${from} ${decls}`)}`;
+      // the children of a row from this width on (ln-dr in the base styles)
+      const kids = name === 'flexDirection' ? `.ln-view.${cls}>.ln{max-width:${String(value ?? '').startsWith('row') ? ROW_CHILD : 'none'}}` : '';
+      (node.media ||= []).push({ cls, from, rule: `@media (min-width:${from}px){.${cls}{${decls}}${kids}}` });
       node.cls += ` ${cls}`;
     }
   },
@@ -111,9 +115,17 @@ const host: Host<NativeElement> = {
   remove: () => {},
 };
 
-// the same for every page: a class stands for one value at one width
-const mediaClasses = new Map<string, string>();
-const mediaRules = new Map<string, { from: number; rule: string }>();
+/** a short name for a rule: the same rule has the same class on every page, and nothing is kept between pages */
+const hashOf = (s: string) => {
+  let a = 0x811c9dc5;
+  let b = 0x9e3779b9;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x85ebca6b) ^ (b >>> 13);
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+};
 
 // "text US color US size US weight US decoration US background US id US style US family RS ..."
 const spansToHtml = (spans: string) =>
@@ -126,19 +138,19 @@ const spansToHtml = (spans: string) =>
 /** The css of the primitives in these nodes: the base styles and the rules of media(). '' without primitives. */
 export const nativeCss = (nodes: ServerNode[]) => {
   let found = false;
-  const used = new Set<string>();
+  const used = new Map<string, MediaRule>();
   const walk = (node: ServerNode) => {
     if (node.kind !== 1) return;
     if ((node as NativeElement).ln) {
       found = true;
-      if (node.cls!.includes(' ln-m')) for (const c of node.cls!.split(' ')) if (mediaRules.has(c)) used.add(c);
+      for (const m of (node as NativeElement).media || []) used.set(m.cls, m);
     }
     node.kids.forEach(walk);
   };
   nodes.forEach(walk);
   if (!found) return '';
   // the wider ones last: they win
-  const rules = [...used].map((c) => mediaRules.get(c)!).sort((a, b) => a.from - b.from);
+  const rules = [...used.values()].sort((a, b) => a.from - b.from);
   return baseCss + rules.map((r) => r.rule).join('');
 };
 

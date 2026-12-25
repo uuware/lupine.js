@@ -101,7 +101,8 @@ test('bookings may not overlap; the slots of a page leave out what is booked', a
   // ones don't count): 09:00–10:00, 11:00, 12:15 are booked
   const slots = await slotsData(
     { from: 'slots', day, hours: '09:00-13:00', duration: 30, step: 30, taken: { collection: 'booking', filter: { staff: { $bind: 'staff' } } } },
-    (v) => (v && typeof v === 'object' && (v as any).$bind === 'staff' ? 1 : v),
+    undefined,
+    { staff: 1 },
   );
   assert.deepStrictEqual(slots.items.map((s) => s.time), ['10:00', '10:30', '11:30']);
   // a filter by other fields is not used (only the same resource); a collection without noOverlap: nothing booked

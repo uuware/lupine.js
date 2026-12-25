@@ -7,6 +7,7 @@ import { checkPath, comparePatterns, findRoute, matchPath, splitCopy, splitLang 
 import { errorsOf, validateDoc } from './validate';
 import { migrateDoc } from './migrate';
 import { flowValue } from './flows';
+import { bindFilter } from './collections';
 import { CmsNode, isI18n, newDoc, PageDoc } from './model';
 
 describe('expressions', () => {
@@ -356,5 +357,30 @@ describe('the html of an Html block', () => {
     assert.equal(ownHtml({ $bind: 'params.q' }, s), '');
     assert.equal(ownHtml({ $expr: 'params.q' }, s), '');
     assert.equal(ownHtml(undefined, s), '');
+  });
+});
+
+describe('the style of a node', () => {
+  const page = (style: any): any => ({ schemaVersion: 1, id: 'p', kind: 'page', path: '/p', root: { id: 'root', type: 'Page', style } });
+  const codes = (style: any) => errorsOf(validateDoc(page(style))).map((p) => p.code);
+  it('names and plain values by width; nothing that ends a rule', () => {
+    assert.deepEqual(codes({ base: { padding: 8, color: '$brand' }, mobileAbove: { width: '{{ local.w ?? 10 }}', backgroundImage: 'url("/a;b.png")' }, pressed: { opacity: 0.5 } }), []);
+    assert.deepEqual(codes({ mobileAbove: { color: 'red}</style><script>x()</script>' } }), ['bad_style']);
+    assert.deepEqual(codes({ base: { 'x}</style>': '1' } }), ['bad_style']);
+    assert.deepEqual(codes({ wide: { color: 'red' } }), ['bad_style']);
+    assert.deepEqual(codes({ base: { color: { $bind: 'x' } } }), ['bad_style']);
+  });
+  it('a value in a filter is not more filter', () => {
+    const at = (v: unknown) => bindFilter({ code: { $bind: 'params.q' } }, { params: { q: v } });
+    const by = (src: string, q: unknown) => bindFilter({ $expr: src }, { params: { q } });
+    assert.deepEqual(by("params.q ? { kind: 'a', tags: { _has: params.q } } : {}", 'js'), { kind: 'a', tags: { _has: 'js' } });
+    assert.deepEqual(by("params.q ? { tags: { _has: params.q } } : {}", ''), {});
+    assert.deepEqual(by("{ _or: [{ a: params.q }, { b: 1 }] }", 'x'), { _or: [{ a: 'x' }, { b: 1 }] });
+    assert.throws(() => by('{ a: params.q }', { _neq: '' }));
+    assert.throws(() => by('params.q', { a: 1 }));
+    assert.deepEqual(at('a'), { code: 'a' });
+    assert.deepEqual(at(['a', 1]), { code: ['a', 1] });
+    assert.throws(() => at({ _neq: '' }));
+    assert.throws(() => at([{ _neq: '' }]));
   });
 });

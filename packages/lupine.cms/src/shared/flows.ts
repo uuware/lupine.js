@@ -5,10 +5,10 @@
 //   steps.<id> (what a step gave), vars (set), item / index (in a loop), trigger (record runs), error (onError).
 // Shared by the server (runs) and the designer (editing).
 
-import { evaluate } from './expr';
+import { evaluate, evaluateFilter, shareCost } from './expr';
 import { resolveValue } from './values';
 import { I18nText, isObject, Value } from './model';
-import type { FieldKind } from './collections';
+import { bindFilter, FieldKind } from './collections';
 
 export type FlowTriggerType = 'manual' | 'form' | 'record.before' | 'record.after' | 'schedule' | 'webhook';
 export const TRIGGERS: FlowTriggerType[] = ['manual', 'form', 'record.before', 'record.after', 'schedule', 'webhook'];
@@ -246,10 +246,27 @@ export const flowValue = (v: Value | undefined, scope: { [name: string]: unknown
     const keys = Object.keys(v);
     // a text in languages ({ zh: '…', en: '…' }): each is worked out in its language (tr() in it)
     const langs = keys.length > 1 && keys.every((k) => LANG_KEY.test(k) && typeof (v as any)[k] === 'string');
-    for (const k of keys) out[k] = flowValue((v as any)[k], langs ? { ...scope, lang: k } : scope);
+    for (const k of keys) out[k] = flowValue((v as any)[k], langs ? shareCost({ ...scope, lang: k }, scope) : scope);
     return out;
   }
   return resolveValue(v, { lang: '', defaultLang: '', scope });
+};
+
+/**
+ * A filter of a step: its fields and operators are those written in the step (also inside a {{ }} or $expr); what they
+ * read from the input and the steps are values, never more operators. Throws when they aren't.
+ */
+export const flowFilter = (v: Value | undefined, scope: { [name: string]: unknown }): unknown => {
+  if (typeof v === 'string') {
+    const m = /^\s*\{\{([\s\S]+?)\}\}\s*$/.exec(v);
+    return m && !m[1].includes('}}') ? evaluateFilter(m[1].trim(), scope) : flowValue(v, scope);
+  }
+  if (Array.isArray(v)) return v.map((x) => flowFilter(x, scope));
+  if (!isObject(v)) return v;
+  if ('$expr' in v || '$bind' in v) return bindFilter(v, scope);
+  const out: { [key: string]: unknown } = {};
+  for (const k of Object.keys(v)) out[k] = flowFilter((v as any)[k], scope);
+  return out;
 };
 
 /** names that hold secrets: not kept in the log of runs */

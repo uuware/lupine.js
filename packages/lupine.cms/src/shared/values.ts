@@ -23,6 +23,14 @@ export const pickText = (t: I18nText, lang: string, defaultLang: string): string
 };
 
 /**
+ * A value that was worked out already (the values a List gives a card): data, so a {{ }} in it is a text (of whoever
+ * wrote the record), never worked out again.
+ */
+export class Settled {
+  constructor(public value: unknown) {}
+}
+
+/**
  * The value to show: a text in the language, the data of a binding, the result of an expression, a text of the site;
  * strings with {{ }} filled in. Lists and objects are resolved inside. text: a field of text, where an object of
  * language codes is a text even with one language only.
@@ -31,6 +39,10 @@ export const resolveValue = (v: Value | undefined, s: ValueScope): unknown => {
   if (v === undefined || v === null) return v;
   if (typeof v === 'string') return template(v, s.scope);
   if (typeof v !== 'object') return v;
+  if ((v as unknown) instanceof Settled) {
+    const x = (v as unknown as Settled).value;
+    return isI18n(x) ? pickText(x, s.lang, s.defaultLang) : x;
+  }
   if (Array.isArray(v)) return v.map((x) => resolveValue(x, s));
   if (isBind(v)) return getPath(s.scope, v.$bind);
   if (isExpr(v)) return evaluate(v.$expr, s.scope);

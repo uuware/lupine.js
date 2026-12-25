@@ -115,3 +115,29 @@ export const toCss = (name: string, value: PropValue): [string, string | null][]
   if (name === 'width' || name === 'flexBasis') out.push([name === 'width' ? '--ln-w' : '--ln-b', css === null || css === 'auto' ? null : 'none']);
   return out;
 };
+
+/**
+ * One declaration that may be written into a rule of a <style>: a name of a property, and a value that stays inside
+ * it. Refused: { } < and comments anywhere, a ; outside quotes and brackets, quotes and brackets that aren't closed
+ * (url("data:image/png;base64,…") is fine).
+ */
+export const safeCss = (name: string, value: string | null): boolean => {
+  if (!/^-{0,2}[a-z][a-z0-9-]*$/.test(name)) return false;
+  const v = String(value ?? '');
+  if (/[{}<\u0000-\u001f]|\/\*/.test(v)) return false;
+  let quote = '';
+  let open = 0;
+  for (let i = 0; i < v.length; i++) {
+    const c = v[i];
+    if (c === '\\') {
+      if (++i >= v.length) return false;
+    } else if (quote) {
+      if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '(') open++;
+    else if (c === ')') {
+      if (--open < 0) return false;
+    } else if (c === ';' && !open) return false;
+  }
+  return !quote && !open;
+};

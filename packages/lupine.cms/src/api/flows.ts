@@ -15,7 +15,8 @@ import { DataError, getCollection, onRecord, RecordEvent, Who } from './collecti
 import { getSetting, setSetting } from './store';
 import type { CmsUser } from './route';
 import type { RecordErrors } from '../shared/collections';
-import { ActionInfo, checkFlow, findStep, FlowDef, FlowProblem, FlowStep, flowValue, forLog, OptionDef, RunMode, runsIn, StepMode, walkSteps } from '../shared/flows';
+import { limitCost, MAX_STEPS_REQUEST, shareCost } from '../shared/expr';
+import { ActionInfo, checkFlow, findStep, FlowDef, FlowProblem, FlowStep, flowFilter, flowValue, forLog, OptionDef, RunMode, runsIn, StepMode, walkSteps } from '../shared/flows';
 import { isObject, Value } from '../shared/model';
 
 export class FlowError extends Error {
@@ -131,6 +132,8 @@ interface RunState {
   started: number;
   count: number;
   prefix: string;
+  /** init: a check was passed over (it runs when the input is checked or saved): nothing is answered after it */
+  unchecked?: boolean;
 }
 
 export interface RunOptions {
@@ -175,7 +178,13 @@ const optsOf = (a: ActionDef, s: FlowStep, scope: RunScope) => {
   const out: { [key: string]: unknown } = {};
   for (const o of a.options) {
     const v = s.opts?.[o.name];
-    out[o.name] = o.raw ? v : flowValue(v, scope);
+    if (o.type === 'filter' && !o.raw) {
+      try {
+        out[o.name] = flowFilter(v, scope);
+      } catch (e) {
+        throw new FlowError(400, 'bad_filter', messageOf(e));
+      }
+    } else out[o.name] = o.raw ? v : flowValue(v, scope);
     // a condition is needed as it is written: what it works out to may be anything (undefined: false)
     const given = o.type === 'expr' ? v : out[o.name];
     if (o.required && (given === undefined || given === null || given === ''))
@@ -235,6 +244,11 @@ const runStep = async (st: RunState, s: FlowStep) => {
   const entry: StepLog = { id: st.prefix + s.id, type: s.type, status: 'ok', ms: 0 };
   if (st.log.length < LOG_LINES) st.log.push(entry);
   const mode: StepMode = s.mode || a.mode;
+  if (mode === 'check' && st.mode === 'init') st.unchecked = true;
+  if (st.unchecked && s.type === 'respond' && s.mode !== 'init') {
+    entry.status = 'skip';
+    return;
+  }
   if (!runsIn(mode, st.mode) || (s.when !== undefined && !flowValue(s.when, st.scope))) {
     entry.status = 'skip';
     return;
@@ -336,6 +350,9 @@ const runInside = async (def: FlowDef, o: RunOptions & { parent?: RunState }): P
     count: parent?.count ?? 0,
     prefix: parent ? `${parent.prefix}${def.name}/` : '',
   };
+  // all the expressions of the run together (a flow inside a flow: with the outer one's)
+  if (parent) shareCost(st.scope, parent.scope);
+  else limitCost(st.scope, 5 * MAX_STEPS_REQUEST);
   let at = o.resume?.from || 0;
   let result: RunResult;
   try {

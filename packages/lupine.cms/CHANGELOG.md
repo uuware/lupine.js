@@ -22,6 +22,16 @@
 - Code is the devadmin's (Html blocks, the head, `.html` root files, steps), also through the other doors: a new page (a template, Save as) brings no html of its own, only that of the page it copies; an Html block shows only its own html, never a value of a page, a card, data or a text of the site, and the values of `{{ }}` in it are escaped; `.txt`, `.xml` and `.json` root files are served with a sandbox (no script); an admin may remove an Html block. A release target that gets another address needs its key again (the key of a live site goes to its own address only).
 - Mail: a line break in an address (To, Reply-To, From) is refused; a value of a form (`replyTo: {{input.email}}`) could add headers of its own (Bcc: the site's mail as a relay for spam).
 - Sign-in with Apple or Google links to the member with the same email only when that member has shown the email is theirs (a new password by a code sent to it, or an account made by Apple or Google with it). Anyone may sign up with any email and a password; such an account would have got the sign-in of the email's owner and kept its password. Otherwise the answer is `email_not_shown` (set a new password by email first). Apple's email counts only when the token says it is verified.
+- Expressions have limits: 200,000 steps each, 1,000,000 for the data of a page, 5,000,000 for a run of a flow, 10,000 characters of source, texts of a million characters. Over it the value is empty and the log says which one. Before, one request with nested lists could hold the server for minutes.
+- Only what is written in a page, a flow or a collection is an expression, never data: a `{{ }}` in a record that a List passes to its card stays a text, and a value sent to a flow can't bring operators into a filter (`{ "code": "{{input.code}}" }` with `{ "_neq": "" }` is refused: `bad_filter`).
+- The styles of a page are checked when it is saved: names of styles and plain values.
+- `plain()` takes the same time for any text.
+- The pages of an app's pack ask for their data by an id (`POST /api/cms/page-data` with `{ plan, path, lang, params }`): the site keeps what each page needs when the pack is made or released, and works out nothing else that a visitor sends. A page whose form can't be sent any more (its flow or collection needs a new value), or that the site doesn't know, answers `page_outdated`: the app shows "This page has a new version" and loads it.
+- A pack that is released is checked: the app of its name, its docs, its pictures and its plans.
+- A flow that gives a page its data doesn't answer after a check it passed over (checks run when a form is checked or sent): put the condition in an `if`, or the `respond` before the checks.
+- The fields of a collection come with a form that sends to a flow only when the visitor may run that flow.
+- **Upgrade:** build the packs of your apps again (`lupine-cms app-pack build`; format 2). An app with an older pack takes its pages from the server.
+- **Upgrade:** the second argument of `map`, `filter`, `find`, `sumOf` and `countOf` is a text in quotes (`"sumOf(rows, 'price * qty')"`), not a value worked out.
 
 ## 1.1.0 — 2026-12-20
 

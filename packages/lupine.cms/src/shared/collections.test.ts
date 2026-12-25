@@ -70,7 +70,7 @@ describe('collections', () => {
   });
 
   it('bindings in a filter are filled in; the rest stays', () => {
-    const out = bindFilter({ id: { $bind: 'params.id' }, _or: [{ en: 'x' }, { views: { _gt: { $expr: '1 + 1' } } }] }, (v: any) => (v.$bind ? '12' : 2));
+    const out = bindFilter({ id: { $bind: 'params.id' }, _or: [{ en: 'x' }, { views: { _gt: { $expr: '1 + 1' } } }] }, { params: { id: '12' } });
     assert.deepEqual(out, { id: '12', _or: [{ en: 'x' }, { views: { _gt: 2 } }] });
   });
 });

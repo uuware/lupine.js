@@ -4,7 +4,7 @@
 
 import { I18nText, isObject, langText } from './model';
 import { cmsText } from './i18n';
-import { check as checkExpr } from './expr';
+import { check as checkExpr, evaluateFilter, filterValue, getPath } from './expr';
 
 export type FieldKind =
   | 'text' | 'longtext' | 'markdown' | 'i18n' | 'int' | 'number' | 'bool' | 'date' | 'datetime' | 'select' | 'tags' | 'lines' | 'image' | 'file' | 'email' | 'url' | 'ref' | 'json' | 'card' | 'swatch';
@@ -706,12 +706,16 @@ export const compileSort = (sort: string[] | undefined, fields: Set<string>, quo
   return list.map((s) => `${quote(s.replace(/^-/, ''))} ${s.startsWith('-') ? 'DESC' : 'ASC'}`).join(', ');
 };
 
-/** {$bind} and {$expr} inside a filter, replaced by what they give (nothing else is touched: field names stay) */
-export const bindFilter = (f: unknown, resolve: (v: unknown) => unknown): unknown => {
-  if (Array.isArray(f)) return f.map((x) => bindFilter(x, resolve));
+/**
+ * The $bind and $expr of a filter worked out (nothing else is touched: field names stay). Its fields and operators are
+ * those written in it, also inside an expression; what they read from the data are values, never more operators.
+ */
+export const bindFilter = (f: unknown, scope: unknown): unknown => {
+  if (Array.isArray(f)) return f.map((x) => bindFilter(x, scope));
   if (!isObject(f)) return f;
-  if ('$bind' in f || '$expr' in f) return resolve(f);
+  if (typeof f.$expr === 'string') return evaluateFilter(f.$expr, scope);
+  if (typeof f.$bind === 'string') return filterValue(getPath(scope, f.$bind));
   const out: { [key: string]: unknown } = {};
-  for (const k of Object.keys(f)) out[k] = bindFilter((f as any)[k], resolve);
+  for (const k of Object.keys(f)) out[k] = bindFilter((f as any)[k], scope);
   return out;
 };

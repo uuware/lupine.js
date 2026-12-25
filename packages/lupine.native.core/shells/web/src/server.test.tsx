@@ -116,11 +116,16 @@ describe('SSR', () => {
   });
 
   it('values by the width of the window: css rules, the wider last', async () => {
-    const { html, css } = await renderToString(() => (
+    const out = await renderToString(() => (
       <View style={{ flexDirection: media({ base: 'column', tabletAbove: 'row', mobileAbove: 'row-reverse' }), width: media({ base: 100, mobileAbove: 240 }) }}>
         <Text style={{ width: media({ base: 1, mobileAbove: 240 }) }}>a</Text>
       </View>
     ));
+    // the class of a rule is its hash: ln-m0, ln-m1 … here in the order they come
+    const names: string[] = [];
+    const numbered = (t: string) => t.replace(/ln-m[0-9a-z]+/g, (c) => (names.includes(c) || names.push(c), `ln-m${names.indexOf(c)}`));
+    const html = numbered(out.html);
+    const css = numbered(out.css);
     // a width of its own: not held to the width of a row (--ln-w); a row from a width on: its children are
     assert.equal(html, '<div class="ln-root"><div class="ln ln-view ln-m0 ln-m1 ln-m2" style="flex-direction:column;width:100px;--ln-w:none;"><div class="ln ln-text ln-m2" style="width:1px;--ln-w:none;">a</div></div></div>');
     assert.ok(css.endsWith('@media (min-width:768px){.ln-m0{flex-direction:row-reverse !important;}.ln-view.ln-m0>.ln{max-width:var(--ln-w,var(--ln-b,100%))}}@media (min-width:768px){.ln-m2{width:240px !important;--ln-w:none !important;}}@media (min-width:992px){.ln-m1{flex-direction:row !important;}.ln-view.ln-m1>.ln{max-width:var(--ln-w,var(--ln-b,100%))}}'), css.slice(-300));
@@ -133,7 +138,7 @@ describe('SSR', () => {
         <View style={{ flexDirection: media({ base: 'column', mobileAbove: 'row' }) }} />
       </View>
     ));
-    const m = html.match(/^<div class="ln-root"><div class="ln ln-view ln-dr" style="flex-direction:row;width:200px;--ln-w:none;"><div class="ln ln-text">a long line<\/div><div class="ln ln-view (ln-m\d+)" style="flex-direction:column;"><\/div><\/div><\/div>$/);
+    const m = html.match(/^<div class="ln-root"><div class="ln ln-view ln-dr" style="flex-direction:row;width:200px;--ln-w:none;"><div class="ln ln-text">a long line<\/div><div class="ln ln-view (ln-m[0-9a-z]+)" style="flex-direction:column;"><\/div><\/div><\/div>$/);
     assert.ok(m, html);
     assert.ok(css.includes('.ln-view.ln-dr>.ln{max-width:var(--ln-w,var(--ln-b,100%))}'), 'the base rule');
     assert.ok(css.endsWith(`@media (min-width:768px){.${m![1]}{flex-direction:row !important;}.ln-view.${m![1]}>.ln{max-width:var(--ln-w,var(--ln-b,100%))}}`), css.slice(-200));
@@ -143,7 +148,7 @@ describe('SSR', () => {
     const h = (type: string, props: any, ...children: any[]) => ({ $$typeof: Symbol.for('lupine.vnode'), type, props: { ...props, children } });
     assert.equal(await renderToHtml(h('p', {}, 'no primitives, no css')), '<p>no primitives, no css</p>');
     const page = await renderToHtml(h('main', { class: 'page' }, h('h1', {}, 'Title'), <View style={{ padding: 4, width: media({ base: 10, mobileAbove: 20 }) }}><Text>a</Text></View>));
-    const m = page.match(/^<style>(:root\{[\s\S]*)<\/style><main class="page"><h1>Title<\/h1><div class="ln ln-view (ln-m\d+)" style="padding:4px;width:10px;--ln-w:none;"><div class="ln ln-text">a<\/div><\/div><\/main>$/);
+    const m = page.match(/^<style>(:root\{[\s\S]*)<\/style><main class="page"><h1>Title<\/h1><div class="ln ln-view (ln-m[0-9a-z]+)" style="padding:4px;width:10px;--ln-w:none;"><div class="ln ln-text">a<\/div><\/div><\/main>$/);
     assert.ok(m, page.slice(-300));
     assert.ok(m![1].endsWith(`@media (min-width:768px){.${m![2]}{width:20px !important;--ln-w:none !important;}}`), m![1].slice(-200));
     const { html } = await renderToString(() => <View>{h('a', { href: '/x', class: 'link' }, 'go ', h('b', {}, 'on'))}<Text>t</Text></View>);

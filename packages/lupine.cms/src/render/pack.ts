@@ -1,6 +1,6 @@
 // The pages of a pack in an app (lupine-cms app-pack build; setCmsPack): the app finds the page of an address in it and
 // shows it without asking for it. Only what the server has comes from the server, in one request (POST
-// /api/cms/page-data, with the visitor's rights): the data of the page, the fields of its forms, its menus of records,
+// /api/cms/page-data, with the visitor's rights; the app sends the id that the site knows the page's needs by): the data of the page, the fields of its forms, its menus of records,
 // who is signed in when the app doesn't know. A page that needs none of that comes at once. A page that isn't in the
 // pack (only for some, newer than the pack) comes from the server as before (/api/cms/route).
 
@@ -8,11 +8,10 @@ import { createSignal, files, packs, Platform, webEnv } from 'lupine.native.core
 import { choosePack, PackUpdate } from './pack-update';
 import type { DataSource, MenuView, PageDoc, RouteResult, SiteInfo } from '../shared/model';
 import { accessOf, sameLang } from '../shared/model';
-import { findRoute, splitLang } from '../shared/routes';
-import { hasRecords, MenuUser, menuIdsOf, resolveMenuIn } from '../shared/menus';
-import { FormUse, formsIn, MEDIA_PREFIX, PACK_FORMAT, PackBoot, refsOf } from '../shared/page-parts';
+import { findRoute, splitCopy, splitLang } from '../shared/routes';
+import { MenuUser, resolveMenuIn } from '../shared/menus';
+import { DocPicker, MEDIA_PREFIX, PACK_APP, PACK_FORMAT, PackBoot, partsOf } from '../shared/page-parts';
 import { resolveValue } from '../shared/values';
-import { walk } from '../shared/tree';
 
 /** how the entries of a pack are read (packs.read of lupine.native.core; tests: readPack of static/pack.mjs) */
 export interface PackReader {
@@ -42,6 +41,8 @@ const extractMedia = async (file: string) => {
   setMediaDir('');
   const b = cmsPack();
   if (!b?.media || !Object.keys(b.media).length || !files.cache) return;
+  // the name goes into a path
+  if (!PACK_APP.test(b.app) || !Number.isInteger(b.version)) return;
   const root = `${files.cache}/cms-pack-media`;
   const dir = `${root}/${b.app}-${b.version}`;
   try {
@@ -105,7 +106,8 @@ export const cmsPack = (): PackBoot | null => {
   try {
     const text = reader.read('boot');
     const b = text ? JSON.parse(text) : null;
-    if (b && b.format <= PACK_FORMAT && Array.isArray(b.routes) && b.docs && typeof b.docs === 'object' && b.site) boot = b as PackBoot;
+    if (b && b.format < PACK_FORMAT) console.error('[lupine.cms] the pack is of an older lupine.cms: build it again (lupine-cms app-pack build); the pages come from the server');
+    else if (b && b.format <= PACK_FORMAT && Array.isArray(b.routes) && b.docs && typeof b.docs === 'object' && b.site) boot = b as PackBoot;
     else console.error('[lupine.cms] the pack is of a newer lupine.cms: the pages come from the server');
   } catch (e: any) {
     console.error(`[lupine.cms] pack: ${e?.message || e}`);
@@ -131,12 +133,11 @@ const docOf = (key: string): PageDoc | undefined => {
 
 /** what an app asks for a page of its pack (POST /api/cms/page-data) */
 export interface PageDataAsk {
+  /** the id of what the page needs, as the site keeps it (PagePlan) */
+  plan: string;
   path: string;
   lang: string;
   params: { [name: string]: string };
-  sources: { [name: string]: DataSource };
-  forms: FormUse[];
-  menus: string[];
 }
 /** and what it gets */
 export interface PageDataGot {
@@ -154,6 +155,8 @@ export interface PackedPage {
   ask?: PageDataAsk;
   /** the answer with what came (or what was kept; null: nothing came, the page needs nothing); user: who the app knows */
   finish: (got: PageDataGot | null, user: MenuUser | null, origin: string) => Promise<{ route: RouteResult; site: SiteInfo }>;
+  /** the answer when the site doesn't take this page any more: the visitor loads the new one */
+  outdated: (user: RouteResult['user']) => { route: RouteResult; site: SiteInfo };
 }
 
 /**
@@ -191,57 +194,15 @@ export const packedPage = (r: { path?: string; id?: string; lang?: string }, use
   const access = page ? accessOf(page) : undefined;
   if (!page || (access && (access.login || access.roles?.length))) return undefined;
 
-  /** a page's frame, global blocks (also those that menus open) and menus; undefined: its frame isn't in the pack */
-  const partsOf = (doc: PageDoc) => {
-    const frameId = doc.kind === 'page' ? doc.frame ?? site.defaultFrame : undefined;
-    const frame = frameId && frameId !== 'none' ? pick(frameId) : undefined;
-    if (frameId && frameId !== 'none' && !frame) return undefined;
-    const globals: { [id: string]: PageDoc } = {};
-    const want = new Set<string>();
-    refsOf(doc.root, want);
-    if (frame) refsOf(frame.root, want);
-    const menuIds = new Set<string>();
-    for (let guard = 0; want.size && guard < 20; guard++) {
-      const next = new Set<string>();
-      if (want.has('*')) {
-        want.delete('*');
-        for (const [key, kind] of Object.entries(b.docs)) if (kind === 'card' && !key.includes(':')) want.add(key);
-      }
-      for (const id of want) {
-        if (globals[id]) continue;
-        const g = pick(id);
-        if (!g || g.kind === 'menu') continue;
-        globals[id] = g;
-        refsOf(g.root, next);
-      }
-      // the blocks that the items of menus open (all of them: some may not be for this visitor)
-      for (const d of [doc, frame, ...Object.values(globals)]) if (d) menuIdsOf(d.root, menuIds);
-      for (const id of menuIds) {
-        const m = pick(id);
-        if (m?.kind === 'menu')
-          walk(m.root, (n) => {
-            const panel = n.props?.panel;
-            if (typeof panel === 'string' && panel && !globals[panel]) next.add(panel);
-          });
-      }
-      want.clear();
-      for (const id of next) if (!globals[id]) want.add(id);
-    }
-    for (const d of [doc, frame, ...Object.values(globals)]) if (d) menuIdsOf(d.root, menuIds);
-    const local: { id: string; doc: PageDoc }[] = [];
-    const remote: string[] = [];
-    for (const id of menuIds) {
-      const m = pick(id);
-      if (m?.kind !== 'menu') continue;
-      if (hasRecords(m)) remote.push(id);
-      else local.push({ id, doc: m });
-    }
-    const forms: FormUse[] = [];
-    for (const d of [doc, frame, ...Object.values(globals)]) if (d) forms.push(...formsIn(d.root));
-    return { frame, globals, local, remote, forms };
+  const picker: DocPicker = {
+    pick,
+    cards: () => Object.keys(b.docs).filter((key) => b.docs[key] === 'card' && !key.includes(':')),
+    defaultFrame: site.defaultFrame,
   };
-  const parts = partsOf(page);
+  const parts = partsOf(page, picker);
   if (!parts) return undefined;
+  const base = splitCopy(page.id).base;
+  const plan = b.plans?.[`${lang}:${base}`] ?? b.plans?.[base] ?? '';
   const sources = page.data || {};
   const needs = !userKnown || parts.forms.length > 0 || parts.remote.length > 0 || Object.values(sources).some((s) => s && s.from !== 'static');
 
@@ -268,7 +229,7 @@ export const packedPage = (r: { path?: string; id?: string; lang?: string }, use
   };
 
   return {
-    ...(needs ? { ask: { path: split.path, lang, params, sources, forms: parts.forms, menus: parts.remote } } : {}),
+    ...(needs ? { ask: { plan, path: split.path, lang, params } } : {}),
     finish: async (got, known, origin) => {
       const user = got ? got.user ?? null : known ? { id: known.id, ...(known.name !== undefined ? { name: known.name } : {}), roles: known.roles || [] } : null;
       let status: RouteResult['status'] = 200;
@@ -278,7 +239,7 @@ export const packedPage = (r: { path?: string; id?: string; lang?: string }, use
       if (got?.missing) {
         status = 404;
         const notFound = pick('404');
-        const nfParts = notFound ? partsOf(notFound) : undefined;
+        const nfParts = notFound ? partsOf(notFound, picker) : undefined;
         if (notFound && nfParts) {
           shown = notFound;
           p = nfParts;
@@ -305,5 +266,6 @@ export const packedPage = (r: { path?: string; id?: string; lang?: string }, use
       };
       return { route, site };
     },
+    outdated: (user) => ({ route: { status: 200, lang, path: split.path, params, globals: {}, data: {}, user: user ?? null, outdated: true }, site }),
   };
 };

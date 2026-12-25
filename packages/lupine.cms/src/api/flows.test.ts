@@ -55,6 +55,46 @@ test('flows: checks, writes undone, logic, record triggers, jobs, schedules', as
   };
   assert.strictEqual(await saveFlow(form, 0, 'ed'), 1);
 
+  await t.test('what is sent is a value of a filter, never its operators', async () => {
+    const one = (await createRecord(contact, { name: 'Secret', no: 'SAVE-2026' }, ed)) as any;
+    const find: FlowDef = { name: 'find', trigger: { type: 'manual' }, access: { roles: ['public'] }, steps: [
+      { id: 'c', type: 'record.get', opts: { collection: 'contact', filter: { no: '{{input.no}}' } } },
+      { id: 'r', type: 'respond', opts: { value: '{{steps.c.name}}' } },
+    ] };
+    const ask = async (no: unknown) => { const r = await runFlow(find, { input: { no }, who: nobody, log: false }); return r.ok ? r.output : r.code; };
+    assert.strictEqual(await ask('SAVE-2026'), 'Secret');
+    for (const bad of [{ _neq: '' }, { _starts: 'S' }, [{ _neq: '' }]]) assert.strictEqual(await ask(bad), 'bad_filter');
+    // operators written in the step stay, with values from the input
+    find.steps[0].opts!.filter = { no: { _starts: '{{input.no}}' } };
+    assert.strictEqual(await ask('SAVE'), 'Secret');
+    // the whole filter from the input
+    find.steps[0].opts!.filter = '{{ input.no ? { no: { _starts: input.no } } : {} }}';
+    assert.strictEqual(await ask('SAVE'), 'Secret', 'operators written in an expression');
+    assert.strictEqual(await ask({ _neq: '' }), 'bad_filter');
+    find.steps[0].opts!.filter = '{{input.no}}';
+    assert.strictEqual(await ask({ no: { _neq: '' } }), 'bad_filter');
+    const taken: FlowDef = { name: 'taken', trigger: { type: 'form' }, steps: [{ id: 'u', type: 'check.unique', opts: { collection: 'contact', by: 'no', value: '{{input.no}}', field: 'no' } }] };
+    assert.strictEqual(errorsOf(await runFlow(taken, { input: { no: 'SAVE-2026' }, who: nobody, log: false })), 'no:unique');
+    assert.strictEqual(errorsOf(await runFlow(taken, { input: { no: { _neq: 'x' } }, who: nobody, log: false })), 'no:type');
+    await db.execute('DELETE FROM $__c_contact WHERE id = ?', [one.id]);
+  });
+
+  await t.test('a page (init): what a flow answers after its checks is not given: they did not run', async () => {
+    const steps = [
+      { id: 'who', type: 'check.rule', opts: { cond: '{{ input.phone == "123" }}', field: 'phone', message: 'no' } },
+      { id: 'r', type: 'respond', opts: { value: 'the record' } },
+    ];
+    const run = async (def: Partial<FlowDef>, mode: 'init' | 'save', input = {}) => { const r = await runFlow({ name: 'peek', trigger: { type: 'manual' }, steps, ...def } as FlowDef, { input, mode, who: nobody, log: false }); return r.ok ? r.output : r.code; };
+    assert.strictEqual(await run({}, 'save', { phone: '123' }), 'the record');
+    assert.strictEqual(await run({}, 'save'), 'invalid');
+    assert.strictEqual(await run({}, 'init'), undefined);
+    // the data of a form: answered before the checks, or by a step for the page
+    assert.strictEqual(await run({ steps: [steps[1], steps[0]] }, 'init'), 'the record');
+    assert.strictEqual(await run({ steps: [steps[0], { ...steps[1], mode: 'init' }] }, 'init'), 'the record');
+    // the check as a condition
+    assert.strictEqual(await run({ steps: [{ id: 'if', type: 'if', opts: { cond: '{{ input.phone == "123" }}' }, steps: [steps[1]] }] }, 'init', { phone: '123' }), 'the record');
+  });
+
   await t.test('checks of one group: all errors at once; nothing saved', async () => {
     const r = await runFlow(form, { input: { email: 'nope', note: 'much too long' }, who: nobody });
     assert.strictEqual(r.ok, false);

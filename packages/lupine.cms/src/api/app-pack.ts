@@ -7,9 +7,10 @@
 import { accessOf, DocKind, isObject, PageDoc } from '../shared/model';
 import { splitCopy } from '../shared/routes';
 import { menuIdsOf } from '../shared/menus';
-import { PACK_FORMAT, PackBoot, refsOf } from '../shared/page-parts';
+import { PACK_FORMAT, PackBoot, PagePlan, refsOf } from '../shared/page-parts';
 import { walk } from '../shared/tree';
 import { mediaStat } from './media';
+import { plansOf } from './page-plans';
 import { getSite, publishedSet } from './store';
 
 export interface AppPackQuery {
@@ -27,6 +28,8 @@ export interface AppPackQuery {
 
 export interface AppPackAnswer {
   boot: PackBoot;
+  /** what the pages need of the server, by the ids in boot.plans: the site keeps them (keepPlans) when the pack is used */
+  plans: Map<string, PagePlan>;
   /** the entries: boot and d/<key>, as texts */
   entries: [string, string][];
   /** the pages left out and why: access (only for some), excluded, not chosen (include) */
@@ -141,8 +144,9 @@ export const appPackEntries = async (q: AppPackQuery): Promise<AppPackAnswer> =>
       else (total += f.size), media.push(f);
     media.sort((a, b) => a.name.localeCompare(b.name));
   }
-  const boot: PackBoot = { format: PACK_FORMAT, app, version, made: new Date().toISOString(), site, routes: set.routes, docs };
+  const { ids, plans } = plansOf(new Map(sorted.map((k) => [k, set.docs.get(k)!])), site);
+  const boot: PackBoot = { format: PACK_FORMAT, app, version, made: new Date().toISOString(), site, routes: set.routes, docs, plans: ids };
   if (media.length) boot.media = Object.fromEntries(media.map((m) => [m.name, m.size]));
   const entries = [['boot', JSON.stringify(boot)], ...sorted.map((k): [string, string] => [`d/${k}`, JSON.stringify(set.docs.get(k))])] as [string, string][];
-  return { boot, entries, left, media, mediaLeft };
+  return { boot, plans, entries, left, media, mediaLeft };
 };

@@ -14,10 +14,12 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { makePack, packHead, readPack } from '../static/pack.mjs';
 import { appEnv } from './mail';
-import { accessOf, PageDoc } from '../shared/model';
-import { PACK_FORMAT, PackBoot } from '../shared/page-parts';
+import { accessOf, isObject, PageDoc, SiteInfo } from '../shared/model';
+import { PACK_FORMAT, PackBoot, PagePlan } from '../shared/page-parts';
+import { errorsOf, validateDoc } from '../shared/validate';
 import { getSetting, publishedSet, setSetting } from './store';
 import { appPackEntries, AppPackQuery } from './app-pack';
+import { keepPlans, plansOf } from './page-plans';
 import { readMedia } from './media';
 import { mediaStore } from './media-store';
 import type { CmsUser } from './route';
@@ -171,11 +173,40 @@ export interface PutOptions {
   confirmKey?: boolean;
 }
 
+/**
+ * What a pack holds, whoever made the file: the app of its name (it goes into the paths of files on the devices), docs
+ * that are right, entries of docs and pictures only, and plans that are those of its docs. Gives the plans.
+ */
+const checkContent = (app: string, pack: Kept, boot: PackBoot | null): Map<string, PagePlan> => {
+  if (!boot || Number(boot.format) < PACK_FORMAT) return new Map();
+  const bad = (message: string) => new AppPackError(400, 'bad_pack', message);
+  if (boot.app !== app) throw bad(`Its pages are those of ${String(boot.app).slice(0, 60)}, not of ${app}.`);
+  if (!isObject(boot.docs) || !isObject(boot.plans) || !isObject(boot.site) || !Array.isArray((boot.site as SiteInfo).langs)) throw bad('A pack without its docs.');
+  const docs = new Map<string, PageDoc>();
+  for (const name of pack.names()) {
+    if (name === 'boot') continue;
+    if (name.startsWith('m/')) {
+      if (!/^m\/[A-Za-z0-9][\w./-]*$/.test(name) || name.includes('..')) throw bad(`Not the name of a picture: ${name.slice(0, 80)}`);
+      continue;
+    }
+    const key = name.startsWith('d/') ? name.slice(2) : '';
+    if (!key || !(key in boot.docs)) throw bad(`Not known: ${name.slice(0, 80)}`);
+    const doc = JSON.parse(pack.text(name) || 'null') as PageDoc;
+    const wrong = errorsOf(validateDoc(doc, { langs: boot.site.langs }))[0];
+    if (wrong) throw bad(`${key}: ${wrong.message}`);
+    docs.set(key, doc);
+  }
+  const { ids, plans } = plansOf(docs, boot.site);
+  if (Object.keys(ids).length !== Object.keys(boot.plans).length || Object.keys(ids).some((k) => ids[k] !== boot.plans[k])) throw bad('Its plans are not those of its pages: build the pack again.');
+  return plans;
+};
+
 /** a pack released: it must be one of this app, of the version it says, whole, and newer than those released */
 export const putAppPack = async (appName: unknown, bytes: Buffer, by: string, o: PutOptions = {}): Promise<AppPackVersion & { keyChanged?: boolean }> => {
   const app = checkApp(appName);
   if (!bytes.length || bytes.length > MAX) throw new AppPackError(400, 'bad_size', 'A pack of 200 MB at most.');
   let boot: PackBoot | null = null;
+  let plans = new Map<string, PagePlan>();
   // a site with a key (CMS_PACK_KEY; its apps have it) takes only packs made with it: a pack without one is plain to
   // whoever has lupine.cms
   const key = packKeyOf();
@@ -185,10 +216,12 @@ export const putAppPack = async (appName: unknown, bytes: Buffer, by: string, o:
     if (pack.name !== app) throw new AppPackError(400, 'other_app', `It is a pack of ${pack.name}, not of ${app}.`);
     boot = JSON.parse(pack.text('boot') || 'null');
     for (const name of pack.names()) pack.read(name);
+    plans = checkContent(app, pack, boot);
   } catch (e) {
     if (e instanceof AppPackError) throw e;
     throw new AppPackError(400, 'bad_pack', `Not a pack, or a broken one: ${(e as Error)?.message || e}`);
   }
+  if (boot && Number(boot.format) < PACK_FORMAT) throw new AppPackError(400, 'old_pack', 'A pack of an older lupine.cms: build it again.');
   if (!boot || !Number.isInteger(boot.version) || boot.version < 1 || !boot.format || boot.format > PACK_FORMAT) throw new AppPackError(400, 'bad_pack', 'A pack without its version, or of a newer lupine.cms.');
   const b = boot;
   const version = b.version;
@@ -206,6 +239,7 @@ export const putAppPack = async (appName: unknown, bytes: Buffer, by: string, o:
     const changed = keyChange(info, keyId);
     if (changed && o.confirmKey === false)
       throw new AppPackError(409, 'key_changed', 'The key of the packs (CMS_PACK_KEY) is not the one of the latest pack: apps built with that one can\'t read this one (they ask their visitors to update the app).');
+    await keepPlans(plans);
     await mediaStore().put(keyOf(app, version), bytes, { contentType: 'application/octet-stream' });
     const v: AppPackVersion = {
       version,
@@ -308,7 +342,10 @@ export const rollbackAppPack = async (appName: unknown, from: number, by: string
   const pack = bytes ? readKept(bytes) : null;
   if (!pack) throw new AppPackError(400, 'other_key', `${app} ${from} is made with another key (CMS_PACK_KEY): this site can't read it.`);
   const version = newestOf(info) + 1;
-  const boot = { ...bootOf(pack), version, made: now() };
+  // (the plans again: a pack of an older lupine.cms has none)
+  const was = bootOf(pack);
+  const docs = new Map(pack.names().filter((n) => n.startsWith('d/')).map((n) => [n.slice(2), JSON.parse(pack.text(n) || 'null') as PageDoc]));
+  const boot = { ...was, format: PACK_FORMAT, version, made: now(), plans: plansOf(docs, was.site).ids };
   const entries: [string, string | Uint8Array][] = [['boot', JSON.stringify(boot)]];
   for (const name of pack.names()) if (name !== 'boot') entries.push([name, pack.read(name)!]);
   const made = Buffer.from(makePack(app, entries, (x) => zlib.deflateRawSync(x, { level: 9 }), { key: packKeyOf() }));

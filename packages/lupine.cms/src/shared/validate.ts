@@ -2,7 +2,7 @@
 // page is published. Without the blocks' schemas (the server) only the structure is checked.
 
 import { check } from './expr';
-import { ActionDef, CmsNode, DOC_KINDS, isExpr, isObject, PageDoc } from './model';
+import { ActionDef, BREAKPOINTS, CmsNode, DOC_KINDS, isExpr, isObject, PageDoc } from './model';
 import { checkPath, ID_PATTERN } from './routes';
 import type { BlockSchema } from '../blocks/registry';
 
@@ -49,6 +49,18 @@ export const validateDoc = (doc: PageDoc, opts: { schemas?: BlockSchema[]; langs
     else if (Array.isArray(v)) v.forEach((x) => values(x, node, field));
     else if (isObject(v)) for (const k of Object.keys(v)) values(v[k], node, field);
   };
+  // the styles of a node, by width: a name of a style and a plain value (never something that ends a rule of the css)
+  const styles = (set: unknown, node: string) => {
+    if (!isObject(set)) return err('bad_style', 'style is not an object.', node, 'style');
+    for (const [step, style] of Object.entries(set)) {
+      if (style === undefined || style === null) continue;
+      if ((!(BREAKPOINTS as readonly string[]).includes(step) && step !== 'pressed') || !isObject(style)) return err('bad_style', `style.${step} is not known.`, node, 'style');
+      for (const [name, v] of Object.entries(style)) {
+        const text = typeof v === 'string' ? v.replace(/\{\{[\s\S]*?\}\}/g, '') : '';
+        if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name) || (typeof v !== 'string' && typeof v !== 'number' && v !== undefined && v !== null) || /[{}<]/.test(text)) err('bad_style', `style.${step}.${name.slice(0, 40)} is not a value of a style.`, node, 'style');
+      }
+    }
+  };
   const actions = (list: ActionDef[], node: string, event: string) => {
     if (!Array.isArray(list)) return err('bad_event', `The event ${event} is not a list.`, node);
     for (const a of list) {
@@ -65,6 +77,7 @@ export const validateDoc = (doc: PageDoc, opts: { schemas?: BlockSchema[]; langs
     if (n.type === '$ref' && typeof n.ref !== 'string') err('bad_ref', 'A reference names no global block.', n.id);
     if (n.props) values(n.props, n.id, 'props');
     if (n.when !== undefined && n.when !== '') values(n.when, n.id, 'when');
+    if (n.style !== undefined) styles(n.style, n.id);
     if (n.events) for (const e of Object.keys(n.events)) actions(n.events[e], n.id, e);
     const schema = schemas.get(n.type);
     if (schemas.size && n.type !== '$ref') {

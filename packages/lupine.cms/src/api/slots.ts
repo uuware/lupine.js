@@ -101,7 +101,7 @@ export const dayRange = (day: string): [string, string] => {
 };
 
 /** the slots of a day (see slots.ts): the times booked are read as the server, only the start and the end */
-export const slotsData = async (s: Omit<Extract<DataSource, { from: 'slots' }>, 'from'>, value: (v: unknown) => unknown = (v) => v) => {
+export const slotsData = async (s: Omit<Extract<DataSource, { from: 'slots' }>, 'from'>, value: (v: unknown) => unknown = (v) => v, scope: unknown = {}) => {
   const q = { day: value(s.day), hours: value(s.hours), duration: value(s.duration), step: value(s.step), lead: value(s.lead), all: !!s.all };
   const day = dayOf(q.day);
   let taken: [string, string][] = [];
@@ -113,7 +113,7 @@ export const slotsData = async (s: Omit<Extract<DataSource, { from: 'slots' }>, 
     const [from, to] = dayRange(day);
     const parts: Filter[] = [{ [o.start]: { _lt: to }, [o.end]: { _gt: from } } as Filter];
     // the same resource (the staff asked for): only its fields of the same, by plain values
-    const bound = t!.filter && isObject(t!.filter) ? (bindFilter(t!.filter, value) as { [k: string]: unknown }) : {};
+    const bound = t!.filter && isObject(t!.filter) ? (bindFilter(t!.filter, scope) as { [k: string]: unknown }) : {};
     const same: { [k: string]: unknown } = {};
     for (const k of o.same || []) {
       const v = bound[k];

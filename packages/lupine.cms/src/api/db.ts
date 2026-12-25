@@ -13,6 +13,7 @@ import { apiCache, Db } from 'lupine.api';
 //   cms_member, cms_member_session: the accounts of visitors (members.ts) and their sign-ins (the hash of the token);
 //   cms_member_reset: a code by mail to set a new password (its hash)
 //   cms_package, cms_package_item: packages of the design (packages.ts) and what is in each (none: the draft area)
+//   cms_plan: what the pages of the apps' packs ask the server for, by its id (page-plans.ts)
 //   cms_change: a number for each collection (and each member's notices) that grows with every change (live.ts: pages
 //   that follow their data); cms_notice: the notices of members (notices.ts); cms_comment: comments on records
 //   (comments.ts); cms_history: what changed in the records of a collection with history (collections.ts);
@@ -177,6 +178,12 @@ const SQLITE = [
     name VARCHAR(90) NOT NULL,
     package VARCHAR(40) NOT NULL,
     PRIMARY KEY (kind, name)
+  )`,
+  `CREATE TABLE IF NOT EXISTS $__cms_plan (
+    id VARCHAR(40) NOT NULL PRIMARY KEY,
+    def TEXT NOT NULL,
+    lacks TEXT NOT NULL,
+    updated_at VARCHAR(30) NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS $__cms_change (
     name VARCHAR(100) NOT NULL PRIMARY KEY,
@@ -412,6 +419,13 @@ const MYSQL = [
     name VARCHAR(90) NOT NULL,
     package VARCHAR(40) NOT NULL,
     PRIMARY KEY (kind, name)
+  ) DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS $__cms_plan (
+    id VARCHAR(40) NOT NULL,
+    def MEDIUMTEXT NOT NULL,
+    lacks TEXT NOT NULL,
+    updated_at VARCHAR(30) NOT NULL,
+    PRIMARY KEY (id)
   ) DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS $__cms_change (
     name VARCHAR(100) NOT NULL,
