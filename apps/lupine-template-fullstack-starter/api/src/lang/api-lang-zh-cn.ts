@@ -31,6 +31,8 @@ export const apiLangZhCn: OneLangProps = {
     'shared:register_username_exists': '这个账号已经存在，请输入新的email或重新设置您的当前账号的密码。',
     // 'shared:send_email_activation': '激活码已发送到您的邮箱。',
     'shared:send_and_copy_activation': '激活码已发送到您的邮箱，请复制激活码来重置密码或使用无密码登陆。',
+    'shared:wrong_old_password': '当前密码不对。',
+    'shared:too_many_attempts': '操作太频繁，请稍后再试。',
     'shared:wrong_activation': '错误的激活码。',
     'shared:password_reset_success': '密码重置成功，请登录。',
   },

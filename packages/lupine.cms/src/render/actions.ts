@@ -9,6 +9,7 @@ import { RenderCtx, scopeOf, setPrinting } from './context';
 import { navigator, pathIn } from './nav';
 import { files, Platform, share } from 'lupine.native.core';
 import { assetUrl, cmsFlow, cmsMember, cmsMemberWith, cmsText, reloadPages } from './client';
+import { secondStepOf } from './two-step';
 import { changeList, localState, setLocal } from './local';
 
 const nameOf = (name: string, scope: Parameters<typeof resolveText>[1]) => (name.includes('{{') ? String(resolveText(name, scope) ?? '') : name);
@@ -106,7 +107,7 @@ const runAction = async (a: ActionDef, ctx: RenderCtx): Promise<unknown> => {
       return r.status === 'ok';
     }
     case 'member.with': {
-      const r = await cmsMemberWith(a.provider);
+      const r = await secondStepOf(await cmsMemberWith(a.provider), ctx.lang);
       if (r.status !== 'ok' && r.code !== 'cancelled') Toast.error(r.message || r.code);
       return r.status === 'ok';
     }

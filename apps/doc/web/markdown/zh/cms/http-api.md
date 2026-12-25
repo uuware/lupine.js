@@ -46,8 +46,8 @@ title: HTTP 接口
 
 带着别的网站的 `Origin` 请求头、又可能带着访客 cookie 的 `POST` 会被拒绝：`403` `forbidden_origin`。下面这些可以：
 
-- 应用自己的域名（以及它们的子域名）；
-- 自带钥匙（`Authorization: Bearer <会员 token>`）且不带 cookie 的请求（别的网站的 `fetch` 默认不带 cookie，除非写了 `credentials: 'include'`）：浏览器没有自动附加任何东西，所以没有可伪造的。那个页面要读到答复，还需要应用的 CORS（lupine.api 的 `setAccessControlAllowHost`）；
+- 应用自己的域名（`DOMAINS:<app>`、`CORS_HOSTS:<app>`；子域名要写成 `*.example.com`）；
+- 自带钥匙（`Authorization: Bearer <会员 token>`）且不带 cookie 的请求（别的网站的 `fetch` 默认不带 cookie，除非写了 `credentials: 'include'`）：浏览器没有自动附加任何东西，所以没有可伪造的。那个页面要读到答复，还需要应用的 CORS（`.env` 里的 `CORS_HOSTS:<app>`）；
 - 服务器、脚本和原生应用，它们不发 `Origin`。
 
 来自别的网站页面的会员 cookie 一律不认；这样的页面用 `/member/login` 登录，自己保存 token。
@@ -73,11 +73,14 @@ title: HTTP 接口
 | 什么 | 最多 |
 | --- | --- |
 | 注册、其它方式登录（`/member/external`、`/member/phone`）、访客和会员新建记录、运行流程（save）、上报推送设备 | 同一地址每分钟 20 次，合在一起算 |
-| 密码或验证码错误（登录、重设密码、删除账号） | 同一账号 8 次，同一地址 30 次，15 分钟内 |
+| 密码或验证码错误（登录、第二步、重设密码、改密码、删除账号） | 同一地址对同一账号 8 次，同一账号总共 60 次，同一地址 30 次，15 分钟内 |
 | 重设密码的验证码 | 同一邮箱 3 次，同一地址 10 次，15 分钟内 |
-| 短信验证码 | 同一手机号每分钟 1 次、每小时 5 次，同一地址每小时 20 次 |
+| 短信验证码 | 同一手机号每分钟 1 次、每小时 5 次，同一地址每小时 20 次，整个网站每小时 300 次（`MEMBER_SMS_PER_HOUR`） |
 | 评论 | 同一会员每分钟 10 条 |
-| 上传 | 同一地址每分钟 30 次 |
+| 上传 | 同一地址每分钟 30 次；同一会员或地址每天 200 MB（`CMS_UPLOAD_MB_PER_DAY`，每个进程各自计数） |
+| 按密钥读取（`byKey`）但不存在的记录 | 同一地址 15 分钟内 60 次，之后一律当作不存在 |
+| 正在等待的 live 请求 | 同一地址 60 个 |
+| 应用查询新内容包 | 同一地址每分钟 120 次 |
 | Webhook | 同一地址每分钟 120 次 |
 | 集合自己的 `limit` | 同一会员 `{ max, minutes }` 条记录 |
 
@@ -98,11 +101,12 @@ title: HTTP 接口
 | `GET /member/me` | | `{ user, signup, reset, logins }`；没登录时 `user` 是 `null` | 任何人 |
 | `/member/register` | `{ email, password, password2?, name? }` | `{ user, token }` | 任何人，开放注册时 |
 | `/member/login` | `{ email, password, code? }` | `{ user, token }` | 任何人 |
+| `/member/two-step` | `{ step, code }` | `{ user, token }` | 拿到 `step` 的人 |
 | `/member/logout` | | `{}` | 任何人（让发来的 token 或 Cookie 失效） |
 | `/member/password` | `{ old, password, password2? }` | `{ user }` | 会员 |
 | `/member/profile` | `{ name }` | `{ user }` | 会员 |
 | `/member/forgot` | `{ email, lang? }` | `{ email }` | 任何人 |
-| `/member/reset` | `{ email, code, password, password2? }` | `{ user, token }` | 有验证码的人 |
+| `/member/reset` | `{ email, code, password, password2?, second? }` | `{ user, token }` | 有验证码的人 |
 | `/member/delete` | `{ password }` | `{}` | 会员 |
 | `/member/external` | `{ provider, token, nonce?, name? }` 或 `{ provider, code }` | `{ user, token, created }` | 任何人 |
 | `/member/phone-code` | `{ phone, lang? }` | `{ phone }` | 任何人 |
@@ -111,13 +115,13 @@ title: HTTP 接口
 - **me**：`signup` 表示访客能不能注册，`reset` 表示网站能不能发邮件（重设密码的验证码），`logins` 是其它登录方式（`apple`、`google`、`wechat`、`weapp`、`douyin`、`phone`）。
 - **register**：密码 8 到 200 个字符，名字最多 60 个字符。邮箱已有账号：`409` `invalid`，带 `errors.email`。不开放注册：`403` `no_signup`。
 - **login**：邮箱或密码错误：`401` `wrong_login`。账号已停用：`403` `disabled`。
-- **两步登录**：在后台开启了两步登录的会员，还要输入验证器应用的验证码。第一次请求返回 `401` `two_step`；带上 `code` 再发一次同样的请求。验证码错误：`401` `wrong_code`。
+- **两步登录**：在后台开启了两步登录的会员，不管用哪种方式登录，都还要输入验证器应用的验证码。第一次请求返回 `401` `two_step`。`/member/login` 之后带上 `code` 再发一次同样的请求，`/member/reset` 之后带上 `second`。`/member/external` 和 `/member/phone` 的返回里有 `step`，5 分钟内有效：把 `{ step, code }` 发到 `/member/two-step`（超时：`401` `too_late`）。验证码错误：`401` `wrong_code`。
 - **password**：没有密码的账号（用 Apple、手机号等登录的）不用 `old` 就能设置密码。`old` 不对：`400` `invalid`。
 - **forgot**：6 位验证码通过邮件发出，15 分钟内有效，最多试 5 次。不管这个邮箱有没有账号，返回都一样。网站不能发邮件：`404` `no_mail`。
-- **reset**：设置新密码，让这个会员所有的登录失效，再开始这一次登录。验证码错误或过期：`400` `invalid`，带 `errors.code`。
+- **reset**：设置新密码，让这个会员所有的登录和设备推送失效，再开始这一次登录。验证码错误或过期：`400` `invalid`，带 `errors.code`。
 - **delete**：删除账号和会员的数据（[会员](members#删除账号)）。没有密码的账号要求 10 分钟内登录过；否则 `403` `sign_in_again`。
-- **external**：`provider` 是 `apple`、`google`（id token，以及 Apple 的 nonce），或 `wechat`、`weapp`、`douyin`（应用或小程序的 code）。第一次登录会新建会员（`created: true`）。没有配置：`404` `no_login`；token 无效：`401` `wrong_token`；连不上对方的服务：`502` `provider_down`。邮箱属于一个还没证明邮箱是自己的会员（只用密码注册过）：`409` `email_not_shown`，直到他通过邮件重设密码。
-- **phone-code**、**phone**：验证码 6 位，10 分钟内有效，最多试 5 次。网站没有短信发送器：`404` `no_sms`。
+- **external**：`provider` 是 `apple`、`google`（id token，以及应用交给 Apple 或 Google 的 nonce：为别的登录生成的 token 会被拒绝），或 `wechat`、`weapp`、`douyin`（应用或小程序的 code）。第一次登录会新建会员（`created: true`）。没有配置：`404` `no_login`；token 无效：`401` `wrong_token`；连不上对方的服务：`502` `provider_down`。邮箱属于一个还没证明邮箱是自己的会员（只用密码注册过）：`409` `email_not_shown`，直到他通过邮件重设密码。网站不能发邮件时，账号归 Apple 或 Google 确认的邮箱主人：原来注册的人的密码和登录全部失效。
+- **phone-code**、**phone**：手机号要带国家代码（`+8613800000000`），或者网站设置了 `MEMBER_PHONE_COUNTRY`。验证码 6 位，10 分钟内有效，最多试 5 次。网站没有短信发送器：`404` `no_sms`。
 
 ## 页面
 
@@ -180,7 +184,7 @@ title: HTTP 接口
 - 多大：字段的 `maxSize`（图片默认 5 MB，文件 10 MB），但不超过 4.8 MB。太大：`400` `too_big`；空的：`400` `empty`。
 - 没有这个字段：`400` `no_field`。
 
-`GET /media/<name>` 返回上传的文件。文件名不会变，浏览器会缓存它。媒体放在存储桶或 CDN 上时（`MEDIA_PUBLIC_URL`），返回 `301` 跳转过去。文件不存在：`404` `no_file`。
+`GET /media/<name>` 把上传的文件返回给知道地址的人：文件名里有 20 个猜不到的随机字母，而且不会变，浏览器会缓存它。媒体放在存储桶或 CDN 上时（`MEDIA_PUBLIC_URL`），返回 `301` 跳转过去。文件不存在：`404` `no_file`。
 
 ## 流程
 
@@ -237,7 +241,7 @@ title: HTTP 接口
 /live?names=task,comment:task,$notice&since={"task":3,"comment:task":0,"$notice":7}&client=<id>
 ```
 
-- `names`（最多 20 个）：集合（`task`）、集合的评论（`comment:task`）、调用者的通知（`$notice`），或页面在 `route.live` 里拿到的某条记录的签名名字。调用者不能跟踪的名字（既不能列出也不能读取的集合）会被忽略。
+- `names`（最多 20 个）：集合（`task`）、集合的评论（`comment:task`）、调用者的通知（`$notice`），或页面在 `route.live` 里拿到的某条记录的签名名字。调用者不能跟踪的名字（既不能列出也不能读取的集合）会被忽略；一个都不剩时立刻返回 `403` `nothing_to_follow`。
 - `since` 是调用者手上的数字。`since` 里没有的名字会立刻返回：第一次调用就是用来拿这些数字的。
 - 返回：某个数字变大时立刻返回 `{ changes: { task: 4, … } }`，或者 25 秒后返回（`wait` 毫秒可以缩短）。然后重新加载数据，再用新数字接着问。
 - `client`（8 到 40 个字母和数字）：每个页面或应用一个 id。同一个 id 的新请求会结束正在等待的旧请求。

@@ -20,6 +20,16 @@ describe('LoginGuardStore', () => {
     assert.equal(store.fail('a', t + 11 * MIN), 0);
   });
 
+  it('undo() takes a failure back, and the lock that it made', () => {
+    const store = new LoginGuardStore({ maxFailures: 2, lockMinutes: 10 });
+    store.fail('a', 0);
+    assert.equal(store.fail('a', 1), 10 * MIN);
+    store.undo('a');
+    assert.equal(store.lockedFor('a', 2), 0);
+    assert.equal(store.fail('a', 3), 10 * MIN);
+    store.undo('b');
+  });
+
   it('the count starts again when the last failure is older than the lock time, clear() forgets', () => {
     const store = new LoginGuardStore({ maxFailures: 3, lockMinutes: 10 });
     store.fail('a', 0);

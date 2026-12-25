@@ -28,6 +28,9 @@ import { AdminRelease } from './admin-release';
 import { writeWebSetting } from './admin-setting-api';
 import { adminTokenHelper } from './admin-token-helper';
 import { AdminTokens } from './admin-tokens';
+import { AdminTwoStep } from './admin-two-step';
+import { ApiHelper } from '../api/api-helper';
+import { totpCode, totpCounter } from '../lib/utils/totp';
 
 function createMockReq(opts: {
   method?: string;
@@ -860,4 +863,97 @@ describe('Admin API Security Hardening Suite', () => {
         adminApiHelper.setAppAdminHookCheckLogin(prevHook as any);
       }
     }));
+
+  it('tries at the same time are no more than one after the other', () =>
+    withAls(async () => {
+      process.env[DEV_ADMIN_USER_KEY_NAME] = 'devadmin';
+      process.env[DEV_ADMIN_CRYPTO_KEY_NAME] = 'dev-crypto-key-0123456789abcdef01';
+      process.env[DEV_ADMIN_PASS_KEY_NAME] = CryptoUtils.hashPasswordLayered('DevPass#2026');
+      const all = await Promise.all(
+        Array.from({ length: 12 }, async (_, i) => {
+          const res = createMockRes();
+          await devAdminAuth(createMockReq({ jsonBody: { u: 'devadmin', p: 'wrong' + i }, remoteAddress: '198.51.100.78' }), res);
+          return res._getStatus();
+        })
+      );
+      assert.ok(all.filter((s) => s === 429).length >= 7, String(all));
+    }));
+
+  it('an app hook that asks for the second code does not clear the failed tries, a wrong code is one', () =>
+    withAls(async () => {
+      process.env[DEV_ADMIN_USER_KEY_NAME] = 'devadmin';
+      process.env[DEV_ADMIN_CRYPTO_KEY_NAME] = 'dev-crypto-key-0123456789abcdef01';
+      process.env[DEV_ADMIN_PASS_KEY_NAME] = CryptoUtils.hashPasswordLayered('DevPass#2026');
+      const prevHook = adminApiHelper.getAppAdminHookCheckLogin();
+      let answer: any = 'answered';
+      adminApiHelper.setAppAdminHookCheckLogin(async (req, res, u, p) => {
+        if (!u || !p) return false;
+        ApiHelper.sendJson(req, res, { status: 'error', code: answer === 'answered' ? 'two_step' : 'wrong_code' });
+        return answer;
+      });
+      const ask = async () => {
+        const res = createMockRes();
+        await devAdminAuth(createMockReq({ jsonBody: { u: 'editor', p: 'right' }, remoteAddress: '198.51.100.79' }), res);
+        return res._getStatus();
+      };
+      try {
+        for (let i = 0; i < 8; i++) assert.equal(await ask(), 200, 'asking for the code is no failure');
+        answer = 'failed';
+        for (let i = 0; i < 4; i++) assert.equal(await ask(), 200);
+        answer = 'answered';
+        assert.equal(await ask(), 200);
+        answer = 'failed';
+        assert.equal(await ask(), 200);
+        assert.equal(await ask(), 429, 'the wrong codes count');
+      } finally {
+        adminApiHelper.setAppAdminHookCheckLogin(prevHook as any);
+      }
+    }));
+
+  it('two-step sign-in: another phone needs a code of the one now, wrong codes count', () =>
+    withAls(async () => {
+      process.env[DEV_ADMIN_CRYPTO_KEY_NAME] = 'dev-crypto-key-0123456789abcdef01';
+      const prevHook = adminApiHelper.getAppAdminHookCheckLogin();
+      const prevStore = adminApiHelper.getTwoStepStore();
+      const kept = new Map<string, any>();
+      adminApiHelper.setAppAdminHookCheckLogin(async (_req, _res, u, p) => (!u && !p ? { id: 'dev', u: 'editor' } : false));
+      adminApiHelper.setTwoStepStore({ get: async (u) => kept.get(u) || null, set: async (u, t) => void (t ? kept.set(u, t) : kept.delete(u)) });
+      const api = new AdminTwoStep();
+      const call = async (name: 'start' | 'confirm' | 'off', body: any = {}) => {
+        const res = createMockRes();
+        await api[name](createMockReq({ jsonBody: body, remoteAddress: '198.51.100.80' }), res);
+        return { status: res._getStatus(), ...res._getJson() };
+      };
+      try {
+        const first = await call('start');
+        assert.equal((await call('confirm', { code: totpCode(first.secret, totpCounter()) })).status, 'ok');
+        assert.equal((await call('start')).code, 'wrong_code', 'a session alone is not enough');
+        assert.equal(kept.get('dev').secret, first.secret);
+        // a code of the phone now (the next step: this one is used)
+        const second = await call('start', { code: totpCode(first.secret, totpCounter() + 1) });
+        assert.ok(second.secret && second.secret !== first.secret);
+        for (let i = 0; i < 5; i++) assert.equal((await call('off', { code: 'aaaa-bbbb' })).code, 'wrong_code');
+        const res = createMockRes();
+        await api.off(createMockReq({ jsonBody: { code: 'aaaa-bbbb' }, remoteAddress: '198.51.100.80' }), res);
+        assert.equal(res._getStatus(), 429);
+      } finally {
+        adminApiHelper.setAppAdminHookCheckLogin(prevHook as any);
+        adminApiHelper.setTwoStepStore(prevStore);
+      }
+    }));
+
+  it('the admin takes changes only from its own pages', async () => {
+    const router = new AdminApi().getRouter();
+    await withAls(async () => {
+      const ask = async (origin?: string) => {
+        const res = createMockRes();
+        const req = createMockReq({ method: 'POST', jsonBody: {}, headers: { host: 'shop.example.com', ...(origin && { origin }) } });
+        await router.handleRequest('/logout', req, res);
+        return res._getStatus();
+      };
+      assert.equal(await ask(), 200);
+      assert.equal(await ask('https://shop.example.com'), 200);
+      assert.equal(await ask('https://blog.example.com'), 403);
+    });
+  });
 });

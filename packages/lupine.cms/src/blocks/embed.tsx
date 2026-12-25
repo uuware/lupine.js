@@ -139,7 +139,7 @@ defineBlock({
     const [phone, setPhone] = createSignal<Phone>(Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : phoneOf(userAgent()));
     const [embedded, setEmbedded] = createSignal(Platform.OS === 'web' && inAppBrowser(userAgent()));
     const str = (name: string) => String(b.get(name) || '').trim();
-    const launch = () => (phone() === 'android' ? str('androidIntent') || str('deepLink') : str('deepLink'));
+    const launch = () => (phone() === 'android' ? b.link('androidIntent') || b.link('deepLink') : b.link('deepLink'));
     const open = () => {
       const url = launch();
       if (url && !embedded() && !b.ctx.editing) void openURL(url);

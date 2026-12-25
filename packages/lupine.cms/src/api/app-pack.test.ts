@@ -323,6 +323,12 @@ test('app-pack: made in the designer, previews with a code, rollback, delete, th
   await setPreviewCode('demo', '1234');
   const p = await appPackUpdate('demo', 1, 'device-aaaa', { preview: '1234', who: '10.0.0.1' });
   assert.deepStrictEqual([p.latest?.version, p.latest?.preview, p.preview], [2, true, true]);
+  // its file: with the code only
+  assert.match(p.latest!.url, /\/2\?preview=1234$/);
+  assert.strictEqual(await appPackFile('demo', 2), null);
+  assert.strictEqual(await appPackFile('demo', 2, { preview: '0001', who: '10.0.9.9' }), null);
+  assert.ok(await appPackFile('demo', 2, { preview: '1234', who: '10.0.9.9' }));
+  assert.ok(await appPackFile('demo', 1));
   assert.deepStrictEqual([await latest(1, { preview: '9999', who: '10.0.0.2' }), (await appPackUpdate('demo', 1, undefined, { preview: '9999', who: '10.0.0.2' })).preview], [1, false]);
   for (let i = 0; i < 10; i++) await appPackUpdate('demo', 1, `device-b${i}xxx`, { preview: '0000', who: '10.0.0.3' });
   assert.strictEqual((await appPackUpdate('demo', 1, 'device-cccc', { preview: '1234', who: '10.0.0.3' })).preview, false, 'another device from the same address: no more tries');

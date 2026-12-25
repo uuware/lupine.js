@@ -562,14 +562,14 @@ export const appPackUpdate = async (appName: unknown, have: number, device?: str
   }
   return {
     app,
-    latest: latest ? { version: latest.version, size: latest.size, sha256: latest.sha256, made: latest.made, url: `/api/cms/app/pack/${encodeURIComponent(app)}/${latest.version}`, ...(latest.preview ? { preview: true } : {}) } : null,
+    latest: latest ? { version: latest.version, size: latest.size, sha256: latest.sha256, made: latest.made, url: `/api/cms/app/pack/${encodeURIComponent(app)}/${latest.version}${latest.preview ? `?preview=${encodeURIComponent(code)}` : ''}`, ...(latest.preview ? { preview: true } : {}) } : null,
     min: info.min || 0,
     ...(code ? { preview: ok } : {}),
   };
 };
 
-/** the file of a version that apps may have (not withdrawn, kept), or null */
-export const appPackFile = async (appName: unknown, version: number): Promise<{ key: string; size: number } | null> => {
+/** the file of a version that apps may have (not withdrawn, kept; a preview: with the code of the app), or null */
+export const appPackFile = async (appName: unknown, version: number, o: { preview?: string; who?: string } = {}): Promise<{ key: string; size: number } | null> => {
   let app: string;
   try {
     app = checkApp(appName);
@@ -579,6 +579,7 @@ export const appPackFile = async (appName: unknown, version: number): Promise<{ 
   const info = await appPackInfo(app);
   const v = info.versions.find((x) => x.version === version);
   if (!v || v.withdrawn || !hasFile(v)) return null;
+  if (v.preview && !previewOk(info, String(o.preview || '').trim(), [o.who ? `a:${o.who}` : ''])) return null;
   const st = await mediaStore().stat(keyOf(app, version)).catch(() => null);
   return st ? { key: st.key, size: st.size } : null;
 };

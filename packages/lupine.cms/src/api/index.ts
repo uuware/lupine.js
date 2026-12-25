@@ -9,7 +9,7 @@
 
 import { promises as fs } from 'fs';
 import { ServerResponse } from 'http';
-import { adminApiHelper, adminAudit, ApiHelper, ApiRouter, checkAccessToken, getClientIp, IApiBase, parseFormData, ServerRequest } from 'lupine.api';
+import { adminApiHelper, adminAudit, ApiHelper, ApiRouter, checkAccessToken, getClientIp, IApiBase, ipLimitKey, isOwnOrigin, parseFormData, ServerRequest } from 'lupine.api';
 import { accessOf, isObject, PageDoc, SiteInfo } from '../shared/model';
 import { checkPath } from '../shared/routes';
 import { checkSwatches } from '../shared/swatches';
@@ -72,7 +72,7 @@ import './flow-actions';
 import { exportCsv, importCsv } from './csv';
 import { checkTable, dropBackup, fixTable, listBackups, rebuildTable, restoreBackup } from './tables';
 import { defineSmsSender, loginsOn, loginWith, loginWithPhone, sendPhoneCode } from './member-login';
-import { changePassword, deleteMember, deleteOwnAccount, forgotPassword, listMembers, login, logout, memberOf, MemberError, MemberOptions, memberOptions, memberUser, register, resetPassword, saveMember, saveProfile, setMemberOptions, useMemberAdmins, userOf } from './members';
+import { changePassword, deleteMember, deleteOwnAccount, forgotPassword, listMembers, login, logout, memberOf, MemberError, MemberOptions, memberOptions, memberUser, register, resetPassword, saveMember, saveProfile, secondSignIn, setMemberOptions, useMemberAdmins, userOf } from './members';
 import { appEnv, setSiteMail, siteMail } from './mail';
 import { listPlugins, pluginsReady } from './plugins';
 import { getRootFiles, rootFilesProblem, saveRootFiles } from './root-files';
@@ -82,7 +82,7 @@ import { CodeModuleError, codeModuleUse, codeModuleVersions, deleteCodeModule, g
 import type { CodeModuleDef } from '../shared/code-modules';
 import { allSteps, deleteCodeStep, saveCodeStep, StepError, syncCodeSteps } from './code-steps';
 import { makeModule, ModuleInput } from './module';
-import { UPLOAD_MAX, uploadToField } from './uploads';
+import { UPLOAD_MAX, uploaded, uploadFits, uploadToField } from './uploads';
 import { seoRoutes } from './seo';
 import {
   checkPackage,
@@ -214,6 +214,9 @@ const body = (req: ServerRequest): { [key: string]: any } => {
   const data = req.locals.json();
   return data && typeof data === 'object' && !Array.isArray(data) ? (data as { [key: string]: any }) : {};
 };
+/** live requests that wait, by address: more than this many are too many (a page has one; an office shares its address) */
+const LIVE_PER_ADDRESS = 60;
+const liveOf = new Map<string, number>();
 /** the waiting live request of each page or app (its client id): a new one ends the one before */
 const livePolls = new Map<string, { replaced: boolean }>();
 const q = (req: ServerRequest, name: string) => req.locals.query?.get(name) ?? undefined;
@@ -232,7 +235,8 @@ const CREATES_A_MINUTE = 20;
 const creates = new Map<string, { at: number; n: number }>();
 const tooMany = (req: ServerRequest, counts = creates, most = CREATES_A_MINUTE) => {
   // the address as the trusted proxies give it (CLIENT_IP_HEADER, TRUSTED_PROXY_HOPS), not a header anybody can send
-  const ip = getClientIp(req as any) || '';
+  // (an IPv6 one by its /64: a machine has all of them)
+  const ip = ipLimitKey(getClientIp(req as any));
   const now = Date.now();
   if (counts.size > 5000) for (const [k, v] of counts) if (now - v.at > 60000) counts.delete(k);
   const c = counts.get(ip);
@@ -247,6 +251,8 @@ const CHECKS_A_MINUTE = 60;
 const checks = new Map<string, { at: number; n: number }>();
 /** calls of webhooks (services send bursts): at most this many a minute from one address */
 const HOOKS_A_MINUTE = 120;
+/** apps that ask for a newer pack: at most 120 a minute from one address */
+const packAsks = new Map<string, { at: number; n: number }>();
 const hookCalls = new Map<string, { at: number; n: number }>();
 /** the headers a webhook flow sees (trigger.headers): not cookies, not its key */
 const hookHeaders = (req: ServerRequest) => {
@@ -319,8 +325,8 @@ export class CmsApi implements IApiBase {
     const r = this.router;
     const seed = options.seed;
     const seedBundle = options.seedBundle;
-    if (options.mail) setFlowServices({ mail: options.mail });
     setSiteMail(options.mail);
+    if (options.mail) setFlowServices({ mail: siteMail() });
     hookFlows();
     startFlowJobs();
     const route = (handler: (req: ServerRequest, res: ServerResponse) => Promise<boolean>) => async (req: ServerRequest, res: ServerResponse) => {
@@ -335,22 +341,13 @@ export class CmsApi implements IApiBase {
         return true;
       }
     };
-    // a POST from a page of another site is refused (the app's own filter may do it too)
+    // a POST from a page of another site (not in DOMAINS, CORS_HOSTS) is refused (the app's own filter may do it too)
     r.setFilter(async (req: ServerRequest, res: ServerResponse) => {
       const method = (req.method || 'GET').toUpperCase();
-      const origin = req.headers.origin;
-      if (method !== 'POST' || !origin) return false;
+      if (method !== 'POST' || isOwnOrigin(req, { corsHosts: true })) return false;
       // its own key (Authorization: Bearer, an app or another site's page) and no cookies: nothing that the browser adds
       // by itself is in it, nothing to forge (a page of another site reads the answer only with CORS of the app)
       if (/^Bearer\s+\S/i.test(String(req.headers.authorization || '')) && !req.headers.cookie) return false;
-      try {
-        if (new URL(origin).host.toLowerCase() === String(req.headers.host || '').toLowerCase()) return false;
-        const hosts: string[] = (req.locals?.hostPath?.hosts || []).map((h: string) => h.toLowerCase());
-        const host = new URL(origin).hostname.toLowerCase();
-        if (hosts.some((h) => host === h || host.endsWith('.' + h))) return false;
-      } catch {
-        // Origin: null
-      }
       return fail(req, res, 403, 'forbidden_origin', 'Forbidden: invalid request origin.');
     });
 
@@ -402,11 +399,12 @@ export class CmsApi implements IApiBase {
     // ---- the packs of the apps (app-packs.ts): is there a newer one (?app=&have=&device=, preview=<code>: the newest
     // preview too, cannot=<version>: one the app couldn't read), and its file (Range: a download goes on where it stopped)
     r.get('/app/update', route(async (req, res) => {
+      if (tooMany(req, packAsks, 120)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
       try {
         const a = await appPackUpdate(q(req, 'app'), Number(q(req, 'have')) || 0, q(req, 'device') || undefined, {
           preview: q(req, 'preview') || undefined,
           cannot: Number(q(req, 'cannot')) || undefined,
-          who: getClientIp(req),
+          who: ipLimitKey(getClientIp(req)),
         });
         return send(req, res, { status: 'ok', code: 'ok', message: 'OK.', ...a }, 200, 'no-store');
       } catch (e) {
@@ -423,7 +421,7 @@ export class CmsApi implements IApiBase {
       } catch {
         // a broken name
       }
-      const found = await appPackFile(name, Number(version));
+      const found = await appPackFile(name, Number(version), { preview: q(req, 'preview'), who: ipLimitKey(getClientIp(req)) });
       if (!found) return fail(req, res, 404, 'no_pack', 'No such pack.');
       countDownload(name, Number(version), found.size, String(req.headers.range || ''));
       if (!(await sendStored(req, res, found.key, { contentType: 'application/octet-stream' }))) return fail(req, res, 404, 'no_pack', 'No such pack.');
@@ -432,7 +430,7 @@ export class CmsApi implements IApiBase {
 
     // ---- members: sign up, sign in (a browser gets a cookie, an app the token), sign out, the account
     const memberFail = (req: ServerRequest, res: ServerResponse, e: unknown) => {
-      if (e instanceof MemberError) return fail(req, res, e.status, e.code, e.message, e.errors ? { errors: e.errors } : {});
+      if (e instanceof MemberError) return fail(req, res, e.status, e.code, e.message, { ...(e.errors ? { errors: e.errors } : {}), ...e.more });
       throw e;
     };
     const member = (handler: (req: ServerRequest, res: ServerResponse) => Promise<boolean>) =>
@@ -454,6 +452,8 @@ export class CmsApi implements IApiBase {
       return ok(req, res, await register(req, body(req)));
     }));
     r.post('/member/login', member(async (req, res) => ok(req, res, await login(req, body(req)))));
+    // the code of the authenticator app after a sign-in without the password ({ step, code }; step: of the answer two_step)
+    r.post('/member/two-step', member(async (req, res) => ok(req, res, await secondSignIn(req, body(req)))));
     r.post('/member/logout', member(async (req, res) => {
       await logout(req);
       return ok(req, res);
@@ -629,7 +629,7 @@ export class CmsApi implements IApiBase {
     r.post('/admin/site/files/save', editor(async (req, res, user) => {
       const files = body(req).files;
       const code = !!user.roles?.includes('devadmin');
-      const problem = rootFilesProblem(files, { code });
+      const problem = rootFilesProblem(files, { code, old: await getRootFiles() });
       if (problem) return fail(req, res, 400, 'bad_files', problem);
       return ok(req, res, { files: await saveRootFiles(files as RootFile[], { code }) });
     }));
@@ -730,6 +730,8 @@ export class CmsApi implements IApiBase {
       }
     }));
     // ---- packages (packages.ts): what is in each, the check, the export, releases
+    const isDev = (user: CmsUser) => !!user.roles?.includes('devadmin');
+    const devOnly = (req: ServerRequest, res: ServerResponse) => fail(req, res, 403, 'devadmin_only', 'Only devadmin may do this.');
     const pkgFail = (req: ServerRequest, res: ServerResponse, e: unknown) => {
       if (e instanceof DataError) return fail(req, res, e.status, e.code, e.message, (e.extra || {}) as Answer);
       throw e;
@@ -843,13 +845,16 @@ export class CmsApi implements IApiBase {
       return ok(req, res, { result: await releasePackage(b.bundle as PackageBundle, { write: b.write === true, user: user.name || user.id, code: user.roles?.includes('devadmin') }) });
     }));
     // where releases go: { target: { name, url, key }, remove }
-    r.post('/admin/package/targets', pkgRoute(async (req, res) => {
+    // (devadmin only: a target holds a key of another site, and the server asks its address)
+    r.post('/admin/package/targets', pkgRoute(async (req, res, user) => {
+      if (!isDev(user)) return devOnly(req, res);
       const b = body(req);
       return ok(req, res, { targets: await saveTarget(b.target as any, b.remove === true) });
     }));
-    r.get('/admin/package/target', pkgRoute(async (req, res) => ok(req, res, { packages: await packagesAt(String(q(req, 'name') || '')) })));
+    r.get('/admin/package/target', pkgRoute(async (req, res, user) => !isDev(user) ? devOnly(req, res) : ok(req, res, { packages: await packagesAt(String(q(req, 'name') || '')) })));
     // { name, target, write }: compared on the target (write false), or released there
-    r.post('/admin/package/release', pkgRoute(async (req, res) => {
+    r.post('/admin/package/release', pkgRoute(async (req, res, user) => {
+      if (!isDev(user)) return devOnly(req, res);
       const b = body(req);
       return ok(req, res, { result: await releaseTo(String(b.name || ''), String(b.target || ''), b.write === true) });
     }));
@@ -991,6 +996,10 @@ export class CmsApi implements IApiBase {
         const def = await getCollection(coll);
         if (def && (grantOf(def, 'list', who) || grantOf(def, 'get', who)) && (a === coll || def.comments)) names.push([a, a]);
       }
+      // nothing to wait for: said at once (a wait would only hold the connection)
+      if (!names.length) return fail(req, res, 403, 'nothing_to_follow', 'Nothing of it may be followed.');
+      const address = ipLimitKey(getClientIp(req as any));
+      if ((liveOf.get(address) || 0) >= LIVE_PER_ADDRESS || req.locals.longPoll?.() === false) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
       let since: { [k: string]: number } = {};
       try {
         since = JSON.parse(String(q(req, 'since') || '{}')) || {};
@@ -1008,8 +1017,16 @@ export class CmsApi implements IApiBase {
         livePolls.set(client, mine);
       }
       const inner = Object.fromEntries(names.filter(([a]) => typeof since[a] === 'number').map(([a, n]) => [n, Number(since[a])]));
-      const now = await waitForChange(names.map(([, n]) => n), inner, Number(q(req, 'wait')) || undefined, () => gone || mine.replaced);
-      if (livePolls.get(client) === mine) livePolls.delete(client);
+      liveOf.set(address, (liveOf.get(address) || 0) + 1);
+      let now: { [name: string]: number };
+      try {
+        now = await waitForChange(names.map(([, n]) => n), inner, Number(q(req, 'wait')) || undefined, () => gone || mine.replaced);
+      } finally {
+        const left = (liveOf.get(address) || 1) - 1;
+        if (left > 0) liveOf.set(address, left);
+        else liveOf.delete(address);
+        if (livePolls.get(client) === mine) livePolls.delete(client);
+      }
       return ok(req, res, { changes: Object.fromEntries(names.map(([a, n]) => [a, now[n]])) });
     }));
 
@@ -1032,7 +1049,11 @@ export class CmsApi implements IApiBase {
           return fail(req, res, 400, 'bad_form', (e as Error)?.message || 'Not a form.');
         }
       }
-      const r2 = await uploadToField(def, String(q(req, 'f') || ''), filename, data, { user: await this.currentUser(req) });
+      const user = await this.currentUser(req);
+      const by = user ? user.id : ipLimitKey(getClientIp(req as any));
+      if (!uploadFits(by, data?.length || 0)) return fail(req, res, 429, 'too_many', 'Too many uploads today.');
+      const r2 = await uploadToField(def, String(q(req, 'f') || ''), filename, data, { user });
+      if ('url' in r2) uploaded(by, r2.size);
       return 'url' in r2 ? ok(req, res, { ...r2 }) : fail(req, res, r2.status, r2.code, r2.message);
     }));
     data('/admin/data', async (req, res) => {
@@ -1432,7 +1453,7 @@ export class CmsApi implements IApiBase {
       const m = await getCodeModule(q(req, 'id') || '', Number(q(req, 'v')) || (await codeModuleVersions(q(req, 'id') || ''))[0]?.version || 0);
       return m ? ok(req, res, { module: m }) : fail(req, res, 404, 'no_module', 'No such code module.');
     }));
-    r.get('/admin/steps', editor(async (req, res, user) => ok(req, res, { steps: await allSteps(), mayWrite: !!user.roles?.includes('devadmin') })));
+    r.get('/admin/steps', editor(async (req, res, user) => ok(req, res, { steps: await allSteps(isDev(user)), mayWrite: isDev(user) })));
     // { step, oldType? }
     r.post('/admin/step/save', devadmin(async (req, res, user) => {
       const b = body(req);

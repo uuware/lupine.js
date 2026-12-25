@@ -3,6 +3,8 @@
 ## 1.1.7 — 2026-12-22
 
 - `renderToHtml`: the css of the primitives of lupine.native can't end its `<style>`, whatever a value holds.
+- Addresses in attributes: `data:` only as a picture (and as `src` or `poster` also svg, sounds, videos), never a page or xml. `data`, `poster`, `ping` and `background` are checked too.
+- The browser renderer checks tag names as the server does.
 
 ## 1.1.6 — 2026-12-20
 

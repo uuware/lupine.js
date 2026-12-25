@@ -57,7 +57,7 @@ export interface CmsTestSite {
 }
 
 /** the request of a page (the address the visitor came by: https://<host>) */
-const requestOf = (host: string): any => ({ headers: { host, 'x-forwarded-proto': 'https' }, socket: {}, locals: { cookies: () => ({ get: (_k: string, d: string) => d }) } });
+const requestOf = (host: string): any => ({ headers: { host, 'x-forwarded-proto': 'https' }, socket: { remoteAddress: '127.0.0.1' }, locals: { cookies: () => ({ get: (_k: string, d: string) => d }) } });
 
 export const cmsTestSite = async (bundle: CmsBundle, o: { host?: string } = {}): Promise<CmsTestSite> => {
   const db = await testDb('t_');

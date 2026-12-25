@@ -12,7 +12,8 @@ import { isIP } from 'net';
 //   each add the address that came to them: client → CDN → balancer → ingress → server is 3, the client being the
 //   third address from the right (what is left of it, the client may have sent).
 // - TRUSTED_PROXY_IPS: the addresses of the proxies, comma separated. Not set: loopback and private networks
-//   (127.0.0.0/8, ::1, 10/8, 172.16/12, 192.168/16, fc00::/7, fe80::/10).
+//   (127.0.0.0/8, ::1, 10/8, 172.16/12, 192.168/16, fc00::/7, fe80::/10). Set but without a single address (a network
+//   as 10.0.0.0/8, a name): no proxy is trusted. In a network whose other machines are not yours, set it.
 
 /** the address without the IPv4-mapped prefix (::ffff:1.2.3.4 -> 1.2.3.4); '' when it is not an address */
 export const normalizeIp = (ip: string | undefined | null): string => {
@@ -32,15 +33,22 @@ const isPrivateOrLoopback = (ip: string) => {
   return ip === '::1' || /^f[cd][0-9a-f]{0,2}:/.test(ip) || /^fe[89ab][0-9a-f]?:/.test(ip);
 };
 
+let warnedOf = '';
+const warnBadProxies = (raw: string, list: string[]) => {
+  if (warnedOf === raw || list.every(Boolean)) return;
+  warnedOf = raw;
+  console.warn(`TRUSTED_PROXY_IPS: only addresses, comma separated; not one: ${raw.split(',').filter((_, i) => !list[i]).map((s) => s.trim()).join(', ')}`);
+};
+
 /** a connection from this address may tell the address of the client in CLIENT_IP_HEADER */
 export const isTrustedProxyIp = (ip: string): boolean => {
   const value = normalizeIp(ip);
   if (!value) return false;
-  const list = (process.env['TRUSTED_PROXY_IPS'] || '')
-    .split(',')
-    .map((s) => normalizeIp(s))
-    .filter(Boolean);
-  return list.length ? list.includes(value) : isPrivateOrLoopback(value);
+  const raw = (process.env['TRUSTED_PROXY_IPS'] || '').trim();
+  if (!raw) return isPrivateOrLoopback(value);
+  const list = raw.split(',').map((s) => normalizeIp(s));
+  warnBadProxies(raw, list);
+  return list.includes(value);
 };
 
 type RequestLike = { socket?: { remoteAddress?: string }; headers?: { [key: string]: string | string[] | undefined } };

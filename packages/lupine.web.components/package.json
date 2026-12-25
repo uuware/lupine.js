@@ -1,6 +1,6 @@
 {
   "name": "lupine.web.components",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "license": "MIT",
   "author": "uuware.com",
   "homepage": "https://github.com/uuware/lupine.js",
@@ -48,7 +48,7 @@
     "test": "npm run test:build && npm run test:run"
   },
   "dependencies": {
-    "lupine.core": "^1.1.3",
+    "lupine.core": "^1.1.7",
     "lupine.web": "^1.3.3",
     "lupine.native.core": "^1.1.5",
     "lupine.native.components": "^1.1.4"

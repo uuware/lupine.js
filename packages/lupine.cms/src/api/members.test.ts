@@ -106,9 +106,12 @@ test('members: too many wrong passwords wait', async (t) => {
     await (db as any).close?.();
   });
   await register(browser().req(), { email: 'dee@example.com', password: 'long enough' });
-  // one account: 8 tries, from any address
-  for (let i = 0; i < 8; i++) await fails(login(browser(`10.0.1.${i}`).req(), { email: 'dee@example.com', password: `wrong ${i}` }), 'wrong_login');
+  // one account: 8 tries from one address (its owner elsewhere is not locked out), 60 from all of them
+  for (let i = 0; i < 8; i++) await fails(login(browser('10.0.2.1').req(), { email: 'dee@example.com', password: `wrong ${i}` }), 'wrong_login');
   await fails(login(browser('10.0.2.1').req(), { email: 'dee@example.com', password: 'long enough' }), 'too_many');
+  await login(browser('10.0.2.2').req(), { email: 'dee@example.com', password: 'long enough' });
+  for (let i = 0; i < 52; i++) await fails(login(browser(`10.0.1.${i % 26}`).req(), { email: 'dee@example.com', password: `wrong ${i}` }), 'wrong_login');
+  await fails(login(browser('10.0.2.2').req(), { email: 'dee@example.com', password: 'long enough' }), 'too_many');
   // one address: 30, whichever accounts
   for (let i = 0; i < 30; i++) await fails(login(browser('10.0.3.1').req(), { email: `x${i}@example.com`, password: 'wrong' }), 'wrong_login');
   await fails(login(browser('10.0.3.1').req(), { email: 'eve@example.com', password: 'wrong' }), 'too_many');

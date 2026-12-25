@@ -95,6 +95,13 @@ export class ApiModule implements IApiModule {
         ? {
             ...appConfig.dbConfig,
             password: appConfig.dbConfig.password ? '******' : '',
+            // the address of a database has its password in it (postgres://user:password@…)
+            ...(appConfig.dbConfig.postgresConfig?.connectionString && {
+              postgresConfig: { ...appConfig.dbConfig.postgresConfig, connectionString: '******' },
+            }),
+            ...(appConfig.dbConfig.oracleConfig?.connectString && {
+              oracleConfig: { ...appConfig.dbConfig.oracleConfig, connectString: appConfig.dbConfig.oracleConfig.connectString.replace(/\/[^/@]*@/, '/******@') },
+            }),
           }
         : appConfig.dbConfig,
     });

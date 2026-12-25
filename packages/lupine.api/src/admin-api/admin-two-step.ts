@@ -7,7 +7,7 @@
 // where the app keeps it: adminApiHelper.setTwoStepStore.
 import { ServerResponse } from 'http';
 import { apiStorage, ApiHelper, ApiRouter, CryptoUtils, IApiBase, ServerRequest } from 'lupine.api';
-import { adminApiHelper } from './admin-api-helper';
+import { adminApiHelper, loginGuard } from './admin-api-helper';
 import { adminAudit } from './admin-audit';
 import { DEV_ADMIN_CRYPTO_KEY_NAME, DEV_ADMIN_USER_KEY_NAME } from '../lib/utils/dev-session';
 import { checkTwoStep, newBackupCodes, newTotpSecret, otpauthUrl, TwoStep, verifyTotp } from '../lib/utils/totp';
@@ -70,6 +70,8 @@ const whoOf = async (req: ServerRequest, res: ServerResponse): Promise<{ user: s
   if (level.isAppLogin && store && typeof id === 'string' && id) return { user: id, name: String(level.appUser?.u || level.appUser?.name || id), store };
   return null;
 };
+// the id of an app admin may be 'dev' too
+const pendingKey = (w: { user: string; store: TwoStepStore }) => `${w.store === devStore ? 'dev' : 'app'}:${w.user}`;
 
 const issuer = (req: ServerRequest) => String(req.headers.host || 'lupine').split(':')[0];
 
@@ -95,17 +97,49 @@ export class AdminTwoStep implements IApiBase {
     const w = await this.who(req, res);
     if (!w) return true;
     const t = await w.store.get(w.user);
-    const fromEnv = w.user === 'dev' && !!(process.env['DEV_ADMIN_TOTP'] || '').trim();
+    const fromEnv = w.store === devStore && !!(process.env['DEV_ADMIN_TOTP'] || '').trim();
     ApiHelper.sendJson(req, res, { status: 'ok', on: !!t, backupsLeft: t ? t.backups.length : 0, fromEnv, since: t?.at || '' });
     return true;
   }
 
-  /** a new secret to scan: { secret, url } (on after confirm) */
+  /** the code sent is a right one of the state (kept as used); else the answer is sent. Wrong ones count as failed logins */
+  private async checked(req: ServerRequest, res: ServerResponse, check: (code: string) => Promise<boolean>): Promise<boolean> {
+    if (!(await loginGuard.begin(req))) {
+      loginGuard.sendLocked(req, res);
+      return false;
+    }
+    if (await check(String((req.locals.json() as any)?.code || ''))) {
+      loginGuard.clear(req);
+      return true;
+    }
+    ApiHelper.sendJson(req, res, { status: 'error', code: 'wrong_code', message: 'The code is wrong. Check the time of the phone.' });
+    return false;
+  }
+
+  private fromEnv(w: { store: TwoStepStore }, req: ServerRequest, res: ServerResponse): boolean {
+    if (w.store !== devStore || !(process.env['DEV_ADMIN_TOTP'] || '').trim()) return false;
+    ApiHelper.sendJson(req, res, { status: 'error', code: 'from_env', message: 'It is set in the .env (DEV_ADMIN_TOTP): change it there.' });
+    return true;
+  }
+
+  /**
+   * A new secret to scan: { secret, url } (on after confirm). While it is on, another phone takes its place only with a
+   * code of the one now ({ code }): a session left open is not enough.
+   */
   async start(req: ServerRequest, res: ServerResponse) {
     const w = await this.who(req, res);
-    if (!w) return true;
+    if (!w || this.fromEnv(w, req, res)) return true;
+    const now = await w.store.get(w.user);
+    if (now) {
+      const ok = await this.checked(req, res, async (code) => {
+        const next = checkTwoStep(now, code);
+        if (next) await w.store.set(w.user, next);
+        return !!next;
+      });
+      if (!ok) return true;
+    }
     const secret = newTotpSecret();
-    pending.set(w.user, { secret, until: Date.now() + 10 * 60000 });
+    pending.set(pendingKey(w), { secret, until: Date.now() + 10 * 60000 });
     ApiHelper.sendJson(req, res, { status: 'ok', secret, url: otpauthUrl(issuer(req), w.name, secret) });
     return true;
   }
@@ -114,20 +148,16 @@ export class AdminTwoStep implements IApiBase {
   async confirm(req: ServerRequest, res: ServerResponse) {
     const w = await this.who(req, res);
     if (!w) return true;
-    const p = pending.get(w.user);
-    const code = String((req.locals.json() as any)?.code || '');
+    const p = pending.get(pendingKey(w));
     if (!p || p.until < Date.now()) {
       ApiHelper.sendJson(req, res, { status: 'error', code: 'expired', message: 'Start again: the QR code is too old.' });
       return true;
     }
-    const step = verifyTotp(p.secret, code);
-    if (step === null) {
-      ApiHelper.sendJson(req, res, { status: 'error', code: 'wrong_code', message: 'The code is wrong. Check the time of the phone.' });
-      return true;
-    }
-    pending.delete(w.user);
+    let step: number | null = null;
+    if (!(await this.checked(req, res, async (code) => (step = verifyTotp(p.secret, code)) !== null))) return true;
+    pending.delete(pendingKey(w));
     const { codes, hashes } = newBackupCodes();
-    await w.store.set(w.user, { secret: p.secret, backups: hashes, last: step, at: new Date().toISOString() });
+    await w.store.set(w.user, { secret: p.secret, backups: hashes, last: step!, at: new Date().toISOString() });
     await adminAudit(req, 'two-step.on', undefined, w.name);
     ApiHelper.sendJson(req, res, { status: 'ok', backupCodes: codes });
     return true;
@@ -142,14 +172,8 @@ export class AdminTwoStep implements IApiBase {
       ApiHelper.sendJson(req, res, { status: 'ok' });
       return true;
     }
-    if (w.user === 'dev' && (process.env['DEV_ADMIN_TOTP'] || '').trim()) {
-      ApiHelper.sendJson(req, res, { status: 'error', code: 'from_env', message: 'It is set in the .env (DEV_ADMIN_TOTP): change it there.' });
-      return true;
-    }
-    if (!checkTwoStep(t, String((req.locals.json() as any)?.code || ''))) {
-      ApiHelper.sendJson(req, res, { status: 'error', code: 'wrong_code', message: 'The code is wrong.' });
-      return true;
-    }
+    if (this.fromEnv(w, req, res)) return true;
+    if (!(await this.checked(req, res, async (code) => !!checkTwoStep(t, code)))) return true;
     await w.store.set(w.user, null);
     await adminAudit(req, 'two-step.off', undefined, w.name);
     ApiHelper.sendJson(req, res, { status: 'ok' });

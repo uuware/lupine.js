@@ -16,7 +16,7 @@ import { testDb } from './test-db';
 const ed: Who = { user: { id: 'ed', name: 'ed' }, editor: true };
 const nobody: Who = { user: null };
 const ann: Who = { user: { id: 'm1', roles: ['member'] } };
-const req: any = { headers: { host: 'shop.example.com', 'x-forwarded-proto': 'https' }, socket: {}, locals: { cookies: () => ({ get: (_k: string, d: string) => d }) } };
+const req: any = { headers: { host: 'shop.example.com', 'x-forwarded-proto': 'https' }, socket: { remoteAddress: '127.0.0.1' }, locals: { cookies: () => ({ get: (_k: string, d: string) => d }) } };
 
 test('services: aggregate, key, search, neighbors, rollups, _inc, trigger.old, loop collect', async (t) => {
   const db = await testDb('s_');

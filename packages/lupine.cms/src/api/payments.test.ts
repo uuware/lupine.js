@@ -121,6 +121,7 @@ test('payments: amounts, the back path, providers', async (t) => {
   // only a path of the site to come back to (not another site)
   const p = await createPayment({ amount: 0.1, back: '//evil.example/x' });
   assert.strictEqual(p.back, null);
+  for (const back of ['/\t/evil.example', '/\n//evil.example', '/a\\b', '/\\evil.example']) assert.strictEqual((await createPayment({ amount: 1, back })).back, null, JSON.stringify(back));
   assert.strictEqual(p.amount, 0.1);
   // a provider of the app: its address, its id of the payment, its calls
   const seen: string[] = [];

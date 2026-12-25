@@ -15,7 +15,18 @@
 - New `lupine.api/push`: push notifications through APNs, FCM HTTP v1 and HarmonyOS Push Kit, without an SDK. Tokens that no longer belong to the app are reported as gone. The data of a tapped notification reaches `onNotification` in lupine native apps.
 - `TRUSTED_PROXY_HOPS`: the client address from `x-forwarded-for` behind several proxies (CDN, load balancer, ingress).
 - `ApiHelper.sendFile` can mark a file as immutable.
+- Cross-site calls: a page of another host may call an app with cookies only when that host is in the app's own `DOMAINS:<app>` or the new `CORS_HOSTS:<app>`. The admin takes changes only from its own pages and is never open to other sites. New `isOwnOrigin(req)` for the filter of your own API.
+- Login guard: `loginGuard.begin(req)` counts a try before the password is checked, so tries at the same time are limited too; when the primary process doesn't answer, each worker counts itself. An app's admin hook may answer `'answered'` (asks for the second code) or `'failed'`: neither clears the failed tries.
+- Two-step sign-in: another phone needs a code of the one now, and wrong codes there count as failed sign-ins.
+- `use('/x', check, router)`: the check also runs for the WebSockets of that router.
+- `req.locals.longPoll()`: a request that waits gives its place among the requests being processed back (1000 may wait).
+- New `fetchPublic(url, options)`: a request to an address that a user chose, only to the public internet (the address of the connection is checked, also IPv4 addresses inside IPv6 ones), with limits.
+- New headers on every answer, also on early errors: `Content-Security-Policy: frame-ancestors 'self'`, `Referrer-Policy`.
+- `X-Forwarded-Proto` is read only from a trusted proxy. `TRUSTED_PROXY_IPS` with nothing that is an address trusts nobody.
+- `DEV_TOKEN` opens the WebSocket of the dev tools only on a dev server. The maintenance mode also closes pages whose address looks like a file. Logs: no secrets from addresses or connection strings, no forged lines. S3 keys with `..` are refused.
 - Where objects: a value that is `undefined` no longer widens a query to every row. All of them undefined (`{ id: req.json().id }` without an id) is an error in `selectObject` / `selectOneRow` / `selectOneResult`, and in `updateObject` / `deleteObject` any undefined where value is (a condition left out would change other rows). With MySQL, `select` / `execute` take scalar values only (mysql2 would write an object or an array into the SQL).
+- **Upgrade:** a name in `DOMAINS:` no longer lets the pages of its subdomains call with cookies. If yours do, add `CORS_HOSTS:<app>=*.example.com` (or their names), and take the new `apps/server/src/index.ts` of a fresh project.
+- **Upgrade:** a server whose proxy has a public address needs `TRUSTED_PROXY_IPS`, or its cookies lose `Secure`.
 - **Upgrade:** code that passes `undefined` in a where object of `updateObject` / `deleteObject` on purpose leaves that key out instead.
 
 ## 1.3.7 — 2026-12-20

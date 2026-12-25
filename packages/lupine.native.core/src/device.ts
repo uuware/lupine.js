@@ -1,7 +1,7 @@
 // What the device can do. Where a platform can't, the call is rejected: "... is not available on windows".
 // The names are those of the native functions (apple/*.mm, Device.kt ..., device.cpp ..., shells/web/device.ts).
 import { createSignal, onCleanup } from 'lupine.core';
-import { services, withWeb } from './app-services';
+import { services, storage, withWeb } from './app-services';
 import type { MaybeSignal, ViewProps } from './components';
 import { VNode, VNODE } from './jsx';
 import { Platform, PlatformOS } from './platform';
@@ -82,6 +82,74 @@ export const secureStorage = /* @__PURE__ */ withWeb(web.addSecure, {
   set: (key: string, value: string): Promise<void> => call('secure.set', key, value),
   remove: (key: string): Promise<void> => call('secure.remove', key),
 });
+
+/**
+ * A secret that an app keeps between its starts, such as the token of a session: its text in secureStorage, and in
+ * storage only that there is one, so has() answers at once (the first page of the app). get() reads it (once),
+ * now() is what was read or set already ('' before that). A text that an older version of the app kept in storage
+ * under the same key moves over by itself. hide and show: for that old text, and for a device whose secureStorage
+ * can't keep it (it stays in storage then, as hide makes it).
+ */
+export const keptSecret = (key: string, o: { hide?: (text: string) => string; show?: (kept: string) => string } = {}) => {
+  const KEPT = '(in secureStorage)';
+  const hide = o.hide || ((s: string) => s);
+  const show = o.show || ((s: string) => s);
+  let value: string | undefined;
+  let reading: Promise<string> | undefined;
+  // one write after the other: a sign-out right after a sign-in
+  let writing: Promise<unknown> = Promise.resolve();
+  const set = (text: string | null | undefined): Promise<void> => {
+    const next = text || '';
+    value = next;
+    if (!next) storage.set(key, null);
+    const done = writing.then(async () => {
+      let kept = false;
+      try {
+        if (next) await secureStorage.set(key, next);
+        else await secureStorage.remove(key);
+        kept = true;
+      } catch {} // a device without, or locked
+      if (!next) return;
+      if (value === next) storage.set(key, kept ? KEPT : hide(next));
+    });
+    writing = done;
+    return done;
+  };
+  const read = async (): Promise<string> => {
+    const text = storage.get(key);
+    if (!text) return '';
+    if (text !== KEPT) {
+      const old = show(text);
+      await set(old);
+      return old;
+    }
+    const kept = await secureStorage.get(key);
+    // (a backup put back on another phone has the mark, not the secret)
+    if (!kept && value === undefined) storage.set(key, null);
+    return kept || '';
+  };
+  return {
+    has: () => (value === undefined ? !!storage.get(key) : !!value),
+    now: () => value || '',
+    /** '' : none, or the device can't give it now (asked again the next time) */
+    get: async (): Promise<string> => {
+      if (value !== undefined) return value;
+      reading ??= read();
+      try {
+        const text = await reading;
+        // (set meanwhile: that one)
+        value ??= text;
+        return value;
+      } catch {
+        return value ?? '';
+      } finally {
+        reading = undefined;
+      }
+    },
+    /** null or '': none */
+    set,
+  };
+};
 
 /** Face, fingerprint, Windows Hello. Android: permission 'biometrics'. */
 export const biometrics = /* @__PURE__ */ withWeb(web.addBiometrics, {

@@ -67,7 +67,7 @@ const standIn = async (answer: (req: http.IncomingMessage, body: string) => { st
 const keyPair = () => crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 /** a payment started in a request (the provider is told the site's address, the payer's address and browser) */
 const startIn = <T>(fn: () => Promise<T>, ua = 'Mozilla/5.0 (Macintosh)') =>
-  asyncLocalStorage.run({ uuid: 't', appName: 'pay-test', lang: 'en', hostPath: {} as any, locals: {} as any, req: { headers: { host: 'shop.example.com', 'x-forwarded-proto': 'https', 'user-agent': ua }, socket: { remoteAddress: '203.0.113.9' } } as any }, fn);
+  asyncLocalStorage.run({ uuid: 't', appName: 'pay-test', lang: 'en', hostPath: {} as any, locals: {} as any, req: { headers: { host: 'shop.example.com', 'x-forwarded-proto': 'https', 'user-agent': ua, 'x-real-ip': '203.0.113.9' }, socket: { remoteAddress: '127.0.0.1' } } as any }, fn);
 
 test('payments: Stripe, Alipay and WeChat Pay', async (t) => {
   const site = await cmsTestSite({ lupineCms: 1, site: { langs: ['en'] } } as any);
@@ -114,9 +114,15 @@ test('payments: Stripe, Alipay and WeChat Pay', async (t) => {
     assert.strictEqual((await call('POST', '/pay/notify/stripe', body, { 'stripe-signature': sign(body) })).status, 200);
     const paid = (await getPayment(p.token))!;
     assert.deepStrictEqual([paid.status, paid.provider_ref], ['paid', 'pi_1']);
+    // three digits after the point: Stripe counts 10.25 KWD as 10250
+    const kwd = await startIn(() => createPayment({ amount: 10.25, currency: 'KWD', provider: 'stripe' }));
+    assert.strictEqual(new URLSearchParams(api.seen[1].body).get('line_items[0][price_data][unit_amount]'), '10250');
+    body = JSON.stringify({ type: 'checkout.session.completed', data: { object: { client_reference_id: kwd.token, payment_status: 'paid', amount_total: 10250, currency: 'kwd' } } });
+    assert.strictEqual((await call('POST', '/pay/notify/stripe', body, { 'stripe-signature': sign(body) })).status, 200);
+    assert.strictEqual((await getPayment(kwd.token))!.status, 'paid');
     // a currency without cents
     const yen = await startIn(() => createPayment({ amount: 500, currency: 'JPY', provider: 'stripe' }));
-    assert.strictEqual(new URLSearchParams(api.seen[1].body).get('line_items[0][price_data][unit_amount]'), '500');
+    assert.strictEqual(new URLSearchParams(api.seen[2].body).get('line_items[0][price_data][unit_amount]'), '500');
     body = JSON.stringify({ type: 'checkout.session.completed', data: { object: { client_reference_id: yen.token, payment_status: 'paid', amount_total: 500, currency: 'jpy' } } });
     assert.strictEqual((await call('POST', '/pay/notify/stripe', body, { 'stripe-signature': sign(body) })).status, 200);
     assert.strictEqual((await getPayment(yen.token))!.status, 'paid');
@@ -241,5 +247,13 @@ test('payments: Stripe, Alipay and WeChat Pay', async (t) => {
     await send({ type: 'TRANSFER', transferred_from: [`m${id}`], transferred_to: [`m${id2}`], entitlement_ids: ['pro'] });
     assert.deepStrictEqual([(await memberById(id))!.roles, (await memberById(id2))!.roles], [['member'], ['member', 'pro']]);
     assert.deepStrictEqual(seen, ['INITIAL_PURCHASE', 'EXPIRATION', 'RENEWAL', 'TRANSFER']);
+    // a purchase of the sandbox gives nothing on a live site
+    r = await send({ type: 'INITIAL_PURCHASE', app_user_id: `m${id}`, entitlement_ids: ['premium'], environment: 'SANDBOX' });
+    assert.strictEqual(JSON.parse(r.text).ignored, 'sandbox');
+    assert.deepStrictEqual((await memberById(id))!.roles, ['member']);
+    // moved without a word of the entitlements: the roles that purchases give here
+    await send({ type: 'INITIAL_PURCHASE', app_user_id: `m${id}`, entitlement_ids: ['premium'] });
+    await send({ type: 'TRANSFER', transferred_from: [`m${id}`], transferred_to: [`m${id2}`] });
+    assert.deepStrictEqual([(await memberById(id))!.roles, (await memberById(id2))!.roles], [['member'], ['member', 'pro', 'vip']]);
   });
 });

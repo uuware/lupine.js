@@ -5,6 +5,7 @@
 
 import { createSignal } from 'lupine.web';
 import { isObject, SiteInfo, Value } from '../shared/model';
+import { devFile } from '../shared/root-files';
 import { swatchesOf, checkSwatches } from '../shared/swatches';
 import { FieldEditor, swatchCss } from './fields';
 import { call } from './store';
@@ -138,10 +139,10 @@ const openRootFiles = async (dev: boolean, back: () => void) => {
           list().map((f, i) => (
             <div style='display:flex;flex-direction:column;gap:4px;margin-bottom:10px'>
               <div style='display:flex;gap:6px'>
-                <input class='cms-input cms-code' value={f.name} placeholder='app-ads.txt' disabled={!dev && f.name.endsWith('.html')} onInput={(e: any) => set(i, { name: e.target.value.trim() })} />
-                <button class='cms-btn' disabled={!dev && f.name.endsWith('.html')} onClick={() => setList((files = files.filter((_, j) => j !== i)))}>×</button>
+                <input class='cms-input cms-code' value={f.name} placeholder='app-ads.txt' disabled={!dev && devFile(f.name)} onInput={(e: any) => set(i, { name: e.target.value.trim() })} />
+                <button class='cms-btn' disabled={!dev && devFile(f.name)} onClick={() => setList((files = files.filter((_, j) => j !== i)))}>×</button>
               </div>
-              <textarea class='cms-input cms-code' rows={4} disabled={!dev && f.name.endsWith('.html')} onInput={(e: any) => set(i, { text: e.target.value })}>{f.text}</textarea>
+              <textarea class='cms-input cms-code' rows={4} disabled={!dev && devFile(f.name)} onInput={(e: any) => set(i, { text: e.target.value })}>{f.text}</textarea>
             </div>
           ))
         }
@@ -151,7 +152,7 @@ const openRootFiles = async (dev: boolean, back: () => void) => {
     ),
     ok: async () => {
       const keep = files.filter((f) => f.name || f.text);
-      const saved = await call('admin/site/files/save', { files: dev ? keep : keep.filter((f) => !f.name.endsWith('.html')) });
+      const saved = await call('admin/site/files/save', { files: dev ? keep : keep.filter((f) => !devFile(f.name)) });
       if (saved.status !== 'ok') {
         setError(saved.message || saved.code);
         return false;

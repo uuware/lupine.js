@@ -448,6 +448,10 @@ export const releasePackage = async (b: PackageBundle, o: ReleaseOptions): Promi
   const gone = there.filter((i) => i.package === pkg.name && !i.inherited && !inRelease.has(itemKey(i.kind, i.name)));
   const removals: PackageItemRef[] = [];
   for (const g of gone) {
+    if ((g.kind === 'step' || g.kind === 'module') && !o.code) {
+      items.push({ kind: g.kind, name: g.name, action: 'keep', message: 'not in the release, but only the devadmin deletes code' });
+      continue;
+    }
     if (g.kind === 'collection') {
       const def = defs.get(g.name);
       const n = def ? (await listRecords(def, { limit: 1 }, { user: null, editor: true })).total : 0;

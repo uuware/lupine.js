@@ -269,7 +269,7 @@ const main = async () => {
   check('registered', last().path, '/api/register');
   check('welcome', toast(), 'Welcome, ada: your account is ready');
   check('signed in', text('me-name'), 'ada');
-  check('the token is kept', storage.get('session'), 'tok+ada/=');
+  check('the token is kept', await api.token(), 'tok+ada/=');
   await shot('16-signed-in');
 
   // the notes on the server
@@ -326,7 +326,7 @@ const main = async () => {
   await press('notes-refresh', 800);
   check('session over: signed out', api.user(), null);
   check('session over: a message', toast(), 'Please sign in again');
-  check('session over: the token is gone', storage.get('session'), null);
+  check('session over: the token is gone', await api.token(), '');
   check('session over: sign in again', exists('notes-signed-out'), true);
   check('session over: no notes of before', exists('note-5'), false);
   await shot('20-session-over');
@@ -344,7 +344,7 @@ const main = async () => {
   await press('me-signout', 800);
   check('signed out', text('me-name'), 'Guest');
   check('told the API', last().path, '/api/logout');
-  check('the token is gone', storage.get('session'), null);
+  check('the token is gone', await api.token(), '');
   // the name is taken
   await press('me-signin', 800);
   await press('login-switch', 300);

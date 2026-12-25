@@ -295,11 +295,12 @@ export const deleteCodeStep = async (type: string): Promise<boolean> => {
 };
 
 /** every step there is, for the list of Steps: the info, where it comes from, and the code of those of code */
-export const allSteps = async (): Promise<(ActionInfo & { code?: string; updated_at?: string; updated_by?: string })[]> => {
+/** code: with the code of those written here (devadmin) */
+export const allSteps = async (withCode = true): Promise<(ActionInfo & { code?: string; updated_at?: string; updated_by?: string })[]> => {
   await syncCodeSteps();
   const code = new Map((await listRaw()).map((s) => [s.type, s]));
   return actionInfos().map((a) => {
     const c = a.source === 'code' ? code.get(a.type) : undefined;
-    return c ? { ...a, code: c.code, updated_at: c.updated_at, updated_by: c.updated_by } : a;
+    return c ? { ...a, ...(withCode ? { code: c.code } : {}), updated_at: c.updated_at, updated_by: c.updated_by } : a;
   });
 };

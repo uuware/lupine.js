@@ -27,7 +27,13 @@ export const appEnv = (key: string): string | undefined => {
   return (app && process.env[`${key}:${app}`]) || process.env[key] || undefined;
 };
 
-const ADDRESS = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+const ADDRESS = /^[^\s@<>",;:()[\]\\]+@[^\s@<>",;:()[\]\\]+\.[^\s@<>",;:()[\]\\]+$/;
+/** one address: a@b.c, or "Name <a@b.c>" (a name with a comma in quotes): nothing that is read as two */
+export const isAddress = (s: string) => {
+  if (!/[<>]/.test(s)) return ADDRESS.test(s.trim());
+  const m = /^\s*(?:"[^"]*"|[^<>",;]*)\s*<([^<>]+)>\s*$/.exec(s);
+  return !!m && ADDRESS.test(m[1].trim());
+};
 /** the address in "Name <a@b.c>" or "a@b.c" */
 export const addressOf = (s: string) => (/<([^<>]+)>\s*$/.exec(s)?.[1] || s).trim();
 
@@ -70,8 +76,8 @@ const oneLine = (what: string, v: string) => {
 export const checkMessage = (m: MailMessage) => {
   m.to.forEach((x) => oneLine('To', x));
   if (m.replyTo) oneLine('Reply-To', m.replyTo);
-  if (!m.to.length || m.to.some((x) => !ADDRESS.test(addressOf(x)))) throw new Error(`Not mail addresses: ${m.to.join(', ')}`);
-  if (m.replyTo && !ADDRESS.test(addressOf(m.replyTo))) throw new Error(`Not a mail address: ${m.replyTo}`);
+  if (!m.to.length || m.to.some((x) => !isAddress(x))) throw new Error(`Not mail addresses: ${m.to.join(', ')}`);
+  if (m.replyTo && !isAddress(m.replyTo)) throw new Error(`Not a mail address: ${m.replyTo}`);
 };
 
 /** sends by SMTP: url smtp(s)://user:password@host:port, from "Name <a@b.c>" */
@@ -191,6 +197,13 @@ const envMail: SendMail = async (m) => {
 };
 let own: SendMail | undefined;
 /** the app's own way (CmsApi({ mail })) */
-export const setSiteMail = (fn: SendMail | undefined) => void (own = fn);
+export const setSiteMail = (fn: SendMail | undefined) =>
+  void (own = fn
+    ? async (m) => {
+        // (the same checks as for ours: a line break or a second address in a value)
+        checkMessage(m);
+        await fn({ ...m, subject: m.subject.replace(/[\r\n]+/g, ' ') });
+      }
+    : undefined);
 /** how this site sends mail now: the app's, or CMS_MAIL; none: undefined */
 export const siteMail = (): SendMail | undefined => own || (appEnv('CMS_MAIL') ? envMail : undefined);

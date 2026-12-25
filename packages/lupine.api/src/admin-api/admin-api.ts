@@ -23,14 +23,24 @@ import { AdminJobs } from './admin-jobs';
 import { getMaintenance, maintenanceStatus } from '../api/maintenance';
 import { adminApiHelper } from './admin-api-helper';
 import { ApiHelper } from '../api/api-helper';
+import { isOwnOrigin } from '../lib/utils/cors-helper';
 
 const logger = new Logger('admin-api');
+
+/** what changes something with the cookies of the browser comes from the admin's own pages (its host, or one of the app) */
+const ownPagesOnly = async (req: ServerRequest, res: ServerResponse) => {
+  const method = (req.method || 'GET').toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || isOwnOrigin(req)) return false;
+  logger.warn(`a page of another site refused: ${String(req.headers.origin).slice(0, 200).replace(/[\r\n]/g, ' ')}`);
+  return ApiHelper.sendJson(req, res, { status: 'error', code: 'forbidden_origin', message: 'Forbidden: this call came from a page of another site (does the proxy pass the header Host?).' }, 403);
+};
 
 export class AdminApi implements IApiBase {
   protected router = new ApiRouter();
   adminUser: any;
 
   constructor() {
+    this.router.use('*', ownPagesOnly);
     this.mountDashboard();
   }
 

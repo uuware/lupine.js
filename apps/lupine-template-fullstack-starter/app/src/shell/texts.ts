@@ -23,6 +23,7 @@ addTexts('zh-CN', {
     signOutAsk: '在这台设备上退出登录？',
     signedOut: '已退出登录',
     welcome: '欢迎，{name}',
+    setOwnPassword: '已登录。请设置自己的密码',
     withPassword: '密码',
     withCode: '邮箱验证码',
     user: '邮箱或用户名',
@@ -53,7 +54,7 @@ addTexts('zh-CN', {
     setPassword: '设置密码',
     adminHint: '.env 中的管理员（ADMIN_USER）也在这里登录；管理页面在网站上（/admin）。',
   },
-  profile: { type: '账号类型', keep: '留空则不修改密码', save: '保存', again: '请用新密码重新登录', signIn: '登录后修改个人资料' },
+  profile: { type: '账号类型', old: '当前密码', oldHint: '修改密码时才需要', keep: '留空则不修改密码', save: '保存', again: '请用新密码重新登录', signIn: '登录后修改个人资料' },
   contact: { name: '你的名字', subject: '主题', message: '内容', send: '发送', sent: '谢谢，消息已发送', hint: '我们会通过邮件回复。' },
   settings: {
     appearance: '外观',

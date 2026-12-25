@@ -202,7 +202,7 @@ export async function processDevRequests(
   const headerToken = Array.isArray(headerTokenRaw) ? headerTokenRaw[0] : headerTokenRaw || '';
   const token = headerToken || req.locals.query.get('t') || '';
   if (!devToken || devToken === EMPTY_SHA256 || !token || !CryptoUtils.timingSafeEqual(token, devToken)) {
-    handler403(res, `Dev token is incorrect.`);
+    handler403(res, `Unauthorized request.`);
     return;
   }
 

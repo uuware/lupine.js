@@ -100,7 +100,7 @@ canOpenURL('weixin://').then((yes) => console.log(yes)); // is there an app for 
 
 On iOS `canOpenURL` answers only for schemes listed in `LSApplicationQueriesSchemes` (`lupineNative.ios.plist`). The scheme of the app is `lupineNative.scheme` (default: made from the id). `openLink(href)` of `lupine.native.components` opens an address outside and a path in the router.
 
-`openURL` (and so `openLink`, the links of `Markdown` and of lupine.cms pages) never opens `javascript:`, `vbscript:`, `data:`, `file:` or a path of the computer (`C:\…`, `\\server\…`), whatever the address comes from; `//host` is `https://host`. On Windows and macOS it opens only `http(s)`, `mailto`, `tel`, `sms` and the schemes you allow (`allowLinkSchemes('myapp')`), as the system would start any program that says it opens a scheme. On phones the schemes of other apps open too. `linkOf(url)` tells what would be opened (`''`: nothing). On the web the `href` of a `Text` goes through it as well.
+`openURL` (and so `openLink`, the links of `Markdown` and of lupine.cms pages) never opens `javascript:`, `vbscript:`, `data:`, `file:` or a path of the computer (`C:\…`, `\\server\…`), whatever the address comes from; `//host` is `https://host`. On Windows and macOS it opens only `http(s)`, `mailto`, `tel`, `sms` and the schemes you allow (`allowLinkSchemes('myapp')`), as the system would start any program that says it opens a scheme. On phones the schemes of other apps open too, but not from content: links of `Markdown` and of lupine.cms pages, and your own with `openURL(url, { content: true })`, keep to the same short list there. `linkOf(url)` tells what would be opened (`''`: nothing). On the web the `href` of a `Text` goes through it as well.
 
 ## Addresses on the web
 

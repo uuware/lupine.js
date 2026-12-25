@@ -10,4 +10,5 @@ export const enum ServerEnvKeys {
   NODE_ENV = 'NODE_ENV',
   APPS = 'APPS',
   DOMAINS = 'DOMAINS',
+  CORS_HOSTS = 'CORS_HOSTS',
 }

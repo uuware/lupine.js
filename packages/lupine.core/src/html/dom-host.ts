@@ -1,6 +1,6 @@
 import type { Host } from '../render/host';
 import { setInputValue } from '../dom-value';
-import { BOOLEAN_ATTRS, cssName, cssOfProp, cssValue, isOn, isSafeAttrName, resolveClass, sanitizeAttr } from './html-props';
+import { BOOLEAN_ATTRS, checkTagName, cssName, cssOfProp, cssValue, isOn, isSafeAttrName, resolveClass, sanitizeAttr } from './html-props';
 import { nativeHostOf, nativeHosts } from './native-hosts';
 
 // The renderer in a browser, with html elements (<div>, <svg> ...): lupine.web pages, and the components of
@@ -48,6 +48,7 @@ export const createDomHost = (options: DomHostOptions = {}): Host<any> => {
       return nativeHostOf(nativeHosts.dom, 'lupine.native.core/web');
     },
     createNode: (type, parent) => {
+      checkTagName(type);
       const el =
         type === 'svg' || (parent && parent.namespaceURI === SVG && parent.localName !== 'foreignObject')
           ? document.createElementNS(SVG, type)

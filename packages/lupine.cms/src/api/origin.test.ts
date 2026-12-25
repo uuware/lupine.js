@@ -16,7 +16,7 @@ test('POSTs from other sites: cookies refused, a token of its own let through', 
     const raw = Buffer.from(JSON.stringify({ token: 'none-of-these-0000' }));
     const req: any = {
       method: 'POST', url, headers: { host: 'shop.example.com', ...headers }, socket: { remoteAddress: '10.2.0.1' },
-      locals: { urlWithoutQuery: url, query: new URLSearchParams(), hostPath: { hosts: ['example.com'] }, cookies: () => ({ get: (_k: string, d: string) => d }), body: raw, json: () => JSON.parse(raw.toString()) },
+      locals: { urlWithoutQuery: url, query: new URLSearchParams(), hostPath: { hosts: ['example.com', '*.news.example.com'], corsHosts: ['partner.test'] }, cookies: () => ({ get: (_k: string, d: string) => d }), body: raw, json: () => JSON.parse(raw.toString()) },
     };
     const out = { status: 200, code: '' };
     const res: any = { headersSent: false, writableEnded: false, destroyed: false, setHeader() {}, getHeader() {}, writeHead(s: number) { out.status = s; this.headersSent = true; }, end(x?: unknown) { out.code = x ? JSON.parse(String(x)).code || 'ok' : ''; this.writableEnded = true; } };
@@ -30,6 +30,7 @@ test('POSTs from other sites: cookies refused, a token of its own let through', 
   assert.strictEqual(await post({ origin: 'https://other.test', ...bearer, cookie: 'cms_member=x' }), '403 forbidden_origin', 'a token and cookies');
   assert.strictEqual(await post({ origin: 'https://other.test', authorization: 'Bearer ' }), '403 forbidden_origin', 'an empty token');
   assert.strictEqual(await post({ origin: 'https://shop.example.com', cookie: 'cms_member=x' }), '200 ok', 'its own site');
-  assert.strictEqual(await post({ origin: 'https://blog.example.com', cookie: 'cms_member=x' }), '200 ok', 'a host of the app');
+  for (const h of ['example.com', 'a.news.example.com', 'partner.test']) assert.strictEqual(await post({ origin: `https://${h}`, cookie: 'cms_member=x' }), '200 ok', h);
+  assert.strictEqual(await post({ origin: 'https://blog.example.com', cookie: 'cms_member=x' }), '403 forbidden_origin', 'a subdomain is another site');
   assert.strictEqual(await post({ cookie: 'cms_member=x' }), '200 ok', 'no Origin (not a page of a browser)');
 });

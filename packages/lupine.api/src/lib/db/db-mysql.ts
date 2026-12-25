@@ -27,7 +27,8 @@ function getMysqlModule() {
  */
 export const checkMysqlParams = (params: any) => {
   if (params === undefined) return params;
-  const list = Array.isArray(params) ? params : [params];
+  // undefined is NULL, as mysql2 has it
+  const list = (Array.isArray(params) ? params : [params]).map((value) => (value === undefined ? null : value));
   list.forEach((value, i) => {
     if (!isDbScalar(value)) throw new Error(`db: value ${i + 1} of the SQL is not a string, number, boolean, null, Date or Buffer`);
   });

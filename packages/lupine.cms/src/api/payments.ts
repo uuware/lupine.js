@@ -118,6 +118,12 @@ export const keyOf = (text: string, kind: 'private' | 'public') => {
 /** the cents of an amount (most currencies); JPY, KRW … have no smaller unit */
 export const ZERO_DECIMAL = new Set(['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF']);
 
+/** currencies with three digits after the point: an amount of ours has two, so its last one is 0 */
+export const THREE_DECIMAL = new Set(['BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND']);
+/** an amount as a provider counts it, in the smallest unit of the currency, and back (in cents) */
+export const minorUnits = (amount: number, currency: string) => (ZERO_DECIMAL.has(currency) ? Math.round(amount) : Math.round(amount * 100) * (THREE_DECIMAL.has(currency) ? 10 : 1));
+export const centsOf = (minor: number, currency: string) => (ZERO_DECIMAL.has(currency) ? minor * 100 : THREE_DECIMAL.has(currency) ? minor / 10 : minor);
+
 export class PaymentError extends Error {
   constructor(public code: string, message: string) {
     super(message);
@@ -150,7 +156,9 @@ const textIn = (v: unknown, lang?: string): string => {
 };
 
 /** a path of this site (not an address of another one: /o/12, not //evil.com) */
-const sitePath = (v: unknown) => (typeof v === 'string' && /^\/(?![/\\])/.test(v) ? v.slice(0, 500) : null);
+const sitePath = (v: unknown) =>
+  // (a tab or a line break goes away in an address: /<tab>/evil.com would be //evil.com)
+  typeof v === 'string' && /^\/(?![/\\])[^\x00-\x1f\x7f\\]*$/.test(v) ? v.slice(0, 500) : null;
 
 /** a new payment, pending; returns it with the address where it is paid */
 export const createPayment = async (o: {

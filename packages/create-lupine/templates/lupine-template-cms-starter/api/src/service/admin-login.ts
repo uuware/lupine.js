@@ -7,6 +7,7 @@ import {
   AppAdminHookSetCookieProps,
   CryptoUtils,
   DEV_ADMIN_PASS_KEY_NAME,
+  DEV_ADMIN_SESSION_INVALID_BEFORE_KEY_NAME,
   DEV_ADMIN_USER_KEY_NAME,
   getSessionExpireDays,
   isHttpsRequest,
@@ -39,6 +40,9 @@ export const siteAdmin = (req: ServerRequest): Session | null => {
   const s = adminApiHelper.decryptJson(token, key) as Session | undefined;
   if (!s || s.t !== 'admin' || !s.u || !s.h || isSessionExpired(s.l, getSessionExpireDays(EXPIRE_DAYS))) return null;
   const dev = String(s.h).startsWith('dev:');
+  // ADMIN_SESSION_INVALID_BEFORE (DEV_ADMIN_SESSION_INVALID_BEFORE) of .env, a time in ms: sessions of before are over
+  const before = Number(process.env[dev ? DEV_ADMIN_SESSION_INVALID_BEFORE_KEY_NAME : 'ADMIN_SESSION_INVALID_BEFORE'] || 0);
+  if (before > 0 && !(Number(s.l) >= before)) return null;
   const user = process.env[dev ? DEV_ADMIN_USER_KEY_NAME : 'ADMIN_USER'] || '';
   const pass = process.env[dev ? DEV_ADMIN_PASS_KEY_NAME : 'ADMIN_PASS'] || '';
   const ok = user && pass && adminApiHelper.timingSafeEqual(String(s.u), user) && CryptoUtils.verifyPasswordLayeredKey(dev ? s.h.slice(4) : s.h, pass);

@@ -1,5 +1,5 @@
 import { ServerResponse } from 'http';
-import { ApiRouter, IApiBase, ServerRequest } from 'lupine.api';
+import { ApiRouter, IApiBase, ServerRequest, isOwnOrigin } from 'lupine.api';
 import { fail, ok, route } from './answer';
 import { addNote, deleteNote, listNotes, updateNote } from './notes-api';
 import { login, logout, me, register } from './user-api';
@@ -13,18 +13,8 @@ export class Api implements IApiBase {
     // macOS, Windows) send none, and they pass. The session cookie is SameSite=lax as well.
     this.router.setFilter(async (req: ServerRequest, res: ServerResponse) => {
       const method = (req.method || 'GET').toUpperCase();
-      const origin = req.headers.origin;
-      if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || !origin) return false;
-      try {
-        const originHost = new URL(origin).host.toLowerCase();
-        const originHostname = originHost.split(':')[0];
-        const requestHost = (req.headers.host || '').toLowerCase();
-        // the host names of the app (DOMAINS:<app>= of .env)
-        const trustedHosts: string[] = (req.locals?.hostPath?.hosts || []).map((h: string) => h.toLowerCase());
-        if (originHost === requestHost || trustedHosts.some((h) => originHostname === h || originHost === h || originHostname.endsWith('.' + h))) return false;
-      } catch {
-        // not a URL (Origin: null)
-      }
+      // the site itself, a host of DOMAINS:<app> or CORS_HOSTS:<app> (.env), or no page of a browser at all
+      if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || isOwnOrigin(req, { corsHosts: true })) return false;
       return fail(req, res, 403, 'forbidden_origin', 'Forbidden: invalid request origin.');
     });
 

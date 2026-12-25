@@ -11,7 +11,7 @@
 import crypto from 'crypto';
 import type { ServerRequest } from 'lupine.api';
 import { appEnv } from './mail';
-import { changeMemberRoles } from './members';
+import { changeMemberRoles, memberById } from './members';
 import { defineCmsWebhook } from './webhooks';
 
 export type RevenueCatEvent = {
@@ -36,7 +36,7 @@ export type RevenueCatOptions = {
   auth?: string;
   /** after the roles changed (or for events that change none) */
   onEvent?: (e: RevenueCatEvent, member: number | null) => void | Promise<void>;
-  /** sandbox purchases count too (default: true; false on a live site that must not grant for tests) */
+  /** purchases of the sandbox (TestFlight, test accounts: nobody pays) count too; default only on a dev server (NODE_ENV=development) */
   sandbox?: boolean;
 };
 
@@ -80,12 +80,17 @@ export const useRevenueCat = (o: RevenueCatOptions = {}) =>
       return { status: 400, body: { error: 'bad_json' } };
     }
     if (!e?.type) return { status: 400, body: { error: 'no_event' } };
-    if (o.sandbox === false && e.environment === 'SANDBOX') return { body: { ok: true, ignored: 'sandbox' } };
+    if (e.environment === 'SANDBOX' && !(o.sandbox ?? process.env.NODE_ENV === 'development')) return { body: { ok: true, ignored: 'sandbox' } };
     // a purchase moved to another member: the old one loses the roles, the new one gets them
     if (e.type === 'TRANSFER') {
-      const { add } = rolesOfEvent({ ...e, type: 'INITIAL_PURCHASE' }, o.roles);
       const from = memberIdOf(e.transferred_from || []);
       const to = memberIdOf(e.transferred_to || []);
+      let { add } = rolesOfEvent({ ...e, type: 'INITIAL_PURCHASE' }, o.roles);
+      // (the event names no entitlements: then all roles that purchases give here and the old member has)
+      if (!add.length && from && o.roles) {
+        const had = (await memberById(from))?.roles || [];
+        add = [...new Set(Object.values(o.roles))].filter((r) => had.includes(r));
+      }
       if (from) await changeMemberRoles(from, [], add);
       if (to) await changeMemberRoles(to, add);
       await o.onEvent?.(e, to);

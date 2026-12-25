@@ -21,26 +21,83 @@ import {
   DEV_ADMIN_SESSION_INVALID_BEFORE_KEY_NAME,
   loginGuard,
   getClientIp,
+  ipLimitKey,
 } from 'lupine.api';
-import { sendEmail, sendSiteEmail } from './send-email';
+import { sendEmail } from './send-email';
 
 const PW_RETRY_MAX = 5;
 const PW_RETRY_RESET_MINUTES = 15;
 
-// A code by email (to sign in or set a new password) is good for CODE_MINUTES from when it was sent. The time is kept
-// with it, as "code.time" in activation: lastvisitdate moves with every wrong try, so it can't tell the age of a code
+/** a user name (the email address) as it is kept: without spaces around it, in lower case: Ada@… and ada@… are one account */
+const nameOf = (value: unknown) => (typeof value === 'string' ? value.trim().toLowerCase().slice(0, 150) : '');
+/** how many rows an UPDATE changed */
+const changed = (r: any) => Number(r?.[0]?.changes ?? r?.[0]?.affectedRows ?? r?.changes ?? r?.affectedRows ?? 0);
+
+// so many requests of one kind from an address in an hour (new accounts, codes by email). Each worker process counts for
+// itself; in production limit them in front of the server, too (nginx: limit_req)
+const asked = new Map<string, number[]>();
+const tooOften = (req: ServerRequest, kind: string, max: number) => {
+  const key = `${kind}:${ipLimitKey(getClientIp(req))}`;
+  const now = Date.now();
+  const recent = (asked.get(key) || []).filter((t) => now - t < 3600 * 1000);
+  if (recent.length >= max) return true;
+  if (asked.size > 10000) for (const [k, list] of asked) if (!list.some((t) => now - t < 3600 * 1000)) asked.delete(k);
+  asked.set(key, [...recent, now]);
+  return false;
+};
+const sendTooOften = (req: ServerRequest, res: ServerResponse) =>
+  ApiHelper.sendJson(req, res, { status: 'error', message: langHelper.getLangWithLangName('shared:too_many_attempts', '', 'Too many attempts. Please try again later.') }, 429);
+
+// A code by email (to sign in or set a new password) is good for CODE_MINUTES from when it was sent, and for CODE_TRIES
+// tries. The time and the tries are kept with it, as "code.time.tries" in activation: they have nothing to do with the
+// wrong passwords, so who is locked out by those (by anybody who types them) still gets in with a code.
 const CODE_MINUTES = 30;
-const codeIssuedAt = (stored: unknown): number => Number(String(stored || '').split('.')[1]) || 0;
-const codeMatches = (stored: unknown, provided: unknown): boolean => {
-  const code = String(stored || '').split('.')[0];
-  const issued = codeIssuedAt(stored);
-  return (
-    code.length >= 6 &&
-    issued > 0 &&
-    Date.now() - issued <= CODE_MINUTES * 60 * 1000 &&
-    CryptoUtils.timingSafeEqual(code, String(provided || ''))
+const CODE_TRIES = 5;
+const codeOf = (stored: unknown) => {
+  const [code, time, tries] = String(stored || '').split('.');
+  return { code: code || '', issued: Number(time) || 0, tries: Number(tries) || 0 };
+};
+/** the code is right. The try is counted before it is compared, so many at the same time are no more than one after the other */
+const checkCode = async (username: string, stored: unknown, provided: unknown): Promise<boolean> => {
+  const db = apiCache.getDb();
+  let now = String(stored || '');
+  for (let i = 0; i < CODE_TRIES; i++) {
+    const { code, issued, tries } = codeOf(now);
+    if (code.length < 6 || Date.now() - issued > CODE_MINUTES * 60 * 1000 || tries >= CODE_TRIES) return false;
+    const next = `${code}.${issued}.${tries + 1}`;
+    if (changed(await db.execute('UPDATE $__s_user SET activation = ? WHERE username = ? AND activation = ?', [next, username, now]))) {
+      return CryptoUtils.timingSafeEqual(code, String(provided || '').trim());
+    }
+    // another try was counted just now: after that one
+    now = String((await db.selectObject('$__s_user', ['activation'], { username }))?.[0]?.activation || '');
+  }
+  return false;
+};
+
+// Wrong passwords: more than PW_RETRY_MAX in a row, then none for PW_RETRY_RESET_MINUTES. Names without an account are
+// counted too (in this process), so the answers don't tell which names have one.
+const unknownNames = new Map<string, { at: number; n: number }>();
+/** counts one more try of a password before it is checked; false: locked */
+const beginTry = async (username: string, known: boolean): Promise<boolean> => {
+  const LOCK = PW_RETRY_RESET_MINUTES * 60 * 1000;
+  if (!known) {
+    const now = Date.now();
+    if (unknownNames.size > 10000) for (const [k, v] of unknownNames) if (now - v.at > LOCK) unknownNames.delete(k);
+    const t = unknownNames.get(username);
+    const n = t && (t.n <= PW_RETRY_MAX || now - t.at < LOCK) ? t.n : 0;
+    if (n > PW_RETRY_MAX) return false;
+    unknownNames.set(username, { at: now, n: n + 1 });
+    return true;
+  }
+  const db = apiCache.getDb();
+  const cutoff = DateUtils.toJSONString(new Date(Date.now() - LOCK));
+  await db.execute('UPDATE $__s_user SET pwretry = 0 WHERE username = ? AND pwretry > ? AND lastvisitdate < ?', [username, PW_RETRY_MAX, cutoff]);
+  return !!changed(
+    await db.execute('UPDATE $__s_user SET pwretry = pwretry + 1, lastvisitdate = ? WHERE username = ? AND pwretry <= ?', [DateUtils.toJSONString(new Date()), username, PW_RETRY_MAX])
   );
 };
+// a name without an account is checked against this, so that it takes as long as a wrong password
+const NOBODY = CryptoUtils.hashPassword(CryptoUtils.randomString(16));
 // a user's session: the cookie and the login time in the token (which the server checks) end after these days
 const userSessionDays = () => getSessionExpireDays(ADMIN_SESSION_EXPIRE_DAYS_KEY_NAME, 90);
 const logger = new Logger('user-api');
@@ -153,21 +210,12 @@ export const appAdminHookLogout: AppAdminHookLogoutProps = async (req: ServerReq
   });
 };
 
-const computeUserSessionHash = (username: string, storedPassword: string): string => {
-  if (storedPassword.startsWith('scrypt$')) {
-    return CryptoUtils.sha256(`${username}:${storedPassword}`);
-  }
-  return CryptoUtils.hash(`${username}:${storedPassword}`);
-};
+/** what a session holds of the password: a new password ends the sessions of before */
+const sessionHash = (username: string, storedPassword: string): string => CryptoUtils.sha256(`${username}:${storedPassword}`);
 
-const verifyUserPassword = async (plainPassword: string, storedPassword: string): Promise<boolean> => {
-  if (!plainPassword || plainPassword.length > 256 || !storedPassword) {
-    return false;
-  }
-  if (storedPassword.startsWith('scrypt$')) {
-    return await CryptoUtils.verifyPasswordAsync(plainPassword, storedPassword);
-  }
-  return CryptoUtils.timingSafeEqual(CryptoUtils.hash(plainPassword), storedPassword);
+const verifyUserPassword = async (plainPassword: unknown, storedPassword: string): Promise<boolean> => {
+  if (typeof plainPassword !== 'string' || !plainPassword || plainPassword.length > 256 || !storedPassword) return false;
+  return CryptoUtils.verifyPasswordAsync(plainPassword, storedPassword);
 };
 
 export const getUserFromCookie = async (
@@ -264,13 +312,7 @@ export const getUserFromCookie = async (
       }
 
       // when user changes password, the cookie info will be invalid
-      const expectedShaHash = CryptoUtils.sha256(`${record[0].username}:${record[0].password}`);
-      const expectedLegacyHash = computeUserSessionHash(String(record[0].username), String(record[0].password));
-      const providedHash = String(json.h || '');
-      const hashMatches =
-        CryptoUtils.timingSafeEqual(providedHash, expectedShaHash) ||
-        (!String(record[0].password || '').startsWith('scrypt$') &&
-          CryptoUtils.timingSafeEqual(providedHash, expectedLegacyHash));
+      const hashMatches = CryptoUtils.timingSafeEqual(String(json.h || ''), sessionHash(String(record[0].username), String(record[0].password)));
       if (!hashMatches) {
         if (sendResponseWhenError) {
           const response = {
@@ -317,6 +359,8 @@ export const getUserInfo = async (req: ServerRequest, res: ServerResponse) => {
       username: user.username,
       nickname: user.nickname,
       usertype: user.usertype,
+      // no password yet (signed in with a code): the profile asks for a new one without the old
+      hasPassword: user.id === 0 || !!user.password,
     },
   };
   ApiHelper.sendJson(req, res, response);
@@ -423,18 +467,17 @@ export const userLogin = async (req: ServerRequest, res: ServerResponse) => {
     return true;
   }
 
-  // ADMIN_USER of .env: failed tries are counted per client address (loginGuard), and the password is only checked
+  // ADMIN_USER of .env: tries are counted per client address before they are checked (loginGuard), and the password is only checked
   // (scrypt) for this user name
   const adminUser = process.env['ADMIN_USER'] || '';
   const adminPass = process.env['ADMIN_PASS'] || '';
   const isAdminName = !!adminUser && !!adminPass && typeof data.u === 'string' && adminApiHelper.timingSafeEqual(data.u, adminUser);
-  if (isAdminName && (await loginGuard.isLocked(req))) return loginGuard.sendLocked(req, res);
+  if (isAdminName && !(await loginGuard.begin(req))) return loginGuard.sendLocked(req, res);
   const adminPwCheck =
     isAdminName && typeof data.p === 'string' && data.p.length <= 256
       ? await CryptoUtils.verifyPasswordLayeredAsync(data.p, adminPass)
       : { valid: false as const };
   if (isAdminName && (!adminPwCheck.valid || !adminPwCheck.keyHex)) {
-    await loginGuard.fail(req);
     ApiHelper.sendJson(req, res, { status: 'error', message: langHelper.getLang('shared:login_failed') });
     return true;
   }
@@ -475,165 +518,71 @@ export const userLogin = async (req: ServerRequest, res: ServerResponse) => {
     return true;
   }
 
-  const result = await db.selectObject(
-    '$__s_user',
-    ['id', 'username', 'password', 'level', 'usertype', 'pwretry', 'activation', 'activated', 'lastvisitdate', 'block'],
-    { username: data.u as string }
-  );
-  if (result && result.length === 1 && result[0].username === data.u) {
-    if (result[0].block === '1') {
-      const response = {
-        status: 'error',
-        action: 'block',
-        message: langHelper.getLang('shared:user_locked'),
-      };
-      ApiHelper.sendJson(req, res, response);
-      return true;
-    }
-
-    const checkRetryLockout = async (): Promise<boolean> => {
-      if (result[0].pwretry > PW_RETRY_MAX) {
-        const lastvisitdate = DateUtils.fromJSONString(result[0].lastvisitdate);
-        if (lastvisitdate && Date.now() - lastvisitdate.getTime() < 1000 * 60 * PW_RETRY_RESET_MINUTES) {
-          const response = {
-            status: 'error',
-            action: 'pwretry',
-            message: langHelper.getLang('shared:login_failed_too_many_times', {
-              minutes: PW_RETRY_RESET_MINUTES,
-            }),
-          };
-          ApiHelper.sendJson(req, res, response);
-          return true;
-        }
-        // reset pwretry and lastvisitdate time
-        result[0].pwretry = 0;
-        await db.updateObject(
-          '$__s_user',
-          { pwretry: 0, lastvisitdate: DateUtils.toJSONString(new Date()) },
-          { username: data.u as string }
-        );
-      }
-      return false;
-    };
-
-    const recordUserRetry = async () => {
-      await db.updateObject(
-        '$__s_user',
-        {
-          pwretry: (Number(result[0].pwretry) || 0) + 1,
-          lastvisitdate: DateUtils.toJSONString(new Date()),
-        },
-        { username: data.u as string }
-      );
-    };
-
-    let loginOk = false;
-    if (result[0].activated !== '1') {
-      if (!data.c) {
-        const response = {
-          status: 'error',
-          action: 'activate',
-          message: langHelper.getLang('shared:user_not_activated'),
-        };
-        ApiHelper.sendJson(req, res, response);
-        return true;
-      }
-      if (await checkRetryLockout()) {
-        return true;
-      }
-      if (!codeMatches(result[0].activation, data.c)) {
-        await recordUserRetry();
-        const response = {
-          status: 'error',
-          message: langHelper.getLang('shared:wrong_activation'),
-        };
-        ApiHelper.sendJson(req, res, response);
-        return true;
-      }
-      loginOk = true;
-    } else if (data.c) {
-      if (await checkRetryLockout()) {
-        return true;
-      }
-      if (!codeMatches(result[0].activation, data.c)) {
-        await recordUserRetry();
-        const response = {
-          status: 'error',
-          message: langHelper.getLang('shared:wrong_activation'),
-        };
-        ApiHelper.sendJson(req, res, response);
-        return true;
-      }
-      loginOk = true;
-    }
-
-    // if retries exceed, don't allow login
-    if (!loginOk && (await checkRetryLockout())) {
-      return true;
-    }
-
-    if (!loginOk && !(await verifyUserPassword(String(data.p || ''), String(result[0].password || '')))) {
-      await recordUserRetry();
-      const response = {
-        status: 'error',
-        message: langHelper.getLang('shared:login_failed'),
-      };
-      ApiHelper.sendJson(req, res, response);
-      return true;
-    }
-
-    let activePasswordHash = String(result[0].password || '');
-    const updateLoginObj: any = {
-      pwretry: 0,
-      activation: '',
-      activated: '1',
-      lastvisitdate: DateUtils.toJSONString(new Date()),
-    };
-    if (!loginOk && typeof data.p === 'string' && activePasswordHash && !activePasswordHash.startsWith('scrypt$')) {
-      activePasswordHash = await CryptoUtils.hashPasswordAsync(data.p);
-      updateLoginObj.password = activePasswordHash;
-    }
-
-    await db.updateObject('$__s_user', updateLoginObj, { username: data.u as string });
-    const nameAndPassHash = CryptoUtils.sha256(`${result[0].username}:${activePasswordHash}`);
-    const loginJson: LoginJsonProps = {
-      ip: getClientIp(req),
-      id: result[0].id,
-      u: result[0].username,
-      t: result[0].usertype,
-      h: nameAndPassHash,
-      l: Date.now(),
-    };
-
-    const token = JSON.stringify(loginJson);
-    const tokenCookie = CryptoUtils.encrypt(token, cryptoKey);
-    const response = {
-      status: 'ok',
-      message: langHelper.getLang('shared:login_success'),
-      result: tokenForApps(req, tokenCookie),
-      user: {
-        nickname: loginJson.u,
-        admin: loginJson.t === 'admin' ? '1' : '0',
-        u: loginJson.u,
-        t: loginJson.t,
-      },
-    };
-    req.locals.setCookie('_token', tokenCookie, {
-      expireDays: userSessionDays(),
-      path: '/',
-      httpOnly: true,
-      secure: isHttpsRequest(req),
-      sameSite: 'lax',
-    });
-    ApiHelper.sendJson(req, res, response);
+  const username = nameOf(data.u);
+  const failed = (message: string, action?: string) => {
+    ApiHelper.sendJson(req, res, { status: 'error', message, ...(action ? { action } : {}) });
     return true;
-  }
-
-  const response = {
-    status: 'error',
-    message: langHelper.getLang('shared:login_failed'),
   };
-  ApiHelper.sendJson(req, res, response);
+  const [account] = (await db.selectObject('$__s_user', ['id', 'username', 'password', 'usertype', 'activation', 'activated', 'block'], { username })) || [];
+
+  // with a code of the email, or with the password. What an account is (not activated, blocked) is told only after it
+  let password = String(account?.password || '');
+  let passwordVoid = false;
+  if (data.c) {
+    if (!account || !(await checkCode(username, account.activation, data.c))) return failed(langHelper.getLang('shared:wrong_activation'));
+    // Anybody can make an account with any email address and a password of their own. The code shows whose address it
+    // is: the password of a new account stays only when it comes with the code, else it goes (a new one: the profile)
+    if (account.activated !== '1' && !(await verifyUserPassword(data.p, password))) {
+      password = '';
+      passwordVoid = true;
+    }
+  } else {
+    if (!(await beginTry(username, !!account)))
+      return failed(langHelper.getLang('shared:login_failed_too_many_times', { minutes: PW_RETRY_RESET_MINUTES }), 'pwretry');
+    const right = await verifyUserPassword(data.p, password || NOBODY);
+    if (!account || !password || !right) return failed(langHelper.getLang('shared:login_failed'));
+    if (account.activated !== '1') {
+      await db.updateObject('$__s_user', { pwretry: 0 }, { username });
+      return failed(langHelper.getLang('shared:user_not_activated'), 'activate');
+    }
+  }
+  if (account.block === '1') return failed(langHelper.getLang('shared:user_locked'), 'block');
+
+  await db.updateObject(
+    '$__s_user',
+    { pwretry: 0, activation: '', activated: '1', lastvisitdate: DateUtils.toJSONString(new Date()), ...(passwordVoid ? { password: '' } : {}) },
+    { username }
+  );
+  const loginJson: LoginJsonProps = {
+    ip: getClientIp(req),
+    id: account.id,
+    u: account.username,
+    t: account.usertype,
+    h: sessionHash(account.username, password),
+    l: Date.now(),
+  };
+
+  const tokenCookie = CryptoUtils.encrypt(JSON.stringify(loginJson), cryptoKey);
+  req.locals.setCookie('_token', tokenCookie, {
+    expireDays: userSessionDays(),
+    path: '/',
+    httpOnly: true,
+    secure: isHttpsRequest(req),
+    sameSite: 'lax',
+  });
+  ApiHelper.sendJson(req, res, {
+    status: 'ok',
+    message: langHelper.getLang('shared:login_success'),
+    result: tokenForApps(req, tokenCookie),
+    // the app asks for a password of their own
+    ...(passwordVoid ? { passwordVoid: true } : {}),
+    user: {
+      nickname: loginJson.u,
+      admin: loginJson.t === 'admin' ? '1' : '0',
+      u: loginJson.u,
+      t: loginJson.t,
+    },
+  });
   return true;
 };
 
@@ -680,24 +629,12 @@ export const userReg = async (req: ServerRequest, res: ServerResponse) => {
     ApiHelper.sendJson(req, res, response);
     return true;
   }
-  const re =
-    /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/;
-  if (!re.test(data.u as string)) {
+  const username = nameOf(data.u);
+  // (one plain address: it goes into the header of a mail)
+  if (!/^[^<>()[\]\\,;:\s@"]+@([a-z0-9-]+\.)+[a-z]{2,}$/.test(username)) {
     const response = {
       status: 'error',
       message: langHelper.getLang('shared:wrong_email_format'),
-    };
-    ApiHelper.sendJson(req, res, response);
-    return true;
-  }
-
-  const result = await db.selectObject('$__s_user', ['username'], {
-    username: data.u as string,
-  });
-  if (result && result.length > 0) {
-    const response = {
-      status: 'error',
-      message: langHelper.getLang('shared:register_username_exists'),
     };
     ApiHelper.sendJson(req, res, response);
     return true;
@@ -711,20 +648,39 @@ export const userReg = async (req: ServerRequest, res: ServerResponse) => {
     return true;
   }
 
+  if (tooOften(req, 'register', 20)) {
+    sendTooOften(req, res);
+    return true;
+  }
+  const taken = async () => ((await db.selectObject('$__s_user', ['username'], { username })) || []).length > 0;
+  const sendTaken = () => {
+    ApiHelper.sendJson(req, res, { status: 'error', message: langHelper.getLang('shared:register_username_exists') });
+    return true;
+  };
+  if (await taken()) return sendTaken();
+
   const lastvisitdate = DateUtils.toJSONString(new Date());
   // const random = CryptoUtils.randomString(16);
-  const result2 = await db.insertObject('$__s_user', {
-    nickname: data.preferredName as string,
-    username: data.u as string,
-    email: data.u as string,
+  const user = {
+    nickname: String(data.preferredName).slice(0, 100),
+    username,
+    email: username.slice(0, 100),
     password: await CryptoUtils.hashPasswordAsync(data.p),
-    gender: data.sex as string,
+    gender: String(data.sex).slice(0, 10),
     usertype: 'user',
     registerdate: lastvisitdate,
     lastvisitdate: lastvisitdate,
     activated: '0', // '' or 0: not activated, 1: activated
     activation: '',
-  });
+  };
+  let result2: any;
+  try {
+    result2 = await db.insertObject('$__s_user', user);
+  } catch (e) {
+    // UNIQUE: registered by another request at the same moment
+    if (await taken()) return sendTaken();
+    throw e;
+  }
   if (!result2) {
     const response = {
       status: 'error',
@@ -782,9 +738,9 @@ export const userReg = async (req: ServerRequest, res: ServerResponse) => {
 // };
 
 export const userResetCode = async (req: ServerRequest, res: ServerResponse) => {
-  const json = req.locals.json() as JsonKeyValue;
-  const userEmail = json.u as string;
-  if (!userEmail) {
+  const json = (req.locals.json() || {}) as JsonKeyValue;
+  const username = nameOf(json.u);
+  if (!username) {
     const response = {
       status: 'error',
       message: langHelper.getLang('shared:wrong_data'),
@@ -792,44 +748,44 @@ export const userResetCode = async (req: ServerRequest, res: ServerResponse) => 
     ApiHelper.sendJson(req, res, response);
     return true;
   }
+  if (tooOften(req, 'code', 10)) {
+    sendTooOften(req, res);
+    return true;
+  }
 
   const db = apiCache.getDb();
-  const result = await db.selectObject('$__s_user', ['id', 'activation'], {
-    username: userEmail,
-  });
+  const [account] = (await db.selectObject('$__s_user', ['id', 'email', 'activation', 'block'], { username })) || [];
   // the same answer whether the address is known or not: nobody learns who has an account here
-  const answer = () => ApiHelper.sendJson(req, res, { status: 'ok', message: langHelper.getLang('shared:send_and_copy_activation') });
-  if (!result || result.length !== 1) {
-    answer();
-    return true;
-  }
-  // one code a minute: the form can't be used to flood a mailbox
-  if (Date.now() - codeIssuedAt(result[0].activation) < 60 * 1000) {
-    answer();
-    return true;
-  }
-
-  const random = CryptoUtils.randomNumberString(8);
-  await db.updateObject('$__s_user', { activation: `${random}.${Date.now()}` }, { username: userEmail });
+  ApiHelper.sendJson(req, res, { status: 'ok', message: langHelper.getLang('shared:send_and_copy_activation') });
+  if (!account || account.block === '1') return true;
+  // one mail a minute: the form can't be used to flood a mailbox
+  const now = codeOf(account.activation);
+  const age = Date.now() - now.issued;
+  if (age < 60 * 1000) return true;
+  // asked again while the last one is good: the same code (or anybody could make a code useless that was just sent)
+  const again = now.code.length >= 6 && now.tries < CODE_TRIES && age < (CODE_MINUTES * 60 * 1000) / 2;
+  if (again && (mailed.get(username) || 0) > Date.now() - 60 * 1000) return true;
+  const code = again ? now.code : CryptoUtils.randomNumberString(8);
+  if (!again) await db.updateObject('$__s_user', { activation: `${code}.${Date.now()}.0` }, { username });
+  if (mailed.size > 10000) mailed.clear();
+  mailed.set(username, Date.now());
 
   const siteUrl = (await apiStorage.getWeb('siteUrl')) || 'https://your-site.com';
   const emailTitle = 'Authentication code';
-  const body = `This is the authentication code [${random}] for your account at ${siteUrl}. Please copy this Authentication code to login or reset your password.`;
-  sendEmail(userEmail, emailTitle, body);
-  const response = {
-    status: 'ok',
-    message: langHelper.getLang('shared:send_and_copy_activation'),
-  };
-  ApiHelper.sendJson(req, res, response);
+  const body = `This is the authentication code [${code}] for your account at ${siteUrl}. Please copy this Authentication code to login or reset your password.`;
+  // after the answer, which doesn't tell that a mail goes out
+  sendEmail(username, emailTitle, body).catch((e) => logger.error(`the code could not be sent: ${e?.message || e}`));
   return true;
 };
+/** when a code was last mailed to a name */
+const mailed = new Map<string, number>();
 
 export const userResetPw = async (req: ServerRequest, res: ServerResponse) => {
-  const json = req.locals.json() as JsonKeyValue;
-  const userEmail = json.u as string;
-  const pass = json.p as string;
-  const activation = json.a as string;
-  if (!userEmail || !activation || activation.length < 6 || !pass || pass.length < 6 || pass.length > 256) {
+  const json = (req.locals.json() || {}) as JsonKeyValue;
+  const username = nameOf(json.u);
+  const pass = json.p;
+  const activation = json.a;
+  if (!username || typeof activation !== 'string' || activation.length < 6 || typeof pass !== 'string' || pass.length < 6 || pass.length > 256) {
     const response = {
       status: 'error',
       message: langHelper.getLang('shared:wrong_data'),
@@ -839,46 +795,16 @@ export const userResetPw = async (req: ServerRequest, res: ServerResponse) => {
   }
 
   const db = apiCache.getDb();
-  const result = await db.selectObject('$__s_user', ['id', 'activation', 'pwretry', 'lastvisitdate'], {
-    username: userEmail,
-  });
+  const [account] = (await db.selectObject('$__s_user', ['id', 'activation'], { username })) || [];
   // the answer of a wrong code: nobody learns here who has an account
-  if (!result || result.length !== 1) {
+  if (!account || !(await checkCode(username, account.activation, activation))) {
     ApiHelper.sendJson(req, res, { status: 'error', message: langHelper.getLang('shared:wrong_activation') });
-    return true;
-  }
-
-  if (result[0].pwretry > PW_RETRY_MAX) {
-    const lastvisitdate = DateUtils.fromJSONString(result[0].lastvisitdate);
-    if (lastvisitdate && Date.now() - lastvisitdate.getTime() < 1000 * 60 * PW_RETRY_RESET_MINUTES) {
-      ApiHelper.sendJson(req, res, {
-        status: 'error',
-        action: 'pwretry',
-        message: langHelper.getLang('shared:login_failed_too_many_times', {
-          minutes: PW_RETRY_RESET_MINUTES,
-        }),
-      });
-      return true;
-    }
-  }
-
-  if (!codeMatches(result[0].activation, activation)) {
-    await db.updateObject(
-      '$__s_user',
-      { pwretry: (Number(result[0].pwretry) || 0) + 1, lastvisitdate: DateUtils.toJSONString(new Date()) },
-      { username: userEmail }
-    );
-    const response = {
-      status: 'error',
-      message: langHelper.getLang('shared:wrong_activation'),
-    };
-    ApiHelper.sendJson(req, res, response);
     return true;
   }
   await db.updateObject(
     '$__s_user',
     { activation: '', activated: '1', pwretry: 0, password: await CryptoUtils.hashPasswordAsync(pass) },
-    { username: userEmail }
+    { username }
   );
   const response = {
     status: 'ok',
@@ -915,6 +841,10 @@ export const updateUser = async (req: ServerRequest, res: ServerResponse) => {
 
   const updateObj: any = { usertype: usertype };
   if (password) {
+    if (typeof password !== 'string' || password.length < 6 || password.length > 256) {
+      ApiHelper.sendJson(req, res, { status: 'error', message: langHelper.getLang('shared:password_length_wrong', { len: 6 }) });
+      return true;
+    }
     updateObj['password'] = await CryptoUtils.hashPasswordAsync(password);
   }
   // clear activation, only admin can update
@@ -952,7 +882,7 @@ export const updateProfile = async (req: ServerRequest, res: ServerResponse) => 
   }
 
   const json = req.locals.json() as JsonKeyValue;
-  const nickname = json.nickname as string;
+  const nickname = String(json.nickname || '').trim().slice(0, 100);
   const password = json.password as string;
   const db = apiCache.getDb();
   if (!nickname) {
@@ -966,13 +896,26 @@ export const updateProfile = async (req: ServerRequest, res: ServerResponse) => 
 
   const updateObj: any = { nickname };
   if (password) {
-    if (password.length < 6 || password.length > 256) {
+    if (typeof password !== 'string' || password.length < 6 || password.length > 256) {
       const response = {
         status: 'error',
         message: langHelper.getLang('shared:password_length_wrong', { len: 6 }),
       };
       ApiHelper.sendJson(req, res, response);
       return true;
+    }
+    // the password now: a session left open is not enough (an account without one, signed in with a code, sets its first)
+    const stored = String(loginJson.r?.password || '');
+    if (stored) {
+      if (!(await beginTry(loginJson.u, true))) {
+        ApiHelper.sendJson(req, res, { status: 'error', action: 'pwretry', message: langHelper.getLang('shared:login_failed_too_many_times', { minutes: PW_RETRY_RESET_MINUTES }) });
+        return true;
+      }
+      if (!(await verifyUserPassword(json.old, stored))) {
+        ApiHelper.sendJson(req, res, { status: 'error', action: 'old', message: langHelper.getLang('shared:wrong_old_password') });
+        return true;
+      }
+      updateObj.pwretry = 0;
     }
     updateObj['password'] = await CryptoUtils.hashPasswordAsync(password);
   }
@@ -1007,46 +950,6 @@ export const blockUser = async (req: ServerRequest, res: ServerResponse) => {
     status: 'ok',
     results: result,
     message: `User lock updated to [${block}].`,
-  };
-  ApiHelper.sendJson(req, res, response);
-  return true;
-};
-
-export const sendUserNote = async (req: ServerRequest, res: ServerResponse) => {
-  const loginJson = await getUserFromCookie(req, res, true);
-  if (!loginJson) {
-    return true;
-  }
-
-  const ty = req.locals.query.get('ty');
-  const db = apiCache.getDb();
-  const user = await db.selectObject('$__s_user', undefined, {
-    id: loginJson.id,
-  });
-  if (!user || user.length !== 1 || !ty) {
-    const response = {
-      status: 'error',
-      message: langHelper.getLang('shared:user_not_found'),
-    };
-    ApiHelper.sendJson(req, res, response);
-    return true;
-  }
-
-  if (ty === 'deposit') {
-    await sendSiteEmail(`user: ${user[0].username} has done a Deposit`, `user: ${user[0].username} has done a Deposit`);
-  }
-  if (ty === 'withdraw') {
-    const points = req.locals.query.get('points');
-    const account = req.locals.query.get('account');
-    await sendSiteEmail(
-      `user: ${user[0].username} requires Withdraw`,
-      `user: ${user[0].username} requires Withdraw points: ${points} to account: ${account}`
-    );
-  }
-
-  const response = {
-    status: 'ok',
-    message: langHelper.getLang('shared:send_email_notification'),
   };
   ApiHelper.sendJson(req, res, response);
   return true;

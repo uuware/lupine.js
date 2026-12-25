@@ -113,9 +113,13 @@ export const clipboard = /* @__PURE__ */ withWeb(web.addClipboard, {
   get: (): Promise<string> => call('clipboard.get'),
 });
 
-/** Opens a link (another app, the browser). What linkOf refuses (javascript:, a file of the computer …) is not opened. */
-export const openURL = /* @__PURE__ */ withWeb(web.addLinks, (url: string): Promise<void> => {
-  const to = linkOf(url);
+/**
+ * Opens a link (another app, the browser). What linkOf refuses (javascript:, a file of the computer …) is not opened.
+ * content: the address is from content (a member's text, a record): only http(s), mailto, tel, sms and the schemes of
+ * allowLinkSchemes.
+ */
+export const openURL = /* @__PURE__ */ withWeb(web.addLinks, (url: string, p: { content?: boolean } = {}): Promise<void> => {
+  const to = linkOf(url, undefined, p.content);
   if (!to) {
     console.warn(`openURL: not a link to open: ${String(url).slice(0, 80)}`);
     return Promise.resolve();

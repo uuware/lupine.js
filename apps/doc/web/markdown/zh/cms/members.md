@@ -60,7 +60,7 @@ onMemberDeleted(async ({ user }) => {
 
 ## 用 Apple、Google、微信或手机号登录
 
-除了邮箱加密码，会员也可以用别的账号登录。第一次登录会新建会员；Apple 或 Google 确认过的邮箱，如果已经有会员在用，并且那个会员也证明过邮箱是自己的（通过发到邮箱的验证码重设过密码，或者账号本来就是用 Apple、Google 以这个邮箱建的），就登录到那个会员。只用邮箱加密码注册的账号不算，因为谁都可以拿任意邮箱注册；遇到这种情况会提示先通过邮件重设密码。一个会员可以绑定几种登录方式。
+除了邮箱加密码，会员也可以用别的账号登录。第一次登录会新建会员；Apple 或 Google 确认过的邮箱，如果已经有会员在用，并且那个会员也证明过邮箱是自己的（通过发到邮箱的验证码重设过密码，或者账号本来就是用 Apple、Google 以这个邮箱建的），就登录到那个会员。只用邮箱加密码注册的账号不算，因为谁都可以拿任意邮箱注册；遇到这种情况会提示先通过邮件重设密码。（不能发邮件的网站会把账号交给 Apple 或 Google 确认的邮箱主人，原来注册的人的密码和登录全部失效。）一个会员可以绑定几种登录方式。
 
 在 `.env` 里设置网站要用的方式（`KEY:<app>` 优先于 `KEY`，用于服务器上的某一个 app）：
 
@@ -71,6 +71,8 @@ onMemberDeleted(async ({ user }) => {
 | `MEMBER_WECHAT_APP_ID`、`MEMBER_WECHAT_APP_SECRET` | App 里的微信登录（开放平台） |
 | `MEMBER_WEAPP_APP_ID`、`MEMBER_WEAPP_APP_SECRET` | 微信小程序 |
 | `MEMBER_DOUYIN_APP_ID`、`MEMBER_DOUYIN_APP_SECRET` | 抖音小程序 |
+| `MEMBER_PHONE_COUNTRY` | 手机号没写国家代码时用的代码（`86`）；不设置时会员要输入 `+86 …` |
+| `MEMBER_SMS_PER_HOUR` | 整个网站每小时最多发多少条短信验证码（300；每个进程各自计数） |
 
 服务器会核对 App 发来的凭证：Apple 和 Google 的 token 用它们公布的公钥验签（不需要装别的包），微信和抖音的 code 用 secret 去换。同一个微信开放平台下的 App 和小程序共用一个会员（unionid）。
 
@@ -102,7 +104,7 @@ defineSmsSender(async (to, text, { code, lang }) => {
 });
 ```
 
-一个手机号一分钟最多收一次验证码，一小时最多 5 次；验证码 10 分钟内有效，最多试 5 次。
+一个手机号一分钟最多收一次验证码，一小时最多 5 次，同一地址一小时最多 20 次；验证码 10 分钟内有效，最多试 5 次。
 
 没有邮箱的会员（手机号、微信）收不到邮件；页面里 `user.phone` 是他的手机号。他可以设一个密码（**修改密码** 时不用填旧密码），但只有有邮箱时才能用邮箱加密码登录。
 
@@ -120,4 +122,4 @@ defineSmsSender(async (to, text, { code, lang }) => {
 
 有 `admin` 角色的会员（修改 › 角色：`member, admin`）用邮箱和密码在 `/admin` 登录，和 `.env` 的 `ADMIN_USER` 一样管理网站：**管理** 下面的页面、页面、数据、流程和会员。服务器的工具、**步骤** 和恢复默认模板只有 devadmin 能用。别的角色：`new CmsApi({ memberAdmins: ['admin', 'editor'] })`；`memberAdmins: false`：不用会员管理员。
 
-能登录后台的会员可以在后台开启 **两步验证**（**Account › Two-step sign-in**，见 [安全](../lupine.api/security#两步验证)）：之后他们在网站的登录表单输完密码，还会被要求输入验证器 App 里的验证码。
+能登录后台的会员可以在后台开启 **两步验证**（**Account › Two-step sign-in**，见 [安全](../lupine.api/security#两步验证)）：之后他们不管用哪种方式登录网站（密码、Apple、Google、手机号），都会被要求输入验证器 App 里的验证码；通过邮件重设密码时也一样。

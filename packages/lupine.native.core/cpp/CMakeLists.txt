@@ -10,7 +10,7 @@ endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-option(LUPINE_TESTING "Include the test API" ON)
+option(LUPINE_TESTING "Include the test API (never in an app that is given to others)" OFF)
 option(LUPINE_DEV "lupine-native dev: the app can be loaded again with new code (hot reload)" OFF)
 set(LUPINE_ENGINE jsi CACHE STRING "jsi, napi or quickjs")
 

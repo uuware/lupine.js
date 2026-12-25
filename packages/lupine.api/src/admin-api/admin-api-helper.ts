@@ -151,6 +151,7 @@ const loginGuardOf = (): ILoginGuard =>
     // a server without the shared guard (an older server bundle, tests): this worker only
     lockedFor: async (key: string) => localLoginGuard.lockedFor(key),
     fail: async (key: string) => localLoginGuard.fail(key),
+    undo: (key: string) => localLoginGuard.undo(key),
     clear: (key: string) => localLoginGuard.clear(key),
   };
 const loginGuardKey = (req: { socket?: { remoteAddress?: string }; headers?: any }) => ipLimitKey(getClientIp(req));
@@ -159,6 +160,27 @@ export const loginGuard = {
   /** true when the client of req may not try a password now */
   async isLocked(req: ServerRequest): Promise<boolean> {
     return (await loginGuardOf().lockedFor(loginGuardKey(req))) > 0;
+  },
+  /**
+   * Before a password is checked: counts the try as a failure at once, so that many at the same time are no more than
+   * one after the other. false: locked, don't check it (sendLocked). Then clear() when it was right, undo() when it
+   * was neither right nor wrong, nothing when it was wrong.
+   */
+  async begin(req: ServerRequest): Promise<boolean> {
+    const key = loginGuardKey(req);
+    const guard = loginGuardOf();
+    if ((await guard.lockedFor(key)) > 0) return false;
+    const lockMs = await guard.fail(key);
+    if (lockMs) {
+      // the last try of the row: it is still checked
+      logger.warn(`${key} locked out for ${Math.round(lockMs / 60000)} minutes after too many failed logins`);
+      return true;
+    }
+    return (await guard.lockedFor(key)) === 0;
+  },
+  /** the try of begin() was no failure (the password is right, the code of the second step is asked for) */
+  undo(req: ServerRequest): void {
+    loginGuardOf().undo?.(loginGuardKey(req));
   },
   /** a wrong password from the client of req */
   async fail(req: ServerRequest): Promise<void> {
@@ -212,7 +234,9 @@ export const checkEnvNotSet = (req: ServerRequest, res: ServerResponse, envName:
 
 export type AppAdminHookSetCookieProps = (req: ServerRequest, res: ServerResponse, username?: string, singleHash?: string) => Promise<any>;
 /**
- * With username and password: a login, the hook sends the answer itself (true) or returns false.
+ * With username and password: a login, the hook sends the answer itself and returns true, or returns false (wrong: the
+ * admin answers). It may also answer without a sign-in: 'answered' when that is no failure (it asks for the code of the
+ * second step), 'failed' when it is one (a wrong code): the failed tries of the client stay counted.
  * With empty ones: the session (cookie) of an app admin, checked by getLoginLevel for every protected call, so it must
  * not send anything: true, or the user (an object, sent by /api/admin/auth as `user`), or false.
  */
@@ -222,7 +246,7 @@ export type AppAdminHookCheckLoginProps = (
   username: string,
   password: string,
   sendResponseWhenError: boolean,
-) => Promise<boolean | Record<string, any>>;
+) => Promise<boolean | 'answered' | 'failed' | Record<string, any>>;
 export type AppAdminHookLogoutProps = (req: ServerRequest, res: ServerResponse) => Promise<void>;
 
 export class AdminApiHelper {
@@ -349,7 +373,7 @@ export class AdminApiHelper {
     }
 
     const appUser = this.AppAdminHookCheckLogin ? await this.AppAdminHookCheckLogin(req, res, '', '', false) : false;
-    if (appUser) {
+    if (appUser === true || (appUser && typeof appUser === 'object')) {
       return {
         isLogin: true,
         isAppLogin: true,

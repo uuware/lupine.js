@@ -109,6 +109,12 @@ test('text files at the root: names, .html by devadmin only, served before the o
   assert.match(rootFilesProblem([{ name: 'sitemap.xml', text: '' }])!, /the CMS makes it/);
   assert.match(rootFilesProblem([{ name: 'google1.html', text: '' }])!, /only devadmin/);
   assert.strictEqual(rootFilesProblem([{ name: 'google1.html', text: 'v' }], { code: true }), null);
+  // files that say whose the domain is: devadmin's; one that is there and doesn't change is fine
+  for (const name of ['.well-known/assetlinks.json', 'BingSiteAuth.xml']) {
+    assert.match(rootFilesProblem([{ name, text: 'x' }])!, /only devadmin/);
+    assert.strictEqual(rootFilesProblem([{ name, text: 'x' }], { old: [{ name, text: 'x' }] }), null);
+    assert.match(rootFilesProblem([{ name, text: 'y' }], { old: [{ name, text: 'x' }] })!, /only devadmin/);
+  }
   assert.match(rootFilesProblem([{ name: 'a.txt', text: '' }, { name: 'a.txt', text: '' }])!, /twice/);
   assert.match(rootFilesProblem([{ name: 'a.txt', text: 'x'.repeat(70000) }])!, /64 KB/);
   assert.match(rootFilesProblem('x')!, /a list/);
@@ -135,7 +141,7 @@ test('text files at the root: names, .html by devadmin only, served before the o
   const b = await exportBundle(['site']);
   assert.deepStrictEqual(b.files!.map((f) => f.name), ['app-ads.txt', 'google1.html']);
   // into another site: an editor's import may not bring .html files
-  const plain = await importBundle({ lupineCms: 1, files: b.files }, { write: true, replace: true, user: 'ed' });
+  const plain = await importBundle({ lupineCms: 1, files: [...b.files!, { name: 'google2.html', text: 'x' }] }, { write: true, replace: true, user: 'ed' });
   assert.ok(plain.items.some((i) => i.kind === 'site' && i.name === 'files' && i.action === 'error'));
   const dev = await importBundle({ lupineCms: 1, files: [{ name: 'robots.txt', text: 'User-agent: *' }] }, { write: true, replace: false, user: 'dev', code: true });
   assert.ok(dev.items.some((i) => i.name === 'files' && i.action === 'add'));

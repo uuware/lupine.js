@@ -126,8 +126,9 @@ const TEMPLATES: { key: string; label: string; make: (name: string) => FlowDef }
       name, trigger: { type: 'form' }, access: { roles: ['public'] },
       steps: [
         { id: 'required1', type: 'check.required', opts: { fields: [] } },
-        { id: 'create1', type: 'record.create', opts: { collection: '', data: '{{input}}' } },
-        { id: 'respond1', type: 'respond', opts: { value: '{{steps.create1}}' } },
+        // (field by field: a visitor may send more than the form has; the answer: not what only editors see)
+        { id: 'create1', type: 'record.create', opts: { collection: '', data: {} } },
+        { id: 'respond1', type: 'respond', opts: { value: { id: '{{steps.create1.id}}' } } },
       ] as FlowStep[],
     }),
   },
@@ -436,8 +437,9 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
       return (
         <div>
           <TextOpt s={q.s} o={q.o} />
+          {typeof v === 'string' && /^\s*\{\{\s*input\s*\}\}\s*$/.test(v) ? <div class='cms-hint'>{T('flows.wholeInputHint', 'Who runs the flow may then set every field, also those the form does not have (a price, a status). Better field by field.')}</div> : null}
           <button class='cms-btn small' style='margin-top:4px' onClick={() => {
-            rows = fields().map((f) => [f.name, `{{input.${f.name}}}`]);
+            rows = fields().filter((f: any) => !f.compute && !f.rollup && !f.views).map((f) => [f.name, `{{input.${f.name}}}`]);
             emit();
             bump();
           }}>{T('flows.fieldByField', 'Field by field')}</button>

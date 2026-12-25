@@ -2,6 +2,7 @@ import { Host } from 'lupine.native.core/host';
 import { linkOf } from 'lupine.native.core';
 import { setInputValue } from 'lupine.core/dom-value';
 import { sanitizeUrlAttr } from 'lupine.core/html';
+import { HTML_SANDBOX } from './sandbox';
 import { baseCss, tagOf, toCss, transforms, translateCss } from './css';
 import { fetchUrl, toUrl } from './services';
 
@@ -305,12 +306,19 @@ export const domHost: Host<HTMLElement> = {
     } else if (name === 'src') {
       // never javascript: or a page made of data (a web view of an address from content)
       const src = String(value || '');
-      requestOf(el).src = sanitizeUrlAttr(src) === src ? src : '';
+      const frame = el.localName === 'iframe';
+      requestOf(el).src = sanitizeUrlAttr(src, frame ? 'href' : 'src') === src ? src : '';
+      if (frame) el.removeAttribute('sandbox');
       setSource(el);
     } else if (name === 'headers') {
       requestOf(el).headers = String(value || '');
       if (requestOf(el).src) setSource(el);
-    } else if (name === 'html') el.srcdoc = `<script>window.lupine={postMessage:t=>parent.postMessage({lupine:t},'*')}</script>${value ?? ''}`;
+    } else if (name === 'html') {
+      // a page of its own, as in the apps: its scripts run, but not in the site (its session, its storage). What
+      // evaluateJavaScript sends comes as a message
+      el.setAttribute('sandbox', HTML_SANDBOX);
+      el.srcdoc = `<script>window.lupine={postMessage:t=>parent.postMessage({lupine:t},'*')};addEventListener('message',e=>{if(e.source===parent&&e.data&&typeof e.data.lupineEval==='string')(0,eval)(e.data.lupineEval)})</script>${value ?? ''}`;
+    }
     else if (name === 'resizeMode') el.style.objectFit = value === 'stretch' ? 'fill' : value === 'center' ? 'none' : value;
     else if (name === 'tintColor') {
       // a mask in one color instead of the picture
@@ -563,7 +571,10 @@ export const domHost: Host<HTMLElement> = {
       if (value === false || value === 0) void (document.fullscreenElement === el && document.exitFullscreen());
       else void el.requestFullscreen?.().catch(() => {});
     }
-    else if (name === 'eval') el.contentWindow?.eval?.(String(value));
+    else if (name === 'eval') {
+      if (el.hasAttribute('sandbox')) el.contentWindow?.postMessage({ lupineEval: String(value) }, '*');
+      else el.contentWindow?.eval?.(String(value));
+    }
   },
   measure: (el) => {
     const r = el.getBoundingClientRect();

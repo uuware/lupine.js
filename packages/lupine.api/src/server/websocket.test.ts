@@ -4,6 +4,7 @@ import http from 'http';
 import { AddressInfo } from 'net';
 import { PassThrough } from 'stream';
 import { WebServer } from './web-server';
+import { getLongPollCount, getRequestCount } from './web-listener';
 import { HostToPath } from './host-to-path';
 import { appCache } from './app-cache';
 import { getRealtimeWorker } from './realtime';
@@ -84,6 +85,25 @@ before(async () => {
   });
   secret.ws('/ws', async (req: ServerRequest) => echo.accept(req));
   router.use('/api/secret', secret);
+  // a check before the router of a use(): for WebSockets too
+  const members = new ApiRouter();
+  members.ws('/ws', async (req: ServerRequest) => echo.accept(req));
+  router.use(
+    '/api/members',
+    async (req, res) => {
+      if (req.headers.cookie) return false;
+      res.writeHead(401, { 'Content-Type': 'text/plain' });
+      res.end('sign in');
+      return true;
+    },
+    members
+  );
+  router.get('/api/wait', async (req, res) => {
+    const before = getRequestCount();
+    const ok = req.locals.longPoll!();
+    res.end(JSON.stringify([ok, before - getRequestCount(), getLongPollCount()]));
+    return true;
+  });
   router.use('*', async (req, res) => {
     res.end('a page'); // HTTP only
     return true;
@@ -120,11 +140,25 @@ describe('WebSockets of an app', () => {
     assert.deepEqual(await end, { code: 4001, reason: 'done 你' });
   });
 
+  it('a long poll gives its place among the requests back; early answers have the security headers', async () => {
+    const r = await fetch(`http://localhost:${port}/api/wait`);
+    assert.deepEqual(await r.json(), [true, 1, 1]);
+    await wait(20);
+    assert.equal(getLongPollCount(), 0);
+    assert.equal(getRequestCount(), 0);
+    const unknown = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(unknown.status, 404);
+    assert.equal(unknown.headers.get('x-frame-options'), 'SAMEORIGIN');
+    assert.match(unknown.headers.get('content-security-policy') || '', /frame-ancestors 'self'/);
+  });
+
   it('refuses unknown paths, foreign sites and filters with HTTP', async () => {
     assert.equal(await status('/api/none'), 404);
     assert.equal(await status('/api/echo', { Origin: 'http://evil.example' }), 403);
     assert.equal(await status('/api/echo', { Origin: `http://localhost:${port}` }), 101);
     assert.equal(await status('/api/secret/ws'), 401);
+    assert.equal(await status('/api/members/ws'), 401);
+    assert.equal(await status('/api/members/ws', { Cookie: 'a=1' }), 101);
     assert.equal(await status('/api/echo', { 'Sec-WebSocket-Version': '8' }), 426);
   });
 

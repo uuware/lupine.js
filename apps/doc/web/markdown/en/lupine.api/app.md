@@ -52,6 +52,7 @@ npm run start-production   # node dist/server_root/server/server-loader.js --env
 | --- | --- | --- |
 | `APPS` | | the apps, comma separated (folders of `apps/`) |
 | `DOMAINS:<app>` | | the host names of the app, comma separated; empty or `*`: every host no other app has |
+| `CORS_HOSTS:<app>` | | more hosts whose pages may call the app with cookies: a name, or `*.example.com` for its subdomains ([Routes](routes)) |
 | `SERVER_ROOT_PATH` | | where the build puts the apps (`dist/server_root`), relative to the folder the server starts in |
 | `BIND_IP` | `::` | the address to listen on: `::` or `0.0.0.0` all, `127.0.0.1` this computer only |
 | `HTTP_PORT` | `0` | `0` or empty: no HTTP |

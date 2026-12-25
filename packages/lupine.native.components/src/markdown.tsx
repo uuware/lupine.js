@@ -8,7 +8,7 @@ export { parseHtml, parseMarkdown } from './markdown-parser';
 
 export interface RichTextProps {
   fontSize?: number;
-  /** default: openURL */
+  /** default: openURL (http(s), mailto, tel, sms and the schemes of allowLinkSchemes) */
   onLink?: (url: string) => void;
   /** the address of a picture in the text */
   image?: (src: string) => string;
@@ -20,7 +20,7 @@ const sizes = [0, 1.7, 1.4, 1.2, 1.07, 1, 0.93];
 
 const Blocks = (p: RichTextProps & { blocks: () => Block[] }) => {
   const size = p.fontSize ?? 16;
-  const open = (url: string) => (p.onLink ? p.onLink(url) : openURL(url).catch(() => {}));
+  const open = (url: string) => (p.onLink ? p.onLink(url) : openURL(url, { content: true }).catch(() => {}));
   const words = (spans: Span[], style: Style<TextStyle>): Child => (
     <Text selectable style={{ fontSize: size, lineHeight: Math.round(size * 1.55), color: col('text'), ...style }}>
       {spans.map((s): TextChild => {

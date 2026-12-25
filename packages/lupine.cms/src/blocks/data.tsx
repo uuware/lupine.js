@@ -28,6 +28,7 @@ import { checkValue, CollectionField, errorText, FormCollection, tagsOf, uploadR
 import { navigator, pathIn } from '../render/nav';
 import { runActions } from '../render/actions';
 import { assetUrl, authHeaders, cmsData, cmsFlow, cmsMember, cmsServer, reloadPages } from '../render/client';
+import { secondStepOf } from '../render/two-step';
 import { ACCOUNT_LABELS, accountForm, AccountForm } from '../shared/account';
 import type { BlockArgs } from '../render/args';
 import { cmsText, L } from '../shared/i18n';
@@ -393,6 +394,7 @@ export const formOf = (ctx: RenderCtx) => ctx.up?.form as FormApi | undefined;
 const GENERAL: { [code: string]: string } = {
   sign_in: 'Sign in first.',
   sign_in_again: 'Sign in again, then delete the account.',
+  too_late: 'It took too long. Sign in again.',
   no_sms: "This site can't send SMS.",
   two_step: 'Enter the code of the authenticator app.',
   wrong_code: 'The code is wrong.',
@@ -597,16 +599,7 @@ defineBlock({
           ? await cmsFlow(flow, { ...extraValues(), ...data, ...(id ? { id } : {}) }, 'save', hp)
           : await cmsData(id ? 'update' : 'create', id ? { c: c.name, id, data } : { c: c.name, data, ...caught });
       // two-step sign-in: the code of the authenticator app (or a backup code), asked for and sent with the rest
-      while (account === 'login' && (answer.code === 'two_step' || answer.code === 'wrong_code')) {
-        const code = await MessageBox.prompt({
-          title: cmsText('account.twoStepTitle', 'Two-step sign-in', lang),
-          message: answer.code === 'wrong_code' ? cmsText('account.twoStepWrong', 'The code is wrong. Try again.', lang) : cmsText('account.twoStepAsk', 'The code of the authenticator app, or a backup code', lang),
-          required: true,
-          maxLength: 12,
-        });
-        if (!code) break;
-        answer = await cmsMember('login', { ...data, code: code.trim() });
-      }
+      if (accountDef) answer = await secondStepOf(answer, lang, account === 'login' ? (code) => cmsMember('login', { ...data, code }) : account === 'reset' ? (code) => cmsMember('reset', { ...data, second: code }) : undefined);
       setBusy(false);
       // no connection: a new record waits on the device (the outbox), it goes when there is one
       if (answer.status !== 'ok' && answer.code === 'offline' && !accountDef && !id && !hp && b.get('offline')) {

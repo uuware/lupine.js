@@ -191,7 +191,11 @@ export class LogWriter {
       this._init(getDefaultLogConfig());
     }
 
-    const s = util.format(...messageList);
+    // a line break in a value can't begin a line that looks like another message: the next lines are indented
+    const s = String(util.format(...messageList))
+      .replace(/\r\n?/g, '\n')
+      .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ' ')
+      .replace(/\n(?! )/g, '\n  ');
     pid = pid ? pid : process.pid;
     const ns = !namespace ? '' : '[' + namespace + '] ';
     // Safety check, cut it if the string is too long

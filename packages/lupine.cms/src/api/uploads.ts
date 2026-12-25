@@ -6,6 +6,7 @@
 import { CollectionDef, UPLOAD_MAX, uploadRules } from '../shared/collections';
 import { grantOf, Who } from './collections';
 import { listFlows, mayRunFlow } from './flows';
+import { appEnv } from './mail';
 import { saveMedia } from './media';
 
 export { UPLOAD_MAX, uploadRules };
@@ -16,6 +17,22 @@ export interface UploadDone {
   size: number;
 }
 export type UploadRefused = { status: number; code: string; message: string };
+
+// how much one member (or address) uploads in a day: CMS_UPLOAD_MB_PER_DAY (200), counted by each process of the server
+const days = new Map<string, { day: string; bytes: number }>();
+const today = () => new Date().toISOString().slice(0, 10);
+const maxPerDay = () => (Number(appEnv('CMS_UPLOAD_MB_PER_DAY')) || 200) * 1024 * 1024;
+/** one more file of this size is within the limit of the day */
+export const uploadFits = (who: string, size: number) => {
+  const d = days.get(who);
+  return (d && d.day === today() ? d.bytes : 0) + size <= maxPerDay();
+};
+export const uploaded = (who: string, size: number) => {
+  const day = today();
+  if (days.size > 5000) for (const [k, v] of days) if (v.day !== day) days.delete(k);
+  const d = days.get(who);
+  days.set(who, { day, bytes: (d && d.day === day ? d.bytes : 0) + size });
+};
 
 const extOf = (name: string) => (/\.[a-z0-9]{1,8}$/i.exec(name)?.[0] || '').toLowerCase();
 

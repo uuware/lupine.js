@@ -225,10 +225,11 @@ export const initializePage = async (newUrl?: string) => {
 };
 _lupineJs.initializePage = initializePage;
 
+/** a path of this site (/orders?x=1), else undefined: not //host, nor what a browser reads as one (/<tab>/host) */
 export const isSafeRedirectUrl = (redirect: string | null | undefined): string | undefined => {
   if (!redirect) return undefined;
   const trimmed = redirect.trim();
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\')) {
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !/[\u0000-\u001f\u007f\\]/.test(trimmed)) {
     return trimmed;
   }
   return undefined;

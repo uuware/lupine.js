@@ -32,9 +32,9 @@ Native apps: [Files and network](../native/files-network).
 ## The way of an upgrade request
 
 1. The host selects the app, as for other requests.
-2. An `Origin` must be the host itself or one of `DOMAINS:<app>`, otherwise 403. Requests without `Origin` (native apps, programs) pass.
+2. An `Origin` must be the host itself or one of `DOMAINS:<app>` or `CORS_HOSTS:<app>`, otherwise 403. Requests without `Origin` (native apps, programs) pass.
 3. The sockets of an app are limited over all workers: `WS_MAX_CONNECTIONS` (200) in all, `WS_MAX_PER_IP` (20) from one address (an IPv6 address counts by its /64), otherwise 503.
-4. The router of the app: only `ws()` routes, and the routers of `use()` with their filters, so a filter can refuse with an HTTP answer (401, 403). The functions of `use()` are for HTTP and are skipped.
+4. The router of the app: only `ws()` routes, and the routers of `use()` with their filters, so a filter can refuse with an HTTP answer (401, 403). A function before the router in a `use()` runs too (`use('/team', needLogin, team)`); a function that stands alone or last in a `use()` is for HTTP and is skipped.
 5. A handler accepts (`accept(req)`, `rooms.join(...)`) and returns `true`, or answers with HTTP. Nobody accepts: 404.
 
 The maintenance mode of the admin console refuses sockets too.

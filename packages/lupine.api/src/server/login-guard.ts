@@ -20,6 +20,8 @@ export const initLoginGuardPrimary = () => {
         return reply(store.lockedFor(key));
       case 'fail':
         return reply(store.fail(key));
+      case 'undo':
+        return store.undo(key);
       case 'clear':
         return store.clear(key);
     }
@@ -30,6 +32,8 @@ export const initLoginGuardPrimary = () => {
 /** A worker: the guard for the apps (appCache: AppCacheKeys.LOGIN_GUARD). */
 export class LoginGuardWorker implements ILoginGuard {
   private alone = typeof process.send !== 'function' || !cluster.isWorker ? new LoginGuardStore() : undefined;
+  // while the primary doesn't answer: the failures of this worker
+  private local = this.alone || new LoginGuardStore();
   private seq = 0;
   private pending = new Map<number, (result: number) => void>();
 
@@ -42,13 +46,13 @@ export class LoginGuardWorker implements ILoginGuard {
     });
   }
 
-  // no answer from the primary in 5 s: the fallback (lockedFor: not locked, so a busy primary can't lock everyone out)
-  private ask(message: string, key: string, fallback: number): Promise<number> {
+  // no answer from the primary in 5 s: this worker's own count (a busy primary locks nobody out, and opens no door)
+  private ask(message: string, key: string, fallback: () => number): Promise<number> {
     const seq = ++this.seq;
     return new Promise<number>((resolve) => {
       const timer = setTimeout(() => {
         this.pending.delete(seq);
-        resolve(fallback);
+        resolve(fallback());
       }, 5000);
       this.pending.set(seq, (result) => {
         clearTimeout(timer);
@@ -60,14 +64,19 @@ export class LoginGuardWorker implements ILoginGuard {
 
   lockedFor(key: string) {
     if (this.alone) return Promise.resolve(this.alone.lockedFor(key));
-    return this.ask('lockedFor', key, 0);
+    return this.ask('lockedFor', key, () => this.local.lockedFor(key));
   }
   fail(key: string) {
     if (this.alone) return Promise.resolve(this.alone.fail(key));
-    return this.ask('fail', key, 0);
+    return this.ask('fail', key, () => this.local.fail(key));
+  }
+  undo(key: string) {
+    this.local.undo(key);
+    if (!this.alone) process.send?.({ id: MESSAGE_ID, message: 'undo', key });
   }
   clear(key: string) {
-    if (this.alone) return this.alone.clear(key);
+    this.local.clear(key);
+    if (this.alone) return;
     process.send?.({ id: MESSAGE_ID, message: 'clear', key });
   }
 }

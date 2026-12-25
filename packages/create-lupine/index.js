@@ -27,8 +27,8 @@ function getLatestVersion(pkgName, fallback, retries = 2, optional = false) {
 }
 
 function generateRandomString(length) {
-  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_!@&?-#$';
-  return [...crypto.randomBytes(length)].map((x) => chars[x % chars.length]).join('');
+  // 64 letters that mean nothing to a shell, docker compose or dotenv (no $ & # !), each as likely as the others
+  return crypto.randomBytes(length).toString('base64url').slice(0, length);
 }
 
 function generateLayeredPasswordHash(password) {
@@ -164,7 +164,7 @@ function scaffoldApp(root, appName, templateObj) {
       { from: `/${templateObj?.dir}`, to: '/github-pj-name' },
       { from: `${templateObj?.dir}/`, to: 'github-pj-name/' },
       // the web analytics of the template's own demo page
-      { from: '\\s*<!-- Remove Cloudflare Web Analytics[\\s\\S]*?<!-- End Cloudflare Web Analytics -->', to: '' },
+      { from: '\\s*<!-- (?:Remove )?Cloudflare Web Analytics[\\s\\S]*?<!-- End Cloudflare Web Analytics -->', to: '' },
     ]);
     replaceStr(path.join(targetAppDir, 'web/src/github-pj-name/404.html'), [
       { from: `/${templateObj?.dir}`, to: '/github-pj-name' },
@@ -175,6 +175,10 @@ function scaffoldApp(root, appName, templateObj) {
       { from: `${templateObj?.dir}/`, to: 'github-pj-name/' },
     ]);
   }
+
+  // the statistics of the template's own page never go into a project (its visitors are not ours to count)
+  const statistics = path.join(targetAppDir, 'web/src/github-pj-name/index.html');
+  if (fs.existsSync(statistics) && fs.readFileSync(statistics, 'utf-8').includes('cloudflareinsights')) throw new Error(`The template still has the web analytics of its own page: ${statistics}`);
 
   if (templateObj?.layout) {
     const frameFile = path.join(targetAppDir, 'app/src/app.tsx');
@@ -334,11 +338,11 @@ async function init() {
   console.log('Fetching latest versions...');
   const versions = {
     'lupine.api': getLatestVersion('lupine.api', '^1.3.8'),
-    'lupine.web': getLatestVersion('lupine.web', '^1.3.5'),
-    'lupine.core': getLatestVersion('lupine.core', '^1.1.5'),
-    'lupine.web.components': getLatestVersion('lupine.web.components', '^1.3.3'),
-    'lupine.native.core': getLatestVersion('lupine.native.core', '^1.1.8'),
-    'lupine.native.components': getLatestVersion('lupine.native.components', '^1.1.6'),
+    'lupine.web': getLatestVersion('lupine.web', '^1.3.6'),
+    'lupine.core': getLatestVersion('lupine.core', '^1.1.7'),
+    'lupine.web.components': getLatestVersion('lupine.web.components', '^1.3.4'),
+    'lupine.native.core': getLatestVersion('lupine.native.core', '^1.1.10'),
+    'lupine.native.components': getLatestVersion('lupine.native.components', '^1.1.8'),
     'lupine.press': getLatestVersion('lupine.press', '^1.3.4'),
     'lupine.cms': getLatestVersion('lupine.cms', '^1.2.0', 2, true),
   };
@@ -498,17 +502,17 @@ async function init() {
     // Auto-generate keys & random layered scrypt password placeholders
     const secretKeys = ['CRYPTO_KEY=', 'DEV_CRYPTO_KEY=', 'DEV_TOKEN='];
     secretKeys.forEach((key) => {
-      envContent = envContent.replace(new RegExp(`^${key}.*`, 'gm'), `${key}${generateRandomString(32)}`);
+      envContent = envContent.replace(new RegExp(`^${key}.*`, 'gm'), () => `${key}${generateRandomString(32)}`);
     });
     const passwordKeys = ['ADMIN_PASS=', 'DEV_ADMIN_PASS='];
     passwordKeys.forEach((key) => {
       envContent = envContent.replace(
         new RegExp(`^${key}.*`, 'gm'),
-        `${key}${generateLayeredPasswordHash(generateRandomString(32))}`
+        () => `${key}${generateLayeredPasswordHash(generateRandomString(32))}`
       );
     });
 
-    envContent = envContent.replace(/{APP-NAME}/g, appName);
+    envContent = envContent.replace(/{APP-NAME}/g, () => appName);
     fs.writeFileSync(path.join(root, '.env'), envContent, { mode: 0o600 });
     fs.chmodSync(path.join(root, '.env'), 0o600);
   }

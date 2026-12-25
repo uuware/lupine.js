@@ -33,6 +33,8 @@ export const apiLangEn: OneLangProps = {
     // 'shared:send_email_activation': 'Activation code sent to your email.',
     'shared:send_and_copy_activation':
       'An Email has been sent to you with the authentication code. Please copy that authentication code to login or reset your password.',
+    'shared:wrong_old_password': 'The password now is wrong.',
+    'shared:too_many_attempts': 'Too many attempts. Please try again later.',
     'shared:wrong_activation': 'Wrong activation code.',
     'shared:password_reset_success': 'Password reset successfully, please login.',
   },

@@ -17,6 +17,7 @@ export * from './form-data-parser';
 export * from './dev-session';
 export * from './sanitize-svg';
 export * from './safe-path';
+export * from './public-fetch';
 export * from './client-ip';
 export * from './login-guard-store';
 export * from './totp';

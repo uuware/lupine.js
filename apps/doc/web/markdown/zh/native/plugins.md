@@ -105,7 +105,7 @@ const signIn = async () => {
 };
 ```
 
-`signInWithBrowser({ clientId, redirect, scheme, state })` 用网页客户端通过浏览器登录，在没有 Google 服务的 Android 设备上也能用；`signOut()` 退出。
+`signInWithBrowser({ clientId, redirect, scheme, state, nonce })` 用网页客户端通过浏览器登录，在没有 Google 服务的 Android 设备上也能用；`nonce` 是你的服务器为这次登录生成的随机文本，会写进 token，服务器据此拒绝为别的登录生成的 token。`signOut()` 退出。
 
 ## 应用内购买（RevenueCat）
 
@@ -130,7 +130,8 @@ import { onNotification } from 'lupine.native.core';
 import { Push } from 'lupine.native.plugins/push';
 
 // 应用启动时注册：点开的推送（包括启动应用的那条）带着服务器发的数据
-onNotification(({ data }) => data?.link && router.push(data.link));
+// （Android 上别的应用可以伪造这样的点击：只接受应用自己的地址，不要直接执行操作）
+onNotification(({ data }) => /^\/(orders|news)\/\w+$/.test(data?.link || '') && router.push(data.link));
 const device = await Push.device(); // 第一次会请求权限；{ platform, token } 或 null
 ```
 

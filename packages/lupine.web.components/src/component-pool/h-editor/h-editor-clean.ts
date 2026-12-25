@@ -14,9 +14,9 @@ const URL_ATTRS = new Set(['href', 'src', 'xlink:href', 'action', 'formaction', 
 const BAD_CSS_RE = /expression\s*\(|javascript\s*:|vbscript\s*:|behavior\s*:|-moz-binding/i;
 
 /** a url that can go into a link or picture of the text (not javascript:, vbscript:, data:text/html) */
-export const isSafeEditorUrl = (url: string): boolean => {
+export const isSafeEditorUrl = (url: string, name = 'href'): boolean => {
   const value = String(url ?? '').trim();
-  return value === '#' || sanitizeUrlAttr(value) !== '#';
+  return value === '#' || sanitizeUrlAttr(value, name) !== '#';
 };
 
 /** the html without scripts, frames, forms, on* attributes and urls that run script */
@@ -36,7 +36,7 @@ export const cleanEditorHtml = (html: string): string => {
         name === 'srcdoc' ||
         name === 'formaction' ||
         name === 'is' ||
-        (URL_ATTRS.has(name) && !isSafeEditorUrl(attr.value)) ||
+        (URL_ATTRS.has(name) && !isSafeEditorUrl(attr.value, name)) ||
         (name === 'srcset' && /(?:javascript|vbscript)\s*:/i.test(attr.value.replace(/[\u0000- ]+/g, ''))) ||
         (name === 'style' && BAD_CSS_RE.test(attr.value.replace(/\\/g, '')))
       ) {

@@ -6,6 +6,7 @@
 import { ServerResponse } from 'http';
 import type { ApiRouter, ServerRequest } from 'lupine.api';
 import { getSetting, setSetting } from './store';
+import { devFile } from '../shared/root-files';
 
 export interface RootFile {
   /** app-ads.txt, .well-known/security.txt, google1234.html */
@@ -20,8 +21,8 @@ const TYPES: { [ext: string]: string } = { txt: 'text/plain', html: 'text/html',
 const MAX = 64 * 1024;
 const MAX_FILES = 30;
 
-/** what is wrong with the files (null: nothing); code: whoever saves them may write .html (devadmin) */
-export const rootFilesProblem = (files: unknown, o: { code?: boolean } = {}): string | null => {
+/** what is wrong with the files (null: nothing); code: whoever saves them may write those of devadmin; old: the files now (one of them that doesn't change is fine) */
+export const rootFilesProblem = (files: unknown, o: { code?: boolean; old?: RootFile[] } = {}): string | null => {
   if (!Array.isArray(files)) return 'files: a list of { name, text }';
   if (files.length > MAX_FILES) return `${MAX_FILES} files at most`;
   const names = new Set<string>();
@@ -29,7 +30,7 @@ export const rootFilesProblem = (files: unknown, o: { code?: boolean } = {}): st
     if (!f || typeof f.name !== 'string' || typeof f.text !== 'string') return 'each file: { name, text }';
     if (!ROOT_FILE.test(f.name) || f.name.includes('..')) return `${f.name}: a name of letters, digits, . _ - that ends with .txt, .html, .xml or .json`;
     if (/^(sitemap\.xml|rss\.xml)$/.test(f.name)) return `${f.name}: the CMS makes it`;
-    if (f.name.endsWith('.html') && !o.code) return `${f.name}: only devadmin writes .html files`;
+    if (devFile(f.name) && !o.code && !o.old?.some((x) => x.name === f.name && x.text === f.text)) return `${f.name}: only devadmin writes .html and .xml files and the .json files of .well-known`;
     if (f.text.length > MAX) return `${f.name}: 64 KB at most`;
     if (names.has(f.name)) return `${f.name}: twice`;
     names.add(f.name);
@@ -38,10 +39,10 @@ export const rootFilesProblem = (files: unknown, o: { code?: boolean } = {}): st
 };
 
 export const getRootFiles = async (): Promise<RootFile[]> => (await getSetting<RootFile[]>(KEY)) || [];
-/** the files, all of them (the .html ones that were there stay when whoever saves may not write them) */
+/** the files, all of them (those of devadmin that were there stay when whoever saves may not write them) */
 export const saveRootFiles = async (files: RootFile[], o: { code?: boolean } = {}) => {
   const old = await getRootFiles();
-  const kept = o.code ? [] : old.filter((f) => f.name.endsWith('.html') && !files.some((x) => x.name === f.name));
+  const kept = o.code ? [] : old.filter((f) => devFile(f.name) && !files.some((x) => x.name === f.name));
   const next = [...files.map((f) => ({ name: f.name, text: f.text })), ...kept];
   await setSetting(KEY, next);
   cache = null;

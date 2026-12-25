@@ -1,8 +1,7 @@
 // The actions that flows have from the start: checks of the input, records, logic, mail, numbers in turn, requests to
 // other servers. An app adds its own with defineAction (lupine.cms/api).
 
-import { lookup } from 'dns/promises';
-import { isIP } from 'net';
+import { encodeHtml, fetchPublic, PublicFetchError } from 'lupine.api';
 import { getPath } from '../shared/expr';
 import { isObject, Value } from '../shared/model';
 import { CheckType, runCheck } from '../shared/checks';
@@ -13,11 +12,11 @@ import { ActionDef, defineAction as defineAny, FlowContext, FlowError } from './
 import { L } from '../shared/i18n';
 import { splitSections } from './text-sections';
 import { slotsData } from './slots';
-import { siteMail } from './mail';
+import { isAddress, siteMail } from './mail';
 import { membersOf, notify } from './notices';
 import { pushTo } from './push';
 import { createPayment, PaymentError } from './payments';
-import type { OptionDef } from '../shared/flows';
+import { flowValue, OptionDef } from '../shared/flows';
 
 const defineAction = (a: ActionDef) => defineAny({ ...a, source: 'built-in' });
 
@@ -478,6 +477,22 @@ defineAction({
 
 // ---- messages
 
+/** a text of a step that reads what a visitor sent */
+const FROM_VISITOR = /\{\{(?:(?!\}\})[\s\S])*\b(?:input|trigger|record|before)\b/;
+/**
+ * The html of a mail: a {{ }} in it is a text, as in a page (a name with <a href=…> stays letters). A step whose whole
+ * html is one {{ }} of another step ({{steps.letter.html}}) sends it as it is.
+ */
+const htmlOf = (written: unknown, value: unknown, scope: { [name: string]: unknown }): string | undefined => {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof written !== 'string' || !written.includes('{{')) return String(value);
+  if (/^\s*\{\{(?:(?!\}\})[\s\S])+\}\}\s*$/.test(written) && !FROM_VISITOR.test(written)) return String(value);
+  return written.replace(/\{\{[\s\S]+?\}\}/g, (part) => {
+    const v = flowValue(part, scope);
+    return v === undefined || v === null ? '' : encodeHtml(typeof v === 'object' ? JSON.stringify(v) : String(v)).replace(/\n/g, '<br>');
+  });
+};
+
 defineAction({
   type: 'mail.send',
   label: L('steps.sendAMail', 'Send a mail'),
@@ -491,13 +506,16 @@ defineAction({
     { name: 'html', type: 'longtext', label: 'HTML' },
     { name: 'replyTo', type: 'text', label: L('steps.replyTo', 'Reply to') },
   ],
-  run: async (o, ctx) => {
+  run: async (o, ctx, step) => {
     const send = ctx.services.mail || siteMail();
     if (!send) throw new FlowError(500, 'no_mail', 'The site has no way to send mail (CMS_MAIL in .env, or the mail option of CmsApi).');
     const to = String(o.to).split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
-    if (!to.length || to.some((x) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x))) throw new FlowError(400, 'bad_mail', `Not mail addresses: ${o.to}.`);
-    if (to.length > 50) throw new FlowError(400, 'bad_mail', '50 addresses at most.');
-    await send({ to, subject: String(o.subject).slice(0, 300), text: o.text ? String(o.text) : undefined, html: o.html ? String(o.html) : undefined, replyTo: o.replyTo ? String(o.replyTo) : undefined });
+    if (!to.length || to.some((x) => /[<>]/.test(x) || !isAddress(x))) throw new FlowError(400, 'bad_mail', `Not mail addresses: ${o.to}.`);
+    // what a visitor sends is one address where one is written ({{input.email}}), never a list: the site is no relay
+    const written = step.opts?.to;
+    const most = typeof written === 'string' && FROM_VISITOR.test(written) ? written.replace(/\{\{[\s\S]*?\}\}/g, 'x').split(/[,;]/).filter((x) => x.trim()).length : 50;
+    if (to.length > most) throw new FlowError(400, 'bad_mail', most === 50 ? '50 addresses at most.' : 'One address only.');
+    await send({ to, subject: String(o.subject).slice(0, 300), text: o.text ? String(o.text) : undefined, html: htmlOf(step.opts?.html, o.html, ctx.scope), replyTo: o.replyTo ? String(o.replyTo) : undefined });
     return { to };
   },
 });
@@ -616,17 +634,6 @@ const shape = (n: number, o: { prefix?: unknown; digits?: unknown }) => {
   return `${o.prefix ?? ''}${String(n).padStart(digits, '0')}`;
 };
 
-/** an address on this machine or a private network: not for requests from flows */
-const privateAddress = (ip: string): boolean => {
-  if (isIP(ip) === 6) {
-    const x = ip.toLowerCase();
-    if (x === '::1' || x === '::' || x.startsWith('fc') || x.startsWith('fd') || x.startsWith('fe80')) return true;
-    const m = /::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(x);
-    return m ? privateAddress(m[1]) : false;
-  }
-  const [a, b] = ip.split('.').map(Number);
-  return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
-};
 defineAction({
   type: 'http.request',
   label: L('steps.requestAnotherServer', 'Request another server'),
@@ -641,18 +648,6 @@ defineAction({
     { name: 'timeout', type: 'number', label: L('steps.timeOutSeconds', 'Time out (seconds)'), raw: true },
   ],
   run: async (o) => {
-    let url: URL;
-    try {
-      url = new URL(String(o.url));
-    } catch {
-      throw new FlowError(400, 'bad_url', `Not an address: ${o.url}.`);
-    }
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new FlowError(400, 'bad_url', 'http or https only.');
-    const host = url.hostname.replace(/^\[|\]$/g, '');
-    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) throw new FlowError(400, 'bad_url', 'Not to this machine.');
-    const ips = isIP(host) ? [host] : (await lookup(host, { all: true }).catch(() => [])).map((x) => x.address);
-    if (!ips.length) throw new FlowError(502, 'no_host', `No such host: ${host}.`);
-    if (ips.some(privateAddress)) throw new FlowError(400, 'bad_url', 'Not to a private network.');
     const method = String(o.method || 'GET').toUpperCase();
     const headers: { [k: string]: string } = {};
     if (isObject(o.headers)) for (const [k, v] of Object.entries(o.headers)) headers[k] = String(v);
@@ -661,26 +656,12 @@ defineAction({
       body = typeof o.body === 'string' ? o.body : JSON.stringify(o.body);
       if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) headers['Content-Type'] = 'application/json';
     }
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), Math.min(30, Math.max(1, Number(o.timeout) || 10)) * 1000);
     try {
-      const r = await fetch(url, { method, headers, body, signal: ctl.signal, redirect: 'manual' });
-      const reader = r.body?.getReader();
-      const parts: Uint8Array[] = [];
-      let size = 0;
-      while (reader) {
-        const { done, value: chunk } = await reader.read();
-        if (done) break;
-        size += chunk.length;
-        if (size > 1024 * 1024) {
-          ctl.abort();
-          throw new FlowError(502, 'too_big', 'The answer is bigger than 1 MB.');
-        }
-        parts.push(chunk);
-      }
-      const text = Buffer.concat(parts).toString('utf8');
+      // (only to the public internet: the address is checked by the connection itself, also after a second look-up)
+      const r = await fetchPublic(String(o.url), { method, headers, body, timeout: Math.min(30, Math.max(1, Number(o.timeout) || 10)) * 1000, maxBytes: 1024 * 1024 });
+      const text = r.body.toString('utf8');
       let data: unknown = text;
-      if ((r.headers.get('content-type') || '').includes('json')) {
+      if (String(r.headers['content-type'] || '').includes('json')) {
         try {
           data = JSON.parse(text);
         } catch {
@@ -689,10 +670,7 @@ defineAction({
       }
       return { status: r.status, ok: r.ok, body: data };
     } catch (e: any) {
-      if (e instanceof FlowError) throw e;
-      throw new FlowError(502, e?.name === 'AbortError' ? 'timeout' : 'http', e?.name === 'AbortError' ? 'It took too long.' : String(e?.message || e));
-    } finally {
-      clearTimeout(timer);
+      throw new FlowError(e?.code === 'bad_url' ? 400 : 502, e instanceof PublicFetchError ? e.code : 'http', String(e?.message || e));
     }
   },
 });

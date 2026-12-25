@@ -31,6 +31,7 @@ export const zhSite: CmsTexts = {
   form: {
     sign_in: '请先登录。', // Sign in first.
     sign_in_again: '请重新登录一次，再删除账号。', // Sign in again, then delete the account.
+    too_late: '时间太久了，请重新登录。', // It took too long. Sign in again.
     no_sms: '这个网站不能发短信。', // This site can't send SMS.
     two_step: '请输入验证器 App 里的验证码。', // Enter the code of the authenticator app.
     wrong_code: '验证码不对。', // The code is wrong.

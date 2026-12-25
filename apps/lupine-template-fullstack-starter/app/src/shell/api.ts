@@ -1,4 +1,4 @@
-import { createSignal, Platform, storage, webEnv } from 'lupine.native.core';
+import { createSignal, keptSecret, Platform, storage, webEnv } from 'lupine.native.core';
 import { lang, t } from 'lupine.native.components';
 
 // The API of this template (api/src/service/api.ts, routes under /api), with fetch on every platform.
@@ -9,8 +9,8 @@ import { lang, t } from 'lupine.native.components';
 // emulator 10.0.2.2).
 //
 // The session: the API answers a sign-in with the cookie _token (httpOnly). The browser keeps it and sends it, and
-// scripts never see it. A native app has no cookie jar: it keeps the token of the answer (`result`) with storage and
-// sends it as the cookie of each request itself, with the language of the messages of the API.
+// scripts never see it. A native app has no cookie jar: it keeps the token of the answer (`result`) in the secrets of
+// the device (Keychain, Keystore …: keptSecret) and sends it as the cookie of each request itself, with the language of the messages of the API.
 
 export interface User {
   id: number;
@@ -18,6 +18,8 @@ export interface User {
   username: string;
   nickname: string;
   usertype: string;
+  /** false: signed in with a code only, no password yet */
+  hasPassword?: boolean;
 }
 /** what the API answers: status 'ok' or 'error', a message; offline: the server wasn't reached */
 export interface Answer {
@@ -49,7 +51,7 @@ export const setNoServer = () => {
 export const noServerText = () => t('api.noServer', 'This is only a static page, without a back-end server: accounts and favourites work in a project made from this template');
 
 // a native app only: the token of the session, and the user, so that the app knows it at once and offline
-const TOKEN = 'session';
+const session = keptSecret('session');
 const USER = 'user';
 const cached = (): User | null => {
   if (!native) return null;
@@ -68,7 +70,7 @@ const keep = (u: User | null) => {
 };
 const forget = () => {
   keep(null);
-  if (native) storage.set(TOKEN, null);
+  if (native) void session.set(null);
 };
 
 const call = async (path: string, body?: object): Promise<Answer> => {
@@ -77,7 +79,7 @@ const call = async (path: string, body?: object): Promise<Answer> => {
   if (body) headers['Content-Type'] = 'application/json';
   if (native) {
     // what a browser sends by itself
-    const token = storage.get(TOKEN);
+    const token = await session.get();
     headers.Cookie = `lang=${encodeURIComponent(lang())}` + (token ? `; _token=${encodeURIComponent(token)}` : '');
   }
   const abort = new AbortController();
@@ -102,7 +104,7 @@ const call = async (path: string, body?: object): Promise<Answer> => {
 /** after a sign-in: an app keeps the token; then who it is */
 const signedIn = async (answer: Answer) => {
   if (answer.status !== 'ok') return answer;
-  if (native) storage.set(TOKEN, String(answer.result || ''));
+  if (native) await session.set(String(answer.result || ''));
   const info = await call('/api/user-info');
   const u = answer.user || {};
   keep(info.status === 'ok' ? info.results : { id: 0, email: '', username: String(u.u || ''), nickname: String(u.nickname || u.u || ''), usertype: String(u.t || 'user') });
@@ -113,20 +115,22 @@ export const api = {
   user,
   /** who is signed in: the browser by its cookie, an app by its token. Offline an app keeps the user it knows. */
   refresh: async () => {
-    if (native && !storage.get(TOKEN)) return forget();
+    if (native && !session.has()) return forget();
     const answer = await call('/api/user-info');
     if (answer.status === 'ok') keep(answer.results);
     else if (!answer.offline) forget();
   },
   login: async (u: string, p: string) => signedIn(await call('/api/login', { u, p })),
-  /** with the code of the e-mail; it also activates a new account */
-  loginWithCode: async (u: string, c: string) => signedIn(await call('/api/login', { u, c })),
+  /** with the code of the e-mail; it also activates a new account, whose password stays when it is sent too (p) */
+  loginWithCode: async (u: string, c: string, p = '') => signedIn(await call('/api/login', { u, c, ...(p ? { p } : {}) })),
   /** a code by e-mail, for loginWithCode and resetPassword (one a minute) */
   sendCode: (u: string) => call('/api/reset-code', { u }),
   register: (p: { u: string; p: string; preferredName: string; sex: string }) => call('/api/register', p),
   resetPassword: (u: string, p: string, a: string) => call('/api/reset-pw', { u, p, a }),
-  /** password: '' keeps it. A new password ends the session (the token holds a hash of it). */
-  updateProfile: (nickname: string, password: string) => call('/api/user-profile', { nickname, password }),
+  /** password: '' keeps it; a new one needs the old one, and ends the session (the token holds a hash of it). */
+  updateProfile: (nickname: string, password: string, old = '') => call('/api/user-profile', { nickname, password, ...(password ? { old } : {}) }),
+  /** (tests) the token that the app keeps */
+  token: () => session.get(),
   contact: (p: { name: string; email: string; subject: string; message: string }) => call('/api/add-contact', p),
   logout: async () => {
     await call('/api/logout', {});

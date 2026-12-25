@@ -9,6 +9,8 @@ import { serverSideRenderPage } from './server-render';
 import { apiCache } from './api-cache';
 import { defaultSSOptions, isSkipSsrUrl, serveStaticFileStream } from './static-server-helper';
 import { setSafeCorsHeaders } from '../lib/utils/cors-helper';
+import { sanitizeUrlForLog } from '../lib/utils/safe-path';
+import { maintenanceGate } from './maintenance';
 
 const getHeaderValue = (headers: IncomingHttpHeaders, name: string) => {
   const value = headers[name];
@@ -36,7 +38,7 @@ export class StaticServer {
     const userAgent = sanitizeLogValue(getHeaderValue(req.headers, 'user-agent'));
     const xForwardedForStr = xForwardedFor && xForwardedFor !== xRealIp ? `, xForwardedFor: ${xForwardedFor}` : '';
     this.logger.info(
-      `StaticServer, host: ${sanitizeLogValue(req.locals.host)}, remoteAddress: ${remoteAddress}, xRealIp: ${xRealIp}${xForwardedForStr}, userAgent: ${userAgent}, url: ${sanitizeLogValue(req.locals.url)}`
+      `StaticServer, host: ${sanitizeLogValue(req.locals.host)}, remoteAddress: ${remoteAddress}, xRealIp: ${xRealIp}${xForwardedForStr}, userAgent: ${userAgent}, url: ${sanitizeUrlForLog(req.locals.url)}`
     );
 
     const hostPath = apiCache.getAsyncStore().hostPath;
@@ -44,6 +46,8 @@ export class StaticServer {
     const [pathOnly, ownQuery] = (rootUrl || req.locals.urlWithoutQuery).split('?');
     const urlSplit = [pathOnly, ownQuery ?? (req.locals.url || '').split('?')[1]];
     const triggerSSR = async () => {
+      // an address like a file (/news.php) that is none is a page as the others: closed in the maintenance mode too
+      if (path.extname(urlSplit[0]) && (await maintenanceGate(urlSplit[0], req, res, { page: true }))) return true;
       await serverSideRenderPage(hostPath.appName, hostPath.webPath, urlSplit[0], urlSplit[1], req, res);
       return true;
     };
@@ -136,7 +140,7 @@ export class StaticServer {
           handler404(res, `File not found: ${urlSplit[0]}`);
           return true;
         }
-        await serverSideRenderPage(hostPath.appName, hostPath.webPath, urlSplit[0], urlSplit[1], req, res);
+        await triggerSSR();
       } else {
         this.logger.error(`Error for: ${urlSplit[0]}`, err);
         handler500(res, 'Internal Server Error');

@@ -1,7 +1,7 @@
 // The page of an address: its language (the start of the path), the page (a language copy 'en:home' first), its
 // frame, the global blocks they use, the data of the page, and whether the visitor may see it.
 
-import { getClientIp, type ServerRequest } from 'lupine.api';
+import { apiCache, getClientIp, ipLimitKey, isHttpsRequest, isTrustedProxyIp, type ServerRequest } from 'lupine.api';
 import { changesOf, recordLive, signLive } from './live';
 import { slotsData } from './slots';
 import { accessOf, DataSource, I18nText, isObject, MenuView, PageDoc, RouteResult, sameLang, SiteInfo, Value } from '../shared/model';
@@ -287,8 +287,12 @@ export const pageData = async (q: PageDataQuery, req: ServerRequest, currentUser
 export const originOf = (req: ServerRequest) => {
   const h = (req as any).headers || {};
   const first = (v: unknown) => String(v || '').split(',')[0].trim();
-  const host = first(h['x-forwarded-host']) || first(h.host) || 'localhost';
-  const proto = first(h['x-forwarded-proto']) || ((req as any).socket?.encrypted ? 'https' : 'http');
+  // Host is what found the app. X-Forwarded-Host counts only when a proxy put its own address there (Host is this
+  // computer or an address) and a trusted one says it: any client can send that header through a proxy that passes it
+  let host = first(h.host) || 'localhost';
+  const forwarded = first(h['x-forwarded-host']);
+  if (forwarded && /^(localhost|[\d.]+|\[.*\]|[^.]+)(:\d+)?$/i.test(host) && isTrustedProxyIp((req as any).socket?.remoteAddress || '')) host = forwarded;
+  const proto = isHttpsRequest(req) ? 'https' : 'http';
   return /^[a-zA-Z0-9.:[\]-]+$/.test(host) && /^https?$/.test(proto) ? `${proto}://${host}` : '';
 };
 
@@ -450,6 +454,30 @@ const keepFields = (f: Filter, fields: Set<string>): Filter | undefined => {
   return f;
 };
 
+// secrets that weren't there (a record by its key): at most 60 in 15 minutes from one address, or somebody tries them all
+const MISSES = 60;
+const MISS_WINDOW = 15 * 60000;
+const misses = new Map<string, { at: number; n: number }>();
+const addressOfRequest = () => {
+  try {
+    return ipLimitKey(getClientIp(apiCache.getAsyncStore().req as any));
+  } catch {
+    return ''; // not in a request (a job, a static export)
+  }
+};
+const tooManyMisses = (ip: string) => {
+  const m = misses.get(ip);
+  return !!ip && !!m && Date.now() - m.at < MISS_WINDOW && m.n >= MISSES;
+};
+const missed = (ip: string) => {
+  const t = Date.now();
+  if (misses.size > 5000) for (const [k, v] of misses) if (t - v.at > MISS_WINDOW) misses.delete(k);
+  const m = misses.get(ip);
+  if (!m || t - m.at > MISS_WINDOW) misses.set(ip, { at: t, n: 1 });
+  else m.n++;
+  return null;
+};
+
 /** a list ({ items, total, page, pages, limit }), or one record (or null) */
 const collectionData = async (s: Extract<DataSource, { from: 'collection' }>, scope: ValueScope, who: Who) => {
   const def = await getCollection(s.collection);
@@ -460,12 +488,14 @@ const collectionData = async (s: Extract<DataSource, { from: 'collection' }>, sc
     // of them: fields) and the filter (a table in use) by those fields
     const k = def.byKey;
     const value = resolveValue(s.key.value, scope);
+    const ip = addressOfRequest();
+    if (tooManyMisses(ip)) return null;
     if (!k || (s.key.field && s.key.field !== k.field) || typeof value !== 'string' || value.length < 4) return null;
     const allowed = ['id', ...k.fields];
     const fields = s.fields?.length ? allowed.filter((n) => s.fields!.includes(n)) : allowed;
     const by = { [k.field]: value } as Filter;
     const own = filter ? keepFields(filter, new Set(allowed)) : undefined;
-    return (await listRecords(def, { filter: own ? ({ _and: [by, own] } as Filter) : by, limit: 1, fields, expand: s.expand?.filter((x) => allowed.includes(x)) }, SERVER)).items[0] ?? null;
+    return (await listRecords(def, { filter: own ? ({ _and: [by, own] } as Filter) : by, limit: 1, fields, expand: s.expand?.filter((x) => allowed.includes(x)) }, SERVER)).items[0] ?? missed(ip);
   }
   if (s.search) {
     const words = searchFilter(resolveValue(s.search.q, scope), s.search.fields || []);

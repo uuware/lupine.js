@@ -3,7 +3,7 @@
 // pages in it and asks only for their data (render/pack.ts). What came once is kept (in memory, and in the app's
 // storage: an app starts with what it saw last, and shows it when it is offline, both while it asks again).
 
-import { createSignal, fetchData, Platform, serverRequest, setMeta, storage, untrack } from 'lupine.native.core';
+import { createSignal, fetchData, keptSecret, Platform, serverRequest, setMeta, storage, untrack } from 'lupine.native.core';
 import { reached, setOutboxSender } from './outbox';
 import { hideText, showText } from '../shared/obscure';
 import { PackedPage, packedPage, packedMedia, PageDataGot } from './pack';
@@ -77,15 +77,12 @@ const loadStatic = (key: string): Promise<RouteAnswer | undefined> => {
   });
 };
 
-// ---- the member signed in (accounts of visitors): a browser has a cookie; an app keeps the token (not as it is: it is
-// not plain to whoever opens the app's files) and sends it
+// ---- the member signed in (accounts of visitors): a browser has a cookie; an app keeps the token (in the secrets of the
+// device: Keychain, Keystore …) and sends it
 const TOKEN = 'cms.m';
-let token: string | null = null;
-const memberToken = () => (Platform.OS === 'web' ? '' : (token ??= showText(storage.get(TOKEN) || '', TOKEN)));
+const session = keptSecret(TOKEN, { hide: (text) => hideText(text, TOKEN), show: (kept) => showText(kept, TOKEN) });
 const setMemberToken = (value: string) => {
-  if (Platform.OS === 'web') return;
-  token = value;
-  storage.set(TOKEN, value ? hideText(value, TOKEN) : null);
+  if (Platform.OS !== 'web') void session.set(value);
 };
 // who is signed in as the app knows it (the pages of a pack that need nothing of the server show it); undefined: not
 // known (the next page of the pack asks)
@@ -94,7 +91,7 @@ type ShownUser = NonNullable<RouteResult['user']>;
 let user: ShownUser | null | undefined;
 let userRead = false;
 const knownUser = (): { known: boolean; user: ShownUser | null } => {
-  if (!memberToken()) return { known: true, user: null };
+  if (Platform.OS === 'web' || !session.has()) return { known: true, user: null };
   if (!userRead) {
     userRead = true;
     try {
@@ -113,11 +110,11 @@ const setKnownUser = (u: ShownUser | null | undefined) => {
   storage.set(USER, u === undefined ? null : hideText(JSON.stringify(u ?? null), USER));
 };
 
-/** the headers of a request to the site: the member's token in an app */
-export const authHeaders = (): { [k: string]: string } => {
-  const t = memberToken();
-  return t ? { Authorization: `Bearer ${t}` } : {};
-};
+const bearer = (t: string): { [k: string]: string } => (t ? { Authorization: `Bearer ${t}` } : {});
+/** the headers of a request to the site: the member's token in an app (once a page was asked for: it is read by then) */
+export const authHeaders = () => bearer(Platform.OS === 'web' ? '' : session.now());
+/** the same, after the token was read (the first request of the app) */
+const sentHeaders = async () => bearer(Platform.OS === 'web' ? '' : await session.get());
 
 const memory = new Map<string, RouteAnswer>();
 /** pages of the pack taken from the server instead, until the next start: the site doesn't take the pack's any more */
@@ -250,7 +247,7 @@ const askRoute = async (r: RouteRequest, opts: { fresh?: boolean }): Promise<Rou
     // public pages are cached for a few seconds (max-age=10) by the browser and the app's HTTP client: after the pages
     // were loaded again (a form, a sign-in or out) the address is another one, so an older answer (a visitor's) can't come
     const n = untrack(reloads);
-    const response: any = await withTimeout(fetch(server + url + (n ? `&v=${n}` : ''), { headers: { Accept: 'application/json', ...authHeaders() }, credentials: 'include' } as any));
+    const response: any = await withTimeout(fetch(server + url + (n ? `&v=${n}` : ''), { headers: { Accept: 'application/json', ...(await sentHeaders()) }, credentials: 'include' } as any));
     const json: any = await withTimeout(response.json());
     if (json?.status !== 'ok') throw new Error(json?.code || `http_${response.status}`);
     const answer: RouteAnswer = { route: json.route, site: json.site };
@@ -285,7 +282,7 @@ const askPacked = async (key: string, packed: PackedPage, known: ShownUser | nul
     const response: any = await withTimeout(
       fetch(server + '/api/cms/page-data', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...authHeaders() },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(await sentHeaders()) },
         credentials: 'include',
         body: JSON.stringify(packed.ask),
       } as any),
@@ -353,7 +350,7 @@ export const cmsFlow = async (flow: string, input: unknown, mode: 'check' | 'sav
   try {
     const response = await fetch(server + '/api/cms/flow/run', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...authHeaders() },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(await sentHeaders()) },
       credentials: 'include',
       body: JSON.stringify({ flow, input, mode, ...(hp ? { _hp: hp } : {}) }),
     } as any);
@@ -383,8 +380,8 @@ export const cmsData = async (action: 'list' | 'get' | 'create' | 'update' | 'de
     const response = await fetch(
       server + url,
       (read
-        ? { headers: { Accept: 'application/json', ...authHeaders() }, credentials: 'include' }
-        : { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...authHeaders() }, credentials: 'include', body: JSON.stringify(args) }) as any,
+        ? { headers: { Accept: 'application/json', ...(await sentHeaders()) }, credentials: 'include' }
+        : { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(await sentHeaders()) }, credentials: 'include', body: JSON.stringify(args) }) as any,
     );
     const json: any = await response.json().catch(() => null);
     reached();
@@ -404,15 +401,15 @@ setOutboxSender(
  * The account of a visitor (members of the site): login { email, password }, register { name, email, password,
  * password2 }, password { old, password, password2 }, profile { name }, logout, forgot { email, lang } (a code by mail),
  * reset { email, code, password, password2 } (a new password, signed in), delete { password } (the account is
- * deleted, signed out). The pages are loaded again after it
+ * deleted, signed out), two-step { step, code } (after an answer two_step with a step). The pages are loaded again after it
  * (they show who is signed in). Never throws.
  */
-export const cmsMember = async (kind: 'login' | 'register' | 'password' | 'profile' | 'logout' | 'forgot' | 'reset' | 'delete' | 'external' | 'phone-code' | 'phone', input: { [k: string]: unknown } = {}): Promise<DataAnswer> => {
+export const cmsMember = async (kind: 'login' | 'register' | 'password' | 'profile' | 'logout' | 'forgot' | 'reset' | 'delete' | 'external' | 'phone-code' | 'phone' | 'two-step', input: { [k: string]: unknown } = {}): Promise<DataAnswer> => {
   if (serverRequest()) return { status: 'error', code: 'server', message: '' };
   try {
     const response = await fetch(server + `/api/cms/member/${kind}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...authHeaders() },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(await sentHeaders()) },
       credentials: 'include',
       body: JSON.stringify(input),
     } as any);
@@ -422,7 +419,7 @@ export const cmsMember = async (kind: 'login' | 'register' | 'password' | 'profi
       if (kind === 'logout' || kind === 'delete') setMemberToken('');
       else if (typeof answer.token === 'string') setMemberToken(answer.token);
       // who it is now: the next page asks (a page of the pack too)
-      const signed = kind === 'login' || kind === 'register' || kind === 'reset' || kind === 'external' || kind === 'phone';
+      const signed = kind === 'login' || kind === 'register' || kind === 'reset' || kind === 'external' || kind === 'phone' || kind === 'two-step';
       if (signed || kind === 'logout' || kind === 'profile' || kind === 'delete') setKnownUser(undefined);
       // the pages kept in the app were someone's: not shown to another
       if (signed || kind === 'logout' || kind === 'delete') forgetKept();
@@ -521,7 +518,7 @@ const forgetKept = () => {
 export const cmsText = async (path: string): Promise<{ text?: string; error?: DataAnswer }> => {
   if (serverRequest()) return { error: { status: 'error', code: 'server', message: '' } };
   try {
-    const response = await fetch(server + path, { headers: { Accept: 'text/csv, application/json', ...authHeaders() }, credentials: 'include' } as any);
+    const response = await fetch(server + path, { headers: { Accept: 'text/csv, application/json', ...(await sentHeaders()) }, credentials: 'include' } as any);
     if (response.ok) return { text: await response.text() };
     const json: any = await response.json().catch(() => null);
     return { error: json && typeof json === 'object' ? json : { status: 'error', code: `http_${response.status}`, message: '' } };
@@ -536,8 +533,8 @@ export const cmsCall = async (path: string, body?: unknown): Promise<DataAnswer>
     const response = await fetch(
       server + path,
       (body === undefined
-        ? { headers: { Accept: 'application/json', ...authHeaders() }, credentials: 'include' }
-        : { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...authHeaders() }, credentials: 'include', body: JSON.stringify(body) }) as any,
+        ? { headers: { Accept: 'application/json', ...(await sentHeaders()) }, credentials: 'include' }
+        : { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(await sentHeaders()) }, credentials: 'include', body: JSON.stringify(body) }) as any,
     );
     const json: any = await response.json().catch(() => null);
     return json && typeof json === 'object' ? json : { status: 'error', code: `http_${response.status}`, message: '' };
@@ -571,7 +568,8 @@ const liveLoop = async (me: number) => {
     const a = await cmsCall(`/api/cms/live?names=${encodeURIComponent(names.join(','))}&since=${encodeURIComponent(JSON.stringify(known))}&client=${LIVE_CLIENT}`);
     if (me !== round) return;
     if (a.status !== 'ok' || !a.changes || typeof a.changes !== 'object') {
-      await pause(5000);
+      // (nothing here may be followed, by this visitor: seldom asked again, a sign-in loads the page anew)
+      await pause(a.code === 'nothing_to_follow' ? 60000 : 5000);
       continue;
     }
     const now = a.changes as { [name: string]: number };

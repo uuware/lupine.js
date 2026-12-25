@@ -89,55 +89,53 @@ export const resolveSafePath = (
   return target;
 };
 
-const normalizeIpForCheck = (rawIp: string): string => {
-  let ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '');
-  const zoneIdx = ip.indexOf('%');
-  if (zoneIdx !== -1) {
-    ip = ip.slice(0, zoneIdx);
-  }
-  // Convert IPv4-mapped IPv6 ::ffff:a.b.c.d
-  if (ip.startsWith('::ffff:')) {
-    const rest = ip.slice(7);
-    if (net.isIPv4(rest)) {
-      return rest;
-    }
-    const hexMatch = rest.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-    if (hexMatch) {
-      const hi = parseInt(hexMatch[1], 16);
-      const lo = parseInt(hexMatch[2], 16);
-      return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
-    }
-  }
-  return ip;
+/** the 8 groups of an IPv6 address (net.isIPv6 said yes), its last 32 bits may be written as an IPv4 address */
+const ipv6Groups = (ip: string): number[] => {
+  const v4 = /^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(ip);
+  const text = v4 ? `${v4[1]}${((+v4[2] << 8) | +v4[3]).toString(16)}:${((+v4[4] << 8) | +v4[5]).toString(16)}` : ip;
+  const [head, tail] = text.split('::');
+  const list = (s: string | undefined) => (s ? s.split(':').map((g) => parseInt(g, 16)) : []);
+  const left = list(head);
+  if (tail === undefined) return left;
+  const right = list(tail);
+  return [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill(0), ...right];
 };
 
+const classifyIpv4 = (a: number, b: number, c: number): 'public' | 'private' | 'metadata_or_reserved' => {
+  // 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
+  if (a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)) return 'private';
+  // 0.0.0.0/8, 169.254.0.0/16 (link-local, the metadata of clouds), 100.64.0.0/10 (CGNAT, metadata of Alibaba),
+  // 192.0.0.0/24, 198.18.0.0/15 (benchmarks), >=224.0.0.0 (multicast, reserved)
+  if (a === 0 || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127) || (a === 192 && b === 0 && c === 0) || (a === 198 && (b === 18 || b === 19)) || a >= 224) {
+    return 'metadata_or_reserved';
+  }
+  return 'public';
+};
+
+/** by the numbers of the address, not its text: the same address has many (::ffff:7f00:1 is 127.0.0.1) */
 export const classifyIpAddress = (rawIp: string): 'public' | 'private' | 'metadata_or_reserved' => {
-  const ip = normalizeIpForCheck(rawIp);
+  let ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const zone = ip.indexOf('%');
+  if (zone !== -1) ip = ip.slice(0, zone);
   if (net.isIPv4(ip)) {
-    const parts = ip.split('.').map(Number);
-    const [a, b] = parts;
-    // 0.0.0.0/8, 169.254.0.0/16 (link-local & cloud metadata), 100.64.0.0/10 (CGNAT/Alibaba metadata), >=224.0.0.0 (multicast/reserved)
-    if (a === 0 || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127) || a >= 224) {
-      return 'metadata_or_reserved';
-    }
-    // 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
-    if (a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)) {
-      return 'private';
-    }
-    return 'public';
+    const [a, b, c] = ip.split('.').map(Number);
+    return classifyIpv4(a, b, c);
   }
-
-  if (net.isIPv6(ip)) {
-    if (ip === '::' || ip.startsWith('fe80:') || ip.startsWith('fe9') || ip.startsWith('fea') || ip.startsWith('feb') || ip.startsWith('ff')) {
-      return 'metadata_or_reserved';
-    }
-    if (ip === '::1' || ip.startsWith('fc') || ip.startsWith('fd')) {
-      return 'private';
-    }
-    return 'public';
-  }
-
-  return 'metadata_or_reserved';
+  if (!net.isIPv6(ip)) return 'metadata_or_reserved';
+  const g = ipv6Groups(ip);
+  const embedded = (hi: number, lo: number) => classifyIpv4(hi >> 8, hi & 0xff, lo >> 8);
+  const zeros = (from: number, to: number) => g.slice(from, to).every((x) => x === 0);
+  if (zeros(0, 7) && g[7] === 1) return 'private'; // ::1
+  // an IPv4 address inside: ::a.b.c.d, ::ffff:a.b.c.d, ::ffff:0:a.b.c.d, 64:ff9b::a.b.c.d (NAT64), 2002:a.b.c.d:: (6to4)
+  if (zeros(0, 6)) return embedded(g[6], g[7]);
+  if (zeros(0, 5) && g[5] === 0xffff) return embedded(g[6], g[7]);
+  if (zeros(0, 4) && g[4] === 0xffff && g[5] === 0) return embedded(g[6], g[7]);
+  if (g[0] === 0x64 && g[1] === 0xff9b) return zeros(2, 6) ? embedded(g[6], g[7]) : 'private';
+  if (g[0] === 0x2002) return embedded(g[1], g[2]);
+  if ((g[0] & 0xfe00) === 0xfc00) return 'private'; // fc00::/7
+  // the rest of the network is 2000::/3; Teredo (2001::/32) hides an IPv4 address, 2001:db8::/32 is for documents
+  if ((g[0] & 0xe000) !== 0x2000 || (g[0] === 0x2001 && (g[1] === 0 || g[1] === 0xdb8))) return 'metadata_or_reserved';
+  return 'public';
 };
 
 /**

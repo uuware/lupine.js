@@ -18,7 +18,7 @@ export class WebProcessor {
     if (
       WebProcessor.debugHandler &&
       WebProcessor.debugPath &&
-      req.locals.urlWithoutQuery.startsWith(WebProcessor.debugPath)
+      (req.locals.urlWithoutQuery === WebProcessor.debugPath || req.locals.urlWithoutQuery.startsWith(WebProcessor.debugPath + '/'))
     ) {
       await WebProcessor.debugHandler(req, res, req.locals.urlWithoutQuery);
       return true;

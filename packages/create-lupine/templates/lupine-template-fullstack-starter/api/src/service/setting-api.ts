@@ -5,33 +5,8 @@ import { apiStorage } from 'lupine.api';
 
 // const logger = new Logger('cfg-api');
 
-const FORBIDDEN_SETTING_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
-export const readSetting = async (req: ServerRequest, res: ServerResponse) => {
-  const data = req.locals.json();
-  const loginJson = await getUserFromCookie(req, res, true);
-  if (!data || Array.isArray(data) || typeof data !== 'object' || !loginJson || loginJson.t !== 'admin') {
-    const response = {
-      status: 'error',
-      message: langHelper.getLang('shared:permission_denied'),
-    };
-    ApiHelper.sendJson(req, res, response);
-    return true;
-  }
-
-  for (const key of Object.keys(data)) {
-    if (FORBIDDEN_SETTING_KEYS.has(key)) continue;
-    await apiStorage.setWeb(key, (data as any)[key]);
-  }
-  await apiStorage.save();
-
-  const response = {
-    status: 'ok',
-    message: langHelper.getLang('shared:configuration_updated'),
-  };
-  ApiHelper.sendJson(req, res, response);
-  return true;
-};
+// what the page /admin/cfg of this app sets (the pages get all of them): other keys belong to the server or to you
+const SETTINGS = ['title', 'footer', 'section1', 'section2', 'section3', 'section4', 'ourValueTitle', 'ourValue', 'pageLimit', 'sitePaypal', 'siteEmail', 'siteUrl', 'siteLogo', 'siteTitle'];
 
 export const writeSetting = async (req: ServerRequest, res: ServerResponse) => {
   const data = req.locals.json();
@@ -45,9 +20,9 @@ export const writeSetting = async (req: ServerRequest, res: ServerResponse) => {
     return true;
   }
 
-  for (const key of Object.keys(data)) {
-    if (FORBIDDEN_SETTING_KEYS.has(key)) continue;
-    await apiStorage.setWeb(key, (data as any)[key]);
+  for (const key of SETTINGS) {
+    const value = (data as any)[key];
+    if (typeof value === 'string' || typeof value === 'number') await apiStorage.setWeb(key, String(value));
   }
   await apiStorage.save();
 

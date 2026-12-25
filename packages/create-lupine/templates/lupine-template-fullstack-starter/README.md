@@ -57,10 +57,10 @@ In the browser the app always calls the site it comes from, and `WEB.API_BASE_UR
 ## Sessions and security
 
 - In the browser the API sets the httpOnly cookie `_token` when you sign in, so the scripts of the page never hold the token.
-- A native app has no cookie store. It keeps the token from the sign-in answer in `storage` and sends it as `Cookie: _token=...`. The API puts the token in the answer only for requests without `Origin`, which browsers always send with a POST, so a script in a page can't get it from there either. Signing out removes it and calls `/api/logout`.
+- A native app has no cookie store. It keeps the token from the sign-in answer in the secrets of the device (Keychain, Keystore …; `keptSecret`) and sends it as `Cookie: _token=...`. The API puts the token in the answer only for requests without `Origin`, which browsers always send with a POST, so a script in a page can't get it from there either. Signing out removes it and calls `/api/logout`.
 - The admin pages are web only. On a phone "Admin pages" opens the site in the browser, where you sign in again.
 - A session lasts `ADMIN_SESSION_EXPIRE_DAYS` of `.env` (90 days without it): the token carries its sign-in time and the API checks it, so a copied token ends too. A new password ends all sessions of before.
-- Writing routes are POST only and check the session. Uploads check the type and the size. A code by e-mail can be asked for once a minute and is good for 30 minutes (wrong tries don't make it last longer); the answers to asking for a code and to setting a new password don't tell whether the address has an account. The contact form takes five messages an hour from an address (per worker process, so limit it in front of the server too).
+- Writing routes are POST only and check the session. Uploads check the type and the size. A code by e-mail can be asked for once a minute and is good for 30 minutes and five tries; one that activates an account removes the password it was made with, unless that password comes with the code (anybody can sign up with any address). A new password in the profile needs the old one; the answers to asking for a code and to setting a new password don't tell whether the address has an account. The contact form takes five messages an hour from an address (per worker process, so limit it in front of the server too).
 - Requests from native apps have no `Origin` header, so the CSRF check of the API lets them through. It still checks browsers.
 
 ## Dropped from the web-only version

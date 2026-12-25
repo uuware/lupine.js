@@ -630,7 +630,8 @@ const special = (v: unknown, c: FilterContext, field = ''): unknown => {
   return v;
 };
 const scalar = (v: unknown) => v === null || typeof v === 'string' || typeof v === 'number';
-const likeOf = (s: string) => s.replace(/[\\%_]/g, (m) => '\\' + m);
+// (escaped with !, not \\: in a text of MySQL \\' is a quote inside it)
+export const likeOf = (s: string) => s.replace(/[!%_]/g, (m) => '!' + m);
 
 /** a filter as SQL (with ? for its values); refuses fields that aren't there, unknown operators and odd values */
 /** fields kept as long texts: no unique values, no index */
@@ -662,7 +663,7 @@ export const compileFilter = (f: Filter, fields: Set<string>, c: FilterContext):
       const cond = isObject(v) ? v : { _eq: v };
       for (const op of Object.keys(cond)) {
         const val = special((cond as any)[op], c, k);
-        if (op in OPS) {
+        if (Object.prototype.hasOwnProperty.call(OPS, op)) {
           if (!scalar(val)) throw new Error(`${k} ${op}: the value is not a string or a number.`);
           // nothing (nobody signed in for $USER): equal to nothing is never true, not equal always ( _null: is empty)
           if (val === null) all.push(op === '_neq' ? '1=1' : '1=0');
@@ -690,12 +691,12 @@ export const compileFilter = (f: Filter, fields: Set<string>, c: FilterContext):
         } else if (op === '_contains' || op === '_starts' || op === '_ends') {
           if (typeof val !== 'string') throw new Error(`${k} ${op}: a text.`);
           const s = likeOf(val);
-          all.push(`${col} LIKE ? ESCAPE '\\'`);
+          all.push(`${col} LIKE ? ESCAPE '!'`);
           params.push(op === '_contains' ? `%${s}%` : op === '_starts' ? `${s}%` : `%${s}`);
         } else if (op === '_has') {
           // a list kept as JSON: ["js","web"], [3,15]
           if (typeof val === 'string') {
-            all.push(`${col} LIKE ? ESCAPE '\\'`);
+            all.push(`${col} LIKE ? ESCAPE '!'`);
             params.push(`%${likeOf(JSON.stringify(val.trim().toLowerCase()))}%`);
           } else if (typeof val === 'number' && Number.isFinite(val)) {
             const n = String(val);

@@ -7,7 +7,7 @@ title: 文件、存储、网络
 ## 小的值
 
 ```ts
-import { secureStorage, storage } from 'lupine.native.core';
+import { keptSecret, secureStorage, storage } from 'lupine.native.core';
 
 storage.set('lang', 'en'); // 同步，重启后还在
 storage.get('lang'); // string | null
@@ -15,7 +15,14 @@ storage.get('lang'); // string | null
 await secureStorage.set('token', '...'); // Keychain, Keystore, Windows 数据保护
 await secureStorage.get('token');
 await secureStorage.remove('token');
+
+// 会话的 token：有没有登录马上就知道，内容从 secureStorage 读
+const session = keptSecret('session');
+if (session.has()) headers.Authorization = `Bearer ${await session.get()}`;
+await session.set(token); // null：已退出
 ```
+
+旧版本的应用在 `storage` 里用同一个键存的内容，`keptSecret` 会自动搬过去。
 
 网页上的 `storage` 是 `localStorage`，lupine.core 的 `AppKeys`（`theme`、`lang`）同时存在 cookie 里，名字和 lupine.web 用的一样：服务器按它们渲染页面（[SSR](web-target)）。服务器渲染页面时，`storage` 里只有这些 cookie。`secureStorage` 只是 `localStorage`。
 

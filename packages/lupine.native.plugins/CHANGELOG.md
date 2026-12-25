@@ -5,6 +5,7 @@
 - New `lupine.native.plugins/push`: push notifications with `Push.token`, `Push.device`, `Push.onToken` and `Push.stop`.
 - iOS uses APNs; Android uses Firebase Cloud Messaging without Google's Gradle plugin (it reads the options of `google-services.json`) and shows notifications also while the app is in front; HarmonyOS uses Push Kit (`clientId`).
 - A tapped notification reaches the app through `onNotification`.
+- `GoogleSignIn.signInWithBrowser` takes a `nonce` for your server to check, and compares the whole `state`.
 
 ## 1.0.2 — 2026-12-12
 

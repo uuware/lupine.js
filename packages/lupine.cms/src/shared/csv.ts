@@ -87,8 +87,7 @@ export const cellOf = (f: CollectionField | undefined, v: unknown): string => {
   // an expanded reference: its id
   if (f?.type === 'ref' && isObject(v)) return String((v as { id?: unknown }).id ?? '');
   // tags: words with commas (a sheet shows them as they are)
-  if (f?.type === 'tags' && Array.isArray(v)) return v.map(String).join(', ');
-  const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  const s = f?.type === 'tags' && Array.isArray(v) ? v.map(String).join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v);
   return FORMULA.test(s) ? `'${s}` : s;
 };
 

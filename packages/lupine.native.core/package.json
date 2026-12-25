@@ -50,7 +50,7 @@
     "test": "npm run test:build && npm run test:run"
   },
   "dependencies": {
-    "lupine.core": "^1.1.5",
+    "lupine.core": "^1.1.7",
     "esbuild": "^0.28.2"
   },
   "peerDependencies": {

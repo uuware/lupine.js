@@ -87,26 +87,27 @@ export const needSession = async (req: ServerRequest, res: ServerResponse): Prom
 // ---- the brake on failed sign-ins
 
 let cleaned = 0;
-/** minutes until the name may try again, or 0 */
-const lockedMinutes = async (username: string) => {
-  const [row] = await (await db()).select('SELECT failures, last_at FROM $__login_failure WHERE username = ?', [username]);
-  const left = row && Number(row.failures) >= MAX_FAILURES ? Number(row.last_at) + LOCK_MS - Date.now() : 0;
-  return left > 0 ? Math.ceil(left / 60000) : 0;
-};
-const recordFailure = async (username: string) => {
+const changed = (r: any) => Number(r?.[0]?.changes ?? r?.[0]?.affectedRows ?? r?.changes ?? r?.affectedRows ?? 0);
+/**
+ * Before a password is checked: counts the try as a failure (a right password forgets them all), in one step of the
+ * database, so that many tries at the same time are no more than one after the other. The minutes until the name may
+ * try again, or 0: it may.
+ */
+const beginTry = async (username: string): Promise<number> => {
   const d = await db();
   const at = Date.now();
-  const [row] = await d.select('SELECT failures, last_at FROM $__login_failure WHERE username = ?', [username]);
-  if (row) {
-    // a failure long after the last one starts counting again
-    const failures = at - Number(row.last_at) > LOCK_MS ? 1 : Number(row.failures) + 1;
-    await d.execute('UPDATE $__login_failure SET failures = ?, last_at = ? WHERE username = ?', [failures, at, username]);
-  } else {
+  // a failure long after the last one starts counting again
+  await d.execute('DELETE FROM $__login_failure WHERE username = ? AND last_at < ?', [username, at - LOCK_MS]);
+  const count = async () => changed(await d.execute('UPDATE $__login_failure SET failures = failures + 1, last_at = ? WHERE username = ? AND failures < ?', [at, username, MAX_FAILURES]));
+  if (!(await count())) {
     try {
       await d.execute('INSERT INTO $__login_failure (username, failures, last_at) VALUES (?, ?, ?)', [username, 1, at]);
     } catch {
-      // another request inserted it just now
-      await d.execute('UPDATE $__login_failure SET failures = failures + 1, last_at = ? WHERE username = ?', [at, username]);
+      // there is one: locked, or another request inserted it just now
+      if (!(await count())) {
+        const [row] = await d.select('SELECT last_at FROM $__login_failure WHERE username = ?', [username]);
+        return Math.max(1, Math.ceil((Number(row?.last_at || at) + LOCK_MS - at) / 60000));
+      }
     }
   }
   // the names nobody tried for a while (now and then)
@@ -114,6 +115,7 @@ const recordFailure = async (username: string) => {
     cleaned = at;
     await d.execute('DELETE FROM $__login_failure WHERE last_at < ?', [at - LOCK_MS]);
   }
+  return 0;
 };
 
 // ---- the routes
@@ -156,15 +158,12 @@ export const login = async (req: ServerRequest, res: ServerResponse) => {
   const failed = () => fail(req, res, 401, 'login_failed', 'Wrong user name or password.');
   // such a name has no account, and a password that long is never checked (scrypt of megabytes)
   if (!NAME_RE.test(username) || typeof password !== 'string' || !password || password.length > PASSWORD_MAX) return failed();
-  const minutes = await lockedMinutes(username);
+  const minutes = await beginTry(username);
   if (minutes) return fail(req, res, 429, 'too_many_attempts', `Too many failed sign-ins. Try again in ${minutes} minutes.`, { minutes });
   const d = await db();
   const [a] = await d.select<Account>('SELECT id, username, password FROM $__account WHERE username = ?', [username]);
   const valid = await CryptoUtils.verifyPasswordAsync(password, a ? String(a.password) : NOBODY);
-  if (!a || !valid) {
-    await recordFailure(username);
-    return failed();
-  }
+  if (!a || !valid) return failed();
   await d.execute('DELETE FROM $__login_failure WHERE username = ?', [username]);
   return startSession(req, res, { id: Number(a.id), username: a.username, password: String(a.password) }, 'signed_in', 'Signed in.');
 };

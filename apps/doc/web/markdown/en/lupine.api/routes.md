@@ -165,8 +165,8 @@ api.post('/notes/add', route(addNote));
 
 In an API, a middleware is a handler that returns `false` (`needUser` above) or the filter of a router. Every request of the server first goes through two middlewares of lupine.api:
 
-- **security headers**: `X-Frame-Options: SAMEORIGIN`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-DNS-Prefetch-Control: off`, `X-Download-Options: noopen`, `X-XSS-Protection: 0`;
-- **CORS**: a page of `localhost`, `127.0.0.1` or a host of `DOMAINS:` may call with cookies (its `Origin` is sent back with `Access-Control-Allow-Credentials`); a `*` in `DOMAINS:` allows every origin without cookies; `OPTIONS` is answered with 204.
+- **security headers**: `X-Frame-Options: SAMEORIGIN`, `Content-Security-Policy: frame-ancestors 'self'`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-DNS-Prefetch-Control: off`, `X-Download-Options: noopen`, `X-XSS-Protection: 0`;
+- **CORS**: a page of a host in `DOMAINS:<app>` or `CORS_HOSTS:<app>` may call this app with cookies (its `Origin` is sent back with `Access-Control-Allow-Credentials`), on a dev server also `localhost` and `127.0.0.1`. A name is that host only; its subdomains are `*.example.com`. `/api/admin/*` is never open to another site; a `*` in `DOMAINS:` allows every origin without cookies; `OPTIONS` is answered with 204.
 
 A middleware for the whole server goes into `apps/server/src/index.ts`:
 

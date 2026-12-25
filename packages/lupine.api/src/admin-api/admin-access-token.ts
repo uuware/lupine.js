@@ -8,7 +8,7 @@ import { loginGuard } from './admin-api-helper';
  * ok: it may; locked: too many wrong keys from this client (answer with loginGuard.sendLocked); wrong: it may not.
  */
 export const checkAccessToken = async (req: ServerRequest, accessToken: unknown): Promise<'ok' | 'locked' | 'wrong'> => {
-  if (await loginGuard.isLocked(req)) return 'locked';
+  if (!(await loginGuard.begin(req))) return 'locked';
   const token = typeof accessToken === 'string' ? accessToken : '';
   if (token && (await adminTokenHelper.validateToken(token))) {
     loginGuard.clear(req);
@@ -25,6 +25,5 @@ export const checkAccessToken = async (req: ServerRequest, accessToken: unknown)
       return 'ok';
     }
   }
-  await loginGuard.fail(req);
   return 'wrong';
 };

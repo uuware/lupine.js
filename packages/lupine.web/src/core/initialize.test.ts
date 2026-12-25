@@ -123,6 +123,7 @@ describe('Server Side Component Engine (SSR) - generatePage', () => {
     assert.equal(isSafeRedirectUrl('https://evil.com'), undefined);
     assert.equal(isSafeRedirectUrl('//evil.com/phish'), undefined);
     assert.equal(isSafeRedirectUrl('/\\evil.com'), undefined);
+    for (const bad of ['/\t/evil.com', '/\n//evil.com', '/a\\b', ' //evil.com']) assert.equal(isSafeRedirectUrl(bad), undefined, JSON.stringify(bad));
   });
 
   it('should HTML-escape page title in SSR generatePage output', async () => {

@@ -100,7 +100,7 @@ canOpenURL('weixin://').then((yes) => console.log(yes)); // 有没有能打开�
 
 在 iOS 上，`canOpenURL` 只对列在 `LSApplicationQueriesSchemes`（`lupineNative.ios.plist`）里的 scheme 给出答案。应用的 scheme 是 `lupineNative.scheme`（默认由 id 生成）。`lupine.native.components` 的 `openLink(href)` 用外部程序打开网址，用路由打开路径。
 
-不管地址来自哪里，`openURL`（因而 `openLink`、`Markdown` 里的链接、lupine.cms 页面的链接）都不会打开 `javascript:`、`vbscript:`、`data:`、`file:` 或本机路径（`C:\…`、`\\server\…`）；`//host` 当作 `https://host`。在 Windows 和 macOS 上只打开 `http(s)`、`mailto`、`tel`、`sms` 和你允许的 scheme（`allowLinkSchemes('myapp')`），因为系统会启动任何声称能打开某个 scheme 的程序。手机上其他应用的 scheme 也能打开。`linkOf(url)` 返回会被打开的地址（`''` 表示不打开）。网页上 `Text` 的 `href` 也经过它。
+不管地址来自哪里，`openURL`（因而 `openLink`、`Markdown` 里的链接、lupine.cms 页面的链接）都不会打开 `javascript:`、`vbscript:`、`data:`、`file:` 或本机路径（`C:\…`、`\\server\…`）；`//host` 当作 `https://host`。在 Windows 和 macOS 上只打开 `http(s)`、`mailto`、`tel`、`sms` 和你允许的 scheme（`allowLinkSchemes('myapp')`），因为系统会启动任何声称能打开某个 scheme 的程序。手机上其他应用的 scheme 也能打开，但来自内容的链接除外：`Markdown` 和 lupine.cms 页面的链接，以及你自己用 `openURL(url, { content: true })` 打开的，在手机上也只允许上面这几种。`linkOf(url)` 返回会被打开的地址（`''` 表示不打开）。网页上 `Text` 的 `href` 也经过它。
 
 ## 网页地址
 

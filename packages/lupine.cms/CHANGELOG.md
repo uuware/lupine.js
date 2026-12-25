@@ -4,7 +4,7 @@
 
 - Members can delete their own account (with their password, or a sign-in in the last minutes). Each collection's `memberDeleted` decides whether their records are kept or deleted; comments, notices and sign-ins are removed. Hook: `onMemberDeleted`.
 - Sign-in with Apple and Google (ID tokens checked against their keys), WeChat (app and mini program), Douyin mini programs, and a code by SMS (`defineSmsSender`, with limits per phone and address). New action `member.with` and `site.logins`.
-- Two-step sign-in for admins who are members.
+- Two-step sign-in for admins who are members, whichever way they sign in: a password, Apple, Google, a phone (`POST /member/two-step`), and before a new password by mail is taken.
 - PostgreSQL: tables, collections (indexes, grouping by tag and time) and the Table tab. `testDb` and `CMS_TEST_PG` run the tests on PostgreSQL.
 - Payments with Stripe (Checkout, signed webhook), Alipay (page and wap pay) and WeChat Pay (API v3, H5 and a QR code on `/api/cms/pay/qr`), each on its own import path (`lupine.cms/pay-stripe`, `pay-alipay`, `pay-wechat`), no SDK. Several providers at once (`CMS_PAYMENT=wechat,alipay`, and the step's "Pay with"); `PAY_ORIGIN`; callbacks are checked for the amount.
 - `lupine.cms/revenuecat`: member roles from in-app purchases. New `defineCmsWebhook` (`/api/cms/hook/<name>`) and `changeMemberRoles`.
@@ -23,6 +23,20 @@
 - Code is the devadmin's (code modules, the head, `.html` root files, steps), also in imports. `.txt`, `.xml` and `.json` root files are sent with a sandbox: no script runs in them. A release target with another address needs its key again.
 - Mail: a line break in an address (To, Reply-To, From) is refused; a value of a form (`replyTo: {{input.email}}`) could add headers of its own (Bcc: the site's mail as a relay for spam).
 - Sign-in with Apple or Google links to the member with the same email only when that member has shown the email is theirs (a new password by a code sent to it, or an account made by Apple or Google with it). Anyone may sign up with any email and a password; such an account would have got the sign-in of the email's owner and kept its password. Otherwise the answer is `email_not_shown` (set a new password by email first). Apple's email counts only when the token says it is verified.
+- Sign-ins: tries are counted before the password or code is checked; 8 wrong ones lock an account for that address only (60 from everywhere), so nobody can lock others out. Email addresses are checked strictly. A new password also ends the push notifications to the devices signed in before. The nonce of a Google token is checked when the app gives it.
+- Phone numbers are kept as `+<country><number>`; `MEMBER_PHONE_COUNTRY` for numbers without a country code, `MEMBER_SMS_PER_HOUR` for the whole site.
+- On a site without mail, an account whose email nobody showed goes to the one Apple or Google say owns it.
+- Mail: a recipient from a form (`{{input.email}}`) is one address, values in the html of a mail are escaped, and the app's own `mail` gets the same checks as `CMS_MAIL`.
+- `http.request` checks the address the connection uses (also IPv4 inside IPv6, and names that change their address), never this machine or a private network.
+- Uploaded files get 20 random letters in their names; uploads are limited to 200 MB a day for a member or address (`CMS_UPLOAD_MB_PER_DAY`). Tries to guess records by their secret are limited.
+- Only devadmin sets release targets and releases to them, writes `.xml` files and the `.json` files of `.well-known` at the root, removes code with an import, and sees the code of steps.
+- Pages that follow their data (`live`) no longer take the places of other requests; at most 60 wait from one address.
+- Stripe: currencies with three decimals (KWD, BHD, JOD …) are charged in full. RevenueCat: a transfer that names no entitlements moves the roles of `roles`.
+- Comments: an approved comment that is changed waits for approval again, a member has one rating for a record, and no answers to hidden comments.
+- A record that may not be changed as sent is put back whole. Two flows that write each other's records stop after 20 runs. Tags starting with `=` are guarded in CSV files. Search works on MySQL.
+- The address of the site (payments, sitemap) no longer comes from an `X-Forwarded-Host` that a visitor can send.
+- App links: values inside the addresses are encoded. The file of a preview pack needs the preview code.
+- Apps keep the member's token in the secrets of the device (Keychain, Keystore …); one kept by an older version moves over. Links of pages open only `http(s)`, `mailto`, `tel`, `sms` and the schemes of `allowLinkSchemes`, on phones too.
 - Expressions have limits: 200,000 steps each, 1,000,000 for the data of a page, 5,000,000 for a run of a flow, 10,000 characters of source, texts of a million characters. Over it the value is empty and the log says which one. Before, one request with nested lists could hold the server for minutes.
 - Only what is written in a page, a flow or a collection is an expression, never data: a `{{ }}` in a record that a List passes to its card stays a text, and a value sent to a flow can't bring operators into a filter (`{ "code": "{{input.code}}" }` with `{ "_neq": "" }` is refused: `bad_filter`).
 - The styles of a page are checked when it is saved: names of styles and plain values.
@@ -36,6 +50,9 @@
 - A flow that gives a page its data doesn't answer after a check it passed over (checks run when a form is checked or sent): put the condition in an `if`, or the `respond` before the checks.
 - The fields of a collection come with a form that sends to a flow only when the visitor may run that flow.
 - Fixed: the designer didn't offer the blocks for charts, boards, calendars, schedules, comments, notices, app links and app packs, and showed them as unknown on the canvas.
+- **Upgrade:** purchases of the RevenueCat sandbox count only with `NODE_ENV=development` or `sandbox: true`.
+- **Upgrade:** an app whose pages open another app's scheme (`weixin://`) calls `allowLinkSchemes('weixin')` (lupine.native.core) once.
+- **Upgrade:** a choice with `transitions` is emptied only where its list has `''`.
 - **Upgrade:** the block `Html` is gone: make its html a code module and add the block Code module.
 - **Upgrade:** build the packs of your apps again (`lupine-cms app-pack build`; format 2). An app with an older pack takes its pages from the server.
 - **Upgrade:** the second argument of `map`, `filter`, `find`, `sumOf` and `countOf` is a text in quotes (`"sumOf(rows, 'price * qty')"`), not a value worked out.

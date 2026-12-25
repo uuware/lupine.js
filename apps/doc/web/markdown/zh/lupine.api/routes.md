@@ -165,8 +165,8 @@ api.post('/notes/add', route(addNote));
 
 在 API 里，中间件就是返回 `false` 的处理函数（上例的 `needUser`），或者路由器的 filter。服务器的每个请求都会先经过 lupine.api 的两个中间件：
 
-- **安全响应头**：`X-Frame-Options: SAMEORIGIN`、`Strict-Transport-Security`、`X-Content-Type-Options: nosniff`、`X-DNS-Prefetch-Control: off`、`X-Download-Options: noopen`、`X-XSS-Protection: 0`；
-- **CORS**：来自 `localhost`、`127.0.0.1` 或 `DOMAINS:` 里某个主机的页面可以带 cookie 调用（回传它的 `Origin` 并加上 `Access-Control-Allow-Credentials`）；`DOMAINS:` 里有 `*` 时允许所有来源，但不带 cookie；`OPTIONS` 以 204 应答。
+- **安全响应头**：`X-Frame-Options: SAMEORIGIN`、`Content-Security-Policy: frame-ancestors 'self'`、`Referrer-Policy: strict-origin-when-cross-origin`、`Strict-Transport-Security`、`X-Content-Type-Options: nosniff`、`X-DNS-Prefetch-Control: off`、`X-Download-Options: noopen`、`X-XSS-Protection: 0`；
+- **CORS**：来自 `DOMAINS:<app>` 或 `CORS_HOSTS:<app>` 里某个主机的页面可以带 cookie 调用这个应用（回传它的 `Origin` 并加上 `Access-Control-Allow-Credentials`），开发服务器上还包括 `localhost` 和 `127.0.0.1`。一个名字只表示这个主机本身，它的子域名写成 `*.example.com`。`/api/admin/*` 从不对其他网站开放；`DOMAINS:` 里有 `*` 时允许所有来源，但不带 cookie；`OPTIONS` 以 204 应答。
 
 整个服务器的中间件写在 `apps/server/src/index.ts`：
 

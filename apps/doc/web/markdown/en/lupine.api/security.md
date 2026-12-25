@@ -80,14 +80,14 @@ export const sessionOf = (req: ServerRequest) => {
 - `CryptoUtils.encrypt` is AES-256-CBC with an HMAC-SHA256: a token can't be read or changed without the key.
 - The token holds the time of the sign-in, so an old or copied token ends like the cookie does: after `SESSION_EXPIRE_DAYS` (fullstack-note) or `ADMIN_SESSION_EXPIRE_DAYS` (fullstack-starter), 90 days by default.
 - fullstack-note also puts a hash of the stored password hash into the token: a new password ends all sessions of before.
-- fullstack-starter: `ADMIN_SESSION_INVALID_BEFORE` (a time in ms) ends the sessions of `ADMIN_USER` that started before it; `DEV_ADMIN_SESSION_INVALID_BEFORE` does the same for the admin console.
+- fullstack-starter, cms-starter: `ADMIN_SESSION_INVALID_BEFORE` (a time in ms) ends the sessions of `ADMIN_USER` that started before it; `DEV_ADMIN_SESSION_INVALID_BEFORE` does the same for the admin console.
 - The cookie `_token` is httpOnly and SameSite=lax; Secure on https, also behind a proxy that sends `X-Forwarded-Proto`.
 - Native apps have no cookie store: they get the token in the answer to the sign-in and send it back as `Cookie: _token=...`. The API puts it in the answer only for requests without `Origin`; browsers always send `Origin` with a POST, so scripts of a page never see it.
 
 ### Accounts in the templates
 
 - fullstack-note: names of 3 to 50 characters, passwords of 6 to 256. A sign-in answers the same for an unknown name and a wrong password, and takes as long. After five failed sign-ins in a row a name is locked for 15 minutes (table `$__login_failure`, so all workers and restarts know it).
-- fullstack-starter: a code by e-mail, to sign in or to set a new password, is good for 30 minutes from when it was sent (the time is stored with the code; wrong tries don't make it last longer) and can be asked for once a minute. The answers don't tell whether an address has an account. More than five wrong passwords lock an account for 15 minutes.
+- fullstack-starter: a code by e-mail, to sign in or to set a new password, is good for 30 minutes and five tries, and can be asked for once a minute (10 an hour from one address). The answers don't tell whether an address has an account. More than five wrong passwords lock an account for 15 minutes; a code still works then. Anybody can sign up with any address: the code that activates an account removes its password, unless the same password comes with the code. A new password needs the old one. Mail is sent with `SEND_EMAIL_USER` / `SEND_EMAIL_PASS` (Gmail, an app password).
 
 ## The login guard
 
@@ -97,11 +97,10 @@ export const sessionOf = (req: ServerRequest) => {
 import { ApiHelper, CryptoUtils, loginGuard } from 'lupine.api';
 
 api.post('/login', async (req, res) => {
-  if (await loginGuard.isLocked(req)) return loginGuard.sendLocked(req, res); // 429
+  if (!(await loginGuard.begin(req))) return loginGuard.sendLocked(req, res); // locked: 429
   const { name, password } = readLogin(req);
   const user = await findUser(name);
   if (!user || !(await CryptoUtils.verifyPasswordAsync(password, user.password))) {
-    await loginGuard.fail(req);
     return ApiHelper.sendJson(req, res, { status: 'error', message: 'Wrong name or password.' }, 401);
   }
   loginGuard.clear(req);
@@ -110,6 +109,7 @@ api.post('/login', async (req, res) => {
 });
 ```
 
+- `begin` counts the try before the password is checked (many at the same time are no more than one after the other), `clear` forgets it after a right one, `undo` takes it back when it was neither right nor wrong.
 - `LOGIN_MAX_FAILURES` (5) failures, each less than `LOGIN_LOCK_MINUTES` (10) after the one before, lock that address for `LOGIN_LOCK_MINUTES`. A success forgets them.
 - Only the address is locked: others can still sign in, and there is no lock per user name (anyone could lock the admin out with it). Sessions that the address already has keep working.
 - An IPv6 address counts by its /64 network.
@@ -122,12 +122,12 @@ Behind a reverse proxy every connection comes from the proxy, so every client wo
 | Key | Default | |
 | --- | --- | --- |
 | `CLIENT_IP_HEADER` | `x-real-ip` | the header the proxy sets; `x-forwarded-for` (its last address is used); `none`: the address of the connection only |
-| `TRUSTED_PROXY_IPS` | loopback and private networks | the addresses of the proxies, comma separated |
+| `TRUSTED_PROXY_IPS` | loopback and private networks | the addresses of the proxies, comma separated (no networks such as `10.0.0.0/8`: an entry that is no address trusts nobody) |
 | `TRUSTED_PROXY_HOPS` | `1` | with `x-forwarded-for`: how many proxies add to it. Client → CDN → load balancer → ingress → server is `3` (the third address from the right is the client's) |
 
 A CDN that sends the address of the client in a header of its own: Akamai `CLIENT_IP_HEADER=true-client-ip`, Cloudflare `cf-connecting-ip`.
 
-nginx must overwrite the header: `proxy_set_header X-Real-IP $remote_addr;` ([Deploy](deploy)). A server in a private network without a proxy: `CLIENT_IP_HEADER=none`, otherwise a client there could choose its address.
+nginx must overwrite the header: `proxy_set_header X-Real-IP $remote_addr;` ([Deploy](deploy)). A server in a private network without a proxy: `CLIENT_IP_HEADER=none`, otherwise a client there could choose its address. With a proxy in a network whose other machines are not yours: `TRUSTED_PROXY_IPS`. `X-Forwarded-Proto` is read only from a trusted proxy too.
 
 Try the lockout on a test server: five wrong passwords lock out your own address for `LOGIN_LOCK_MINUTES`.
 
@@ -138,6 +138,7 @@ After the password, a code of an authenticator app on the phone (Google Authenti
 - The dev admin's is kept in the app's storage, encrypted with `DEV_CRYPTO_KEY`. Servers in several pods don't share that storage: put the key in the `.env` instead, `DEV_ADMIN_TOTP=<the key in base32>` (the key the page shows).
 - A lost phone: a backup code, or `DEV_ADMIN_TOTP=off` in the `.env` of the server (and a restart) turns it off.
 - The members of lupine.cms who sign in to the admin (the role `admin`) have theirs in the CMS; with it on, their sign-ins on the site ask for the code too.
+- Moving it to another phone, and turning it off, need a code of the one now.
 - The code is asked for after a right password only; a wrong code counts as a failed sign-in for the login guard. A code works once.
 
 Your own sign-ins: `secondStep(store, user, code)` after the password, with a store of yours (`get`, `set`; `sealTwoStep` / `openTwoStep` encrypt), and `adminApiHelper.setTwoStepStore(store)` so that the page can turn it on.
@@ -147,19 +148,18 @@ Your own sign-ins: `secondStep(store, user, code)` after the password, with a st
 Browsers send cookies with requests from other sites. The templates refuse a POST whose `Origin` is not the site itself or one of its `DOMAINS:`, in the filter of their `/api` router:
 
 ```ts
+import { ApiHelper, isOwnOrigin } from 'lupine.api';
+
 api.setFilter(async (req, res) => {
   const method = (req.method || 'GET').toUpperCase();
-  const origin = req.headers.origin;
-  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || !origin) return false; // apps send no Origin
-  try {
-    const originHost = new URL(origin).host.toLowerCase();
-    const hostname = originHost.split(':')[0];
-    const trusted: string[] = (req.locals.hostPath?.hosts || []).map((h: string) => h.toLowerCase());
-    if (originHost === (req.headers.host || '').toLowerCase() || trusted.some((h) => hostname === h || hostname.endsWith('.' + h))) return false;
-  } catch {}
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || isOwnOrigin(req, { corsHosts: true })) return false;
   return ApiHelper.sendJson(req, res, { status: 'error', message: 'Forbidden: invalid request origin.' }, 403);
 });
 ```
+
+`isOwnOrigin(req)`: the `Origin` is the host of the request or one of `DOMAINS:<app>`, or there is none (native apps, programs). A subdomain is another site: name it in `DOMAINS:`, or as `*.example.com`. With `corsHosts` also the hosts of `CORS_HOSTS:<app>`.
+
+The admin (`/api/admin/*`) takes changes only from its own pages, and sends no CORS headers to other sites.
 
 So: what writes is a POST, and checks the session on the server.
 
@@ -178,6 +178,7 @@ Helpers for your handlers:
 | `isSafeFilename(name)` | no `..`, no `/`, `\`, control or reserved characters |
 | `isSafeSqlIdentifier(name)` | a table or column name |
 | `await validateTargetUrl(url)` | before the server fetches a URL for a user: `{ valid, error }`, no private or loopback addresses |
+| `await fetchPublic(url, { method, headers, body, timeout, maxBytes })` | the request itself: only to the public internet, checked with the address that the connection uses; no redirects, 1 MB and 10 seconds unless you say otherwise |
 | `sanitizeSvgContent(svg)` | an uploaded SVG, cleaned before it is served |
 
 See also: [Admin console](admin), [Deploy](deploy).

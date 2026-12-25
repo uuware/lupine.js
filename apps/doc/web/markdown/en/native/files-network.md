@@ -7,7 +7,7 @@ title: Files, storage, network
 ## Small values
 
 ```ts
-import { secureStorage, storage } from 'lupine.native.core';
+import { keptSecret, secureStorage, storage } from 'lupine.native.core';
 
 storage.set('lang', 'en'); // synchronous, survives a restart
 storage.get('lang'); // string | null
@@ -15,7 +15,14 @@ storage.get('lang'); // string | null
 await secureStorage.set('token', '...'); // Keychain, Keystore, Windows data protection
 await secureStorage.get('token');
 await secureStorage.remove('token');
+
+// the token of a session: whether there is one is known at once, its text comes from secureStorage
+const session = keptSecret('session');
+if (session.has()) headers.Authorization = `Bearer ${await session.get()}`;
+await session.set(token); // null: signed out
 ```
+
+`keptSecret` moves a text that an older version of the app kept in `storage` under the same key.
 
 On the web, `storage` is `localStorage`, and `AppKeys` of lupine.core (`theme`, `lang`) are cookies, too, with the names that lupine.web uses: the server renders the page with them ([SSR](web-target)). While the server renders a page, `storage` has only those cookies. `secureStorage` is only `localStorage`.
 

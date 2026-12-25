@@ -6,6 +6,8 @@ export interface ILoginGuard {
   lockedFor(key: string): Promise<number>;
   /** one more failure of the key; the milliseconds of its lockout when this one locked it, otherwise 0 */
   fail(key: string): Promise<number>;
+  /** takes one failure back (a try that was counted before it was checked, and was no failure) */
+  undo?(key: string): void;
   /** after a success: the failures of the key are forgotten */
   clear(key: string): void;
 }

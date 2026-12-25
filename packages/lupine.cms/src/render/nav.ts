@@ -63,7 +63,7 @@ export const scrollToAnchor = (anchor: string, tries = 40) => {
 
 export const navigator: CmsNavigator = {
   go: (to, replace) => {
-    if (isExternal(to)) return void openURL(to);
+    if (isExternal(to)) return void openURL(to, { content: true });
     // '#games' or '/#games': a part of this page or of another one (the address keeps no #: the router's paths have none)
     const at = to.indexOf('#');
     if (at >= 0) {
@@ -80,7 +80,7 @@ export const navigator: CmsNavigator = {
     else router.push(to);
   },
   back: () => void router.back(),
-  open: (url) => void openURL(url),
+  open: (url) => void openURL(url, { content: true }),
   lang: (lang, current) => {
     if (Platform.OS === 'web') router.replace(pathIn(current.path, lang, current.site));
     else setAppLang(lang);

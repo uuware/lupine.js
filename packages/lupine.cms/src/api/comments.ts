@@ -102,7 +102,8 @@ export const addComment = async (def: CollectionDef, recordId: number, input: { 
   let parent: any = null;
   if (input.parent !== undefined && input.parent !== null && input.parent !== '') {
     parent = (await d.select<any>('SELECT * FROM $__cms_comment WHERE id = ? AND collection = ? AND record_id = ?', [Number(input.parent), def.name, recordId]))[0];
-    if (!parent) throw new DataError(404, 'no_comment', 'No such comment.');
+    // (one that waits or is hidden isn't there for others)
+    if (!parent || (parent.status !== 'shown' && parent.member_id !== who.user.id && !mayModerate(def, who))) throw new DataError(404, 'no_comment', 'No such comment.');
     // one level: a reply to a reply answers the same comment
     if (parent.parent_id) parent = (await d.select<any>('SELECT * FROM $__cms_comment WHERE id = ?', [parent.parent_id]))[0] || parent;
   }
@@ -113,6 +114,8 @@ export const addComment = async (def: CollectionDef, recordId: number, input: { 
   }
   const status = c.moderate && !mayModerate(def, who) ? 'pending' : 'shown';
   const at = now();
+  // one rating of a record from a member: the new one is in the place of the old (its text stays)
+  if (rating !== null) await d.execute('UPDATE $__cms_comment SET rating = NULL WHERE collection = ? AND record_id = ? AND member_id = ?', [def.name, recordId, who.user.id]);
   const result = await d.execute(
     'INSERT INTO $__cms_comment (collection, record_id, parent_id, member_id, name, body, rating, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [def.name, recordId, parent ? Number(parent.id) : null, who.user.id, String(who.user.name || 'Member').slice(0, 100), body, rating, status, at, at],
@@ -150,16 +153,17 @@ const own = async (id: number, def: CollectionDef) => {
   return row;
 };
 
-/** its author changes its text */
+/** its author changes its text (a comment that was approved waits again, where they are moderated) */
 export const editComment = async (def: CollectionDef, id: number, body: unknown, who: Who) => {
   const row = await own(id, def);
   if (!who.user || row.member_id !== who.user.id) throw new DataError(403, 'forbidden', 'Not allowed.');
   const text = String(body ?? '').trim();
   if (!text || text.length > BODY_MAX) throw new DataError(400, 'invalid', 'Some values are not valid.', { body: { error: text ? 'max' : 'required', params: { max: BODY_MAX } } });
   const d = await db();
-  await d.execute('UPDATE $__cms_comment SET body = ?, updated_at = ? WHERE id = ?', [text, now(), id]);
+  const status = row.status === 'shown' && text !== row.body && configOf(def).moderate && !mayModerate(def, who) ? 'pending' : row.status;
+  await d.execute('UPDATE $__cms_comment SET body = ?, status = ?, updated_at = ? WHERE id = ?', [text, status, now(), id]);
   touchLater(`comment:${def.name}`);
-  return itemOf({ ...row, body: text }, who);
+  return itemOf({ ...row, body: text, status }, who);
 };
 
 /** its author or a moderator deletes it (with its replies) */

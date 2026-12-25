@@ -46,8 +46,8 @@ A request takes at most 5 MB (the web server of lupine.api; `setMaxRequestSize` 
 
 A `POST` with an `Origin` header of another site is refused when it could carry the visitor's cookies: `403` `forbidden_origin`. Allowed are:
 
-- the domains of the app itself (and their subdomains);
-- a request with its own key, `Authorization: Bearer <member token>`, and no cookies (`fetch` of another site sends none unless `credentials: 'include'`): the browser adds nothing to it by itself, so nothing can be forged. To read the answer, that page needs CORS of the app (`setAccessControlAllowHost` of lupine.api);
+- the domains of the app itself (`DOMAINS:<app>`, `CORS_HOSTS:<app>`; a subdomain only as `*.example.com`);
+- a request with its own key, `Authorization: Bearer <member token>`, and no cookies (`fetch` of another site sends none unless `credentials: 'include'`): the browser adds nothing to it by itself, so nothing can be forged. To read the answer, that page needs CORS of the app (`CORS_HOSTS:<app>` in the `.env`);
 - servers, scripts and native apps, which send no `Origin`.
 
 Cookies of the member are never accepted from a page of another site; such a page signs the member in with `/member/login` and keeps the token.
@@ -73,11 +73,14 @@ The server knows the caller in one of these ways:
 | What | At most |
 | --- | --- |
 | Sign up, other sign-ins (`/member/external`, `/member/phone`), new records of visitors and members, flows run (save), push devices | 20 a minute from one address, counted together |
-| Wrong passwords or codes (sign in, reset, delete) | 8 for one account, 30 from one address, in 15 minutes |
+| Wrong passwords or codes (sign in, second step, reset, password, delete) | 8 for one account from one address, 60 for one account, 30 from one address, in 15 minutes |
 | Codes to reset a password | 3 for one email, 10 from one address, in 15 minutes |
-| Codes by SMS | 1 a minute and 5 an hour for one phone, 20 an hour from one address |
+| Codes by SMS | 1 a minute and 5 an hour for one phone, 20 an hour from one address, 300 an hour for the site (`MEMBER_SMS_PER_HOUR`) |
 | Comments | 10 a minute for one member |
-| Uploads | 30 a minute from one address |
+| Uploads | 30 a minute from one address; 200 MB a day for one member or address (`CMS_UPLOAD_MB_PER_DAY`, counted by each process) |
+| Records read by their secret (`byKey`) that aren't there | 60 from one address in 15 minutes, then none is found |
+| Live requests that wait | 60 from one address |
+| Apps that ask for a newer pack | 120 a minute from one address |
 | Webhooks | 120 a minute from one address |
 | A collection's own `limit` | `{ max, minutes }` records of one member |
 
@@ -98,11 +101,12 @@ Every sign-in answers `{ user, token }` and sets the cookie. `user` is `{ id: 'm
 | `GET /member/me` | | `{ user, signup, reset, logins }`; `user` is `null` when not signed in | anybody |
 | `/member/register` | `{ email, password, password2?, name? }` | `{ user, token }` | anybody, when `signup` is on |
 | `/member/login` | `{ email, password, code? }` | `{ user, token }` | anybody |
+| `/member/two-step` | `{ step, code }` | `{ user, token }` | who got the `step` |
 | `/member/logout` | | `{}` | anybody (ends the token or cookie sent) |
 | `/member/password` | `{ old, password, password2? }` | `{ user }` | a member |
 | `/member/profile` | `{ name }` | `{ user }` | a member |
 | `/member/forgot` | `{ email, lang? }` | `{ email }` | anybody |
-| `/member/reset` | `{ email, code, password, password2? }` | `{ user, token }` | anybody with the code |
+| `/member/reset` | `{ email, code, password, password2?, second? }` | `{ user, token }` | anybody with the code |
 | `/member/delete` | `{ password }` | `{}` | a member |
 | `/member/external` | `{ provider, token, nonce?, name? }` or `{ provider, code }` | `{ user, token, created }` | anybody |
 | `/member/phone-code` | `{ phone, lang? }` | `{ phone }` | anybody |
@@ -111,13 +115,13 @@ Every sign-in answers `{ user, token }` and sets the cookie. `user` is `{ id: 'm
 - **me**: `signup` says if visitors may sign up, `reset` if the site can send mail (codes to reset a password), `logins` the other ways to sign in (`apple`, `google`, `wechat`, `weapp`, `douyin`, `phone`).
 - **register**: a password has 8 to 200 characters, a name at most 60. An email that has an account: `409` `invalid` with `errors.email`. Signing up closed: `403` `no_signup`.
 - **login**: wrong email or password: `401` `wrong_login`. A switched-off account: `403` `disabled`.
-- **Two-step sign-in**: a member who turned it on in the admin is asked for the code of the authenticator app. The first try answers `401` `two_step`; send the same request again with `code`. A wrong code: `401` `wrong_code`.
+- **Two-step sign-in**: a member who turned it on in the admin is asked for the code of the authenticator app, however they sign in. The first try answers `401` `two_step`. After `/member/login` send the same request again with `code`, after `/member/reset` with `second`. After `/member/external` and `/member/phone` the answer has a `step`, good for 5 minutes: send `{ step, code }` to `/member/two-step` (too late: `401` `too_late`). A wrong code: `401` `wrong_code`.
 - **password**: an account without a password (signed in with Apple, a phone …) sets one without `old`. Wrong `old`: `400` `invalid`.
 - **forgot**: a code of 6 digits goes by mail; it works for 15 minutes and 5 tries. The answer is the same whether the email has an account or not. A site without mail: `404` `no_mail`.
-- **reset**: sets the new password, ends every sign-in of the member and starts this one. A wrong or old code: `400` `invalid` with `errors.code`.
+- **reset**: sets the new password, ends every sign-in of the member and the push notifications to their devices, and starts this one. A wrong or old code: `400` `invalid` with `errors.code`.
 - **delete**: deletes the account and what is the member's ([Members](members#deleting-the-account)). An account without a password needs a sign-in of the last 10 minutes instead; else `403` `sign_in_again`.
-- **external**: `provider` is `apple`, `google` (the id token, and the nonce of Apple), `wechat`, `weapp` or `douyin` (the code of the app or mini program). The first time makes a member (`created: true`). Not set up: `404` `no_login`; a token that is not valid: `401` `wrong_token`; the service can't be reached: `502` `provider_down`. The email of a member who has not shown it is theirs (signed up with a password only): `409` `email_not_shown`, until they set a new password by email.
-- **phone-code**, **phone**: the code has 6 digits and works for 10 minutes and 5 tries. A site without an SMS sender: `404` `no_sms`.
+- **external**: `provider` is `apple`, `google` (the id token, and the nonce that the app gave Apple or Google: a token made for another sign-in is refused), `wechat`, `weapp` or `douyin` (the code of the app or mini program). The first time makes a member (`created: true`). Not set up: `404` `no_login`; a token that is not valid: `401` `wrong_token`; the service can't be reached: `502` `provider_down`. The email of a member who has not shown it is theirs (signed up with a password only): `409` `email_not_shown`, until they set a new password by email. On a site without mail the account goes to the one Apple or Google say owns the email: the password and the sign-ins of whoever made it end.
+- **phone-code**, **phone**: a number has its country code (`+8613800000000`), or the site has `MEMBER_PHONE_COUNTRY`. The code has 6 digits and works for 10 minutes and 5 tries. A site without an SMS sender: `404` `no_sms`.
 
 ## Pages
 
@@ -180,7 +184,7 @@ The records of collections. The rules of each collection decide who may list, ge
 - How large: the field's `maxSize` (default 5 MB for pictures, 10 MB for files), never more than 4.8 MB. Bigger: `400` `too_big`; empty: `400` `empty`.
 - No such field: `400` `no_field`.
 
-`GET /media/<name>` sends an uploaded file. Its name never changes, so browsers keep it. When the media are on a bucket or a CDN (`MEDIA_PUBLIC_URL`), it answers `301` to there. No file: `404` `no_file`.
+`GET /media/<name>` sends an uploaded file to whoever has its address: the name has 20 random letters that nobody can guess, and it never changes, so browsers keep it. When the media are on a bucket or a CDN (`MEDIA_PUBLIC_URL`), it answers `301` to there. No file: `404` `no_file`.
 
 ## Flows
 
@@ -237,7 +241,7 @@ A member's notices (from flows and comments).
 /live?names=task,comment:task,$notice&since={"task":3,"comment:task":0,"$notice":7}&client=<id>
 ```
 
-- `names` (20 at most): collections (`task`), their comments (`comment:task`), the caller's notices (`$notice`), or a record's signed name that a page got in `route.live`. Names the caller may not follow (a collection they may neither list nor get) are left out.
+- `names` (20 at most): collections (`task`), their comments (`comment:task`), the caller's notices (`$notice`), or a record's signed name that a page got in `route.live`. Names the caller may not follow (a collection they may neither list nor get) are left out; when none is left, `403` `nothing_to_follow` at once.
 - `since` has the numbers the caller has. A name missing from `since` answers at once: the first call gets the numbers.
 - Answer: `{ changes: { task: 4, … } }` as soon as a number grows, or after 25 seconds (`wait` in ms makes it shorter). Then load the data again and ask again with the new numbers.
 - `client` (8 to 40 letters and digits): one id for each page or app. A new request with the same id ends the one that waits.

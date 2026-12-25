@@ -53,6 +53,14 @@ export class LoginGuardStore {
     return 0;
   }
 
+  /** one failure less; the lock that it caused goes too */
+  undo(key: string) {
+    const record = this.records.get(key);
+    if (!record) return;
+    if (--record.count <= 0) this.records.delete(key);
+    else if (record.count < this.maxFailures) record.lockedUntil = 0;
+  }
+
   clear(key: string) {
     this.records.delete(key);
   }

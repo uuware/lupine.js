@@ -149,11 +149,11 @@ export const maintenanceMessage = (mode: MaintenanceMode, req: ServerRequest) =>
 
 /**
  * Answers pages and APIs with 503 while the maintenance mode is on (true = answered). Files, the dev admin with its API,
- * signed-in admins and the allowed addresses pass.
+ * signed-in admins and the allowed addresses pass. page: the address looks like a file but there is none, a page is made.
  */
-export const maintenanceGate = async (url: string, req: ServerRequest, res: ServerResponse): Promise<boolean> => {
+export const maintenanceGate = async (url: string, req: ServerRequest, res: ServerResponse, opts: { page?: boolean } = {}): Promise<boolean> => {
   const isApi = url === '/api' || url.startsWith('/api/');
-  if (isApi ? url.startsWith('/api/admin/') : /^\/admin(_dev)?(\/|$)/.test(url) || !/^(\.html?)?$/i.test(path.extname(url))) {
+  if (isApi ? url.startsWith('/api/admin/') : /^\/admin(_dev)?(\/|$)/.test(url) || (!opts.page && !/^(\.html?)?$/i.test(path.extname(url)))) {
     return false;
   }
   const mode = await getMaintenance();

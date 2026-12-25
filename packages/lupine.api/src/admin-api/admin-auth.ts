@@ -83,9 +83,9 @@ export const devAdminAuth = async (req: ServerRequest, res: ServerResponse) => {
   }
 
   // a password try: only when the address of the client is not locked out (sessions above are not checked)
-  if (await loginGuard.isLocked(req)) return loginGuard.sendLocked(req, res);
+  // and counted before it is checked; forgotten when it was right
+  if (!(await loginGuard.begin(req))) return loginGuard.sendLocked(req, res);
   const loginFailed = async (username: string) => {
-    await loginGuard.fail(req);
     logger.info(`dev admin login failed: ${username.substring(0, 30)}`);
     await adminAudit(req, 'login.failed', undefined, username.substring(0, 30) || '?');
     ApiHelper.sendJson(req, res, { status: 'error', message: langHelper.getLang('shared:login_failed') });
@@ -108,10 +108,8 @@ export const devAdminAuth = async (req: ServerRequest, res: ServerResponse) => {
     // the code of the authenticator app, when it is on: asked for (no failure), or wrong (a failure)
     const second = await secondStep(devAdminTwoStep, 'dev', data.c);
     if (second) {
-      if (second.code === 'wrong_code') {
-        await loginGuard.fail(req);
-        await adminAudit(req, 'login.failed', 'two-step', username.substring(0, 30));
-      }
+      if (second.code === 'wrong_code') await adminAudit(req, 'login.failed', 'two-step', username.substring(0, 30));
+      else loginGuard.undo(req);
       ApiHelper.sendJson(req, res, second);
       return true;
     }
@@ -155,7 +153,13 @@ export const devAdminAuth = async (req: ServerRequest, res: ServerResponse) => {
   // check is app admin
   const appAdminHookCheckLogin = adminApiHelper.getAppAdminHookCheckLogin();
   if (appAdminHookCheckLogin) {
-    if (await appAdminHookCheckLogin(req, res, username, password, true)) {
+    const signedIn = await appAdminHookCheckLogin(req, res, username, password, true);
+    if (signedIn === 'answered' || signedIn === 'failed') {
+      if (signedIn === 'answered') loginGuard.undo(req);
+      else await adminAudit(req, 'login.failed', 'two-step', username.substring(0, 30));
+      return true;
+    }
+    if (signedIn) {
       loginGuard.clear(req);
       return true;
     }

@@ -61,6 +61,13 @@ APPS={APP-NAME}
 # below is empty that means all domains will come to this app
 DOMAINS:{APP-NAME}=
 
+# more hosts whose pages may call the app with cookies: a name, or *.example.com for its subdomains
+# CORS_HOSTS:{APP-NAME}=
+# behind a proxy (nginx): the header it sets with the address of the client; none: there is no proxy. The proxies are
+# trusted by their addresses (without the key: every private address)
+# CLIENT_IP_HEADER=x-real-ip
+# TRUSTED_PROXY_IPS=127.0.0.1
+
 # Https Keys and Crts are for domains (not apps), use following command to generate
 # mkcert example.com "*.example.com" localhost 127.0.0.1 ::1
 SSL_KEY_PATH=dist/example.com+4-key.pem

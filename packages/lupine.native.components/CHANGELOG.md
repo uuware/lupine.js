@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.8 — 2026-12-22
+
+- Links of `Markdown` open only `http(s)`, `mailto`, `tel`, `sms` and the schemes of `allowLinkSchemes`, on phones too (`onLink` replaces it).
+
 ## 1.1.7 — 2026-12-20
 
 - New `DecoLine`: a moving decorative line (under a title, between sections) in many kinds: neon, laser, heartbeat, notes, lights, stripes, ribbon, twist, rope, dotted waves, `dots-symbol` (any symbol such as ♥ or ★ with a glow) and more. Any colors and height. It stops in the background and stays still when the system asks for less motion.

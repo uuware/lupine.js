@@ -32,9 +32,9 @@ ws.onopen = () => ws.send('你好');
 ## 升级请求经过的环节
 
 1. 和其他请求一样，由主机名决定应用。
-2. 如果有 `Origin`，它必须是这个主机本身或 `DOMAINS:<app>` 中的一个，否则 403。没有 `Origin` 的请求（原生应用、程序）可以通过。
+2. 如果有 `Origin`，它必须是这个主机本身或 `DOMAINS:<app>`、`CORS_HOSTS:<app>` 中的一个，否则 403。没有 `Origin` 的请求（原生应用、程序）可以通过。
 3. 一个应用的 socket 数量在所有 worker 之间统一限制：总数 `WS_MAX_CONNECTIONS`（200），来自同一地址的 `WS_MAX_PER_IP`（20，IPv6 地址按 /64 计算），超过返回 503。
-4. 应用的路由器：只走 `ws()` 路由，以及 `use()` 的路由器和它们的 filter，所以 filter 可以用 HTTP 应答（401、403）拒绝。`use()` 的普通函数是给 HTTP 用的，会被跳过。
+4. 应用的路由器：只走 `ws()` 路由，以及 `use()` 的路由器和它们的 filter，所以 filter 可以用 HTTP 应答（401、403）拒绝。`use()` 里排在路由器前面的函数也会执行（`use('/team', needLogin, team)`）；单独一个、或排在最后的函数是给 HTTP 用的，会被跳过。
 5. 处理函数接管（`accept(req)`、`rooms.join(...)`）并返回 `true`，或者用 HTTP 应答。没有人接管：404。
 
 管理后台的维护模式同样会拒绝 socket。

@@ -61,7 +61,7 @@ describe('collections', () => {
     assert.deepEqual(t.params, ['2026-12-15', new Date(2026, 11, 15).toISOString()]);
     // nobody signed in: their own is nothing
     assert.equal(compileFilter({ created_by: '$USER' }, fields, { quote: q }).sql, '1=0');
-    assert.equal(compileFilter({ title: { _contains: '50%_' } }, fields, { quote: q }).params[0], '%50\\%\\_%');
+    assert.equal(compileFilter({ title: { _contains: '50%_' } }, fields, { quote: q }).params[0], '%50!%!_%');
     assert.equal(compileFilter({ _not: { title: { _null: true } } }, fields, { quote: q }).sql, 'NOT ("title" IS NULL)');
     for (const bad of [{ secret: 1 }, { title: { _like: 'a' } }, { title: { _eq: { a: 1 } } }, { _or: [] }, { title: { _in: 'a' } }])
       assert.throws(() => compileFilter(bad as any, fields, { quote: q }), JSON.stringify(bad));

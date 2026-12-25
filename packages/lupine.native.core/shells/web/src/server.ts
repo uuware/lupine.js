@@ -2,6 +2,7 @@ import { Child, linkOf, nativeHost } from 'lupine.native.core';
 import { Host } from 'lupine.native.core/host';
 import { encodeHtml } from 'lupine.core';
 import { createServerElement, renderToServerNodes, sanitizeUrlAttr, ServerElement, ServerNode, serverNodeToHtml, setNativeHosts } from 'lupine.core/html';
+import { HTML_SANDBOX } from './sandbox';
 import { baseCss, ROW_CHILD, safeCss, tagOf, toCss, transforms, translateCss } from './css';
 
 // SSR exists only for the web. The primitives become elements of the server host of lupine.core/html, so they can be
@@ -57,8 +58,8 @@ const host: Host<NativeElement> = {
     else if (name === 'src') {
       // files of the app exist only in the browser, and so does its session
       const src = String(value);
-      if (value && !node.headers && !src.startsWith('/files/') && sanitizeUrlAttr(src) === src) node.attrs += attr('src', src);
-    } else if (name === 'html') node.attrs += attr('srcdoc', value);
+      if (value && !node.headers && !src.startsWith('/files/') && sanitizeUrlAttr(src, kind === 'webview' ? 'href' : 'src') === src) node.attrs += attr('src', src);
+    } else if (name === 'html') node.attrs += attr('sandbox', HTML_SANDBOX) + attr('srcdoc', value);
     else if (name === 'resizeMode') css(node, 'object-fit', value === 'stretch' ? 'fill' : value === 'center' ? 'none' : value);
     else if (name === 'muted' || name === 'loop' || name === 'controls') node.attrs += value ? ` ${name}` : '';
     else if (name === 'editable') node.attrs += value === false ? ' readonly' : '';

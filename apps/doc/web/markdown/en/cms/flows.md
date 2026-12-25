@@ -113,3 +113,8 @@ Each **Save** is a version; the list at the top shows them (`v3 · 2026-12-15 10
 ## Mail
 
 **Send a mail** needs the server to send mail: the developer sets `mail` of `CmsApi` ([For developers](code)). Until then a mail step fails with an error in Runs.
+
+- **To** with something a visitor sent (`{{input.email}}`) takes one address, not a list: nobody can send mail to others through your form. Addresses that you write yourself: 50 at most.
+- **HTML**: what a `{{ }}` gives is shown as a text, so a name with tags in it stays letters. An html that another step made goes as it is when the field is only that: `{{steps.letter.html}}`.
+
+**Request another server** reaches public addresses only, never this machine or a private network.

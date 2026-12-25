@@ -1,4 +1,4 @@
-import { IApiBase, Logger, ServerRequest, ApiRouter, AdminApi, adminApiHelper, ApiHelper } from 'lupine.api';
+import { IApiBase, Logger, ServerRequest, ApiRouter, AdminApi, adminApiHelper, ApiHelper, isOwnOrigin } from 'lupine.api';
 import {
   userLogin,
   userReg,
@@ -6,7 +6,6 @@ import {
   updateUser,
   blockUser,
   getUserInfo,
-  sendUserNote,
   updateProfile,
   userResetCode,
   userResetPw,
@@ -46,27 +45,8 @@ export class Api implements IApiBase {
   protected mountDashboard() {
     this.router.setFilter(async (req: ServerRequest, res: ServerResponse) => {
       const method = (req.method || 'GET').toUpperCase();
-      if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
-        return false;
-      }
-      const origin = req.headers.origin;
-      if (!origin) {
-        return false;
-      }
-      try {
-        const originHost = new URL(origin).host.toLowerCase();
-        const requestHost = (req.headers.host || '').toLowerCase();
-        const trustedHosts = (req.locals?.hostPath?.hosts || []).map((h: string) => h.toLowerCase());
-        const originHostname = originHost.split(':')[0];
-        if (
-          originHost === requestHost ||
-          trustedHosts.some((h: string) => originHostname === h || originHost === h || originHostname.endsWith('.' + h))
-        ) {
-          return false;
-        }
-      } catch {
-        // invalid origin header
-      }
+      // the site itself, a host of DOMAINS:<app> or CORS_HOSTS:<app> (.env), or no page of a browser at all
+      if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || isOwnOrigin(req, { corsHosts: true })) return false;
       ApiHelper.sendJson(req, res, { status: 'error', message: 'Forbidden: Invalid request origin.' }, 403);
       return true;
     });
@@ -81,7 +61,6 @@ export class Api implements IApiBase {
     this.router.use('/image/:id', serveCfgImage);
 
     this.router.use('/user-info', getUserInfo);
-    this.router.post('/user-note', sendUserNote);
     this.router.use('/users', getUserList);
     this.router.post('/user-update', updateUser);
     this.router.post('/user-profile', updateProfile);

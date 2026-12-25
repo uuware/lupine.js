@@ -1,7 +1,7 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import { ServerResponse } from 'http';
-import { AdminApi, ApiHelper, apiCache, ApiRouter, IApiBase, ServerRequest } from 'lupine.api';
+import { AdminApi, ApiHelper, apiCache, ApiRouter, IApiBase, ServerRequest, isOwnOrigin } from 'lupine.api';
 import { CmsApi, CmsBundle } from 'lupine.cms/api';
 import { starterBundle } from 'lupine.cms/templates';
 import { useSiteAdminLogin } from './admin-login';
@@ -30,17 +30,8 @@ export class Api implements IApiBase {
     // CSRF: a POST from a page of another site is refused. Browsers send Origin with every POST; the apps send none.
     this.router.setFilter(async (req: ServerRequest, res: ServerResponse) => {
       const method = (req.method || 'GET').toUpperCase();
-      const origin = req.headers.origin;
-      if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || !origin) return false;
-      try {
-        const originHost = new URL(origin).host.toLowerCase();
-        const originHostname = originHost.split(':')[0];
-        const requestHost = (req.headers.host || '').toLowerCase();
-        const trustedHosts: string[] = (req.locals?.hostPath?.hosts || []).map((h: string) => h.toLowerCase());
-        if (originHost === requestHost || trustedHosts.some((h) => originHostname === h || originHost === h || originHostname.endsWith('.' + h))) return false;
-      } catch {
-        // not a URL (Origin: null)
-      }
+      // the site itself, a host of DOMAINS:<app> or CORS_HOSTS:<app> (.env), or no page of a browser at all
+      if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || isOwnOrigin(req, { corsHosts: true })) return false;
       ApiHelper.sendJson(req, res, { status: 'error', code: 'forbidden_origin', message: 'Forbidden: invalid request origin.' } as any, 403);
       return true;
     });

@@ -29,6 +29,11 @@ export type LocalsProps = {
   cookies: () => ISimpleStorage;
   setCookie: (name: string, value: string, options: SetCookieProps) => void;
   clearCookie: (name: string) => void;
+  /**
+   * The request waits for something to happen (a long poll): it doesn't count in the requests being processed
+   * (MAX_REQUEST_COUNT) any more. false: too many wait already, answer at once.
+   */
+  longPoll?: () => boolean;
   /** only in a WebSocket request (api.ws): the socket, until a MiniWebSocket accepts it */
   upgrade?: { socket: Duplex; head: Buffer; accepted?: boolean; done?: () => void };
   [key: string]: string | object | undefined | any;

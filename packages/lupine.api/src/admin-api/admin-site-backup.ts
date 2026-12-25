@@ -3,7 +3,7 @@ import { createReadStream } from 'fs';
 import path from 'path';
 import { ServerResponse } from 'http';
 import { pipeline } from 'stream/promises';
-import { ApiHelper, ApiRouter, FsUtils, IApiBase, ServerRequest, adminApiHelper, apiCache, langHelper, loginGuard } from 'lupine.api';
+import { ApiHelper, ApiRouter, FsUtils, IApiBase, ServerRequest, adminApiHelper, apiCache, isHttpsRequest, langHelper, loginGuard } from 'lupine.api';
 import { BadRequestException, HttpException, NotFoundException } from '../shared/http-exceptions';
 import { adminAudit } from './admin-audit';
 import { checkAccessToken } from './admin-access-token';
@@ -55,8 +55,7 @@ export const needDevAdminOrKey = async (req: ServerRequest, res: ServerResponse)
 };
 
 const originOf = (req: ServerRequest) => {
-  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || ((req.socket as any)?.encrypted ? 'https' : 'http');
-  return `${proto}://${req.headers.host}`;
+  return `${isHttpsRequest(req) ? 'https' : 'http'}://${req.headers.host}`;
 };
 const redirectUri = (req: ServerRequest) => (process.env.BACKUP_OAUTH_REDIRECT || '').trim() || originOf(req) + OAUTH_PATH;
 

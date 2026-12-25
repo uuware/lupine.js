@@ -106,6 +106,9 @@ static void decode(const Index& index, uint8_t* data, size_t n, uint64_t at) {
   else xorStream(data, n, index.seed, at);
 }
 
+// one entry of a pack, unpacked (a page, a picture, a library of an app)
+static constexpr uint64_t kMaxEntry = 128ull * 1024 * 1024;
+
 Index readIndex(const ReadAt& read, uint64_t fileSize, const std::string& key) {
   std::vector<uint8_t> head;
   if (fileSize < 10 || !read(0, 5, head) || std::memcmp(head.data(), "LCP", 3) != 0 || (head[3] != '1' && head[3] != '2')) throw std::runtime_error("not a pack");
@@ -153,6 +156,9 @@ Index readIndex(const ReadAt& read, uint64_t fileSize, const std::string& key) {
     Entry e{u32(p), u32(p + 4), u32(p + 8), u32(p + 12)};
     p += 16;
     if (static_cast<uint64_t>(e.at) + e.size > fileSize) throw std::runtime_error("broken pack");
+    // its length is memory of the app: no more than deflate can make of its bytes, and never a few GB (an app that is
+    // ended by the system reads the same pack again at its next start)
+    if (e.length > kMaxEntry || e.length > static_cast<uint64_t>(e.size) * 1032 + 64) throw std::runtime_error("broken pack");
     index.entries[key] = e;
   }
   return index;
@@ -387,7 +393,7 @@ void registerPack(Modules& m) {
     for (auto it = o->index.entries.lower_bound(prefix); it != o->index.entries.end() && it->first.rfind(prefix, 0) == 0; ++it) {
       const std::string rest = it->first.substr(prefix.size());
       const fs::path relative = toPath(rest);
-      bool safe = !rest.empty() && relative.is_relative() && rest.find('\\') == std::string::npos;
+      bool safe = !rest.empty() && relative.is_relative() && !relative.has_root_name() && rest.find_first_of("\\:") == std::string::npos;
       for (const auto& part : relative) safe = safe && part != ".." && part != ".";
       if (!safe) throw std::runtime_error("an entry outside its folder: " + it->first);
       const fs::path target = dir / relative;

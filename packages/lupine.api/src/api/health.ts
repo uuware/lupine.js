@@ -11,6 +11,7 @@ export type HealthCheck = () => Promise<boolean | string | void> | boolean | str
 
 export const HEALTH_PATH = '/api/health';
 const TIMEOUT_MS = 2000;
+const DEEP_EVERY_MS = 10000;
 const started = Date.now();
 const checks = new Map<string, HealthCheck>();
 
@@ -41,8 +42,14 @@ const checkDb = () =>
     await apiCache.getDb().select('SELECT 1 AS ok');
   });
 
+// anyone may ask: the disk is checked once in 10 s, whoever asks
+let diskCheck: { at: number; result: Promise<string> } | undefined;
 /** writes and removes a small file in the data folder (deep checks only) */
-const checkDisk = () =>
+const checkDisk = () => {
+  if (!diskCheck || Date.now() - diskCheck.at > DEEP_EVERY_MS) diskCheck = { at: Date.now(), result: writeDisk() };
+  return diskCheck.result;
+};
+const writeDisk = () =>
   within(async () => {
     const dataPath = apiCache.getAppData()?.dataPath;
     if (!dataPath) return 'none';

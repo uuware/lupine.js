@@ -11,7 +11,7 @@
 import crypto from 'crypto';
 import type { ServerRequest } from 'lupine.api';
 import { appEnv } from './mail';
-import { PayNotice, PaymentProvider, ZERO_DECIMAL, definePaymentProvider } from './payments';
+import { PayNotice, PaymentProvider, centsOf, minorUnits, definePaymentProvider } from './payments';
 
 export type StripeOptions = { secretKey?: string; webhookSecret?: string; api?: string; name?: string };
 
@@ -48,7 +48,7 @@ export const stripeProvider = (o: StripeOptions = {}): PaymentProvider => {
     name,
     start: async (p, ctx) => {
       if (!key()) throw new Error('STRIPE_SECRET_KEY is not set');
-      const unit = ZERO_DECIMAL.has(p.currency) ? Math.round(p.amount) : Math.round(p.amount * 100);
+      const unit = minorUnits(p.amount, p.currency);
       const back = new URL(ctx.returnUrl);
       const body = stripeForm({
         mode: 'payment',
@@ -84,7 +84,7 @@ export const stripeProvider = (o: StripeOptions = {}): PaymentProvider => {
       const token = s.client_reference_id || s.metadata?.token;
       if (!token || !String(event.type).startsWith('checkout.session.')) return { ignore: true };
       const currency = String(s.currency || '').toUpperCase();
-      const amount = ZERO_DECIMAL.has(currency) ? Number(s.amount_total) * 100 : Number(s.amount_total);
+      const amount = centsOf(Number(s.amount_total), currency);
       const said = { token, ref: s.payment_intent || s.id, amount, currency };
       if (event.type === 'checkout.session.completed') return s.payment_status === 'paid' || s.payment_status === 'no_payment_required' ? { ...said, status: 'paid' } : { ignore: true };
       if (event.type === 'checkout.session.async_payment_succeeded') return { ...said, status: 'paid' };

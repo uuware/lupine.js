@@ -643,11 +643,20 @@ export interface Job {
 }
 
 /** a run for later: the flow as it is now, its input and who started it */
+// runs that start runs (a record written by a flow starts another flow, which writes one …): so many one after the other,
+// then no more, or two flows that answer each other would never end
+const DEPTH_MAX = 20;
+const depthNow = new AsyncLocalStorage<number>();
 export const enqueue = async (name: string, input: unknown, o: { who: Who; trigger?: unknown; via: string; at?: string }) => {
+  const depth = o.via === 'record.after' ? (depthNow.getStore() ?? 0) + 1 : 0;
+  if (depth > DEPTH_MAX) {
+    console.error(`cms flow ${name}: not started, it is the end of ${DEPTH_MAX} flows that each started the next (two that write each other's records?)`);
+    return 0;
+  }
   const d = await db();
   const r = await d.execute(
     'INSERT INTO $__cms_flow_job (flow, version, trig, input, ctx, state, status, attempts, run_at, created_at, updated_at, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [name, await versionOf(name), o.via, JSON.stringify(input ?? null), JSON.stringify({ user: o.who.user, trigger: o.trigger ?? null }), null, 'queued', 0, o.at || now(), now(), now(), null],
+    [name, await versionOf(name), o.via, JSON.stringify(input ?? null), JSON.stringify({ user: o.who.user, trigger: o.trigger ?? null, ...(depth > 1 ? { depth } : {}) }), null, 'queued', 0, o.at || now(), now(), now(), null],
   );
   kick();
   return Number(r?.[0]?.insertId ?? r?.insertId);
@@ -698,7 +707,7 @@ const runJob = async (j: any) => {
   if (!def) return finish('failed', { error: JSON.stringify({ code: 'no_flow', message: `No flow ${j.flow}.` }) });
   const ctx = parse(j.ctx) || {};
   const state = parse(j.state);
-  const r = await runFlow(def, {
+  const r = await depthNow.run(Number(ctx.depth) || (j.trig === 'record.after' ? 1 : 0), () => runFlow(def, {
     input: parse(j.input),
     who: { user: (ctx.user as CmsUser) || null, editor: true },
     trigger: ctx.trigger ?? undefined,
@@ -706,7 +715,7 @@ const runJob = async (j: any) => {
     via: j.trig,
     jobId: id,
     resume: state ? { from: state.from, steps: state.steps || {}, vars: state.vars || {} } : undefined,
-  });
+  }));
   if (r.ok) return finish('done', { error: null });
   // where it failed: from there next time (what the steps before gave is kept)
   const scope = (r as any).scope as RunScope | undefined;

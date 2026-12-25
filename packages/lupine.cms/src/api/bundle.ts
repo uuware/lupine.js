@@ -158,7 +158,7 @@ export const importBundle = async (b: CmsBundle, o: ImportOptions): Promise<Bund
   }
   // ---- the text files at the root (app-ads.txt …): replaced, or the missing ones added
   if (b.files) {
-    const problem = rootFilesProblem(b.files, { code: o.code });
+    const problem = rootFilesProblem(b.files, { code: o.code, old: await getRootFiles() });
     if (problem) add({ kind: 'site', name: 'files', action: 'error', message: problem });
     else {
       const old = await getRootFiles();

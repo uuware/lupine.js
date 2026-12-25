@@ -1,8 +1,10 @@
 // The media of the site: pictures (and a few other files) that editors upload. They are kept in the store of the site
 // (media-store.ts: by default the app's data folder, cms-media/2026-12/name-x7k2pq.jpg, which a rebuild of the web folder
 // doesn't touch) and served at /api/cms/media/....
-// A name gets a few random letters, so a file never changes under its name: browsers may keep it for long.
+// A name gets 20 random letters, so a file never changes under its name (browsers may keep it for long), and nobody can
+// guess it: who has the address may load the file, also one of a record that only its member reads.
 
+import { randomBytes } from 'crypto';
 import path from 'path';
 import { ServerResponse } from 'http';
 import { sanitizeSvgContent, ServerRequest } from 'lupine.api';
@@ -80,7 +82,7 @@ export const listMedia = async (): Promise<MediaFile[]> => {
 /** size and time of a file, or null */
 export const mediaStat = async (name: string) => (NAME.test(name) ? mediaStore().stat(keyOf(name)) : null);
 
-/** a name for a file: its own name in plain letters, a few random letters, its extension */
+/** a name for a file: its own name in plain letters, 20 random letters, its extension */
 export const mediaName = (filename: string, now = new Date()) => {
   const ext = path.extname(filename).toLowerCase();
   const base =
@@ -92,7 +94,7 @@ export const mediaName = (filename: string, now = new Date()) => {
       .replace(/^[-_]+|[-_]+$/g, '')
       .slice(0, 40) || 'file';
   const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const random = Math.random().toString(36).slice(2, 8).padEnd(6, '0');
+  const random = randomBytes(10).toString('hex');
   return `${month}/${base}-${random}${ext === '.jpeg' ? '.jpg' : ext}`;
 };
 

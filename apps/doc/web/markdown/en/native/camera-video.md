@@ -76,4 +76,6 @@ const Page = () => {
 };
 ```
 
+On the web a page given as `html` runs in a sandbox, apart from your site (its cookies, its storage), as in the apps.
+
 `src` shows an address. On Windows it needs WebView2 of the system.

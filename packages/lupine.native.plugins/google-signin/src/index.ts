@@ -12,6 +12,8 @@ export interface BrowserSignIn {
   scheme: string;
   /** what the page recognizes, in front of `_<nonce>` */
   state: string;
+  /** a random text of your server for this sign-in: the token has it, so the server can refuse one made for another (default: a random one) */
+  nonce?: string;
 }
 
 const random = () => Array.from({ length: 4 }, () => Math.random().toString(36).slice(2)).join('');
@@ -40,11 +42,11 @@ export const GoogleSignIn = {
   /** With a web client, in a sheet of the browser on Apple and in the browser on Android (without Google services too). */
   signInWithBrowser: async (p: BrowserSignIn): Promise<string> => {
     const nonce = random();
-    const query = { response_type: 'id_token', client_id: p.clientId, scope: 'openid email profile', redirect_uri: p.redirect, state: `${p.state}_${nonce}`, nonce: random() };
+    const query = { response_type: 'id_token', client_id: p.clientId, scope: 'openid email profile', redirect_uri: p.redirect, state: `${p.state}_${nonce}`, nonce: p.nonce || random() };
     const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + Object.entries(query).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
     const back: string = Platform.OS === 'android' ? await browse(url, p.scheme) : await native.call('google.browser', url, p.scheme);
     const answer = new URLSearchParams(back.replace(/^[^?#]*[?#]/, ''));
-    if ((answer.get('state') || '').split('_')[1] !== nonce) throw new Error('wrong state');
+    if (answer.get('state') !== query.state) throw new Error('wrong state');
     const token = answer.get('id_token');
     if (!token) throw new Error(answer.get('error') || 'no token');
     return token;

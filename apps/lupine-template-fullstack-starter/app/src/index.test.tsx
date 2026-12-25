@@ -230,7 +230,8 @@ const main = async () => {
   await type('login-password', 'secret1');
   await press('login-submit', 1200);
   check('signed in', text('mine-name'), 'Ada');
-  check('the token is kept', storage.get('session'), TOKEN);
+  check('the token is kept', await api.token(), TOKEN);
+  check('in the secrets of the device', storage.get('session') !== TOKEN, true);
   check('and sent as the cookie', sent.find((s) => s.path === '/api/user-info')?.cookie, `lang=en; _token=${encodeURIComponent(TOKEN)}`);
   await shot('13-signed-in');
   // the favorites of this user from an earlier run stay on the device
@@ -257,8 +258,11 @@ const main = async () => {
   await press('mine-profile', 800);
   await type('profile-password', '123456');
   await type('profile-password2', '123456');
+  await press('profile-save', 300);
+  check('profile: the old password', text('profile-old-error'), 'Required');
+  await type('profile-old', 'secret1');
   await press('profile-save', 1200);
-  check('profile: sent', JSON.stringify(sent[sent.length - 2]?.body), JSON.stringify({ nickname: 'Ada', password: '123456' }));
+  check('profile: sent', JSON.stringify(sent[sent.length - 2]?.body), JSON.stringify({ nickname: 'Ada', password: '123456', old: 'secret1' }));
   check('profile: saved', toast(), 'Profile updated');
   await press('header-back', 800);
   await press('mine-signout');
@@ -267,7 +271,7 @@ const main = async () => {
   await press('dialog-ok', 800);
   check('signed out', text('mine-name'), 'Guest');
   check('told the API', sent[sent.length - 1]?.path, '/api/logout');
-  check('the token is gone', storage.get('session'), null);
+  check('the token is gone', `${storage.get('session')} ${await api.token()}`, 'null ');
   check('a page of the user again', exists('mine-signout'), false);
   (globalThis as any).fetch = realFetch;
   console.log(`TEST RESULT ${failed ? 'FAILED' : 'PASSED'} ${passed} ok, ${failed} failed`);

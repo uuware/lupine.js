@@ -32,6 +32,10 @@ export class UpgradeResponse extends EventEmitter {
   }
 
   setHeader(name: string, value: number | string | string[]) {
+    // as node's own response: a line break would start another header, or the body
+    for (const v of [name, ...(Array.isArray(value) ? value : [value])]) {
+      if (/[\r\n\0]/.test(String(v))) throw new TypeError(`Invalid character in header ${JSON.stringify(name)}`);
+    }
     this.headers[name.toLowerCase()] = value;
     return this;
   }
@@ -53,7 +57,7 @@ export class UpgradeResponse extends EventEmitter {
       message = undefined;
     }
     this.statusCode = statusCode;
-    if (message) this.statusMessage = message;
+    if (message) this.statusMessage = message.replace(/[\r\n\0]+/g, ' ');
     for (const [name, value] of Object.entries(headers || {})) this.setHeader(name, value);
     return this;
   }

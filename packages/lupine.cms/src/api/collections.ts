@@ -729,7 +729,7 @@ export const aggregateRecords = async (def: CollectionDef, q: AggregateQuery, wh
       continue;
     }
     if (bucket) {
-      const b = BUCKETS[bucket];
+      const b = Object.hasOwn(BUCKETS, bucket) ? BUCKETS[bucket] : undefined;
       const f = byName.get(field);
       const time = field === 'created_at' || field === 'updated_at' || f?.type === 'datetime';
       if (!b || !(time || f?.type === 'date')) throw new DataError(400, 'bad_group', `${field} can't be grouped by ${bucket}.`);
@@ -749,7 +749,7 @@ export const aggregateRecords = async (def: CollectionDef, q: AggregateQuery, wh
   for (const [key, m] of Object.entries(asked).slice(0, 12)) {
     if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key) || groups.some((g) => g.key === key)) throw new DataError(400, 'bad_measure', `${key}: a name of letters, digits and _.`);
     const [op, field] = String(m).split(':');
-    const fn = MEASURES[op];
+    const fn = Object.hasOwn(MEASURES, op) ? MEASURES[op] : '';
     if (!fn) throw new DataError(400, 'bad_measure', `${key}: count, sum, avg, min, max or distinct.`);
     if (op === 'count' && !field) {
       measures.push({ key, sql: 'COUNT(*)' });
@@ -1030,7 +1030,8 @@ const checkTransitions = (def: CollectionDef, values: { [key: string]: unknown }
     const from = old ? (old[f.name] ?? null) : null;
     if (old && to === from) continue;
     const allowed = from === null ? f.transitions[''] : (f.transitions[String(from)] ?? []);
-    if (allowed && to !== null && !allowed.includes(String(to))) errors[f.name] = { error: 'bad_transition', params: { from: String(from ?? ''), to: String(to) } };
+    // (emptied: a step back to the start, only when the list says so with '')
+    if (to === null ? old && !(allowed || []).includes('') : allowed && !allowed.includes(String(to))) errors[f.name] = { error: 'bad_transition', params: { from: String(from ?? ''), to: String(to) } };
   }
   if (Object.keys(errors).length) throw invalid(errors);
 };
@@ -1190,7 +1191,7 @@ export const updateRecord = async (def: CollectionDef, id: number, data: { [key:
   }
   // a change of what the rule looks at (moved to another team): it must still be one they may change
   const ruled = grant.filter ? [...filterFields(grant.filter)].filter((k) => (k in r.values || k in incs) && by.has(k)) : [];
-  const before = ruled.length ? (await d.select<{ [k: string]: unknown }>(`SELECT ${ruled.map((k) => d.escapeId(k)).join(', ')} FROM ${table(def.name)}${where.sql}`, where.params))[0] : undefined;
+  const before = ruled.length ? (await d.select<{ [k: string]: unknown }>(`SELECT ${keys.map((k) => d.escapeId(k)).join(', ')} FROM ${table(def.name)}${where.sql}`, where.params))[0] : undefined;
   const result = await oneAtATime(def, async () => {
     // the times as they will be (what is sent over what is there)
     const taken = { ...(await conflicts(d, def, r.values, id, old ? { ...old, ...r.values } : undefined)), ...(old ? await overlapOf(d, def, { ...old, ...r.values }, id) : {}) };
@@ -1215,7 +1216,9 @@ export const updateRecord = async (def: CollectionDef, id: number, data: { [key:
   if (before) {
     const w = whereOf(d, def, grant, { id }, ['id'], who);
     if (!(await d.select(`SELECT id FROM ${table(def.name)}${w.sql} LIMIT 1`, w.params)).length) {
-      await d.execute(`UPDATE ${table(def.name)} SET ${ruled.map((k) => `${d.escapeId(k)} = ?`).join(', ')} WHERE id = ?`, [...ruled.map((k) => before[k]), id]);
+      // all of it as it was
+      const back = [...keys.map((k) => `${d.escapeId(k)} = ?`), ...incKeys.map((k) => `${d.escapeId(k)} = ${d.escapeId(k)} - ?`)];
+      await d.execute(`UPDATE ${table(def.name)} SET ${back.join(', ')} WHERE id = ?`, [...keys.map((k) => before[k]), ...incKeys.map((k) => incs[k]), id]);
       throw new DataError(403, 'forbidden', 'Not allowed: the record would not be one that you may change.');
     }
   }

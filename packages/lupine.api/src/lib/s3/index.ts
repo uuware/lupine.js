@@ -110,6 +110,8 @@ export class S3Client {
 
   /** the address of a key (encoded), with a query */
   url(key: string, query: { [k: string]: string } = {}) {
+    // the address would lose them (a/../b is b): another key than the one that was meant
+    if (key.split('/').some((part) => part === '.' || part === '..')) throw new Error(`S3: not a key: ${key}`);
     const path = key ? '/' + key.split('/').map(uriEncode).join('/') : '';
     const u = this.pathStyle
       ? new URL(`${this.base.protocol}//${this.base.host}${this.base.pathname.replace(/\/$/, '')}/${this.o.bucket}${path}`)

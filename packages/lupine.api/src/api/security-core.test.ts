@@ -194,8 +194,9 @@ describe('Core API & Utility Security Hardening', () => {
   });
 
   it('DebugService enforces Origin, authentication, and DEV_ENABLE_SHELL=true', () => {
+    let debug = false;
     setAppCache({
-      get: (_app: string, key: string) => (key === AppCacheKeys.APP_DEBUG ? false : undefined),
+      get: (_app: string, key: string) => (key === AppCacheKeys.APP_DEBUG ? debug : undefined),
       set: () => {},
       clear: () => {},
       clearTemplateCache: () => {},
@@ -220,6 +221,14 @@ describe('Core API & Utility Security Hardening', () => {
     } as any);
     assert.deepEqual({ allowed: unauth.allowed, status: unauth.status }, { allowed: false, status: 401 });
 
+    // DEV_TOKEN is for the tools of a dev server: not in production
+    const withToken = {
+      url: '/debug/client',
+      headers: { host: 'example.com', origin: 'https://example.com', 'x-dev-token': 'dev-secret-token' },
+    } as any;
+    assert.equal(DebugService.isUpgradeAuthorized(withToken).allowed, false);
+    debug = true;
+
     // Valid x-dev-token header on /debug/client upgrade -> allowed + isDevAdmin
     const headerUpgradeAuth = DebugService.isUpgradeAuthorized({
       url: '/debug/client',
@@ -231,6 +240,7 @@ describe('Core API & Utility Security Hardening', () => {
     } as any);
     assert.equal(headerUpgradeAuth.allowed, true);
     assert.equal(headerUpgradeAuth.isDevAdmin, true);
+    debug = false;
 
     // Valid _token_dev cookie with same origin -> allowed + isDevAdmin
     const keyHex = CryptoUtils.verifyPasswordLayered('pw-123', storedHash).keyHex!;

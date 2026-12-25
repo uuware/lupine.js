@@ -164,6 +164,9 @@ describe('links', () => {
     assert.equal(linkOf('weixin://dl/scan', 'android'), 'weixin://dl/scan');
     assert.equal(linkOf('weixin://dl/scan', 'windows'), '');
     assert.equal(linkOf('ms-msdt:/id x', 'windows'), '');
+    assert.equal(linkOf('itms-services://?action=download-manifest', 'ios', true), '', 'from content');
+    assert.equal(linkOf('tel:123', 'ios', true), 'tel:123');
+    assert.equal(linkOf('/about', 'web', true), '/about');
     assert.equal(linkOf('smb://host/share', 'macos'), '');
     allowLinkSchemes('myapp:');
     assert.equal(linkOf('myapp://open', 'windows'), 'myapp://open');

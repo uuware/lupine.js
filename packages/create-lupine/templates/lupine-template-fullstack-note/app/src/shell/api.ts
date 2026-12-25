@@ -1,4 +1,4 @@
-import { createSignal, Platform, storage, webEnv } from 'lupine.native.core';
+import { createSignal, keptSecret, Platform, storage, webEnv } from 'lupine.native.core';
 import { lang, t } from 'lupine.native.components';
 
 // The API of this template (api/src/service/api.ts, routes under /api), with fetch on every platform.
@@ -9,8 +9,8 @@ import { lang, t } from 'lupine.native.components';
 // emulator 10.0.2.2).
 //
 // The session: the API answers a sign-in with the cookie _token (httpOnly). The browser keeps it and sends it, and
-// scripts never see it. A native app has no cookie jar: it keeps the token of the answer with storage and sends it as
-// the cookie of each request itself.
+// scripts never see it. A native app has no cookie jar: it keeps the token of the answer in the secrets of the device
+// (Keychain, Keystore …: keptSecret) and sends it as the cookie of each request itself.
 //
 // The answers: { status: 'ok' | 'error', code, message }. The app shows its own text for the code (messageOf), in the
 // language of the user; the message of the API is English.
@@ -77,7 +77,7 @@ export const messageOf = (a: Answer): string => {
 };
 
 // a native app only: the token of the session, and the user, so that the app knows it at once and offline
-const TOKEN = 'session';
+const session = keptSecret('session');
 const USER = 'user';
 const cached = (): User | null => {
   if (!native) return null;
@@ -98,7 +98,7 @@ const keep = (u: User | null | undefined) => {
 };
 const forget = () => {
   keep(null);
-  if (native) storage.set(TOKEN, null);
+  if (native) void session.set(null);
 };
 
 const call = async (path: string, body?: object): Promise<Answer> => {
@@ -107,7 +107,7 @@ const call = async (path: string, body?: object): Promise<Answer> => {
   if (body) headers['Content-Type'] = 'application/json';
   if (native) {
     // what a browser sends by itself
-    const token = storage.get(TOKEN);
+    const token = await session.get();
     headers.Cookie = `lang=${encodeURIComponent(lang())}` + (token ? `; _token=${encodeURIComponent(token)}` : '');
   }
   const abort = new AbortController();
@@ -133,9 +133,9 @@ const call = async (path: string, body?: object): Promise<Answer> => {
 };
 
 /** after a sign-in or a new account: an app keeps the token */
-const signedIn = (answer: Answer) => {
+const signedIn = async (answer: Answer) => {
   if (answer.status !== 'ok') return answer;
-  if (native) storage.set(TOKEN, String(answer.token || ''));
+  if (native) await session.set(String(answer.token || ''));
   keep(answer.user);
   return answer;
 };
@@ -144,12 +144,14 @@ export const api = {
   user,
   /** who is signed in: the browser by its cookie, an app by its token. Offline an app keeps the user it knows. */
   refresh: async () => {
-    if (native && !storage.get(TOKEN)) return forget();
+    if (native && !session.has()) return forget();
     const answer = await call('/api/me');
     if (answer.status === 'ok') keep(answer.user);
     else if (answer.code === 'not_signed_in') forget();
   },
   login: async (username: string, password: string) => signedIn(await call('/api/login', { username, password })),
+  /** (tests) the token that the app keeps */
+  token: () => session.get(),
   /** a new account, signed in at once */
   register: async (username: string, password: string) => signedIn(await call('/api/register', { username, password })),
   logout: async () => {

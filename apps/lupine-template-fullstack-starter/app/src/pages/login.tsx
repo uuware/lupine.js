@@ -23,9 +23,14 @@ export const Login = (p: { email?: string; mode?: string }) => {
     if (busy() || !form.validate()) return;
     setBusy(true);
     const v = form.values();
-    const answer = mode() === 'password' ? await api.login(v.u.trim(), v.p) : await api.loginWithCode(v.u.trim(), v.c.trim());
+    const answer = mode() === 'password' ? await api.login(v.u.trim(), v.p) : await api.loginWithCode(v.u.trim(), v.c.trim(), v.p);
     setBusy(false);
     if (answer.status === 'ok') {
+      // the account was made with another password (by someone else, perhaps): it is gone, this is a time for a new one
+      if (answer.passwordVoid) {
+        Toast.info(t('auth.setOwnPassword', 'Signed in. Set a password of your own'));
+        return router.replace('/profile');
+      }
       Toast.success(t('auth.welcome', 'Welcome, {name}', { name: api.user()?.nickname || v.u }));
       return back();
     }

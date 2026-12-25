@@ -9,6 +9,7 @@ test('mysql values are scalars only (query() would put an object or a list into 
   assert.deepStrictEqual(checkMysqlParams(['a', 1, null, true, new Date(0), Buffer.from('x')]).length, 6);
   assert.deepStrictEqual(checkMysqlParams(5), [5]);
   assert.strictEqual(checkMysqlParams(undefined), undefined);
+  assert.deepStrictEqual(checkMysqlParams(['a', undefined]), ['a', null]);
   assert.throws(() => checkMysqlParams([{ pass: 1 }]), /value 1 of the SQL is not a string/);
   assert.throws(() => checkMysqlParams(['a', ['b', 'c']]), /value 2 of the SQL/);
   assert.throws(() => checkMysqlParams({ pass: 1 }), /value 1 of the SQL/);

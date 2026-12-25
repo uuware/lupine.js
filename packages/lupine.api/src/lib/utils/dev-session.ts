@@ -1,4 +1,5 @@
 import { CryptoUtils } from './crypto';
+import { isTrustedProxyIp } from './client-ip';
 import type { ServerRequest } from '../../models/locals-props';
 
 export const DEV_ADMIN_TYPE = 'dev-admin';
@@ -42,10 +43,13 @@ export const isSessionExpired = (loginTimeMs: number | undefined, expireDays: nu
   return Date.now() - loginTimeMs > maxAgeMs;
 };
 
+/** the browser uses https: the connection itself, or the proxy says so (only a trusted one: TRUSTED_PROXY_IPS) */
 export const isHttpsRequest = (req: ServerRequest): boolean => {
+  if ((req.socket as any)?.encrypted) return true;
+  if (!isTrustedProxyIp(req.socket?.remoteAddress || '')) return false;
   const xfProto = req.headers?.['x-forwarded-proto'];
   const proto = Array.isArray(xfProto) ? xfProto[0] : xfProto;
-  return Boolean((req.socket as any)?.encrypted || (proto && proto.split(',')[0].trim().toLowerCase() === 'https'));
+  return Boolean(proto && proto.split(',')[0].trim().toLowerCase() === 'https');
 };
 
 export type VerifyDevAdminResult =

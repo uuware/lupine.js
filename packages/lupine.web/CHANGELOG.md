@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.6 — 2026-12-22
+
+- `isSafeRedirectUrl` refuses addresses with control characters or `\`: `/<tab>/other.site` is another site to a browser.
+
 ## 1.3.5 — 2026-12-19
 
 - When the theme changes, pages of the same site shown in iframes follow it (their CSS variables and their own `updateTheme` event). An iframe with `data-own-theme` keeps its own theme.

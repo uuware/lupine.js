@@ -25,6 +25,11 @@ export interface BlockArgs {
   val: <T = unknown>(name: string, map?: (v: unknown) => T) => T | (() => T);
   /** a value as a text */
   text: (name: string) => string | (() => string);
+  /**
+   * a value as an address: what a {{ }} inside it gives is one part of it (encoded: it can't end the address or begin
+   * another one); a value that is one {{ }} alone is the whole address
+   */
+  link: (name: string) => string;
   /** the style of the box (the node's, over the block's defaults) */
   view: Style<TextStyle>;
   /** the text keys: of the boxes around, then the node's own */
@@ -89,6 +94,11 @@ export const makeArgs = (
       const v = raw(name);
       const read = () => resolveText(v, scopeOf(ctx));
       return isLive(v) ? read : untrack(read);
+    },
+    link: (name: string) => {
+      const v = raw(name);
+      if (typeof v !== 'string' || !v.includes('{{') || /^\s*\{\{(?:(?!\}\})[\s\S])+\}\}\s*$/.test(v)) return resolveText(v, scopeOf(ctx)).trim();
+      return v.replace(/\{\{[\s\S]+?\}\}/g, (part) => encodeURIComponent(resolveText(part, scopeOf(ctx)))).trim();
     },
     view: st.view,
     textStyle,

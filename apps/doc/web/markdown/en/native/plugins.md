@@ -105,7 +105,7 @@ const signIn = async () => {
 };
 ```
 
-`signInWithBrowser({ clientId, redirect, scheme, state })` signs in through the browser with a web client, also on Android devices without Google services; `signOut()`.
+`signInWithBrowser({ clientId, redirect, scheme, state, nonce })` signs in through the browser with a web client, also on Android devices without Google services; `nonce`: a random text of your server for this sign-in, which the token has then, so the server can refuse one made for another. `signOut()`.
 
 ## Purchases (RevenueCat)
 
@@ -130,7 +130,8 @@ import { onNotification } from 'lupine.native.core';
 import { Push } from 'lupine.native.plugins/push';
 
 // when the app starts: a tapped push (also one that started the app) gives the data the server sent
-onNotification(({ data }) => data?.link && router.push(data.link));
+// (on Android another app can make up such a tap: only addresses of the app, and nothing that acts by itself)
+onNotification(({ data }) => /^\/(orders|news)\/\w+$/.test(data?.link || '') && router.push(data.link));
 const device = await Push.device(); // asks for the permission once; { platform, token } or null
 ```
 

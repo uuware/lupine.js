@@ -80,8 +80,8 @@ export class ApiRouter implements IApiRouter {
   }
 
   /**
-   * A WebSocket: only upgrade requests come here, and on the way only the routers of use() and their filters (functions
-   * of use() are for HTTP). A handler accepts the socket (MiniWebSocket.accept(req), WsRooms) and returns true, or
+   * A WebSocket: only upgrade requests come here, and on the way the routers of use(), their filters, and the functions
+   * before another handler in a use() (use('/x', needLogin, router)); a function that is the last one is for HTTP. A handler accepts the socket (MiniWebSocket.accept(req), WsRooms) and returns true, or
    * refuses it with res as an HTTP answer (403 ...).
    */
   ws(path: string, ...handler: (ApiRouterCallback | IApiRouter)[]) {
@@ -183,8 +183,8 @@ export class ApiRouter implements IApiRouter {
               if ((await router.findRoute(nextPath, req, res, handleNotFound)) || res.writableEnded) {
                 return true;
               }
-            } else if (upgrade && routerList.method !== ApiRouterMethod.WS) {
-              // functions of use() are for HTTP requests
+            } else if (upgrade && routerList.method !== ApiRouterMethod.WS && j === routerList.handler.length - 1) {
+              // the function that answers a use() is for HTTP requests; those before it (a sign-in check) are for both
               continue;
             } else {
               // it should be a function

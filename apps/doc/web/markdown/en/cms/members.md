@@ -60,7 +60,7 @@ onMemberDeleted(async ({ user }) => {
 
 ## Sign in with Apple, Google, WeChat or a phone
 
-Besides an email and a password, members may sign in with another account. The first time makes a new member; an email that Apple or Google says is theirs signs in the member who has it, once that member has shown the email is theirs too: a new password by a code sent to it (Forgot password), or an account made by Apple or Google with it. An account made with an email and a password is not enough, as anyone may sign up with any email; such a member is asked to set a new password by email first. One member may use several.
+Besides an email and a password, members may sign in with another account. The first time makes a new member; an email that Apple or Google says is theirs signs in the member who has it, once that member has shown the email is theirs too: a new password by a code sent to it (Forgot password), or an account made by Apple or Google with it. An account made with an email and a password is not enough, as anyone may sign up with any email; such a member is asked to set a new password by email first. (A site that can't send mail gives the account to the one Apple or Google say owns the email, and ends the password and sign-ins of whoever made it.) One member may use several.
 
 Set the ones the site has in its `.env` (`KEY:<app>` before `KEY`, for one app of the server):
 
@@ -71,6 +71,8 @@ Set the ones the site has in its `.env` (`KEY:<app>` before `KEY`, for one app o
 | `MEMBER_WECHAT_APP_ID`, `MEMBER_WECHAT_APP_SECRET` | WeChat in the app (the open platform) |
 | `MEMBER_WEAPP_APP_ID`, `MEMBER_WEAPP_APP_SECRET` | a WeChat mini program |
 | `MEMBER_DOUYIN_APP_ID`, `MEMBER_DOUYIN_APP_SECRET` | a Douyin mini program |
+| `MEMBER_PHONE_COUNTRY` | the country code for phone numbers written without one (`86`); without it members type `+86 …` |
+| `MEMBER_SMS_PER_HOUR` | codes by SMS for the whole site in an hour (300; counted by each process) |
 
 The server checks what the app sends: the tokens of Apple and Google by their keys (no package needed), the codes of WeChat and Douyin with the secret. An app of the same WeChat open platform and its mini program share the member (the union id).
 
@@ -102,7 +104,7 @@ defineSmsSender(async (to, text, { code, lang }) => {
 });
 ```
 
-A phone gets a code at most once a minute and 5 times an hour; a code works for 10 minutes and 5 tries.
+A phone gets a code at most once a minute and 5 times an hour, an address 20 times an hour; a code works for 10 minutes and 5 tries.
 
 A member without an email (a phone, WeChat) gets no mail; in pages `user.phone` is their number. They may set a password (**Change the password** without the old one) and sign in with it too only if they have an email.
 
@@ -120,4 +122,4 @@ In texts and conditions, the member is `user`: `{{user.name}}`, **Shown when** `
 
 A member with the role `admin` (Edit › Roles: `member, admin`) signs in at `/admin` with their email and password and manages the site like the `ADMIN_USER` of `.env`: the pages under **Manage**, Pages, Data, Flows and Members. The tools of the server, **Steps** and putting back the template stay for the devadmin. Other roles: `new CmsApi({ memberAdmins: ['admin', 'editor'] })`; `memberAdmins: false`: none.
 
-A member who signs in to the admin can turn on **two-step sign-in** there (**Account › Two-step sign-in**, [Security](../lupine.api/security#two-step-sign-in)): their sign-in form on the site then asks for the code of the authenticator app after the password.
+A member who signs in to the admin can turn on **two-step sign-in** there (**Account › Two-step sign-in**, [Security](../lupine.api/security#two-step-sign-in)): the site then asks for the code of the authenticator app whichever way they sign in (a password, Apple, Google, a phone), and before it takes a new password by mail.

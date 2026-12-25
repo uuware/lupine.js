@@ -6,6 +6,11 @@
 - Plugins can add metadata to the HarmonyOS module (`client_id`). You can also set it with `lupineNative.harmony.clientId`.
 - `openURL` never opens `javascript:`, `vbscript:`, `data:`, `file:` or a path of the computer (an address from content: a member's markdown, a page of the CMS); on the web a `javascript:` address ran in the page. On Windows and macOS only `http(s)`, `mailto`, `tel`, `sms` and the schemes of `allowLinkSchemes` open. The `href` of a `Text` and the `src` of a view on the web are checked the same way. New `linkOf(url)`.
 - Values of `media()` on the server: a value or a name that would end its css rule or the `<style>` (from content: a page of a CMS, a record) is left out; before, it could put a script into the page. The class of such a rule is its hash, and nothing is kept between pages.
+- New `keptSecret(key)`: a token that the app keeps between its starts, in `secureStorage`; whether there is one is known at once. A text that an older version kept in `storage` moves over.
+- `openURL(url, { content: true })` and `linkOf(url, os, true)`: an address from content opens only `http(s)`, `mailto`, `tel`, `sms` and the schemes of `allowLinkSchemes`, on phones too.
+- Web: a `WebView` with `html` runs in a sandbox, apart from the site.
+- Packs: an entry that would need more memory than its bytes can hold (or over 128 MB) is refused when the pack is opened; on Windows no entry can name another drive.
+- The CMake option `LUPINE_TESTING` is off unless asked for (`lupine-native` always said it).
 - **Upgrade:** a desktop app that opens another app's scheme calls `allowLinkSchemes('thatscheme')` once.
 
 ## 1.1.9 — 2026-12-20

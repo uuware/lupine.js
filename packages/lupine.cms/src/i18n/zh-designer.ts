@@ -605,6 +605,7 @@ export const zhDesigner: CmsTexts = {
     fieldByField: '按字段填', // Field by field
     field: '字段', // Field
     theWholeInput: '整个输入', // The whole input
+    wholeInputHint: '这样运行流程的人可以写入所有字段，包括表单里没有的（价格、状态……）。最好逐个字段填写。', // Who runs the flow may then set every field, also those the form does not have (a price, a status). Better field by field.
     choose: '（选择）', // (choose)
     aCollection: '（选择集合）', // (a collection)
     aFlow: '（选择流程）', // (a flow)

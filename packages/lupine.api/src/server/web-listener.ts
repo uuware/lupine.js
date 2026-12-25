@@ -6,7 +6,7 @@ import { WebProcessor } from './web-processor';
 import { handler403, handler404, handler500, handler503, SimpleStorage } from '../shared';
 import { JsonObject, AsyncStorageProps, ServerRequest, SetCookieProps, HostToPathProps, LocalsProps, AppCacheKeys, getAppCache } from '../models';
 import { Duplex } from 'stream';
-import { extractHostFromOrigin, isHostExplicitlyTrusted } from '../lib/utils/cors-helper';
+import { isOwnOrigin } from '../lib/utils/cors-helper';
 import { getRealtimeWorker } from './realtime';
 import { UpgradeResponse } from './upgrade-response';
 import { HostToPath } from './host-to-path';
@@ -14,6 +14,7 @@ import { parseFormData } from '../lib/utils/form-data-parser';
 import { serializeCookie } from '../lib/utils/cookie-util';
 import { sanitizeUrlForLog } from '../lib/utils/safe-path';
 import { getClientIp, ipLimitKey } from '../lib/utils/client-ip';
+import { setSecurityHeaders } from './middlewares/helmet';
 
 const logger = new Logger('listener');
 
@@ -99,6 +100,32 @@ export const getRequestCount = () => {
   return REQUEST_COUNT;
 };
 
+// Requests that wait for something to happen (long polls) do no work: they give their place among MAX_REQUEST_COUNT back
+// (req.locals.longPoll()) and count here instead.
+const SLOT = Symbol('request slot');
+let MAX_LONG_POLL_COUNT = 1000;
+let LONG_POLL_COUNT = 0;
+export const setMaxLongPollCount = (count: number) => {
+  MAX_LONG_POLL_COUNT = count;
+};
+export const getLongPollCount = () => LONG_POLL_COUNT;
+const startLongPoll = (res: ServerResponse): boolean => {
+  const release = (res as any)[SLOT] as (() => void) | undefined;
+  if (!release) return true; // it waits already, or it isn't counted (a WebSocket, tests)
+  if (LONG_POLL_COUNT >= MAX_LONG_POLL_COUNT) return false;
+  (res as any)[SLOT] = undefined;
+  LONG_POLL_COUNT++;
+  let done = false;
+  const end = () => {
+    if (!done) LONG_POLL_COUNT--;
+    done = true;
+  };
+  res.on('finish', end);
+  res.on('close', end);
+  release();
+  return true;
+};
+
 let REQUEST_TIMEOUT = 1000 * 30;
 export const setRequestTimeout = (timeout: number) => {
   REQUEST_TIMEOUT = timeout;
@@ -137,6 +164,7 @@ const createLocals = (req: ServerRequest, res: ServerResponse, uuid: string, hos
     },
     cookies: () => getCookiesStorage(req),
     setCookie: (name: string, value: string, options?: Partial<SetCookieProps>) => applySetCookie(req, res, name, value, options),
+    longPoll: () => startLongPoll(res),
     clearCookie: (name: string, path = '/') => {
       applySetCookie(req, res, name, '', { expireDays: -1, path });
     },
@@ -144,16 +172,12 @@ const createLocals = (req: ServerRequest, res: ServerResponse, uuid: string, hos
 };
 
 /**
- * A WebSocket may come from the page's own site (Origin with the same host), from the hosts of the app (DOMAINS), or
+ * A WebSocket may come from the page's own site (Origin with the same host), from the hosts of the app (DOMAINS,
+ * CORS_HOSTS), or
  * without an Origin (native apps and programs, which a browser's page can't pretend to be).
  */
 export const isUpgradeOriginAllowed = (req: IncomingMessage, hostPath: HostToPathProps): boolean => {
-  const origin = req.headers.origin;
-  if (!origin) return true;
-  const originHost = extractHostFromOrigin(origin);
-  if (!originHost) return false;
-  if (originHost === String(req.headers.host || '').toLowerCase()) return true;
-  return isHostExplicitlyTrusted(parseHostHeader(originHost), hostPath.hosts || []);
+  return isOwnOrigin({ headers: req.headers, locals: { hostPath } }, { corsHosts: true });
 };
 
 export type ServerMiddleware = (req: ServerRequest, res: ServerResponse, next: () => Promise<void>) => Promise<void>;
@@ -202,6 +226,7 @@ export class WebListener {
     if (REQUEST_COUNT > MAX_REQUEST_COUNT) {
       REQUEST_COUNT--; // yield back the slot lock
       logger.warn(`Too many requests, count: ${REQUEST_COUNT} > ${MAX_REQUEST_COUNT}`);
+      setSecurityHeaders(res);
       handler503(res, 'Server is busy, please retry later.');
       return;
     }
@@ -218,6 +243,8 @@ export class WebListener {
     res.on('close', decrementCount);
 
     try {
+      setSecurityHeaders(res);
+      (res as any)[SLOT] = decrementCount;
       await this.handleRequestInternal(reqOrigin, res);
     } catch (err: any) {
       logger.error(`Unhandled error inside request initialization: `, err);

@@ -9,16 +9,18 @@
 //   MEMBER_WECHAT_APP_ID, MEMBER_WECHAT_APP_SECRET    an app of the WeChat open platform
 //   MEMBER_WEAPP_APP_ID, MEMBER_WEAPP_APP_SECRET      a WeChat mini program
 //   MEMBER_DOUYIN_APP_ID, MEMBER_DOUYIN_APP_SECRET    a Douyin mini program
+//   MEMBER_PHONE_COUNTRY       the country code of phone numbers written without one (86): without it they need +86 …
+//   MEMBER_SMS_PER_HOUR        the codes that all visitors together may ask for in an hour (300, of one process)
 // A phone: the app's defineSmsSender(fn) sends the code (the SMS service is the app's: Aliyun, Tencent Cloud, Twilio …).
 //
 // One member may have several of them ($__cms_member_identity). A member without an email has a name of what they
 // signed in with in its place (phone:+8613800000000, wechat:<id>): no mail goes there.
 
 import crypto from 'crypto';
-import { getClientIp, ServerRequest } from 'lupine.api';
+import { getClientIp, ipLimitKey, ServerRequest } from 'lupine.api';
 import { changed, db, now } from './db';
-import { appEnv } from './mail';
-import { createMember, emailShown, field, markEmailShown, memberById, MemberError, memberOptions, signIn } from './members';
+import { appEnv, siteMail } from './mail';
+import { askSecondStep, createMember, emailShown, field, markEmailShown, memberById, MemberError, memberOptions, signIn, takeOver } from './members';
 import { L } from '../shared/i18n';
 
 export type LoginProvider = 'apple' | 'google' | 'wechat' | 'weapp' | 'douyin';
@@ -114,18 +116,23 @@ const apple = async (input: { [k: string]: unknown }): Promise<Proof> => {
   if (!audiences.length) throw new MemberError(404, 'no_login', 'Signing in with Apple is not set up.');
   const c = await verifyIdToken(String(input.token || ''), { jwks: 'https://appleid.apple.com/auth/keys', issuers: ['https://appleid.apple.com'], audiences });
   // the app's nonce: the token has its SHA-256 (lupine.native.plugins/apple-signin), or the nonce itself (the web)
-  if (c.nonce) {
-    const n = String(input.nonce || '');
-    if (!n || (c.nonce !== n && c.nonce !== crypto.createHash('sha256').update(n).digest('hex'))) throw wrongToken('nonce');
-  }
+  if (c.nonce || input.nonce) checkNonce(c.nonce, input.nonce);
   // (the name comes only the first time, from the app, not in the token)
   return { provider: 'apple', subject: c.sub, email: c.email && isTrue(c.email_verified) ? String(c.email) : undefined, name: typeof input.name === 'string' ? input.name : undefined };
+};
+
+/** the token was made for this sign-in: its nonce is the app's, or the SHA-256 of it */
+const checkNonce = (inToken: unknown, given: unknown) => {
+  const n = String(given || '');
+  if (!n || (inToken !== n && inToken !== crypto.createHash('sha256').update(n).digest('hex'))) throw wrongToken('nonce');
 };
 
 const google = async (input: { [k: string]: unknown }): Promise<Proof> => {
   const audiences = list(appEnv('MEMBER_GOOGLE_CLIENT_IDS'));
   if (!audiences.length) throw new MemberError(404, 'no_login', 'Signing in with Google is not set up.');
   const c = await verifyIdToken(String(input.token || ''), { jwks: 'https://www.googleapis.com/oauth2/v3/certs', issuers: ['https://accounts.google.com', 'accounts.google.com'], audiences });
+  // (an app that says its nonce wants it checked; Google's button on a page has none)
+  if (input.nonce) checkNonce(c.nonce, input.nonce);
   return { provider: 'google', subject: c.sub, email: c.email && isTrue(c.email_verified) ? String(c.email) : undefined, name: typeof c.name === 'string' ? c.name : undefined };
 };
 
@@ -188,8 +195,11 @@ const signInWith = async (req: ServerRequest, p: Proof) => {
   let created = false;
   if (!id && p.email) {
     const same = await d.selectOneRow<{ id: number }>('$__cms_member', ['id'], { email: p.email.toLowerCase() });
-    if (same && !(await emailShown(Number(same.id), p.email)))
+    const theirs = same ? await emailShown(Number(same.id), p.email) : true;
+    if (same && !theirs && siteMail())
       throw new MemberError(409, 'email_not_shown', 'There is an account with this email, but it has not shown that the email is its own. Set a new password by email (Forgot password) to show it, then sign in this way again.');
+    // a site that sends no mail has no other way to show it: the owner of the email gets the account
+    if (same && !theirs) await takeOver(Number(same.id), p.email);
     if (same) id = Number(same.id);
   }
   if (!id) {
@@ -208,6 +218,7 @@ const signInWith = async (req: ServerRequest, p: Proof) => {
   }
   const m = await memberById(id);
   if (!m) throw new MemberError(404, 'no_member', 'No such member.');
+  await askSecondStep(m);
   return { ...(await signIn(req, m)), created };
 };
 
@@ -230,9 +241,15 @@ let smsSender: SmsSender | null = null;
 /** how the app sends an SMS (the code of a phone sign-in): its service, its sign and template */
 export const defineSmsSender = (fn: SmsSender | null) => void (smsSender = fn);
 
-const PHONE = /^\+?[0-9]{6,18}$/;
+const PHONE = /^\+[1-9][0-9]{6,14}$/;
+/**
+ * The number as +<country><number> (E.164): one phone is one member and one limit, however it is written. Without a
+ * country code: that of MEMBER_PHONE_COUNTRY; a site without it asks for one.
+ */
 const phoneOf = (v: unknown): string => {
-  const p = String(v ?? '').replace(/[\s()-]/g, '');
+  let p = String(v ?? '').replace(/[\s().-]/g, '').replace(/^00/, '+');
+  const country = (appEnv('MEMBER_PHONE_COUNTRY') || '').replace(/\D/g, '');
+  if (country && /^\d{4,14}$/.test(p)) p = `+${country}${p.replace(/^0+/, '')}`;
   if (!p) throw new MemberError(400, 'invalid', 'The phone number is missing.', field('phone', 'required'));
   if (!PHONE.test(p)) throw new MemberError(400, 'invalid', 'Not a phone number.', field('phone', 'format', { message: L('account.notAPhone', 'Not a phone number') }));
   return p;
@@ -256,7 +273,7 @@ const tooOften = (key: string, max: number, ms: number) => {
 export const sendPhoneCode = async (req: ServerRequest, input: { [k: string]: unknown }, text: (code: string, minutes: number) => string) => {
   if (!smsSender) throw new MemberError(404, 'no_sms', "This site can't send SMS.");
   const phone = phoneOf(input.phone);
-  if (tooOften(`phone1:${phone}`, 1, 60000) || tooOften(`phone:${phone}`, 5, 3600000) || tooOften(`ip:${getClientIp(req as any)}`, 20, 3600000))
+  if (tooOften(`phone1:${phone}`, 1, 60000) || tooOften(`phone:${phone}`, 5, 3600000) || tooOften(`ip:${ipLimitKey(getClientIp(req as any))}`, 20, 3600000) || tooOften('all', Math.max(1, Number(appEnv('MEMBER_SMS_PER_HOUR')) || 300), 3600000))
     throw new MemberError(429, 'too_many', 'Too many codes asked for. Wait a few minutes.');
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
   const d = await db();
@@ -274,14 +291,15 @@ export const loginWithPhone = async (req: ServerRequest, input: { [k: string]: u
   const code = String(input.code ?? '').trim();
   const target = `phone:${phone}`;
   const d = await db();
-  const row = await d.selectOneRow<{ code_hash: string; expires_at: number; tries: number }>('$__cms_member_code', ['code_hash', 'expires_at', 'tries'], { target });
+  // (counted in the same step that asks if a try is left)
+  const left = changed(await d.execute('UPDATE $__cms_member_code SET tries = tries + 1 WHERE target = ? AND tries < ? AND expires_at > ?', [target, CODE_TRIES, Date.now()]));
+  const row = left ? await d.selectOneRow<{ code_hash: string }>('$__cms_member_code', ['code_hash'], { target }) : null;
   const good =
-    !!row && /^\d{6}$/.test(code) && Number(row.expires_at) > Date.now() && Number(row.tries) < CODE_TRIES &&
+    !!row && /^\d{6}$/.test(code) &&
     crypto.timingSafeEqual(Buffer.from(hashOf(`${target}:${code}`)), Buffer.from(row.code_hash));
-  if (!good) {
-    if (row) await d.execute('UPDATE $__cms_member_code SET tries = tries + 1 WHERE target = ?', [target]);
+  // (and it works once: another request with it at the same time gets nothing)
+  if (!good || !changed(await d.execute('DELETE FROM $__cms_member_code WHERE target = ? AND code_hash = ?', [target, row!.code_hash]))) {
     throw new MemberError(400, 'invalid', 'The code is wrong or too old.', field('code', 'format', { message: L('account.wrongCode', 'The code is wrong or too old') }));
   }
-  await d.execute('DELETE FROM $__cms_member_code WHERE target = ?', [target]);
   return signInWith(req, { provider: 'phone', subject: phone });
 };

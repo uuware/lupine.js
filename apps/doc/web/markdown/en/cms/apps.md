@@ -63,7 +63,7 @@ A time groups by `hour`, `day`, `week`, `month` or `year`; the measures are `cou
 ## Invoices: rows, allowed changes, history, printing
 
 - A **Rows** field (`lines`) keeps rows by its columns (item, quantity, price …); the form has a row of inputs for each, × and + Add a line.
-- `transitions` of a choice says where a value may go: `{ '': ['draft'], draft: ['sent', 'void'], sent: ['paid', 'void'] }`. Members, admins and flows are held to it.
+- `transitions` of a choice says where a value may go: `{ '': ['draft'], draft: ['sent', 'void'], sent: ['paid', 'void'] }`. Members, admins and flows are held to it. A value may be emptied only where the list has `''` (`sent: ['paid', '']`).
 - `history: true` keeps each change of a record (who, when, the values before and after); the data source `{ from: 'history', collection, id }` shows it on a page.
 - The action **Print the page** (`print`) prints it; what has `when: !printing` (the menu, the buttons) is left out.
 
@@ -76,8 +76,8 @@ A time groups by `hour`, `day`, `week`, `month` or `year`; the measures are `cou
 
 ## Ads and the apps of a site
 
-- **HTML** shows markup as it is on the web site, scripts too: an ad unit, a widget. On the server and in the designer it is an empty box (its scripts run once, in the browser); the apps show nothing. Only devadmin adds or changes its html, also by an import. The script of the ad network goes into **Code in the head** of the site settings, `app-ads.txt` into **Files at the root**. Its scripts may not change the boxes around it: a style they force there (an AdSense unit sets `height: auto !important` on each parent) is taken out again, so the page that scrolls keeps its height.
-- **App links** brings people to the site's app: the badges of Google Play and the App Store; on a phone the button that opens the app (the deep link, an Android intent) and its store; inside WeChat and other apps a hint to open the page in the browser; on a computer a QR code of the page. Without a store it says "Coming soon".
+- **Code module** shows html with its scripts: an ad unit, a widget. The devadmin writes the module and says which parameters it takes (**Site › Code modules**, [For developers](code)); whoever edits pages chooses it and fills them in. On the server and in the designer it is an empty box (its scripts run once, in the browser); the apps show nothing. The script of an ad network goes into **Code in the head** of the site settings, `app-ads.txt` into **Files at the root**. Its scripts may not change the boxes around it: a style they force there (an AdSense unit sets `height: auto !important` on each parent) is taken out again, so the page that scrolls keeps its height.
+- **App links** brings people to the site's app: the badges of Google Play and the App Store; on a phone the button that opens the app (the deep link, an Android intent) and its store; inside WeChat and other apps a hint to open the page in the browser; on a computer a QR code of the page. What a `{{ }}` inside these addresses gives is encoded. Without a store it says "Coming soon".
 - The tags of a shared link (`og:*`, `twitter:*`) come from the page's `meta`, also from an expression: `{{data.game.title}}` for a page of records.
 
 ## Payments
@@ -111,7 +111,7 @@ import { useRevenueCat } from 'lupine.cms/revenuecat';
 useRevenueCat({ roles: { premium: 'vip' } }); // entitlement → role; default the entitlement's id
 ```
 
-The webhook of RevenueCat: `https://<site>/api/cms/hook/revenuecat`, its Authorization header `REVENUECAT_WEBHOOK_AUTH` of `.env`. A purchase or renewal adds the roles, the end of the subscription or a refund removes them, a transfer moves them; `admin`, `editor`, `staff` are never given unless named in `roles`. Pages, collections and flows then let the role see more. Your own hooks of code: `defineCmsWebhook(name, handler)` (`/api/cms/hook/<name>`).
+The webhook of RevenueCat: `https://<site>/api/cms/hook/revenuecat`, its Authorization header `REVENUECAT_WEBHOOK_AUTH` of `.env`. A purchase or renewal adds the roles, the end of the subscription or a refund removes them, a transfer moves them; purchases of the sandbox (TestFlight, test accounts) count only on a dev server, or with `sandbox: true`; `admin`, `editor`, `staff` are never given unless named in `roles`. Pages, collections and flows then let the role see more. Your own hooks of code: `defineCmsWebhook(name, handler)` (`/api/cms/hook/<name>`).
 
 ## Push to the apps
 

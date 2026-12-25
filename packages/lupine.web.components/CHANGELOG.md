@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.4 — 2026-12-22
+
+- The HTML editor: `getHtml` returns cleaned html too (what was pasted or dropped into the page). Links may not be `data:` pages.
+
 ## 1.3.3 — 2026-12-12
 
 - The HTML, image and PDF editors use the new icon names of lupine.core 1.1.3.

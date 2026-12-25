@@ -1,47 +1,20 @@
 import * as NodeMailer from 'nodemailer';
-import { Logger } from 'lupine.api';
-import { apiStorage } from 'lupine.api';
+import { apiStorage, Logger } from 'lupine.api';
 
 const logger = new Logger('email-api');
-// this should be called from a request handler
+/** a mail to the address of the site (settings: siteEmail); throws when it can't be sent */
 export const sendSiteEmail = async (subject: string, body: string) => {
-  // const currentSettings = AppConfig.get(AppConfig.WEB_SETTINGS_KEY);
   const siteEmail = (await apiStorage.getWeb('siteEmail')) || '';
-  if (!siteEmail) {
-    logger.error('Site email not set');
-    return;
-  }
-  sendEmail(siteEmail, subject, body);
+  if (!siteEmail) throw new Error('siteEmail is not set (the settings of the site)');
+  await sendEmail(siteEmail, subject, body);
 };
 
+/** SEND_EMAIL_USER and SEND_EMAIL_PASS (an app password) of .env: a Gmail account that sends the mails; throws without them */
 export const sendEmail = async (to: string, subject: string, body: string) => {
-  return new Promise((resolve, reject) => {
-    // const nodemailer = require('nodemailer');
-
-    // TODO: move to .env file
-    const transporter = NodeMailer.createTransport({
-      service: 'gmail',
-      auth: {
-        user: process.env['SEND_EMAIL_USER'],
-        pass: process.env['SEND_EMAIL_PASS'],
-      },
-    });
-
-    const mailOptions = {
-      from: process.env['SEND_EMAIL_USER'] || 'noreplay.sendonly@gmail.com',
-      to: to,
-      subject: subject,
-      text: body,
-    };
-
-    transporter.sendMail(mailOptions, function (error: Error | null, info: NodeMailer.SentMessageInfo) {
-      if (error) {
-        console.log(error);
-        reject(error);
-      } else {
-        console.log('Email sent: ' + info.response);
-        resolve(info);
-      }
-    });
-  });
+  const user = process.env['SEND_EMAIL_USER'];
+  const pass = process.env['SEND_EMAIL_PASS'];
+  if (!user || !pass) throw new Error('SEND_EMAIL_USER and SEND_EMAIL_PASS are not set in .env');
+  const transporter = NodeMailer.createTransport({ service: 'gmail', auth: { user, pass } });
+  const info = await transporter.sendMail({ from: user, to, subject, text: body });
+  logger.info(`mail sent: ${info.response}`);
 };

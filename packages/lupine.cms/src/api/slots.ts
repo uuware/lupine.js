@@ -70,6 +70,7 @@ export const hoursOn = (hours: unknown, day: string): [number, number][] => {
     const a = +m[1] * 60 + +m[2];
     const b = +m[3] * 60 + +m[4];
     if (b > a && b <= 24 * 60) out.push([a, b]);
+    if (out.length >= 20) break;
   }
   return out;
 };

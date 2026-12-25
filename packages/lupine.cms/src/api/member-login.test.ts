@@ -3,7 +3,8 @@ import assert from 'node:assert';
 import crypto from 'crypto';
 import { apiCache, DbHelper } from 'lupine.api';
 import { defineSmsSender, identitiesOf, loginsOn, loginWith, loginWithPhone, sendPhoneCode, setLoginFetch, verifyIdToken } from './member-login';
-import { deleteMember, forgotPassword, login, memberOf, MemberError, memberTwoStep, register, resetPassword, userOf } from './members';
+import { changePassword, deleteMember, forgotPassword, login, memberOf, MemberError, memberTwoStep, register, resetPassword, secondSignIn, userOf } from './members';
+import { registerDevice } from './push';
 import { setSiteMail } from './mail';
 import { testDb } from './test-db';
 
@@ -109,12 +110,12 @@ test('members sign in with Apple, Google, WeChat, a mini program, a phone', asyn
   // Google with the email of a member who signed up with a password: only once that member showed the email is theirs
   // (anyone may sign up with any email: Eve's account with Bob's email would get Bob's sign-in, and keep her password)
   const bob = await register(browser().req(), { email: 'bob@example.com', password: 'long enough', name: 'Bob' });
-  const g = (claims: object) => sign({ iss: 'https://accounts.google.com', aud: 'g-ios', sub: 'google-7', email: 'bob@example.com', email_verified: true, name: 'Bob G', exp: nowS() + 600, iat: nowS(), ...claims });
-  assert.strictEqual(await code(loginWith(browser().req(), { provider: 'google', token: g({}) })), 'email_not_shown');
-  // a new password by a code sent to the email shows it
   const mails: any[] = [];
   setSiteMail(async (m) => void mails.push(m));
   t.after(() => setSiteMail(undefined));
+  const g = (claims: object) => sign({ iss: 'https://accounts.google.com', aud: 'g-ios', sub: 'google-7', email: 'bob@example.com', email_verified: true, name: 'Bob G', exp: nowS() + 600, iat: nowS(), ...claims });
+  assert.strictEqual(await code(loginWith(browser().req(), { provider: 'google', token: g({}) })), 'email_not_shown');
+  // a new password by a code sent to the email shows it
   await forgotPassword(browser().req(), { email: 'bob@example.com' }, 'en');
   await new Promise((done) => setTimeout(done, 10));
   const mailed = /\d{6}/.exec(mails[0].text)![0];
@@ -203,4 +204,137 @@ test('two-step sign-in of a member: the code after the password', async (t) => {
   // deleted with the member
   await deleteMember(Number(r.user.id.slice(1)));
   assert.strictEqual(await memberTwoStep.get(r.user.id), null);
+});
+
+/** the error of a sign-in (its code and what it gives more), or 'done' */
+const answerOf = async (p: Promise<unknown>) => {
+  try {
+    await p;
+  } catch (e) {
+    assert.ok(e instanceof MemberError, String(e));
+    return { code: e.code, step: e.more?.step as string | undefined };
+  }
+  return { code: 'done', step: undefined };
+};
+
+test('two-step sign-in: a phone, a provider and a new password by mail ask for it too', async (t) => {
+  const d = await testDb('ms_');
+  apiCache.set(apiCache.KEYS.DB, d);
+  process.env['DEV_CRYPTO_KEY'] = process.env['DEV_CRYPTO_KEY'] || 'a-key-for-the-test-only';
+  process.env['MEMBER_GOOGLE_CLIENT_IDS'] = 'g-web';
+  const mails: any[] = [];
+  setSiteMail(async (m) => void mails.push(m));
+  let sent = '';
+  defineSmsSender(async (_to, _text, o) => void (sent = o.code));
+  setLoginFetch(async () => ({ ok: true, status: 200, json: async () => ({ keys: [jwk] }) }));
+  t.after(() => {
+    apiCache.set(apiCache.KEYS.DB, undefined);
+    delete process.env['MEMBER_GOOGLE_CLIENT_IDS'];
+    setSiteMail(undefined);
+    defineSmsSender(null);
+    setLoginFetch(null);
+  });
+  const { newTotpSecret, newBackupCodes } = await import('lupine.api');
+  const { codes, hashes } = newBackupCodes();
+  const on = (id: string) => memberTwoStep.set(id, { secret: newTotpSecret(), backups: hashes, at: '' });
+
+  // a phone: the ticket, then the code
+  await sendPhoneCode(browser('10.3.0.1').req(), { phone: '+8613800000001' }, (c) => c);
+  const p1 = await loginWithPhone(browser('10.3.0.1').req(), { phone: '+8613800000001', code: sent });
+  await on(p1.user.id);
+  await new Promise((r) => setTimeout(r, 5));
+  await d.execute("UPDATE $__cms_member_code SET tries = 0 WHERE target = 'x'");
+  await d.insertObject('$__cms_member_code', { target: 'phone:+8613800000001', code_hash: crypto.createHash('sha256').update('phone:+8613800000001:123456').digest('hex'), expires_at: Date.now() + 60000, tries: 0 });
+  const pb = browser('10.3.0.2');
+  const asked = await answerOf(loginWithPhone(pb.req(), { phone: '+8613800000001', code: '123456' }));
+  assert.strictEqual(asked.code, 'two_step');
+  assert.strictEqual(pb.jar.get('cms_member'), undefined, 'not signed in');
+  assert.strictEqual(await code(secondSignIn(pb.req(), { step: 'none', code: codes[0] })), 'too_late');
+  assert.strictEqual(await code(secondSignIn(pb.req(), { step: asked.step, code: '' })), 'two_step');
+  assert.strictEqual(await code(secondSignIn(pb.req(), { step: asked.step, code: 'aaaa-2222' })), 'wrong_code');
+  assert.strictEqual((await secondSignIn(pb.req(), { step: asked.step, code: codes[0] })).user.id, p1.user.id);
+  assert.ok(pb.jar.get('cms_member'));
+  assert.strictEqual(await code(secondSignIn(pb.req(), { step: asked.step, code: codes[1] })), 'too_late', 'a ticket once');
+
+  // Google
+  const token = sign({ iss: 'https://accounts.google.com', aud: 'g-web', sub: 'g-1', email: 'zoe@example.com', email_verified: true, nonce: 'n1', exp: nowS() + 600, iat: nowS() });
+  assert.strictEqual(await code(loginWith(browser('10.3.0.3').req(), { provider: 'google', token, nonce: 'other' })), 'wrong_token');
+  const g = await loginWith(browser('10.3.0.3').req(), { provider: 'google', token, nonce: 'n1' });
+  await on(g.user.id);
+  assert.strictEqual((await answerOf(loginWith(browser('10.3.0.3').req(), { provider: 'google', token, nonce: 'n1' }))).code, 'two_step');
+
+  // a new password by mail: the code of the mail stays good while the second one is asked for; the devices end
+  await registerDevice({ platform: 'ios', token: 'device-token-0000001', member: Number(g.user.id.slice(1)) });
+  await forgotPassword(browser('10.3.0.4').req(), { email: 'zoe@example.com' }, 'en');
+  await new Promise((r) => setTimeout(r, 10));
+  const mailed = /\d{6}/.exec(mails[0].text)![0];
+  const reset = (more: object) => resetPassword(browser('10.3.0.4').req(), { email: 'zoe@example.com', code: mailed, password: 'a new long one', ...more });
+  assert.strictEqual(await code(reset({})), 'two_step');
+  assert.strictEqual(await code(login(browser('10.3.0.4').req(), { email: 'zoe@example.com', password: 'a new long one' })), 'wrong_login', 'not changed yet');
+  assert.strictEqual(await code(reset({ second: 'aaaa-2222' })), 'wrong_code');
+  assert.strictEqual((await reset({ second: codes[2] })).user.id, g.user.id);
+  assert.strictEqual(await code(reset({ second: codes[3] })), 'invalid', 'the code of the mail once');
+  assert.deepStrictEqual(await d.select('SELECT token FROM $__cms_push_device', []), []);
+});
+
+test('codes and passwords: tries at the same time, one account from many addresses', async (t) => {
+  const d = await testDb('mr_');
+  apiCache.set(apiCache.KEYS.DB, d);
+  defineSmsSender(async () => undefined);
+  t.after(() => {
+    apiCache.set(apiCache.KEYS.DB, undefined);
+    defineSmsSender(null);
+    delete process.env['MEMBER_PHONE_COUNTRY'];
+    delete process.env['MEMBER_SMS_PER_HOUR'];
+  });
+  await register(browser('10.4.0.1').req(), { email: 'kim@example.com', password: 'long enough' });
+  // 12 at once from one address: 8 are looked at
+  const all = await Promise.all(Array.from({ length: 12 }, (_, i) => code(login(browser('10.4.0.2').req(), { email: 'kim@example.com', password: 'wrong ' + i }))));
+  assert.strictEqual(all.filter((x) => x === 'too_many').length, 4, String(all));
+  // the owner, elsewhere, is not locked out
+  const kb = browser('10.4.0.3');
+  assert.strictEqual((await login(kb.req(), { email: 'kim@example.com', password: 'long enough' })).user.email, 'kim@example.com');
+  for (let i = 0; i < 8; i++) assert.strictEqual(await code(changePassword(kb.req(), { old: 'wrong', password: 'another long one' })), 'invalid');
+  assert.strictEqual(await code(changePassword(kb.req(), { old: 'long enough', password: 'another long one' })), 'too_many');
+
+  // a code by SMS: 5 tries, also when they come together
+  await sendPhoneCode(browser('10.4.0.4').req(), { phone: '+8613800000002' }, (c) => c);
+  await d.execute('UPDATE $__cms_member_code SET code_hash = ? WHERE target = ?', [crypto.createHash('sha256').update('phone:+8613800000002:424242').digest('hex'), 'phone:+8613800000002']);
+  await Promise.all(Array.from({ length: 20 }, (_, i) => code(loginWithPhone(browser('10.4.0.5').req(), { phone: '+8613800000002', code: String(100000 + i) }))));
+  assert.strictEqual(await code(loginWithPhone(browser('10.4.0.5').req(), { phone: '+8613800000002', code: '424242' })), 'invalid', 'no try is left');
+
+  // one phone, however it is written
+  assert.strictEqual(await code(sendPhoneCode(browser('10.4.0.6').req(), { phone: '13800000003' }, (c) => c)), 'invalid', 'which country?');
+  process.env['MEMBER_PHONE_COUNTRY'] = '86';
+  assert.deepStrictEqual(await sendPhoneCode(browser('10.4.0.6').req(), { phone: '138 0000 0003' }, (c) => c), { phone: '+8613800000003' });
+  assert.strictEqual(await code(sendPhoneCode(browser('10.4.0.7').req(), { phone: '0086 13800000003' }, (c) => c)), 'too_many');
+  process.env['MEMBER_SMS_PER_HOUR'] = '1';
+  assert.strictEqual(await code(sendPhoneCode(browser('10.4.0.8').req(), { phone: '+8613800000009' }, (c) => c)), 'too_many', 'the limit of the site');
+});
+
+test('an email that nobody showed: strict addresses, the owner gets the account on a site without mail', async (t) => {
+  const d = await testDb('mo_');
+  apiCache.set(apiCache.KEYS.DB, d);
+  process.env['MEMBER_GOOGLE_CLIENT_IDS'] = 'g-web';
+  setLoginFetch(async () => ({ ok: true, status: 200, json: async () => ({ keys: [jwk] }) }));
+  t.after(() => {
+    apiCache.set(apiCache.KEYS.DB, undefined);
+    delete process.env['MEMBER_GOOGLE_CLIENT_IDS'];
+    setLoginFetch(null);
+  });
+  for (const email of ['x<victim@example.com>', 'a@b.com,c@d.com', '"a"@b.com', 'a@b', 'a@-b.com', 'a;b@c.com', 'a@b..com', 'a b@c.com'])
+    assert.strictEqual(await code(register(browser('10.5.0.1').req(), { email, password: 'long enough' })), 'invalid', email);
+  for (const email of ["o'brien+tag@mail.example.co.uk", 'li@例子.中国']) assert.strictEqual(await code(register(browser('10.5.0.1').req(), { email, password: 'long enough' })), 'done', email);
+
+  // someone made an account with Bob's email; the site sends no mail, Google says the email is Bob's
+  const eve = browser('10.5.0.2');
+  const made = await register(eve.req(), { email: 'bob2@example.com', password: 'long enough', name: 'E\u202ev\ne' });
+  assert.strictEqual(made.user.name, 'E v e');
+  await registerDevice({ platform: 'ios', token: 'device-of-eve-000001', member: Number(made.user.id.slice(1)) });
+  const token = sign({ iss: 'https://accounts.google.com', aud: 'g-web', sub: 'g-bob', email: 'bob2@example.com', email_verified: true, exp: nowS() + 600, iat: nowS() });
+  const bob = await loginWith(browser('10.5.0.3').req(), { provider: 'google', token });
+  assert.deepStrictEqual([bob.created, bob.user.id], [false, made.user.id]);
+  assert.strictEqual(await memberOf(eve.req()), null, 'signed out');
+  assert.strictEqual(await code(login(eve.req(), { email: 'bob2@example.com', password: 'long enough' })), 'wrong_login', 'the old password is gone');
+  assert.deepStrictEqual(await d.select('SELECT token FROM $__cms_push_device', []), []);
 });

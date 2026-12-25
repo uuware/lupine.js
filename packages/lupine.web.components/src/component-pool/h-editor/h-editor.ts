@@ -457,8 +457,9 @@ export class HEditor {
     return s;
   }
 
+  /** the html, cleaned as setHtml does (what was pasted or dropped into the page) */
   getHtml() {
-    return this.m_doc.body.innerHTML;
+    return cleanEditorHtml(this.m_doc.body.innerHTML);
   }
   /** the html without scripts, frames and on* attributes (cleanEditorHtml) */
   setHtml(html: string) {

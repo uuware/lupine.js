@@ -1,8 +1,12 @@
 import { ServerRequest } from '../../models';
 import { ServerResponse } from 'http';
-import { extractHostFromOrigin, isHostExplicitlyTrusted } from '../../lib/utils/cors-helper';
+import { extractHostFromOrigin, isAdminPath, isHostExplicitlyTrusted, trustedHostsOf } from '../../lib/utils/cors-helper';
 
 let accessControlAllowHosts: string[] = [];
+/**
+ * More hosts whose pages may call every app of the server with cookies (an exact name, or '*.example.com'), beside those of
+ * the app itself (DOMAINS:<app>, CORS_HOSTS:<app>).
+ */
 export const setAccessControlAllowHost = (allowHosts: string[]) => {
   accessControlAllowHosts = allowHosts;
 };
@@ -14,15 +18,16 @@ export const corsMiddleware = async (req: ServerRequest, res: ServerResponse, ne
   const origin = req.headers.origin;
   const originHost = extractHostFromOrigin(origin);
 
-  // Fallback to app trusted hosts if accessControlAllowHosts is not explicitly configured
-  const trustedHosts = accessControlAllowHosts.length > 0
-    ? accessControlAllowHosts
-    : req.locals?.hostPath?.hosts || [];
+  // the hosts of this app: never those of the other apps of the server
+  const trustedHosts = [...trustedHostsOf(req.locals?.hostPath), ...accessControlAllowHosts];
 
   const isExplicitlyTrusted = originHost ? isHostExplicitlyTrusted(originHost, trustedHosts) : false;
   const hasWildcard = trustedHosts.some((h) => h.trim() === '*');
 
-  if (origin && isExplicitlyTrusted) {
+  if (origin && isAdminPath(req.locals?.urlWithoutQuery)) {
+    // the admin: only its own pages (the same host needs no CORS)
+    res.setHeader('Vary', 'Origin');
+  } else if (origin && isExplicitlyTrusted) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Vary', 'Origin');

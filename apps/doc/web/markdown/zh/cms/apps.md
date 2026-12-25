@@ -63,7 +63,7 @@ title: 做应用
 ## 发票：明细行、允许的变化、历史、打印
 
 - **明细行** 字段（`lines`）按列保存多行（品名、数量、单价……）；表单里每行一排输入框，有 × 和 + 添加一行。
-- 选项字段的 `transitions` 规定值可以变成什么：`{ '': ['draft'], draft: ['sent', 'void'], sent: ['paid', 'void'] }`。会员、管理员和流程都要遵守。
+- 选项字段的 `transitions` 规定值可以变成什么：`{ '': ['draft'], draft: ['sent', 'void'], sent: ['paid', 'void'] }`。会员、管理员和流程都要遵守。只有列表里写了 `''` 才能把值清空（`sent: ['paid', '']`）。
 - `history: true` 记下记录的每次修改（谁、什么时候、改之前和之后的值）；数据源 `{ from: 'history', collection, id }` 把它显示在页面上。
 - 动作 **打印页面**（`print`）打印当前页；有 `when: !printing` 的部分（菜单、按钮）不打印。
 
@@ -76,8 +76,8 @@ title: 做应用
 
 ## 广告和网站的应用
 
-- **HTML** 在网站上原样显示标记，脚本也会运行：广告位、小组件。在服务器和设计器里是一个空框（脚本只在浏览器里运行一次）；应用里什么都不显示。只有 devadmin 能添加或修改它的 html，导入也一样。广告联盟的脚本放进网站设置的 **head 中的代码**，`app-ads.txt` 放进 **根目录文件**。它的脚本不能改动外面的框：脚本强加在那里的样式（AdSense 广告位会给每一层父元素加 `height: auto !important`）会被去掉，可以滚动的页面保持原来的高度。
-- **应用下载** 把人带到网站的应用：Google Play 和 App Store 的徽章；在手机上是打开应用的按钮（深度链接、Android intent）和对应的商店；在微信等应用里提示用浏览器打开；在电脑上显示本页的二维码。没有商店时显示"即将推出"。
+- **代码模块** 显示带脚本的 html：广告位、小组件。模块由 devadmin 编写，并规定它接受哪些参数（**站点 › 代码模块**，见 [开发者](code)）；编辑页面的人选用它，填写参数。在服务器和设计器里是一个空框（脚本只在浏览器里运行一次）；应用里什么都不显示。广告联盟的脚本放进网站设置的 **head 中的代码**，`app-ads.txt` 放进 **根目录文件**。它的脚本不能改动外面的框：脚本强加在那里的样式（AdSense 广告位会给每一层父元素加 `height: auto !important`）会被去掉，可以滚动的页面保持原来的高度。
+- **应用下载** 把人带到网站的应用：Google Play 和 App Store 的徽章；在手机上是打开应用的按钮（深度链接、Android intent）和对应的商店；在微信等应用里提示用浏览器打开；在电脑上显示本页的二维码。这些地址里 `{{ }}` 的结果会自动编码。没有商店时显示"即将推出"。
 - 分享链接的标签（`og:*`、`twitter:*`）来自页面的 `meta`，也可以是表达式：记录页用 `{{data.game.title}}`。
 
 ## 付款
@@ -111,7 +111,7 @@ import { useRevenueCat } from 'lupine.cms/revenuecat';
 useRevenueCat({ roles: { premium: 'vip' } }); // 权益 → 角色；默认权益的 id 就是角色
 ```
 
-RevenueCat 的 webhook 填 `https://<站点>/api/cms/hook/revenuecat`，Authorization 头写 `.env` 的 `REVENUECAT_WEBHOOK_AUTH`。购买、续订加角色，订阅结束或退款去掉角色，转移时跟着转；`admin`、`editor`、`staff` 除非写在 `roles` 里，否则不会给。页面、集合、流程按角色多给看的内容。自己写的代码钩子：`defineCmsWebhook(name, handler)`（`/api/cms/hook/<name>`）。
+RevenueCat 的 webhook 填 `https://<站点>/api/cms/hook/revenuecat`，Authorization 头写 `.env` 的 `REVENUECAT_WEBHOOK_AUTH`。购买、续订加角色，订阅结束或退款去掉角色，转移时跟着转；沙箱购买（TestFlight、测试账号）只在开发服务器上算数，或者设置 `sandbox: true`；`admin`、`editor`、`staff` 除非写在 `roles` 里，否则不会给。页面、集合、流程按角色多给看的内容。自己写的代码钩子：`defineCmsWebhook(name, handler)`（`/api/cms/hook/<name>`）。
 
 ## 推送到应用
 

@@ -54,9 +54,10 @@ export class DebugService {
     const devCookie = cookies[DEV_ADMIN_SESSION_NAME];
     const hasValidCookie = Boolean(devCookie && verifyDevAdminToken(devCookie).valid);
 
+    // DEV_TOKEN is for the tools of a dev server; elsewhere only the session of the dev admin (its tries are counted)
     let hasValidQueryToken = false;
     const expectedDevToken = process.env.DEV_TOKEN;
-    if (expectedDevToken) {
+    if (isDebug && expectedDevToken) {
       const headerTokenRaw = req.headers?.['x-dev-token'];
       let candidateToken = Array.isArray(headerTokenRaw) ? headerTokenRaw[0] : headerTokenRaw || '';
       if (!candidateToken && req.url) {

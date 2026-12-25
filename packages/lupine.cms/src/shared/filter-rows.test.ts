@@ -46,7 +46,7 @@ describe('filter rows', () => {
       { field: 'top', op: '_null', value: true },
     ])!;
     const c = compileFilter(f, fields, { quote: q });
-    assert.equal(c.sql, '("price" < ? AND "title" LIKE ? ESCAPE \'\\\' AND "cat" IN (?, ?) AND "top" IS NULL)');
+    assert.equal(c.sql, '("price" < ? AND "title" LIKE ? ESCAPE \'!\' AND "cat" IN (?, ?) AND "top" IS NULL)');
     assert.deepEqual(c.params, [100, '%a%', 1, 2]);
   });
 });

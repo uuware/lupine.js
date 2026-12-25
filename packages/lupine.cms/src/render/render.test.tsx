@@ -4,6 +4,9 @@ import { renderToString } from 'lupine.native.core/web/server';
 import '../index';
 import { CmsPage, CmsTree } from './view';
 import { CmsNode, PageDoc, RouteResult, SiteInfo } from '../shared/model';
+import { makeArgs } from './args';
+import { emptyCtx } from './context';
+import { getBlock } from '../blocks/registry';
 import { toStyle } from './style';
 import { pivotRows } from '../blocks/chart';
 
@@ -42,6 +45,18 @@ describe('a page of a pack that the site does not take any more', () => {
   it('says so, with a way to the new one', async () => {
     const out = await html(() => <CmsPage route={{ ...route(doc('x', node('root', 'Page'))), page: undefined, outdated: true, lang: 'en' }} site={site} />);
     assert.ok(out.includes('This page has a new version.') && out.includes('cms-outdated-load'), out);
+  });
+});
+
+describe('an address of a block', () => {
+  it('what a {{ }} inside it gives is one part of it', () => {
+    const at = (link: string, id: string) => {
+      const ctx = { ...emptyCtx(site, 'en'), params: { id } };
+      return makeArgs(node('a', 'AppLinks', { props: { androidIntent: link } }), getBlock('AppLinks')!, ctx, () => null).link('androidIntent');
+    };
+    const intent = 'intent://share/{{params.id}}#Intent;scheme=myapp;package=com.example.app;end';
+    assert.equal(at(intent, '12'), 'intent://share/12#Intent;scheme=myapp;package=com.example.app;end');
+    assert.equal(at(intent, '1#Intent;package=com.evil;end'), 'intent://share/1%23Intent%3Bpackage%3Dcom.evil%3Bend#Intent;scheme=myapp;package=com.example.app;end');
   });
 });
 

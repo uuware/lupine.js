@@ -134,7 +134,7 @@ npx lupine-cms app-pack rollback --app=apps/shop/app --to-version=3 --withdraw=4
 - **保留的文件**：最新 10 个正式版的文件（设置里可以改）；预览版和删除了的不算。设备还在用的版本也保留。更旧的不能再回滚。
 - **换了密钥**：`CMS_PACK_KEY` 和最新包的不一样时，设计器会提示并先确认（用旧密钥构建的应用读不了新包，会提示用户更新应用）。
 
-**预览版。** 作为预览版发布的包只给输入了预览码的应用（4 位数字，设置 › 预览码）。在应用的设置页上放 **预览新内容** 块（`PackPreview`）：一个开关和预览码。预览码对了，应用也会去拿预览版，最新的预览版马上提示加载。开关关掉、预览码不对或改了、预览版被撤回，应用都会回到正式版。**转为正式版** 把预览版变成正式版（同一个文件：已经有它的应用继续用）。输错预览码有次数限制：每台设备、每个地址每小时 10 次。代码里用 `setPackPreview(code)` 和 `packPreview()`（`lupine.cms`）。
+**预览版。** 作为预览版发布的包只给输入了预览码的应用（4 位数字，设置 › 预览码）。在应用的设置页上放 **预览新内容** 块（`PackPreview`）：一个开关和预览码。预览码对了，应用也会去拿预览版，最新的预览版马上提示加载。开关关掉、预览码不对或改了、预览版被撤回，应用都会回到正式版。**转为正式版** 把预览版变成正式版（同一个文件：已经有它的应用继续用）。下载预览版的文件也要预览码。输错预览码有次数限制：每台设备、每个地址每小时 10 次。代码里用 `setPackPreview(code)` 和 `packPreview()`（`lupine.cms`）。
 
 **谁可以改包。** 能编辑网站的人都能看到 应用页面包。生成、发布、回滚、撤回、删除和改设置，只有 `devadmin` 和 devadmin 允许的编辑可以。用户来自应用（它的钩子），这里没有用户列表：网站记下打开过 应用页面包 的编辑，devadmin 在 **谁可以发布…** 里勾选。每次改动都记进审计日志（`cms.app-pack.*`）。命令行用网站的密钥（`RELEASE_TOKEN`）。
 
@@ -180,7 +180,8 @@ defineFunction('cart.add', (args, ctx) => cart.add(String(args.id)));
 ## 数据、流程步骤、钩子
 
 ```ts
-// 页面可以取的数据（数据源"应用的函数"）；ctx：req、lang、params、user（null：没登录），
+// 页面可以取的数据（数据源"应用的函数"）。任何人都可以用任意参数调用它（不只是页面给的参数）：
+// 不公开的内容要检查 ctx.user，也要检查 args。ctx：req、lang、params、user（null：没登录），
 // editor（设计器里的编辑者：给他看页面给目标访客显示的内容）
 defineData('news.latest', async (args, ctx) => latestNews(5));
 defineData('shop.stats', async (args, ctx) => (ctx.editor || ctx.user?.roles?.includes('staff') ? statsOfToday() : null));

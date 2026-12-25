@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS $__s_user (
   pwretry INTEGER NOT NULL DEFAULT 0,
   pwquestion VARCHAR(100) DEFAULT '',
   pwanswer VARCHAR(100) DEFAULT '',
+  UNIQUE (username),
   PRIMARY KEY (id)
 );
 

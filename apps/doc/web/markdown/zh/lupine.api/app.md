@@ -52,6 +52,7 @@ npm run start-production   # node dist/server_root/server/server-loader.js --env
 | --- | --- | --- |
 | `APPS` | | 应用列表，逗号分隔（`apps/` 下的目录） |
 | `DOMAINS:<app>` | | 应用的主机名，逗号分隔；为空或 `*`：其他应用不要的所有主机 |
+| `CORS_HOSTS:<app>` | | 还允许哪些主机的页面带 cookie 调用这个应用：一个名字，或用 `*.example.com` 表示它的子域名（[路由](routes)） |
 | `SERVER_ROOT_PATH` | | 打包结果放在哪里（`dist/server_root`），相对于服务器启动时的目录 |
 | `BIND_IP` | `::` | 监听的地址：`::` 或 `0.0.0.0` 所有地址，`127.0.0.1` 只有本机 |
 | `HTTP_PORT` | `0` | `0` 或空：不开 HTTP |

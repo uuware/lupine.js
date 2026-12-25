@@ -76,4 +76,6 @@ const Page = () => {
 };
 ```
 
+在网页上，用 `html` 给出的页面在沙箱里运行，和你的网站（cookie、存储）隔开，与应用里一样。
+
 `src` 显示网址。Windows 需要系统的 WebView2。

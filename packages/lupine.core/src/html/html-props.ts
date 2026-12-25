@@ -27,17 +27,24 @@ export const checkTagName = (tag: string): string => {
   return tag;
 };
 
-const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlinkhref', 'xlink:href']);
+const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlinkhref', 'xlink:href', 'data', 'poster', 'ping', 'background']);
+// what a page made of data may be: a picture without scripts; as the src of a picture, a sound … also svg, audio, video
+const DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)[;,]/;
+const DATA_MEDIA_RE = /^data:(?:image|audio|video|font)\/[a-z0-9.+-]+[;,]/;
 const SAFE_JS_NOOP_RE = /^javascript:void\((?:0)?\);?$/i;
-/** javascript: and the like are not followed (javascript:void(0) is) */
-export const sanitizeUrlAttr = (value: any): string | any => {
+/**
+ * javascript: and the like are not followed (javascript:void(0) is), nor pages made of data (data:text/html, an svg, xml:
+ * they may run scripts); pictures of data are, and as src or poster also svg, sounds and videos.
+ */
+export const sanitizeUrlAttr = (value: any, name = 'href'): string | any => {
   if (typeof value !== 'string') return value;
   const normalized = value.replace(/[\u0000- ]+/g, '').toLowerCase();
   if (normalized.startsWith('javascript:') && !SAFE_JS_NOOP_RE.test(normalized)) return '#';
-  if (normalized.startsWith('vbscript:') || normalized.startsWith('data:text/html') || normalized.startsWith('data:application/xhtml+xml')) return '#';
+  if (normalized.startsWith('vbscript:')) return '#';
+  if (normalized.startsWith('data:') && !(/^(?:src|poster)$/i.test(name) ? DATA_MEDIA_RE : DATA_IMAGE_RE).test(normalized)) return '#';
   return value;
 };
-export const sanitizeAttr = (name: string, value: any) => (URL_ATTRS.has(name.toLowerCase()) ? sanitizeUrlAttr(value) : value);
+export const sanitizeAttr = (name: string, value: any) => (URL_ATTRS.has(name.toLowerCase()) ? sanitizeUrlAttr(value, name) : value);
 
 const htmlAttrEscapes: Record<string, string> = { '&': '&amp;', '"': '&quot;', "'": '&#39;', '<': '&lt;', '>': '&gt;' };
 export const escapeAttr = (value: any) => String(value).replace(/[&"'<>]/g, (ch) => htmlAttrEscapes[ch]);

@@ -92,6 +92,17 @@ test('comments, notices, live numbers', async (t) => {
   await setCommentStatus(moderated, p.id, 'shown', mod, { lang: 'en' });
   assert.ok((await listComments(moderated, 1, ann)).items.some((x) => x.id === p.id));
   assert.strictEqual((await listNotices('m2')).unread, before + 1, 'shown: told');
+  // changed after it was approved: it waits again; a moderator's own doesn't
+  assert.strictEqual((await editComment(moderated, p.id, 'buy my things', cid)).status, 'pending');
+  assert.ok(!(await listComments(moderated, 1, ann)).items.some((x) => x.id === p.id));
+  // no answer to one that others don't see
+  assert.strictEqual(await refused(addComment(moderated, 1, { body: 'ok', parent: p.id }, ann)), 'no_comment');
+  assert.ok((await addComment(moderated, 1, { body: 'mine', parent: p.id }, cid)).id);
+  await setCommentStatus(moderated, p.id, 'shown', mod, { lang: 'en' });
+  // one rating a member: the last one
+  for (const rating of [1, 1, 5]) await addComment(task, 1, { body: 'rated', rating }, bob);
+  const rated = await db.select<any>("SELECT rating FROM $__cms_comment WHERE member_id = 'm2' AND rating IS NOT NULL", []);
+  assert.deepStrictEqual(rated.map((x: any) => Number(x.rating)), [5]);
 
   // ---- notices: read some, read all; only their own
   const n = await listNotices('m1');

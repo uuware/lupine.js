@@ -54,7 +54,8 @@ export class HostToPath {
     }
     for (const entry of this.props) {
       for (const rawDomain of hostsOf(entry)) {
-        const domain = rawDomain.trim().toLowerCase();
+        // ('*.domain' says the same of the subdomains; for CORS it is the way to name them)
+        const domain = rawDomain.trim().toLowerCase().replace(/^\*\./, '');
         if (!domain) continue;
         // if host is 'sub3.sub2.sub1.domain', it matches 'sub2.domain'
         if (entry.webPath && (normalizedHost === domain || normalizedHost.endsWith('.' + domain))) {

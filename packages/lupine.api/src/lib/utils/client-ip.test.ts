@@ -1,6 +1,7 @@
 import { describe, it, afterEach } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { getClientIp, ipLimitKey, isTrustedProxyIp, normalizeIp } from './client-ip';
+import { isHttpsRequest } from './dev-session';
 
 const req = (remoteAddress: string, headers: Record<string, string | string[]> = {}) => ({ socket: { remoteAddress }, headers });
 
@@ -32,6 +33,15 @@ describe('client-ip', () => {
     assert.equal(isTrustedProxyIp('198.51.100.7'), true);
     assert.equal(isTrustedProxyIp('2001:db8::9'), true);
     assert.equal(isTrustedProxyIp('127.0.0.1'), false);
+    // nothing in it is an address: nobody is trusted, not everyone private
+    process.env.TRUSTED_PROXY_IPS = '10.0.0.0/8';
+    assert.equal(isTrustedProxyIp('10.0.0.2'), false);
+  });
+
+  it('isHttpsRequest: x-forwarded-proto only from a proxy', () => {
+    delete process.env.TRUSTED_PROXY_IPS;
+    assert.equal(isHttpsRequest(req('127.0.0.1', { 'x-forwarded-proto': 'https' }) as any), true);
+    assert.equal(isHttpsRequest(req('203.0.113.5', { 'x-forwarded-proto': 'https' }) as any), false);
   });
 
   it('behind nginx (loopback or the docker gateway): the X-Real-IP of the proxy', () => {
