@@ -6,7 +6,7 @@ title: Jobs at times
 
 Work that runs by itself at a time: a report every night, a clean-up every hour, the backup of the site. The code names a job and its time; the admin can see it, pause it, run it now or give it another time (Server Info > **Jobs** in the [admin console](admin), for the dev admin only).
 
-It works like cron (a timer looks every 15 seconds at what is due), but the times are plain objects, not cron's five fields:
+It works like cron (a timer looks every 30 seconds at what is due), but the times are plain objects, not cron's five fields:
 
 ```ts
 import { defineJob } from 'lupine.api';
@@ -48,7 +48,7 @@ The last 50 runs of each job are kept (start, how long, ok / failed / skipped, t
 
 ## The admin's times
 
-Admin > Jobs lists every job (yours, the backup of the site, those of lupine.cms: scheduled pages, the queue of flows, each flow with a schedule) with its time, the next run and the last result. **Run now**, and under **More**: pause / resume, another time (kept in the database, it wins over the code), the runs, and back to the code's time.
+Admin > Jobs lists every job (yours, the backup of the site, those of lupine.cms: the queue of flows, each flow with a schedule) with its time, the next run and the last result. **Run now**, and under **More**: pause / resume, another time (kept in the database, it wins over the code), the runs, and back to the code's time.
 
 The same over HTTP, with the dev admin's session or a key (as `lupine-backup`: `Authorization: Bearer <token of Access tokens>`):
 

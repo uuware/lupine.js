@@ -5,7 +5,7 @@ import { asyncLocalStorage } from './async-storage';
 import { lupineState } from './lupine-state';
 
 // Jobs at times: the code names them (defineJob), the admin can pause one, run it now or give it another time
-// (Admin › Jobs). Like cron, a timer looks every 15 seconds at what is due; unlike cron the times are plain objects:
+// (Admin › Jobs). Like cron, a timer looks every 30 seconds at what is due; unlike cron the times are plain objects:
 //   { every: 15 }                      every 15 minutes (from midnight: :00, :15, :30, :45)
 //   { at: ['03:30', '15:00'] }         every day at these times
 //   days: [1, 3, 5]                    only on these days of the week (0 = Sunday)
@@ -17,7 +17,7 @@ import { lupineState } from './lupine-state';
 // fails goes to the hooks (onJobDone) and to JOB_NOTIFY_URL (a POST of JSON with text).
 
 const logger = new Logger('jobs');
-const TICK_MS = 15000;
+const TICK_MS = 30000;
 const MAX_RUNS = 50;
 const DEFAULT_TIMEOUT = 3600; // seconds
 

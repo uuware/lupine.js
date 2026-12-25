@@ -398,3 +398,57 @@ export const buttonDialog = (o: {
         </Button>
       )),
   });
+
+/** a collapsed hint at the bottom of a page (click the info icon to expand, e.g. required DB table SQL) */
+export const CollapsibleHint = (props: { title?: string; text: string; sql?: string; children?: any }) => {
+  const [open, setOpen] = createSignal(false);
+  return (
+    <div class='adm-fold-hint'>
+      <button
+        type='button'
+        class='adm-fold-toggle'
+        title={props.title || 'Database table hint'}
+        aria-expanded={() => (open() ? 'true' : 'false')}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Icon name='info' size={16} />
+        <span>{props.title || 'Database tables'}</span>
+        {() => <Icon name={open() ? 'chevron-up' : 'chevron-down'} size={14} />}
+      </button>
+      {() =>
+        open() && (
+          <div class='adm-fold-body'>
+            <p class='adm-hint'>{props.text}</p>
+            {props.sql && (
+              <div class='adm-fold-sql'>
+                <pre class='adm-log'>{props.sql}</pre>
+                <Button icon='copy' kind='ghost' small title='Copy SQL' onClick={() => copyText(props.sql!)} />
+              </div>
+            )}
+            {props.children}
+          </div>
+        )
+      }
+    </div>
+  );
+};
+
+// NOTE: Keep this SQL in sync with packages/lupine.api/src/api/lupine-state.ts and any install.*.sql that defines $__lupine_state.
+export const LUPINE_STATE_TABLE_SQL = `-- SQLite / MySQL / PostgreSQL (replace $__ with your table prefix, or run in DB > Run SQL)
+CREATE TABLE IF NOT EXISTS $__lupine_state (
+  name VARCHAR(190) NOT NULL PRIMARY KEY,
+  value TEXT,
+  updated_at VARCHAR(190)
+);
+
+-- SQL Server: use NVARCHAR(MAX) for value
+-- Oracle: use VARCHAR2(190) for name/updated_at and CLOB for value`;
+
+/** collapsible hint for pages that store runtime state in $__lupine_state */
+export const LupineStateHint = (props: { feature: string }) => (
+  <CollapsibleHint
+    title='Table required ($__lupine_state)'
+    text={`${props.feature} uses the $__lupine_state table when a database is configured (without a database, files in <data>/.lupine-state are used). If the database user has no CREATE TABLE permission (e.g. MySQL/PostgreSQL in production), create the table with the SQL below, or add it to install.<db>.sql and run DB > Create Tables.`}
+    sql={LUPINE_STATE_TABLE_SQL}
+  />
+);

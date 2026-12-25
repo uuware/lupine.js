@@ -102,8 +102,8 @@ import {
 } from './packages';
 import { BUNDLE_PARTS, BundlePart, CmsBundle } from '../shared/bundle';
 import {
-  cancelSchedule, deletePage, getPage, getRevision, getSite, listPages, listRevisions, listSchedules, saveDraft, saveSite,
-  ScheduleAction, seedIfEmpty, setSchedule, setSiteDefaults, startSchedules, unpublishPage,
+  cancelSchedule, deletePage, getPage, getRevision, getSite, listPages, listRevisions, listSchedules, publishedSet, saveDraft, saveSite,
+  ScheduleAction, seedIfEmpty, setSchedule, setSiteDefaults, unpublishPage,
 } from './store';
 
 export { defineData, flushViews } from './route';
@@ -315,7 +315,6 @@ export class CmsApi implements IApiBase {
     setSiteMail(options.mail);
     hookFlows();
     startFlowJobs();
-    startSchedules();
     const route = (handler: (req: ServerRequest, res: ServerResponse) => Promise<boolean>) => async (req: ServerRequest, res: ServerResponse) => {
       try {
         if (seedBundle) await seedBundleIfEmpty(seedBundle);
@@ -503,8 +502,12 @@ export class CmsApi implements IApiBase {
       const { menu, panels } = await menuAlone(q(req, 'id') || '', { path: q(req, 'path'), lang: q(req, 'lang'), draft: true, pageId: q(req, 'page') || undefined, params }, user);
       return menu ? ok(req, res, { menu, panels }) : fail(req, res, 404, 'no_menu', 'No such menu.');
     }));
-    r.get('/admin/pages', editor(async (req, res) => ok(req, res, { pages: await listPages(), site: await getSite(), schedules: await listSchedules() })));
+    r.get('/admin/pages', editor(async (req, res) => {
+      await publishedSet();
+      return ok(req, res, { pages: await listPages(), site: await getSite(), schedules: await listSchedules() });
+    }));
     r.get('/admin/page', editor(async (req, res) => {
+      await publishedSet();
       const page = await getPage(q(req, 'id') || '');
       if (!page) return fail(req, res, 404, 'no_page', 'No such page.');
       const { published, ...rest } = page;

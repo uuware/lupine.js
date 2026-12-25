@@ -103,7 +103,7 @@ Emptying or dropping all tables needs a backup of the last 30 minutes and a type
 
 While it is on, pages and APIs of the app answer 503 with your message. Static files, the console and its API, signed-in admins and the addresses you allow still pass; the admins see a note in the bottom right corner of the site and of the console (the message, who turned it on, since when, until when). Behind a proxy, allow the addresses of the clients, never the address of the proxy.
 
-With a database it is kept there, so every server of the site (pods) sees it within two seconds. A backup of the site can turn it on while the file is made ([Database › The whole site](database)); it then ends by itself if the server stops, and it never turns off one that an admin turned on.
+With a database it is kept there, so every server of the site (pods) sees it within ten seconds. A backup of the site can turn it on while the file is made ([Database › The whole site](database)); it then ends by itself if the server stops, and it never turns off one that an admin turned on.
 
 ## Shell and files
 

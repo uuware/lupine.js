@@ -48,6 +48,7 @@ CREATE TABLE $__s_user_right (
   PRIMARY KEY (username, rightsid)
 );
 
+#-- NOTE: Keep $__image_folder / $__image in sync with packages/lupine.api/admin/admin-images.tsx
 CREATE TABLE $__image_folder (
   id INTEGER NOT NULL DEFAULT '0',
   folder_id VARCHAR(10) NOT NULL DEFAULT '',

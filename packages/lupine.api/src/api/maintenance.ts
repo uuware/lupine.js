@@ -31,7 +31,7 @@ export const DEFAULT_MAINTENANCE_MESSAGES: { [lang: string]: string } = {
   en: 'We are doing some maintenance. Please come back soon.',
   zh: '网站正在维护，请稍后再来。',
 };
-const CACHE_MS = 2000;
+const CACHE_MS = 10000;
 const cache = new Map<string, { time: number; mode: MaintenanceMode }>();
 const appKey = () => {
   try {
@@ -60,7 +60,7 @@ const readMode = async (): Promise<MaintenanceMode> => {
   return parse(await Promise.resolve().then(() => apiStorage.getApi(MAINTENANCE_KEY)).catch(() => '')) || { enabled: false };
 };
 
-/** the mode now (off when its until has passed); every process reads it at most every two seconds */
+/** the mode now (off when its until has passed); every process reads it at most every ten seconds */
 export const getMaintenance = async (fresh = false): Promise<MaintenanceMode> => {
   const app = appKey();
   const cached = cache.get(app);

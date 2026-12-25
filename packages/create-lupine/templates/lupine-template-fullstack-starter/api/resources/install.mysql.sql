@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS $__s_user_right (
   PRIMARY KEY (username, rightsid)
 );
 
+#-- NOTE: Keep $__image_folder / $__image in sync with packages/lupine.api/admin/admin-images.tsx
 CREATE TABLE IF NOT EXISTS $__image_folder (
   id INTEGER NOT NULL AUTO_INCREMENT,
   folder_id VARCHAR(10) NOT NULL DEFAULT '',

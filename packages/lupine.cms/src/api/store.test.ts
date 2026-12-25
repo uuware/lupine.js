@@ -72,6 +72,34 @@ test('publishing and taking offline at a time', async (t) => {
   assert.strictEqual((await listSchedules()).length, 0);
 });
 
+test('publishedSet runs due schedules on access without background polling', async (t) => {
+  const db = await testDb('t_');
+  apiCache.set(apiCache.KEYS.DB, db);
+  t.after(async () => {
+    apiCache.set(apiCache.KEYS.DB, undefined);
+    await (db as any).close?.();
+  });
+
+  // warm cache first with an already-published page
+  await createPage(titled('lazy', 'v1'), 'me');
+  await publishPage('lazy', 'me');
+  assert.strictEqual(await live('lazy'), 'v1');
+
+  // schedule a publish in the past: setSchedule bumps version, next publishedSet runs it immediately
+  await saveDraft(titled('lazy', 'v2'), 1, 'me');
+  await setSchedule('lazy', 'publish', '2020-01-01T00:00:00.000Z', 'me', 'past due');
+  assert.strictEqual(await live('lazy'), 'v2');
+  assert.strictEqual((await listSchedules('lazy')).length, 0);
+
+  // schedule an unpublish 40ms in the future: before it is due, warm cache serves v2; once due, publishedSet runs it
+  const soon = new Date(Date.now() + 40).toISOString();
+  await setSchedule('lazy', 'unpublish', soon, 'me');
+  assert.strictEqual(await live('lazy'), 'v2');
+  await new Promise((r) => setTimeout(r, 60));
+  assert.strictEqual(await live('lazy'), undefined);
+  assert.strictEqual((await listSchedules('lazy')).length, 0);
+});
+
 test('work that one process of several does', async (t) => {
   const db = await testDb('t_');
   apiCache.set(apiCache.KEYS.DB, db);

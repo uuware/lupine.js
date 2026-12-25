@@ -1,6 +1,6 @@
 import { createSignal } from 'lupine.core';
 import { For, Show } from 'lupine.web';
-import { ActionMenu, adminCall, AdminPage, attempt, Button, Card, confirmSheet, createLoad, Field, openDialog, Table, toast, toastError, when } from './ui/admin-ui';
+import { ActionMenu, adminCall, AdminPage, attempt, Button, Card, confirmSheet, createLoad, Field, LupineStateHint, openDialog, Table, toast, toastError, when } from './ui/admin-ui';
 import { tookText } from './admin-site-backup';
 
 type When = { every?: number; at?: string[]; days?: number[]; monthDays?: number[]; tz?: string };
@@ -184,7 +184,7 @@ export const AdminJobsPage = () => {
     <AdminPage>
       <Card title='Jobs' actions={<Button icon='refresh' kind='ghost' small title='Refresh' onClick={data.reload} />}>
         <p class='adm-hint'>
-          What runs at times: the jobs of the code (defineJob), the backup of the site, the CMS (scheduled pages, flows).
+          What runs at times: the jobs of the code (defineJob), the backup of the site, the CMS (flows).
           Each time runs on one server only; a time missed while no server ran is not made up. A time set here wins
           over the code's until "Back to the code's time".
         </p>
@@ -228,6 +228,7 @@ export const AdminJobsPage = () => {
           empty={() => data.error() || (data() ? 'No jobs' : 'Loading …')}
         />
       </Card>
+      <LupineStateHint feature='Scheduled jobs (claims, locks, custom times, pause state, and run history)' />
     </AdminPage>
   );
 };

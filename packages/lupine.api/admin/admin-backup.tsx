@@ -13,6 +13,7 @@ import {
   createLoad,
   download,
   Field,
+  LupineStateHint,
   Meter,
   Notice,
   openDialog,
@@ -236,6 +237,7 @@ export const AdminBackupPage = () => {
           </ol>
         </Card>
       </Show>
+      <LupineStateHint feature='Whole-site backups (schedule, run history, encrypted remote credentials, and maintenance mode during backup)' />
     </AdminPage>
   );
 };

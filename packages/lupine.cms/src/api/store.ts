@@ -4,7 +4,6 @@
 import { migrateDoc } from '../shared/migrate';
 import { newDoc, PageDoc, SiteInfo, DocKind, SCHEMA_VERSION } from '../shared/model';
 import { comparePatterns, splitCopy } from '../shared/routes';
-import { apiCache, defineJob } from 'lupine.api';
 import { changed, db, now, onceAcrossProcesses } from './db';
 
 export interface PageRow {
@@ -90,18 +89,38 @@ export const resetSite = async () => {
   await bump();
 };
 
-// ---- what is published: cached, until the version changes
+// ---- what is published: cached, until the version changes (or a scheduled publish/unpublish comes due)
 
-let cache: { db: unknown; version: number; set: DocSet } | null = null;
+let cache: { db: unknown; version: number; set: DocSet; nextScheduleAt: string | null } | null = null;
 const version = async () => (await getSetting<number>('version')) ?? 0;
 const bump = async () => setSetting('version', (await version()) + 1);
+const nextSchedule = async (d: Awaited<ReturnType<typeof db>>): Promise<string | null> => {
+  const rows = await d.select<{ at: string | null }>('SELECT MIN(at) AS at FROM $__cms_schedule');
+  return rows[0]?.at || null;
+};
 
 export const publishedSet = async (): Promise<DocSet> => {
-  const v = await version();
   const d = await db();
-  if (cache && cache.db === d && cache.version === v) return cache.set;
-  const rows = await d.select<{ id: string; doc: string | null }>('SELECT id, published AS doc FROM $__cms_page WHERE published IS NOT NULL');
-  cache = { db: d, version: v, set: toSet(rows) };
+  let v = await version();
+  if (cache && cache.db === d && cache.version === v) {
+    if (!cache.nextScheduleAt || now() < cache.nextScheduleAt) return cache.set;
+    await runSchedules();
+    v = await version();
+    if (cache && cache.db === d && cache.version === v) {
+      cache.nextScheduleAt = await nextSchedule(d);
+      return cache.set;
+    }
+  }
+  const nextAt = await nextSchedule(d);
+  if (nextAt && now() >= nextAt) {
+    await runSchedules();
+    v = await version();
+  }
+  const [rows, freshNext] = await Promise.all([
+    d.select<{ id: string; doc: string | null }>('SELECT id, published AS doc FROM $__cms_page WHERE published IS NOT NULL'),
+    nextSchedule(d),
+  ]);
+  cache = { db: d, version: v, set: toSet(rows), nextScheduleAt: freshNext };
   return cache.set;
 };
 
@@ -265,12 +284,15 @@ export const setSchedule = async (id: string, action: ScheduleAction, at: string
   const row: Schedule = { page_id: id, action, at, rev: action === 'publish' ? page.rev : 0, note: note.slice(0, 200), created_at: now(), created_by: user };
   await d.execute('DELETE FROM $__cms_schedule WHERE page_id = ? AND action = ?', [id, action]);
   await d.insertObject('$__cms_schedule', { ...row, doc: action === 'publish' ? JSON.stringify(page.draft) : undefined });
+  await bump();
   return row;
 };
 
 export const cancelSchedule = async (id: string, action: ScheduleAction) => {
   const d = await db();
-  return changed(await d.execute('DELETE FROM $__cms_schedule WHERE page_id = ? AND action = ?', [id, action])) > 0;
+  const ok = changed(await d.execute('DELETE FROM $__cms_schedule WHERE page_id = ? AND action = ?', [id, action])) > 0;
+  if (ok) await bump();
+  return ok;
 };
 
 /**
@@ -309,10 +331,3 @@ export const runSchedules = async (time = now()): Promise<number> => {
   if (n) await bump();
   return n;
 };
-
-/**
- * The scheduled pages are a job of lupine.api (Admin › Jobs): it looks every minute, on one server of the site. Again
- * (each app, a reloaded API: its own copy of this module): replaced.
- */
-export const startSchedules = () =>
-  defineJob('cms:pages', { every: 1 }, () => runSchedules(), { label: 'CMS: scheduled pages (publish, take offline)', quiet: true });

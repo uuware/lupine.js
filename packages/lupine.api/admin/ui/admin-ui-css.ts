@@ -246,6 +246,46 @@ const css: CssProps = {
     '.debug, .note': { color: '#8b949e' },
     '.step': { color: '#79c0ff', fontWeight: '600' },
   },
+  '.adm-fold-hint': {
+    marginTop: '12px',
+  },
+  '.adm-fold-toggle': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '4px 8px',
+    border: 'none',
+    borderRadius: '6px',
+    backgroundColor: 'transparent',
+    color: 'var(--adm-muted)',
+    font: 'inherit',
+    fontSize: '12px',
+    cursor: 'pointer',
+  },
+  '.adm-fold-toggle:hover': {
+    backgroundColor: 'var(--adm-hover)',
+    color: 'var(--primary-color)',
+  },
+  '.adm-fold-body': {
+    marginTop: '6px',
+    padding: '12px',
+    border: '1px solid var(--adm-line)',
+    borderRadius: '8px',
+    backgroundColor: 'var(--adm-back)',
+  },
+  '.adm-fold-sql': {
+    position: 'relative',
+  },
+  '.adm-fold-sql .adm-btn.icon': {
+    position: 'absolute',
+    top: '8px',
+    right: '8px',
+    color: '#c9d1d9',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  '.adm-fold-sql .adm-btn.icon:hover': {
+    backgroundColor: 'rgba(255,255,255,0.18)',
+  },
 
   // what the pages that were there before take from the app
   '&.adm-page, .adm-page': {

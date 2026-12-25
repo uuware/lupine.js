@@ -9,6 +9,7 @@ import {
   createLoad,
   Field,
   KeyValues,
+  LupineStateHint,
   toast,
   when,
 } from './ui/admin-ui';
@@ -127,6 +128,7 @@ export const AdminMaintenancePage = () => {
           )
         }
       </Card>
+      <LupineStateHint feature='Maintenance mode (shared across processes and servers)' />
     </AdminPage>
   );
 };

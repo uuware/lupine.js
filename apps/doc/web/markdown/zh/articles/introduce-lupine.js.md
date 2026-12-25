@@ -169,7 +169,7 @@ Lupine.js 是个小项目，团队也小，没有 React 那样的生态，也没
 
 ## 试一试
 
-- **GitHub**：[github.com/uuware/lupine.js](https://github.com/uuware/lupine.js)。点个 star，对我们的帮助比你想的要大。
+- **GitHub**：[github.com/uuware/lupine.js](https://github.com/uuware/lupine.js)。点个 star，下次想用的时候能找到这个项目。
 - **文档**：[uuware.github.io/lupine.js](https://uuware.github.io/lupine.js/)，可以从 [快速开始](https://uuware.github.io/lupine.js/zh/guide/quick-start) 看起。
 - **第一个应用**：`npx create-lupine@latest my-app`。
 

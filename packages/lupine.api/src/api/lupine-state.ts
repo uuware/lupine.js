@@ -11,12 +11,12 @@ import { apiCache } from './api-cache';
 
 const logger = new Logger('lupine-state');
 export const STATE_TABLE = 'lupine_state';
-/** the table of lupine.api 1.3.8 before it was published (its rows come over once, as backup:<name>) */
-const OLD_TABLE = 'lupine_backup';
+const MISSING_TTL_MS = 60000;
 
 export type StateRow = { name: string; value: string; updated_at?: string };
 
 const tableReady = new WeakMap<Db, Promise<boolean>>();
+const tableMissingUntil = new WeakMap<Db, number>();
 const tableNames = (db: Db) =>
   db.getAllTableNames().then(
     (names) => names.map((n) => String(n).toLowerCase()),
@@ -31,34 +31,34 @@ const lookForTable = (db: Db) => {
 };
 /** true when the table is there; create: made when it isn't */
 const stateTable = async (db: Db, create = false): Promise<boolean> => {
-  if (await (tableReady.get(db) || lookForTable(db))) return true;
-  tableReady.delete(db); // looked at again next time (another process may make it)
-  if (!create) return false;
+  if (!create && (tableMissingUntil.get(db) || 0) > Date.now()) return false;
+  if (await (tableReady.get(db) || lookForTable(db))) {
+    tableMissingUntil.delete(db);
+    return true;
+  }
+  tableReady.delete(db); // looked at again after MISSING_TTL_MS (another process may make it)
+  if (!create) {
+    tableMissingUntil.set(db, Date.now() + MISSING_TTL_MS);
+    return false;
+  }
+  tableMissingUntil.delete(db);
   const t = db.type;
   const text = t === 'oracle' ? 'CLOB' : t === 'sqlserver' || t === 'mssql' ? 'NVARCHAR(MAX)' : 'TEXT';
   const varchar = t === 'oracle' ? 'VARCHAR2(190)' : 'VARCHAR(190)';
+  // NOTE: Keep this DDL in sync with LUPINE_STATE_TABLE_SQL in packages/lupine.api/admin/ui/admin-ui.tsx
   await db
     .execute(`CREATE TABLE $__${STATE_TABLE} (name ${varchar} NOT NULL PRIMARY KEY, value ${text}, updated_at ${varchar})`)
-    .then(() => copyOldTable(db))
-    .catch((e) => logger.warn('state table: ' + e?.message)); // made by another process just now
-  if (!(await lookForTable(db))) throw new Error('The table of lupine.api (lupine_state) could not be made');
-  return true;
-};
-const copyOldTable = async (db: Db) => {
-  const old = db.replacePrefix(`$__${OLD_TABLE}`).toLowerCase();
-  if (!(await tableNames(db)).includes(old)) return;
-  const rows = await db.select<StateRow>(`SELECT name, value, updated_at FROM $__${OLD_TABLE}`);
-  for (const r of rows) {
-    // the claims of days are not needed any more
-    if (String(r.name).startsWith('day:')) continue;
-    await db
-      .execute(`INSERT INTO $__${STATE_TABLE} (name, value, updated_at) VALUES (?, ?, ?)`, ['backup:' + r.name, r.value, r.updated_at || ''])
-      .catch(() => undefined);
+    .catch((e) => logger.warn('state table: ' + e?.message)); // may lack CREATE privilege or was made by another process
+  if (!(await lookForTable(db))) {
+    throw new Error(
+      `The table $__${STATE_TABLE} does not exist and could not be created automatically (create it manually or via DB > Create Tables).`
+    );
   }
+  return true;
 };
 /** the tables that a restore leaves as they are (the state of this site, not of the backup) */
 export const isStateTable = (db: Db, name: string) =>
-  [STATE_TABLE, OLD_TABLE].some((t) => name.toLowerCase() === db.replacePrefix(`$__${t}`).toLowerCase());
+  name.toLowerCase() === db.replacePrefix(`$__${STATE_TABLE}`).toLowerCase();
 
 const stateDir = () => path.join(apiCache.getAppData().dataPath, '.lupine-state');
 const stateFile = (name: string) => path.join(stateDir(), encodeURIComponent(name));

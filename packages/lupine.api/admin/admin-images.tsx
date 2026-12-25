@@ -3,9 +3,50 @@ import { CssProps, getRenderPageProps } from 'lupine.web';
 import { ActionSheet, Toast } from 'lupine.native.components';
 import { createField } from 'lupine.web';
 import { baseUrl } from './service';
-import { confirmSheet, Icon, Meter, openDialog, promptSheet } from './ui/admin-ui';
+import { CollapsibleHint, confirmSheet, Icon, Meter, openDialog, promptSheet } from './ui/admin-ui';
 import { bindAdminUiCss } from './ui/admin-ui-css';
 export const isSafeFilename = (s: string): boolean => /^(?!\.)(?!.*\.\.)[A-Za-z0-9_\-#.]+$/.test(s);
+
+// NOTE: Keep this SQL in sync whenever install.sqlite.sql / install.mysql.sql is updated.
+const VIRTUAL_ALBUMS_TABLE_SQL = `-- SQLite (replace $__ with your table prefix, or run in DB > Run SQL)
+CREATE TABLE IF NOT EXISTS $__image_folder (
+  id INTEGER NOT NULL DEFAULT '0',
+  folder_id VARCHAR(10) NOT NULL DEFAULT '',
+  display_name VARCHAR(50) NOT NULL DEFAULT '',
+  parent_full_path VARCHAR(255) NOT NULL DEFAULT '',
+  full_path VARCHAR(255) NOT NULL DEFAULT '',
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS $__image (
+  id INTEGER NOT NULL DEFAULT '0',
+  file_id VARCHAR(20) NOT NULL DEFAULT '',
+  display_name VARCHAR(50) NOT NULL DEFAULT '',
+  parent_full_path VARCHAR(255) NOT NULL DEFAULT '',
+  version INTEGER NOT NULL DEFAULT '0',
+  updatetime INTEGER NOT NULL DEFAULT '0',
+  PRIMARY KEY (id)
+);
+
+-- MySQL / MariaDB
+CREATE TABLE IF NOT EXISTS $__image_folder (
+  id INTEGER NOT NULL AUTO_INCREMENT,
+  folder_id VARCHAR(10) NOT NULL DEFAULT '',
+  display_name VARCHAR(50) NOT NULL DEFAULT '',
+  parent_full_path VARCHAR(255) NOT NULL DEFAULT '',
+  full_path VARCHAR(255) NOT NULL DEFAULT '',
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS $__image (
+  id INTEGER NOT NULL AUTO_INCREMENT,
+  file_id VARCHAR(20) NOT NULL DEFAULT '',
+  display_name VARCHAR(50) NOT NULL DEFAULT '',
+  parent_full_path VARCHAR(255) NOT NULL DEFAULT '',
+  version INTEGER NOT NULL DEFAULT 0,
+  updatetime BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id)
+);`;
 
 const fetchImages = async (folder: string) => {
   const result = await getRenderPageProps().renderPageFunctions.fetchData(
@@ -492,6 +533,13 @@ export const AdminImagesPage = (props: AdminImagesPageProps) => {
       </div>
 
       <div class='a-img-show-box pt-m'>{imageListDom}</div>
+      {!props.handleSelectedUrl && (
+        <CollapsibleHint
+          title='Tables required ($__image_folder, $__image)'
+          text='Virtual Albums requires the $__image_folder and $__image tables. Create them using the SQL below (replace $__ with your table prefix, or run in DB > Run SQL), or use the DB > Create Tables page to create all missing tables from install.<db>.sql.'
+          sql={VIRTUAL_ALBUMS_TABLE_SQL}
+        />
+      )}
     </div>
   );
 };

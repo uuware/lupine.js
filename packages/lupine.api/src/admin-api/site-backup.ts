@@ -401,8 +401,8 @@ export const lastBackupMs = async () => {
   const last = (await listRuns()).find((r) => r.kind === 'backup' && r.status !== 'failed' && r.end);
   return last ? Math.max(0, Date.parse(last.end!) - Date.parse(last.at)) : 0;
 };
-/** how long the other processes take to see the maintenance mode (they read it every two seconds) */
-let settleMs = 3000;
+/** how long the other processes take to see the maintenance mode (they read it every ten seconds) */
+let settleMs = 11000;
 export const setMaintenanceSettle = (ms: number) => void (settleMs = ms);
 const HEARTBEAT_MS = 60000;
 const OPEN_FOR_MS = 10 * 60000;
