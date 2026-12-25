@@ -24,14 +24,19 @@ interface RequestInit {
   body?: any;
   signal?: AbortSignal | null;
   credentials?: string;
+  /** follow (default; what the app sent for one site, Authorization and Cookie, doesn't go on to another), manual or error */
   redirect?: string;
   cache?: string;
+  /** apps only: an answer that is larger is an error (default 256 MB, 0: no limit); files.download has none */
+  maxBytes?: number;
 }
 declare function fetch(url: string, init?: RequestInit): Promise<Response>;
 interface FormData {
   append(name: string, value: any, filename?: string): void;
 }
 declare var FormData: { new (): FormData };
+/** the random numbers of the system */
+declare var crypto: { getRandomValues<T extends ArrayBufferView>(into: T): T; randomUUID(): string };
 interface AbortSignal {
   readonly aborted: boolean;
   addEventListener(type: 'abort', fn: () => void): void;

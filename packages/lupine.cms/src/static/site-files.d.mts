@@ -5,6 +5,8 @@ export declare const addressIn: (path: string, lang: string, langs: string[]) =>
 export declare const cleanBase: (v: string) => string;
 export declare const keyOf: (address: string) => string;
 export declare const fileOf: (url: string) => string;
+/** a path inside of the folder it is written to */
+export declare const isSafeName: (name: string) => boolean;
 export declare const pageFile: (address: string) => string;
 export declare const staticHtml: (html: string, base: string, files: Set<string>) => string;
 export declare const publicAddress: (files: Map<string, Uint8Array>, from: string, to: string) => number;

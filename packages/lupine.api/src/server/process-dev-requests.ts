@@ -193,8 +193,14 @@ export async function processDevRequests(
   devToken?: string
 ) {
   if (req.locals.urlWithoutQuery === '/debug/native' && req.method === 'GET') {
-    if (!debug) handler403(res, `Unauthorized request.`);
-    else serveNativeBundle(req, res);
+    // (with the secret that lupine-native dev built into the app: a build has the keys of the .env in it, and the whole
+    // local network can reach this server)
+    const given = String(req.headers['x-dev-secret'] || '');
+    const secret = devToken ? CryptoUtils.sha256(`lupine native|${devToken}`).slice(0, 32) : '';
+    if (!debug || !secret || !CryptoUtils.timingSafeEqual(given, secret)) {
+      if (debug && !given) logger.warn('A native app asked for a build without its secret: update lupine.native.core and run lupine-native dev again.');
+      handler403(res, `Unauthorized request.`);
+    } else serveNativeBundle(req, res);
     return;
   }
 

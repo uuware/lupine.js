@@ -265,7 +265,8 @@ export const CmsFlowsPanel = (p: { initial?: string } = {}) => {
     if (r.status !== 'ok') return setError(r.message || r.code);
     setVersion(r.version);
     setDirty(false);
-    setError('');
+    // (saved all the same: what is not wise)
+    setError((r.warnings || []).map((x: any) => `${x.step ? x.step + ': ' : ''}${x.message}`).join(' '));
     await reload();
     const v = await call(`admin/flow?name=${encodeURIComponent(d.name)}`);
     if (v.status === 'ok') setVersions(v.versions || []);

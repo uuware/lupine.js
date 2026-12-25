@@ -13,6 +13,27 @@ const define = (name: string, value: any) => {
 
 define('self', g);
 
+// ---- random numbers of the system: they throw when there are none, never numbers that could be guessed
+
+const crypto = {
+  getRandomValues: <T extends ArrayBufferView>(into: T): T => {
+    if (!ArrayBuffer.isView(into) || into instanceof Float32Array || into instanceof Float64Array || into instanceof DataView) throw new TypeError('getRandomValues: an array of integers');
+    if (into.byteLength > 65536) throw new RangeError('getRandomValues: 65536 bytes at most');
+    const bytes: ArrayBuffer | undefined = services().callSync('random.bytes', into.byteLength);
+    if (bytes?.byteLength !== into.byteLength) throw new Error('getRandomValues: no random numbers here');
+    new Uint8Array(into.buffer, into.byteOffset, into.byteLength).set(new Uint8Array(bytes));
+    return into;
+  },
+  randomUUID: (): string => {
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 15) | 64;
+    b[8] = (b[8] & 63) | 128;
+    const hex = Array.from(b, (n) => (n + 256).toString(16).slice(1)).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  },
+};
+define('crypto', crypto);
+
 // ---- text
 
 class Encoder {
@@ -301,25 +322,60 @@ class Reply {
 // what fetch gives (the glue of wasm-bindgen asks: instanceof Response)
 define('Response', Reply);
 
+// The answer is kept in memory: at most maxBytes of it (256 MB; init.maxBytes). init.toFile: a good answer goes into that
+// file instead as it comes, the body is its size then (files.download).
+const MAX_BYTES = 256 * 1024 * 1024;
+const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+// The platforms don't follow redirects (a mini program does), fetch does it here as a browser: what the app sent for one
+// site (Authorization, Cookie) never goes on to another one, and https never to http
+const redirected = (status: number) => status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
+const checkAddress = (url: string) => {
+  if (!/^(https?:\/\/|asset:|data:)/i.test(url)) throw new TypeError(`fetch: only http and https addresses, not ${url.slice(0, 100)}`);
+};
+
 define('fetch', async (input: any, init: any = {}) => {
-  const url = String(input && input.url ? input.url : input);
+  let url = String(input && input.url ? input.url : input);
   const headers = new HeaderList(init.headers);
-  const body = await bodyOf(init.body, headers);
-  if (init.signal?.aborted) throw new Error('Aborted');
-  const list: string[] = [];
-  headers.forEach((v, k) => list.push(`${k}: ${v}`));
-  const request = services().call('http.fetch', (init.method || 'GET').toUpperCase(), url, list.join('\n'), body);
+  let body = await bodyOf(init.body, headers);
+  let method = String(init.method || 'GET').toUpperCase();
+  if (!TOKEN.test(method)) throw new TypeError(`fetch: not a method: ${method.slice(0, 40)}`);
+  // (a line break in a value would be another header)
+  headers.forEach((v, k) => {
+    if (!TOKEN.test(k) || /[\r\n\0]/.test(v)) throw new TypeError(`fetch: the header ${JSON.stringify(k.slice(0, 40))} has characters that can't be in one`);
+  });
+  checkAddress(url);
   const abort = new Promise<never>((_, fail) => init.signal?.addEventListener('abort', () => fail(new Error('Aborted'))));
-  // 4 bytes: size of the head. head: status \n final url \n name: value ...
-  const data: ArrayBuffer = await Promise.race([request, abort]);
-  const size = new DataView(data).getUint32(0, true);
-  const [status, finalUrl, ...lines] = new Decoder().decode(data.slice(4, 4 + size)).split('\n');
-  const reply = new HeaderList();
-  for (const line of lines) {
-    const i = line.indexOf(':');
-    if (i > 0) reply.append(line.slice(0, i).trim(), line.slice(i + 1).trim());
+  abort.catch(() => {});
+  for (let hops = 0; ; hops++) {
+    if (init.signal?.aborted) throw new Error('Aborted');
+    const list: string[] = [];
+    headers.forEach((v, k) => list.push(`${k}: ${v}`));
+    const request = services().call('http.fetch', method, url, list.join('\n'), body, init.maxBytes ?? MAX_BYTES, init.toFile || '');
+    // 4 bytes: size of the head. head: status \n final url \n name: value ...
+    const data: ArrayBuffer = await Promise.race([request, abort]);
+    const size = new DataView(data).getUint32(0, true);
+    const [code, finalUrl, ...lines] = new Decoder().decode(data.slice(4, 4 + size)).split('\n');
+    const status = Number(code);
+    const reply = new HeaderList();
+    for (const line of lines) {
+      const i = line.indexOf(':');
+      if (i > 0) reply.append(line.slice(0, i).trim(), line.slice(i + 1).trim());
+    }
+    const location = redirected(status) && init.redirect !== 'manual' ? reply.get('location') : null;
+    if (!location) return new Reply(status, finalUrl || url, reply, data.slice(4 + size));
+    if (init.redirect === 'error') throw new TypeError(`fetch: ${url} sends on to another address`);
+    if (hops >= 20) throw new TypeError(`fetch: ${url} sends on again and again`);
+    const from = new Address(url);
+    const to = new Address(location, url);
+    if (!/^https?:$/.test(to.protocol) || (from.protocol === 'https:' && to.protocol === 'http:')) throw new TypeError(`fetch: ${from.origin} sends on to ${to.href.slice(0, 100)}, which is not followed`);
+    if ((status === 303 && method !== 'GET' && method !== 'HEAD') || (status < 303 && method === 'POST')) {
+      method = 'GET';
+      body = null;
+      for (const k of ['content-type', 'content-length', 'content-encoding', 'content-language', 'content-location']) headers.delete(k);
+    }
+    if (to.origin !== from.origin) for (const k of ['authorization', 'proxy-authorization', 'cookie', 'host']) headers.delete(k);
+    url = to.href.replace(/#.*$/, '');
   }
-  return new Reply(Number(status), finalUrl || url, reply, data.slice(4 + size));
 });
 
 // ---- numbers: hermes.dll shows 1280 as 1,280.000; without Intl it is 1280

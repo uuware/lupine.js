@@ -96,5 +96,5 @@ export const checkPlatform = async ({ check, attempt, until }: Tools) => {
   check('requestReview', await away('requestReview', () => (console.log('TEST LATER review'), requestReview())), (v: unknown) => v === 'ok' || /AppGallery|not|error/.test(String(v)) || v === 'no answer');
   check('pickImages: left', await away('pickImages', () => pickImages(), true), (v: unknown) => Array.isArray(v) || v === 'no answer');
   check('pickFiles: left', await away('pickFiles', () => pickFiles({ types: 'audio/*,.mxl' }), true), (v: unknown) => Array.isArray(v) || v === 'no answer');
-  check('openURL: the browser', await away('openURL', () => openURL('https://example.com')), 'ok');
+  check('openURL: the browser', await away('openURL', () => openURL('https://example.com')), true);
 };

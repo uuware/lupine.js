@@ -260,7 +260,7 @@ export const checkPack = async (u: PackUpdater, mode: PackUpdate, now = false): 
   try {
     const s = readState();
     s.lastCheck = Date.now();
-    s.device ||= Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+    s.device ||= (globalThis as any).crypto.randomUUID().replace(/-/g, '');
     writeState(s);
     const code = previewCode();
     const extra = (code ? `&preview=${encodeURIComponent(code)}` : '') + (s.cannot ? `&cannot=${s.cannot.version}` : '');

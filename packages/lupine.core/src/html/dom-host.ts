@@ -1,6 +1,6 @@
 import type { Host } from '../render/host';
 import { setInputValue } from '../dom-value';
-import { BOOLEAN_ATTRS, checkTagName, cssName, cssOfProp, cssValue, isOn, isSafeAttrName, resolveClass, sanitizeAttr } from './html-props';
+import { BOOLEAN_ATTRS, checkTagName, cssName, cssOfProp, cssValue, isOn, isSafeAttrName, resolveClass, sanitizeAttr, SRCDOC } from './html-props';
 import { nativeHostOf, nativeHosts } from './native-hosts';
 
 // The renderer in a browser, with html elements (<div>, <svg> ...): lupine.web pages, and the components of
@@ -118,8 +118,9 @@ export const createDomHost = (options: DomHostOptions = {}): Host<any> => {
           el.defaultValue = value ?? '';
           return;
       }
-      const attr = name === 'htmlFor' ? 'for' : name;
+      const attr = name === 'htmlFor' ? 'for' : name === 'dangerouslySetSrcdoc' ? 'srcdoc' : name;
       const lower = attr.toLowerCase();
+      if (lower === 'srcdoc' && attr === name) return console.warn(SRCDOC);
       if (BOOLEAN_ATTRS.has(lower)) return el.toggleAttribute(lower, isOn(value));
       if (!isSafeAttrName(attr)) return;
       if (value === null || value === undefined) return el.removeAttribute(attr);

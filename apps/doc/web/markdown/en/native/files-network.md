@@ -94,12 +94,16 @@ await saveImage(photo); // photo library; the Pictures folder on desktops
 await share({ text: 'Hello', url: 'https://example.com', file: photo });
 await clipboard.set('text');
 await print(`${files.documents}/report.pdf`);
-await openURL('mailto:a@example.com');
+await openURL('mailto:a@example.com'); // true; false: an address that is never opened (javascript:, file:)
 ```
 
 ## Network
 
-`fetch`, `Headers`, `FormData`, `AbortController`, `URL`, `WebSocket`, `TextEncoder` and timers are globals on all platforms.
+`fetch`, `Headers`, `FormData`, `AbortController`, `URL`, `WebSocket`, `TextEncoder`, `crypto` (`getRandomValues`, `randomUUID`) and timers are globals on all platforms.
+
+- `fetch` follows redirects as a browser does (`redirect: 'manual'` and `'error'` too). What the app sent for one site, `Authorization` and `Cookie`, never goes on to another one, and an `https` address never leads to `http`. Headers with a name of your own (`X-Token`) do go on: use `Authorization` for a session.
+- An answer of more than 256 MB is an error (`maxBytes`: another limit, `0` none). `files.download` writes the file as it comes, without a limit.
+- `crypto` gives the random numbers of the system; where there are none it throws. `Math.random` is not for codes, tokens or keys.
 
 ```tsx
 import { createSignal, networkState, onCleanup, Text } from 'lupine.native.core';

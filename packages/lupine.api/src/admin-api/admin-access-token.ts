@@ -7,11 +7,13 @@ import { loginGuard } from './admin-api-helper';
  * tokens page, or <DEV_ADMIN_USER>:<password>. Wrong keys count as failed logins of the client (loginGuard).
  * ok: it may; locked: too many wrong keys from this client (answer with loginGuard.sendLocked); wrong: it may not.
  */
+// (failures of keys: a sign-in with a name of the admin doesn't take them back)
+const KEY = '#key';
 export const checkAccessToken = async (req: ServerRequest, accessToken: unknown): Promise<'ok' | 'locked' | 'wrong'> => {
-  if (!(await loginGuard.begin(req))) return 'locked';
+  if (!(await loginGuard.begin(req, KEY))) return 'locked';
   const token = typeof accessToken === 'string' ? accessToken : '';
   if (token && (await adminTokenHelper.validateToken(token))) {
-    loginGuard.clear(req);
+    loginGuard.clear(req, KEY);
     return 'ok';
   }
   const envPass = process.env[DEV_ADMIN_PASS_KEY_NAME] || '';
@@ -21,7 +23,7 @@ export const checkAccessToken = async (req: ServerRequest, accessToken: unknown)
     // username:password (layered scrypt)
     const password = token.substring(prefix.length);
     if (password.length <= 256 && (await CryptoUtils.verifyPasswordLayeredAsync(password, envPass)).valid) {
-      loginGuard.clear(req);
+      loginGuard.clear(req, KEY);
       return 'ok';
     }
   }

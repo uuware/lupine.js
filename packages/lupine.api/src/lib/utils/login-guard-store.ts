@@ -7,7 +7,9 @@ const envNumber = (name: string, fallback: number) => {
   return value > 0 ? value : fallback;
 };
 
-type LoginGuardRecord = { count: number; lockedUntil: number; lastAttempt: number };
+// by: the failures of each name that was tried (a sign-in takes back those of its own name only: somebody with an
+// account of their own could otherwise clear their guesses of another's password)
+type LoginGuardRecord = { count: number; lockedUntil: number; lastAttempt: number; by: Map<string, number> };
 
 export class LoginGuardStore {
   private records = new Map<string, LoginGuardRecord>();
@@ -35,15 +37,16 @@ export class LoginGuardStore {
     return record.lockedUntil > now ? record.lockedUntil - now : 0;
   }
 
-  fail(key: string, now = Date.now()): number {
+  fail(key: string, now = Date.now(), who = ''): number {
     let record = this.records.get(key);
     if (!record || this.expired(record, now)) {
-      record = { count: 0, lockedUntil: 0, lastAttempt: now };
+      record = { count: 0, lockedUntil: 0, lastAttempt: now, by: new Map() };
       this.records.delete(key);
       this.makeRoom(now);
     }
     if (record.lockedUntil > now) return 0;
     record.count++;
+    record.by.set(who, (record.by.get(who) || 0) + 1);
     record.lastAttempt = now;
     this.records.set(key, record);
     if (record.count >= this.maxFailures) {
@@ -54,15 +57,30 @@ export class LoginGuardStore {
   }
 
   /** one failure less; the lock that it caused goes too */
-  undo(key: string) {
-    const record = this.records.get(key);
-    if (!record) return;
-    if (--record.count <= 0) this.records.delete(key);
-    else if (record.count < this.maxFailures) record.lockedUntil = 0;
+  undo(key: string, who = '') {
+    this.less(key, who, 1);
   }
 
-  clear(key: string) {
+  /** who signed in: the failures with this name are forgotten, those with other names stay */
+  clear(key: string, who = '') {
+    this.less(key, who, Infinity);
+  }
+
+  /** forgets the key, whatever the names */
+  forget(key: string) {
     this.records.delete(key);
+  }
+
+  private less(key: string, who: string, most: number) {
+    const record = this.records.get(key);
+    if (!record) return;
+    const its = record.by.get(who) || 0;
+    const n = Math.min(its, most);
+    if (its - n > 0) record.by.set(who, its - n);
+    else record.by.delete(who);
+    record.count -= n;
+    if (record.count <= 0) this.records.delete(key);
+    else if (record.count < this.maxFailures) record.lockedUntil = 0;
   }
 
   get size() {

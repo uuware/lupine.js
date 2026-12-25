@@ -61,8 +61,8 @@ const stateTable = async (db: Db, create = false): Promise<boolean> => {
 export const isStateTable = (db: Db, name: string) =>
   name.toLowerCase() === db.replacePrefix(`$__${STATE_TABLE}`).toLowerCase();
 
-const stateDir = () => path.join(apiCache.getAppData().dataPath, '.lupine-state');
-const stateFile = (name: string) => path.join(stateDir(), encodeURIComponent(name));
+// (a dot is written %2E: a file with one is being written, and '..' is no other folder)
+const encodeName = (name: string) => encodeURIComponent(name).replace(/\./g, '%2E');
 /** LIKE 'prefix%' up to the first character that LIKE reads (the rows are checked again) */
 const likeOf = (prefix: string) => prefix.split(/[%_\\[]/)[0] + '%';
 
@@ -77,48 +77,88 @@ type StateStore = {
   remove(name: string): Promise<void>;
 };
 
-/** in files of the data folder (.lupine-state): the processes of one server see the same, whatever the database does */
-export const fileState: StateStore = {
-  get: (name) => fs.readFile(stateFile(name), 'utf8').catch(() => null),
-  async set(name, value) {
-    await fs.mkdir(stateDir(), { recursive: true, mode: 0o700 });
-    const tmp = stateFile(name) + '.' + process.pid + '.' + Math.random().toString(36).slice(2, 6);
-    await fs.writeFile(tmp, value, { mode: 0o600 });
-    await fs.rename(tmp, stateFile(name));
-  },
-  async claim(name, value) {
-    await fs.mkdir(stateDir(), { recursive: true, mode: 0o700 });
-    return fs.writeFile(stateFile(name), value, { flag: 'wx', mode: 0o600 }).then(
-      () => true,
-      () => false
-    );
-  },
-  async swap(name, old, value) {
-    // one process of all moves the old file away, then the place is free for one
-    const away = stateFile(name) + '.' + process.pid + '.' + Math.random().toString(36).slice(2, 6);
-    if ((await this.get(name)) !== old) return false;
-    if (!(await fs.rename(stateFile(name), away).then(() => true, () => false))) return false;
-    const mine = (await fs.readFile(away, 'utf8').catch(() => null)) === old;
-    const done = mine ? await this.claim(name, value) : false;
-    if (!mine) await fs.link(away, stateFile(name)).catch(() => undefined); // a newer one: back
-    await fs.rm(away, { force: true });
-    return done;
-  },
-  async list(prefix) {
-    const out: StateRow[] = [];
-    for (const name of await this.names(prefix)) {
-      const value = await this.get(name);
-      if (value !== null) out.push({ name, value });
-    }
-    return out;
-  },
-  async names(prefix) {
-    const files = await fs.readdir(stateDir()).catch(() => [] as string[]);
-    // (with a dot: a file being written)
-    return files.filter((f) => !f.includes('.')).map((f) => decodeURIComponent(f)).filter((n) => n.startsWith(prefix));
-  },
-  remove: (name) => fs.rm(stateFile(name), { force: true }),
+// files of versions before the dots were encoded get their names of now (the runs of the jobs had one with a dot and
+// were not found again); what a process left half-written goes after a day. Once a process and folder
+const tidied = new Map<string, Promise<void>>();
+const tidy = (dir: string) => {
+  let p = tidied.get(dir);
+  if (!p) {
+    p = (async () => {
+      for (const f of await fs.readdir(dir).catch(() => [] as string[])) {
+        if (!f.includes('.')) continue;
+        const file = path.join(dir, f);
+        if (!/\.\d+\.[a-z0-9]{1,4}$/.test(f)) await fs.rename(file, path.join(dir, f.replace(/\./g, '%2E'))).catch(() => undefined);
+        else if (Date.now() - ((await fs.stat(file).catch(() => null))?.mtimeMs || Date.now()) > 86400000) await fs.rm(file, { force: true });
+      }
+    })();
+    tidied.set(dir, p);
+  }
+  return p;
 };
+
+/** in files of a data folder (.lupine-state; of this app when none is said) */
+export const fileStateOf = (dataPath?: string): StateStore => {
+  const dir = async () => {
+    const d = path.join(dataPath || apiCache.getAppData().dataPath, '.lupine-state');
+    await tidy(d);
+    return d;
+  };
+  const fileOf = async (name: string) => path.join(await dir(), encodeName(name));
+  const half = (file: string) => file + '.' + process.pid + '.' + Math.random().toString(36).slice(2, 6);
+  return {
+    get: async (name) => fs.readFile(await fileOf(name), 'utf8').catch(() => null),
+    async set(name, value) {
+      const file = await fileOf(name);
+      await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+      const tmp = half(file);
+      await fs.writeFile(tmp, value, { mode: 0o600 });
+      await fs.rename(tmp, file);
+    },
+    async claim(name, value) {
+      const file = await fileOf(name);
+      await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+      return fs.writeFile(file, value, { flag: 'wx', mode: 0o600 }).then(
+        () => true,
+        () => false
+      );
+    },
+    async swap(name, old, value) {
+      // one process of all moves the old file away, then the place is free for one
+      const file = await fileOf(name);
+      const away = half(file);
+      if ((await this.get(name)) !== old) return false;
+      if (!(await fs.rename(file, away).then(() => true, () => false))) return false;
+      const mine = (await fs.readFile(away, 'utf8').catch(() => null)) === old;
+      const done = mine ? await this.claim(name, value) : false;
+      if (!mine) await fs.link(away, file).catch(() => undefined); // a newer one: back
+      await fs.rm(away, { force: true });
+      return done;
+    },
+    async list(prefix) {
+      const out: StateRow[] = [];
+      for (const name of await this.names(prefix)) {
+        const value = await this.get(name);
+        if (value !== null) out.push({ name, value });
+      }
+      return out;
+    },
+    async names(prefix) {
+      const files = await fs.readdir(await dir()).catch(() => [] as string[]);
+      const names: string[] = [];
+      for (const f of files) {
+        if (f.includes('.')) continue; // being written
+        try {
+          const n = decodeURIComponent(f);
+          if (n.startsWith(prefix)) names.push(n);
+        } catch {} // not one of ours
+      }
+      return names;
+    },
+    remove: async (name) => fs.rm(await fileOf(name), { force: true }),
+  };
+};
+/** in files of the data folder (.lupine-state): the processes of one server see the same, whatever the database does */
+export const fileState: StateStore = fileStateOf();
 
 const dbState = (db: Db): StateStore => ({
   async get(name) {
@@ -189,6 +229,8 @@ export const lupineState = {
   /** the names that start with prefix (without reading the values) */
   names: (prefix: string) => now().names(prefix),
   remove: (name: string) => now().remove(name),
+  /** value takes the place of old, if that is still there (one of all processes and servers gets true) */
+  swap: (name: string, old: string, value: string) => now().swap(name, old, value),
   /** removes the rows of prefix whose names sort before the name (prefix + an ISO time: the older ones) */
   async removeBefore(prefix: string, name: string) {
     for (const n of await this.names(prefix)) if (n < name) await this.remove(n);

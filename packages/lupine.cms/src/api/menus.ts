@@ -4,7 +4,7 @@ import type { MenuView, PageDoc, SiteInfo, Value } from '../shared/model';
 import { sameLang } from '../shared/model';
 import { resolveValue } from '../shared/values';
 import { findRoute, splitLang } from '../shared/routes';
-import { fillPath, menuIdsOf, resolveMenuIn } from '../shared/menus';
+import { fillPath, mayOpen, menuIdsOf, resolveMenuIn } from '../shared/menus';
 import { bindFilter, Filter } from '../shared/collections';
 import { DocSet, draftSet, getSite, publishedSet } from './store';
 import { getCollection, listRecords, Who } from './collections';
@@ -65,7 +65,8 @@ export const resolveMenus = async (docs: (PageDoc | undefined)[], ctx: MenuConte
   for (const id of ids) {
     if (into[id]) continue;
     const doc = pickDoc(ctx.set, ctx.lang, id);
-    if (doc?.kind === 'menu') into[id] = await resolveMenu(doc, ctx, panels);
+    // (a menu with an access of its own is not there for others)
+    if (doc?.kind === 'menu' && (ctx.editor || mayOpen(doc, ctx.user))) into[id] = await resolveMenu(doc, ctx, panels);
   }
   return into;
 };
@@ -90,7 +91,7 @@ export const menuAlone = async (
   const split = splitLang((q.path || '/').split('?')[0], site.langs);
   const lang = split.lang || (q.lang && sameLang(site.langs, q.lang)) || site.langs[0];
   const doc = pickDoc(set, lang, id);
-  if (doc?.kind !== 'menu') return { menu: null, panels: {} };
+  if (doc?.kind !== 'menu' || (!q.draft && !mayOpen(doc, user))) return { menu: null, panels: {} };
   const shown = q.pageId ? { pageId: q.pageId, params: q.params || {} } : pageOfPath(set, split.path);
   const panels = new Set<string>();
   const who = async (): Promise<Who> => ({ user, ...(q.draft ? { editor: true } : {}) });
@@ -98,7 +99,7 @@ export const menuAlone = async (
   const out: { [id: string]: PageDoc } = {};
   for (const p of panels) {
     const g = pickDoc(set, lang, p);
-    if (g && g.kind !== 'menu') out[p] = g;
+    if (g && g.kind !== 'menu' && (q.draft || mayOpen(g, user))) out[p] = g;
   }
   return { menu, panels: out };
 };

@@ -36,7 +36,7 @@ const pgTypes = {
 
 /**
  * The SQL of the code for PostgreSQL: `?` → $1, $2 …; `name` → "name"; LIKE → ILIKE (no case, as MySQL and SQLite).
- * Quoted text ('…', "…", $$…$$) and comments are kept as they are.
+ * Quoted text ('…', E'…', "…", $$…$$) and comments are kept as they are.
  */
 export const toPostgresSql = (sql: string): string => {
   let out = '';
@@ -45,9 +45,12 @@ export const toPostgresSql = (sql: string): string => {
   for (let i = 0; i < len; ) {
     const c = sql[i];
     if (c === "'" || c === '"') {
+      // E'it\\'s': a backslash takes the next character with it
+      const escapes = c === "'" && /(?:^|[^A-Za-z0-9_$])E$/i.test(out.slice(-2));
       let j = i + 1;
       while (j < len) {
-        if (sql[j] === c) {
+        if (escapes && sql[j] === '\\') j += 2;
+        else if (sql[j] === c) {
           if (sql[j + 1] === c) j += 2;
           else break;
         } else j++;
@@ -69,8 +72,8 @@ export const toPostgresSql = (sql: string): string => {
       const end = j < 0 ? len : j + 2;
       out += sql.slice(i, end);
       i = end;
-    } else if (c === '$' && /^\$[A-Za-z_]*\$/.test(sql.slice(i))) {
-      const tag = /^\$[A-Za-z_]*\$/.exec(sql.slice(i))![0];
+    } else if (c === '$' && /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.test(sql.slice(i))) {
+      const tag = /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.exec(sql.slice(i))![0];
       const j = sql.indexOf(tag, i + tag.length);
       const end = j < 0 ? len : j + tag.length;
       out += sql.slice(i, end);

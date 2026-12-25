@@ -34,6 +34,7 @@ const all = () => notifications.cancelAll();
 const badge = () => notifications.setBadge(3); // iOS、macOS、安装的网页应用；0 去掉
 ```
 
+- `source` 说明点击来自哪里：`'local'`（应用自己发的通知）、`'push'` 或 `'unknown'`。在 Android 和 HarmonyOS 上，别的应用可以伪造点击来启动你的应用，系统显示的推送看起来也一样：两者都是 `'unknown'`。遇到 `'unknown'` 只跳转到应用里的页面，不要直接付款、删除或发送。
 - 同一个 `id` 会替换之前的。
 - Android：时间会有几分钟误差；重启后恢复。
 - Windows 和网页：只在应用运行时出现。

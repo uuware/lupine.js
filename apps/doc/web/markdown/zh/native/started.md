@@ -186,7 +186,7 @@ const text = Platform.select({ ios: 'iPhone', android: 'Android', default: '其�
 
 `--hermes=prebuilt`（或在 `lupineNative` 里写 `"hermes": "prebuilt"`）改用 Meta 和 Microsoft 预编译的库：不用等待，但程序更大。
 
-编译器 `hermesc` 和引擎必须是同一个版本，所以它们一起选定：新环境会选用所有平台都有的最新稳定版本，并写进那个文件夹里的 `hermes.json`；之后不会自己改变。
+编译器 `hermesc` 和引擎必须是同一个版本，所以它们一起选定：新环境会选用在所有平台上通过了测试的版本（它的校验值写在 lupine.native.core 里），并写进那个文件夹里的 `hermes.json`；之后不会自己改变。
 
 ```bash
 npx lupine-native hermes                           # 当前版本、测试过的版本和最新版本

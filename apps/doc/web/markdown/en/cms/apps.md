@@ -104,14 +104,14 @@ useAlipayPayments();
 
 `PAY_ORIGIN` (`https://shop.example.com`) is the address the providers are given (to call back, to come back to); without it, the one the payer used. Every call back is checked: its signature, and that its amount and currency are the payment's. A provider of your own: `definePaymentProvider({ name, start(p, ctx), notify(req) })`, `ctx` has `returnUrl`, `notifyUrl`, `ip`, `userAgent`.
 
-**Purchases in the apps** (App Store, Google Play) go through RevenueCat (`lupine.native.plugins/purchases` in the app; the app signs the member in with `Purchases.logIn('m12')`). Its webhook gives and takes roles of members:
+**Purchases in the apps** (App Store, Google Play) go through RevenueCat (`lupine.native.plugins/purchases` in the app; the app signs the member in with `Purchases.logIn(purchaseId)`, `purchaseId` of `/api/cms/member/me`: nobody can guess it). Its webhook gives and takes roles of members:
 
 ```ts
 import { useRevenueCat } from 'lupine.cms/revenuecat';
 useRevenueCat({ roles: { premium: 'vip' } }); // entitlement → role; default the entitlement's id
 ```
 
-The webhook of RevenueCat: `https://<site>/api/cms/hook/revenuecat`, its Authorization header `REVENUECAT_WEBHOOK_AUTH` of `.env`. A purchase or renewal adds the roles, the end of the subscription or a refund removes them, a transfer moves them; purchases of the sandbox (TestFlight, test accounts) count only on a dev server, or with `sandbox: true`; `admin`, `editor`, `staff` are never given unless named in `roles`. Pages, collections and flows then let the role see more. Your own hooks of code: `defineCmsWebhook(name, handler)` (`/api/cms/hook/<name>`).
+The webhook of RevenueCat: `https://<site>/api/cms/hook/revenuecat`, its Authorization header `REVENUECAT_WEBHOOK_AUTH` of `.env`. With `REVENUECAT_SECRET_KEY` (sk_…) the site asks RevenueCat after each event what the member has now and sets the roles by that (a change to a smaller subscription, a transfer); without it the events alone count. Apps that still sign in with `m12` go on working; `plainIds: false` ends that. A purchase or renewal adds the roles, the end of the subscription or a refund removes them, a transfer moves them; purchases of the sandbox (TestFlight, test accounts) count only on a dev server, or with `sandbox: true`; `admin`, `editor`, `staff` are never given unless named in `roles`. Pages, collections and flows then let the role see more. Your own hooks of code: `defineCmsWebhook(name, handler)` (`/api/cms/hook/<name>`).
 
 ## Push to the apps
 

@@ -320,7 +320,7 @@ export const createChunkKeyPayload = (chunkNumber: number, totalChunks: number, 
 });
 
 /**
- * Validates chunk sequence metadata and consumes the single-use chunk nonce to block replay inflation.
+ * Validates chunk sequence metadata and consumes (this worker only: useChunkKey is for all of them) the single-use chunk nonce to block replay inflation.
  */
 export const validateAndConsumeChunkKey = (
   decryptedKey: any,

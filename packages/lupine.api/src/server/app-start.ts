@@ -16,6 +16,8 @@ import { loadSsrRoots } from './app-load-roots';
 import { ServerControlProxyServer } from './server-control-proxy-server';
 import { getRealtimeWorker, initRealtimePrimary } from './realtime';
 import { getLoginGuardWorker, initLoginGuardPrimary } from './login-guard';
+import { getSharedLimitWorker, initSharedLimitPrimary } from './shared-limit';
+import { clientIpPolicy } from '../lib/utils/client-ip';
 import { getJobLeaderWorker, initJobLeaderPrimary } from './job-leader';
 
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
@@ -81,6 +83,7 @@ class AppStart {
       appCache.set(AppCacheGlobal, AppCacheKeys.REALTIME, getRealtimeWorker());
       appCache.set(AppCacheGlobal, AppCacheKeys.LOGIN_GUARD, getLoginGuardWorker());
       appCache.set(AppCacheGlobal, AppCacheKeys.JOB_LEADER, getJobLeaderWorker());
+      appCache.set(AppCacheGlobal, AppCacheKeys.SHARED_LIMIT, getSharedLimitWorker());
 
       HostToPath.setHostToPathList(props.apiConfig.webHostMap);
       await appHelper.loadApi(props.apiConfig);
@@ -93,6 +96,7 @@ class AppStart {
       initRealtimePrimary();
       initLoginGuardPrimary();
       initJobLeaderPrimary();
+      initSharedLimitPrimary();
 
       const spawnWorker = () => {
         const worker = cluster.fork();
@@ -170,8 +174,21 @@ class AppStart {
     }
   }
 
+  // what to know at the start (one worker says it)
+  private warnAtStart(bindIp: string) {
+    if (cluster.worker && cluster.worker.id > 1) return;
+    console.log(`${process.pid} - Address of the clients: ${clientIpPolicy()}`);
+    const open = [
+      ...(process.env.NODE_ENV === 'development' || this.debug ? ['the tools of a development server (/debug, the bundles of the apps, answers with details)'] : []),
+    ];
+    if (open.length && !/^(127\.|::1$|localhost$)/.test(bindIp)) {
+      console.warn(`${process.pid} - !!! This server listens on ${bindIp}, so other machines can reach it, with these open: ${open.join('; ')}. Not on the internet; BIND_IP=127.0.0.1 for this machine only.`);
+    }
+  }
+
   async initServer(config: ServerConfigProps, devToken: string) {
     const bindIp = config.bindIp || '::';
+    this.warnAtStart(bindIp);
     const httpPort = config.httpPort;
     const httpsPort = config.httpsPort;
     const sslKeyPath = config.sslKeyPath || '';

@@ -19,7 +19,16 @@ export interface RouteAnswer {
 
 let server = '';
 /** the site of an app ('https://example.com'); in a browser the page's own site */
-export const setCmsServer = (url: string) => (server = url.replace(/\/+$/, ''));
+export const setCmsServer = (url: string) => {
+  // the member's token goes there and the pages come from there: over http anybody on the way reads and changes them
+  if (Platform.OS !== 'web' && /^http:\/\//i.test(url) && !isLocalHost(url)) throw new Error(`setCmsServer: ${url}: the site of an app needs https:// (http:// only on this machine and the local network).`);
+  return (server = url.replace(/\/+$/, ''));
+};
+/** this machine, or one of the local network (a development server) */
+const isLocalHost = (url: string) => {
+  const host = (/^https?:\/\/(\[[^\]]*\]|[^/:?#]*)/i.exec(url)?.[1] || '').toLowerCase();
+  return /^(localhost|.*\.(localhost|local|lan|internal|test)|[^.:[\]]+|127\..*|10\..*|192\.168\..*|169\.254\..*|172\.(1[6-9]|2\d|3[01])\..*|\[(::1|f[cd].*|fe80.*)\])$/.test(host);
+};
 export const cmsServer = () => server;
 let mediaBase = '';
 /** where the media are when not on the server (MEDIA_PUBLIC_URL, told by the route answers) */
@@ -342,6 +351,18 @@ export interface DataAnswer {
  * list { c, filter, sort, limit, offset, fields, expand }, get { c, id }, create { c, data }, update { c, id, data },
  * delete { c, id }. Never throws: a failure is { status: 'error', code }.
  */
+/** the token of the check that it is a person (window.cmsHuman of the site, see defineHumanCheck), as a header */
+const humanHeader = async (action: 'register' | 'phone' | 'forgot' | 'form'): Promise<{ [k: string]: string }> => {
+  const ask = (globalThis as any).cmsHuman;
+  if (typeof ask !== 'function') return {};
+  try {
+    const token = await ask(action);
+    return typeof token === 'string' && token ? { 'X-Human': token } : {};
+  } catch {
+    return {};
+  }
+};
+
 /**
  * Runs a flow on the server (a form's, a button's): its answer (output), or the errors of fields. check: only its
  * checks (a page that asks to confirm before it saves). Never throws.
@@ -352,7 +373,7 @@ export const cmsFlow = async (flow: string, input: unknown, mode: 'check' | 'sav
   try {
     const response = await fetch(server + '/api/cms/flow/run', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(await sentHeaders()) },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(await sentHeaders()), ...(mode === 'save' ? await humanHeader('form') : {}) },
       credentials: 'include',
       body: JSON.stringify({ flow, input, mode, ...(hp ? { _hp: hp } : {}) }),
     } as any);
@@ -383,7 +404,7 @@ export const cmsData = async (action: 'list' | 'get' | 'create' | 'update' | 'de
       server + url,
       (read
         ? { headers: { Accept: 'application/json', ...(await sentHeaders()) }, credentials: 'include' }
-        : { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(await sentHeaders()) }, credentials: 'include', body: JSON.stringify(args) }) as any,
+        : { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(await sentHeaders()), ...(action === 'create' ? await humanHeader('form') : {}) }, credentials: 'include', body: JSON.stringify(args) }) as any,
     );
     const json: any = await response.json().catch(() => null);
     reached();
@@ -411,7 +432,10 @@ export const cmsMember = async (kind: 'login' | 'register' | 'password' | 'profi
   try {
     const response = await fetch(server + `/api/cms/member/${kind}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(await sentHeaders()) },
+      headers: {
+        'Content-Type': 'application/json', Accept: 'application/json', ...(await sentHeaders()),
+        ...(kind === 'register' || kind === 'forgot' ? await humanHeader(kind) : kind === 'phone-code' ? await humanHeader('phone') : {}),
+      },
       credentials: 'include',
       body: JSON.stringify(input),
     } as any);
@@ -439,21 +463,33 @@ export const cmsMember = async (kind: 'login' | 'register' | 'password' | 'profi
 };
 
 export type MemberProvider = 'apple' | 'google' | 'wechat' | 'weapp' | 'douyin';
-/** what the app gets from Apple, Google, WeChat (lupine.native.plugins): { token, nonce, name } or { code }; null: cancelled */
-export type MemberProof = (provider: MemberProvider) => Promise<{ [k: string]: unknown } | null>;
+/**
+ * What the app gets from Apple, Google, WeChat (lupine.native.plugins): { token, nonce, name } or { code, state }; null:
+ * cancelled. o.nonce: a nonce of the site for this sign-in, to give to the plugin and send back ('' with an older site)
+ */
+export type MemberProof = (provider: MemberProvider, o: { nonce: string }) => Promise<{ [k: string]: unknown } | null>;
 let proofOf: MemberProof | null = null;
 /**
  * How the app signs in with another account (the action member.with): it asks the plugin and gives what it got.
- *   setMemberProof(async (p) => p === 'apple' ? await AppleSignIn.signIn() : p === 'google' ? { token: await GoogleSignIn.signIn({ webClientId }) } : null)
+ *   setMemberProof(async (p, { nonce }) => p === 'apple' ? await AppleSignIn.signIn({ nonce }) : p === 'google' ? { token: await GoogleSignIn.signIn({ webClientId, nonce }), nonce } : null)
  * In a mini program (weapp, douyin) the code of mini.login is used without it.
  */
 export const setMemberProof = (fn: MemberProof | null) => void (proofOf = fn);
+const siteNonce = async (): Promise<string> => {
+  try {
+    const r = await fetch(server + '/api/cms/member/nonce', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(await sentHeaders()) }, credentials: 'include', body: '{}' } as any);
+    const j: any = await r.json();
+    return typeof j?.nonce === 'string' ? j.nonce : '';
+  } catch {
+    return '';
+  }
+};
 /** signs in with another account; code 'cancelled' when the member stopped */
 export const cmsMemberWith = async (provider: MemberProvider): Promise<DataAnswer> => {
   let proof: { [k: string]: unknown } | null = null;
   try {
     if ((provider === 'weapp' && Platform.OS === 'weapp') || (provider === 'douyin' && Platform.OS === 'douyin')) proof = { code: await (globalThis as any).native?.call('mini.login') };
-    else if (proofOf) proof = await proofOf(provider);
+    else if (proofOf) proof = await proofOf(provider, { nonce: await siteNonce() });
     else return { status: 'error', code: 'no_login', message: `Signing in with ${provider} is not set up in this app.` };
   } catch (e: any) {
     if (String(e?.message || e) === 'cancelled') return { status: 'error', code: 'cancelled', message: '' };

@@ -36,7 +36,7 @@ npm run start-production
 dist/release/my-app/
   dist/server_root/    server、<app>_web、<app>_api、<app>_data
   dist/log/            放日志文件
-  .env、.env.development、.env.production    目录里还没有时才复制，权限 0600
+  .env、.env.production、--env 指定的文件    目录里还没有时才复制，权限 0600
   SSL_KEY_PATH / SSL_CRT_PATH 指向的证书（相对路径），私钥权限 0600
   package.json         "start-production"，以及 bundle 运行时加载的包
 ```
@@ -130,6 +130,7 @@ server {
 - **数据库**：MySQL 或 PostgreSQL（[数据库](database)）；SQLite 是一台服务器上的文件。
 - **应用写的文件**：数据目录放在共享卷上，或者用对象存储。lupine.cms 用 `useS3Media()` 把媒体和 App 包放到 S3；自己的代码可以用 `lupine.api/s3` 的 `S3Client`（AWS S3、R2、OSS、COS、MinIO；用 node 的 crypto 签名，不需要 SDK）。
 - **客户端地址**：设置 `CLIENT_IP_HEADER` 和 `TRUSTED_PROXY_HOPS`（[安全](security)），否则登录锁定会按代理的地址计数。
+- **次数限制**：设 `SHARED_LIMITS=db`，验证码、上传、邮件和密码尝试在数据库里一起计数；不设时每个 pod 各自计数。
 - **定时任务和备份**：[定时任务](jobs)的每一次（包括整站备份）只由一个 pod 去做（在数据库里抢占）；备份请存到 S3、WebDAV 或云盘，不要只放在某个 pod 的数据目录里（[数据库 › 整站备份](database)）。备份时间只在一个 pod 上设定（设置存在数据目录里）；共享数据目录时在哪个上设都行。维护模式也存在数据库里，所有 pod 一起暂停、一起恢复。
 
 CDN 能缓存什么，看服务器返回的头：
@@ -172,7 +173,7 @@ lupine-build --env=.env.production --deploy=https://shop.example.com --put=./log
 | --- | --- |
 | `--app=<app>`、`--to=<app>` | 本地的应用，以及它在服务器上的名字（不同时） |
 | `--parts=` | `web`（`<app>_web` 的所有文件）、`api`、`server`（`index.js`、`server-loader.js`）、`env`（替换服务器的 env 文件）；默认 `web,api` |
-| `--env-dir=`、`--env-files=` | 要发送的 env 文件在哪里、发送哪些（`.env,.env.production`） |
+| `--env-dir=`、`--env-files=` | 要发送的 env 文件在哪里、发送哪些（默认 `.env,.env.production`；`.env.development` 会打开调试工具和模拟支付，只有写明时才发送） |
 | `--release=<folder>` | 发送 `--release` 在那个目录里打包的结果 |
 | `--backup` | 服务器保留每个被替换文件的副本 |
 | `--put=<file> --to=<root>:<path>` | 把一个文件放进 `web`、`data`、`log`（`server`、`project` 需要 `DEV_ENABLE_FILES=true`）；`--overwrite` |

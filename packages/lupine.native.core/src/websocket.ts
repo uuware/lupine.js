@@ -57,10 +57,13 @@ class Socket {
 
   constructor(readonly url: string, protocols: string | string[] = []) {
     if (!/^wss?:\/\//i.test(url)) throw new SyntaxError(`not a WebSocket address: ${url}`);
+    // (as a browser: each a token and only once; a line break would be a header of the request)
+    const wanted = ([] as string[]).concat(protocols).map(String);
+    if (wanted.some((p, i) => !/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(p) || wanted.indexOf(p) !== i)) throw new SyntaxError(`not the names of protocols: ${JSON.stringify(protocols).slice(0, 100)}`);
     if (!listening) services().on('ws', onEvent);
     listening = true;
     sockets.set(this.id, this);
-    this.call('open', url.replace(/#.*$/, ''), ([] as string[]).concat(protocols).join(', ')).catch((e) => {
+    this.call('open', url.replace(/#.*$/, ''), wanted.join(', ')).catch((e) => {
       onEvent(`${this.id},error,${e.message}`);
       onEvent(`${this.id},close,1006,0,`);
     });

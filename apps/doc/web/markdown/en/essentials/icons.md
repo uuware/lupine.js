@@ -135,3 +135,5 @@ import logo from './logo.svg';
 
 const Logo = () => <span class='logo' dangerouslySetInnerHTML={sanitizeSvgContent(logo)}></span>;
 ```
+
+An SVG of others (uploaded, imported) that goes into a page: `sanitizeSvgContent(svg, { inline: true })`. It has no `<style>` and no classes then, which would change the page around it.

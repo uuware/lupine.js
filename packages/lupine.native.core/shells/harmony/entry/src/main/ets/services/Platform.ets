@@ -6,12 +6,14 @@ import { audio } from '@kit.AudioKit';
 import { BusinessError, deviceInfo, print, settings } from '@kit.BasicServicesKit';
 import { camera, cameraPicker } from '@kit.CameraKit';
 import { fileIo as fs, fileUri, picker } from '@kit.CoreFileKit';
+import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { vibrator } from '@kit.SensorServiceKit';
 import { systemShare } from '@kit.ShareKit';
 import { userAuth } from '@kit.UserAuthenticationKit';
 import native from 'libentry.so';
 import { PluginHost } from '../plugins/Plugin';
+import { WebSockets } from './WebSockets';
 
 // The calls of the platform that need ArkTS (the window, pickers, sharing, the stores of the system) for
 // harmony_host.cpp, and those of the plugins of the app: handle() is true when one of them has the call; the answer
@@ -63,6 +65,7 @@ function extensionOf(path: string): string {
 
 export class PlatformServices {
   private context: common.UIAbilityContext;
+  private sockets: WebSockets = new WebSockets();
 
   constructor(context: common.UIAbilityContext) {
     this.context = context;
@@ -85,6 +88,13 @@ export class PlatformServices {
 
   private run(name: string, a: (Object | null)[]): Promise<Object | null> | null {
     switch (name) {
+      case 'ws.open':
+        this.sockets.open(Number(a[0]), text(a, 1), text(a, 2));
+        return Promise.resolve(null);
+      case 'ws.send':
+        return this.sockets.send(Number(a[0]), a[1] instanceof ArrayBuffer ? a[1] as ArrayBuffer : text(a, 1));
+      case 'ws.close':
+        return this.sockets.close(Number(a[0]), Number(a[1]), text(a, 2));
       case 'link.open':
         return this.open(text(a, 0));
       case 'link.canOpen':
@@ -195,8 +205,12 @@ export class PlatformServices {
     } catch (e) {
       // older systems
     }
-    if (supported) await vibrator.startVibration({ type: 'preset', effectId: effect, count: 1 }, { usage: 'touch' });
-    else await vibrator.startVibration({ type: 'time', duration: kind === 'heavy' ? 40 : kind === 'medium' ? 25 : 12 }, { usage: 'touch' });
+    try {
+      if (supported) await vibrator.startVibration({ type: 'preset', effectId: effect, count: 1 }, { usage: 'touch' });
+      else await vibrator.startVibration({ type: 'time', duration: kind === 'heavy' ? 40 : kind === 'medium' ? 25 : 12 }, { usage: 'touch' });
+    } catch (e) {
+      // refused when the user has turned it off
+    }
     return null;
   }
 
@@ -263,8 +277,7 @@ export class PlatformServices {
 
   private authenticate(reason: string): Promise<boolean> {
     return new Promise<boolean>((done, fail) => {
-      const challenge = new Uint8Array(32);
-      for (let i = 0; i < challenge.length; i++) challenge[i] = Math.floor(Math.random() * 256);
+      const challenge = cryptoFramework.createRandom().generateRandomSync(32).data;
       const auth = userAuth.getUserAuthInstance(
         { challenge: challenge, authType: [userAuth.UserAuthType.FACE, userAuth.UserAuthType.FINGERPRINT, userAuth.UserAuthType.PIN], authTrustLevel: userAuth.AuthTrustLevel.ATL3 },
         { title: reason || ' ' });

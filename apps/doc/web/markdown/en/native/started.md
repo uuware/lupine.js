@@ -186,7 +186,7 @@ The first build for a platform compiles Hermes from source: about 10 minutes on 
 
 `--hermes=prebuilt` (or `"hermes": "prebuilt"` in `lupineNative`) takes the libraries of Meta and Microsoft instead: nothing to wait for, a larger program.
 
-The compiler `hermesc` and the engine have to be of one version, so they are chosen together: a new environment takes the newest stable tag that exists for all platforms and writes it to `hermes.json` in that folder; it doesn't change by itself.
+The compiler `hermesc` and the engine have to be of one version, so they are chosen together: a new environment takes the version that went through the tests of all platforms, whose checksums are in lupine.native.core, and writes it to `hermes.json` in that folder; it doesn't change by itself.
 
 ```bash
 npx lupine-native hermes                           # the version here, the tested and the newest one

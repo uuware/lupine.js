@@ -24,7 +24,7 @@ class VideoPlayer {
   ~VideoPlayer();
 
   // asset:/name, http(s)://..., file://... or a path
-  void setSource(const std::string& src);
+  void setSource(const std::string& src, const std::string& headers = {}); // headers: "Name: value" lines
   void setPaused(bool paused);
   void setMuted(bool muted);
   void setLoop(bool loop);
@@ -55,7 +55,7 @@ class VideoPlayer {
   OH_AVPlayer* player_ = nullptr;
   OH_NativeXComponent* component_ = nullptr;
   NativeWindow* window_ = nullptr;
-  std::string src_;
+  std::string src_, headers_;
   int fd_ = -1;      // a file it opened
   RawFileDescriptor asset_ = {-1, 0, 0};
   bool initialized_ = false, prepared_ = false, surfaceSet_ = false;

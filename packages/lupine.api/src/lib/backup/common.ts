@@ -51,6 +51,8 @@ export type OAuthApp = {
   /** the env key of a refresh token given by hand (instead of connecting) */
   refreshEnv: string;
   env: (key: string) => string;
+  /** the name of the account (its address), asked once when it is connected */
+  whoami?: (request: (url: string, init?: RequestInit, timeout?: number) => Promise<Response>) => Promise<string>;
   /** the env key of the id, for the message when it is missing */
   idEnv: string;
 };
@@ -63,10 +65,11 @@ export type OAuthApp = {
 export const oauthAccount = (app: OAuthApp) => {
   let access = '';
   let until = 0;
+  let of = ''; // the refresh token that it came from (another process may have connected another account)
   const refreshToken = async (): Promise<string> => (await targetSecret.get(app.name))?.refreshToken || app.env(app.refreshEnv);
   const token = async (fresh = false): Promise<string> => {
-    if (access && !fresh && Date.now() < until) return access;
     const refresh = await refreshToken();
+    if (access && !fresh && of === refresh && Date.now() < until) return access;
     if (!refresh) throw new Error(`${app.label}: not connected`);
     const body = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refresh, client_id: app.clientId() });
     if (app.clientSecret()) body.set('client_secret', app.clientSecret());
@@ -76,6 +79,7 @@ export const oauthAccount = (app: OAuthApp) => {
     const t = await res.json();
     access = t.access_token;
     until = Date.now() + (Number(t.expires_in) || 3600) * 1000 - 120000;
+    of = t.refresh_token || refresh;
     if (t.refresh_token && t.refresh_token !== refresh) await targetSecret.set(app.name, { refreshToken: t.refresh_token });
     return access;
   };
@@ -107,7 +111,9 @@ export const oauthAccount = (app: OAuthApp) => {
       if (!t.refresh_token) throw new Error(`${app.label}: no refresh token came (offline access)`);
       await targetSecret.set(app.name, { refreshToken: t.refresh_token });
       access = t.access_token || '';
+      of = t.refresh_token;
       until = access ? Date.now() + (Number(t.expires_in) || 3600) * 1000 - 120000 : 0;
+      return app.whoami ? app.whoami(request).then((n) => String(n || '').slice(0, 200), () => '') : '';
     },
     disconnect: async () => {
       await targetSecret.set(app.name, null);

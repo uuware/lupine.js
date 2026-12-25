@@ -36,7 +36,7 @@ Later updates go to the running server through its admin console, or with `lupin
 dist/release/my-app/
   dist/server_root/    server, <app>_web, <app>_api, <app>_data
   dist/log/            for the log files
-  .env, .env.development, .env.production    copied when they are not there yet, mode 0600
+  .env, .env.production, the file of --env    copied when they are not there yet, mode 0600
   the certificates of SSL_KEY_PATH / SSL_CRT_PATH (relative paths), the key with mode 0600
   package.json         "start-production", and the packages that the bundles load
 ```
@@ -130,6 +130,7 @@ The server may run in several pods with http only, behind an ingress, a load bal
 - **The database**: MySQL or PostgreSQL ([Database](database)); SQLite is a file of one server.
 - **Files the apps write**: a shared volume as the data folder, or object storage. lupine.cms keeps its media and app packs on S3 with `useS3Media()`; your own code can use `S3Client` of `lupine.api/s3` (AWS S3, R2, OSS, COS, MinIO; signed with node's crypto, no SDK).
 - **The address of the client**: set `CLIENT_IP_HEADER` and `TRUSTED_PROXY_HOPS` ([Security](security)), or the login lockout counts the address of the proxy.
+- **Counts**: `SHARED_LIMITS=db` counts codes, uploads, mails and tries together in the database; without it each pod counts for itself.
 - **Jobs and backups**: each time of a [job](jobs) (the backup of the whole site too) runs on one pod only (they claim it in the database); send backups to S3, WebDAV or a cloud drive, not only to the data folder of a pod ([Database › The whole site](database)). The time of the backup is set on one pod (its settings are in the data folder), or on any when they share it. The maintenance mode is kept in the database too, so all pods close and open together.
 
 What a CDN may keep, by the headers the server sends:
@@ -172,7 +173,7 @@ lupine-build --env=.env.production --deploy=https://shop.example.com --put=./log
 | --- | --- |
 | `--app=<app>`, `--to=<app>` | the app here, and its name on the server when it differs |
 | `--parts=` | `web` (all files of `<app>_web`), `api`, `server` (`index.js`, `server-loader.js`), `env` (replaces the env files of the server); default `web,api` |
-| `--env-dir=`, `--env-files=` | where the env files to send are, and which (`.env,.env.production`) |
+| `--env-dir=`, `--env-files=` | where the env files to send are, and which (default `.env,.env.production`; `.env.development` opens the debug tools and the mock payments, so it is only sent when you name it) |
 | `--release=<folder>` | send what `--release` built there |
 | `--backup` | the server keeps a copy of each replaced file |
 | `--put=<file> --to=<root>:<path>` | one file into `web`, `data`, `log` (`server`, `project` with `DEV_ENABLE_FILES=true`); `--overwrite` |

@@ -384,7 +384,12 @@ class Web : public Embedded {
       if (!*alive || FAILED(args->TryGetWebMessageAsString(&text))) return;
       const std::string copy = toUtf8(text);
       CoTaskMemFree(text);
-      emit_("message", copy);
+      LPWSTR from = nullptr;
+      std::string source;
+      if (SUCCEEDED(args->get_Source(&from))) source = toUtf8(from);
+      CoTaskMemFree(from);
+      // where it comes from, in front (WebView in components.ts); frames in the page have events of their own
+      emit_("message", "\x01" "1" + source + "\n" + copy);
     });
     web_->add_WebMessageReceived(message.Get(), &token);
     ComPtr<ICoreWebView2NavigationCompletedEventHandler> done = new Handler<ICoreWebView2NavigationCompletedEventHandler, ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs*>([this, alive = alive_](ICoreWebView2* web, ICoreWebView2NavigationCompletedEventArgs*) {
@@ -405,7 +410,9 @@ class Web : public Embedded {
       CoTaskMemFree(url);
       path[std::wcscspn(path, L"?#")] = 0;
       const std::string name = toUtf8(path);
-      ComPtr<IStream> data = name.find("..") == std::string::npos ? assetStream(name) : nullptr;
+      // only the files of the app: not the program, its settings or another drive
+      const bool own = name.compare(0, 7, "assets/") == 0 && name.find("..") == std::string::npos && name.find_first_of("\\:") == std::string::npos;
+      ComPtr<IStream> data = own ? assetStream(name) : nullptr;
       ComPtr<ICoreWebView2WebResourceResponse> response;
       if (SUCCEEDED(environment_->CreateWebResourceResponse(data.Get(), data ? 200 : 404, data ? L"OK" : L"Not Found", (L"Content-Type: " + contentType(name)).c_str(), &response))) args->put_Response(response.Get());
     });

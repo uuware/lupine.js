@@ -14,10 +14,11 @@ export const useCmsBackups = () => {
   done = true;
   defineBackupFolder('cms-media');
   defineBackupFolder('cms-packs');
+  defineBackupFolder('cms-private');
   defineBackupNote('cms-store', async () => {
     const store = await currentStore();
     if (store.kind === 'local') return { kind: 'local' };
-    const files = [...(await store.list('media/')), ...(await store.list('packs/'))];
+    const files = [...(await store.list('media/')), ...(await store.list('packs/')), ...(await store.list('private/'))];
     return { kind: store.kind, count: files.length, size: files.reduce((n, f) => n + f.size, 0), files: files.map((f) => [f.key, f.size, f.etag || '']) };
   });
   onSiteBackup(async (run: BackupRun) => {

@@ -18,12 +18,12 @@ import com.uuware.lupine.text
 class GoogleModule(host: ModuleHost) : Module(host) {
   override val area get() = "google"
 
-  // signIn(web client id, iOS client id) -> id token
+  // signIn(web client id, iOS client id, nonce) -> id token
   override fun call(name: String, args: Array<Any?>, answer: (Boolean, Any?) -> Unit): Boolean {
     val manager = CredentialManager.create(host.activity)
     when (name) {
       "signIn" -> {
-        val request = GetCredentialRequest.Builder().addCredentialOption(GetSignInWithGoogleOption.Builder(args.text(0)).build()).build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(GetSignInWithGoogleOption.Builder(args.text(0)).apply { args.text(2).takeIf { it.isNotEmpty() }?.let { setNonce(it) } }.build()).build()
         manager.getCredentialAsync(host.activity, request, CancellationSignal(), host.activity.mainExecutor, object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
           override fun onResult(result: GetCredentialResponse) = answer(true, GoogleIdTokenCredential.createFrom(result.credential.data).idToken)
           override fun onError(e: GetCredentialException) = answer(false, if (e is GetCredentialCancellationException) "cancelled" else e.message ?: e.type)

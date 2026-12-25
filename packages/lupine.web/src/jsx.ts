@@ -809,7 +809,8 @@ export namespace JSXInternal {
     spellCheck?: boolean;
     src?: string;
     srcset?: string;
-    srcDoc?: string;
+    /** the page of an <iframe>: its scripts run as those of the site, unless `sandbox` is set. Never text from data without it. */
+    dangerouslySetSrcdoc?: string;
     srcLang?: string;
     srcSet?: string;
     start?: number;

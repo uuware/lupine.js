@@ -7,8 +7,9 @@
 import { randomBytes } from 'crypto';
 import path from 'path';
 import { ServerResponse } from 'http';
-import { sanitizeSvgContent, ServerRequest } from 'lupine.api';
+import { looksLikeFile, sanitizeSvgContent, ServerRequest } from 'lupine.api';
 import { contentTypeOf, mediaStore, sendStored } from './media-store';
+import { savePrivate } from './private-files';
 import { FILE_EXTENSIONS, IMAGE_EXTENSIONS } from '../shared/collections';
 
 export interface MediaFile {
@@ -20,41 +21,13 @@ export interface MediaFile {
   kind: 'image' | 'video' | 'file';
 }
 
-const starts = (b: Buffer, at: number, s: string) => b.length >= at + s.length && b.toString('latin1', at, at + s.length) === s;
-/** what a file must start with: a picture that is really an html page is refused */
-const TYPES: { [ext: string]: { kind: MediaFile['kind']; check: (b: Buffer) => boolean } } = {
-  '.jpg': { kind: 'image', check: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
-  '.jpeg': { kind: 'image', check: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
-  '.png': { kind: 'image', check: (b) => starts(b, 0, '\x89PNG') },
-  '.gif': { kind: 'image', check: (b) => starts(b, 0, 'GIF8') },
-  '.webp': { kind: 'image', check: (b) => starts(b, 0, 'RIFF') && starts(b, 8, 'WEBP') },
-  '.avif': { kind: 'image', check: (b) => starts(b, 4, 'ftyp') && (starts(b, 8, 'avif') || starts(b, 8, 'avis')) },
-  '.ico': { kind: 'image', check: (b) => b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0 },
-  '.svg': { kind: 'image', check: (b) => /<svg[\s>]/i.test(b.toString('utf8', 0, Math.min(b.length, 4096))) },
-  '.mp4': { kind: 'video', check: (b) => starts(b, 4, 'ftyp') },
-  '.webm': { kind: 'video', check: (b) => b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 },
-  '.pdf': { kind: 'file', check: (b) => starts(b, 0, '%PDF') },
-  // attachments (a member's upload, S9): office files are zip or ole2 inside; texts have no zero bytes
-  '.zip': { kind: 'file', check: (b) => starts(b, 0, 'PK\x03\x04') || starts(b, 0, 'PK\x05\x06') },
-  '.docx': { kind: 'file', check: (b) => starts(b, 0, 'PK\x03\x04') },
-  '.xlsx': { kind: 'file', check: (b) => starts(b, 0, 'PK\x03\x04') },
-  '.pptx': { kind: 'file', check: (b) => starts(b, 0, 'PK\x03\x04') },
-  '.odt': { kind: 'file', check: (b) => starts(b, 0, 'PK\x03\x04') },
-  '.ods': { kind: 'file', check: (b) => starts(b, 0, 'PK\x03\x04') },
-  '.doc': { kind: 'file', check: (b) => starts(b, 0, '\xd0\xcf\x11\xe0') },
-  '.xls': { kind: 'file', check: (b) => starts(b, 0, '\xd0\xcf\x11\xe0') },
-  '.txt': { kind: 'file', check: (b) => plainText(b) },
-  '.csv': { kind: 'file', check: (b) => plainText(b) },
-  '.md': { kind: 'file', check: (b) => plainText(b) },
-  '.mp3': { kind: 'file', check: (b) => starts(b, 0, 'ID3') || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0) },
-  '.m4a': { kind: 'file', check: (b) => starts(b, 4, 'ftyp') },
-  '.wav': { kind: 'file', check: (b) => starts(b, 0, 'RIFF') && starts(b, 8, 'WAVE') },
-};
-/** a text: no zero bytes and no markup at its start (a page in disguise) */
-function plainText(b: Buffer) {
-  const head = b.subarray(0, 8192);
-  return !head.includes(0) && !/^\s*<(!doctype|html|script|svg)/i.test(head.toString('utf8', 0, 200));
-}
+/** what may be uploaded; the first bytes must be of that kind (looksLikeFile): a picture that is really an html page is refused */
+const TYPES: { [ext: string]: MediaFile['kind'] } = Object.fromEntries([
+  ...['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.ico', '.svg'].map((e) => [e, 'image']),
+  ...['.mp4', '.webm'].map((e) => [e, 'video']),
+  // attachments (a member's upload)
+  ...['.pdf', '.zip', '.docx', '.xlsx', '.pptx', '.odt', '.ods', '.doc', '.xls', '.txt', '.csv', '.md', '.mp3', '.m4a', '.wav'].map((e) => [e, 'file']),
+]);
 export { FILE_EXTENSIONS, IMAGE_EXTENSIONS };
 export const MEDIA_EXTENSIONS = Object.keys(TYPES);
 
@@ -64,7 +37,7 @@ const NAME = /^\d{4}-\d{2}\/[a-z0-9][a-z0-9_-]*\.[a-z0-9]+$/;
 export const isMediaName = (name: string) => NAME.test(name);
 const keyOf = (name: string) => `media/${name}`;
 
-const kindOf = (name: string): MediaFile['kind'] => TYPES[path.extname(name).toLowerCase()]?.kind || 'file';
+const kindOf = (name: string): MediaFile['kind'] => TYPES[path.extname(name).toLowerCase()] || 'file';
 
 /** all files, the newest first */
 export const listMedia = async (): Promise<MediaFile[]> => {
@@ -99,17 +72,26 @@ export type SaveResult = { file: MediaFile } | { error: string; message: string 
 /** what may be kept of a file: its type by its first bytes, svg cleaned (no scripts) */
 const contentOf = (filename: string, data: Buffer): { content: Buffer; kind: MediaFile['kind'] } | { error: string; message: string } => {
   const ext = path.extname(filename).toLowerCase();
-  const type = TYPES[ext];
-  if (!type) return { error: 'bad_type', message: `Files of this kind can't be uploaded (${MEDIA_EXTENSIONS.join(' ')}).` };
+  const kind = TYPES[ext];
+  if (!kind) return { error: 'bad_type', message: `Files of this kind can't be uploaded (${MEDIA_EXTENSIONS.join(' ')}).` };
   if (!data?.length) return { error: 'empty', message: 'The file is empty.' };
-  if (!type.check(data)) return { error: 'bad_content', message: `The file is not a ${ext.slice(1)} file.` };
-  if (ext !== '.svg') return { content: data, kind: type.kind };
+  if (!looksLikeFile(ext, data)) return { error: 'bad_content', message: `The file is not a ${ext.slice(1)} file.` };
+  if (ext !== '.svg') return { content: data, kind };
   const clean = sanitizeSvgContent(data.toString('utf8'));
   if (!clean) return { error: 'bad_content', message: 'The svg file could not be read.' };
-  return { content: Buffer.from(clean, 'utf8'), kind: type.kind };
+  return { content: Buffer.from(clean, 'utf8'), kind };
 };
 
 const write = (name: string, content: Buffer) => mediaStore().put(keyOf(name), content, { contentType: contentTypeOf(name), onlyNew: true, immutable: true });
+
+/** a file of a private field (private-files.ts): the same checks, its address signed */
+export const savePrivateMedia = async (filename: string, data: Buffer): Promise<{ url: string; name: string; size: number } | { error: string; message: string }> => {
+  const c = contentOf(filename, data);
+  if ('error' in c) return c;
+  const name = mediaName(filename);
+  if (!NAME.test(name)) return { error: 'bad_name', message: 'The name of the file is not valid.' };
+  return { url: await savePrivate(name, c.content, contentTypeOf(name)), name, size: c.content.length };
+};
 
 /** keeps an uploaded file under a new name */
 export const saveMedia = async (filename: string, data: Buffer): Promise<SaveResult> => {
@@ -138,6 +120,7 @@ export const deleteMedia = async (name: string): Promise<boolean> => {
   await mediaStore().delete(keyOf(name));
   return true;
 };
+export const deletePrivateMedia = async (name: string) => void (NAME.test(name) && (await mediaStore().delete(`private/${name}`)));
 
 /** sends a file to the browser (ranges, ETag; a year in caches); false: not there */
 export const sendMedia = (req: ServerRequest, res: ServerResponse, name: string) => (NAME.test(name) ? sendStored(req, res, keyOf(name), { immutable: true }) : Promise.resolve(false));

@@ -74,6 +74,31 @@ describe('tar', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it('refuses a damaged header, and more than may be unpacked', async () => {
+    const make = async (change?: (b: Buffer) => void) => {
+      const pass = new PassThrough();
+      const chunks: Buffer[] = [];
+      pass.on('data', (c) => chunks.push(c));
+      const tar = new TarWriter(pass);
+      await tar.addBuffer('a.txt', Buffer.alloc(3000));
+      await tar.addBuffer('b.txt', Buffer.alloc(3000));
+      await tar.end();
+      const b = Buffer.concat(chunks);
+      change?.(b);
+      const input = new PassThrough();
+      input.end(b);
+      return input;
+    };
+    const dir = tmp();
+    assert.equal((await extractTar(await make(), dir, { maxBytes: 6000, maxFiles: 2 })).length, 2);
+    await assert.rejects(extractTar(await make(), dir, { maxBytes: 5999 }), /more in it/);
+    await assert.rejects(extractTar(await make(), dir, { maxFiles: 1 }), /more in it/);
+    await assert.rejects(extractTar(await make((b) => b.write('9z', 124)), dir), /damaged header/);
+    // a pax header of 100 MB would be kept in memory
+    await assert.rejects(extractTar(await make((b) => (b.write('00600000000', 124), b.write('x', 156))), dir), /damaged header/);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   it('refuses paths that leave the folder', async () => {
     const pass = new PassThrough();
     const tar = new TarWriter(pass);

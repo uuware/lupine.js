@@ -78,4 +78,21 @@ const Page = () => {
 
 On the web a page given as `html` runs in a sandbox, apart from your site (its cookies, its storage), as in the apps.
 
+Any page that the view gets to can send messages, also one that a link in it leads to. When it shows pages of the web, name those that may (`onMessage` also gets where a message comes from):
+
+```tsx
+import { WebView } from 'lupine.native.core';
+
+export const Pay = () => (
+  <WebView
+    src='https://pay.example.com/checkout'
+    origins={['https://pay.example.com']}
+    onMessage={(text, { origin, mainFrame }) => console.log(text, origin, mainFrame)}
+    style={{ flex: 1 }}
+  />
+);
+```
+
+Messages of other pages are dropped, and so are those whose page isn't known (an Android WebView of before 2020: `origin` is `''`). A page given as `html` has the origin `'null'` (Android: `https://localhost`).
+
 `src` shows an address. On Windows it needs WebView2 of the system.

@@ -1,7 +1,7 @@
 // The actions that flows have from the start: checks of the input, records, logic, mail, numbers in turn, requests to
 // other servers. An app adds its own with defineAction (lupine.cms/api).
 
-import { encodeHtml, fetchPublic, PublicFetchError } from 'lupine.api';
+import { encodeHtml, fetchPublic, PublicFetchError, sharedLimit } from 'lupine.api';
 import { getPath } from '../shared/expr';
 import { isObject, Value } from '../shared/model';
 import { CheckType, runCheck } from '../shared/checks';
@@ -12,7 +12,7 @@ import { ActionDef, defineAction as defineAny, FlowContext, FlowError, mailError
 import { L } from '../shared/i18n';
 import { splitSections } from './text-sections';
 import { slotsData } from './slots';
-import { isAddress, sendNow, siteMail } from './mail';
+import { appEnv, isAddress, sendNow, siteMail } from './mail';
 import { MailsSent, membersOf, notify } from './notices';
 import { pushTo } from './push';
 import { createPayment, PaymentError } from './payments';
@@ -515,6 +515,13 @@ defineAction({
     const written = step.opts?.to;
     const most = typeof written === 'string' && FROM_VISITOR.test(written) ? written.replace(/\{\{[\s\S]*?\}\}/g, 'x').split(/[,;]/).filter((x) => x.trim()).length : 50;
     if (to.length > most) throw new FlowError(400, 'bad_mail', most === 50 ? '50 addresses at most.' : 'One address only.');
+    // to an address that a visitor wrote: 5 an hour each, and so many of the whole site (nobody else's mailbox is flooded,
+    // and the site keeps its good name with the mail services). Not for the site's own addresses
+    if (most !== 50) {
+      const all = Math.max(1, Number(appEnv('CMS_MAIL_PER_HOUR')) || 300);
+      for (const x of to) if (await sharedLimit.over(`mail-to:${x.toLowerCase()}`, 5, 3600)) throw new FlowError(429, 'too_many', 'Too many mails to this address. Try again later.');
+      if (await sharedLimit.over('mail-to-visitors', all, 3600, to.length)) throw new FlowError(429, 'too_many', 'Too many mails at the moment. Try again later.');
+    }
     // now, while the page waits: it is told at once when it didn't work, nothing is queued
     await sendNow(send, { to, subject: String(o.subject).slice(0, 300), text: o.text ? String(o.text) : undefined, html: htmlOf(step.opts?.html, o.html, ctx.scope), replyTo: o.replyTo ? String(o.replyTo) : undefined }).catch((e) => {
       throw mailError(e);

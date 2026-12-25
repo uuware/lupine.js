@@ -62,6 +62,15 @@ const sockets = async ({ check, attempt }: Tools) => {
     error = e.name;
   }
   check('websocket: bad address', error, 'SyntaxError');
+  error = '';
+  try {
+    new WebSocket('ws://localhost', ['a\r\nX: 1']);
+  } catch (e: any) {
+    error = e.name;
+  }
+  check('websocket: bad protocol', error, 'SyntaxError');
+  // a server that says a frame has 2^63 bytes: the connection ends, the app goes on
+  await attempt('websocket: a frame that is too large', () => talk(url, [], (s) => s.send('huge')), (t: string) => /1006|1009|1002/.test(t) || (Platform.OS === 'harmony' && /timeout/.test(t))); // (the system waits for the rest there)
 };
 
 const keyboard = async ({ check, until }: Tools) => {
@@ -233,6 +242,22 @@ export const checkFeatures = async (tools: Tools) => {
     await loadFont('Served', checkUrl('/blocks.ttf'));
     return Math.round(measureText('ab', '30px Served').width);
   }, 60);
+  // the app follows redirects itself (src/polyfills.ts), what the platform sends on its own would lose or give away headers
+  const session = { cookie: 'a=1', authorization: 'Bearer b' };
+  const seen = { cookie: 'a=1', authorization: 'Bearer b', method: 'GET' };
+  await attempt('fetch: a redirect is seen', async () => ((r) => `${r.status} ${r.headers.get('location')}`)(await fetch(checkUrl('/hop'), { redirect: 'manual' })), '302 /api/check/seen');
+  await attempt('fetch: a redirect is followed', async () => ((r) => r.text())(await fetch(checkUrl('/hop'), { headers: session })), JSON.stringify(seen));
+  await attempt('fetch: a post is sent on as a get', async () => (await (await fetch(checkUrl('/hop'), { method: 'POST', body: 'x' })).json()).method, 'GET');
+  await attempt('fetch: an answer that is too large', () => fetch(checkUrl('/blocks.ttf'), { maxBytes: 100 }).then(() => 'loaded', () => 'error'), 'error');
+  await attempt('files.download', async () => {
+    const to = `${files.cache}/download/blocks.ttf`;
+    await files.remove(to);
+    const size = await files.download(checkUrl('/blocks.ttf'), to);
+    const whole = (await (await fetch(checkUrl('/blocks.ttf'))).arrayBuffer()).byteLength;
+    const none = `${files.cache}/download/none`;
+    const missing = await files.download(checkUrl('/none'), none).then(() => 'loaded', () => 'error');
+    return `${size === whole} ${(await files.read(to)).length === whole} ${missing} ${await files.exists(none)}`;
+  }, 'true true error false');
   await sockets(tools);
   // somebody else's server: only a note
   console.log(`TEST wss: ${await talk('wss://ws.postman-echo.com/raw', [], (s) => s.send('secure 你'), (s) => s.close())}`);

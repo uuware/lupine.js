@@ -81,6 +81,7 @@ export const sessionOf = (req: ServerRequest) => {
 - `CryptoUtils.encrypt` is AES-256-CBC with an HMAC-SHA256: a token can't be read or changed without the key.
 - The token holds the time of the sign-in, so an old or copied token ends like the cookie does: after `SESSION_EXPIRE_DAYS` (fullstack-note) or `ADMIN_SESSION_EXPIRE_DAYS` (fullstack-starter), 90 days by default.
 - fullstack-note also puts a hash of the stored password hash into the token: a new password ends all sessions of before.
+- A sign-out ends the session on the server too: the encrypted cookie is remembered as over (`revokeSession`) until it would have ended, so a copy of it is worth nothing. **Account › Sign out the other devices** in the admin ends all other sessions of who is signed in; a change of the two-step sign-in does the same. Your own sessions in a cookie: `revokeSession(kind, session, until)`, `revokeSessionsBefore(kind, who)` and `isSessionRevoked(kind, session, who, started)`.
 - fullstack-starter, cms-starter: `ADMIN_SESSION_INVALID_BEFORE` (a time in ms) ends the sessions of `ADMIN_USER` that started before it; `DEV_ADMIN_SESSION_INVALID_BEFORE` does the same for the admin console.
 - The cookie `_token` is httpOnly and SameSite=lax; Secure on https, also behind a proxy that sends `X-Forwarded-Proto`.
 - Native apps have no cookie store: they get the token in the answer to the sign-in and send it back as `Cookie: _token=...`. The API puts it in the answer only for requests without `Origin`; browsers always send `Origin` with a POST, so scripts of a page never see it.
@@ -98,23 +99,38 @@ export const sessionOf = (req: ServerRequest) => {
 import { ApiHelper, CryptoUtils, loginGuard } from 'lupine.api';
 
 api.post('/login', async (req, res) => {
-  if (!(await loginGuard.begin(req))) return loginGuard.sendLocked(req, res); // locked: 429
   const { name, password } = readLogin(req);
+  if (!(await loginGuard.begin(req, name))) return loginGuard.sendLocked(req, res); // locked: 429
   const user = await findUser(name);
   if (!user || !(await CryptoUtils.verifyPasswordAsync(password, user.password))) {
     return ApiHelper.sendJson(req, res, { status: 'error', message: 'Wrong name or password.' }, 401);
   }
-  loginGuard.clear(req);
+  loginGuard.clear(req, name);
   startSession(req, user);
   return ApiHelper.sendJson(req, res, { status: 'ok' });
 });
 ```
 
 - `begin` counts the try before the password is checked (many at the same time are no more than one after the other), `clear` forgets it after a right one, `undo` takes it back when it was neither right nor wrong.
-- `LOGIN_MAX_FAILURES` (5) failures, each less than `LOGIN_LOCK_MINUTES` (10) after the one before, lock that address for `LOGIN_LOCK_MINUTES`. A success forgets them.
+- `LOGIN_MAX_FAILURES` (5) failures, each less than `LOGIN_LOCK_MINUTES` (10) after the one before, lock that address for `LOGIN_LOCK_MINUTES`. A success forgets those with the same name (give it to `begin`, `clear` and `undo`): an admin who signs in doesn't clear the guesses of somebody else's password.
 - Only the address is locked: others can still sign in, and there is no lock per user name (anyone could lock the admin out with it). Sessions that the address already has keep working.
 - An IPv6 address counts by its /64 network.
 - The admin console, the release endpoints and the `ADMIN_USER` sign-in of fullstack-starter use it.
+
+### Other limits
+
+`sharedLimit` counts what may be done only so often (codes, mails, uploads), over all workers:
+
+```ts
+import { sharedLimit } from 'lupine.api';
+
+if (await sharedLimit.over(`code:${phone}`, 5, 3600)) return tooMany(); // the 6th within an hour
+const first = await sharedLimit.once(`ticket:${id}`, 600); // true for one caller only
+```
+
+`wait` gives the seconds until the next one, `undo` takes one back, a last argument counts amounts (bytes). Several servers (pods) count each for themselves; `SHARED_LIMITS=db` counts in the database.
+
+One address may have 40 requests being processed at the same time in each worker (`MAX_REQUESTS_PER_IP`, 0: no limit), more get 503.
 
 ### Behind nginx
 
@@ -124,11 +140,11 @@ Behind a reverse proxy every connection comes from the proxy, so every client wo
 | --- | --- | --- |
 | `CLIENT_IP_HEADER` | `x-real-ip` | the header the proxy sets; `x-forwarded-for` (its last address is used); `none`: the address of the connection only |
 | `TRUSTED_PROXY_IPS` | loopback and private networks | the addresses of the proxies, comma separated (no networks such as `10.0.0.0/8`: an entry that is no address trusts nobody) |
-| `TRUSTED_PROXY_HOPS` | `1` | with `x-forwarded-for`: how many proxies add to it. Client → CDN → load balancer → ingress → server is `3` (the third address from the right is the client's) |
+| `TRUSTED_PROXY_HOPS` | `1` | with `x-forwarded-for`: how many proxies add to it. Client → CDN → load balancer → ingress → server is `3` (the third address from the right is the client's). With fewer addresses in the header the address of the connection is used |
 
 A CDN that sends the address of the client in a header of its own: Akamai `CLIENT_IP_HEADER=true-client-ip`, Cloudflare `cf-connecting-ip`.
 
-nginx must overwrite the header: `proxy_set_header X-Real-IP $remote_addr;` ([Deploy](deploy)). A server in a private network without a proxy: `CLIENT_IP_HEADER=none`, otherwise a client there could choose its address. With a proxy in a network whose other machines are not yours: `TRUSTED_PROXY_IPS`. `X-Forwarded-Proto` is read only from a trusted proxy too.
+nginx must overwrite the header: `proxy_set_header X-Real-IP $remote_addr;` ([Deploy](deploy)). A server in a private network without a proxy: `CLIENT_IP_HEADER=none`, otherwise a client there could choose its address. With a proxy in a network whose other machines are not yours: `TRUSTED_PROXY_IPS` (new projects have `127.0.0.1`; a proxy in front of a container: the address of the gateway, e.g. `172.17.0.1`). The log says at the start where the address comes from, and once when a private address nobody named tells it. `X-Forwarded-Proto` is read only from a trusted proxy too.
 
 Try the lockout on a test server: five wrong passwords lock out your own address for `LOGIN_LOCK_MINUTES`.
 
@@ -169,6 +185,10 @@ api.setFilter(async (req, res) => {
 
 `isOwnOrigin(req)`: the `Origin` is the host of the request or one of `DOMAINS:<app>`, or there is none (native apps, programs). A subdomain is another site: name it in `DOMAINS:`, or as `*.example.com`. With `corsHosts` also the hosts of `CORS_HOSTS:<app>`.
 
+### Subdomains of others
+
+`shop.example.com` in `DOMAINS:` also opens the app for `anything.shop.example.com`. When others have subdomains of yours (pages of users, another program), set `STRICT_HOSTS=true`: only the hosts that are named open the app (`*.example.com` for all below), and on https the cookies of the sign-ins are named `__Host-…`, which a subdomain can't set. Everybody signs in again once.
+
 The admin (`/api/admin/*`) takes changes only from its own pages, and sends no CORS headers to other sites.
 
 So: what writes is a POST, and checks the session on the server.
@@ -179,6 +199,7 @@ So: what writes is a POST, and checks the session on the server.
 - Limits of size, count and time per request ([The server](app)).
 - Static files only from inside `<app>_web`, links included.
 - An error in a handler is answered without its details.
+- The pages of the admin run scripts of their own site only (a `Content-Security-Policy` that `AdminFrame` sets): html with a script that got into one doesn't run. A page of yours that loads one from elsewhere: `adminFrameHelper.setScriptSources(['https://cdn.example.com'])` before the frame is made, `false` for no rule.
 
 Helpers for your handlers:
 
@@ -189,6 +210,7 @@ Helpers for your handlers:
 | `isSafeSqlIdentifier(name)` | a table or column name |
 | `await validateTargetUrl(url)` | before the server fetches a URL for a user: `{ valid, error }`, no private or loopback addresses |
 | `await fetchPublic(url, { method, headers, body, timeout, maxBytes })` | the request itself: only to the public internet, checked with the address that the connection uses; no redirects, 1 MB and 10 seconds unless you say otherwise |
-| `sanitizeSvgContent(svg)` | an uploaded SVG, cleaned before it is served |
+| `looksLikeFile('png', data)` | the content starts as such a file does; `parseFormData(req, body, { checkContent: true })` refuses files that aren't what the browser says |
+| `sanitizeSvgContent(svg)` | an uploaded SVG, cleaned before it is served; `{ inline: true }` when it goes into a page |
 
 See also: [Admin console](admin), [Deploy](deploy).

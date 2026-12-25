@@ -12,9 +12,25 @@ const root = process.env.LUPINE_DEPS ? path.resolve(process.env.LUPINE_DEPS) : _
 exports.root = root;
 
 // The app contains the bytecode and an engine for it, so within one build the compiler and the engines have to be of one
-// version; what others have doesn't matter. A new environment takes the newest stable one (a tag hermes-v<date and bytecode>.x.y, not a
-// branch) that is there for all platforms, and keeps it (hermes.json) until `lupine-native hermes --update`.
-const tested = '260318099.0.9'; // the last one that went through the tests of all platforms: --update=tested
+// version; what others have doesn't matter. A new environment takes the last one that went through the tests of all platforms,
+// whose files are known here (their checksums), and keeps it (hermes.json) until `lupine-native hermes --update`: the
+// newest stable one (a tag hermes-v<date and bytecode>.x.y, not a branch) that is there for all platforms.
+// A new version here: npx lupine-native hermes --update, all tests, then what .deps/hermes.json says, and
+// `shasum -a 256 .deps/hermes-jsi/jsi/*`.
+const known = {
+  version: '260318099.0.9',
+  commit: '68272abc6b3079246c1972be443f595be07dde08',
+  compiler: '9ebef498a94d1b077cf217e8a3cb6da3db4623a7aa905c17d89c75e2ae3ecdf58281b117f708c77068752e70ad720f8ac4375cb417e427c6928ee67c322726ba',
+  apple: '41d2afb0a90a6c2acdf70951323ff95251bfdbfdee2165b5bd907dad2e9b2219',
+  jsi: {
+    'jsi.h': 'db2f1ee9291340f3d05b11abdcdc3d12ac84c239e58599d4ef2ac06dbaa14d92',
+    'jsi-inl.h': 'a6cbf72ee25991a25cd43049e96fb275c900e24da67d5c2b9581faaca11f06a4',
+    'jsi.cpp': 'ece14e1b813760fc1ad4d9fc70bcc8e6281e0d0f32d95a08c5c0d5856cad8761',
+    'instrumentation.h': '1395779ad53ec372518b977d077e65a876215bc31a94cf049ed55d0a3d2426f4',
+    'hermes-interfaces.h': 'a9be379cc397571d3a985a215aeb58b12b26b90f2bf52716d4d7141e79585020',
+  },
+};
+const tested = known.version;
 
 // Windows: Microsoft has versions of its own, by bytecode. When there is none, Hermes is built from source (hermes.js).
 const dlls = {
@@ -75,16 +91,29 @@ const findHermes = async () => {
 
 const chosen = path.join(root, 'hermes.json');
 let hermes;
-/** The version of Hermes here: { version, commit, compiler, apple }. wanted: another one than the newest */
+const appleUrl = (version) => `${maven}/hermes-ios/${version}/hermes-ios-${version}-hermes-ios-release.tar.gz`;
+/** The version of Hermes here: { version, commit, compiler, apple }. wanted: another one than the tested; again: look for the newest */
 exports.hermes = async (wanted = process.env.LUPINE_HERMES, again = false) => {
   if (!hermes && fs.existsSync(chosen)) hermes = JSON.parse(fs.readFileSync(chosen, 'utf8'));
   if (hermes && (!wanted || wanted === hermes.version) && !again) return hermes;
+  if (wanted === 'tested' || wanted === tested || (!wanted && !again)) {
+    hermes = {
+      version: tested,
+      commit: known.commit,
+      compiler: { url: `https://registry.npmjs.org/hermes-compiler/-/hermes-compiler-${tested}.tgz`, sha512: known.compiler },
+      apple: { url: appleUrl(tested), sha256: known.apple },
+    };
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(chosen, JSON.stringify(hermes, null, 2));
+    console.log(`[lupine-native] Hermes ${tested} (tested); npx lupine-native hermes --update: the newest`);
+    return hermes;
+  }
   const all = await findHermes();
   const newest = all[all.length - 1];
-  const version = wanted === 'tested' ? tested : wanted || newest.version;
+  const version = wanted || newest.version;
   const found = all.find((h) => h.version === version);
   if (!found) throw new Error(`Hermes ${version} isn't there for all platforms; there are ${all.map((h) => h.version).join(', ')}`);
-  const url = `${maven}/hermes-ios/${version}/hermes-ios-${version}-hermes-ios-release.tar.gz`;
+  const url = appleUrl(version);
   hermes = {
     version,
     commit: found.commit,
@@ -94,6 +123,7 @@ exports.hermes = async (wanted = process.env.LUPINE_HERMES, again = false) => {
   fs.mkdirSync(root, { recursive: true });
   fs.writeFileSync(chosen, JSON.stringify(hermes, null, 2));
   describe(newest.version);
+  console.log('[lupine-native]   its files are checked with the checksums of the sites they come from only: test your app with it');
   return hermes;
 };
 
@@ -117,12 +147,17 @@ exports.hermesc = async () => path.join(await exports.fetchPackage('hermes-compi
 
 /** JSI (what Android compiles, and the headers for all) of the same version. */
 exports.jsi = async () => {
-  const { commit } = await exports.hermes();
+  const { commit, version } = await exports.hermes();
   const dir = path.join(root, 'hermes-jsi');
   const stamp = path.join(dir, '.commit');
   if (fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === commit) return dir;
   fs.mkdirSync(path.join(dir, 'jsi'), { recursive: true });
-  for (const f of ['jsi.h', 'jsi-inl.h', 'jsi.cpp', 'instrumentation.h', 'hermes-interfaces.h']) fs.writeFileSync(path.join(dir, 'jsi', f), await text(`https://raw.githubusercontent.com/facebook/hermes/${commit}/API/jsi/jsi/${f}`));
+  for (const f of Object.keys(known.jsi)) {
+    const code = await text(`https://raw.githubusercontent.com/facebook/hermes/${commit}/API/jsi/jsi/${f}`);
+    const actual = crypto.createHash('sha256').update(code).digest('hex');
+    if (version === tested && actual !== known.jsi[f]) throw new Error(`${f} of Hermes ${version}: checksum mismatch\n  expected ${known.jsi[f]}\n  actual   ${actual}`);
+    fs.writeFileSync(path.join(dir, 'jsi', f), code);
+  }
   fs.writeFileSync(stamp, commit);
   return dir;
 };

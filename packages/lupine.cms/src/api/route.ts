@@ -1,7 +1,7 @@
 // The page of an address: its language (the start of the path), the page (a language copy 'en:home' first), its
 // frame, the global blocks they use, the data of the page, and whether the visitor may see it.
 
-import { apiCache, getClientIp, ipLimitKey, isHttpsRequest, isTrustedProxyIp, type ServerRequest } from 'lupine.api';
+import { apiCache, getClientIp, ipLimitKey, isHttpsRequest, isTrustedProxyIp, sharedLimit, type ServerRequest } from 'lupine.api';
 import { changesOf, recordLive, signLive } from './live';
 import { slotsData } from './slots';
 import { accessOf, DataSource, I18nText, isObject, MenuView, PageDoc, RouteResult, sameLang, SiteInfo, Value } from '../shared/model';
@@ -456,8 +456,7 @@ const keepFields = (f: Filter, fields: Set<string>): Filter | undefined => {
 
 // secrets that weren't there (a record by its key): at most 60 in 15 minutes from one address, or somebody tries them all
 const MISSES = 60;
-const MISS_WINDOW = 15 * 60000;
-const misses = new Map<string, { at: number; n: number }>();
+const MISS_SECONDS = 15 * 60;
 const addressOfRequest = () => {
   try {
     return ipLimitKey(getClientIp(apiCache.getAsyncStore().req as any));
@@ -465,18 +464,9 @@ const addressOfRequest = () => {
     return ''; // not in a request (a job, a static export)
   }
 };
-const tooManyMisses = (ip: string) => {
-  const m = misses.get(ip);
-  return !!ip && !!m && Date.now() - m.at < MISS_WINDOW && m.n >= MISSES;
-};
-const missed = (ip: string) => {
-  const t = Date.now();
-  if (misses.size > 5000) for (const [k, v] of misses) if (t - v.at > MISS_WINDOW) misses.delete(k);
-  const m = misses.get(ip);
-  if (!m || t - m.at > MISS_WINDOW) misses.set(ip, { at: t, n: 1 });
-  else m.n++;
-  return null;
-};
+/** counted before it is looked for, taken back when it is there */
+const tooManyMisses = async (ip: string) => !!ip && (await sharedLimit.over(`key-miss:${ip}`, MISSES, MISS_SECONDS));
+const wasThere = (ip: string) => void (ip && sharedLimit.undo(`key-miss:${ip}`));
 
 /** a list ({ items, total, page, pages, limit }), or one record (or null) */
 const collectionData = async (s: Extract<DataSource, { from: 'collection' }>, scope: ValueScope, who: Who) => {
@@ -489,13 +479,15 @@ const collectionData = async (s: Extract<DataSource, { from: 'collection' }>, sc
     const k = def.byKey;
     const value = resolveValue(s.key.value, scope);
     const ip = addressOfRequest();
-    if (tooManyMisses(ip)) return null;
     if (!k || (s.key.field && s.key.field !== k.field) || typeof value !== 'string' || value.length < 4) return null;
+    if (await tooManyMisses(ip)) return null;
     const allowed = ['id', ...k.fields];
     const fields = s.fields?.length ? allowed.filter((n) => s.fields!.includes(n)) : allowed;
     const by = { [k.field]: value } as Filter;
     const own = filter ? keepFields(filter, new Set(allowed)) : undefined;
-    return (await listRecords(def, { filter: own ? ({ _and: [by, own] } as Filter) : by, limit: 1, fields, expand: s.expand?.filter((x) => allowed.includes(x)) }, SERVER)).items[0] ?? missed(ip);
+    const found = (await listRecords(def, { filter: own ? ({ _and: [by, own] } as Filter) : by, limit: 1, fields, expand: s.expand?.filter((x) => allowed.includes(x)) }, SERVER)).items[0];
+    if (found) wasThere(ip);
+    return found ?? null;
   }
   if (s.search) {
     const words = searchFilter(resolveValue(s.search.q, scope), s.search.fields || []);

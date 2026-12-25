@@ -157,6 +157,24 @@ export const CmsCodeModulesPanel = (p: { initial?: string } = {}) => {
     redraw();
   };
   // in a frame of its own origin (none): what it runs can't reach the admin
+  /**
+   * The html into the frame by way of the server (it answers it as a page without an origin): a frame written here would
+   * have the rules of the admin's page, which allow no scripts in a page.
+   */
+  const showPreview = (html: string) => {
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.action = '/api/cms/admin/code-module/preview';
+    form.target = 'cms-module-preview';
+    form.hidden = true;
+    const field = document.createElement('textarea');
+    field.name = 'html';
+    field.value = html;
+    form.appendChild(field);
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
+  };
   const show = () => {
     const m = clean(edit()!.m);
     const problem = codeModuleProblem(m);
@@ -287,7 +305,7 @@ export const CmsCodeModulesPanel = (p: { initial?: string } = {}) => {
             <pre class='cms-code' style='font-size:11px;white-space:pre-wrap;margin:4px 0'>{HELP}</pre>
           </details>
           <button class='cms-btn small' style='margin-top:6px' onClick={show}>{T('modulesPanel.preview', 'Preview with the defaults')}</button>
-          {() => (preview() ? <iframe sandbox='allow-scripts' ref={(el: any) => el && (el.srcdoc = untrack(preview))} style='width:100%;height:220px;border:1px solid var(--cms-border);border-radius:6px;margin-top:6px;background:#fff'></iframe> : null)}
+          {() => (preview() ? <iframe name='cms-module-preview' sandbox='allow-scripts' ref={(el: any) => el && setTimeout(() => showPreview(untrack(preview)), 0)} style='width:100%;height:220px;border:1px solid var(--cms-border);border-radius:6px;margin-top:6px;background:#fff'></iframe> : null)}
         </Row>
       </div>
     );

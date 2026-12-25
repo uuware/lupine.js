@@ -138,7 +138,13 @@ const openTarget = async (t: Target, done: () => void) => {
                   small
                   icon='download'
                   title='Download'
-                  onClick={() => download(adminUrl('/site-backup/download', { name: e.name, target: t.name }))}
+                  onClick={() =>
+                    attempt(async () => {
+                      // (from a cloud: to the server first)
+                      if (t.name !== 'local') await adminCall('/site-backup/fetch', { name: e.name, target: t.name });
+                      download(adminUrl('/site-backup/download', { name: e.name }));
+                    })
+                  }
                 />
                 <Button kind='ghost' small icon='trash' title='Delete' onClick={() => remove(e)} />
               </div>

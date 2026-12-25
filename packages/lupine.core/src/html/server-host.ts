@@ -3,7 +3,8 @@ import type { Child } from '../render/jsx';
 import { createRenderer } from '../render/renderer';
 import { setServerMode } from '../signal';
 import { encodeHtml } from '../encode-html';
-import { BOOLEAN_ATTRS, checkTagName, cssName, cssOfProp, cssValue, escapeAttr, isOn, isSafeAttrName, resolveClass, sanitizeAttr, VOID_TAGS } from './html-props';
+import { cssDeclaration } from './css-in-js';
+import { BOOLEAN_ATTRS, checkTagName, cssName, cssOfProp, cssValue, escapeAttr, isOn, isSafeAttrName, resolveClass, sanitizeAttr, SRCDOC, VOID_TAGS } from './html-props';
 import { nativeHostOf, nativeHosts } from './native-hosts';
 
 // The renderer on a server: the html of a page, from the same components as in the browser.
@@ -77,8 +78,9 @@ export const serverHost: Host<any> = {
         name = 'value';
         break;
     }
-    const attr = name === 'htmlFor' ? 'for' : name;
+    const attr = name === 'htmlFor' ? 'for' : name === 'dangerouslySetSrcdoc' ? 'srcdoc' : name;
     const lower = attr.toLowerCase();
+    if (lower === 'srcdoc' && attr === name) return console.warn(SRCDOC);
     if (BOOLEAN_ATTRS.has(lower)) {
       if (isOn(value)) node.attrs += ` ${lower}`;
       return;
@@ -115,7 +117,7 @@ export const serverNodeToHtml = (node: ServerNode): string => {
   if (node.kind === 3) return node.text;
   if (node.kind === 0) return node.html;
   let style = node.styleText ? node.styleText.trim().replace(/;?$/, ';') : '';
-  for (const name in node.style) style += `${name}:${node.style[name]};`;
+  for (const name in node.style) style += cssDeclaration(name, node.style[name]);
   const open = `<${node.tag}${node.cls !== undefined ? ` class="${escapeAttr(node.cls)}"` : ''}${node.attrs}${style ? ` style="${escapeAttr(style)}"` : ''}`;
   if (VOID_TAGS.has(node.tag)) return `${open} />`;
   // (a value of the css prop from data can't end the <style>)

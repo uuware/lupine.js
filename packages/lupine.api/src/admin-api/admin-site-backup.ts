@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import * as fs from 'fs/promises';
 import { createReadStream } from 'fs';
 import path from 'path';
@@ -7,6 +8,7 @@ import { ApiHelper, ApiRouter, FsUtils, IApiBase, ServerRequest, adminApiHelper,
 import { BadRequestException, HttpException, NotFoundException } from '../shared/http-exceptions';
 import { adminAudit } from './admin-audit';
 import { checkAccessToken } from './admin-access-token';
+import { sharedLimit } from '../api/shared-limit';
 import {
   SITE_NAME,
   backupDir,
@@ -26,6 +28,8 @@ import {
 
 const MAX_UPLOAD = 50 * 1024 * 1024 * 1024;
 const OAUTH_PATH = '/api/admin/site-backup/oauth';
+const OAUTH_COOKIE = '_backup_connect';
+const OAUTH_MINUTES = 15;
 
 /** the key of a client (lupine-backup): Authorization: Bearer <a token of Access tokens, or DEV_ADMIN_USER:password> */
 const keyOf = (req: ServerRequest) => {
@@ -208,11 +212,13 @@ export class AdminSiteBackup implements IApiBase {
     return ApiHelper.sendJson(req, res, { status: 'ok' });
   }
 
-  // ?name=[&target=]: from the folder backups, else fetched from the target first
+  // ?name=[&target=]: from the folder backups; with a key (lupine-backup) fetched from the target first. A page of the
+  // admin asks for that itself (POST /fetch): a GET changes nothing
   async download(req: ServerRequest, res: ServerResponse) {
     const name = this.name(req.locals.query.get('name'));
     const target = req.locals.query.get('target') || 'local';
     let file: string;
+    if (target !== 'local' && (req.locals as any).backupBy !== 'key') throw new BadRequestException('POST /site-backup/fetch first');
     try {
       file = await fetchFromTarget((await this.target(target)).name, name);
     } catch (e: any) {
@@ -278,8 +284,13 @@ export class AdminSiteBackup implements IApiBase {
   async connect(req: ServerRequest, res: ServerResponse) {
     const t = await this.target(this.body(req).target);
     if (!t.connect) throw new BadRequestException(t.name + ' needs no sign-in');
-    const state = adminApiHelper.encryptJson({ target: t.name, until: Date.now() + 15 * 60 * 1000, back: String(req.headers.referer || '') });
+    // once, and in this browser: the cookie comes back with the answer (unless that goes to another host of the server,
+    // BACKUP_OAUTH_REDIRECT), so that nobody can have the backups go to an account of theirs with a state they found
+    const once = crypto.randomBytes(16).toString('base64url');
+    const bound = new URL(redirectUri(req)).host === req.headers.host;
+    const state = adminApiHelper.encryptJson({ target: t.name, once, bound, until: Date.now() + OAUTH_MINUTES * 60 * 1000, back: String(req.headers.referer || '') });
     if (!state) throw new BadRequestException('DEV_CRYPTO_KEY is needed');
+    if (bound) req.locals.setCookie(OAUTH_COOKIE, once, { expireDays: OAUTH_MINUTES / 1440, path: OAUTH_PATH, httpOnly: true, secure: isHttpsRequest(req), sameSite: 'lax' });
     return ApiHelper.sendJson(req, res, { status: 'ok', url: t.connect.authorizeUrl(redirectUri(req), state), redirectUri: redirectUri(req) });
   }
 
@@ -293,7 +304,8 @@ export class AdminSiteBackup implements IApiBase {
 
 /**
  * The address the cloud drive sends the admin back to (?code=&state=): no cookie comes along (it is set SameSite
- * strict), the state says that the admin asked for it (made by connect, encrypted, 15 minutes).
+ * strict), the state says that the admin asked for it (made by connect, encrypted, 15 minutes, once), and the cookie of
+ * connect that it was in this browser.
  */
 export const siteBackupOAuth = async (req: ServerRequest, res: ServerResponse) => {
   const q = req.locals.query;
@@ -306,14 +318,19 @@ export const siteBackupOAuth = async (req: ServerRequest, res: ServerResponse) =
     return true;
   };
   if (!state || typeof state.target !== 'string' || !(state.until > Date.now())) return page('Cloud storage', 'The link has expired: connect again from the admin page.');
+  if (state.bound && !adminApiHelper.timingSafeEqual(String(req.locals.cookies().get(OAUTH_COOKIE, '')), String(state.once))) {
+    return page('Cloud storage', 'This link belongs to another browser: connect again from the admin page.');
+  }
+  if (!(await sharedLimit.once(`backup-connect:${state.once}`, OAUTH_MINUTES * 60))) return page('Cloud storage', 'This link was used already: connect again from the admin page.');
+  req.locals.setCookie(OAUTH_COOKIE, '', { expireDays: -1, path: OAUTH_PATH, httpOnly: true, secure: isHttpsRequest(req), sameSite: 'lax' });
   const t = (await backupTargets()).find((x) => x.name === state.target);
   if (!t?.connect) return page('Cloud storage', 'Unknown target.');
   const code = q.get('code');
   if (!code) return page('Cloud storage', `${t.label || t.name}: ${q.get('error_description') || q.get('error') || 'not connected'}`);
   try {
-    await t.connect.exchange(code, redirectUri(req));
-    await adminAudit(req, 'site-backup.connect', { target: t.name }, 'devadmin');
-    return page('Cloud storage', `${t.label || t.name} is connected. You can close this page.`);
+    const account = (await t.connect.exchange(code, redirectUri(req))) || '';
+    await adminAudit(req, 'site-backup.connect', { target: t.name, ...(account ? { account } : {}) }, 'devadmin');
+    return page('Cloud storage', `${t.label || t.name} is connected${account ? ` to ${account}` : ''}. You can close this page.`);
   } catch (e: any) {
     return page('Cloud storage', `${t.label || t.name}: ${e?.message || e}`);
   }

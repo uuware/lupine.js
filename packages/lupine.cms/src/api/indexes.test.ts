@@ -16,7 +16,7 @@ test('indexes: references, created_by, index; follow the definition; a rebuild k
     apiCache.set(apiCache.KEYS.DB, undefined);
     await (db as any).close?.();
   });
-  const names = async () => (await indexesOf(db, table('item'), false)).filter((x) => !x.unique).map((x) => x.name.replace(/^.*__(\w+)__i$/, '$1')).sort();
+  const names = async () => (await indexesOf(db, table('item'), db.type === 'mysql')).filter((x) => !x.unique).map((x) => x.name.replace(/^.*__(\w+)__i$/, '$1')).sort();
   const owner: CollectionDef = { name: 'owner', titleField: 'name', fields: [{ name: 'name', type: 'text' }] };
   const item: CollectionDef = {
     name: 'item',

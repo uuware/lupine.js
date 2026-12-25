@@ -5,8 +5,9 @@ import { apiStorage } from 'lupine.api';
 
 // const logger = new Logger('cfg-api');
 
-// what the page /admin/cfg of this app sets (the pages get all of them): other keys belong to the server or to you
-const SETTINGS = ['title', 'footer', 'section1', 'section2', 'section3', 'section4', 'ourValueTitle', 'ourValue', 'pageLimit', 'sitePaypal', 'siteEmail', 'siteUrl', 'siteLogo', 'siteTitle'];
+// what the page /admin/cfg of this app sets (the pages get all of them): other keys belong to the server or to you.
+// siteEmail (it gets the mails of the contact form) is for the server only: the visitors don't get it
+const SETTINGS = ['title', 'footer', 'section1', 'section2', 'section3', 'section4', 'ourValueTitle', 'ourValue', 'pageLimit', 'sitePaypal', 'siteUrl', 'siteLogo', 'siteTitle'];
 
 export const writeSetting = async (req: ServerRequest, res: ServerResponse) => {
   const data = req.locals.json();
@@ -23,6 +24,11 @@ export const writeSetting = async (req: ServerRequest, res: ServerResponse) => {
   for (const key of SETTINGS) {
     const value = (data as any)[key];
     if (typeof value === 'string' || typeof value === 'number') await apiStorage.setWeb(key, String(value));
+  }
+  const { siteEmail } = data as any;
+  if (typeof siteEmail === 'string' && siteEmail && siteEmail !== '(not set)') {
+    apiStorage.setApi('siteEmail', siteEmail.trim().slice(0, 200));
+    apiStorage.setWeb('siteEmail', '');
   }
   await apiStorage.save();
 

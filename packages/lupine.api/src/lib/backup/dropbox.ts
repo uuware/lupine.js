@@ -28,6 +28,7 @@ export const dropboxBackupTarget = (o: DropboxBackupOptions = {}): BackupTarget 
     clientSecret: () => o.appSecret || env('BACKUP_DROPBOX_APP_SECRET'),
     refreshEnv: 'BACKUP_DROPBOX_REFRESH_TOKEN',
     idEnv: 'BACKUP_DROPBOX_APP_KEY',
+    whoami: async (request) => (await (await request('https://api.dropboxapi.com/2/users/get_current_account', { method: 'POST' }, 15000)).json())?.email,
   });
   const folder = () => '/' + (o.path || env('BACKUP_DROPBOX_PATH') || '/lupine-backups').replace(/^\/+|\/+$/g, '');
   const api = async (endpoint: string, body: any) => {

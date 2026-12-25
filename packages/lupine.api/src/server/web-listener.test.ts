@@ -9,6 +9,7 @@ import {
   getRequestCount,
   setMaxRequestCount,
   setMaxRequestSize,
+  setMaxRequestsPerIp,
   parseHostHeader,
   parseJsonBody,
   applySetCookie
@@ -128,6 +129,26 @@ test('WebListener Traffic Flow Constraints', async (t) => {
     // Emitting redundant closer should not sub-zero the count (duplicate decrement validation)
     res.emit('close');
     assert.equal(getRequestCount(), originalCount);
+  });
+
+  await t.test('one address has a limited number of requests at the same time', async () => {
+    setMaxRequestsPerIp(2);
+    const open = async (ip: string) => {
+      const req = createMockReq();
+      req.socket.remoteAddress = ip;
+      const res = createMockRes();
+      await new WebListener(dummyProcessor).listener(req, res);
+      return res;
+    };
+    const first = await open('203.0.113.5');
+    await open('203.0.113.5');
+    assert.equal((await open('203.0.113.5'))._getStatus(), 503);
+    assert.notEqual((await open('203.0.113.6'))._getStatus(), 503);
+    // a proxy that doesn't say whose requests they are: no limit
+    for (let i = 0; i < 4; i++) assert.notEqual((await open('127.0.0.1'))._getStatus(), 503);
+    first.emit('close');
+    assert.notEqual((await open('203.0.113.5'))._getStatus(), 503);
+    setMaxRequestsPerIp(undefined);
   });
 
   await t.test('Applies Backpressure when MAX_REQUEST_COUNT is exceeded', async () => {

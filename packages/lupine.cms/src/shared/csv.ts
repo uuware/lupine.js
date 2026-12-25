@@ -29,7 +29,8 @@ export interface ImportResult {
   written: boolean;
 }
 
-const FORMULA = /^[=+\-@\t\r]/;
+// (also after spaces and line breaks: a sheet trims them)
+const FORMULA = /^[\s\ufeff]*[=+\-@]|^[\t\r]/;
 
 const quote = (s: string) => (/[",\r\n]/.test(s) || /^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
@@ -98,7 +99,7 @@ const yesNo = (k: string) => (YES.has(k) || cmsLanguages().some((l) => cmsText('
 
 /** a cell to the value of a field ('' is none; what doesn't fit is given as it is, so that its check tells) */
 export const valueOf = (f: CollectionField, cell: string): unknown => {
-  const s = /^'[=+\-@\t\r]/.test(cell) ? cell.slice(1) : cell;
+  const s = cell[0] === "'" && FORMULA.test(cell.slice(1)) ? cell.slice(1) : cell;
   if (s.trim() === '') return null;
   switch (f.type) {
     case 'tags':

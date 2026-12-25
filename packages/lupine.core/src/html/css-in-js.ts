@@ -11,6 +11,40 @@ const sanitizeCssText = (cssText: string): string => {
   return cssText.replace(/<\/style/gi, '\\3c /style');
 };
 
+/**
+ * A value that stays one value: not `red; position: fixed` or `red} body{...`, which would add rules (from data). In
+ * quotes and brackets ; { } are part of it (url(data:image/png;base64,...), content: ";").
+ */
+const oneValue = (value: string): boolean => {
+  if (!/[;{}"'(\\]|\/\*/.test(value)) return true;
+  let quote = '';
+  let depth = 0;
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (ch === '\\') {
+      if (++i >= value.length) return false;
+    } else if (quote) {
+      if (ch === quote) quote = '';
+      else if (ch === '\n') return false;
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '(') depth++;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    else if (ch === '{' || ch === '}' || (ch === ';' && !depth)) return false;
+    else if (ch === '/' && value[i + 1] === '*') {
+      i = value.indexOf('*/', i + 2) + 1;
+      if (!i) return false;
+    }
+  }
+  return !quote && !depth;
+};
+/** `name:value;`, or '' and a warning when it isn't one declaration */
+export const cssDeclaration = (name: string, value: string | number | boolean): string => {
+  const text = String(value).replace(/[;\s]+$/, '');
+  if (/^[\w-]+$/.test(name) && oneValue(text)) return `${name}:${text};`;
+  console.warn(`Not a value of css, left out: ${name.slice(0, 40)}: ${text.slice(0, 80)}`);
+  return '';
+};
+
 const wrapCss = (className: string, cssText: string, mediaQuery?: string) => {
   // if (!className) {
   //   console.warn(`No class name is provided for ${cssText}`);
@@ -31,7 +65,7 @@ const processStyleValue = (style: CssProps) => {
         typeof style[key] === 'undefined' ||
         style[key] === '' ||
         typeof style[key] === 'object';
-      return noOutput ? '' : `${camelToHyphens(key)}:${style[key]};`;
+      return noOutput ? '' : cssDeclaration(camelToHyphens(key), style[key] as string);
     })
     .join('');
 };
@@ -66,7 +100,7 @@ const processStyleSub = (
         if (!classSelector) {
           console.warn(`No className is defined for: ${camelToHyphens(i)}:${value};`);
         }
-        cssTemp.push(`${camelToHyphens(i)}:${value};`);
+        cssTemp.push(cssDeclaration(camelToHyphens(i.trim()), value));
       }
     } else {
       updateOneBlock(css, cssTemp, outClassName, mediaQuery);

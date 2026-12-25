@@ -177,7 +177,7 @@ export const zhSite: CmsTexts = {
     previewWrong: '代码不对', // The code is not right.
     previewOn: '正在使用预览版 {version}', // Preview {version} in use.
     previewNone: '代码正确，现在没有预览版', // The code is right: no preview now.
-    previewCode: '代码（4 位数字）', // Code (4 digits)
+    previewCode: '预览码', // Code
     previewApply: '确定', // Apply
   },
   schedule: {

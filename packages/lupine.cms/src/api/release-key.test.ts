@@ -47,7 +47,9 @@ test('releases: the key is a token of the Access tokens page or <DEV_ADMIN_USER>
   const store: { [k: string]: string } = { 'access-tokens': JSON.stringify([{ id: '1', token: CryptoUtils.sha256(TOKEN), description: 'release' }]) };
   apiStorage.setAppSharedStorage({
     getApi: async (_app: string, k: string) => store[k] || '',
-    setApi: async (_app: string, k: string, v: any) => (store[k] = String(v)),
+    setApi: (_app: string, k: string, v: any) => void (v === undefined ? delete store[k] : (store[k] = String(v))),
+    getWithPrefix: async (_app: string, prefix: string) => Object.fromEntries(Object.keys(store).filter((k) => `API.${k}`.startsWith(prefix)).map((k) => [`API.${k}`, store[k]])),
+    save: async () => {},
   } as any);
   const env = { user: process.env[DEV_ADMIN_USER_KEY_NAME], pass: process.env[DEV_ADMIN_PASS_KEY_NAME], old: process.env.CMS_RELEASE_KEY };
   process.env[DEV_ADMIN_USER_KEY_NAME] = 'devadmin';

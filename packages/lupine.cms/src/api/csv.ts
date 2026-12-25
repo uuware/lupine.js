@@ -19,7 +19,8 @@ import { createRecord, DataError, grantOf, listRecords, updateRecord, Who } from
 export const CSV_EXPORT_MAX = 100000;
 export const CSV_IMPORT_MAX = 5000;
 
-export const exportCsv = async (def: CollectionDef, who: Who, filter?: Filter) => {
+/** the CSV in parts, as they are read (a big collection is never in memory as a whole) */
+export async function* csvParts(def: CollectionDef, who: Who, filter?: Filter): AsyncGenerator<string> {
   // a member: the rules of export (its records and fields), and of list (listRecords)
   const grant = who.editor ? {} : grantOf(def, 'export', who);
   if (!grant) throw new DataError(who.user ? 403 : 401, who.user ? 'forbidden' : 'sign_in', who.user ? 'Not allowed.' : 'Sign in first.');
@@ -27,13 +28,26 @@ export const exportCsv = async (def: CollectionDef, who: Who, filter?: Filter) =
   const own = def.fields.map((f) => f.name).filter((n) => !grant.fields || grant.fields.has(n));
   const names = who.editor ? ['id', ...own, 'created_at', 'updated_at', 'created_by', 'updated_by'] : ['id', ...own, 'created_at'];
   const byName = new Map(def.fields.map((f) => [f.name, f]));
-  const rows: string[][] = [names];
-  for (let offset = 0; offset < CSV_EXPORT_MAX; offset += 200) {
-    const r = await listRecords(def, { filter, sort: ['id'], limit: 200, offset }, who);
-    for (const it of r.items as { [k: string]: unknown }[]) rows.push(names.map((n) => cellOf(byName.get(n), it[n])));
-    if (r.items.length < 200) break;
+  const BOM = '\ufeff';
+  const size = 1000;
+  let first = true;
+  for (let n = 0, after = 0; n < CSV_EXPORT_MAX; n += size) {
+    const items = (await listRecords(def, { filter, sort: ['id'], limit: Math.min(size, CSV_EXPORT_MAX - n), many: true, after }, who)).items as { [k: string]: unknown }[];
+    // (a private file: its address without the signature, which ends anyway)
+    const cell = (x: string, v: unknown) => cellOf(byName.get(x), byName.get(x)?.private && typeof v === 'string' ? v.split('?')[0] : v);
+    const rows = items.map((it) => names.map((x) => cell(x, it[x])));
+    if (first) rows.unshift(names);
+    // (the mark of UTF-8 is at the start of the file only)
+    if (rows.length) yield first ? toCsv(rows) : toCsv(rows).replace(BOM, '');
+    first = false;
+    if (items.length < size) return;
+    after = Number(items[items.length - 1].id);
   }
-  return toCsv(rows);
+}
+export const exportCsv = async (def: CollectionDef, who: Who, filter?: Filter) => {
+  let out = '';
+  for await (const part of csvParts(def, who, filter)) out += part;
+  return out;
 };
 
 /** a column's field: its name, or its label in a language */

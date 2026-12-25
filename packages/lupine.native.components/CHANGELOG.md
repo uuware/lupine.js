@@ -3,6 +3,9 @@
 ## 1.1.8 — 2026-12-22
 
 - Links of `Markdown` open only `http(s)`, `mailto`, `tel`, `sms` and the schemes of `allowLinkSchemes`, on phones too (`onLink` replaces it).
+- `OTP` with `secure`: the field under the boxes hides its text too (keyboards don't learn it, screen readers don't read it).
+- `MaskInput` on HarmonyOS keeps the characters that the mask adds.
+- `createAnchor`: no error after its page is left.
 
 ## 1.1.7 — 2026-12-20
 

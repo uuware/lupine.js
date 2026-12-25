@@ -6,6 +6,7 @@ import './native';
 
 declare const LUPINE_DEV_SERVER: string; // http://<computer>:<port>, more than one with commas
 declare const LUPINE_DEV_KEY: string; // which build (the platform)
+declare const LUPINE_DEV_SECRET: string; // the dev server gives the build only with it (made from DEV_TOKEN)
 declare const LUPINE_DEV_VERSION: string; // the one that runs
 
 const native = globalThis.__lupine;
@@ -23,7 +24,7 @@ const load = async (version: string, file: string) => {
   loading = version;
   try {
     const started = Date.now();
-    const reply = await fetch(`${server}/debug/native?key=${key}&version=${encodeURIComponent(version)}`);
+    const reply = await fetch(`${server}/debug/native?key=${key}&version=${encodeURIComponent(version)}`, { headers: { 'X-Dev-Secret': LUPINE_DEV_SECRET } });
     if (!reply.ok) throw new Error(`HTTP ${reply.status}`);
     const code = await reply.arrayBuffer();
     leaving = true;

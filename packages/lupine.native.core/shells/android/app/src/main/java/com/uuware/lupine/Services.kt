@@ -127,7 +127,7 @@ class Services(private val context: Activity, private val images: Images, privat
 
   private fun run(call: Int, name: String, a: Array<Any?>) {
     when (name) {
-      "http.fetch" -> background(call) { fetch(text(a, 0), text(a, 1), text(a, 2), a.getOrNull(3) as? ByteArray) }
+      "http.fetch" -> background(call) { fetch(text(a, 0), text(a, 1), text(a, 2), a.getOrNull(3) as? ByteArray, (a.getOrNull(4) as? Double)?.toLong() ?: 0, text(a, 5)) }
       "image.load" -> images.load(text(a, 0), text(a, 1)) { bitmap, error ->
         if (bitmap == null) answer(call, false, error)
         else answer(call, true, "${images.add(bitmap)},${bitmap.width},${bitmap.height}")
@@ -225,11 +225,13 @@ class Services(private val context: Activity, private val images: Images, privat
   private fun share(file: File): Uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
 
   // [size of the head, u32] [status \n url \n Name: value ...] [body]
-  private fun fetch(method: String, url: String, headers: String, body: ByteArray?): ByteArray {
+  // max: bytes of the answer at most (0: any). file: a good answer goes there as it comes, its size is the body then
+  private fun fetch(method: String, url: String, headers: String, body: ByteArray?, max: Long, file: String): ByteArray {
     val c = URL(url).openConnection() as HttpURLConnection
     try {
       c.connectTimeout = 30000
       c.readTimeout = 60000
+      c.instanceFollowRedirects = false // src/polyfills.ts does it
       try {
         c.requestMethod = method
       } catch (e: java.net.ProtocolException) {
@@ -244,7 +246,29 @@ class Services(private val context: Activity, private val images: Images, privat
         c.outputStream.use { it.write(body) }
       }
       val status = c.responseCode
-      val content = (if (status >= 400) c.errorStream else c.inputStream)?.use { it.readBytes() } ?: ByteArray(0)
+      val stream = if (status >= 400) c.errorStream else c.inputStream
+      val copy = { from: java.io.InputStream, to: java.io.OutputStream ->
+        val part = ByteArray(65536)
+        var size = 0L
+        while (true) {
+          val n = from.read(part)
+          if (n < 0) break
+          size += n
+          if (max > 0 && size > max) throw java.io.IOException("the answer is larger than $max bytes")
+          to.write(part, 0, n)
+        }
+        size
+      }
+      val content = if (file.isNotEmpty() && status in 200..299) {
+        val part = java.io.File("$file.part")
+        try {
+          val size = java.io.FileOutputStream(part).use { to -> stream?.use { copy(it, to) } ?: 0L }
+          if (!part.renameTo(java.io.File(file))) throw java.io.IOException("can't write $file")
+          size.toString().toByteArray()
+        } finally {
+          part.delete()
+        }
+      } else java.io.ByteArrayOutputStream().also { to -> stream?.use { copy(it, to) } }.toByteArray()
       val head = StringBuilder().append(status).append('\n').append(c.url)
       c.headerFields.forEach { (key, values) -> if (key != null) values.forEach { head.append('\n').append(key).append(": ").append(it) } }
       val headBytes = head.toString().toByteArray()

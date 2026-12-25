@@ -8,6 +8,8 @@
 import { ServerResponse } from 'http';
 import { apiStorage, ApiHelper, ApiRouter, CryptoUtils, IApiBase, ServerRequest } from 'lupine.api';
 import { adminApiHelper, loginGuard } from './admin-api-helper';
+import { sharedLimit } from '../api/shared-limit';
+import { endOtherSessions } from './admin-auth';
 import { adminAudit } from './admin-audit';
 import { DEV_ADMIN_CRYPTO_KEY_NAME, DEV_ADMIN_USER_KEY_NAME } from '../lib/utils/dev-session';
 import { checkTwoStep, newBackupCodes, newTotpSecret, otpauthUrl, TwoStep, verifyTotp } from '../lib/utils/totp';
@@ -38,28 +40,39 @@ export const openTwoStep = (s: string | null | undefined): TwoStep | null => {
 };
 
 const STORAGE_KEY = 'devadmin-two-step';
-// a secret from the .env: the last step used is kept here (per process)
-let envLast: number | undefined;
 const devStore: TwoStepStore = {
   get: async () => {
     const env = (process.env['DEV_ADMIN_TOTP'] || '').trim();
     if (env.toLowerCase() === 'off') return null;
-    if (env) return { secret: env, backups: [], last: envLast, at: '' };
+    if (env) return { secret: env, backups: [], at: '' };
     return openTwoStep(await apiStorage.getApi(STORAGE_KEY));
   },
   set: async (_user, t) => {
-    if ((process.env['DEV_ADMIN_TOTP'] || '').trim()) {
-      envLast = t?.last;
-      return;
-    }
+    if ((process.env['DEV_ADMIN_TOTP'] || '').trim()) return; // (used codes: takeCode)
     await apiStorage.setApi(STORAGE_KEY, sealTwoStep(t));
   },
 };
 /** the dev admin's: in the .env or the storage */
 export const devAdminTwoStep = devStore;
 
-// the ones being set up (a secret not confirmed yet), for 10 minutes; in this process
-const pending = new Map<string, { secret: string; until: number }>();
+/** the state after a right code of t, or null. A code works once, also when two requests bring it to two workers */
+const takeCode = async (user: string, t: TwoStep, code: string): Promise<TwoStep | null> => {
+  const next = checkTwoStep(t, code);
+  if (!next || !(await sharedLimit.once(`two-step:${user}:${CryptoUtils.sha256(code.toLowerCase().replace(/[\s-]/g, ''))}`, 180))) return null;
+  return next;
+};
+
+// the ones being set up (a secret not confirmed yet), for 10 minutes; for all workers, encrypted
+const PENDING_SECONDS = 600;
+const setPending = (key: string, secret?: string) =>
+  apiStorage.setTemp(`two-step-pending:${key}`, secret && CryptoUtils.encrypt(secret, process.env[DEV_ADMIN_CRYPTO_KEY_NAME] || ''), PENDING_SECONDS);
+const getPending = async (key: string): Promise<string> => {
+  try {
+    return CryptoUtils.decrypt((await apiStorage.getTemp(`two-step-pending:${key}`)) || '', process.env[DEV_ADMIN_CRYPTO_KEY_NAME] || '');
+  } catch {
+    return '';
+  }
+};
 
 /** who is signed in to the admin, and their store; null: nobody, or an app admin without a store */
 const whoOf = async (req: ServerRequest, res: ServerResponse): Promise<{ user: string; name: string; store: TwoStepStore } | null> => {
@@ -82,6 +95,7 @@ export class AdminTwoStep implements IApiBase {
     this.router.post('/start', this.start.bind(this));
     this.router.post('/confirm', this.confirm.bind(this));
     this.router.post('/off', this.off.bind(this));
+    this.router.post('/end-others', this.endOthers.bind(this));
   }
   public getRouter() {
     return this.router;
@@ -103,13 +117,14 @@ export class AdminTwoStep implements IApiBase {
   }
 
   /** the code sent is a right one of the state (kept as used); else the answer is sent. Wrong ones count as failed logins */
-  private async checked(req: ServerRequest, res: ServerResponse, check: (code: string) => Promise<boolean>): Promise<boolean> {
-    if (!(await loginGuard.begin(req))) {
+  private async checked(req: ServerRequest, res: ServerResponse, user: string, check: (code: string) => Promise<boolean>): Promise<boolean> {
+    const who = `two-step:${user}`;
+    if (!(await loginGuard.begin(req, who))) {
       loginGuard.sendLocked(req, res);
       return false;
     }
     if (await check(String((req.locals.json() as any)?.code || ''))) {
-      loginGuard.clear(req);
+      loginGuard.clear(req, who);
       return true;
     }
     ApiHelper.sendJson(req, res, { status: 'error', code: 'wrong_code', message: 'The code is wrong. Check the time of the phone.' });
@@ -131,15 +146,15 @@ export class AdminTwoStep implements IApiBase {
     if (!w || this.fromEnv(w, req, res)) return true;
     const now = await w.store.get(w.user);
     if (now) {
-      const ok = await this.checked(req, res, async (code) => {
-        const next = checkTwoStep(now, code);
+      const ok = await this.checked(req, res, w.user, async (code) => {
+        const next = await takeCode(w.user, now, code);
         if (next) await w.store.set(w.user, next);
         return !!next;
       });
       if (!ok) return true;
     }
     const secret = newTotpSecret();
-    pending.set(pendingKey(w), { secret, until: Date.now() + 10 * 60000 });
+    setPending(pendingKey(w), secret);
     ApiHelper.sendJson(req, res, { status: 'ok', secret, url: otpauthUrl(issuer(req), w.name, secret) });
     return true;
   }
@@ -148,16 +163,18 @@ export class AdminTwoStep implements IApiBase {
   async confirm(req: ServerRequest, res: ServerResponse) {
     const w = await this.who(req, res);
     if (!w) return true;
-    const p = pending.get(pendingKey(w));
-    if (!p || p.until < Date.now()) {
+    const secret = await getPending(pendingKey(w));
+    if (!secret) {
       ApiHelper.sendJson(req, res, { status: 'error', code: 'expired', message: 'Start again: the QR code is too old.' });
       return true;
     }
     let step: number | null = null;
-    if (!(await this.checked(req, res, async (code) => (step = verifyTotp(p.secret, code)) !== null))) return true;
-    pending.delete(pendingKey(w));
+    if (!(await this.checked(req, res, w.user, async (code) => (step = verifyTotp(secret, code)) !== null))) return true;
+    setPending(pendingKey(w));
     const { codes, hashes } = newBackupCodes();
-    await w.store.set(w.user, { secret: p.secret, backups: hashes, last: step!, at: new Date().toISOString() });
+    await w.store.set(w.user, { secret, backups: hashes, last: step!, at: new Date().toISOString() });
+    // who was signed in before, elsewhere, signs in again (with the code)
+    await endOtherSessions(req, res);
     await adminAudit(req, 'two-step.on', undefined, w.name);
     ApiHelper.sendJson(req, res, { status: 'ok', backupCodes: codes });
     return true;
@@ -173,9 +190,22 @@ export class AdminTwoStep implements IApiBase {
       return true;
     }
     if (this.fromEnv(w, req, res)) return true;
-    if (!(await this.checked(req, res, async (code) => !!checkTwoStep(t, code)))) return true;
+    if (!(await this.checked(req, res, w.user, async (code) => !!(await takeCode(w.user, t, code))))) return true;
     await w.store.set(w.user, null);
+    await endOtherSessions(req, res);
     await adminAudit(req, 'two-step.off', undefined, w.name);
+    ApiHelper.sendJson(req, res, { status: 'ok' });
+    return true;
+  }
+
+  /** the sessions of this person on other devices end (each admin their own) */
+  async endOthers(req: ServerRequest, res: ServerResponse) {
+    const level = await adminApiHelper.getLoginLevel(req, res);
+    if (!level.isLogin || !(await endOtherSessions(req, res))) {
+      ApiHelper.sendJson(req, res, { status: 'error', message: level.isLogin ? 'This app has no such list of sessions.' : 'Sign in to the admin first.' });
+      return true;
+    }
+    await adminAudit(req, 'sessions.end-others', undefined, level.isDevAdmin ? undefined : String(level.appUser?.u || level.appUser?.name || level.appUser?.id || 'admin'));
     ApiHelper.sendJson(req, res, { status: 'ok' });
     return true;
   }
@@ -190,7 +220,7 @@ export const secondStep = async (store: TwoStepStore, user: string, code: unknow
   if (!t) return null;
   const c = typeof code === 'string' ? code.trim() : '';
   if (!c) return { status: 'error', code: 'two_step', message: 'Enter the code of the authenticator app.' };
-  const next = checkTwoStep(t, c);
+  const next = await takeCode(user, t, c);
   if (!next) return { status: 'error', code: 'wrong_code', message: 'The code is wrong.' };
   await store.set(user, next);
   return null;

@@ -68,6 +68,22 @@ export class AdminFrameHelper {
     return first ? `/${first}` : '/admin';
   }
 
+  // Scripts of the admin come only from its own site: html with a script that got into a page of it (an attribute, a
+  // <script>) doesn't run. Pages of yours that load a script from elsewhere name it (setScriptSources), false: no rule
+  scriptSources: string[] | false = [];
+  setScriptSources(sources: string[] | false) {
+    this.scriptSources = sources;
+  }
+  /** (AdminFrame does it, before its pages are made) a rule once in a page can't be taken back */
+  applyScriptRule() {
+    if (this.scriptSources === false || typeof document === 'undefined' || document.querySelector('meta[data-admin-csp]')) return;
+    const meta = document.createElement('meta');
+    meta.httpEquiv = 'Content-Security-Policy';
+    meta.content = `script-src 'self' ${this.scriptSources.join(' ')}; object-src 'none'; base-uri 'self'`;
+    meta.setAttribute('data-admin-csp', '');
+    document.head.appendChild(meta);
+  }
+
   isDevAdmin = false;
   getIsDevAdmin() {
     return this.isDevAdmin;

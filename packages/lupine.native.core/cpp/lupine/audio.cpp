@@ -469,6 +469,14 @@ class Audio {
     return {frame + before + 529, after > 529 ? after - 529 : 0}; // 529: the delay of a decoder
   }
 
+  // What a file says of itself is not trusted: a few bytes can say 1 Hz or 384 MHz, or hold hours of silence.
+  static constexpr size_t kMaxSamples = 64'000'000; // of all channels, 256 MB: 11 minutes of stereo at 48 kHz
+  static void checkSound(uint64_t frames, int channels, int from, int to) {
+    if (channels < 1 || channels > 8 || from < 4000 || from > 384000) throw std::runtime_error("audio decode: not a sound that can be played (" + std::to_string(channels) + " channels, " + std::to_string(from) + " Hz)");
+    const double longest = std::max(1.0, static_cast<double>(to) / from) * static_cast<double>(frames) * channels;
+    if (longest > static_cast<double>(kMaxSamples)) throw std::runtime_error("audio decode: the sound is too long, stream it instead");
+  }
+
   // To another rate, with a windowed sinc.
   static BufferRef resample(BufferRef b, int rate) {
     if (b->rate == rate || b->rate <= 0 || rate <= 0 || !b->frames) return b;
@@ -511,16 +519,34 @@ class Audio {
   }
 
   BufferRef decode(const std::vector<uint8_t>& data, double rate) {
-    ma_decoder_config config = ma_decoder_config_init(ma_format_f32, 0, 0);
-    ma_uint64 frames = 0;
-    void* pcm = nullptr;
-    const ma_result result = ma_decode_memory(data.data(), data.size(), &config, &frames, &pcm);
+    const ma_decoder_config config = ma_decoder_config_init(ma_format_f32, 0, 0);
+    ma_decoder decoder;
+    const ma_result result = ma_decoder_init_memory(data.data(), data.size(), &config, &decoder);
     if (result != MA_SUCCESS) throw std::runtime_error(std::string("audio decode: ") + ma_result_description(result));
+    struct End {
+      ma_decoder& decoder;
+      ~End() { ma_decoder_uninit(&decoder); }
+    } end{decoder};
+    const int channels = static_cast<int>(decoder.outputChannels), from = static_cast<int>(decoder.outputSampleRate), to = static_cast<int>(rate);
+    checkSound(0, channels, from, to);
+    // in parts, so that one that never ends stops at the limit
+    std::vector<float> pcm;
+    size_t frames = 0;
+    for (;;) {
+      constexpr size_t kPart = 65536;
+      pcm.resize((frames + kPart) * static_cast<size_t>(channels));
+      ma_uint64 read = 0;
+      const ma_result r = ma_decoder_read_pcm_frames(&decoder, pcm.data() + frames * static_cast<size_t>(channels), kPart, &read);
+      frames += static_cast<size_t>(read);
+      checkSound(frames, channels, from, to);
+      if (r != MA_SUCCESS || read == 0) break;
+    }
+    if (!frames) throw std::runtime_error("audio decode: no sound in it");
     auto [before, after] = padding(data);
     if (before + after >= frames) before = after = 0;
-    auto b = split(static_cast<float*>(pcm) + before * config.channels, static_cast<size_t>(frames) - before - after, static_cast<int>(config.channels), static_cast<int>(config.sampleRate));
-    ma_free(pcm, nullptr);
-    return resample(b, static_cast<int>(rate));
+    auto b = split(pcm.data() + before * static_cast<size_t>(channels), frames - before - after, channels, from);
+    std::vector<float>().swap(pcm);
+    return resample(b, to);
   }
 
   // iOS has one session for the whole app, and the last one wins
@@ -1416,6 +1442,7 @@ void registerAudio(Modules& m) {
       (*m.find("fs.write"))({file, makeBytes(std::move(data))});
       Sound sound;
       if (!m.host.decodeSound(file, sound) || sound.channels < 1) throw;
+      Audio::checkSound(sound.samples.size() / static_cast<size_t>(sound.channels), sound.channels, sound.rate, static_cast<int>(toNumber(arg(a, 1), audio->rate_)));
       b = Audio::split(sound.samples.data(), sound.samples.size() / sound.channels, sound.channels, sound.rate);
       b = Audio::resample(b, static_cast<int>(toNumber(arg(a, 1), audio->rate_)));
     }

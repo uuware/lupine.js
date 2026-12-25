@@ -291,6 +291,10 @@ export const packHead = (bytes) => {
  * with another one, or an LCP1 read with a key). inflate: raw inflate. key: of the site (CMS_PACK_KEY): with it only an
  * LCP2; '' only an LCP1.
  */
+// what a pack may be unpacked (a small file can hold a very big one)
+const MOST_ENTRIES = 20000;
+const MOST_BYTES = 512 * 1024 * 1024;
+
 export const readPack = (bytes, inflate, key = '') => {
   const u32 = (b, p) => (b[p] | (b[p + 1] << 8) | (b[p + 2] << 16) | (b[p + 3] << 24)) >>> 0;
   const h = bytes.length >= 10 ? packHead(bytes) : null;
@@ -308,6 +312,8 @@ export const readPack = (bytes, inflate, key = '') => {
   const index = stream(bytes.subarray(head + 4, head + 4 + size), head + 4);
   const entries = new Map();
   const count = u32(index, 0);
+  if (count > MOST_ENTRIES) throw new Error('broken pack (too many entries)');
+  let all = 0;
   let p = 4;
   for (let i = 0; i < count; i++) {
     if (p + 2 > index.length) throw new Error('broken pack');
@@ -318,14 +324,22 @@ export const readPack = (bytes, inflate, key = '') => {
     const e = { at: u32(index, p), size: u32(index, p + 4), length: u32(index, p + 8), crc: u32(index, p + 12) };
     p += 16;
     if (e.at + e.size > bytes.length) throw new Error('broken pack');
+    all += e.length;
+    if (all > MOST_BYTES) throw new Error('broken pack (too big unpacked)');
     entries.set(key, e);
+  }
+  // each entry has its own bytes: many names for the same few would unpack to any size
+  let end = 0;
+  for (const e of [...entries.values()].filter((x) => x.size).sort((a, b) => a.at - b.at)) {
+    if (e.at < end) throw new Error('broken pack');
+    end = e.at + e.size;
   }
   const read = (key) => {
     const e = entries.get(key);
     if (!e) return null;
     let raw;
     try {
-      raw = e.length ? new Uint8Array(inflate(stream(bytes.subarray(e.at, e.at + e.size), e.at))) : new Uint8Array(0);
+      raw = e.length ? new Uint8Array(inflate(stream(bytes.subarray(e.at, e.at + e.size), e.at), e.length)) : new Uint8Array(0);
     } catch {
       throw new Error('broken pack');
     }

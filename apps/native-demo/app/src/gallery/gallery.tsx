@@ -257,12 +257,13 @@ const Lists = () => {
 };
 
 export const [messages, setMessages] = createSignal('');
+export const [sender, setSender] = createSignal('');
 export const [video, setVideo] = createSignal('');
 export let web: Handle;
 const Media = () => (
   <Section title='WebView, Video'>
     <WebView
-      testID='web' ref={(h) => (web = h)} style={{ height: 70 }} onMessage={(m) => setMessages((messages() + ' ' + m).trim())}
+      testID='web' ref={(h) => (web = h)} style={{ height: 70 }} onMessage={(m, from) => (setMessages((messages() + ' ' + m).trim()), setSender(`${from.origin} ${from.mainFrame}`))}
       html='<body style="font:16px sans-serif;background:#fffbe6">page in a web view<script>window.lupine.postMessage("hello")</script></body>'
     />
     <Video src={clip} muted loop resizeMode='contain' onLoad={(s) => setVideo(`${s.width}x${s.height}`)} onError={(e) => setVideo(`error ${e}`)} style={{ height: 90, backgroundColor: '#000000' }} />

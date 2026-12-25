@@ -12,13 +12,24 @@ const writeIfChanged = (file, content) => {
 let markdownLibs = null;
 const getMarkdownLibs = () => {
   if (markdownLibs) return markdownLibs;
-  let marked, matter;
+  let marked, grayMatter;
   try {
     ({ marked } = require('marked'));
-    matter = require('gray-matter');
+    grayMatter = require('gray-matter');
   } catch (e) {
     throw new Error(`the markdown of a site needs marked and gray-matter: npm install -D marked gray-matter (${e.message})`);
   }
+
+  // the head of a file is data (YAML, JSON): gray-matter would run one that says ---js, and a pull request with an .md
+  // file must not run code on the computer that builds it
+  const noCode = {
+    parse: () => {
+      throw new Error('the head of a markdown file is YAML or JSON, no code (---js)');
+    },
+    stringify: () => '',
+  };
+  const matter = (text) => grayMatter(text, { engines: { javascript: noCode, js: noCode, coffee: noCode, coffeescript: noCode } });
+  matter.clearCache = () => grayMatter.clearCache();
 
   marked.use({
     renderer: {
@@ -45,6 +56,15 @@ const cleanMarkdown = (text) =>
   text
     .replace(/\[([^\]]+)\]\([^\)]+\)/g, '$1') // remove links: [text](url) -> text
     .replace(/[`*?^]/g, ''); // remove other markdown symbols
+
+/** a path that a file names (sidebar, submenu, the id of a language): within the folder of the documents */
+const inside = (indir, relative) => {
+  const abs = path.resolve(indir, relative);
+  if (abs !== path.resolve(indir) && !abs.startsWith(path.resolve(indir) + path.sep)) throw new Error(`${relative} is outside of the documents (${indir})`);
+  return path.join(indir, relative);
+};
+/** a text in the TypeScript that is made: as before, or with its quotes escaped */
+const quoted = (s) => (/['\\\r\n\u2028\u2029]/.test(s) ? JSON.stringify(s) : `'${s}'`);
 
 function processFile(builtFiles, filePath, indir, outdir, relativePath) {
   const { marked, matter } = getMarkdownLibs();
@@ -76,7 +96,8 @@ function processFile(builtFiles, filePath, indir, outdir, relativePath) {
     let html = marked.parse(markdown);
     // Link transformation
     html = html.replace(/href="([^"]+)"/g, (match, p1) => {
-      if (p1.startsWith('http') || p1.startsWith('#') || p1.startsWith('javascript:')) {
+      // another site, mailto:, tel: …, a place in the page: as it is
+      if (/^(#|\/\/|[a-z][a-z0-9+.-]*:)/i.test(p1)) {
         return match;
       }
       let targetUrl = p1;
@@ -84,7 +105,8 @@ function processFile(builtFiles, filePath, indir, outdir, relativePath) {
         const currentRouteDir = '/' + path.dirname(relativePath).replace(/\\/g, '/');
         targetUrl = path.posix.join(currentRouteDir, targetUrl);
       }
-      return `href="javascript:lpPressLoad('${targetUrl}')"`;
+      // (a quote in the address would end the text of the call; %27 too, the address is decoded before it runs)
+      return `href="javascript:lpPressLoad('${targetUrl.replace(/\\|%5c/gi, '\\u005c').replace(/&#0*39;|&#x0*27;|&apos;|'|%27/gi, '\\u0027')}')"`;
     });
     writeIfChanged(outPathFile, html);
   }
@@ -109,7 +131,7 @@ function processFile(builtFiles, filePath, indir, outdir, relativePath) {
 
         // submenu points to a directory, look for index.md
         const subRelative = path.join(targetPath, 'index.md');
-        const subAbs = path.join(indir, subRelative);
+        const subAbs = inside(indir, subRelative);
 
         // Recursively build the submenu index
         const subFileInfo = processFile(builtFiles, subAbs, indir, outdir, subRelative);
@@ -131,7 +153,7 @@ function processFile(builtFiles, filePath, indir, outdir, relativePath) {
         if (targetPath.startsWith('/')) targetPath = targetPath.substring(1);
 
         // It could be a file or a dir (implying index.md)
-        let subAbs = path.join(indir, targetPath);
+        let subAbs = inside(indir, targetPath);
         let subRelative = targetPath;
 
         if (fs.existsSync(subAbs) && fs.statSync(subAbs).isDirectory()) {
@@ -209,7 +231,7 @@ const markdownProcessOnEnd = async (indir, outdir) => {
     }
 
     lang.forEach((entry) => {
-      const fullPath = path.join(indir, entry.id, 'index.md');
+      const fullPath = inside(indir, path.join(String(entry.id), 'index.md'));
       if (fs.existsSync(fullPath)) {
         const relativePath = path.join(entry.id, 'index.md');
         processFile(builtFiles, fullPath, indir, outdir, relativePath);
@@ -317,11 +339,11 @@ const markdownProcessOnEnd = async (indir, outdir) => {
 
     // Generate markdown-config.ts
     const configPath = path.join(outdir, 'markdown-config.ts');
-    let configContent = files.map((f, i) => `import html${i} from '${f.importPath}';`).join('\n');
+    let configContent = files.map((f, i) => `import html${i} from ${quoted(f.importPath)};`).join('\n');
     configContent +=
       '\n\nexport const markdownConfig: Record<string, { html: string; data: any; headings: any[] }> = {\n';
     files.forEach((f, i) => {
-      configContent += `  '${f.route}': { html: html${i}, data: ${JSON.stringify(f.data)}, headings: ${JSON.stringify(
+      configContent += `  ${quoted(f.route)}: { html: html${i}, data: ${JSON.stringify(f.data)}, headings: ${JSON.stringify(
         f.headings
       )} },\n`;
     });

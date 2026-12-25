@@ -110,10 +110,14 @@ const adbPath = () => path.join(doctor.androidSdk(), 'platform-tools/adb');
  * where a mini program or game on the phone (--device) sends its tests: an Android phone on USB through adb reverse
  * (Wi-Fi networks may keep their devices apart), else this computer's address in the local network
  */
+let onlyHere = false; // nobody else in the network has to reach the test runner
 const deviceReport = () => {
   const { PORT, lanReport } = require('./minigame');
   const adb = adbPath();
-  if (fs.existsSync(adb) && require('child_process').spawnSync(adb, ['reverse', `tcp:${PORT}`, `tcp:${PORT}`]).status === 0) return `http://127.0.0.1:${PORT}`;
+  if (fs.existsSync(adb) && require('child_process').spawnSync(adb, ['reverse', `tcp:${PORT}`, `tcp:${PORT}`]).status === 0) {
+    onlyHere = true;
+    return `http://127.0.0.1:${PORT}`;
+  }
   return lanReport();
 };
 // --install, --install=<folder or file>, --in=<folder or file>
@@ -221,7 +225,7 @@ const buildMarkdown = async () => {
 let devServer = '';
 let devVersion = '';
 const bundleDefines = (weapp) => ({
-  ...(devMode && { LUPINE_DEV_SERVER: JSON.stringify(devServer), LUPINE_DEV_KEY: JSON.stringify(platform), LUPINE_DEV_VERSION: JSON.stringify(require('./dev').PLACEHOLDER) }),
+  ...(devMode && { LUPINE_DEV_SERVER: JSON.stringify(devServer), LUPINE_DEV_KEY: JSON.stringify(platform), LUPINE_DEV_SECRET: JSON.stringify(require('./dev').secretOf(env.DEV_TOKEN || '')), LUPINE_DEV_VERSION: JSON.stringify(require('./dev').PLACEHOLDER) }),
   ...webBuild.defines({ nodeEnv: env.NODE_ENV || (release ? 'production' : 'development'), variant, version: app.version, build: config.build, webEnv: { ...webBuild.webEnvOf(env, site.name || app.name), ...(platform !== 'web' && !weapp && webBuild.appEnvOf(env, site.name || app.name, config.env)) } }),
   ...(testing && flag('slow-shots') && { __SLOW_SHOTS__: 'true' }),
   // a mini program wraps each file in a function whose parameters hide these names: the polyfills are on globalThis
@@ -503,7 +507,7 @@ const platforms = {
     fs.mkdirSync(outDir, { recursive: true });
     // a test on the phone (--device): its console comes over the local network (the runner of minigame.js)
     const report = option('report', '') || (test && flag('device') ? deviceReport() : '');
-    weapp.project({ dir: outDir, config, release, appid: option('appid', ''), test, renderer: option('renderer', ''), vconsole: flag('vconsole'), report });
+    weapp.project({ dir: outDir, config, release, appid: option('appid', ''), test, renderer: option('renderer', ''), vconsole: flag('vconsole'), report: report && require('./minigame').withKey(report) });
     await makeBundle();
     await bundleSubpackages();
     weapp.assets(outDir);
@@ -845,7 +849,11 @@ const platforms = {
       lupineImages: images.dir,
       ...(images.icon && { lupineIcon: images.icon }),
       // the barcodes of <Camera>
-      lupineDependencies: [...plugin.dependencies, ...(fs.readFileSync(file).includes('camera.view') ? ['com.google.zxing:core:3.5.3'] : [])].join(','),
+      lupineDependencies: [
+        ...plugin.dependencies,
+        ...(fs.readFileSync(file).includes('camera.view') ? ['com.google.zxing:core:3.5.3'] : []),
+        ...(fs.readFileSync(file).includes('webview') ? ['androidx.webkit:webkit:1.12.1'] : []),
+      ].join(','),
       lupineModules: config.modules ? path.join(appDir, config.modules) : '',
       lupinePluginCpp: plugins.cpp(plugins.load(appDir, config, 'android'), outDir),
       lupineTesting: test ? 'ON' : 'OFF',
@@ -898,7 +906,7 @@ const runTest = async () => {
   if (platform === 'android') reverseLocalServer(adbPath(), option('serial', ''));
   // weapp: outside the project, the DevTools would compile it again for each picture
   const testOut = platform === 'weapp' || platform === 'douyin' || platform === 'minigame' ? `${outDir}-test-run` : path.join(outDir, 'test-run');
-  const outcome = platform === 'minigame' || (platform === 'weapp' && flag('device')) ? await require('./minigame').runTest({ cli: require('./weapp').cliPath(option('devtools', '')), dir: result, out: testOut, seconds: Number(option('seconds', '300')), device: flag('device'), adb: platform === 'weapp' && fs.existsSync(adbPath()) ? adbPath() : '' }) : platform === 'weapp' ? await require('./weapp').runTest({ cli: require('./weapp').cliPath(option('devtools', '')), dir: result, out: testOut, seconds: Number(option('seconds', '300')) }) : platform === 'douyin' ? await require('./douyin').runTest({ cli: require('./douyin').cliPath(option('douyinide', '')), dir: result, out: testOut, seconds: Number(option('seconds', '300')) }) : await tests.run({ platform, device: flag('device'), serial: option('serial', ''), result, id, sdk, out: testOut, seconds: Number(option('seconds', '300')), vm: option('vm', ''), size, variables: Object.fromEntries(args.filter((x) => x.startsWith('--env=')).map((x) => x.slice(6).split('='))) });
+  const outcome = platform === 'minigame' || (platform === 'weapp' && flag('device')) ? await require('./minigame').runTest({ cli: require('./weapp').cliPath(option('devtools', '')), dir: result, out: testOut, seconds: Number(option('seconds', '300')), device: flag('device'), local: !flag('device') || onlyHere, adb: platform === 'weapp' && fs.existsSync(adbPath()) ? adbPath() : '' }) : platform === 'weapp' ? await require('./weapp').runTest({ cli: require('./weapp').cliPath(option('devtools', '')), dir: result, out: testOut, seconds: Number(option('seconds', '300')) }) : platform === 'douyin' ? await require('./douyin').runTest({ cli: require('./douyin').cliPath(option('douyinide', '')), dir: result, out: testOut, seconds: Number(option('seconds', '300')) }) : await tests.run({ platform, device: flag('device'), serial: option('serial', ''), result, id, sdk, out: testOut, seconds: Number(option('seconds', '300')), vm: option('vm', ''), size, variables: Object.fromEntries(args.filter((x) => x.startsWith('--env=')).map((x) => x.slice(6).split('='))) });
   tests.show(outcome);
   console.log(`[lupine-native] ${path.relative(process.cwd(), testOut)}`);
   process.exit(outcome.failed ? 1 : 0);

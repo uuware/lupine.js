@@ -15,9 +15,9 @@ import {
   createChunkKeyPayload,
   resolveSafePath,
   sanitizeSvgContent,
-  validateAndConsumeChunkKey,
 } from '../lib/utils';
 import path from 'path';
+import { useChunkKey } from '../api/shared-limit';
 import { adminApiHelper } from './admin-api-helper';
 import * as fs from 'fs/promises';
 
@@ -470,7 +470,7 @@ export class AdminImageApi implements IApiBase {
       ApiHelper.sendJson(req, res, response);
       return true;
     }
-    if (!validateAndConsumeChunkKey(decryptedKey, { chunkNumber, totalChunks, targetKey: newName })) {
+    if (!(await useChunkKey(decryptedKey, { chunkNumber, totalChunks, targetKey: newName }))) {
       ApiHelper.sendJson(req, res, { status: 'error', message: 'Permission denied' });
       return true;
     }

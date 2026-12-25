@@ -233,6 +233,14 @@ test('db.ts unit test suite', async (t) => {
 
     const res5 = db.testReplaceQuestionMarkPlaceholders("SELECT 'it''s ? time' FROM tbl WHERE a = ?", (i) => `$${i + 1}`);
     assert.strictEqual(res5, "SELECT 'it''s ? time' FROM tbl WHERE a = $1");
+
+    // a backslash is a character like others in Oracle and SQL Server; comments are kept
+    for (const type of ['oracle', 'sqlserver']) {
+      const other = new MockDb(createTestConfig(type));
+      assert.strictEqual(other.testReplaceQuestionMarkPlaceholders("SELECT 'C:\\' FROM t WHERE a = ?", () => ':1'), "SELECT 'C:\\' FROM t WHERE a = :1");
+      assert.strictEqual(other.testReplaceQuestionMarkPlaceholders('SELECT 1 -- why?\n/* and? */ FROM t WHERE a = ?', () => ':1'), 'SELECT 1 -- why?\n/* and? */ FROM t WHERE a = :1');
+      assert.strictEqual(other.replacePrefix("SELECT 'C:\\' FROM $__t"), `SELECT 'C:\\' FROM ${other.tablePrefix}t`);
+    }
   });
 
   await t.test('replacePrefix substitutes $__ outside string literals and handles quotes correctly', () => {
@@ -491,7 +499,13 @@ test('db.ts unit test suite', async (t) => {
     // select: one optional filter of several is still left out; no where object at all: every row (as before)
     await db.selectObject('$__users', undefined, { name: 'Alice', age: undefined });
     assert.strictEqual(db.lastQuery?.sql, 'SELECT * FROM tbl_users WHERE `name` = ?');
-    await db.deleteObject('$__users', {});
+    // no condition: every row only when it is said
+    await assert.rejects(db.deleteObject('$__users', {}), /every row/);
+    await assert.rejects(db.updateObject('$__users', { name: 'x' }), /every row/);
+    // one row: a condition left out would give another one
+    await assert.rejects(db.selectOneRow('$__users', undefined, { name: 'Alice', age: undefined }), /"age" is undefined/);
+    await assert.rejects(db.selectOneResult('$__users', 'id', { name: 'Alice', age: undefined }), /"age" is undefined/);
+    await db.deleteObject('$__users', {}, { all: true });
     assert.strictEqual(db.lastQuery?.sql, 'DELETE FROM tbl_users');
   });
 

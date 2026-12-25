@@ -1,7 +1,7 @@
 /// <reference path="../../../../../packages/lupine.native.core/src/native-globals.d.ts" />
 // Every component, event and service of the framework on the real platform.
 import {
-  appState, clipboard, createAudioContext, createOffscreen, decodeFile, files, language, loadImage, measureText, native as modules, paintPng, Platform, storage, windowInfo,
+  appState, clipboard, createAudioContext, createOffscreen, decodeFile, files, language, loadImage, measureText, native as modules, openURL, paintPng, Platform, storage, windowInfo,
 } from 'lupine.native.core';
 import { runApp } from 'lupine.native.core/native';
 import tone from '../../assets/tone.m4a';
@@ -13,7 +13,7 @@ import { checkTouch } from './touch.check';
 import { checkCore2 } from './core2.check';
 import { graphics } from './graphics';
 import { graphicsChecks, pixelChecks } from './graphics-checks';
-import { App, loaded, messages, pixels, scrolled, scroller, setGroup, touches, video, web } from './gallery';
+import { App, loaded, messages, pixels, scrolled, scroller, sender, setGroup, touches, video, web } from './gallery';
 
 const native = globalThis.__lupine;
 const mini = Platform.OS === 'weapp' || Platform.OS === 'douyin' || Platform.OS === 'minigame';
@@ -154,6 +154,8 @@ const media = async () => {
   if (!mini) {
     const embedded = await until(() => messages().includes('hello'), 40000);
     check('web view: message', embedded || `messages "${messages()}"`);
+    // a page of its own: no address, on Android the one that the shell gives it
+    check('web view: where a message comes from', sender(), Platform.OS === 'android' ? 'https://localhost true' : 'null true');
     web.command('eval', 'window.lupine.postMessage(String(6 * 7))');
     await until(() => messages().includes('42'));
     check('web view: eval', messages().includes('42'));
@@ -240,6 +242,13 @@ const services = async () => {
     });
   }), (fps: number) => (console.log(`TEST ${fps} frames per second`), fps > 20));
 
+  await attempt('crypto: random numbers', async () => {
+    const [a, b] = [0, 0].map(() => [...crypto.getRandomValues(new Uint8Array(32))].join());
+    return `${a !== b} ${new Set(a.split(',')).size > 16} ${/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(crypto.randomUUID())}`;
+  }, 'true true true');
+  if (!mini) await attempt('sha256 of bytes', () => modules.call('pack.sha256', new TextEncoder().encode('abc').buffer), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  await attempt('openURL: a script is not opened', () => openURL('javascript:alert(1)'), false);
+
   const ctx = createAudioContext();
   if (!ctx) return console.log('TEST no sound device');
   const t0 = ctx.currentTime;
@@ -250,6 +259,16 @@ const services = async () => {
     const data = b.getChannelData(0);
     return `${b.numberOfChannels} ${Math.abs(b.duration - 0.2) < 0.01} ${Math.max(...data) > 0.5}`;
   }, '1 true true');
+  // files that say of themselves what can't be: an error, not all of the memory
+  for (const rate of [1, 384000000]) {
+    await attempt(`audio: a sound of ${rate} Hz`, async () => {
+      const data = wav();
+      new DataView(data).setUint32(24, rate, true);
+      const start = performance.now();
+      const result = await ctx.decodeAudioData(data).then((b: any) => `decoded ${b.length}`, () => 'refused');
+      return `${result} ${performance.now() - start < 3000}`;
+    }, mini ? () => true : 'refused true');
+  }
   await attempt('audio: aac, decoded by the platform', async () => {
     const b = await decodeFile(ctx, tone);
     return Math.abs(b.duration - 0.5) < 0.1 && Math.max(...b.getChannelData(0)) > 0.3;

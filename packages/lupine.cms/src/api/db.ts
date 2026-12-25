@@ -19,6 +19,8 @@ import { apiCache, Db } from 'lupine.api';
 //   that follow their data); cms_notice: the notices of members (notices.ts); cms_comment: comments on records
 //   (comments.ts); cms_history: what changed in the records of a collection with history (collections.ts);
 //   cms_payment: payments asked by flows (payments.ts; the amount in cents)
+//   cms_app_device: the devices that use the packs of the apps (app-packs.ts); cms_upload: the files that visitors and
+//   members uploaded (uploads.ts: those that no record has go after a day)
 
 const SQLITE = [
   `CREATE TABLE IF NOT EXISTS $__cms_page (
@@ -254,6 +256,21 @@ const SQLITE = [
     paid_at VARCHAR(30)
   )`,
   'CREATE INDEX IF NOT EXISTS $__cms_payment_record ON $__cms_payment (collection, record_id)',
+  `CREATE TABLE IF NOT EXISTS $__cms_app_device (
+    app VARCHAR(60) NOT NULL,
+    device VARCHAR(64) NOT NULL,
+    version INTEGER NOT NULL,
+    cannot INTEGER NOT NULL DEFAULT 0,
+    preview INTEGER NOT NULL DEFAULT 0,
+    seen_at BIGINT NOT NULL,
+    PRIMARY KEY (app, device)
+  )`,
+  `CREATE TABLE IF NOT EXISTS $__cms_upload (
+    name VARCHAR(100) NOT NULL PRIMARY KEY,
+    by_id VARCHAR(80) NOT NULL,
+    size BIGINT NOT NULL,
+    created_at VARCHAR(30) NOT NULL
+  )`,
 ];
 
 const MYSQL = [
@@ -510,6 +527,21 @@ const MYSQL = [
     PRIMARY KEY (id),
     UNIQUE KEY $__cms_payment_token (token),
     KEY $__cms_payment_record (collection, record_id)
+  ) DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS $__cms_app_device (
+    app VARCHAR(60) NOT NULL,
+    device VARCHAR(64) NOT NULL,
+    version INTEGER NOT NULL,
+    cannot INTEGER NOT NULL DEFAULT 0,
+    preview INTEGER NOT NULL DEFAULT 0,
+    seen_at BIGINT NOT NULL,
+    PRIMARY KEY (app, device)
+  ) DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS $__cms_upload (
+    name VARCHAR(100) NOT NULL PRIMARY KEY,
+    by_id VARCHAR(80) NOT NULL,
+    size BIGINT NOT NULL,
+    created_at VARCHAR(30) NOT NULL
   ) DEFAULT CHARSET=utf8mb4`,
 ];
 

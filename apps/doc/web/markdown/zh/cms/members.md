@@ -72,7 +72,7 @@ onMemberDeleted(async ({ user }) => {
 | `MEMBER_WEAPP_APP_ID`、`MEMBER_WEAPP_APP_SECRET` | 微信小程序 |
 | `MEMBER_DOUYIN_APP_ID`、`MEMBER_DOUYIN_APP_SECRET` | 抖音小程序 |
 | `MEMBER_PHONE_COUNTRY` | 手机号没写国家代码时用的代码（`86`）；不设置时会员要输入 `+86 …` |
-| `MEMBER_SMS_PER_HOUR` | 整个网站每小时最多发多少条短信验证码（300；每个进程各自计数） |
+| `MEMBER_SMS_PER_HOUR` | 整个网站每小时最多发多少条短信验证码（300） |
 
 服务器会核对 App 发来的凭证：Apple 和 Google 的 token 用它们公布的公钥验签（不需要装别的包），微信和抖音的 code 用 secret 去换。同一个微信开放平台下的 App 和小程序共用一个会员（unionid）。
 
@@ -84,13 +84,15 @@ import { AppleSignIn } from 'lupine.native.plugins/apple-signin';
 import { GoogleSignIn } from 'lupine.native.plugins/google-signin';
 import { Wechat } from 'lupine.native.plugins/wechat';
 
-setMemberProof(async (provider) => {
-  if (provider === 'apple') return AppleSignIn.signIn(); // { token, nonce, name … }
-  if (provider === 'google') return { token: await GoogleSignIn.signIn({ webClientId: '…', iosClientId: '…' }) };
-  if (provider === 'wechat') return { code: (await Wechat.login('signin')).code };
+setMemberProof(async (provider, { nonce }) => {
+  if (provider === 'apple') return AppleSignIn.signIn({ nonce }); // { token, nonce, name … }
+  if (provider === 'google') return { token: await GoogleSignIn.signIn({ webClientId: '…', iosClientId: '…', nonce }), nonce };
+  if (provider === 'wechat') return { code: (await Wechat.login(nonce)).code, state: nonce };
   return null;
 });
 ```
+
+`nonce` 是网站为这一次登录发的随机值（`POST /api/cms/member/nonce`，10 分钟有效）：令牌里带着它，被别人截到的令牌不能再用。`GoogleSignIn.signInWithBrowser`（没有 Google 服务的 Android）用法相同，也要带上这个 `nonce`。所有 App 都会发送它以后，设 `MEMBER_NONCE=required` 就拒绝不带的登录。
 
 页面里的 `site.logins` 是网站开通了的方式（`apple`、`google`、`wechat`、`weapp`、`douyin`、`phone`；`/api/cms/member/me` 也会返回）：按钮的 **显示条件** 写 `contains(site.logins, 'apple')`。App Store 上的 App 如果有 Google 或微信登录，也必须提供 Apple 登录。
 
@@ -104,7 +106,7 @@ defineSmsSender(async (to, text, { code, lang }) => {
 });
 ```
 
-一个手机号一分钟最多收一次验证码，一小时最多 5 次，同一地址一小时最多 20 次；验证码 10 分钟内有效，最多试 5 次。
+一个手机号一分钟最多收一次验证码，一小时最多 5 次，同一地址一小时最多 20 次；验证码 10 分钟内有效，同一地址最多试 5 次，全部地址合计 20 次。验证码还有效时再次请求，发的是同一个码，所以别人没法让它作废。
 
 没有邮箱的会员（手机号、微信）收不到邮件；页面里 `user.phone` 是他的手机号。他可以设一个密码（**修改密码** 时不用填旧密码），但只有有邮箱时才能用邮箱加密码登录。
 

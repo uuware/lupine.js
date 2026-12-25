@@ -446,7 +446,12 @@
 - (void)textDidBeginEditing:(NSNotification*)note { [self focus:YES]; }
 - (void)textDidEndEditing:(NSNotification*)note { [self focus:NO]; }
 - (void)userContentController:(WKUserContentController*)c didReceiveScriptMessage:(WKScriptMessage*)message {
-  if (self.onMessage) self.onMessage([message.body description]);
+  if (!self.onMessage) return;
+  // where it comes from, in front (WebView in components.ts): \x01, 1 for the page itself (0: a frame in it), origin \n
+  WKSecurityOrigin* from = message.frameInfo.securityOrigin;
+  NSString* origin = from.host.length ? [NSString stringWithFormat:@"%@://%@", from.protocol, from.host] : @"null";
+  if (from.host.length && from.port) origin = [origin stringByAppendingFormat:@":%ld", (long)from.port];
+  self.onMessage([NSString stringWithFormat:@"\x01%d%@\n%@", message.frameInfo.isMainFrame, origin, [message.body description]]);
 }
 - (void)webView:(WKWebView*)web didFinishNavigation:(WKNavigation*)navigation {
   if (self.onLoad) self.onLoad(web.URL.absoluteString ?: @"");

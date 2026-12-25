@@ -62,10 +62,10 @@ bindRouter(pageRouter);
 | the developer | `DEV_ADMIN_USER` / `DEV_ADMIN_PASS` (a `scrypt2$` hash), needs `DEV_CRYPTO_KEY` | every page |
 | an admin of the app | what the app's hooks accept (fullstack-starter: `ADMIN_USER` / `ADMIN_PASS`) | the menus without `devAdmin: true`: the pages the app adds |
 
-- The session of the developer is the cookie `_token_dev` (httpOnly, SameSite=strict, Secure on https). It lasts `DEV_ADMIN_SESSION_EXPIRE_DAYS` (90); `DEV_ADMIN_SESSION_INVALID_BEFORE` (a time in ms) ends the sessions that started before it.
+- The session of the developer is the cookie `_token_dev` (httpOnly, SameSite=strict, Secure on https). It lasts `DEV_ADMIN_SESSION_EXPIRE_DAYS` (90); `DEV_ADMIN_SESSION_INVALID_BEFORE` (a time in ms) ends the sessions that started before it. A sign-out ends the session on the server too; **Account › Sign out the other devices** ends all others.
 - Every API of the console (`/api/admin/db`, `/files`, `/logs` ...) checks the session of the developer. An admin of the app only reaches the APIs of the app.
-- Failed sign-ins lock the address for a while ([the login guard](security)), and sign-ins, failed sign-ins and the changes made in the console are written to `<app>_data/admin-audit.log`.
-- The app lets its admins in with hooks: on the server `adminApiHelper.setAppAdminHookCheckLogin`, `setAppAdminHookSetCookie`, `setAppAdminHookLogout`; in the pages `adminFrameHelper.setAppAdminHookCheckLogin(authResponse => ...)`. See `api/src/service/user-api.ts` and `web/src/admin` of fullstack-starter.
+- Failed sign-ins lock the address for a while ([the login guard](security)), and sign-ins, failed sign-ins and the changes made in the console are written to `<app>_data/admin-audit.log` (five files of 5 MB). Failed sign-ins go to `admin-audit-failed.log`, the same one again within a minute as one line with a number, so that nobody can push the other entries out.
+- The app lets its admins in with hooks: on the server `adminApiHelper.setAppAdminHookCheckLogin`, `setAppAdminHookSetCookie`, `setAppAdminHookLogout`, `setAppAdminHookEndOthers` (sign out the other devices); in the pages `adminFrameHelper.setAppAdminHookCheckLogin(authResponse => ...)`. See `api/src/service/user-api.ts` and `web/src/admin` of fullstack-starter.
 
 ## The pages
 

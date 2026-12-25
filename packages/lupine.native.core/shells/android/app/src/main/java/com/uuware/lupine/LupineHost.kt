@@ -269,10 +269,17 @@ class LupineHost(private val context: Activity, private val root: Box) {
   }.apply {
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
-    addJavascriptInterface(object {
+    val got = { text: String -> handler.post { if (views.containsKey(node)) emit(node, "message", text) } }
+    val listens = try {
+      WebMessages.listen(this) { got(it) }
+    } catch (e: LinkageError) { // built without androidx.webkit
+      false
+    }
+    // an old WebView: without the place a message comes from (origins of <WebView> refuses it then)
+    if (!listens) addJavascriptInterface(object {
       @JavascriptInterface
       fun postMessage(text: String) {
-        handler.post { if (views.containsKey(node)) emit(node, "message", text) }
+        got(text.removePrefix("\u0001"))
       }
     }, "lupine")
     webViewClient = object : WebViewClient() {

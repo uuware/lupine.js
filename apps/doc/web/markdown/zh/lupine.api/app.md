@@ -69,6 +69,9 @@ npm run start-production   # node dist/server_root/server/server-loader.js --env
 | `LOG_LEVEL` | `info` | `fatal`、`error`、`warn`、`info`、`debug` |
 | `LOG_OUT_TO_FILE`、`LOG_OUT_TO_CONSOLE` | `true` | 日志输出到哪里 |
 | `WS_MAX_CONNECTIONS`、`WS_MAX_PER_IP` | `200`、`20` | 一个应用的 WebSocket（[实时通信](realtime)） |
+| `MAX_REQUESTS_PER_IP` | `40` | 每个 worker 里同一地址同时处理的请求数；`0` 表示不限 |
+| `STRICT_HOSTS` | | `true`：子域名是别人的（[安全](security)） |
+| `SHARED_LIMITS` | | `db`：多台服务器一起计数（[安全](security)） |
 | `TEMP_MAX_ENTRIES` | `10000` | 一个应用的临时值（[数据库](database)） |
 | `CLIENT_IP_HEADER`、`TRUSTED_PROXY_IPS` | `x-real-ip` | 代理后面客户端的地址（[安全](security)） |
 
@@ -104,6 +107,7 @@ HTTP 和 HTTPS 可以同时运行，各用一个端口。HTTPS 使用 SNI：应�
 | --- | --- | --- |
 | 请求体 | 5 MB，超过返回 403 | `setMaxRequestSize(bytes)` |
 | 同时处理的请求 | 100，超过返回 503 | `setMaxRequestCount(n)` |
+| 其中同一地址的 | 40，超过返回 503 | `MAX_REQUESTS_PER_IP` |
 | 没有数据传来的请求 | 30 秒 | `setRequestTimeout(ms)` |
 | 请求头 / 整个请求 | 20 秒 / 120 秒 | `REQUEST_TIMEOUT_SECONDS` |
 | `Server` 响应头 | `nginx/1.19.2` | `setServerName(name)` |

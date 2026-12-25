@@ -11,10 +11,15 @@ import {
   apiStorage,
   AppAdminHookSetCookieProps,
   AppAdminHookCheckLoginProps,
+  AppAdminHookEndOthersProps,
   AppAdminHookLogoutProps,
   adminApiHelper,
   getSessionExpireDays,
   isSessionExpired,
+  isSessionRevoked,
+  revokeSession,
+  revokeSessionsBefore,
+  sharedLimit,
   isHttpsRequest,
   DEV_ADMIN_USER_KEY_NAME,
   DEV_ADMIN_PASS_KEY_NAME,
@@ -33,18 +38,8 @@ const nameOf = (value: unknown) => (typeof value === 'string' ? value.trim().toL
 /** how many rows an UPDATE changed */
 const changed = (r: any) => Number(r?.[0]?.changes ?? r?.[0]?.affectedRows ?? r?.changes ?? r?.affectedRows ?? 0);
 
-// so many requests of one kind from an address in an hour (new accounts, codes by email). Each worker process counts for
-// itself; in production limit them in front of the server, too (nginx: limit_req)
-const asked = new Map<string, number[]>();
-const tooOften = (req: ServerRequest, kind: string, max: number) => {
-  const key = `${kind}:${ipLimitKey(getClientIp(req))}`;
-  const now = Date.now();
-  const recent = (asked.get(key) || []).filter((t) => now - t < 3600 * 1000);
-  if (recent.length >= max) return true;
-  if (asked.size > 10000) for (const [k, list] of asked) if (!list.some((t) => now - t < 3600 * 1000)) asked.delete(k);
-  asked.set(key, [...recent, now]);
-  return false;
-};
+// so many requests of one kind from an address in an hour (new accounts, codes by email), of all workers together
+const tooOften = (req: ServerRequest, kind: string, max: number) => sharedLimit.over(`${kind}:${ipLimitKey(getClientIp(req))}`, max, 3600);
 const sendTooOften = (req: ServerRequest, res: ServerResponse) =>
   ApiHelper.sendJson(req, res, { status: 'error', message: langHelper.getLangWithLangName('shared:too_many_attempts', '', 'Too many attempts. Please try again later.') }, 429);
 
@@ -75,20 +70,11 @@ const checkCode = async (username: string, stored: unknown, provided: unknown): 
 };
 
 // Wrong passwords: more than PW_RETRY_MAX in a row, then none for PW_RETRY_RESET_MINUTES. Names without an account are
-// counted too (in this process), so the answers don't tell which names have one.
-const unknownNames = new Map<string, { at: number; n: number }>();
+// counted too, so the answers don't tell which names have one.
 /** counts one more try of a password before it is checked; false: locked */
 const beginTry = async (username: string, known: boolean): Promise<boolean> => {
   const LOCK = PW_RETRY_RESET_MINUTES * 60 * 1000;
-  if (!known) {
-    const now = Date.now();
-    if (unknownNames.size > 10000) for (const [k, v] of unknownNames) if (now - v.at > LOCK) unknownNames.delete(k);
-    const t = unknownNames.get(username);
-    const n = t && (t.n <= PW_RETRY_MAX || now - t.at < LOCK) ? t.n : 0;
-    if (n > PW_RETRY_MAX) return false;
-    unknownNames.set(username, { at: now, n: n + 1 });
-    return true;
-  }
+  if (!known) return !(await sharedLimit.over(`unknown-name:${username}`, PW_RETRY_MAX + 1, LOCK / 1000));
   const db = apiCache.getDb();
   const cutoff = DateUtils.toJSONString(new Date(Date.now() - LOCK));
   await db.execute('UPDATE $__s_user SET pwretry = 0 WHERE username = ? AND pwretry > ? AND lastvisitdate < ?', [username, PW_RETRY_MAX, cutoff]);
@@ -200,7 +186,26 @@ export const appAdminHookCheckLogin: AppAdminHookCheckLoginProps = async (
   return false;
 };
 
+// The server keeps no list of the sessions, only of those that ended before their time (lupine.api's session-revoke)
+const sessionKind = (s: LoginJsonProps) => (String(s.h).startsWith('dev:') ? 'dev' : s.t === 'admin' && !s.id ? 'admin' : 'user');
+const sessionOf = ({ r, ...s }: LoginJsonProps) => s;
+/** signs out: the session ends on the server too, a copy of the cookie is worth nothing any more */
+const endSession = async (req: ServerRequest) => {
+  const token = req.locals.cookies().get('_token', '');
+  const s = token ? (adminApiHelper.decryptJson(token, process.env['CRYPTO_KEY']) as LoginJsonProps) : null;
+  if (s?.u && s.l) await revokeSession(sessionKind(s), s, s.l + userSessionDays() * 86400000);
+};
+/** Account › "Sign out the other devices" of ADMIN_USER in the admin */
+export const appAdminHookEndOthers: AppAdminHookEndOthersProps = async (req, res) => {
+  const s = await getUserFromCookie(req, res, false);
+  if (!s || sessionKind(s) !== 'admin') return false;
+  await revokeSessionsBefore('admin', s.u);
+  await appAdminHookSetCookie(req, res, s.u, s.h);
+  return true;
+};
+
 export const appAdminHookLogout: AppAdminHookLogoutProps = async (req: ServerRequest, res: ServerResponse) => {
+  await endSession(req);
   req.locals.setCookie('_token', '', {
     expireDays: 0,
     path: '/',
@@ -237,6 +242,10 @@ export const getUserFromCookie = async (
           };
           ApiHelper.sendJson(req, res, response);
         }
+        return false;
+      }
+      if (await isSessionRevoked(sessionKind(json), sessionOf(json), sessionKind(json) === 'user' ? String(json.id) : json.u, json.l)) {
+        if (sendResponseWhenError) ApiHelper.sendJson(req, res, { status: 'error', message: langHelper.getLang('shared:not_logged_in') });
         return false;
       }
       // if it's special admin or dev-admin delegated session
@@ -472,7 +481,7 @@ export const userLogin = async (req: ServerRequest, res: ServerResponse) => {
   const adminUser = process.env['ADMIN_USER'] || '';
   const adminPass = process.env['ADMIN_PASS'] || '';
   const isAdminName = !!adminUser && !!adminPass && typeof data.u === 'string' && adminApiHelper.timingSafeEqual(data.u, adminUser);
-  if (isAdminName && !(await loginGuard.begin(req))) return loginGuard.sendLocked(req, res);
+  if (isAdminName && !(await loginGuard.begin(req, adminUser))) return loginGuard.sendLocked(req, res);
   const adminPwCheck =
     isAdminName && typeof data.p === 'string' && data.p.length <= 256
       ? await CryptoUtils.verifyPasswordLayeredAsync(data.p, adminPass)
@@ -482,7 +491,7 @@ export const userLogin = async (req: ServerRequest, res: ServerResponse) => {
     return true;
   }
   if (isAdminName && adminPwCheck.keyHex) {
-    loginGuard.clear(req);
+    loginGuard.clear(req, adminUser);
     const loginJson: LoginJsonProps = {
       ip: getClientIp(req),
       id: 0,
@@ -587,6 +596,7 @@ export const userLogin = async (req: ServerRequest, res: ServerResponse) => {
 };
 
 export const userLogout = async (req: ServerRequest, res: ServerResponse) => {
+  await endSession(req);
   req.locals.setCookie('_token', '', {
     expireDays: -1,
     path: '/',
@@ -648,7 +658,7 @@ export const userReg = async (req: ServerRequest, res: ServerResponse) => {
     return true;
   }
 
-  if (tooOften(req, 'register', 20)) {
+  if (await tooOften(req, 'register', 20)) {
     sendTooOften(req, res);
     return true;
   }
@@ -748,7 +758,7 @@ export const userResetCode = async (req: ServerRequest, res: ServerResponse) => 
     ApiHelper.sendJson(req, res, response);
     return true;
   }
-  if (tooOften(req, 'code', 10)) {
+  if (await tooOften(req, 'code', 10)) {
     sendTooOften(req, res);
     return true;
   }

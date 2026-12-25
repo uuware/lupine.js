@@ -12,6 +12,26 @@ import android.os.Build
 import org.json.JSONObject
 import java.util.Calendar
 
+/**
+ * A tapped notification opens the app with an intent, and any other app can send one like it. Those that the app has shown
+ * have a random text that only it knows: onNotification says where a tap comes from. Those that FCM shows itself (the app
+ * was not in front) can't have it: they are 'unknown'.
+ */
+object TapKey {
+  fun of(context: Context): String {
+    val store = context.getSharedPreferences("lupine.taps", Context.MODE_PRIVATE)
+    return store.getString("key", null) ?: ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }.also { store.edit().putString("key", it).apply() }
+  }
+
+  /** source: local or push */
+  fun mark(context: Context, intent: Intent, source: String): Intent = intent.putExtra("lupine.tap", "$source ${of(context)}")
+
+  fun source(context: Context, intent: Intent): String {
+    val (source, key) = (intent.getStringExtra("lupine.tap") ?: "").split(' ').let { if (it.size == 2) it else return "unknown" }
+    return if (key == of(context) && (source == "local" || source == "push")) source else "unknown"
+  }
+}
+
 /** Notifications from the app itself, see device.ts. They are kept in preferences, for when the device restarts. */
 private class Schedule(private val context: Context) {
   private val store = context.getSharedPreferences("lupine.notifications", Context.MODE_PRIVATE)
@@ -45,7 +65,7 @@ private class Schedule(private val context: Context) {
     if (n.getString("repeat").isEmpty()) store.edit().remove(id).apply()
     else set(id, n)
     if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel("lupine", context.applicationInfo.loadLabel(context.packageManager), NotificationManager.IMPORTANCE_HIGH))
-    val open = Intent(id, null, context, MainActivity::class.java).putExtra("lupine.notification", "$id\n${n.getString("data")}")
+    val open = TapKey.mark(context, Intent(id, null, context, MainActivity::class.java).putExtra("lupine.notification", "$id\n${n.getString("data")}"), "local")
     manager.notify(
       id, 0,
       (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, "lupine") else Notification.Builder(context).setDefaults(Notification.DEFAULT_ALL))
@@ -72,7 +92,7 @@ class NotificationsModule(host: ModuleHost) : Module(host) {
   private fun tapped(intent: Intent?) {
     val text = intent?.getStringExtra("lupine.notification") ?: return
     // not again when the app comes back from the list of recent apps
-    if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) host.emit("notification", text)
+    if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) host.emit("notification", "\u0001${TapKey.source(host.activity, intent)}\n$text")
   }
 
   override fun call(name: String, args: Array<Any?>, answer: (Boolean, Any?) -> Unit): Boolean {

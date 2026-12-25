@@ -372,6 +372,12 @@ void registerPack(Modules& m) {
   });
   // the SHA-256 of a whole file (hex), any file (a download before it is checked)
   m.add("pack.sha256", [&host](const Args& a) -> Value {
+    if (std::holds_alternative<Bytes>(arg(a, 0))) { // bytes instead of a file
+      const auto& data = toBytes(arg(a, 0));
+      pack::Sha256 sha;
+      sha.add(data.data(), data.size());
+      return sha.hex();
+    }
     uint64_t size = 0;
     const auto read = readerOf(host, toString(arg(a, 0)), size);
     pack::Sha256 sha;

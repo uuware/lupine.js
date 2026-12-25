@@ -14,7 +14,7 @@ namespace lupine {
 // What an app can ask for besides views. Any thread; they throw std::runtime_error.
 
 // [size of the head, u32] [status \n url \n Name: value ...] [body]
-std::vector<uint8_t> httpFetch(const std::string& method, const std::string& url, const std::string& headers, const std::vector<uint8_t>& body);
+std::vector<uint8_t> httpFetch(const std::string& method, const std::string& url, const std::string& headers, const std::vector<uint8_t>& body, bool follow = true, double max = 0, const std::string& file = "");
 bool decodeSound(const std::wstring& file, Sound& sound);
 bool readFile(const std::wstring& path, std::vector<uint8_t>& data);
 // the folder of the program, with a backslash at the end

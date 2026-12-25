@@ -125,6 +125,7 @@ describe('Admin API Security Hardening Suite', () => {
 
   let storeApiData: Record<string, string> = {};
   let storeWebData: Record<string, string> = {};
+  let storeTemp: Record<string, string> = {};
 
   const withAls = <T>(fn: () => Promise<T>): Promise<T> => {
     return asyncLocalStorage.run(
@@ -164,6 +165,7 @@ describe('Admin API Security Hardening Suite', () => {
 
     storeApiData = {};
     storeWebData = {};
+    storeTemp = {};
     apiStorage.setAppSharedStorage({
       get: async (_app: string, k: string) => storeApiData[k] || '',
       set: async (_app: string, k: string, v: any) => {
@@ -175,11 +177,18 @@ describe('Admin API Security Hardening Suite', () => {
       },
       getApi: async (_app: string, k: string) => storeApiData[k] || '',
       setApi: async (_app: string, k: string, v: any) => {
-        storeApiData[k] = String(v);
+        if (v === undefined) delete storeApiData[k];
+        else storeApiData[k] = String(v);
       },
       getWebAll: async () => ({ ...storeWebData }),
       getApiAll: async () => ({ ...storeApiData }),
-      getWithPrefix: async () => ({}),
+      getWithPrefix: async (_app: string, prefix: string) =>
+        Object.fromEntries(Object.entries(storeApiData).flatMap(([k, v]) => ('API.' + k).startsWith(prefix) ? [['API.' + k, v]] : [])),
+      getTemp: async (_app: string, k: string) => storeTemp[k],
+      setTemp: (_app: string, k: string, v: string | undefined) => {
+        if (v === undefined) delete storeTemp[k];
+        else storeTemp[k] = v;
+      },
       save: async () => {},
     } as any);
   });
@@ -940,6 +949,83 @@ describe('Admin API Security Hardening Suite', () => {
         adminApiHelper.setAppAdminHookCheckLogin(prevHook as any);
         adminApiHelper.setTwoStepStore(prevStore);
       }
+    }));
+
+  const signedIn = async (user: string, password: string, ip: string, cookies = {}) => {
+    const req = createMockReq({ jsonBody: { u: user, p: password }, remoteAddress: ip, cookies });
+    const res = createMockRes();
+    await devAdminAuth(req, res);
+    return { ...res._getJson(), http: res._getStatus(), cookie: req._cookiesSet.find((c: any) => c.name === DEV_ADMIN_SESSION_NAME)?.value };
+  };
+
+  it("an admin who signs in doesn't clear the guesses of the dev admin's password", () =>
+    withAls(async () => {
+      process.env[DEV_ADMIN_USER_KEY_NAME] = 'devadmin';
+      process.env[DEV_ADMIN_PASS_KEY_NAME] = CryptoUtils.hashPasswordLayered('DevPass#2026');
+      process.env[DEV_ADMIN_CRYPTO_KEY_NAME] = 'dev-crypto-key-0123456789abcdef01';
+      const prevHook = adminApiHelper.getAppAdminHookCheckLogin();
+      adminApiHelper.setAppAdminHookCheckLogin(async (req, res, u, p) => {
+        if (u !== 'editor' || p !== 'own-password') return false;
+        ApiHelper.sendJson(req, res, { status: 'ok' });
+        return true;
+      });
+      try {
+        let guesses = 0;
+        for (let i = 0; i < 40; i++) {
+          if (i % 4 === 3) await signedIn('editor', 'own-password', '198.51.100.81');
+          if ((await signedIn('devadmin', 'guess' + i, '198.51.100.81')).http === 429) break;
+          guesses++;
+        }
+        assert.equal(guesses, 5);
+        // one's own typing errors are forgotten by one's own sign-in
+        for (let round = 0; round < 3; round++) {
+          for (let i = 0; i < 4; i++) assert.notEqual((await signedIn('devadmin', 'typo', '198.51.100.82')).http, 429);
+          assert.equal((await signedIn('devadmin', 'DevPass#2026', '198.51.100.82')).status, 'ok');
+        }
+      } finally {
+        adminApiHelper.setAppAdminHookCheckLogin(prevHook as any);
+      }
+    }));
+
+  it('a session ends on the server: signed out, or ended from another device', () =>
+    withAls(async () => {
+      process.env[DEV_ADMIN_USER_KEY_NAME] = 'devadmin';
+      process.env[DEV_ADMIN_PASS_KEY_NAME] = CryptoUtils.hashPasswordLayered('DevPass#2026');
+      process.env[DEV_ADMIN_CRYPTO_KEY_NAME] = 'dev-crypto-key-0123456789abcdef01';
+      const valid = async (cookie: string) => !!(await adminApiHelper.getDevAdminFromCookie(createMockReq({ cookies: { [DEV_ADMIN_SESSION_NAME]: cookie } }), createMockRes(), false));
+      const a = await signedIn('devadmin', 'DevPass#2026', '198.51.100.83');
+      await new Promise((r) => setTimeout(r, 5));
+      const b = await signedIn('devadmin', 'DevPass#2026', '198.51.100.83');
+      assert.ok((await valid(a.cookie)) && (await valid(b.cookie)));
+
+      await devAdminLogout(createMockReq({ cookies: { [DEV_ADMIN_SESSION_NAME]: a.cookie } }), createMockRes());
+      assert.equal(await valid(a.cookie), false, 'a copy of the cookie is worth nothing');
+      assert.equal(await valid(b.cookie), true);
+      // the same session, encrypted again, is the same session
+      const again = CryptoUtils.encrypt(CryptoUtils.decrypt(a.cookie, process.env[DEV_ADMIN_CRYPTO_KEY_NAME]!), process.env[DEV_ADMIN_CRYPTO_KEY_NAME]!);
+      assert.equal(await valid(again), false);
+
+      await new Promise((r) => setTimeout(r, 5));
+      const req = createMockReq({ cookies: { [DEV_ADMIN_SESSION_NAME]: b.cookie } });
+      const res = createMockRes();
+      await new AdminTwoStep().endOthers(req, res);
+      assert.equal(res._getJson().status, 'ok');
+      assert.equal(await valid(b.cookie), false, 'the others end');
+      assert.equal(await valid(req._cookiesSet.find((c: any) => c.name === DEV_ADMIN_SESSION_NAME).value), true, 'this one goes on');
+      const nobody = createMockRes();
+      await new AdminTwoStep().endOthers(createMockReq({}), nobody);
+      assert.equal(nobody._getJson().status, 'error');
+    }));
+
+  it('access tokens: each is kept by itself; the list of before is taken apart', () =>
+    withAls(async () => {
+      storeApiData['access-tokens'] = JSON.stringify([{ id: 'old1', description: 'old', token: CryptoUtils.sha256('old-token-0123456789'), timestamp: 1 }]);
+      assert.equal(await adminTokenHelper.validateToken('old-token-0123456789'), true);
+      assert.equal(storeApiData['access-tokens'], undefined);
+      await Promise.all([adminTokenHelper.add({ token: 'new-token-0123456789', description: 'new' }), adminTokenHelper.remove('old1')]);
+      assert.deepEqual((await adminTokenHelper.list()).map((t) => t.description), ['new']);
+      assert.equal(await adminTokenHelper.validateToken('old-token-0123456789'), false);
+      assert.equal(await adminTokenHelper.validateToken('new-token-0123456789'), true);
     }));
 
   it('the admin takes changes only from its own pages', async () => {

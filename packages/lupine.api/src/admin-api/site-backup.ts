@@ -43,7 +43,8 @@ export interface BackupTarget {
   /** for those that the admin connects to an account (OAuth): the address to sign in at, the code it gives back */
   connect?: {
     authorizeUrl(redirectUri: string, state: string): string;
-    exchange(code: string, redirectUri: string): Promise<void>;
+    /** the account it is now (its address or name), when the service says it */
+    exchange(code: string, redirectUri: string): Promise<string | void>;
     disconnect(): Promise<void>;
   };
 }
@@ -601,7 +602,9 @@ const createMissingTables = async (db: Db, manifest: SiteManifest, tables: strin
 /** reads a backup into a new folder and checks each file against the manifest */
 export const openSiteArchive = async (file: string, dir: string) => {
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-  const files = await extractTar(createReadStream(file).pipe(zlib.createGunzip()), dir);
+  // (text is packed to a tenth or so; a file that becomes hundreds of times as big was made to fill the disk)
+  const maxBytes = Math.max(2 * 1024 ** 3, (await fs.stat(file)).size * 200);
+  const files = await extractTar(createReadStream(file).pipe(zlib.createGunzip()), dir, { maxBytes });
   let manifest: SiteManifest;
   try {
     manifest = JSON.parse(await fs.readFile(path.join(dir, 'manifest.json'), 'utf8'));

@@ -15,6 +15,12 @@ const write = (file, text) => {
 
 /** the port of the test runner's server */
 const PORT = 9431;
+/**
+ * In the address that the test build has: others in the network can't send to the server without it (a line of a test can
+ * tap and type on the phone). New for each run of lupine-native.
+ */
+const KEY = require('crypto').randomBytes(16).toString('hex');
+const withKey = (address) => `${address.replace(/\/+$/, '')}/${KEY}`;
 
 /** the test runner for a game on a phone (--device): this computer's address in the local network */
 const lanReport = () => {
@@ -52,7 +58,7 @@ const project = ({ dir, core, config, release, appid, test, report }) => {
   // a phone sends to an address of the local network over http: only in the debug mode (vConsole), which then is
   // switched on once (the game starts again)
   const debug = test && report ? 'if (!wx.getAppBaseInfo().enableDebug) wx.setEnableDebug({ enableDebug: true });\n' : '';
-  const reporting = test ? `${debug}globalThis.__lupineReport = ${JSON.stringify(report || `http://127.0.0.1:${PORT}`)};\n` : '';
+  const reporting = test ? `${debug}globalThis.__lupineReport = ${JSON.stringify(withKey(report || `http://127.0.0.1:${PORT}`))};\n` : '';
   write(path.join(dir, 'game.js'), `${reporting}require('./lupine.js');\n`);
   // Yoga: WXWebAssembly takes only a file of the package
   fs.mkdirSync(path.join(dir, 'yoga'), { recursive: true });
@@ -111,8 +117,9 @@ const cli = (cliPath, args, ms = 180000) =>
  * The tests of the game in the DevTools: the game sends its console (and screenshots) here.
  * device: on the phone of the DevTools' account instead (auto-preview; the build has --report, see lanReport); a mini
  * program does the same there (weapp.js, reportingApp). adb: SHOT lines are screenshots of the phone (a mini program
- * can't take its own), FINGER lines a real finger or keyboard (adb shell input)
- * @param {{ cli: string, dir: string, out: string, seconds: number, device?: boolean, adb?: string }} o
+ * can't take its own), FINGER lines a real finger or keyboard (adb shell input). local: only this computer (and a phone
+ * on USB, adb reverse) reaches the server
+ * @param {{ cli: string, dir: string, out: string, seconds: number, device?: boolean, adb?: string, local?: boolean }} o
  */
 /** the build of a mini program's test version (app.js of reportingApp in weapp.js) */
 const buildOf = (dir) => {
@@ -127,7 +134,7 @@ const waitFor = async (fn, ms) => {
   return fn();
 };
 
-const runTest = async ({ cli: cliPath, dir, out, seconds, device = false, adb = '' }) => {
+const runTest = async ({ cli: cliPath, dir, out, seconds, device = false, adb = '', local = !device }) => {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   const log = [];
@@ -143,10 +150,13 @@ const runTest = async ({ cli: cliPath, dir, out, seconds, device = false, adb = 
   let fingers = Promise.resolve();
   const server = http.createServer((req, res) => {
     const chunks = [];
-    req.on('data', (c) => chunks.push(c));
+    let size = 0;
+    req.on('data', (c) => ((size += c.length) > 64 * MB ? req.destroy() : chunks.push(c)));
     req.on('end', () => {
       const body = Buffer.concat(chunks);
       const url = new URL(req.url, 'http://x');
+      if (!url.pathname.startsWith(`/${KEY}/`)) return res.writeHead(404).end();
+      url.pathname = url.pathname.slice(KEY.length + 1);
       if (url.pathname === '/log') {
         started = true;
         for (const line of JSON.parse(body.toString('utf8') || '[]')) {
@@ -195,7 +205,7 @@ const runTest = async ({ cli: cliPath, dir, out, seconds, device = false, adb = 
       res.end('ok');
     });
   });
-  await new Promise((resolve, reject) => server.listen(PORT, '0.0.0.0', resolve).on('error', reject));
+  await new Promise((resolve, reject) => server.listen(PORT, local ? '127.0.0.1' : '0.0.0.0', resolve).on('error', reject));
   try {
     for (let round = 0; round < 2; round++) {
       restart = false;
@@ -252,4 +262,4 @@ const runTest = async ({ cli: cliPath, dir, out, seconds, device = false, adb = 
   return { lines: log, failed: !/RESULT PASSED/.test(last) || log.some((l) => /TEST FAIL /.test(l)) };
 };
 
-module.exports = { PORT, lanReport, project, starter, checkSize, runTest };
+module.exports = { PORT, KEY, withKey, lanReport, project, starter, checkSize, runTest };

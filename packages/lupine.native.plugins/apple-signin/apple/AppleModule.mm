@@ -63,7 +63,8 @@ static NSString* hex(const uint8_t* bytes, int count) {
   if (_done) return done(nil, @"already open"), YES;
   uint8_t random[16], digest[CC_SHA256_DIGEST_LENGTH];
   arc4random_buf(random, sizeof random);
-  _nonce = hex(random, sizeof random);
+  NSString* given = LNText(args, 0);
+  _nonce = given.length ? given : hex(random, sizeof random);
   CC_SHA256(_nonce.UTF8String, (CC_LONG)_nonce.length, digest);
   ASAuthorizationAppleIDRequest* request = [[ASAuthorizationAppleIDProvider new] createRequest];
   request.requestedScopes = @[ ASAuthorizationScopeFullName, ASAuthorizationScopeEmail ];

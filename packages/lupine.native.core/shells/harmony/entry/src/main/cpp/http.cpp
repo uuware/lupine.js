@@ -8,7 +8,7 @@
 namespace lupine {
 
 HttpReply httpFetch(const std::string& method, const std::string& url, const std::string& headers, const std::vector<uint8_t>& body,
-                    uint32_t timeoutMs) {
+                    uint32_t timeoutMs, bool follow) {
   uint32_t error = 0;
   Rcp_Session* session = HMS_Rcp_CreateSession(nullptr, &error);
   if (!session) throw std::runtime_error("network: no session (" + std::to_string(error) + ")");
@@ -39,7 +39,7 @@ HttpReply httpFetch(const std::string& method, const std::string& url, const std
     request->content = &content;
   }
   Rcp_Configuration configuration = {};
-  configuration.transferConfiguration.autoRedirect = true;
+  configuration.transferConfiguration.autoRedirect = follow;
   configuration.transferConfiguration.timeout.connectMs = std::min<uint32_t>(timeoutMs, 30000);
   configuration.transferConfiguration.timeout.transferMs = timeoutMs;
   request->configuration = &configuration;

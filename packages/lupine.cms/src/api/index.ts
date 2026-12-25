@@ -9,7 +9,7 @@
 
 import { promises as fs } from 'fs';
 import { ServerResponse } from 'http';
-import { adminApiHelper, adminAudit, ApiHelper, ApiRouter, checkAccessToken, getClientIp, IApiBase, ipLimitKey, isOwnOrigin, parseFormData, ServerRequest } from 'lupine.api';
+import { adminApiHelper, adminAudit, ApiHelper, ApiRouter, checkAccessToken, getClientIp, IApiBase, ipLimitKey, isOwnOrigin, isTrustedProxyIp, MockServerResponse, parseFormData, ServerRequest, sharedLimit } from 'lupine.api';
 import { accessOf, isObject, PageDoc, SiteInfo } from '../shared/model';
 import { checkPath } from '../shared/routes';
 import { checkSwatches } from '../shared/swatches';
@@ -55,6 +55,7 @@ import { keyOf, mcpGet, mcpPost, saveBlockCatalog } from './mcp';
 import { deleteMedia, isMediaName, listMedia, putMedia, saveMedia, sendMedia } from './media';
 import { mediaPublicUrl, sendStored } from './media-store';
 import { useCmsBackups } from './site-backup';
+import { RateLimit } from './limits';
 import { defineMediaUse } from './media-store';
 import { cmsWebhook } from './webhooks';
 import { pushPlatforms, registerDevice, removeDevice } from './push';
@@ -67,13 +68,14 @@ import type { FlowDef, RunMode } from '../shared/flows';
 import { TRIGGERS } from '../shared/flows';
 import {
   actionInfos, actionsReady, deleteFlow, envNames, FlowError, startFlowJobs, flowVersion, flowVersions, getFlow, getRun, hookFlows, hookKey, hookKeyIs, inRequest, listFlows, listJobs, listRuns, mayRunFlow,
-  problemsOf, retryJob, runFlow, RunResult, saveFlow, setFlowServices, FlowServices, warningsNow,
+  problemsOf, warningsOf, retryJob, runFlow, RunResult, saveFlow, setFlowServices, FlowServices, warningsNow,
 } from './flows';
 import './flow-actions';
-import { exportCsv, importCsv } from './csv';
+import { csvParts, importCsv } from './csv';
 import { checkTable, dropBackup, fixTable, listBackups, rebuildTable, restoreBackup } from './tables';
-import { defineSmsSender, loginsOn, loginWith, loginWithPhone, sendPhoneCode } from './member-login';
-import { changePassword, deleteMember, deleteOwnAccount, forgotPassword, listMembers, login, logout, memberOf, MemberError, MemberOptions, memberOptions, memberUser, register, resetPassword, saveMember, saveProfile, secondSignIn, setMemberOptions, useMemberAdmins, userOf } from './members';
+import { defineSmsSender, loginsOn, loginWith, loginWithPhone, newNonce, sendPhoneCode } from './member-login';
+import {
+  purchaseIdOf, changePassword, deleteMember, deleteOwnAccount, forgotPassword, listMembers, login, logout, memberOf, MemberError, MemberOptions, memberOptions, memberUser, register, resetPassword, saveMember, saveProfile, secondSignIn, setMemberOptions, useMemberAdmins, userOf } from './members';
 import { appEnv, setSiteMail, siteMail } from './mail';
 import { listPlugins, pluginsReady } from './plugins';
 import { getRootFiles, rootFilesProblem, saveRootFiles } from './root-files';
@@ -83,7 +85,10 @@ import { CodeModuleError, codeModuleUse, codeModuleVersions, deleteCodeModule, g
 import type { CodeModuleDef } from '../shared/code-modules';
 import { allSteps, deleteCodeStep, saveCodeStep, StepError, syncCodeSteps } from './code-steps';
 import { makeModule, ModuleInput } from './module';
-import { UPLOAD_MAX, uploaded, uploadFits, uploadToField } from './uploads';
+import { UPLOAD_MAX, uploadFits, uploadToField, uploadUndo } from './uploads';
+import { startUploadClean } from './upload-clean';
+import { sendPrivate } from './private-files';
+import { HumanAction, isHuman } from './human';
 import { seoRoutes } from './seo';
 import {
   checkPackage,
@@ -113,6 +118,8 @@ import {
 export { defineData, flushViews } from './route';
 export { memberOf, memberUser, listMembers, saveMember, useMemberAdmins, deleteMember, onMemberDeleted } from './members';
 export { defineSmsSender, verifyIdToken, identitiesOf } from './member-login';
+export { defineHumanCheck, turnstile } from './human';
+export type { HumanCheck, HumanAction } from './human';
 export type { SmsSender, LoginProvider } from './member-login';
 export { appEnv, mimeOf, outboxMail, smtpMail } from './mail';
 export type { SendMail } from './mail';
@@ -246,29 +253,64 @@ const json = (v: string | undefined) => {
 };
 
 /** records that visitors add (a form for everybody): at most this many a minute from one address */
-const CREATES_A_MINUTE = 20;
-const creates = new Map<string, { at: number; n: number }>();
-const tooMany = (req: ServerRequest, counts = creates, most = CREATES_A_MINUTE) => {
-  // the address as the trusted proxies give it (CLIENT_IP_HEADER, TRUSTED_PROXY_HOPS), not a header anybody can send
-  // (an IPv6 one by its /64: a machine has all of them)
-  const ip = ipLimitKey(getClientIp(req as any));
-  const now = Date.now();
-  if (counts.size > 5000) for (const [k, v] of counts) if (now - v.at > 60000) counts.delete(k);
-  const c = counts.get(ip);
-  if (!c || now - c.at > 60000) {
-    counts.set(ip, { at: now, n: 1 });
-    return false;
-  }
-  return ++c.n > most;
+const creates = new RateLimit(20);
+// the address as the trusted proxies give it (CLIENT_IP_HEADER, TRUSTED_PROXY_HOPS), not a header anybody can send
+// (an IPv6 one by its /64: a machine has all of them)
+const tooMany = (req: ServerRequest, limit = creates) => limit.over(ipLimitKey(getClientIp(req as any)));
+/**
+ * pages and their data (/route, /page-data): at most this many a minute from one address, which an office or a phone
+ * network may share. CMS_PAGES_PER_MINUTE: another number; 0: no limit (the proxy in front has one)
+ */
+const PAGES_A_MINUTE = 300;
+let pageAsks: RateLimit | undefined;
+const tooManyPages = (req: ServerRequest, res: ServerResponse) => {
+  // (a page that the server renders asks for its data itself: the page was asked for once, and has to be whole)
+  if (res instanceof MockServerResponse) return false;
+  const set = Number(appEnv('CMS_PAGES_PER_MINUTE') ?? PAGES_A_MINUTE);
+  const most = Number.isFinite(set) && set >= 0 ? set : PAGES_A_MINUTE;
+  if (!most) return false;
+  // the address of the proxy itself: it doesn't say whose request it is (no X-Real-IP), all visitors would be one
+  const ip = getClientIp(req as any);
+  if (!ip || isTrustedProxyIp(ip)) return false;
+  if (pageAsks?.most !== most) pageAsks = new RateLimit(most);
+  return tooMany(req, pageAsks);
 };
 /** forms that ask what is wrong before they are sent (a field left, a step of a form): at most this many a minute from one address */
-const CHECKS_A_MINUTE = 60;
-const checks = new Map<string, { at: number; n: number }>();
+const checks = new RateLimit(60);
 /** calls of webhooks (services send bursts): at most this many a minute from one address */
-const HOOKS_A_MINUTE = 120;
-/** apps that ask for a newer pack: at most 120 a minute from one address */
-const packAsks = new Map<string, { at: number; n: number }>();
-const hookCalls = new Map<string, { at: number; n: number }>();
+const hookCalls = new RateLimit(120);
+/** apps that ask for a newer pack: at most this many a minute from one address */
+const packAsks = new RateLimit(120);
+/** the exports running now: one at a time for a person */
+const exporting = new Set<string>();
+/** the records as CSV, sent while they are read; one export at a time for a person, 5 a minute (big ones cost the database) */
+const sendCsv = async (req: ServerRequest, res: ServerResponse, def: CollectionDef, who: Who) => {
+  const by = who.user?.id || ipLimitKey(getClientIp(req as any));
+  if (exporting.has(by) || (await sharedLimit.over(`csv:${by}`, 5, 60))) throw new DataError(429, 'too_many', 'Too many exports at once. Try again in a minute.');
+  exporting.add(by);
+  try {
+    const parts = csvParts(def, who, json(q(req, 'filter')));
+    // (what is wrong is said before the file starts)
+    let next = await parts.next();
+    res.writeHead(200, {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${def.name}-${new Date().toLocaleDateString('sv')}.csv"`,
+      'Cache-Control': 'no-store',
+    });
+    while (!next.done && !res.destroyed) {
+      if (!res.write(next.value)) await new Promise<void>((go) => (res.once('drain', go), res.once('close', go)));
+      next = await parts.next();
+    }
+    res.end();
+  } catch (e) {
+    if (!res.headersSent) throw e;
+    console.error(`cms csv ${def.name}: ${(e as Error)?.message || e}`);
+    res.destroy();
+  } finally {
+    exporting.delete(by);
+  }
+  return true;
+};
 /** the headers a webhook flow sees (trigger.headers): not cookies, not its key */
 const hookHeaders = (req: ServerRequest) => {
   const out: { [k: string]: string } = {};
@@ -345,6 +387,7 @@ export class CmsApi implements IApiBase {
     if (options.mail) setFlowServices({ mail: siteMail() });
     hookFlows();
     startFlowJobs();
+    startUploadClean();
     const route = (handler: (req: ServerRequest, res: ServerResponse) => Promise<boolean>) => async (req: ServerRequest, res: ServerResponse) => {
       try {
         if (seedBundle) await seedBundleIfEmpty(seedBundle);
@@ -372,6 +415,7 @@ export class CmsApi implements IApiBase {
     r.get('/route', route(async (req, res) => {
       const draft = q(req, 'draft') === '1';
       if (draft && !(await this.canEdit(req, res))) return fail(req, res, 401, 'sign_in', 'Sign in to see drafts.');
+      if (!draft && tooManyPages(req, res)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
       const { route: result, site, personal } = await resolveRoute({ path: q(req, 'path') || '/', id: q(req, 'id'), lang: q(req, 'lang'), draft }, req, this.currentUser);
       // public pages may be cached a little by browsers; drafts, pages for members and what depends on the account never
       const open = !draft && !personal && result.status === 200 && !(result.page && accessOf(result.page));
@@ -380,6 +424,7 @@ export class CmsApi implements IApiBase {
     // the data of a page of an app's pack, by the id of what the page needs (page-plans.ts: the site keeps it when the
     // pack is made): its data sources run with the visitor's rights
     r.post('/page-data', route(async (req, res) => {
+      if (tooManyPages(req, res)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
       const got = await planData(body(req) as PlanQuery, req, this.currentUser);
       if (!got) return fail(req, res, 409, 'page_outdated', 'This page has changed: load the new one.');
       return ok(req, res, got);
@@ -412,10 +457,23 @@ export class CmsApi implements IApiBase {
       return true;
     }));
 
+    // a private file of a record (private-files.ts): by its signed address only
+    r.get('/file', route(async (req, res) => {
+      const url = String(req.locals.urlWithoutQuery || '');
+      let name = '';
+      try {
+        name = decodeURIComponent(url.slice(url.lastIndexOf('/file/') + 6));
+      } catch {
+        // a broken name
+      }
+      if (!(await sendPrivate(req, res, name))) return fail(req, res, 404, 'no_file', 'No such file, or its address has ended: load the page again.');
+      return true;
+    }));
+
     // ---- the packs of the apps (app-packs.ts): is there a newer one (?app=&have=&device=, preview=<code>: the newest
     // preview too, cannot=<version>: one the app couldn't read), and its file (Range: a download goes on where it stopped)
     r.get('/app/update', route(async (req, res) => {
-      if (tooMany(req, packAsks, 120)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
+      if (tooMany(req, packAsks)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
       try {
         const a = await appPackUpdate(q(req, 'app'), Number(q(req, 'have')) || 0, q(req, 'device') || undefined, {
           preview: q(req, 'preview') || undefined,
@@ -458,13 +516,17 @@ export class CmsApi implements IApiBase {
           return memberFail(req, res, e);
         }
       });
+    const person = async (req: ServerRequest, action: HumanAction) => {
+      if (!(await isHuman(req, action))) throw new MemberError(403, 'not_human', 'Show that you are a person, then try again.');
+    };
     r.get('/member/me', member(async (req, res) => {
       const m = await memberOf(req);
-      return ok(req, res, { user: m ? userOf(m) : null, signup: memberOptions().signup, reset: !!siteMail(), logins: loginsOn() });
+      return ok(req, res, { user: m ? userOf(m) : null, signup: memberOptions().signup, reset: !!siteMail(), logins: loginsOn(), ...(m ? { purchaseId: purchaseIdOf(m.id) } : {}) });
     }));
     r.post('/member/register', member(async (req, res) => {
       if (tooMany(req)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
       if (caught(req)) return ok(req, res, {});
+      await person(req, 'register');
       return ok(req, res, await register(req, body(req)));
     }));
     r.post('/member/login', member(async (req, res) => ok(req, res, await login(req, body(req)))));
@@ -478,6 +540,7 @@ export class CmsApi implements IApiBase {
     // a forgotten password: a code by mail ({ email, lang }), then { email, code, password, password2 }
     r.post('/member/forgot', member(async (req, res) => {
       if (caught(req)) return ok(req, res, {});
+      await person(req, 'forgot');
       const b = body(req);
       const site = await getSite();
       const lang = typeof b.lang === 'string' && site.langs.some((l) => l.toLowerCase() === b.lang.toLowerCase()) ? b.lang : site.langs[0];
@@ -492,9 +555,15 @@ export class CmsApi implements IApiBase {
       if (tooMany(req)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
       return ok(req, res, await loginWith(req, body(req)));
     }));
+    // a nonce for one sign-in with Apple, Google or WeChat (10 minutes, once): the app gives it to them, the token has it
+    r.post('/member/nonce', member(async (req, res) => {
+      if (tooMany(req)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
+      return ok(req, res, { nonce: await newNonce() });
+    }));
     // a phone: a code by SMS ({ phone, lang }), then { phone, code }
     r.post('/member/phone-code', member(async (req, res) => {
       if (caught(req)) return ok(req, res, {});
+      await person(req, 'phone');
       const b = body(req);
       const site = await getSite();
       const lang = typeof b.lang === 'string' && site.langs.some((l) => l.toLowerCase() === b.lang.toLowerCase()) ? b.lang : site.langs[0];
@@ -812,7 +881,7 @@ export class CmsApi implements IApiBase {
     r.post('/admin/app-packs/delete', packChange('delete', (b, user) => deleteAppPack(String(b.app || ''), Number(b.version), by(user))));
     // { app, min }
     r.post('/admin/app-packs/min', packChange('min', (b) => setAppPackMin(String(b.app || ''), Number(b.min) || 0)));
-    // { app, code }: the preview code (4 digits, '' none)
+    // { app, code }: the preview code ('' none)
     r.post('/admin/app-packs/preview-code', packChange('preview-code', (b) => setPreviewCode(String(b.app || ''), String(b.code || '').trim())));
     // { app, options, keep }
     r.post('/admin/app-packs/options', packChange('options', async (b) => {
@@ -823,7 +892,11 @@ export class CmsApi implements IApiBase {
     // { app, options }: a new app
     r.post('/admin/app-packs/add', packChange('add', (b) => addApp(b.app, isObject(b.options) ? b.options : {})));
     // a pack file (base64), as lupine-cms app-pack release does: { app, data, confirmKey }
-    r.post('/admin/app-packs/put', packChange('put', (b, user) => putAppPack(b.app, Buffer.from(String(b.data || ''), 'base64'), by(user), { how: 'file', confirmKey: b.confirmKey === true })));
+    // (only devadmin: those who may release make the packs from the pages of the site; a file comes from anywhere)
+    r.post('/admin/app-packs/put', packChange('put', (b, user) => {
+      if (!user.roles?.includes('devadmin')) throw new AppPackError(403, 'devadmin_only', 'Only devadmin may upload a pack file. Build it here instead.');
+      return putAppPack(b.app, Buffer.from(String(b.data || ''), 'base64'), by(user), { how: 'file', confirmKey: b.confirmKey === true });
+    }));
     // devadmin: { ids } who may change packs
     r.post('/admin/app-packs/admins', packRoute(async (req, res, user) => {
       if (!user.roles?.includes('devadmin')) return fail(req, res, 403, 'devadmin_only', 'Only devadmin may do this.');
@@ -907,30 +980,28 @@ export class CmsApi implements IApiBase {
       r.post(`${prefix}/create`, handle(async (req, res, def, who) => {
         if (!who.editor && tooMany(req)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
         if (!who.editor && caught(req)) return ok(req, res, { item: {} });
+        if (!who.editor && !who.user && !(await isHuman(req, 'form'))) return fail(req, res, 403, 'not_human', 'Show that you are a person, then try again.');
         return ok(req, res, { item: await createRecord(def, isObject(body(req).data) ? body(req).data : {}, who) });
       }));
       // { c, id, data, base? } (base: its updated_at when it was opened: refused when it was saved after that)
       r.post(`${prefix}/update`, handle(async (req, res, def, who) => {
         const b = body(req);
+        if (!who.editor && tooMany(req, checks)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
         return ok(req, res, { item: await updateRecord(def, Number(b.id), isObject(b.data) ? b.data : {}, who, typeof b.base === 'string' ? b.base : undefined) });
       }));
       // { c, id?, data }: what would be wrong with it ({ errors }); nothing is written
       r.post(`${prefix}/check`, handle(async (req, res, def, who) => {
         const b = body(req);
-        if (!who.editor && tooMany(req, checks, CHECKS_A_MINUTE)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
+        if (!who.editor && tooMany(req, checks)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
         return ok(req, res, { errors: await tryRecord(def, isObject(b.data) ? b.data : {}, who, Number(b.id) || undefined) });
       }));
-      r.post(`${prefix}/delete`, handle(async (req, res, def, who) => ok(req, res, { done: await deleteRecord(def, Number(body(req).id), who) })));
+      r.post(`${prefix}/delete`, handle(async (req, res, def, who) => {
+        if (!who.editor && tooMany(req, checks)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
+        return ok(req, res, { done: await deleteRecord(def, Number(body(req).id), who) });
+      }));
       // ?c=&filter= : the records as CSV, by the rules of export (a member: their own, the fields it allows)
       r.get(`${prefix}/csv`, handle(async (req, res, def, who) => {
-        const text = await exportCsv(def, who, json(q(req, 'filter')));
-        res.writeHead(200, {
-          'Content-Type': 'text/csv; charset=utf-8',
-          'Content-Disposition': `attachment; filename="${def.name}-${new Date().toLocaleDateString('sv')}.csv"`,
-          'Cache-Control': 'no-store',
-        });
-        res.end(text);
-        return true;
+        return sendCsv(req, res, def, who);
       }));
     };
     data('/data', async (req) => ({ user: await this.currentUser(req) }));
@@ -1048,9 +1119,9 @@ export class CmsApi implements IApiBase {
 
     // a picture or a file into a field (uploads.ts): ?c=<collection>&f=<field>, a form post (its part file, as
     // formUpload of lupine.native.components sends it) or the bytes alone (&name=<file name>) → { url, name, size }
-    const uploads = new Map<string, { at: number; n: number }>();
+    const uploads = new RateLimit(30);
     r.post('/upload', route(async (req, res) => {
-      if (tooMany(req, uploads, 30)) return fail(req, res, 429, 'too_many', 'Too many uploads: wait a minute.');
+      if (tooMany(req, uploads)) return fail(req, res, 429, 'too_many', 'Too many uploads: wait a minute.');
       const def = await getCollection(String(q(req, 'c') || ''));
       if (!def) return fail(req, res, 404, 'no_collection', 'No such collection.');
       let filename = String(q(req, 'name') || '');
@@ -1067,9 +1138,12 @@ export class CmsApi implements IApiBase {
       }
       const user = await this.currentUser(req);
       const by = user ? user.id : ipLimitKey(getClientIp(req as any));
-      if (!uploadFits(by, data?.length || 0)) return fail(req, res, 429, 'too_many', 'Too many uploads today.');
-      const r2 = await uploadToField(def, String(q(req, 'f') || ''), filename, data, { user });
-      if ('url' in r2) uploaded(by, r2.size);
+      const size = data?.length || 0;
+      if (!(await uploadFits(by, size))) return fail(req, res, 429, 'too_many', 'Too many uploads today.');
+      // (an editor in the designer: any field)
+      const ed = await this.canEdit(req, NO_RESPONSE).catch(() => null);
+      const r2 = await uploadToField(def, String(q(req, 'f') || ''), filename, data, ed ? { user: ed, editor: true } : { user });
+      if (!('url' in r2)) uploadUndo(by, size);
       return 'url' in r2 ? ok(req, res, { ...r2 }) : fail(req, res, r2.status, r2.code, r2.message);
     }));
     data('/admin/data', async (req, res) => {
@@ -1195,14 +1269,7 @@ export class CmsApi implements IApiBase {
       const def = await getCollection(String(q(req, 'c') || ''));
       if (!def) return fail(req, res, 404, 'no_collection', 'No such collection.');
       try {
-        const text = await exportCsv(def, { user, editor: true }, json(q(req, 'filter')));
-        res.writeHead(200, {
-          'Content-Type': 'text/csv; charset=utf-8',
-          'Content-Disposition': `attachment; filename="${def.name}-${new Date().toLocaleDateString('sv')}.csv"`,
-          'Cache-Control': 'no-store',
-        });
-        res.end(text);
-        return true;
+        return await sendCsv(req, res, def, { user, editor: true });
       } catch (e) {
         return refusal(req, res, e);
       }
@@ -1228,10 +1295,10 @@ export class CmsApi implements IApiBase {
     // ---- releases from another site (its Packages › Release, or lupine-cms release): with a key of this site, as
     // deploys of lupine-build and MCP have it (Authorization: Bearer <key>): a token of its Access tokens page, or
     // <DEV_ADMIN_USER>:<password>. Wrong keys count as failed logins of the client (they lock it out for a while).
-    const releaseCalls = new Map<string, { at: number; n: number }>();
+    const releaseCalls = new RateLimit(120);
     const released = (fn: (req: ServerRequest, res: ServerResponse) => Promise<boolean>) =>
       route(async (req, res) => {
-        if (tooMany(req, releaseCalls, 120)) return fail(req, res, 429, 'too_many', 'Too many requests: wait a minute.');
+        if (tooMany(req, releaseCalls)) return fail(req, res, 429, 'too_many', 'Too many requests: wait a minute.');
         const access = await checkAccessToken(req, keyOf(req));
         if (access === 'locked') return fail(req, res, 429, 'locked', 'Too many wrong keys from here: wait a while.');
         if (access !== 'ok') return fail(req, res, 403, 'bad_key', "The key is not this site's (a token of its Access tokens page, or <DEV_ADMIN_USER>:<password>).");
@@ -1302,7 +1369,8 @@ export class CmsApi implements IApiBase {
       if (!mayRunFlow(def, who)) return fail(req, res, user ? 403 : 401, user ? 'forbidden' : 'sign_in', 'You may not run this.');
       const mode: RunMode = b.mode === 'check' ? 'check' : 'save';
       if (!who.editor && mode === 'save' && caught(req)) return ok(req, res, { output: null });
-      if (!who.editor && (mode === 'save' ? tooMany(req) : tooMany(req, checks, CHECKS_A_MINUTE))) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
+      if (!who.editor && (mode === 'save' ? tooMany(req) : tooMany(req, checks))) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
+      if (!user && !who.editor && mode === 'save' && !(await isHuman(req, 'form'))) return fail(req, res, 403, 'not_human', 'Show that you are a person, then try again.');
       const r = await runFlow(def, { input: isObject(b.input) ? b.input : {}, mode, who, via: def.trigger.type });
       if (r.ok) return ok(req, res, { output: r.output ?? null });
       return flowFailed(req, res, r, who.editor);
@@ -1318,7 +1386,7 @@ export class CmsApi implements IApiBase {
       } catch {
         // a broken name
       }
-      if (tooMany(req, hookCalls, HOOKS_A_MINUTE)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
+      if (tooMany(req, hookCalls)) return fail(req, res, 429, 'too_many', 'Too many at once. Try again in a minute.');
       // one of code (webhooks.ts: lupine.cms/revenuecat, the app's): it checks the call itself
       const handler = name ? cmsWebhook(name) : undefined;
       if (handler) {
@@ -1456,6 +1524,13 @@ export class CmsApi implements IApiBase {
         return moduleFail(req, res, e);
       }
     }));
+    // html=…: the preview of the editor, as a page without an origin (its scripts can't reach the site or its cookies)
+    r.post('/admin/code-module/preview', devadmin(async (req, res) => {
+      const html = new URLSearchParams((req.locals.body || Buffer.alloc(0)).toString('utf8')).get('html') || '';
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "sandbox allow-scripts; frame-ancestors 'self'" });
+      res.end(html);
+      return true;
+    }));
     r.post('/admin/code-module/delete', devadmin(async (req, res, user) => {
       const id = String(body(req).id || '');
       const pages = [...new Set((await codeModuleUse()).filter((u) => u.id === id).map((u) => u.page))];
@@ -1493,7 +1568,7 @@ export class CmsApi implements IApiBase {
       try {
         const version = await saveFlow(b.def as FlowDef, b.version, user.name || user.id);
         if (b.version === 0) await claimNew('flow', String((b.def as FlowDef).name || ''));
-        return ok(req, res, { version });
+        return ok(req, res, { version, warnings: warningsOf(b.def as FlowDef) });
       } catch (e) {
         return flowFail(req, res, e);
       }

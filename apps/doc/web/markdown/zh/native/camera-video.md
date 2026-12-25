@@ -78,4 +78,21 @@ const Page = () => {
 
 在网页上，用 `html` 给出的页面在沙箱里运行，和你的网站（cookie、存储）隔开，与应用里一样。
 
+视图打开的任何页面都能发消息，包括从其中的链接跳过去的页面。显示外部网页时，请写明哪些页面可以发（`onMessage` 也会得到消息的来源）：
+
+```tsx
+import { WebView } from 'lupine.native.core';
+
+export const Pay = () => (
+  <WebView
+    src='https://pay.example.com/checkout'
+    origins={['https://pay.example.com']}
+    onMessage={(text, { origin, mainFrame }) => console.log(text, origin, mainFrame)}
+    style={{ flex: 1 }}
+  />
+);
+```
+
+其他页面的消息会被丢弃，不知道来自哪个页面的也一样（2020 年以前的 Android WebView：`origin` 是 `''`）。用 `html` 给出的页面，来源是 `'null'`（Android 上是 `https://localhost`）。
+
 `src` 显示网址。Windows 需要系统的 WebView2。

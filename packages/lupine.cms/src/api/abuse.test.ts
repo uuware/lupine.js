@@ -12,7 +12,7 @@ import type { MailMessage } from './flows';
 import { createRecord, getCollection, saveCollection, updateRecord } from './collections';
 import { originOf } from './route';
 import { testDb } from './test-db';
-import { uploaded, uploadFits } from './uploads';
+import { uploadFits, uploadUndo } from './uploads';
 
 const nobody = { user: null };
 const flow = (steps: FlowDef['steps']): FlowDef => ({ name: 'f', trigger: { type: 'form' }, access: { roles: ['public'] }, steps }) as FlowDef;
@@ -55,15 +55,16 @@ test('http.request: not to this machine or a private network, however it is writ
   }
 });
 
-test('names of files, uploads of a day, the address of the site', () => {
+test('names of files, uploads of a day, the address of the site', async () => {
   const a = mediaName('My Passport.PDF', new Date('2026-12-02'));
   assert.match(a, /^2026-12\/my-passport-[0-9a-f]{20}\.pdf$/);
   assert.notStrictEqual(a, mediaName('My Passport.PDF', new Date('2026-12-02')));
   process.env['CMS_UPLOAD_MB_PER_DAY'] = '2';
-  assert.ok(uploadFits('m1', 2 * 1024 * 1024));
-  uploaded('m1', 1.5 * 1024 * 1024);
-  assert.ok(!uploadFits('m1', 1024 * 1024));
-  assert.ok(uploadFits('m2', 1024 * 1024));
+  assert.ok(await uploadFits('m1', 1.5 * 1024 * 1024));
+  assert.ok(!(await uploadFits('m1', 1024 * 1024)));
+  assert.ok(await uploadFits('m2', 1024 * 1024));
+  uploadUndo('m1', 1.5 * 1024 * 1024); // it wasn't kept
+  assert.ok(await uploadFits('m1', 1024 * 1024));
   delete process.env['CMS_UPLOAD_MB_PER_DAY'];
 
   const from = (remoteAddress: string, headers: object) => originOf({ headers, socket: { remoteAddress } } as any);
@@ -144,12 +145,15 @@ test('two flows that write each other\'s records come to an end', async (t) => {
   for (const [a, b] of [names, [...names].reverse()])
     await saveFlow({ name: `on_${a}`, trigger: { type: 'record.after', collection: a, actions: ['create'] }, steps: [{ id: 'c', type: 'record.create', opts: { collection: b, data: { n: { $expr: 'input.n + 1' } } } }] } as any, 0, 'ed');
   await createRecord((await getCollection('ping'))!, { n: 1 }, { user: null, editor: true });
-  let ran = 0;
-  for (let i = 0; i < 100; i++) {
-    const n = await runJobs(new Date(Date.now() + 1000).toISOString());
-    if (!n) break;
-    ran += n;
+  // (with a database on a server the next job is written a moment later, and may already be run by itself)
+  const count = async () => Number((await (apiCache.get(apiCache.KEYS.DB) as any).select("SELECT COUNT(*) AS n FROM $__cms_flow_job WHERE status = 'done'"))[0].n);
+  for (let i = 0, quiet = 0, last = 0; i < 400 && quiet < 40; i++) {
+    await runJobs(new Date(Date.now() + 1000).toISOString());
+    const n = await count();
+    quiet = n === last ? quiet + 1 : 0;
+    last = n;
+    if (quiet) await new Promise((r) => setTimeout(r, 50));
   }
-  assert.strictEqual(ran, 20);
+  assert.strictEqual(await count(), 20);
   assert.match(said.join('\n'), /it is the end of 20 flows/);
 });

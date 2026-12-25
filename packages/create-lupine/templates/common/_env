@@ -45,7 +45,7 @@ CRYPTO_KEY=
 # ADMIN_SESSION_EXPIRE_DAYS=90
 
 # for development
-DEV_ADMIN_USER=admin
+DEV_ADMIN_USER=devadmin
 DEV_ADMIN_PASS=
 DEV_CRYPTO_KEY=
 DEV_TOKEN=
@@ -64,10 +64,14 @@ DOMAINS:{APP-NAME}=
 
 # more hosts whose pages may call the app with cookies: a name, or *.example.com for its subdomains
 # CORS_HOSTS:{APP-NAME}=
-# behind a proxy (nginx): the header it sets with the address of the client; none: there is no proxy. The proxies are
-# trusted by their addresses (without the key: every private address)
+# behind a proxy (nginx): the header it sets with the address of the client; none: there is no proxy. Only these proxies
+# are trusted (a container's proxy: the address of its gateway, e.g. 172.17.0.1; empty: every private address)
 # CLIENT_IP_HEADER=x-real-ip
-# TRUSTED_PROXY_IPS=127.0.0.1
+TRUSTED_PROXY_IPS=127.0.0.1
+# STRICT_HOSTS=true: the subdomains of your domain are of others (users' pages, other programs): they don't open the app,
+# and can't set the cookies of its sign-ins (everybody signs in again once)
+# MAX_REQUESTS_PER_IP=40: requests of one address at the same time, in each process (0: no limit)
+# SHARED_LIMITS=db: several servers (pods) count tries, codes and uploads together (in the database)
 
 # Https Keys and Crts are for domains (not apps), use following command to generate
 # mkcert example.com "*.example.com" localhost 127.0.0.1 ::1

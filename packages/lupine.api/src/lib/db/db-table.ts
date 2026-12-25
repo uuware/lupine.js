@@ -51,10 +51,13 @@ export const jsonToDbValue = (v: any): any =>
         : v;
 
 /** LIMIT / OFFSET of the dialect; needs an ORDER BY */
-export const pageSql = (db: Db, limit: number, offset: number) =>
-  db.type === 'sqlserver' || db.type === 'mssql' || db.type === 'oracle'
-    ? ` OFFSET ${offset} ROWS FETCH NEXT ${limit} ROWS ONLY`
-    : ` LIMIT ${limit} OFFSET ${offset}`;
+export const pageSql = (db: Db, limit: number, offset: number) => {
+  // (into the SQL as they are: whole numbers only)
+  const whole = (n: number) => Math.max(0, Math.floor(Number(n)) || 0);
+  return db.type === 'sqlserver' || db.type === 'mssql' || db.type === 'oracle'
+    ? ` OFFSET ${whole(offset)} ROWS FETCH NEXT ${Math.max(1, whole(limit))} ROWS ONLY`
+    : ` LIMIT ${whole(limit)} OFFSET ${whole(offset)}`;
+};
 
 export const orderByKey = (db: Db, table: DbTable) =>
   ' ORDER BY ' +

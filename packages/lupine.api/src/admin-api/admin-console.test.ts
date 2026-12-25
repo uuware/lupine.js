@@ -69,7 +69,8 @@ describe('Admin console API', () => {
       get: async (_: string, k: string) => store[k] || '',
       set: (_: string, k: string, v: any) => void (store[k] = String(v)),
       getApi: async (_: string, k: string) => store[k] || '',
-      setApi: (_: string, k: string, v: any) => void (store[k] = String(v)),
+      setApi: (_: string, k: string, v: any) => void (v === undefined ? delete store[k] : (store[k] = String(v))),
+      getWithPrefix: async (_: string, prefix: string) => Object.fromEntries(Object.keys(store).filter((k) => ('API.' + k).startsWith(prefix)).map((k) => ['API.' + k, store[k]])),
       getWeb: async () => '',
       save: async () => {},
     } as any);
@@ -283,9 +284,8 @@ describe('Admin console API', () => {
     assert.equal(list[0].createdBy, 'devadmin');
     const valid = (t: string) => asyncLocalStorage.run({ appName } as any, () => adminTokenHelper.validateToken(t));
     assert.equal(await valid(token), true);
-    const saved = JSON.parse(store['access-tokens']);
-    saved[0].expires = Date.now() - 1;
-    store['access-tokens'] = JSON.stringify(saved);
+    const key = Object.keys(store).find((k) => k.startsWith('access-token:') && JSON.parse(store[k]).description === 'a')!;
+    store[key] = JSON.stringify({ ...JSON.parse(store[key]), expires: Date.now() - 1 });
     assert.equal(await valid(token), false);
     assert.equal(await valid(token + '2'), true);
     assert.equal((await post('/maintenance/cleanup', { what: 'tokens' })).json.removed, 1);

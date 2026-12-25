@@ -1,7 +1,7 @@
 import { createMemo } from 'lupine.core';
 import { HEditor } from 'lupine.web.components';
 import { createField, Field as FieldSignal } from 'lupine.web';
-import { adminCall, AdminPage, Button, buttonDialog, Card, createLoad, Field, toast, toastError } from './ui/admin-ui';
+import { adminCall, AdminPage, Button, buttonDialog, Card, confirmSheet, createLoad, Field, Notice, toast, toastError } from './ui/admin-ui';
 
 export interface SettingItem {
   label: string;
@@ -83,6 +83,10 @@ const SettingInput = ({ item, field }: { item: SettingItem; field: FieldSignal<a
   );
 };
 
+// a name or a value that looks like a secret (a key, a password), in what every visitor can read
+const looksSecret = (i: SettingItem, v: any) =>
+  !!v && (/(secret|passw|token|api_?key|private)/i.test(i.name) || /^(sk_|rk_|whsec_|AKIA|AIza|ghp_|xox[bap]-|-----BEGIN)/.test(String(v)));
+
 /** the settings page of an API: read, show the groups, write */
 export const SettingsPage = (props: {
   title: string;
@@ -108,6 +112,8 @@ export const SettingsPage = (props: {
   });
   const changed = createMemo(() => saved() !== null && JSON.stringify(values()) !== saved());
   const onSave = async () => {
+    const secret = props.api === 'web' ? items.filter((i) => looksSecret(i, fields.get(i.name)!())).map((i) => i.label) : [];
+    if (secret.length && !(await confirmSheet(`Every visitor of the site can read these values. Is this a secret? ${secret.join(', ')}. Secrets go into API settings.`, 'Save anyway'))) return;
     try {
       const { message } = await adminCall('/settings/write-' + props.api, values());
       saved.set(JSON.stringify(values()));
@@ -130,6 +136,7 @@ export const SettingsPage = (props: {
           </>
         }
       >
+        {props.api === 'web' && <Notice>These values are in every page of the site: all visitors can read them. Keys and passwords go into API settings.</Notice>}
         <div class='adm-muted'>{saved.error}</div>
       </Card>
       {props.groups.map((group) => (

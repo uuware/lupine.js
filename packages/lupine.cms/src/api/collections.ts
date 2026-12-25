@@ -6,6 +6,7 @@ import {
   ACTIONS, checkCollection, checkRecord, CollectionAction, CollectionDef, CollectionField, compileFilter, compileSort, instantFields, Filter, filterFields, SubQuery, FormCollection, RecordErrors,
   SYSTEM_FIELDS, ValueError, checkValue, LONG_FIELDS,
 } from '../shared/collections';
+import { signRecord, takePrivate } from './private-files';
 import { isObject } from '../shared/model';
 import { evaluate } from '../shared/expr';
 import { forForms, ruleReads, runRules } from '../shared/checks';
@@ -428,7 +429,7 @@ const runHooks = async (when: 'before' | 'after', e: RecordEvent) => {
 };
 const hasHooks = (def: CollectionDef, when: 'before' | 'after') => hooks.some((h) => (h.name === def.name || h.name === '*') && h.hook[when]);
 /** a whole record, as it is stored (for the hooks) */
-const wholeRecord = async (def: CollectionDef, id: number) => getRecord(def, id, { user: null, editor: true });
+const wholeRecord = async (def: CollectionDef, id: number) => getRecord(def, id, { user: null, editor: true }, undefined, true);
 /** the rules let them write this record (asked before the hooks run: a refused write runs none) */
 const mayWrite = async (d: Db, def: CollectionDef, where: { sql: string; params: unknown[] }) => {
   const rows = await d.select(`SELECT id FROM ${table(def.name)}${where.sql} LIMIT 1`, where.params);
@@ -551,6 +552,10 @@ export interface ListQuery {
   fields?: string[];
   /** ref fields: { id, title } of the record instead of the id (when they may see it) */
   expand?: string[];
+  /** (the server itself, never from a request) up to 2000 at once */
+  many?: boolean;
+  /** (the server itself) those after this id, without a count of all: with sort ['id'] a long list in parts */
+  after?: number;
 }
 
 const readable = (def: CollectionDef, grant: { fields?: Set<string> }) =>
@@ -657,12 +662,18 @@ export const listRecords = async (def: CollectionDef, q: ListQuery, who: Who) =>
   } catch (e: any) {
     throw new DataError(400, 'bad_sort', e?.message || String(e));
   }
-  const limit = Math.min(Math.max(Math.floor(Number(q.limit) || 20), 1), 200);
+  const limit = Math.min(Math.max(Math.floor(Number(q.limit) || 20), 1), q.many ? 2000 : 200);
   const offset = Math.max(Math.floor(Number(q.offset) || 0), 0);
   const cols = fields.map((k) => d.escapeId(k)).join(', ');
+  const inParts = q.after !== undefined;
+  if (inParts) {
+    where.sql += `${where.sql ? ' AND' : ' WHERE'} id > ?`;
+    where.params.push(q.after);
+  }
   const rows = await d.select<any>(`SELECT ${cols} FROM ${table(def.name)}${where.sql} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`, where.params);
-  const total = Number((await d.select<{ c: number }>(`SELECT COUNT(*) AS c FROM ${table(def.name)}${where.sql}`, where.params))[0]?.c ?? 0);
+  const total = inParts ? rows.length : Number((await d.select<{ c: number }>(`SELECT COUNT(*) AS c FROM ${table(def.name)}${where.sql}`, where.params))[0]?.c ?? 0);
   const items = rows.map((r) => rowOf(def, r, fields));
+  for (const it of items) signRecord(def, it);
   await hideLimited(d, def, items, fields, limited, who);
   await expandRefs(def, items, q.expand, who, fields);
   return { items, total, limit, offset };
@@ -763,8 +774,10 @@ export const aggregateRecords = async (def: CollectionDef, q: AggregateQuery, wh
     const inner = `(SELECT * FROM ${table(def.name)}${where.sql}) AS t`;
     // postgres: the text as JSON when it is a list (else no rows, as json_each of a value)
     const list = `CASE WHEN ${col} LIKE '[%' THEN CAST(${col} AS JSONB) ELSE CAST('[]' AS JSONB) END`;
+    // mysql: a text column of a subquery is no argument of JSON_TABLE, what JSON_EXTRACT gives is (MariaDB takes both)
+    const json = `JSON_EXTRACT(CASE WHEN ${col} LIKE '[%' THEN ${col} ELSE '[]' END, '$')`;
     from = mysql
-      ? `${inner} JOIN JSON_TABLE(${col}, '$[*]' COLUMNS(v VARCHAR(200) PATH '$')) AS je`
+      ? `${inner} JOIN JSON_TABLE(${json}, '$[*]' COLUMNS(v VARCHAR(200) PATH '$')) AS je`
       : pg
         ? `${inner} CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS_TEXT(${list}) AS je(v)`
         : `${inner}, json_each(${col}) AS je`;
@@ -799,7 +812,8 @@ export const aggregateRecords = async (def: CollectionDef, q: AggregateQuery, wh
   return items;
 };
 
-export const getRecord = async (def: CollectionDef, id: number, who: Who, expand?: string[]) => {
+/** asStored: the addresses of private files as they are kept (the server itself) */
+export const getRecord = async (def: CollectionDef, id: number, who: Who, expand?: string[], asStored = false) => {
   const grant = allow(def, 'get', who);
   const d = await db();
   const limited = limitedFields(def, who);
@@ -808,6 +822,7 @@ export const getRecord = async (def: CollectionDef, id: number, who: Who, expand
   const rows = await d.select<any>(`SELECT ${fields.map((k) => d.escapeId(k)).join(', ')} FROM ${table(def.name)}${where.sql} LIMIT 1`, where.params);
   if (!rows.length) return null;
   const item = rowOf(def, rows[0], fields);
+  if (!asStored) signRecord(def, item);
   await hideLimited(d, def, [item], fields, limited, who);
   await expandRefs(def, [item], expand, who, fields);
   return item;
@@ -879,7 +894,7 @@ export const tryRecord = async (def: CollectionDef, data: { [key: string]: unkno
     await mayWrite(d, def, whereOf(d, def, grant, { id }, ['id'], who));
     old = await wholeRecord(def, id);
   }
-  const errors: RecordErrors = { ...r.errors };
+  const errors: RecordErrors = { ...r.errors, ...(await takePrivate(def, r.values, !!who.editor, () => (id ? wholeRecord(def, id) : Promise.resolve(null)))) };
   const add = (more: RecordErrors) => {
     for (const k of Object.keys(more)) errors[k] ||= more[k];
   };
@@ -971,6 +986,25 @@ const withinLimit = async (d: Db, def: CollectionDef, who: Who) => {
   if (Number(n) >= Number(l.max)) throw new DataError(429, 'too_many', `At most ${l.max} in ${l.minutes} minutes. Try again later.`);
 };
 
+/** the filter asks for the id of the record itself (a new one has none yet) */
+const namesId = (f: unknown): boolean =>
+  Array.isArray(f) ? f.some(namesId) : isObject(f) && Object.entries(f).some(([k, v]) => k === 'id' || ((k === '_and' || k === '_or' || k === '_not') && namesId(v)));
+/** the rule of create holds for the record as it would be (asked with its values as a row; it is checked again when it is in) */
+const mayAdd = async (d: Db, def: CollectionDef, grant: { filter?: Filter }, values: { [key: string]: unknown }, who: Who) => {
+  if (!grant.filter || namesId(grant.filter)) return;
+  const by = new Map(def.fields.map((f) => [f.name, f]));
+  const at = now();
+  const row: { [key: string]: unknown } = { created_at: at, updated_at: at, created_by: who.user?.id ?? null, updated_by: who.user?.id ?? null };
+  for (const f of def.fields) row[f.name] = null;
+  for (const k of Object.keys(values)) if (by.has(k)) row[k] = encode(by.get(k)!, values[k]);
+  const keys = Object.keys(row);
+  const cols = keys.map((k) => d.escapeId(k)).join(', ');
+  const w = whereOf(d, def, grant, undefined, [], who);
+  // (the first part gives the columns their types, it has no rows)
+  const sql = `SELECT 1 AS ok FROM (SELECT ${cols} FROM ${table(def.name)} WHERE 1 = 0 UNION ALL SELECT ${keys.map(() => '?').join(', ')}) AS t${w.sql}`;
+  if (!(await d.select(sql, [...keys.map((k) => row[k]), ...w.params])).length) throw new DataError(403, 'forbidden', 'Not allowed: the record would not be one that you may add.');
+};
+
 export const createRecord = async (def: CollectionDef, data: { [key: string]: unknown }, who: Who) => {
   const grant = allow(def, 'create', who);
   const d = await db();
@@ -979,11 +1013,14 @@ export const createRecord = async (def: CollectionDef, data: { [key: string]: un
   data = { ...rest, ...incs };
   const r = checkRecord(def, data, 'create', grant.fields);
   if (!r.ok) throw invalid(r.errors);
+  mustHold(await takePrivate(def, r.values, !!who.editor || !!who.server, async () => null));
   Object.assign(r.values, computed(def, r.values));
   // counts and sums of the records that will point here: none yet
   for (const f of def.fields) if (f.rollup && (f.rollup.op === 'count' || f.rollup.op === 'sum')) r.values[f.name] = 0;
   checkTransitions(def, r.values, null, who);
   mustHold(ruleErrors(def, r.values, who));
+  // one that they may not add is refused before a hook or a flow does something for it
+  await mayAdd(d, def, grant, r.values, who);
   if (hasHooks(def, 'before')) {
     await runHooks('before', { collection: def, action: 'create', who, data: r.values });
     // (what a hook changed)
@@ -1150,6 +1187,7 @@ export const updateRecord = async (def: CollectionDef, id: number, data: { [key:
   data = rest;
   const r = checkRecord(def, data, 'update', grant.fields);
   if (!r.ok) throw invalid(r.errors);
+  mustHold(await takePrivate(def, r.values, !!who.editor || !!who.server, () => wholeRecord(def, id)));
   const where = whereOf(d, def, grant, { id }, ['id'], who);
   if (base) {
     const now2 = (await d.select<{ updated_at: string; updated_by: string | null }>(`SELECT updated_at, updated_by FROM ${table(def.name)}${where.sql}`, where.params))[0];

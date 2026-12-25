@@ -74,18 +74,35 @@ The server knows the caller in one of these ways:
 | What | At most |
 | --- | --- |
 | Sign up, other sign-ins (`/member/external`, `/member/phone`), new records of visitors and members, flows run (save), push devices | 20 a minute from one address, counted together |
-| Wrong passwords or codes (sign in, second step, reset, password, delete) | 8 for one account from one address, 60 for one account, 30 from one address, in 15 minutes |
+| Wrong passwords or codes (sign in, second step, reset, password, delete) | 8 for one account from one address, 60 for one account, 30 from one address, in 15 minutes. The 60 don't count where the account signed in in the last 30 days, so nobody can lock its owner out |
+| A code (reset, SMS) | 5 wrong tries from one address, 20 from all, 100 a day for one account |
+| Changes and deletions of members, checks (`/data/update`, `/data/delete`, `/data/check`) | 60 a minute from one address, counted together |
+| CSV exports | 5 a minute for one person, one at a time |
+| Mails of a flow to an address that a visitor wrote | 5 an hour for one address, 300 an hour for the site (`CMS_MAIL_PER_HOUR`) |
 | Codes to reset a password | 3 for one email, 10 from one address, in 15 minutes |
 | Codes by SMS | 1 a minute and 5 an hour for one phone, 20 an hour from one address, 300 an hour for the site (`MEMBER_SMS_PER_HOUR`) |
 | Comments | 10 a minute for one member |
-| Uploads | 30 a minute from one address; 200 MB a day for one member or address (`CMS_UPLOAD_MB_PER_DAY`, counted by each process) |
+| Uploads | 30 a minute from one address; 200 MB a day for one member or address (`CMS_UPLOAD_MB_PER_DAY`) |
 | Records read by their secret (`byKey`) that aren't there | 60 from one address in 15 minutes, then none is found |
 | Live requests that wait | 60 from one address |
+| Pages and their data (`/route`, `/page-data`) | 300 a minute from one address, counted together by each process; `CMS_PAGES_PER_MINUTE` in `.env` for another number, `0` for none. Behind a CDN the server has to know the visitor's address (`CLIENT_IP_HEADER`, `TRUSTED_PROXY_HOPS`), or all visitors of one CDN node count as one |
 | Apps that ask for a newer pack | 120 a minute from one address |
 | Webhooks | 120 a minute from one address |
 | A collection's own `limit` | `{ max, minutes }` records of one member |
 
-Over a limit the answer is `429` `too_many`. An editor who runs a flow is not counted; members with the role `admin` are not held to a collection's `limit`.
+Over a limit the answer is `429` `too_many`. The addresses are kept in memory only, and forgotten after two minutes at most (limits by the minute). Limits for longer count over all processes of the server ([Security](../lupine.api/security)). An editor who runs a flow is not counted; members with the role `admin` are not held to a collection's `limit`.
+
+### Is it a person?
+
+A check of a service before what costs money or fills the site: a new account, codes by SMS or mail, what a visitor who isn't signed in sends with a form or a flow. The site has none until the app defines one:
+
+```ts
+import { defineHumanCheck, turnstile } from 'lupine.cms/api';
+
+defineHumanCheck(turnstile(process.env.TURNSTILE_SECRET!)); // or (token, { ip, action }) => boolean of your own
+```
+
+The page gives the token: `window.cmsHuman = async (action) => token` (`action`: `register`, `phone`, `forgot`, `form`), in the head of the site or a code module that shows the widget; it goes along as the header `X-Human`. Without a good token: `403` `not_human`. Native apps have no such page: leave out what they need (`{ actions: ['form'] }`).
 
 ### The honeypot
 
@@ -186,6 +203,12 @@ The records of collections. The rules of each collection decide who may list, ge
 - No such field: `400` `no_field`.
 
 `GET /media/<name>` sends an uploaded file to whoever has its address: the name has 20 random letters that nobody can guess, and it never changes, so browsers keep it. When the media are on a bucket or a CDN (`MEDIA_PUBLIC_URL`), it answers `301` to there. No file: `404` `no_file`.
+
+### Private files
+
+A picture or file field with **Private** (`private: true`): only who may read the field gets the file. The address in a record is signed and ends after an hour or two (`/api/cms/file/…?e=…&s=…`); who loses the right gets no new one. Save the address as you got it: from others than editors only one that is signed now, or the one that is there already, is taken. Files uploaded before stay public. They are kept in `cms-private` of the data folder, or under `private/` of the bucket, which must not be public there.
+
+Uploads that no record has after a day are listed in the log each night, and deleted with `CMS_UPLOAD_CLEAN=1`.
 
 ## Flows
 

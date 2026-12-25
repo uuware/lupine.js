@@ -95,7 +95,19 @@ describe('device', () => {
     onNotification((n) => tapped.push(n));
     listeners.get('notification')!('a\n{"n":1}');
     listeners.get('notification')!('b\n');
-    assert.deepEqual(tapped, [{ id: 'a', data: { n: 1 } }, { id: 'b', data: undefined }]);
+    assert.deepEqual(tapped, [{ id: 'a', data: { n: 1 }, source: 'unknown' }, { id: 'b', data: undefined, source: 'unknown' }]);
+    tapped.length = 0;
+    listeners.get('notification')!('\u0001local\na\n{"n":1}');
+    listeners.get('notification')!('\u0001push\npush\n{}');
+    // of another app: what is not JSON doesn't throw
+    listeners.get('notification')!('\u0001unknown\nlocal\n{no');
+    listeners.get('notification')!('x');
+    assert.deepEqual(tapped, [
+      { id: 'a', data: { n: 1 }, source: 'local' },
+      { id: 'push', data: {}, source: 'push' },
+      { id: 'local', data: undefined, source: 'unknown' },
+      { id: 'x', data: undefined, source: 'unknown' },
+    ]);
   });
 
   it('location: one watch for all, the most exact one', async () => {

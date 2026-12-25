@@ -385,6 +385,21 @@ export class HEditor {
 </div>`;
     dom.innerHTML = s;
     this.m_p = dom.querySelector(`#${_eid}_p`);
+    // (the buttons say which they are: no code in attributes, so that a page may forbid that with its CSP. Once for an
+    // element: init may be called again)
+    if (!(dom as any)._hEdt) {
+      (dom as any)._hEdt = true;
+      const of = (e: Event) => (e.target as Element | null)?.closest?.('[data-h-edt]') as HTMLElement | null;
+      const parts = (el: HTMLElement) => (el.dataset.hEdt || '').split('|');
+      dom.addEventListener('click', (e) => {
+        const el = of(e);
+        if (el && el.tagName !== 'SELECT') HEditor.processButtonClick(el as any, this.m_id, parts(el)[0], parts(el)[1]);
+      });
+      dom.addEventListener('change', (e) => {
+        const el = of(e);
+        if (el?.tagName === 'SELECT') HEditor.processSelectedChanged(el as HTMLSelectElement, this.m_id, parts(el)[0], parts(el)[1]);
+      });
+    }
     this.m_ifrm = dom.querySelector(`#${_eid}_ifrm`);
     this.reset(html);
     this.setPanel();
@@ -437,7 +452,7 @@ export class HEditor {
       } else if (btn.list) {
         s +=
           `<div style="" title="${encodeHtml(HEditor.lang(btn.name))}">` +
-          `<select onchange="HEditor.processSelectedChanged(this,'${this.m_id}', '${pluginname}','${btnId}')" style="${
+          `<select data-h-edt="${encodeHtml(`${pluginname}|${btnId}`)}" style="${
             btn.width ? encodeHtml('width:' + btn.width + ';') : ''
           }">`;
         for (const k in btn.list) {
@@ -448,9 +463,7 @@ export class HEditor {
         const lab = HEditor.label(btn.label);
         s +=
           `<div class='h_edt_box' style="${encodeHtml(btn.style || '')}">` +
-          `<div title="${encodeHtml(HEditor.lang(btn.name))}" onclick="HEditor.processButtonClick(this,'${
-            this.m_id
-          }','${pluginname}','${btnId}')">` +
+          `<div title="${encodeHtml(HEditor.lang(btn.name))}" data-h-edt="${encodeHtml(`${pluginname}|${btnId}`)}">` +
           `${lab}</div></div>`;
       }
     }
@@ -781,9 +794,9 @@ const HEditorPluginLink: HEditorPluginProps = {
       const linkValue = link?.getAttribute('href') || '';
 
       const panel = editor.showPanel(
-        `<div><button onclick="HEditor.processButtonClick(this,'${editor.m_id}','link','ok')">${encodeHtml(HEditor.lang(
+        `<div><button type="button" data-h-edt="link|ok">${encodeHtml(HEditor.lang(
           'OK'
-        ))}</button><button onclick="HEditor.processButtonClick(this,'${editor.m_id}','link','cancel')">${encodeHtml(HEditor.lang(
+        ))}</button><button type="button" data-h-edt="link|cancel">${encodeHtml(HEditor.lang(
           'Cancel'
         ))}</button></div>
         <input style='width:100%;' />`
@@ -832,9 +845,9 @@ const HEditorPluginHtml: HEditorPluginProps = {
   onButtonClick: (editor: HEditor, plugin: HEditorPluginProps, btnid: string) => {
     if (btnid == 'html') {
       const panel = editor.showPanel(
-        `<div><button onclick="HEditor.processButtonClick(this,'${editor.m_id}','html','ok')">${encodeHtml(HEditor.lang(
+        `<div><button type="button" data-h-edt="html|ok">${encodeHtml(HEditor.lang(
           'OK'
-        ))}</button><button onclick="HEditor.processButtonClick(this,'${editor.m_id}','html','cancel')">${encodeHtml(HEditor.lang(
+        ))}</button><button type="button" data-h-edt="html|cancel">${encodeHtml(HEditor.lang(
           'Cancel'
         ))}</button></div>
         <textarea style='flex:1;'></textarea>`

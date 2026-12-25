@@ -1,5 +1,6 @@
 // const request = require('request');
 import { Logger } from '../lib';
+import { strictHosts } from '../lib/utils/cookie-util';
 import { HostToPathProps } from '../models';
 
 const logger = new Logger('HostToPath');
@@ -37,7 +38,7 @@ export class HostToPath {
       if (!entry.webPath) continue;
       for (const raw of entry.hosts) {
         const { host: h, path } = splitHostPath(raw);
-        if (!path || path === '/' || !h || !(normalizedHost === h || normalizedHost.endsWith('.' + h))) continue;
+        if (!path || path === '/' || !h || !(normalizedHost === h || (!strictHosts() && normalizedHost.endsWith('.' + h)))) continue;
         if (underPath(url, path) && (!best || path.length > best.length)) best = { entry, length: path.length };
       }
     }
@@ -56,7 +57,7 @@ export class HostToPath {
       for (const rawDomain of hostsOf(entry)) {
         // ('*.domain' says the same of the subdomains; for CORS it is the way to name them)
         const domain = rawDomain.trim().toLowerCase().replace(/^\*\./, '');
-        if (!domain) continue;
+        if (!domain || (strictHosts() && !rawDomain.trim().startsWith('*.'))) continue;
         // if host is 'sub3.sub2.sub1.domain', it matches 'sub2.domain'
         if (entry.webPath && (normalizedHost === domain || normalizedHost.endsWith('.' + domain))) {
           logger.debug(`Found ${normalizedHost} in `, entry.hosts);

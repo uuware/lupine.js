@@ -65,6 +65,30 @@ export const setSetting = async (name: string, value: unknown) => {
   const r = await d.execute('UPDATE $__cms_setting SET value = ?, updated_at = ? WHERE name = ?', [json, now(), name]);
   if (!changed(r)) await d.insertObject('$__cms_setting', { name, value: json, updated_at: now() });
 };
+/**
+ * A setting changed from what it is now, whatever the other processes of the server do at the same time: fn gets the value
+ * and gives the new one (undefined: nothing to write); it runs again when another process was first.
+ */
+export const changeSetting = async <T,>(name: string, fn: (old: T | undefined) => T | undefined | Promise<T | undefined>): Promise<T | undefined> => {
+  const d = await db();
+  for (let i = 0; i < 30; i++) {
+    const row = await d.selectOneRow<{ value: string }>('$__cms_setting', ['value'], { name });
+    let old: T | undefined;
+    try {
+      old = row ? (JSON.parse(row.value) as T) : undefined;
+    } catch {}
+    const next = await fn(old);
+    if (next === undefined) return old;
+    const json = JSON.stringify(next);
+    if (row && json === row.value) return next;
+    const done = row
+      ? changed(await d.execute('UPDATE $__cms_setting SET value = ?, updated_at = ? WHERE name = ? AND value = ?', [json, now(), name, row.value])) > 0
+      : await d.insertObject('$__cms_setting', { name, value: json, updated_at: now() }).then(() => true, () => false);
+    if (done) return next;
+    await new Promise((r) => setTimeout(r, 5 + Math.random() * 30));
+  }
+  throw new Error(`The setting ${name} is changed by others all the time.`);
+};
 export const deleteSetting = async (name: string) => {
   const d = await db();
   await d.execute('DELETE FROM $__cms_setting WHERE name = ?', [name]);

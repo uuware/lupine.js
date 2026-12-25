@@ -134,7 +134,7 @@ export const OTP = (p: OtpProps) => {
         {/* under the boxes, not seen: where views are windows (Windows) an input in front would show its own text */}
         <TextInput
           ref={(h) => (input = h)} testID={p.testID} bare value={code} onChangeText={change} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-          editable={() => !off()} autoFocus={p.autoFocus} keyboardType={kind === 'number' ? 'number' : 'default'} returnKey='done'
+          editable={() => !off()} autoFocus={p.autoFocus} keyboardType={kind === 'number' ? 'number' : 'default'} returnKey='done' secureTextEntry={() => !!val(p.secure ?? false)}
           style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, opacity: 0, color: 'transparent', backgroundColor: 'transparent' }}
         />
         <View

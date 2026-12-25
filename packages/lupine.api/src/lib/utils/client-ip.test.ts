@@ -70,7 +70,7 @@ describe('client-ip', () => {
       // the client sent 6.6.6.6; the CDN added the client, the balancer the CDN, the ingress the balancer
       const xff = '6.6.6.6, 203.0.113.5, 198.51.100.1, 10.0.0.7';
       assert.equal(getClientIp(req('10.0.0.9', { 'x-forwarded-for': xff })), '203.0.113.5');
-      assert.equal(getClientIp(req('10.0.0.9', { 'x-forwarded-for': '203.0.113.5' })), '203.0.113.5');
+      assert.equal(getClientIp(req('10.0.0.9', { 'x-forwarded-for': '203.0.113.5' })), '10.0.0.9', 'fewer than the proxies: what is there, the client may have written');
     } finally {
       delete process.env.TRUSTED_PROXY_HOPS;
     }

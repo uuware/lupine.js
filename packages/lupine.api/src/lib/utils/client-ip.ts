@@ -10,7 +10,8 @@ import { isIP } from 'net';
 //   address of the connection only (the server is not behind a proxy).
 // - TRUSTED_PROXY_HOPS: how many proxies add to x-forwarded-for (default 1). A CDN, a load balancer and an ingress
 //   each add the address that came to them: client → CDN → balancer → ingress → server is 3, the client being the
-//   third address from the right (what is left of it, the client may have sent).
+//   third address from the right (what is left of it, the client may have sent). More than there are addresses: the
+//   address of the connection (the first one is what the client wrote).
 // - TRUSTED_PROXY_IPS: the addresses of the proxies, comma separated. Not set: loopback and private networks
 //   (127.0.0.0/8, ::1, 10/8, 172.16/12, 192.168/16, fc00::/7, fe80::/10). Set but without a single address (a network
 //   as 10.0.0.0/8, a name): no proxy is trusted. In a network whose other machines are not yours, set it.
@@ -31,6 +32,21 @@ const isPrivateOrLoopback = (ip: string) => {
     return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
   }
   return ip === '::1' || /^f[cd][0-9a-f]{0,2}:/.test(ip) || /^fe[89ab][0-9a-f]?:/.test(ip);
+};
+
+// TRUSTED_PROXY_IPS isn't set and a machine of a private network says whose request it is: right behind nginx in docker,
+// wrong when clients reach this port themselves (they could say any address). Told once
+let warnedPrivate = false;
+const warnPrivate = (ip: string, header: string) => {
+  if (warnedPrivate || process.env['TRUSTED_PROXY_IPS'] || ip === '::1' || ip.startsWith('127.')) return;
+  warnedPrivate = true;
+  console.warn(`The address of the clients comes from ${header} of ${ip}. If that is your proxy, set TRUSTED_PROXY_IPS=${ip} (.env); if clients reach this port themselves, set CLIENT_IP_HEADER=none.`);
+};
+/** for the log at the start: where the address of a client comes from */
+export const clientIpPolicy = () => {
+  const header = (process.env['CLIENT_IP_HEADER'] || 'x-real-ip').trim().toLowerCase();
+  if (header === 'none') return 'the address of the connection';
+  return `${header}, when it comes from ${(process.env['TRUSTED_PROXY_IPS'] || '').trim() || 'this machine or a private network (TRUSTED_PROXY_IPS is not set)'}`;
 };
 
 let warnedOf = '';
@@ -61,10 +77,11 @@ export const getClientIp = (req: RequestLike): string => {
   const raw = req.headers?.[headerName];
   const value = Array.isArray(raw) ? raw[raw.length - 1] : raw;
   if (!value) return socketIp;
+  warnPrivate(socketIp, headerName);
   // a list (x-forwarded-for): the one the first trusted proxy added (the last one with one proxy)
   const parts = value.split(',');
   const hops = Math.max(1, Math.floor(Number(process.env['TRUSTED_PROXY_HOPS'] || 1)) || 1);
-  return normalizeIp(parts[Math.max(0, parts.length - hops)]) || socketIp;
+  return (parts.length >= hops && normalizeIp(parts[parts.length - hops])) || socketIp;
 };
 
 /**

@@ -1,5 +1,5 @@
 import { ServerResponse } from 'http';
-import { CryptoUtils, getSessionExpireDays, isHttpsRequest, isSessionExpired, Logger, ServerRequest } from 'lupine.api';
+import { CryptoUtils, getSessionExpireDays, isHttpsRequest, isSessionExpired, isSessionRevoked, Logger, revokeSession, ServerRequest } from 'lupine.api';
 import { body, fail, ok } from './answer';
 import { db, insertedId, now } from './db';
 
@@ -71,6 +71,7 @@ export const sessionUser = async (req: ServerRequest): Promise<SessionUser | nul
     return null;
   }
   if (!token || !Number.isInteger(token.i) || typeof token.u !== 'string' || typeof token.h !== 'string' || isSessionExpired(token.t, expireDays())) return null;
+  if (await isSessionRevoked('note', token, String(token.i), token.t)) return null; // signed out: a copy of it is over too
   const [a] = await (await db()).select<Account>('SELECT id, username, password FROM $__account WHERE id = ?', [token.i]);
   if (!a || a.username !== token.u || !CryptoUtils.timingSafeEqual(passwordStamp(a), token.h)) return null;
   return { id: Number(a.id), username: a.username };
@@ -168,8 +169,14 @@ export const login = async (req: ServerRequest, res: ServerResponse) => {
   return startSession(req, res, { id: Number(a.id), username: a.username, password: String(a.password) }, 'signed_in', 'Signed in.');
 };
 
-/** POST /api/logout: the browser forgets the cookie; an app forgets its token itself */
+/** POST /api/logout: the session ends here too, not only in the browser (or the app) that forgets it */
 export const logout = async (req: ServerRequest, res: ServerResponse) => {
+  try {
+    const token: Token = JSON.parse(CryptoUtils.decrypt(req.locals.cookies().get(COOKIE, ''), cryptoKey()));
+    await revokeSession('note', token, token.t + expireDays() * 86400000);
+  } catch {
+    // no session of ours
+  }
   req.locals.setCookie(COOKIE, '', { expireDays: -1, path: '/', httpOnly: true, secure: isHttpsRequest(req), sameSite: 'lax' });
   return ok(req, res, 'signed_out', 'Signed out.');
 };

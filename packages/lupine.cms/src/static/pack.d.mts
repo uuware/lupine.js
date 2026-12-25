@@ -21,4 +21,5 @@ export interface ReadPack {
   read(key: string): Uint8Array | null;
   text(key: string): string | null;
 }
-export declare const readPack: (bytes: Uint8Array, inflate: (bytes: Uint8Array) => Uint8Array, key?: string) => ReadPack;
+/** inflate gets the length that the pack says: more than that isn't right (node: { maxOutputLength: length }) */
+export declare const readPack: (bytes: Uint8Array, inflate: (bytes: Uint8Array, length: number) => Uint8Array, key?: string) => ReadPack;

@@ -2,10 +2,11 @@ import { IncomingMessage } from 'http';
 import { Duplex } from 'stream';
 import { MiniWebSocket } from './mini-web-socket';
 import { ShellService } from './shell-service';
-import { parseCookies } from '../lib/utils/cookie-util';
+import { readCookies } from '../lib/utils/cookie-util';
 import { CryptoUtils } from '../lib/utils/crypto';
 import { DEV_ADMIN_SESSION_NAME, verifyDevAdminToken } from '../lib/utils/dev-session';
 import { Logger } from '../lib/logger';
+import { isSessionRevoked } from './session-revoke';
 import { getAppCache, AppCacheGlobal, AppCacheKeys } from '../models/app-cache-props';
 import { isDevShellEnabled } from '../admin-api/admin-api-helper';
 import { nativeDevMessage } from '../lib/utils/native-dev-bundles';
@@ -50,7 +51,7 @@ export class DebugService {
     const appCache = getAppCache();
     const isDebug = Boolean(appCache && appCache.get(AppCacheGlobal, AppCacheKeys.APP_DEBUG));
 
-    const cookies = parseCookies(typeof req.headers.cookie === 'string' ? req.headers.cookie : undefined);
+    const cookies = readCookies(req);
     const devCookie = cookies[DEV_ADMIN_SESSION_NAME];
     const hasValidCookie = Boolean(devCookie && verifyDevAdminToken(devCookie).valid);
 
@@ -137,7 +138,12 @@ export class DebugService {
     }
   }
 
-  public static handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
+  public static async handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
+    // a session that ended (signed out) is no session: asked first, as if the cookie wasn't there
+    const cookie = readCookies(req)[DEV_ADMIN_SESSION_NAME];
+    const session = cookie ? verifyDevAdminToken(cookie) : undefined;
+    if (session?.valid && (await isSessionRevoked('dev', session.session, session.session.u, session.session.l).catch(() => true))) delete req.headers.cookie;
+    if (socket.destroyed) return;
     const auth = this.isUpgradeAuthorized(req);
     if (!auth.allowed) {
       const statusLine = auth.status === 403 ? '403 Forbidden' : '401 Unauthorized';

@@ -5,6 +5,10 @@
 - `renderToHtml`: the css of the primitives of lupine.native can't end its `<style>`, whatever a value holds.
 - Addresses in attributes: `data:` only as a picture (and as `src` or `poster` also svg, sounds, videos), never a page or xml. `data`, `poster`, `ping` and `background` are checked too.
 - The browser renderer checks tag names as the server does.
+- `css` and `style`: a value that would add rules or declarations of its own (`red; position: fixed`) is left out with a warning, on the server and in css props. `;` and `{}` in quotes and brackets are fine.
+- `srcdoc` of an `<iframe>` is refused as a normal attribute; `dangerouslySetSrcdoc` sets it.
+- `sanitizeSvgContent(svg, { inline: true })` for an SVG of others that goes into a page: without `<style>`, classes and positions.
+- **Upgrade:** `srcdoc={html}` becomes `dangerouslySetSrcdoc={html}` (with `sandbox` when the text is not yours).
 
 ## 1.1.6 — 2026-12-20
 

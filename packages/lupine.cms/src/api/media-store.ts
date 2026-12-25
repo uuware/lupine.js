@@ -1,5 +1,6 @@
 // Where the files of the site are kept: the media (media/2026-12/hero-x7k2pq.jpg) and the packs of the apps
-// (packs/<app>/<version>.lcp). By default the data folder of the app (cms-media/…, cms-packs/…, as always); several
+// (packs/<app>/<version>.lcp), and the private files of records (private/…, private-files.ts: a bucket must not give
+// those to the public). By default the data folder of the app (cms-media/…, cms-packs/…, as always); several
 // servers (pods) share one store: a shared volume as the data folder, or an object storage (lupine.cms/s3, or a store
 // of your own: defineMediaStore), or a storage that the admin added (Admin › Cloud storage › Where files are kept: the
 // files are copied there first). Files never change under their names, so a CDN may keep them for good.
@@ -35,7 +36,8 @@ export interface MediaStore {
   localPath?(key: string): string | null;
 }
 
-const KEY = /^(media|packs)\/[a-z0-9][a-z0-9_./-]*$/i;
+const AREAS = ['media', 'packs', 'private'];
+const KEY = /^(media|packs|private)\/[a-z0-9][a-z0-9_./-]*$/i;
 
 /** the files in the data folder of the app: media/… in cms-media/…, packs/… in cms-packs/… */
 export const localMediaStore = (): MediaStore => {
@@ -106,7 +108,7 @@ export const localMediaStore = (): MediaStore => {
     },
     async list(prefix) {
       const area = prefix.split('/')[0];
-      if (area !== 'media' && area !== 'packs') return [];
+      if (!AREAS.includes(area)) return [];
       const root = rootOf(area);
       const out: StoredFile[] = [];
       const walk = async (dir: string, rel: string) => {
@@ -193,8 +195,9 @@ const copying = async (): Promise<Copying | null> => {
 
 /** the files of one store into another: those that aren't there yet (by their size); how many were copied */
 export const copyStore = async (from: MediaStore, to: MediaStore, tell?: (done: number, total: number) => void) => {
-  const files = [...(await from.list('media/')), ...(await from.list('packs/'))];
-  const there = new Map([...(await to.list('media/')), ...(await to.list('packs/'))].map((f) => [f.key, f.size]));
+  const all = async (s: MediaStore) => (await Promise.all(AREAS.map((a) => s.list(`${a}/`)))).flat();
+  const files = await all(from);
+  const there = new Map((await all(to)).map((f) => [f.key, f.size]));
   const left = files.filter((f) => there.get(f.key) !== f.size);
   let next = 0;
   let done = 0;
@@ -276,9 +279,9 @@ export const contentTypeOf = (key: string) => defaultServerContentType[path.extn
  * Sends a file of the store: the local one as files are (ranges, ETag, 304), another one read from it (ranges by the
  * store, ETag, 304). immutable: a file that never changes under its name (media): a year, CDNs keep it.
  */
-export const sendStored = async (req: ServerRequest, res: ServerResponse, key: string, o: { contentType?: string; immutable?: boolean } = {}): Promise<boolean> => {
+export const sendStored = async (req: ServerRequest, res: ServerResponse, key: string, o: { contentType?: string; immutable?: boolean; private?: boolean } = {}): Promise<boolean> => {
   const s = await currentStore();
-  const file = s.localPath?.(key);
+  const file = o.private ? undefined : s.localPath?.(key);
   if (file !== undefined) {
     if (!file || !(await fs.stat(file).catch(() => null))?.isFile()) return false;
     await ApiHelper.sendFile(req, res, file, o.contentType, { immutable: o.immutable });
@@ -291,7 +294,7 @@ export const sendStored = async (req: ServerRequest, res: ServerResponse, key: s
   res.setHeader('Content-Type', type);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   if (type === 'image/svg+xml') res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
-  res.setHeader('Cache-Control', o.immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=86400');
+  res.setHeader('Cache-Control', o.private ? 'private, max-age=3600' : o.immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=86400');
   res.setHeader('Accept-Ranges', 'bytes');
   const etag = st.etag || `W/"${st.size.toString(16)}-${Date.parse(st.at).toString(16)}"`;
   res.setHeader('ETag', etag);

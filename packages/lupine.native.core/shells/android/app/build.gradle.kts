@@ -118,6 +118,8 @@ dependencies {
     implementation("com.facebook.soloader:nativeloader:0.12.1")
   }
   implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+  // lupine-native adds it to apps with a <WebView>
+  compileOnly("androidx.webkit:webkit:1.12.1")
   // lupine-native adds it to apps with a <Camera>
   compileOnly("com.google.zxing:core:3.5.3")
   setting("lupineDependencies", "").split(",").filter { it.isNotEmpty() }.forEach { implementation(it) }

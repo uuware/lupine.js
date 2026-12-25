@@ -24,14 +24,23 @@ const SHIM = 'if(!window.lupine){var q=[],n=0,f=function(){while(q.length&&windo
 // its messages go to the C++ side
 class WebProxy {
   id: number;
+  controller: webview.WebviewController;
 
-  constructor(id: number) {
+  constructor(id: number, controller: webview.WebviewController) {
     this.id = id;
+    this.controller = controller;
   }
 
+  // where it comes from, in front (WebView in components.ts): \x01, 1 for the page itself (0: a frame in it), its address \n
   postMessage(text: string): void {
-    console.warn(`lupine: web ${this.id} message ${String(text).slice(0, 40)}`);
-    native.webEvent(this.id, 'message', String(text));
+    let from = '';
+    try {
+      const frame = this.controller.getLastJavascriptProxyCallingFrameUrl();
+      from = `\u0001${frame === this.controller.getUrl() ? 1 : 0}${frame}\n`;
+    } catch (e) {
+      console.warn(`lupine: web ${this.id}: a message of an unknown page`);
+    }
+    native.webEvent(this.id, 'message', from + (from ? String(text) : String(text).replace(/^\u0001/, '')));
   }
 }
 
@@ -48,7 +57,7 @@ class WebPage {
 
   constructor(id: number) {
     this.id = id;
-    this.proxy = new WebProxy(id);
+    this.proxy = new WebProxy(id, this.controller);
   }
 
   load(kind: string, value: string): void {

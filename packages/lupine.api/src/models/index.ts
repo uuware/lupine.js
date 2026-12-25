@@ -21,3 +21,4 @@ export * from './server-control-proxy-props';
 export * from './render-page-functions-props';
 export * from './realtime-props';
 export * from './login-guard-props';
+export * from './shared-limit-props';

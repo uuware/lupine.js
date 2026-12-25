@@ -62,10 +62,10 @@ bindRouter(pageRouter);
 | 开发者 | `DEV_ADMIN_USER` / `DEV_ADMIN_PASS`（`scrypt2$` 哈希），需要 `DEV_CRYPTO_KEY` | 所有页面 |
 | 应用的管理员 | 应用的钩子认可的账号（fullstack-starter：`ADMIN_USER` / `ADMIN_PASS`） | 没有 `devAdmin: true` 的菜单：应用自己加的页面 |
 
-- 开发者的会话是 cookie `_token_dev`（httpOnly、SameSite=strict，https 下加 Secure），有效期 `DEV_ADMIN_SESSION_EXPIRE_DAYS`（90）天；`DEV_ADMIN_SESSION_INVALID_BEFORE`（毫秒时间）让在此之前开始的会话失效。
+- 开发者的会话是 cookie `_token_dev`（httpOnly、SameSite=strict，https 下加 Secure），有效期 `DEV_ADMIN_SESSION_EXPIRE_DAYS`（90）天；`DEV_ADMIN_SESSION_INVALID_BEFORE`（毫秒时间）让在此之前开始的会话失效。退出登录后，服务器也会让这个会话失效；**Account › Sign out the other devices** 让其他会话全部失效。
 - 后台的每个 API（`/api/admin/db`、`/files`、`/logs` ……）都检查开发者的会话。应用的管理员只能访问应用自己的 API。
-- 登录失败会让这个地址被锁定一段时间（[登录保护](security)）；登录、登录失败以及在后台做的修改都记录在 `<app>_data/admin-audit.log`。
-- 应用通过钩子让自己的管理员进来：服务器端用 `adminApiHelper.setAppAdminHookCheckLogin`、`setAppAdminHookSetCookie`、`setAppAdminHookLogout`；页面里用 `adminFrameHelper.setAppAdminHookCheckLogin(authResponse => ...)`。参见 fullstack-starter 的 `api/src/service/user-api.ts` 和 `web/src/admin`。
+- 登录失败会让这个地址被锁定一段时间（[登录保护](security)）；登录、登录失败以及在后台做的修改都记录在 `<app>_data/admin-audit.log`（5 个文件，每个 5 MB）。登录失败单独写在 `admin-audit-failed.log`，一分钟内重复的合并成一行并带次数，所以别人刷不掉其他记录。
+- 应用通过钩子让自己的管理员进来：服务器端用 `adminApiHelper.setAppAdminHookCheckLogin`、`setAppAdminHookSetCookie`、`setAppAdminHookLogout`、`setAppAdminHookEndOthers`（让其他设备退出）；页面里用 `adminFrameHelper.setAppAdminHookCheckLogin(authResponse => ...)`。参见 fullstack-starter 的 `api/src/service/user-api.ts` 和 `web/src/admin`。
 
 ## 页面
 

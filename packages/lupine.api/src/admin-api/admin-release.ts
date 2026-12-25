@@ -30,6 +30,17 @@ import { isDevFilesEnabled, isDevShellEnabled, logFolder, loginGuard, machineRoo
 // the progress of a release: a temporary value for all workers (never saved to config.json), kept for a day
 const releaseProgress = 'admin-release-progress';
 const PROGRESS_TTL = 24 * 3600;
+/**
+ * A POST to the server that is updated: the key is in it, so it doesn't go on to where a redirect points (the address of
+ * the release has to be the last one).
+ */
+const postTo = async (url: string, body: string | Buffer): Promise<Response> => {
+  const res = await fetch(url, { method: 'POST', body: body as any, redirect: 'manual' });
+  if (res.status < 300 || res.status >= 400) return res;
+  const to = String(res.headers.get('location') || '?').slice(0, 200);
+  return new Response(JSON.stringify({ status: 'error', message: `The server sends on to ${to} (${res.status}): nothing was sent there. Use the last address as the target.` }));
+};
+
 export class AdminRelease implements IApiBase {
   private logger = new Logger('release-api');
   protected router = new ApiRouter();
@@ -78,10 +89,7 @@ export class AdminRelease implements IApiBase {
     if (targetUrl.endsWith('/')) {
       targetUrl = targetUrl.slice(0, -1);
     }
-    const remoteData = await fetch(targetUrl + '/api/admin/release/byClientViewLog', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
+    const remoteData = await postTo(targetUrl + '/api/admin/release/byClientViewLog', JSON.stringify(data));
     // (remoteData.body as any).pipe(res);
     const data2 = await remoteData.text();
     // res.setHeader('Content-Disposition', 'attachment; filename="log.txt"');
@@ -125,10 +133,7 @@ export class AdminRelease implements IApiBase {
     if (targetUrl.endsWith('/')) {
       targetUrl = targetUrl.slice(0, -1);
     }
-    const remoteData = await fetch(targetUrl + '/api/admin/release/byClientTailLog', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
+    const remoteData = await postTo(targetUrl + '/api/admin/release/byClientTailLog', JSON.stringify(data));
     const resultText = await remoteData.text();
     let remoteResult: any;
     try {
@@ -327,10 +332,7 @@ export class AdminRelease implements IApiBase {
       targetUrl = targetUrl.slice(0, -1);
     }
     await adminAudit(req, 'release.refresh-cache', { url: targetUrl });
-    const remoteData = await fetch(targetUrl + '/api/admin/release/byClientRefreshCache', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
+    const remoteData = await postTo(targetUrl + '/api/admin/release/byClientRefreshCache', JSON.stringify(data));
     const resultText = await remoteData.text();
     let remoteResult: any;
     try {
@@ -370,10 +372,7 @@ export class AdminRelease implements IApiBase {
       targetUrl = targetUrl.slice(0, -1);
     }
     await adminAudit(req, 'release.restart', { url: targetUrl });
-    const remoteData = await fetch(targetUrl + '/api/admin/release/byClientRestartApp', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
+    const remoteData = await postTo(targetUrl + '/api/admin/release/byClientRestartApp', JSON.stringify(data));
     const resultText = await remoteData.text();
     let remoteResult: any;
     try {
@@ -407,10 +406,7 @@ export class AdminRelease implements IApiBase {
       targetUrl = targetUrl.slice(0, -1);
     }
     await adminAudit(req, 'release.reload-certs', { url: targetUrl });
-    const remoteData = await fetch(targetUrl + '/api/admin/release/byClientReloadCerts', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
+    const remoteData = await postTo(targetUrl + '/api/admin/release/byClientReloadCerts', JSON.stringify(data));
     const resultText = await remoteData.text();
     let remoteResult: any;
     try {
@@ -464,10 +460,7 @@ export class AdminRelease implements IApiBase {
       targetUrl = targetUrl.slice(0, -1);
     }
     await adminAudit(req, 'release.shell', { url: targetUrl });
-    const remoteData = await fetch(targetUrl + '/api/admin/release/byClientShell', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
+    const remoteData = await postTo(targetUrl + '/api/admin/release/byClientShell', JSON.stringify(data));
     const resultText = await remoteData.text();
     let remoteResult: any;
     try {
@@ -632,10 +625,7 @@ export class AdminRelease implements IApiBase {
     if (targetUrl.endsWith('/')) {
       targetUrl = targetUrl.slice(0, -1);
     }
-    const remoteData = await fetch(targetUrl + '/api/admin/release/byClientCheck', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
+    const remoteData = await postTo(targetUrl + '/api/admin/release/byClientCheck', JSON.stringify(data));
     const resultText = await remoteData.text();
     let remoteResult: any;
     try {
@@ -979,7 +969,7 @@ export class AdminRelease implements IApiBase {
         PROGRESS_TTL
       );
       i > 0 && (await new Promise((resolve) => setTimeout(resolve, 1000)));
-      const remoteData = await fetch(targetUrl + '/api/admin/release/byClientUpdate', postData as any);
+      const remoteData = await postTo(targetUrl + '/api/admin/release/byClientUpdate', postData.body as any);
       const resultText = await remoteData.text();
       this.logger.info(`updateSendFile, index: ${cnt}, resultText: ${resultText}`);
       let remoteResult: any;

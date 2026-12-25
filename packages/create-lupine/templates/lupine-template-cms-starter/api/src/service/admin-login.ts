@@ -3,6 +3,7 @@ import {
   adminApiHelper,
   ApiHelper,
   AppAdminHookCheckLoginProps,
+  AppAdminHookEndOthersProps,
   AppAdminHookLogoutProps,
   AppAdminHookSetCookieProps,
   CryptoUtils,
@@ -12,6 +13,9 @@ import {
   getSessionExpireDays,
   isHttpsRequest,
   isSessionExpired,
+  isSessionRevoked,
+  revokeSession,
+  revokeSessionsBefore,
   ServerRequest,
 } from 'lupine.api';
 
@@ -33,7 +37,7 @@ const setCookie = (req: ServerRequest, value: string, days: number) =>
 const answer = (u: string) => ({ status: 'ok', message: 'Signed in.', appLogin: 1, user: { nickname: u, admin: '1', u, t: 'admin' } });
 
 /** the session of the cookie, when it is still that of ADMIN_USER / ADMIN_PASS (or of the developer) */
-export const siteAdmin = (req: ServerRequest): Session | null => {
+export const siteAdmin = async (req: ServerRequest): Promise<Session | null> => {
   const key = process.env['CRYPTO_KEY'];
   const token = req.locals.cookies().get(COOKIE, '');
   if (!key || !token) return null;
@@ -46,7 +50,8 @@ export const siteAdmin = (req: ServerRequest): Session | null => {
   const user = process.env[dev ? DEV_ADMIN_USER_KEY_NAME : 'ADMIN_USER'] || '';
   const pass = process.env[dev ? DEV_ADMIN_PASS_KEY_NAME : 'ADMIN_PASS'] || '';
   const ok = user && pass && adminApiHelper.timingSafeEqual(String(s.u), user) && CryptoUtils.verifyPasswordLayeredKey(dev ? s.h.slice(4) : s.h, pass);
-  return ok ? s : null;
+  // signed out (here, a copy of the cookie is over too), or ended from another device
+  return ok && !(await isSessionRevoked(dev ? 'dev' : 'admin', s, s.u, s.l)) ? s : null;
 };
 
 /** after a sign-in (also the developer's, with 'dev:' before the key) */
@@ -63,7 +68,7 @@ const hookCheckLogin: AppAdminHookCheckLoginProps = async (req: ServerRequest, r
   if (!username || !password) {
     // the session check (of every call of the admin): nothing is sent; the user goes into the answer of /api/admin/auth,
     // whose user.admin the admin pages look for
-    const s = siteAdmin(req);
+    const s = await siteAdmin(req);
     return s ? answer(s.u).user : false;
   }
   const user = process.env['ADMIN_USER'] || '';
@@ -77,11 +82,23 @@ const hookCheckLogin: AppAdminHookCheckLoginProps = async (req: ServerRequest, r
 };
 
 const hookLogout: AppAdminHookLogoutProps = async (req) => {
+  const s = await siteAdmin(req);
+  if (s) await revokeSession(s.h.startsWith('dev:') ? 'dev' : 'admin', s, s.l + getSessionExpireDays(EXPIRE_DAYS) * 86400000);
   setCookie(req, '', 0);
+};
+
+/** Account › "Sign out the other devices": this session goes on, as one of now */
+const hookEndOthers: AppAdminHookEndOthersProps = async (req, res) => {
+  const s = await siteAdmin(req);
+  if (!s || s.h.startsWith('dev:')) return false;
+  await revokeSessionsBefore('admin', s.u);
+  await hookSetCookie(req, res, s.u, s.h);
+  return true;
 };
 
 export const useSiteAdminLogin = () => {
   adminApiHelper.setAppAdminHookSetCookie(hookSetCookie);
   adminApiHelper.setAppAdminHookCheckLogin(hookCheckLogin);
   adminApiHelper.setAppAdminHookLogout(hookLogout);
+  adminApiHelper.setAppAdminHookEndOthers(hookEndOthers);
 };

@@ -34,6 +34,7 @@ const all = () => notifications.cancelAll();
 const badge = () => notifications.setBadge(3); // iOS, macOS, installed web apps; 0 removes it
 ```
 
+- `source` says where a tap comes from: `'local'` (made by the app itself), `'push'`, or `'unknown'`. On Android and HarmonyOS another app can start yours with a made-up tap, and a push that the system has shown looks the same: both are `'unknown'`. With `'unknown'` only open a page of the app; never pay, delete or send something.
 - One with the same `id` is replaced.
 - Android: within a few minutes of the time; they survive a restart.
 - Windows and the web: only while the app runs.

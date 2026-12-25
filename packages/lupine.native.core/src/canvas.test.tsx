@@ -1,8 +1,9 @@
-import { describe, it, beforeEach } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { installServices, services } from './app-services';
 import { op, parseFont, RecordedContext, RecordedPath } from './canvas';
 import { parseColor } from './color';
+import { WebView } from './components';
 import { gesture, parseTouch, TouchEvent } from './gestures';
 
 describe('color', () => {
@@ -226,16 +227,15 @@ describe('gestures', () => {
 });
 
 describe('polyfills', () => {
-  let g: any;
-  beforeEach(async () => {
-    g = {};
-  });
+  const g: any = {}; // (filled by the first test)
   it('url and search params', async () => {
     const saved = { URL: globalThis.URL, URLSearchParams: globalThis.URLSearchParams, TextDecoder: globalThis.TextDecoder, TextEncoder: globalThis.TextEncoder, fetch: globalThis.fetch, Headers: globalThis.Headers, btoa: globalThis.btoa, atob: globalThis.atob };
-    for (const k of Object.keys(saved)) delete (globalThis as any)[k];
+    const own = Object.getOwnPropertyDescriptor(globalThis, 'crypto')!;
+    for (const k of [...Object.keys(saved), 'crypto']) delete (globalThis as any)[k];
     await import('./polyfills');
-    Object.assign(g, { URL: globalThis.URL, URLSearchParams: globalThis.URLSearchParams, TextDecoder: globalThis.TextDecoder, TextEncoder: globalThis.TextEncoder, fetch: globalThis.fetch, btoa: globalThis.btoa, atob: globalThis.atob });
+    Object.assign(g, { URL: globalThis.URL, URLSearchParams: globalThis.URLSearchParams, TextDecoder: globalThis.TextDecoder, TextEncoder: globalThis.TextEncoder, fetch: globalThis.fetch, btoa: globalThis.btoa, atob: globalThis.atob, crypto: globalThis.crypto });
     Object.assign(globalThis, saved);
+    Object.defineProperty(globalThis, 'crypto', own);
     const u = new g.URL('../b?x=1#h', 'https://a.com:8080/c/d/e');
     assert.equal(u.href, 'https://a.com:8080/c/b?x=1#h');
     assert.equal(u.hostname, 'a.com');
@@ -266,5 +266,125 @@ describe('polyfills', () => {
     assert.equal(res.ok, true);
     assert.equal(res.headers.get('set-cookie'), 'a=1');
     assert.deepEqual(await res.json(), { ok: true });
+  });
+
+  // a server: address -> [status, location]; what each request had
+  const answering = async (routes: Record<string, [number, string?]>, work: (log: string[]) => Promise<void>) => {
+    const before = services();
+    const log: string[] = [];
+    installServices({
+      ...before,
+      call: async (...a: any[]) => {
+        const [, method, url, headers, body, max, file] = a;
+        log.push([method, url, headers.replace(/\n/g, '; '), body ? (typeof body === 'string' ? body : new TextDecoder().decode(body)) : '', max, file].join(' | '));
+        const [status, to] = routes[url] ?? [200];
+        const head = new TextEncoder().encode(`${status}\n${url}${to === undefined ? '' : `\nLocation: ${to}`}`);
+        const all = new Uint8Array(4 + head.length);
+        new DataView(all.buffer).setUint32(0, head.length, true);
+        all.set(head, 4);
+        return all.buffer;
+      },
+    });
+    try {
+      await work(log);
+    } finally {
+      installServices(before);
+    }
+  };
+  const MB = 256 * 1024 * 1024;
+
+  it('redirects: another site never gets what was for the first one', async () => {
+    const headers = { Authorization: 'Bearer 1', Cookie: 's=1', 'X-App': 'a' };
+    await answering({ 'https://a.com/1': [302, '/2'], 'https://a.com/2': [301, 'https://b.com/3#x'], 'https://b.com/3': [302, 'https://a.com/4'] }, async (log) => {
+      const r = await g.fetch('https://a.com/1', { headers });
+      assert.equal(r.url, 'https://a.com/4');
+      assert.deepEqual(log, [
+        `GET | https://a.com/1 | authorization: Bearer 1; cookie: s=1; x-app: a |  | ${MB} | `,
+        `GET | https://a.com/2 | authorization: Bearer 1; cookie: s=1; x-app: a |  | ${MB} | `,
+        `GET | https://b.com/3 | x-app: a |  | ${MB} | `,
+        `GET | https://a.com/4 | x-app: a |  | ${MB} | `, // (gone for good, as in browsers)
+      ]);
+    });
+    // another port or scheme is another site too
+    await answering({ 'http://a.com/1': [307, 'http://a.com:8080/2'] }, async (log) => {
+      await g.fetch('http://a.com/1', { method: 'POST', headers, body: 'x=1' });
+      assert.match(log[1], /^POST \| http:\/\/a\.com:8080\/2 \| x-app: a; content-type: \S+ \| x=1 \|/);
+    });
+  });
+
+  it('redirects: methods, limits, what is not followed', async () => {
+    await answering({ 'https://a.com/1': [303, '/2'], 'https://a.com/2': [308, '/3'], 'https://a.com/p': [302, '/3'], 'https://a.com/d': [302, '/3'] }, async (log) => {
+      await g.fetch('https://a.com/1', { method: 'PUT', body: 'x', headers: { 'content-type': 'text/plain' } });
+      await g.fetch('https://a.com/p', { method: 'POST', body: 'x' });
+      await g.fetch('https://a.com/d', { method: 'DELETE' });
+      assert.deepEqual(log.map((l) => l.split(' | ').slice(0, 4).join(' ').trim()).filter((l) => /[23]/.test(l)), ['GET https://a.com/2', 'GET https://a.com/3', 'GET https://a.com/3', 'DELETE https://a.com/3']);
+    });
+    await answering({ 'https://a.com/1': [302, '/1'], 'https://a.com/h': [302, 'http://a.com/'], 'https://a.com/f': [302, 'file:///etc/passwd'], 'https://a.com/n': [302] }, async (log) => {
+      await assert.rejects(g.fetch('https://a.com/1'), /again and again/);
+      assert.equal(log.length, 21);
+      await assert.rejects(g.fetch('https://a.com/h'), /not followed/);
+      await assert.rejects(g.fetch('https://a.com/f'), /not followed/);
+      await assert.rejects(g.fetch('https://a.com/1', { redirect: 'error' }), /another address/);
+      const r = await g.fetch('https://a.com/1', { redirect: 'manual' });
+      assert.deepEqual([r.status, r.headers.get('location')], [302, '/1']);
+      assert.equal((await g.fetch('https://a.com/n')).status, 302);
+    });
+  });
+
+  it('fetch: line breaks and other addresses are refused, the limit is given on', async () => {
+    await answering({}, async (log) => {
+      await assert.rejects(g.fetch('https://a.com/', { headers: { a: 'b\r\nCookie: x' } }), /header/);
+      await assert.rejects(g.fetch('https://a.com/', { headers: { 'a b': 'c' } }), /header/);
+      await assert.rejects(g.fetch('https://a.com/', { method: 'GET / HTTP/1.1\r\nA:' }), /method/);
+      await assert.rejects(g.fetch('file:///etc/passwd'), /only http/);
+      assert.equal(log.length, 0);
+      await g.fetch('https://a.com/', { maxBytes: 5 });
+      assert.match(log[0], /\| 5 \| $/);
+    });
+  });
+
+  it('crypto: numbers of the system, or an error', () => {
+    const before = services();
+    let have = true;
+    installServices({ ...before, callSync: (name: string, n: number) => (assert.equal(name, 'random.bytes'), have ? new Uint8Array(n).fill(0xab).buffer : undefined) });
+    try {
+      assert.deepEqual([...g.crypto.getRandomValues(new Uint16Array(2))], [0xabab, 0xabab]);
+      const part = new Uint8Array(4);
+      g.crypto.getRandomValues(part.subarray(1, 3));
+      assert.deepEqual([...part], [0, 0xab, 0xab, 0]);
+      assert.equal(g.crypto.randomUUID(), 'abababab-abab-4bab-abab-abababababab');
+      assert.throws(() => g.crypto.getRandomValues(new Uint8Array(65537)), /at most/);
+      assert.throws(() => g.crypto.getRandomValues(new Float32Array(2)), TypeError);
+      have = false;
+      assert.throws(() => g.crypto.getRandomValues(new Uint8Array(4)), /no random numbers/);
+    } finally {
+      installServices(before);
+    }
+  });
+});
+
+describe('web view', () => {
+  it('messages: where they come from, and only those of origins', () => {
+    const got: any[] = [];
+    const send = (origins: string[] | undefined, ...texts: string[]) => {
+      got.length = 0;
+      const { props } = WebView({ origins, onMessage: (text, from) => got.push([text, from.origin, from.mainFrame]) }) as any;
+      assert.equal('origins' in props, false);
+      texts.forEach((t) => props.onMessage(t));
+      return got;
+    };
+    const texts = ['\u00011https://Pay.example.com:443/a?b#c\nhi\nyou', '\u00010https://evil.com/https://pay.example.com\nx', '\u00011about:blank\ny', '\u00011null\nz', 'old', '\u00011https://pay.example.com@evil.com/\nw', '\u00011http://pay.example.com\nv'];
+    assert.deepEqual(send(undefined, ...texts), [
+      ['hi\nyou', 'https://pay.example.com', true],
+      ['x', 'https://evil.com', false],
+      ['y', 'null', true],
+      ['z', 'null', true],
+      ['old', '', undefined],
+      ['w', 'https://evil.com', true],
+      ['v', 'http://pay.example.com', true],
+    ]);
+    assert.deepEqual(send(['https://pay.example.com/'], ...texts), [['hi\nyou', 'https://pay.example.com', true]]);
+    assert.deepEqual(send([], ...texts), []);
+    assert.equal((WebView({ src: 'https://a.com' }) as any).props.onMessage, undefined);
   });
 });

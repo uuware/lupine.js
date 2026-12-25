@@ -28,7 +28,7 @@ const cfgGroups: SettingGroup[] = [
   {
     groupName: 'Email Sending Info',
     items: [
-      { label: 'Email address', type: 'text', name: 'siteEmail' },
+      { label: 'Email address shown on the site', type: 'text', name: 'siteEmail', tip: 'Every visitor can read it. The address that gets the mails of the site is in API settings.' },
       { label: 'Website Url', type: 'text', name: 'siteUrl' },
     ],
   },

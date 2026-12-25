@@ -68,6 +68,8 @@ export const zhDesigner: CmsTexts = {
   },
   collections: {
     uploads: '上传', // Uploads
+    privateFile: '私有：只有能看这个字段的人才能打开文件（地址一两个小时后失效）；对之后上传的文件生效', // Private: only who may read this field gets the file …
+    upload: '上传…', // Upload…
     uploadsHint: '访客在表单里可以上传的类型，比如 .pdf,.docx（空：{list}）；最大多少 MB（最多 4.8）', // Kinds that visitors may upload in a form, such as .pdf,.docx (empty: {list}); the largest in MB (at most 4.8)
     open: '打开', // Open
     manage: '后台：全部记录、添加、修改、发布、删除（在后台菜单里，带流程）', // Admin: all, add one, change, publish, delete (in the admin menu; with its flows)
@@ -309,6 +311,7 @@ export const zhDesigner: CmsTexts = {
     byKey: '按代码读取', // Read by a code
     byKeyHint: '有一条记录代码的人（要跟踪的订单、桌上的二维码）不需要别的权限就能拿到这些字段', // Whoever has the code of a record (an order to follow, the QR code of a table) gets these fields of it, without other rights
     byKeyOn: '记录可以按它的代码读取（唯一的文本字段）', // A record may be read by its code (a unique text field)
+    byKeyFieldLong: '编码（至少 8 位随机字符，例如 {{code(10)}}：太短会被猜中）', // The code (at least 8 random characters …
     byKeyField: '代码', // The code
     byKeyFields: '能拿到的字段', // What they get (fields)
     noOverlapStartEnd: '开始 | 结束（日期或时间字段）', // Start | end (date or time fields)
@@ -2121,9 +2124,9 @@ export const zhDesigner: CmsTexts = {
     keep: '保留文件数', // Files kept
     keepHint: '保留最新几个正式版的文件（预览版和已删除的不算），加上设备还在用的版本；更旧的不能再回滚', // The files of the newest releases …
     previewCode: '预览码', // Preview code
-    previewCodeHint: '测试人员在应用里输入的 4 位数字（内容里的「预览」块）；空：不发预览版，已经在预览的应用回到正式版', // 4 digits that testers enter …
+    previewCodeHint: '测试人员在应用里输入：6 到 20 位字母和数字（内容里的「预览」块）；空：不发预览版，已经在预览的应用回到正式版', // What testers enter in the app …
     random: '随机', // Random
-    codeDigits: '预览码：4 位数字。', // The preview code: 4 digits.
+    codeDigits: '预览码：6 到 20 位字母和数字。', // The preview code: 6 to 20 letters and digits.
     adminsTitle: '谁可以发布包', // Who may release packs
     adminsText: 'devadmin 总是可以。下面是打开过「应用页面包」的编辑；勾上的人可以发布、回滚、撤回、删除包，也可以改设置。', // devadmin always may. …
     adminsNone: '还没有编辑打开过「应用页面包」：打开过的会出现在这里。', // No editor has opened App packs yet …

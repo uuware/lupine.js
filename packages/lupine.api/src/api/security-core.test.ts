@@ -464,9 +464,11 @@ describe('Core API & Utility Security Hardening', () => {
       );
       return res;
     };
-    const get = async (debug: boolean, headers = {}) => {
+    // the secret that lupine-native dev builds into the app
+    const secret = CryptoUtils.sha256(`lupine native|${token}`).slice(0, 32);
+    const get = async (debug: boolean, headers = {}, given = secret) => {
       const res = makeRes();
-      await processDevRequests({ method: 'GET', headers, socket: { remoteAddress: '192.168.1.50' }, locals: { urlWithoutQuery: '/debug/native', query: new URLSearchParams('key=test-os') } } as any, res, '/debug', debug, token);
+      await processDevRequests({ method: 'GET', headers: { ...headers, 'x-dev-secret': given }, socket: { remoteAddress: '192.168.1.50' }, locals: { urlWithoutQuery: '/debug/native', query: new URLSearchParams('key=test-os') } } as any, res, '/debug', debug, token);
       return res;
     };
 
@@ -484,6 +486,8 @@ describe('Core API & Utility Security Hardening', () => {
     assert.equal(packed.headers['Content-Encoding'], 'gzip');
     assert.equal(zlib.gunzipSync(packed.body).toString(), 'abcd');
     assert.equal((await get(false)).statusCode, 403);
+    assert.equal((await get(true, {}, '')).statusCode, 403); // somebody else in the local network
+    assert.equal((await get(true, {}, token)).statusCode, 403);
     assert.equal((await send('key=test-os&version=v2&part=1&parts=2', Buffer.from('x'))).statusCode, 400); // part 0 missing
     assert.equal((await send('key=test-os&version=v3&file=../x&part=0&parts=1', Buffer.from('x'))).statusCode, 400);
   });

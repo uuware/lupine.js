@@ -159,6 +159,10 @@ export class Db {
   // is universally supported across ALL databases (MySQL, SQLite, PostgreSQL, SQL Server, Oracle).
   // Use `COALESCE(...)` directly in your SQL without engine-specific functions like IFNULL, ISNULL, or NVL.
 
+  /**
+   * A name of a table or column quoted for the database, for names of the code: a text with ( ) or a space is taken as an
+   * expression and stays as it is. Never for what a request sends (there: a list of the names you allow).
+   */
   public escapeId(field: string): string {
     if (!field || field === '*') {
       return field;
@@ -203,7 +207,7 @@ export class Db {
   }
 
   /**
-   * Rewrites positional `?` placeholders without touching quoted SQL literals or
+   * Rewrites positional `?` placeholders without touching quoted SQL literals, comments or
    * SQL Server bracketed identifiers. Driver-specific bind syntax is supplied
    * by the replacer.
    */
@@ -211,9 +215,18 @@ export class Db {
     let result = '';
     let index = 0;
     let quote = '';
+    const backslash = this.backslashEscapes();
 
     for (let i = 0; i < sql.length; i++) {
       const char = sql[i];
+      const comment = quote ? '' : sql.startsWith('--', i) ? '\n' : sql.startsWith('/*', i) ? '*/' : '';
+      if (comment) {
+        const end = sql.indexOf(comment, i + 2);
+        const stop = end < 0 ? sql.length : end + comment.length;
+        result += sql.slice(i, stop);
+        i = stop - 1;
+        continue;
+      }
 
       if (quote) {
         result += char;
@@ -223,7 +236,7 @@ export class Db {
           } else {
             quote = '';
           }
-        } else if (char === '\\' && i + 1 < sql.length) {
+        } else if (backslash && char === '\\' && i + 1 < sql.length) {
           result += sql[++i];
         }
         continue;
@@ -247,6 +260,11 @@ export class Db {
     }
 
     return result;
+  }
+
+  /** in a quoted text \\' is a quote (MySQL); elsewhere a backslash is a character like others: 'C:\\' */
+  protected backslashEscapes(): boolean {
+    return this.type === 'mysql' || this.type === 'mariadb';
   }
 
   protected nativeQuery(sql: string, params?: any, isSelect?: boolean): Promise<any> {
@@ -314,7 +332,7 @@ export class Db {
         }
         let l = closeIdx - 1;
         let escaped = false;
-        while (l >= 0 && sql.charAt(l) === '\\') {
+        while (this.backslashEscapes() && l >= 0 && sql.charAt(l) === '\\') {
           l--;
           escaped = !escaped;
         }
@@ -347,15 +365,17 @@ export class Db {
   /**
    * The WHERE of a where object. A key whose value is undefined is left out (an optional filter), but never all of
    * them: { id: req.id } without an id would match every row (an Error). strict (updateObject / deleteObject): no
-   * value may be undefined, as a condition left out would change rows that it should keep out.
+   * value may be undefined, as a condition left out would change rows that it should keep out, and there is one at
+   * least (all rows: { all: true }). strict 'one' (selectOneRow / selectOneResult): none undefined (another row would come).
    */
-  protected buildWhereClause(whereFieldValues?: DbFieldValue, strict = false): { whereSql: string; params: any[] } {
+  protected buildWhereClause(whereFieldValues?: DbFieldValue, strict: boolean | 'one' = false): { whereSql: string; params: any[] } {
     if (!whereFieldValues || Object.keys(whereFieldValues).length === 0) {
+      if (strict === true) throw new Error('db: a where object without a condition would change every row (all of them: { all: true })');
       return { whereSql: '', params: [] };
     }
     const missing = Object.keys(whereFieldValues).filter((key) => whereFieldValues[key] === undefined);
     if (missing.length && (strict || missing.length === Object.keys(whereFieldValues).length)) {
-      throw new Error(`db: the where value of ${missing.map(describeKey).join(', ')} is undefined (a value that is missing would match every row)`);
+      throw new Error(`db: the where value of ${missing.map(describeKey).join(', ')} is undefined (a value that is missing would match other rows)`);
     }
     const clauses: string[] = [];
     const params: any[] = [];
@@ -384,7 +404,7 @@ export class Db {
     return { whereSql, params };
   }
 
-  protected selectBaseSql(table: string, fields?: string[], whereFieldValues?: DbFieldValue, orderSql?: string) {
+  protected selectBaseSql(table: string, fields?: string[], whereFieldValues?: DbFieldValue, orderSql?: string, one = false) {
     table = this.replacePrefix(table);
     let sql = 'SELECT ';
     if (fields && fields.length > 0) {
@@ -394,7 +414,7 @@ export class Db {
     }
 
     sql += ' FROM ' + table;
-    const { whereSql, params } = this.buildWhereClause(whereFieldValues);
+    const { whereSql, params } = this.buildWhereClause(whereFieldValues, one ? 'one' : false);
     sql += whereSql;
     if (orderSql) {
       sql += ' ORDER BY ' + orderSql;
@@ -445,6 +465,7 @@ export class Db {
     orderSql?: string,
     offset?: number
   ): Promise<T | undefined> {
+    if (whereFieldValues) this.buildWhereClause(whereFieldValues, 'one');
     const result = await this.selectObject<T>(table, fields, whereFieldValues, orderSql, 1, offset);
     if (result && Array.isArray(result) && result.length > 0) {
       return result[0];
@@ -457,7 +478,7 @@ export class Db {
     field: string,
     whereFieldValues?: DbFieldValue
   ): Promise<T | undefined> {
-    const base = this.selectBaseSql(table, [field], whereFieldValues);
+    const base = this.selectBaseSql(table, [field], whereFieldValues, undefined, true);
     const result = await this.select(base.sql, base.params);
     if (result && Array.isArray(result) && result.length > 0) {
       return result[0][Object.keys(result[0])[0]] as T;
@@ -476,7 +497,8 @@ export class Db {
     return await this.execute(sql, params);
   }
 
-  public async updateObject(table: string, updateFieldValues: DbFieldExpression, whereFieldValues?: DbFieldValue): Promise<any> {
+  /** changes the rows of the where object; every row only with { all: true } (and no condition) */
+  public async updateObject(table: string, updateFieldValues: DbFieldExpression, whereFieldValues?: DbFieldValue, options?: { all?: boolean }): Promise<any> {
     table = this.replacePrefix(table);
     const fields = Object.keys(updateFieldValues).filter((field) => updateFieldValues[field] !== undefined);
     const setClauseParts: string[] = [];
@@ -501,17 +523,18 @@ export class Db {
 
     if (setClauseParts.length === 0) throw new Error('db: nothing to update');
     let sql = `UPDATE ${table} SET ${setClauseParts.join(', ')}`;
-    const { whereSql, params: whereParams } = this.buildWhereClause(whereFieldValues, true);
+    const { whereSql, params: whereParams } = options?.all && !Object.keys(whereFieldValues || {}).length ? { whereSql: '', params: [] } : this.buildWhereClause(whereFieldValues, true);
     sql += whereSql;
     params.push(...whereParams);
 
     return await this.execute(sql, params);
   }
 
-  public async deleteObject(table: string, whereFieldValues: DbFieldValue): Promise<any> {
+  /** deletes the rows of the where object; every row only with { all: true } (and no condition) */
+  public async deleteObject(table: string, whereFieldValues: DbFieldValue, options?: { all?: boolean }): Promise<any> {
     table = this.replacePrefix(table);
     let sql = 'DELETE FROM ' + table;
-    const { whereSql, params } = this.buildWhereClause(whereFieldValues, true);
+    const { whereSql, params } = options?.all && !Object.keys(whereFieldValues || {}).length ? { whereSql: '', params: [] } : this.buildWhereClause(whereFieldValues, true);
     sql += whereSql;
     return await this.execute(sql, params);
   }

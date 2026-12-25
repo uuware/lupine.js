@@ -262,6 +262,11 @@ test('two-step sign-in: a phone, a provider and a new password by mail ask for i
   const g = await loginWith(browser('10.3.0.3').req(), { provider: 'google', token, nonce: 'n1' });
   await on(g.user.id);
   assert.strictEqual((await answerOf(loginWith(browser('10.3.0.3').req(), { provider: 'google', token, nonce: 'n1' }))).code, 'two_step');
+  // through the browser of a phone: the token has the hash of the nonce, so another app that caught it can't use it
+  const hashed = 's256.' + crypto.createHash('sha256').update('n2').digest('hex');
+  const caught = sign({ iss: 'https://accounts.google.com', aud: 'g-web', sub: 'g-1', email: 'zoe@example.com', email_verified: true, nonce: hashed, exp: nowS() + 600, iat: nowS() });
+  for (const nonce of [undefined, '', hashed, 'n1']) assert.strictEqual(await code(loginWith(browser('10.3.0.5').req(), { provider: 'google', token: caught, nonce })), 'wrong_token');
+  assert.strictEqual((await answerOf(loginWith(browser('10.3.0.5').req(), { provider: 'google', token: caught, nonce: 'n2' }))).code, 'two_step');
 
   // a new password by mail: the code of the mail stays good while the second one is asked for; the devices end
   await registerDevice({ platform: 'ios', token: 'device-token-0000001', member: Number(g.user.id.slice(1)) });

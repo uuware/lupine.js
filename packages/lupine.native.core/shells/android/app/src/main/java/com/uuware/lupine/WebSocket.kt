@@ -95,6 +95,7 @@ internal class WebSockets(host: ModuleHost) : Module(host) {
       while (true) {
         val text = line(input)
         if (text.isEmpty()) break
+        if (headers.size > 200) throw Exception("the answer is too long")
         headers[text.substringBefore(':').trim().lowercase()] = text.substringAfter(':').trim()
       }
       val accept = Base64.encodeToString(MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray()), Base64.NO_WRAP)
@@ -132,7 +133,7 @@ internal class WebSockets(host: ModuleHost) : Module(host) {
         }
         // no extensions, servers don't mask, control frames are short and whole
         if (first and 0x70 != 0 || second and 128 != 0 || (opcode >= 8 && (size > 125 || first and 128 == 0))) return fail(1002, "protocol error")
-        if (size < 0 || size + message.size() > MAX) return fail(1009, "the message is too large")
+        if (size < 0 || size > MAX - message.size()) return fail(1009, "the message is too large")
         val data = ByteArray(size.toInt()).also { input.readFully(it) }
         when (opcode) {
           CLOSE -> {

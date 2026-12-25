@@ -1,5 +1,6 @@
 #include "services.h"
 
+#include <cstdlib>
 #include <knownfolders.h>
 #include <mfapi.h>
 #include <mfidl.h>
@@ -37,7 +38,7 @@ std::wstring query(HINTERNET request, DWORD what) {
 
 } // namespace
 
-std::vector<uint8_t> httpFetch(const std::string& method, const std::string& url, const std::string& headers, const std::vector<uint8_t>& body) {
+std::vector<uint8_t> httpFetch(const std::string& method, const std::string& url, const std::string& headers, const std::vector<uint8_t>& body, bool follow, double max, const std::string& file) {
   const std::wstring wide = toWide(url);
   wchar_t host[256], path[4096], extra[4096];
   URL_COMPONENTS parts = {};
@@ -63,8 +64,8 @@ std::vector<uint8_t> httpFetch(const std::string& method, const std::string& url
   Internet request{WinHttpOpenRequest(connection.handle, toWide(method).c_str(), target.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)};
   if (!request.handle) fail("cannot open " + url);
   WinHttpSetTimeouts(request.handle, 30000, 30000, 60000, 60000);
-  // cookies are up to the app
-  DWORD off = WINHTTP_DISABLE_COOKIES;
+  // cookies are up to the app, and redirects of fetch (src/polyfills.ts)
+  DWORD off = WINHTTP_DISABLE_COOKIES | (follow ? 0 : WINHTTP_DISABLE_REDIRECTS);
   WinHttpSetOption(request.handle, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof off);
   DWORD unpack = WINHTTP_DECOMPRESSION_FLAG_ALL;
   WinHttpSetOption(request.handle, WINHTTP_OPTION_DECOMPRESSION, &unpack, sizeof unpack);
@@ -75,15 +76,44 @@ std::vector<uint8_t> httpFetch(const std::string& method, const std::string& url
       !WinHttpReceiveResponse(request.handle, nullptr))
     fail("no answer from " + toUtf8(host));
 
+  // a good answer goes into the file as it comes, its size is the body then
+  const int code = std::atoi(toUtf8(query(request.handle, WINHTTP_QUERY_STATUS_CODE)).c_str());
+  const std::wstring target_file = toWide(file), part = target_file + L".part";
+  FILE* saved = nullptr;
+  if (!file.empty() && code >= 200 && code < 300 && !(saved = _wfopen(part.c_str(), L"wb"))) throw std::runtime_error("can't write " + file);
+  struct Closer {
+    FILE*& f;
+    const std::wstring& part;
+    ~Closer() {
+      if (f) std::fclose(f), DeleteFileW(part.c_str());
+    }
+  } closer{saved, part};
+  double total = 0;
   std::vector<uint8_t> content;
   for (;;) {
     DWORD size = 0, done = 0;
-    if (!WinHttpQueryDataAvailable(request.handle, &size)) fail("connection lost");
+    if (!WinHttpQueryDataAvailable(request.handle, &size)) {
+      if (!follow && code >= 300 && code < 400) break; // (Wine gives no body of a redirect that it doesn't follow)
+      fail("connection lost");
+    }
     if (!size) break;
     const size_t at = content.size();
     content.resize(at + size);
     if (!WinHttpReadData(request.handle, content.data() + at, size, &done)) fail("connection lost");
     content.resize(at + done);
+    total += done;
+    if (max > 0 && total > max) throw std::runtime_error("the answer is larger than " + std::to_string(static_cast<long long>(max)) + " bytes");
+    if (saved) {
+      if (std::fwrite(content.data(), 1, content.size(), saved) != content.size()) throw std::runtime_error("can't write " + file);
+      content.clear();
+    }
+  }
+  if (saved) {
+    const bool written = std::fclose(saved) == 0;
+    saved = nullptr;
+    if (!written || !MoveFileExW(part.c_str(), target_file.c_str(), MOVEFILE_REPLACE_EXISTING)) throw std::runtime_error("can't write " + file);
+    const std::string size = std::to_string(static_cast<long long>(total));
+    content.assign(size.begin(), size.end());
   }
 
   wchar_t final[4096] = L"";

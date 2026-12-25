@@ -1,5 +1,6 @@
-import { apiStorage, CryptoUtils, Logger } from 'lupine.api';
-import { adminApiHelper } from './admin-api-helper';
+import { apiStorage, CryptoUtils } from 'lupine.api';
+import { AppSharedStorageApiPrefix } from '../models/app-shared-storage-props';
+import { sharedLimit } from '../api/shared-limit';
 
 export type TokenProps = {
   id?: string;
@@ -10,19 +11,32 @@ export type TokenProps = {
   expires?: number; // ms, not set: never
   createdBy?: string;
 };
+// Each token is a value of its own (access-token:<id>), so that two workers that add one and remove another at the same
+// moment don't undo each other. Before 1.3.8 all were one list (access-tokens): taken apart the first time.
+const ONE = 'access-token:';
+const OLD_LIST = 'access-tokens';
+
 export class AdminTokenHelper {
   private static instance: AdminTokenHelper;
-  private writeLock: Promise<void> = Promise.resolve();
 
   private constructor() {}
 
-  private withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
-    const run = this.writeLock.then(fn, fn);
-    this.writeLock = run.then(
-      () => undefined,
-      () => undefined
-    );
-    return run;
+  private async all(): Promise<TokenProps[]> {
+    const rows = await apiStorage.getWithPrefix(AppSharedStorageApiPrefix + ONE);
+    const tokens = Object.values(rows).map((v) => JSON.parse(v) as TokenProps);
+    const old = JSON.parse((await apiStorage.getApi(OLD_LIST)) || '[]') as TokenProps[];
+    if (old.length) {
+      const ids = new Set(tokens.map((t) => t.id));
+      const missing = old.filter((t) => t.id && !ids.has(t.id));
+      tokens.push(...missing);
+      // (one worker does it, the others read both meanwhile)
+      if (await sharedLimit.once('access-tokens-apart', 3600)) {
+        for (const t of missing) apiStorage.setApi(ONE + t.id, JSON.stringify(t));
+        apiStorage.setApi(OLD_LIST, undefined);
+        await apiStorage.save();
+      }
+    }
+    return tokens.sort((x, y) => (x.timestamp || 0) - (y.timestamp || 0));
   }
 
   public static getInstance(): AdminTokenHelper {
@@ -33,8 +47,7 @@ export class AdminTokenHelper {
   }
 
   async list(search?: string): Promise<TokenProps[]> {
-    const tokens = await apiStorage.getApi('access-tokens');
-    const tokenJson = JSON.parse(tokens || '[]');
+    const tokenJson = await this.all();
 
     const searchTexts = (search || '')
       .trim()
@@ -58,36 +71,28 @@ export class AdminTokenHelper {
     tokenData.displayToken =
       plainToken.length > 8 ? plainToken.substring(0, 8) + '...' + plainToken.substring(plainToken.length - 4) : '...';
     tokenData.token = CryptoUtils.sha256(plainToken);
-    return this.change((tokens) => void tokens.push(tokenData));
+    await this.write(tokenData.id, tokenData);
   }
 
-  private change(fn: (tokens: TokenProps[]) => void | TokenProps[]) {
-    return this.withWriteLock(async () => {
-      const tokens = JSON.parse((await apiStorage.getApi('access-tokens')) || '[]') as TokenProps[];
-      apiStorage.setApi('access-tokens', JSON.stringify(fn(tokens) || tokens));
-      await apiStorage.save();
-    });
+  private async write(id: string, token: TokenProps | undefined) {
+    apiStorage.setApi(ONE + id, token && JSON.stringify(token));
+    await apiStorage.save();
   }
 
   async update(tokenData: TokenProps) {
-    return this.change((tokens) => {
-      const item = tokens.find((t) => t.id === tokenData.id);
-      if (item) item.description = tokenData.description;
-    });
+    const item = (await this.all()).find((t) => t.id === tokenData.id);
+    if (item) await this.write(item.id!, { ...item, description: tokenData.description });
   }
 
   async remove(id: string) {
-    return this.change((tokens) => tokens.filter((t) => t.id !== id));
+    const item = (await this.all()).find((t) => t.id === id);
+    if (item) await this.write(id, undefined);
   }
 
   async removeExpired() {
-    let removed = 0;
-    await this.change((tokens) => {
-      const keep = tokens.filter((t) => !t.expires || t.expires >= Date.now());
-      removed = tokens.length - keep.length;
-      return keep;
-    });
-    return removed;
+    const over = (await this.all()).filter((t) => t.expires && t.expires < Date.now());
+    for (const t of over) await this.write(t.id!, undefined);
+    return over.length;
   }
 
   generate() {
@@ -98,11 +103,10 @@ export class AdminTokenHelper {
     if (!token || typeof token !== 'string' || token.length < 16) {
       return false;
     }
-    const tokens = await apiStorage.getApi('access-tokens');
-    const tokensJson = JSON.parse(tokens || '[]');
+    const tokens = await this.all();
     const hash = CryptoUtils.sha256(token);
     let matched = false;
-    for (const item of tokensJson as TokenProps[]) {
+    for (const item of tokens) {
       if (item.token && CryptoUtils.timingSafeEqual(item.token, hash) && !(item.expires && item.expires < Date.now())) {
         matched = true;
       }

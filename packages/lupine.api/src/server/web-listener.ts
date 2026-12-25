@@ -1,7 +1,7 @@
 import { IncomingMessage, ServerResponse } from 'http';
 import { Logger } from '../lib/logger';
 import crypto from 'crypto';
-import { parseCookies } from '../lib/utils/cookie-util';
+import { cookieNameOf, readCookies } from '../lib/utils/cookie-util';
 import { WebProcessor } from './web-processor';
 import { handler403, handler404, handler500, handler503, SimpleStorage } from '../shared';
 import { JsonObject, AsyncStorageProps, ServerRequest, SetCookieProps, HostToPathProps, LocalsProps, AppCacheKeys, getAppCache } from '../models';
@@ -13,7 +13,7 @@ import { HostToPath } from './host-to-path';
 import { parseFormData } from '../lib/utils/form-data-parser';
 import { serializeCookie } from '../lib/utils/cookie-util';
 import { sanitizeUrlForLog } from '../lib/utils/safe-path';
-import { getClientIp, ipLimitKey } from '../lib/utils/client-ip';
+import { getClientIp, ipLimitKey, isTrustedProxyIp, normalizeIp } from '../lib/utils/client-ip';
 import { setSecurityHeaders } from './middlewares/helmet';
 
 const logger = new Logger('listener');
@@ -66,7 +66,7 @@ export const applySetCookie = (req: ServerRequest, res: ServerResponse, name: st
     }
   }
 
-  const cookiePair = serializeCookie(name, value, options);
+  const cookiePair = serializeCookie(cookieNameOf(name, options), value, options);
   cookies.push(cookiePair);
   res.setHeader('Set-Cookie', cookies);
 
@@ -80,7 +80,7 @@ export const applySetCookie = (req: ServerRequest, res: ServerResponse, name: st
 
 export const getCookiesStorage = (req: ServerRequest): SimpleStorage => {
   if (!req.locals._cookies) {
-    req.locals._cookies = new SimpleStorage(req.headers ? parseCookies(req.headers.cookie) : {});
+    req.locals._cookies = new SimpleStorage(req.headers ? readCookies(req) : {});
   }
   return req.locals._cookies;
 };
@@ -98,6 +98,34 @@ export const setMaxRequestCount = (count: number) => {
 };
 export const getRequestCount = () => {
   return REQUEST_COUNT;
+};
+
+// The requests of one address being processed (in this worker): one client can't take all the places with slow ones.
+// MAX_REQUESTS_PER_IP (40; 0: no limit). Not for the address of a proxy that doesn't say whose requests they are.
+let MAX_REQUESTS_PER_IP: number | undefined;
+export const setMaxRequestsPerIp = (count: number | undefined) => {
+  MAX_REQUESTS_PER_IP = count;
+};
+const requestsOf = new Map<string, number>();
+const maxPerIp = () => {
+  if (MAX_REQUESTS_PER_IP !== undefined) return MAX_REQUESTS_PER_IP;
+  const n = parseInt(process.env['MAX_REQUESTS_PER_IP'] || '', 10);
+  return n >= 0 ? n : 40;
+};
+/** takes a place of the address; null: it has too many. Gives back the function that ends it */
+const takeIpPlace = (req: IncomingMessage): (() => void) | null => {
+  const max = maxPerIp();
+  const ip = getClientIp(req);
+  if (!max || !ip || (ip === normalizeIp(req.socket?.remoteAddress) && isTrustedProxyIp(ip))) return () => undefined;
+  const key = ipLimitKey(ip);
+  const n = requestsOf.get(key) || 0;
+  if (n >= max) return null;
+  requestsOf.set(key, n + 1);
+  return () => {
+    const left = (requestsOf.get(key) || 1) - 1;
+    if (left > 0) requestsOf.set(key, left);
+    else requestsOf.delete(key);
+  };
 };
 
 // Requests that wait for something to happen (long polls) do no work: they give their place among MAX_REQUEST_COUNT back
@@ -231,12 +259,22 @@ export class WebListener {
       return;
     }
 
+    const endIpPlace = takeIpPlace(reqOrigin);
+    if (!endIpPlace) {
+      REQUEST_COUNT--;
+      logger.warn(`Too many requests at the same time from ${ipLimitKey(getClientIp(reqOrigin))} (MAX_REQUESTS_PER_IP)`);
+      setSecurityHeaders(res);
+      handler503(res, 'Too many requests at the same time, please retry later.');
+      return;
+    }
+
     // 4. Guarantee Exactly-Once decrement hook 
     let isFinished = false;
     const decrementCount = () => {
       if (!isFinished) {
         isFinished = true;
         REQUEST_COUNT--;
+        endIpPlace();
       }
     };
     res.on('finish', decrementCount);

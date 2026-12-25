@@ -586,6 +586,23 @@ export const problemsOf = (def: FlowDef): FlowProblem[] => {
   return shape.length ? shape : [...textConditions(def), ...missingOptions(def)];
 };
 
+/**
+ * What is not wrong but not wise either (it is saved all the same): a flow that everybody may run and that writes the
+ * whole input into a record, so that a visitor sets fields that the form doesn't show.
+ */
+export const warningsOf = (def: FlowDef): FlowProblem[] => {
+  if (!(def.access?.roles || []).includes('public')) return [];
+  const out: FlowProblem[] = [];
+  walkSteps(def.steps || [], (s) => {
+    const data = s.opts?.data as unknown;
+    const whole = (typeof data === 'string' && /^\s*\{\{\s*input\s*\}\}\s*$/.test(data)) || (isObject(data) && ((data as any).$bind === 'input' || String((data as any).$expr || '').trim() === 'input'));
+    if (whole && ['record.create', 'record.update', 'record.save'].includes(s.type)) {
+      out.push({ step: s.id, message: `Everybody may run this flow and it writes the whole input: a visitor can set every field of ${String(s.opts?.collection || 'the collection')}. Name the fields one by one.` });
+    }
+  });
+  return out;
+};
+
 // ---- the log of runs
 
 const cut = (v: unknown, max: number) => {
@@ -731,7 +748,9 @@ export const runJobs = async (time = now()): Promise<number> => {
     const took = await d.execute("UPDATE $__cms_flow_job SET status = 'running', updated_at = ? WHERE id = ? AND status = 'queued'", [now(), j.id]);
     if (!changed(took)) continue;
     n++;
-    await runJob(j).catch((e) => console.error(`cms flow job ${j.id}: ${e?.stack || e}`));
+    // a run of its own: kick() is called by the flow or the request that queued it, whose surroundings a timer keeps
+    // (a flow that is running, "it would run itself"; the mails of a request)
+    await request.exit(() => chain.run([], () => runJob(j))).catch((e) => console.error(`cms flow job ${j.id}: ${e?.stack || e}`));
   }
   return n;
 };

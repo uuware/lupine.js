@@ -12,7 +12,7 @@ import {
   sanitizeSvgContent,
   checkCumulativeUploadSize,
   createChunkKeyPayload,
-  validateAndConsumeChunkKey,
+  useChunkKey,
 } from 'lupine.api';
 import { getUserFromCookie } from './user-api';
 import path from 'path';
@@ -57,7 +57,7 @@ export const addCfgFile = async (req: ServerRequest, res: ServerResponse) => {
     !ALLOWED_CFG_EXTS.has(ext) ||
     fname.includes('..') ||
     !chunkNumberStr ||
-    !validateAndConsumeChunkKey(decryptedKey, { chunkNumber, totalChunks, targetKey: fname })
+    !(await useChunkKey(decryptedKey, { chunkNumber, totalChunks, targetKey: fname }))
   ) {
     const response = {
       status: 'error',

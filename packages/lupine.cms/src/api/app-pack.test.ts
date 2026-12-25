@@ -318,23 +318,23 @@ test('app-pack: made in the designer, previews with a code, rollback, delete, th
   assert.strictEqual(v2.preview, true);
   assert.strictEqual((await appPackUpdate('demo', 1)).min, 0, 'must is not for previews');
   assert.strictEqual(await latest(1), 1);
-  await assert.rejects(setPreviewCode('demo', '12x4'), /4 digits/);
-  assert.deepStrictEqual(await appPackUpdate('demo', 1, 'device-aaaa', { preview: '1234', who: '10.0.0.1' }), { app: 'demo', latest: (await appPackUpdate('demo', 1)).latest, min: 0, preview: false }, 'no code set yet');
-  await setPreviewCode('demo', '1234');
-  const p = await appPackUpdate('demo', 1, 'device-aaaa', { preview: '1234', who: '10.0.0.1' });
+  for (const bad of ['1234', '12x-456', 'abc']) await assert.rejects(setPreviewCode('demo', bad), /6 to 20/);
+  assert.deepStrictEqual(await appPackUpdate('demo', 1, 'device-aaaa', { preview: 'abc12345', who: '10.0.0.1' }), { app: 'demo', latest: (await appPackUpdate('demo', 1)).latest, min: 0, preview: false }, 'no code set yet');
+  await setPreviewCode('demo', 'abc12345');
+  const p = await appPackUpdate('demo', 1, 'device-aaaa', { preview: 'abc12345', who: '10.0.0.1' });
   assert.deepStrictEqual([p.latest?.version, p.latest?.preview, p.preview], [2, true, true]);
   // its file: with the code only
-  assert.match(p.latest!.url, /\/2\?preview=1234$/);
+  assert.match(p.latest!.url, /\/2\?preview=abc12345$/);
   assert.strictEqual(await appPackFile('demo', 2), null);
   assert.strictEqual(await appPackFile('demo', 2, { preview: '0001', who: '10.0.9.9' }), null);
-  assert.ok(await appPackFile('demo', 2, { preview: '1234', who: '10.0.9.9' }));
+  assert.ok(await appPackFile('demo', 2, { preview: 'abc12345', who: '10.0.9.9' }));
   assert.ok(await appPackFile('demo', 1));
   assert.deepStrictEqual([await latest(1, { preview: '9999', who: '10.0.0.2' }), (await appPackUpdate('demo', 1, undefined, { preview: '9999', who: '10.0.0.2' })).preview], [1, false]);
   for (let i = 0; i < 10; i++) await appPackUpdate('demo', 1, `device-b${i}xxx`, { preview: '0000', who: '10.0.0.3' });
-  assert.strictEqual((await appPackUpdate('demo', 1, 'device-cccc', { preview: '1234', who: '10.0.0.3' })).preview, false, 'another device from the same address: no more tries');
-  assert.strictEqual((await appPackUpdate('demo', 1, 'device-cccc', { preview: '1234', who: '10.0.0.4' })).preview, true);
+  assert.strictEqual((await appPackUpdate('demo', 1, 'device-cccc', { preview: 'abc12345', who: '10.0.0.3' })).preview, false, 'another device from the same address: no more tries');
+  assert.strictEqual((await appPackUpdate('demo', 1, 'device-cccc', { preview: 'abc12345', who: '10.0.0.4' })).preview, true);
   const r = await appPackReport('demo', true);
-  assert.deepStrictEqual([r.latest, r.preview, r.previewCode], [1, 2, '1234']);
+  assert.deepStrictEqual([r.latest, r.preview, r.previewCode], [1, 2, 'abc12345']);
   assert.strictEqual('previewCode' in (await appPackReport('demo')), false, 'the code only for those who may change packs');
 
   // the preview made the release: the same file

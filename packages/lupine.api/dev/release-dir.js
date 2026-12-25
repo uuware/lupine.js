@@ -4,8 +4,9 @@
 //
 //   <folder>/
 //     dist/server_root/    server, <app>_web, <app>_api, <app>_data   (built here, with the --env file)
-//     .env, .env.development, .env.production                       (copied when they are not there yet)
-//     certificates of SSL_KEY_PATH / SSL_CRT_PATH (relative paths)  (copied when they are not there yet)
+//     .env, .env.production, the file of --env                      (copied when they are not there yet)
+//     certificates of SSL_KEY_PATH / SSL_CRT_PATH (relative paths)  (copied when they are not there yet; certs/ when
+//                                                                    they are outside of the project)
 //     package.json                                                  (start-production, the packages the bundles need)
 //     the log folder (LOG_FOLDER, and dist/log of the Release page)
 //
@@ -82,9 +83,12 @@ const dbTypes = (apps) =>
 /** After the build: env files, certificates, package.json, log folders. */
 const finish = async (target, envFile, apps) => {
   console.log(`[release] ${target}`);
-  const envFiles = new Set(['.env', '.env.development', '.env.production']);
+  // (not .env.development: a server started with it would have the debug tools and the mock payments open)
+  const envFiles = new Set(['.env', '.env.production']);
   if (envFile) envFiles.add(path.relative('.', path.resolve(envFile)));
-  for (const f of envFiles) copyIfMissing(path.resolve(f), path.join(target, f), f, 0o600);
+  // a file outside of the project goes into the folder all the same, never beside it
+  const outside = (f) => f.startsWith('..') || path.isAbsolute(f);
+  for (const f of envFiles) copyIfMissing(path.resolve(f), path.join(target, outside(f) ? path.basename(f) : f), f, 0o600);
 
   // --set=KEY=VALUE: lines of <folder>/.env
   const sets = process.argv.filter((i) => i.startsWith('--set=')).map((i) => i.substring(6));
@@ -104,7 +108,12 @@ const finish = async (target, envFile, apps) => {
   // certificates (relative paths: the same place in the folder)
   for (const key of Object.keys(process.env).filter((k) => /^SSL_(KEY|CRT)_PATH(:|$)/.test(k))) {
     const file = process.env[key];
-    if (file && !path.isAbsolute(file)) copyIfMissing(path.resolve(file), path.join(target, file), key, /^SSL_KEY/.test(key) ? 0o600 : undefined);
+    const mode = /^SSL_KEY/.test(key) ? 0o600 : undefined;
+    if (file && !path.isAbsolute(file) && outside(path.normalize(file))) {
+      const to = `certs/${path.basename(file)}`;
+      copyIfMissing(path.resolve(file), path.join(target, to), key, mode);
+      console.log(`[release]  ${key} was outside of the project: set ${key}=${to} in the .env of ${target}`);
+    } else if (file && !path.isAbsolute(file)) copyIfMissing(path.resolve(file), path.join(target, file), key, mode);
     else if (file) console.log(`[release]  ${key} is an absolute path: put the file there on the server`);
   }
 

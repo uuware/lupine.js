@@ -5,9 +5,10 @@
 //   lupine-build --env=.env.production --deploy=https://example.com --app=my-app [--to=remote-app]
 //                [--parts=web,api] [--backup]
 //     parts: web (all files of <app>_web), api (<app>_api/index.js), server (server/index.js, server-loader.js),
-//            env (.env, .env.development, .env.production; the server's own settings are replaced!). Default: web,api
+//            env (.env, .env.production; the server's own settings are replaced!). Default: web,api
 //     --env-dir=<folder>: the env files of the server kept in another folder (default: the project's);
-//     --env-files=.env,.env.production: only these (a server without .env.development)
+//     --env-files=.env,.env.development: these instead (a server that is a test server: .env.development opens the
+//     debug tools, the mock payments and such to whoever reaches it)
 //     --backup: the server keeps a copy of a file it replaces (<file>.bak-<time>; not for web files)
 //     --release=<folder>: send what `lupine-build --release=<folder>` built (a production build); default: SERVER_ROOT_PATH
 //
@@ -37,6 +38,22 @@ const tokenOf = () => {
   return (process.env['RELEASE_TOKEN'] || '').trim();
 };
 
+/**
+ * A POST to the server. A redirect is not followed: a 307 would send all of it on (the key, the code, the .env), also to
+ * another host. The address of --deploy has to be the last one.
+ */
+const post = async (url, body) => {
+  const res = await fetch(url, { method: 'POST', body, redirect: 'manual' });
+  if (res.status >= 300 && res.status < 400) {
+    let to = String(res.headers.get('location') || '?');
+    try {
+      to = new URL(to, url).origin;
+    } catch {}
+    throw new Error(`${new URL(url).origin} sends on to ${to} (${res.status}): nothing was sent there. If that is the address of the app, use it in --deploy=`);
+  }
+  return res;
+};
+
 /** Sends one file in parts of 500 KB (js, css, html over 10 KB: gzip), as the Release page does. */
 const sendFile = async (url, base, file, fields, log) => {
   const content = fs.readFileSync(file);
@@ -47,7 +64,7 @@ const sendFile = async (url, base, file, fields, log) => {
   for (let index = 0; index < totalChunks; index++) {
     const header = JSON.stringify({ ...base, ...fields, index, totalChunks, size: content.length, isCompressed }) + '\n\n';
     const chunk = body.subarray(index * chunkSize, (index + 1) * chunkSize);
-    const res = await fetch(url + '/api/admin/release/byClientUpdate', { method: 'POST', body: Buffer.concat([Buffer.from(header), chunk]) });
+    const res = await post(url + '/api/admin/release/byClientUpdate', Buffer.concat([Buffer.from(header), chunk]));
     const text = await res.text();
     let result;
     try {
@@ -89,7 +106,7 @@ const start = async () => {
   const base = { accessToken, targetUrl: url };
 
   // the key and the server, before anything is sent
-  const check = await fetch(url + '/api/admin/release/byClientCheck', { method: 'POST', body: JSON.stringify(base) })
+  const check = await post(url + '/api/admin/release/byClientCheck', JSON.stringify(base))
     .then((r) => r.text())
     .catch((e) => JSON.stringify({ status: 'error', message: e.message }));
   let checked;
@@ -130,7 +147,7 @@ const start = async () => {
   // the same order as the Release page: env, web, api, the server last
   if (parts.includes('env')) {
     const envDir = path.resolve(argOf('env-dir') || '.');
-    const envFiles = (argOf('env-files') || '.env,.env.development,.env.production').split(',').map((f) => f.trim()).filter(Boolean);
+    const envFiles = (argOf('env-files') || '.env,.env.production').split(',').map((f) => f.trim()).filter(Boolean);
     for (const f of envFiles) {
       if (!/^\.env(\.[A-Za-z0-9_-]+)?$/.test(f)) throw new Error(`--env-files: .env or .env.<name> (not ${f})`);
       await sendFile(url, base, path.join(envDir, f), { ...fields, chkOption: f }, log);

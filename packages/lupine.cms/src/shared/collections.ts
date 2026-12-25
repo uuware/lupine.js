@@ -73,6 +73,8 @@ export interface CollectionField {
   accept?: string;
   /** image, file: the largest upload in MB (default 5 for pictures, 10 for files; a request takes 5 MB at most) */
   maxSize?: number;
+  /** image, file: only who may read the field of the record gets the file (its address is signed for an hour or two); for files uploaded from then on */
+  private?: boolean;
   /**
    * int, number: worked out by the server from the records of another collection that point here (by their field ref):
    * how many (count), or the sum, avg, min, max of their field; only those of filter. Nobody writes it.
@@ -262,6 +264,7 @@ export const checkCollection = (def: CollectionDef, others: string[] = []): DefP
     if (f.index && LONG_FIELDS.includes(f.type)) err('bad_index', `A long field (${f.name}) can't have an index.`, f.name);
     if (f.max !== undefined && typeof f.max !== 'number') err('bad_max', `max of ${f.name} is not a number.`, f.name);
     if (f.min !== undefined && typeof f.min !== 'number') err('bad_min', `min of ${f.name} is not a number.`, f.name);
+    if (f.private !== undefined && (typeof f.private !== 'boolean' || (f.type !== 'image' && f.type !== 'file'))) err('bad_private', `private of ${f.name}: yes or no, for a picture or a file.`, f.name);
     if (f.maxSize !== undefined && (typeof f.maxSize !== 'number' || !(f.maxSize > 0))) err('bad_max_size', `maxSize of ${f.name}: MB, more than 0.`, f.name);
     if (f.accept !== undefined && (typeof f.accept !== 'string' || f.accept.split(',').some((x) => !/^\.[a-z0-9]{1,8}$/i.test(x.trim())))) err('bad_accept', `accept of ${f.name}: extensions such as .pdf,.docx.`, f.name);
     if (f.compute !== undefined) {

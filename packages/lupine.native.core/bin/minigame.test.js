@@ -23,7 +23,7 @@ test('minigame: the project of a game', () => {
 test('minigame: a test build reports to the runner', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'minigame-'));
   minigame.project({ dir, core, config: { name: 'Demo' }, test: true });
-  assert.match(read(dir, 'game.js'), /__lupineReport = "http:\/\/127\.0\.0\.1:9431"/);
+  assert.match(read(dir, 'game.js'), /__lupineReport = "http:\/\/127\.0\.0\.1:9431\/[0-9a-f]{32}"/);
   assert.strictEqual(JSON.parse(read(dir, 'project.config.json')).setting.urlCheck, false);
 });
 

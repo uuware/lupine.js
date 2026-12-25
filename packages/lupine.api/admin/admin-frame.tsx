@@ -188,6 +188,7 @@ const findItem = (items: AdminNestMenuItem[], path: string, parent = ''): AdminN
 
 export const AdminFrame = (props: AdminFrameProps) => {
   bindAdminUiCss();
+  adminFrameHelper.applyScriptRule();
   const css: CssProps = {
     ...adminCss,
     display: 'flex',

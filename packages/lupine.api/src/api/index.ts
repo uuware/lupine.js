@@ -11,6 +11,8 @@ export * from './maintenance';
 export * from './jobs';
 export { lupineState, fileState, isStateTable } from './lupine-state';
 export type { StateRow } from './lupine-state';
+export * from './shared-limit';
+export * from './session-revoke';
 export * from './mini-web-socket';
 export * from './ws-rooms';
 export * from './render-page-functions';

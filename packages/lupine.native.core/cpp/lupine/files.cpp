@@ -1,8 +1,17 @@
 // fs.*: files, the same on every platform. Paths are absolute, or asset:/name for files bundled with the app.
+// random.bytes: the random numbers of the system (crypto.getRandomValues).
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
+#ifdef _WIN32
+#include <windows.h>
+#include <bcrypt.h>
+#elif defined(__OHOS__)
+#include <unistd.h>
+#else
+#include <cstdlib>
+#endif
 
 #include "modules.h"
 
@@ -84,10 +93,27 @@ std::vector<uint8_t> fromBase64(const std::string& in) {
   return out;
 }
 
+// throws rather than giving what could be guessed
+std::vector<uint8_t> randomBytes(size_t size) {
+  std::vector<uint8_t> data(size);
+  if (!size) return data;
+#ifdef _WIN32
+  if (BCryptGenRandom(nullptr, data.data(), static_cast<ULONG>(size), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) throw std::runtime_error("no random numbers");
+#elif defined(__OHOS__)
+  for (size_t at = 0; at < size; at += 256) // (at most 256 at once)
+    if (getentropy(data.data() + at, std::min<size_t>(256, size - at)) != 0) throw std::runtime_error("no random numbers");
+#else
+  arc4random_buf(data.data(), size);
+#endif
+  return data;
+}
+
 } // namespace
 
 void registerFiles(Modules& m) {
   Host& host = m.host;
+  // (how many, 65536 at most)
+  m.add("random.bytes", [](const Args& a) { return makeBytes(randomBytes(static_cast<size_t>(std::clamp(toNumber(arg(a, 0)), 0.0, 65536.0)))); });
   m.add("fs.read", [&host](const Args& a) { return makeBytes(read(host, arg(a, 0))); });
   m.add("fs.readText", [&host](const Args& a) -> Value {
     const auto data = read(host, arg(a, 0));

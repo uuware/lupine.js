@@ -11,6 +11,8 @@ import { cmsText, L } from '../shared/i18n';
 import { packPreview, setPackPreview } from '../render/pack-update';
 import type { BlockArgs } from '../render/args';
 
+/** the codes of the site: 6 to 20 letters and digits (4 digits: set before 1.2) */
+const CODE = /^(\d{4}|[A-Za-z0-9]{6,20})$/;
 const say = (b: BlockArgs, key: string, english: string, params?: { [name: string]: unknown }) => cmsText(key, english, b.ctx.lang, params);
 
 defineBlock({
@@ -69,7 +71,7 @@ const PackPreviewView = (p: { b: BlockArgs }): Child => {
           onValueChange={(v) => {
             setOn(v);
             if (!v) void apply('');
-            else if (/^\d{4}$/.test(code())) void apply(code());
+            else if (CODE.test(code())) void apply(code());
           }}
         />
       </View>
@@ -78,14 +80,13 @@ const PackPreviewView = (p: { b: BlockArgs }): Child => {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <TextField
               value={code}
-              onChangeText={(v: string) => setCode(v.replace(/\D/g, '').slice(0, 4))}
-              keyboardType="number"
-              maxLength={4}
-              placeholder={say(b, 'pack.previewCode', 'Code (4 digits)')}
+              onChangeText={(v: string) => setCode(v.replace(/[^A-Za-z0-9]/g, '').slice(0, 20))}
+              maxLength={20}
+              placeholder={say(b, 'pack.previewCode', 'Code')}
               containerStyle={{ flex: 1 }}
               testID={`${t}-code`}
             />
-            <Button title={say(b, 'pack.previewApply', 'Apply')} disabled={() => busy() || !/^\d{4}$/.test(code())} onPress={() => void apply(code())} testID={`${t}-apply`} />
+            <Button title={say(b, 'pack.previewApply', 'Apply')} disabled={() => busy() || !CODE.test(code())} onPress={() => void apply(code())} testID={`${t}-apply`} />
           </View>
         ) : null
       }

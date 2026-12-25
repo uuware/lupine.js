@@ -1,13 +1,13 @@
 import { ServerResponse } from 'http';
 import { IApiBase, Logger, ApiRouter, ServerRequest, apiCache, FsUtils, ApiHelper, langHelper } from 'lupine.api';
 import path from 'path';
+import { useChunkKey } from '../api/shared-limit';
 import { adminApiHelper } from './admin-api-helper';
 import {
   checkCumulativeUploadSize,
   createChunkKeyPayload,
   resolveSafePath,
   sanitizeSvgContent,
-  validateAndConsumeChunkKey,
 } from '../lib/utils';
 import * as fs from 'fs/promises';
 
@@ -268,7 +268,7 @@ export class AdminImageAssetApi implements IApiBase {
       ApiHelper.sendJson(req, res, response);
       return true;
     }
-    if (!validateAndConsumeChunkKey(decryptedKey, { chunkNumber, totalChunks, targetKey: newName })) {
+    if (!(await useChunkKey(decryptedKey, { chunkNumber, totalChunks, targetKey: newName }))) {
       ApiHelper.sendJson(req, res, { status: 'error', message: 'Permission denied' });
       return true;
     }

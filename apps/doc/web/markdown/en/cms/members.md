@@ -72,7 +72,7 @@ Set the ones the site has in its `.env` (`KEY:<app>` before `KEY`, for one app o
 | `MEMBER_WEAPP_APP_ID`, `MEMBER_WEAPP_APP_SECRET` | a WeChat mini program |
 | `MEMBER_DOUYIN_APP_ID`, `MEMBER_DOUYIN_APP_SECRET` | a Douyin mini program |
 | `MEMBER_PHONE_COUNTRY` | the country code for phone numbers written without one (`86`); without it members type `+86 …` |
-| `MEMBER_SMS_PER_HOUR` | codes by SMS for the whole site in an hour (300; counted by each process) |
+| `MEMBER_SMS_PER_HOUR` | codes by SMS for the whole site in an hour (300) |
 
 The server checks what the app sends: the tokens of Apple and Google by their keys (no package needed), the codes of WeChat and Douyin with the secret. An app of the same WeChat open platform and its mini program share the member (the union id).
 
@@ -84,13 +84,15 @@ import { AppleSignIn } from 'lupine.native.plugins/apple-signin';
 import { GoogleSignIn } from 'lupine.native.plugins/google-signin';
 import { Wechat } from 'lupine.native.plugins/wechat';
 
-setMemberProof(async (provider) => {
-  if (provider === 'apple') return AppleSignIn.signIn(); // { token, nonce, name … }
-  if (provider === 'google') return { token: await GoogleSignIn.signIn({ webClientId: '…', iosClientId: '…' }) };
-  if (provider === 'wechat') return { code: (await Wechat.login('signin')).code };
+setMemberProof(async (provider, { nonce }) => {
+  if (provider === 'apple') return AppleSignIn.signIn({ nonce }); // { token, nonce, name … }
+  if (provider === 'google') return { token: await GoogleSignIn.signIn({ webClientId: '…', iosClientId: '…', nonce }), nonce };
+  if (provider === 'wechat') return { code: (await Wechat.login(nonce)).code, state: nonce };
   return null;
 });
 ```
+
+`nonce` is a random text of the site for this one sign-in (`POST /api/cms/member/nonce`, 10 minutes): the token has it, so one that somebody caught can't be used again. `GoogleSignIn.signInWithBrowser` (Android without Google services) works the same way, with the same `nonce`. When all your apps send it, `MEMBER_NONCE=required` refuses sign-ins without.
 
 `site.logins` in a page has the ways the site has (`apple`, `google`, `wechat`, `weapp`, `douyin`, `phone`; `/api/cms/member/me` answers them too): a button **Shown when** `contains(site.logins, 'apple')`. An app on the App Store with Google or WeChat sign-in must offer Apple too.
 
@@ -104,7 +106,7 @@ defineSmsSender(async (to, text, { code, lang }) => {
 });
 ```
 
-A phone gets a code at most once a minute and 5 times an hour, an address 20 times an hour; a code works for 10 minutes and 5 tries.
+A phone gets a code at most once a minute and 5 times an hour, an address 20 times an hour; a code works for 10 minutes, 5 tries from one address and 20 from all. Asked for again while it is good, the same code comes: nobody can make it useless.
 
 A member without an email (a phone, WeChat) gets no mail; in pages `user.phone` is their number. They may set a password (**Change the password** without the old one) and sign in with it too only if they have an email.
 

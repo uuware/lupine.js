@@ -13,6 +13,11 @@ import type { ServerRequest } from 'lupine.api';
 import { appEnv } from './mail';
 import { PayNotice, PaymentProvider, centsOf, minorUnits, definePaymentProvider } from './payments';
 
+// Stripe takes these with two decimals although they have none (https://docs.stripe.com/currencies: 5 UGX is 500)
+const TWO_AT_STRIPE = new Set(['UGX', 'ISK']);
+export const stripeAmount = (amount: number, currency: string) => (TWO_AT_STRIPE.has(currency) ? Math.round(amount) * 100 : minorUnits(amount, currency));
+const stripeCents = (minor: number, currency: string) => (TWO_AT_STRIPE.has(currency) ? minor : centsOf(minor, currency));
+
 export type StripeOptions = { secretKey?: string; webhookSecret?: string; api?: string; name?: string };
 
 /** a form body of Stripe (nested keys: line_items[0][price_data][currency]) */
@@ -48,7 +53,7 @@ export const stripeProvider = (o: StripeOptions = {}): PaymentProvider => {
     name,
     start: async (p, ctx) => {
       if (!key()) throw new Error('STRIPE_SECRET_KEY is not set');
-      const unit = minorUnits(p.amount, p.currency);
+      const unit = stripeAmount(p.amount, p.currency);
       const back = new URL(ctx.returnUrl);
       const body = stripeForm({
         mode: 'payment',
@@ -84,7 +89,7 @@ export const stripeProvider = (o: StripeOptions = {}): PaymentProvider => {
       const token = s.client_reference_id || s.metadata?.token;
       if (!token || !String(event.type).startsWith('checkout.session.')) return { ignore: true };
       const currency = String(s.currency || '').toUpperCase();
-      const amount = centsOf(Number(s.amount_total), currency);
+      const amount = stripeCents(Number(s.amount_total), currency);
       const said = { token, ref: s.payment_intent || s.id, amount, currency };
       if (event.type === 'checkout.session.completed') return s.payment_status === 'paid' || s.payment_status === 'no_payment_required' ? { ...said, status: 'paid' } : { ignore: true };
       if (event.type === 'checkout.session.async_payment_succeeded') return { ...said, status: 'paid' };

@@ -113,16 +113,20 @@ export const slotsData = async (s: Omit<Extract<DataSource, { from: 'slots' }>, 
   if (def && o) {
     const [from, to] = dayRange(day);
     const parts: Filter[] = [{ [o.start]: { _lt: to }, [o.end]: { _gt: from } } as Filter];
-    // the same resource (the staff asked for): only its fields of the same, by plain values
+    // the same resource (the staff asked for): only its fields of the same, by plain values. One that the page asks for but
+    // the visitor has not chosen yet: no times (those of all of them together would be wrong)
+    const need: string[] = [];
     const bound = t!.filter && isObject(t!.filter) ? (bindFilter(t!.filter, scope) as { [k: string]: unknown }) : {};
     const same: { [k: string]: unknown } = {};
     for (const k of o.same || []) {
       const v = bound[k];
-      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') same[k] = v;
+      if ((typeof v === 'string' && v !== '') || typeof v === 'number' || typeof v === 'boolean') same[k] = v;
+      else if (k in bound) need.push(k);
     }
+    if (need.length) return { day, items: [], free: 0, need };
     if (Object.keys(same).length) parts.push(same as Filter);
     if (o.unless && isObject(o.unless) && Object.keys(o.unless).length) parts.push({ _not: o.unless } as Filter);
-    const rows = await listRecords(def, { filter: { _and: parts } as Filter, limit: 500, fields: [o.start, o.end] }, SERVER);
+    const rows = await listRecords(def, { filter: { _and: parts } as Filter, sort: [o.start], limit: 2000, many: true, fields: [o.start, o.end] }, SERVER);
     taken = rows.items.map((r: any) => [String(r[o.start] ?? ''), String(r[o.end] ?? '')]);
   }
   return slotsOf({ ...q, day }, taken);

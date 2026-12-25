@@ -121,6 +121,8 @@ export class DbMysql extends Db {
       timezone: mysqlConfig?.timezone,
       charset: mysqlConfig?.charset,
       ssl: mysqlConfig?.ssl,
+      // (nobody is between this process and a server on the same computer)
+      allowPublicKeyRetrieval: mysqlConfig?.allowPublicKeyRetrieval ?? /^(localhost|127\.0\.0\.1|::1)$/.test(option.host || '127.0.0.1'),
     });
 
     if (logger.isDebug()) {

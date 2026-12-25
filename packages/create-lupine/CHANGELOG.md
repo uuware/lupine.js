@@ -11,6 +11,8 @@
 - Full-stack Note: tries at the same time are limited too. Both full-stack apps keep the session in the secrets of the device.
 - CMS Starter: `ADMIN_SESSION_INVALID_BEFORE` ends older sessions of the admin.
 - `pg` counts as a database driver: a project that has it doesn't also get `better-sqlite3`.
+- New projects: `BIND_IP=127.0.0.1` in `.env.production` (a proxy takes the visitors), `TRUSTED_PROXY_IPS=127.0.0.1`, the developer is `devadmin`.
+- Full-stack Starter and CMS Starter: a sign-out ends the session on the server too. The address that gets the contact form is only known to the server (API Settings).
 
 ## 1.3.9 — 2026-12-21
 

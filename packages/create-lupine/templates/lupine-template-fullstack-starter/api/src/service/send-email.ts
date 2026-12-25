@@ -2,10 +2,13 @@ import * as NodeMailer from 'nodemailer';
 import { apiStorage, Logger } from 'lupine.api';
 
 const logger = new Logger('email-api');
-/** a mail to the address of the site (settings: siteEmail); throws when it can't be sent */
+/**
+ * a mail to the address of the site; throws when it can't be sent. The address is a setting that only the server knows
+ * (API settings of the admin: siteEmail); before, it was a web setting, which every visitor can read: used without it
+ */
 export const sendSiteEmail = async (subject: string, body: string) => {
-  const siteEmail = (await apiStorage.getWeb('siteEmail')) || '';
-  if (!siteEmail) throw new Error('siteEmail is not set (the settings of the site)');
+  const siteEmail = (await apiStorage.getApi('siteEmail')) || (await apiStorage.getWeb('siteEmail')) || '';
+  if (!siteEmail) throw new Error('siteEmail is not set (/admin: Settings > API settings)');
   await sendEmail(siteEmail, subject, body);
 };
 

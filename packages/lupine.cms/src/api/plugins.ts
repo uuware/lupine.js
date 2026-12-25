@@ -8,6 +8,7 @@
 //   // the app's root router, before its /api routes: cmsRootRoutes(router) mounts the routes of every plugin
 
 import { ServerResponse } from 'http';
+import { ApiHelper, isOwnOrigin } from 'lupine.api';
 import type { ApiRouter, ApiRouterCallback, IApiRouter, ServerRequest } from 'lupine.api';
 import type { CollectionDef } from '../shared/collections';
 import { getCollection, onRecord, saveCollection } from './collections';
@@ -36,11 +37,18 @@ export interface CmsPlugin {
   routes?: (r: PluginRouter) => void;
 }
 
-/** the router a plugin adds its routes to: those of the app's root router, each one after the plugin is ready */
+/** crossSite: true: pages of other sites may call it too (a check of its own: a signature, a key) */
+export interface PluginRouteOptions {
+  crossSite?: boolean;
+}
+/**
+ * The router a plugin adds its routes to: those of the app's root router, each one after the plugin is ready. What a page
+ * of another site sends (POST …, with the cookies of the visitor) is refused, unless the route says { crossSite: true }.
+ */
 export interface PluginRouter {
   get(path: string, ...handler: (ApiRouterCallback | IApiRouter)[]): void;
-  post(path: string, ...handler: (ApiRouterCallback | IApiRouter)[]): void;
-  use(path: string, ...handler: (ApiRouterCallback | IApiRouter)[]): void;
+  post(path: string, ...handler: (PluginRouteOptions | ApiRouterCallback | IApiRouter)[]): void;
+  use(path: string, ...handler: (PluginRouteOptions | ApiRouterCallback | IApiRouter)[]): void;
   ws(path: string, ...handler: (ApiRouterCallback | IApiRouter)[]): void;
 }
 
@@ -92,6 +100,17 @@ export const pluginsReady = async () => {
   for (const p of plugins) await pluginReady(p).catch(() => undefined);
 };
 
+const isOptions = (h: unknown): h is PluginRouteOptions => !!h && typeof h === 'object' && 'crossSite' in h;
+/** a page of another site: only what reads (the browser would send the cookies of the visitor along) */
+const ownSiteOnly = async (req: ServerRequest, res: ServerResponse) => {
+  const method = (req.method || 'GET').toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || isOwnOrigin(req, { corsHosts: true })) return false;
+  // (its own key and no cookies: nothing that the browser adds by itself)
+  if (/^Bearer\s+\S/i.test(String(req.headers.authorization || '')) && !req.headers.cookie) return false;
+  ApiHelper.sendJson(req, res, { status: 'error', code: 'forbidden_origin', message: 'Forbidden: invalid request origin (a route for other sites: { crossSite: true }).' } as any, 403);
+  return true;
+};
+
 /** the routes of every plugin on the app's root router (cmsRootRoutes) */
 export const pluginRoutes = (router: ApiRouter) => {
   for (const p of plugins) {
@@ -105,10 +124,15 @@ export const pluginRoutes = (router: ApiRouter) => {
             }
           : h,
       );
+    const guarded = (list: (PluginRouteOptions | ApiRouterCallback | IApiRouter)[]) => {
+      const open = list.some((h) => isOptions(h) && h.crossSite === true);
+      const h = wrap(list.filter((x): x is ApiRouterCallback | IApiRouter => !isOptions(x)));
+      return open ? h : [ownSiteOnly, ...h];
+    };
     p.routes({
       get: (path, ...h) => router.get(path, ...wrap(h)),
-      post: (path, ...h) => router.post(path, ...wrap(h)),
-      use: (path, ...h) => router.use(path, ...wrap(h)),
+      post: (path, ...h) => router.post(path, ...guarded(h)),
+      use: (path, ...h) => router.use(path, ...guarded(h)),
       ws: (path, ...h) => router.ws(path, ...wrap(h)),
     });
   }

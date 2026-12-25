@@ -45,6 +45,7 @@ The database of an app is set in `.env`. Every key can be given for one app: `DB
 | `SQLITE_JOURNAL_MODE` | `WAL` | `DELETE`, `TRUNCATE`, `PERSIST`, `MEMORY`, `WAL`, `OFF` |
 | `SQLITE_BUSY_TIMEOUT`, `SQLITE_READONLY`, `SQLITE_FILE_MUST_EXIST`, `SQLITE_FOREIGN_KEYS` | | |
 | `MYSQL_CHARSET`, `MYSQL_TIMEZONE`, `MYSQL_SSL`, `MYSQL_DATE_STRINGS`, `MYSQL_QUEUE_LIMIT` ... | | options of the mysql2 pool |
+| `MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL` | `true` on this computer, else `false` | MySQL 8 and later without TLS: take the key that encrypts the password from the server. In a network that others use, `MYSQL_SSL=true` instead |
 | `PG_CONNECTION_STRING` | | `postgres://user:password@host:5432/db`, in place of `DB_HOST` ... (the form of most cloud databases) |
 | `PG_SSL` | | `true`, or the options of node's tls as JSON (`{"ca":"..."}`) |
 | `PG_SCHEMA` | `public` | the schema of the tables |

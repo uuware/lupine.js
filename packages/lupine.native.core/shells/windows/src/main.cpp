@@ -81,8 +81,10 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
       return 0;
     case WM_COPYDATA: { // a link that another instance was started with
       const auto* data = reinterpret_cast<COPYDATASTRUCT*>(l);
+      // (any program can send this)
+      if (!data || data->dwData != kLink || !data->lpData || data->cbData > 16384 || !host) break;
       const std::wstring link(static_cast<const wchar_t*>(data->lpData), data->cbData / sizeof(wchar_t));
-      if (data->dwData != kLink || !host || !isLink(link)) break;
+      if (!isLink(link)) break;
       host->post([url = lupine::toUtf8(link)] {
         if (runtime) runtime->dispatchEvent(0, "url", url);
       });

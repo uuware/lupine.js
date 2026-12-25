@@ -206,7 +206,7 @@ test('payments: Stripe, Alipay and WeChat Pay', async (t) => {
       const signature = crypto.sign('RSA-SHA256', Buffer.from(`${time}\n${nonce}x\n${text}\n`), o.key || wx.privateKey).toString('base64');
       return { text, headers: { 'wechatpay-timestamp': time, 'wechatpay-nonce': nonce + 'x', 'wechatpay-signature': signature, 'wechatpay-serial': 'PUB_KEY_ID_0001' } };
     };
-    const paid = { mchid: '1900000001', out_trade_no: p.token, transaction_id: '4200000001', trade_state: 'SUCCESS', amount: { total: 990, currency: 'CNY' } };
+    const paid = { appid: 'wx0000000000000001', mchid: '1900000001', out_trade_no: p.token, transaction_id: '4200000001', trade_state: 'SUCCESS', amount: { total: 990, currency: 'CNY' } };
     let c = callBack(paid, { key: mch.privateKey });
     assert.strictEqual((await call('POST', '/pay/notify/wechat', c.text, c.headers)).status, 400, 'not signed by WeChat Pay');
     c = callBack({ ...paid, amount: { total: 1, currency: 'CNY' } });

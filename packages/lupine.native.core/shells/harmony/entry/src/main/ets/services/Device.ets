@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
 import { preferences } from '@kit.ArkData';
 import { reminderAgentManager } from '@kit.BackgroundTasksKit';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -11,6 +12,18 @@ import native from 'libentry.so';
 // The services of the device for harmony_host.cpp (notifications, speech, motion, where it is): it calls call() with
 // the name of the call of src/device.ts and its arguments as text, the answers go back with native.reply(), what
 // happens later as events of the app (node 0) with native.webEvent(0, ...).
+
+// what the app's own reminders have, so that a Want of another app is not taken for a tap on one (EntryAbility.ets)
+export function tapKey(context: common.Context): string {
+  const store = preferences.getPreferencesSync(context, { name: 'lupine_taps' });
+  let key = String(store.getSync('key', ''));
+  if (!key) {
+    key = util.generateRandomUUID(false);
+    store.putSync('key', key);
+    store.flush();
+  }
+  return key;
+}
 
 // a notification that has started the app or brought it back (EntryAbility): sent when the app runs
 export class Launch {
@@ -153,7 +166,7 @@ export class DeviceServices {
       dateTime: { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour: d.getHours(), minute: d.getMinutes(), second: d.getSeconds() },
       title: title,
       content: body,
-      wantAgent: { pkgName: this.context.abilityInfo.bundleName, abilityName: 'EntryAbility', parameters: { lupineNotification: id, lupineData: data } },
+      wantAgent: { pkgName: this.context.abilityInfo.bundleName, abilityName: 'EntryAbility', parameters: { lupineNotification: id, lupineData: data, lupineTap: tapKey(this.context) } },
     };
     // Monday 1 ... Sunday 7
     if (repeat === 'day') request.daysOfWeek = [1, 2, 3, 4, 5, 6, 7];

@@ -27,7 +27,7 @@ The stories are sample data (`app/src/shell/stories.ts`), and the favorites are 
 
 1. In `.env`: `CRYPTO_KEY`, `ADMIN_USER` / `ADMIN_PASS`, `DEV_ADMIN_USER` / `DEV_ADMIN_PASS`, and for mail `SEND_EMAIL_USER` / `SEND_EMAIL_PASS`. The two passwords are hashes: create-lupine fills in hashes of random passwords that nobody knows, so make hashes of yours with the command in the comment above them.
 2. `npm run dev` with `lupine-template-fullstack-starter` in `APPS` and a `DOMAINS:lupine-template-fullstack-starter=...` line, then open `/admin`, sign in as `DEV_ADMIN_USER` and create the tables from `api/resources/install.sqlite.sql` (or `install.mysql.sql`).
-3. Sign in at `/login` as `ADMIN_USER`: Mine then shows "Admin pages" (`/admin`). The contact form sends to `siteEmail` of the settings (`/admin`, Site > Website).
+3. Sign in at `/login` as `ADMIN_USER`: Mine then shows "Admin pages" (`/admin`). The contact form sends to the address in Settings > API settings of `/admin` (sign in there as `DEV_ADMIN_USER`).
 
 ## The apps
 

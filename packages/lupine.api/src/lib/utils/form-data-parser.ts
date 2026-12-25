@@ -1,4 +1,5 @@
 import { IncomingMessage } from 'http';
+import { looksLikeFile } from './file-type';
 
 export type FormDataFile = {
   filename: string;
@@ -20,6 +21,8 @@ export type FormDataParseOptions = {
   allowedMimeTypes?: string[];
   /** Whether to allow all MIME types (default: false, uses a safe built-in allowlist) */
   allowAllMimeTypes?: boolean;
+  /** the content must be of the type that the browser says (its first bytes; types that aren't known are refused) */
+  checkContent?: boolean;
 };
 
 const DEFAULT_MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
@@ -206,6 +209,10 @@ export const parseFormData = (
               // Enforce MIME type allowlist (unless explicitly disabled)
               if (!allowAllMimeTypes && !allowedMimeTypes.includes(mimeType.toLowerCase())) {
                 return reject(new Error(`File type "${mimeType}" is not allowed`));
+              }
+
+              if (options.checkContent && looksLikeFile(mimeType, dataBuffer) !== true) {
+                return reject(new Error(`File "${sanitizeFilename(rawFilename)}" is not of the type ${mimeType}`));
               }
 
               // Sanitize filename to prevent path traversal and injection

@@ -3,6 +3,7 @@
 ## 1.3.6 — 2026-12-22
 
 - `isSafeRedirectUrl` refuses addresses with control characters or `\`: `/<tab>/other.site` is another site to a browser.
+- With lupine.core 1.1.7: `style` and `css` leave out values that hold more than one value, and `srcdoc` is set with `dangerouslySetSrcdoc`.
 
 ## 1.3.5 — 2026-12-19
 

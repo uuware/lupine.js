@@ -32,10 +32,29 @@
 - `X-Forwarded-Proto` is read only from a trusted proxy. `TRUSTED_PROXY_IPS` with nothing that is an address trusts nobody.
 - `DEV_TOKEN` opens the WebSocket of the dev tools only on a dev server. The maintenance mode also closes pages whose address looks like a file. Logs: no secrets from addresses or connection strings, no forged lines. S3 keys with `..` are refused.
 - Where objects: a value that is `undefined` no longer widens a query to every row. All of them undefined (`{ id: req.json().id }` without an id) is an error in `selectObject` / `selectOneRow` / `selectOneResult`, and in `updateObject` / `deleteObject` any undefined where value is (a condition left out would change other rows). With MySQL, `select` / `execute` take scalar values only (mysql2 would write an object or an array into the SQL).
+- MySQL 8 and later on the same computer works without TLS (mysql2 refuses its sign-in by default); `MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL=true` for a server in a network of your own.
 - **Upgrade:** an older lupine.api can't read the encrypted `config.json`: keep a copy before you go back. A script that reads the file uses `openValue`.
 - **Upgrade:** a name in `DOMAINS:` no longer lets the pages of its subdomains call with cookies. If yours do, add `CORS_HOSTS:<app>=*.example.com` (or their names), and take the new `apps/server/src/index.ts` of a fresh project.
 - **Upgrade:** a server whose proxy has a public address needs `TRUSTED_PROXY_IPS`, or its cookies lose `Secure`.
 - **Upgrade:** code that passes `undefined` in a where object of `updateObject` / `deleteObject` on purpose leaves that key out instead.
+- A sign-out ends the session on the server too (a copy of the cookie is worth nothing), and Account > Sign out the other devices ends all others; a changed two-step sign-in does the same. `revokeSession`, `revokeSessionsBefore`, `isSessionRevoked`; `setAppAdminHookEndOthers` for your app's admins.
+- Login guard: failures are counted by the name that was tried. A sign-in forgets only those of its own name, so an admin can't clear guesses of the dev admin's password. `begin`, `clear` and `undo` take the name.
+- New `sharedLimit` (`over`, `wait`, `once`, `undo`): limits counted over all workers, with `SHARED_LIMITS=db` over all servers. Used for the parts of uploads and the codes of the two-step sign-in, which work once on whichever worker.
+- At most 40 requests of one address at the same time in each worker (`MAX_REQUESTS_PER_IP`).
+- `STRICT_HOSTS=true` for sites whose subdomains are of others: only named hosts open an app, and the cookies of sign-ins get the prefix `__Host-`.
+- The admin runs scripts of its own site only (CSP). **Upgrade:** an admin page of yours that loads a script from elsewhere needs `adminFrameHelper.setScriptSources([...])`.
+- The audit log keeps five files; failed sign-ins have a file of their own.
+- `lupine-build --deploy`, the Release page and lupine-native's asset upload don't follow redirects (the key would go along). `lupine-backup` writes only names of backups, never over a file that is there.
+- `--deploy` and `--release` send and copy `.env.development` only when you name it. Certificates and env files outside of the project go into the release folder.
+- Connecting a cloud drive works once, and only in the browser that asked for it; the page and the audit log say which account it is.
+- Restoring checks how much a backup unpacks to. The pages of the documentation tool no longer run code in the head of a markdown file.
+- `updateObject` and `deleteObject` without a condition are an error; all rows need `{ all: true }`. `selectOneRow` and `selectOneResult` refuse a condition that is `undefined`. Placeholders of Oracle and SQL Server: a backslash in a text and `?` in comments are left alone.
+- SQL Server: the certificate is checked, except on this machine. **Upgrade:** a remote server with a certificate you made yourself needs `SQLSERVER_TRUST_SERVER_CERTIFICATE=true`.
+- Each access token is stored by itself, so two workers can't undo each other's changes; the old list is taken over. Runs of jobs without a database are found again and cleaned up.
+- `looksLikeFile`, and `checkContent` of `parseFormData`: files must be what the browser says they are.
+- Web Settings say that every visitor can read them, and ask before a value that looks like a key is saved. The address that gets the site's mails can be set in API Settings (`siteEmail`), where only the server sees it.
+- The log says at the start where the address of a client comes from, and warns when a development server can be reached by other machines.
+- `lupine-native dev`: the dev server gives a build only to the app it was made for. **Upgrade:** needs lupine.native.core 1.1.10; run `lupine-native dev` again.
 
 ## 1.3.7 — 2026-12-20
 

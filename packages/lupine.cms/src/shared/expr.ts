@@ -418,9 +418,8 @@ export const FUNCTIONS: { [name: string]: (...a: any[]) => unknown } = {
     const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
     const len = Math.max(4, Math.min(32, Math.floor(num(n)) || 8));
     const bytes = new Uint8Array(len);
-    const c: any = (globalThis as any).crypto;
-    if (c?.getRandomValues) c.getRandomValues(bytes);
-    else for (let i = 0; i < len; i++) bytes[i] = Math.floor(Math.random() * 256);
+    // (nothing that could be guessed instead: where there are no random numbers this is an error)
+    (globalThis as any).crypto.getRandomValues(bytes);
     return Array.from(bytes, (b) => chars[b % chars.length]).join('');
   },
   if: (c, a, b) => (c ? a : b),

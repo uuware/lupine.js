@@ -50,6 +50,12 @@ exports.assetList = (dir) => {
  * apps. When it isn't there, the newest one is sent again every 2 seconds.
  * @param {{ port: number, token: string, key: string }} o token: sha256 of DEV_TOKEN, as lupine-build sends it
  */
+/** what the app shows the dev server to get a build (not DEV_TOKEN itself, which may also restart the server) */
+exports.secretOf = (devToken) => {
+  const sha = (s) => require('crypto').createHash('sha256').update(s).digest('hex');
+  return sha(`lupine native|${sha(devToken)}`).slice(0, 32);
+};
+
 exports.connect = ({ port, token, key }) => {
   const base = `http://127.0.0.1:${port}`;
   const post = async (where, body) => {

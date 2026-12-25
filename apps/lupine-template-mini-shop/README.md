@@ -2,6 +2,8 @@
 
 A shop as a WeChat or Douyin mini program, and as an app for iOS, Android, macOS, Windows and the web: a menu with options and a cart, orders with a pickup number, bookings, a member card with points and coupons. One file makes it another shop (`app/src/shop.config.ts`): a café, a bakery, a hair salon, a gym, a clinic …
 
+> A sample to learn from, not for a real shop as it is: the customer is only a random id that the phone makes, orders and bookings have no limits, two bookings at the same moment can take one place, and a coupon can be used again with another id. For a real one take the CMS Starter: its members, bookings (`noOverlap`), stock and payments have all of that.
+
 It works without a server: everything is kept on the phone, and the customer shows the pickup number at the counter. With the server of this template (`api/`) the orders and bookings go to the shop, which sees them in its admin pages (`/admin`) and changes their status; the app shows the new status.
 
 | Part | |

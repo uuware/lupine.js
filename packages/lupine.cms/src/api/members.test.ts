@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { apiCache, DbHelper } from 'lupine.api';
-import { changePassword, deleteMember, forgotPassword, listMembers, login, logout, memberOf, MemberError, register, resetPassword, saveMember, saveProfile, setMemberOptions } from './members';
+import { memberOfPurchaseId, purchaseIdOf, changePassword, deleteMember, forgotPassword, listMembers, login, logout, memberOf, MemberError, register, resetPassword, saveMember, saveProfile, setMemberOptions } from './members';
 import { setSiteMail } from './mail';
 import type { MailMessage } from './flows';
 import { testDb } from './test-db';
@@ -111,7 +111,9 @@ test('members: too many wrong passwords wait', async (t) => {
   await fails(login(browser('10.0.2.1').req(), { email: 'dee@example.com', password: 'long enough' }), 'too_many');
   await login(browser('10.0.2.2').req(), { email: 'dee@example.com', password: 'long enough' });
   for (let i = 0; i < 52; i++) await fails(login(browser(`10.0.1.${i % 26}`).req(), { email: 'dee@example.com', password: `wrong ${i}` }), 'wrong_login');
-  await fails(login(browser('10.0.2.2').req(), { email: 'dee@example.com', password: 'long enough' }), 'too_many');
+  await fails(login(browser('10.0.2.3').req(), { email: 'dee@example.com', password: 'long enough' }), 'too_many');
+  // where they signed in before, they still do while others try (nobody can lock them out)
+  await login(browser('10.0.2.2').req(), { email: 'dee@example.com', password: 'long enough' });
   // one address: 30, whichever accounts
   for (let i = 0; i < 30; i++) await fails(login(browser('10.0.3.1').req(), { email: `x${i}@example.com`, password: 'wrong' }), 'wrong_login');
   await fails(login(browser('10.0.3.1').req(), { email: 'eve@example.com', password: 'wrong' }), 'too_many');
@@ -163,14 +165,15 @@ test('members: a forgotten password, a code by mail', async (t) => {
   // a code works once
   await fails(resetPassword(b.req(), { email: 'bo@example.com', code, password: 'third password' }), 'invalid', 'code');
 
-  // five wrong tries end a code; a new one works
+  // five wrong tries from one address, twenty from all of them end a code; a new one works
   sent.length = 0;
   await forgotPassword(browser('10.0.1.5').req(), { email: 'bo@example.com' }, 'en');
   const code2 = await codeOf();
   assert.match(sent[0].subject, /is your code/);
   const wrong2 = code2 === '000000' ? '111111' : '000000';
-  for (let i = 0; i < 5; i++) await fails(resetPassword(browser(`10.0.2.${i}`).req(), { email: 'bo@example.com', code: wrong2, password: 'third password' }), 'invalid', 'code');
-  await fails(resetPassword(browser('10.0.2.9').req(), { email: 'bo@example.com', code: code2, password: 'third password' }), 'invalid', 'code');
+  for (let i = 0; i < 6; i++) await fails(resetPassword(browser('10.0.6.1').req(), { email: 'bo@example.com', code: i === 5 ? code2 : wrong2, password: 'third password' }), 'invalid', 'code');
+  for (let i = 0; i < 15; i++) await fails(resetPassword(browser(`10.0.2.${i}`).req(), { email: 'bo@example.com', code: wrong2, password: 'third password' }), 'invalid', 'code');
+  await fails(resetPassword(browser('10.0.2.29').req(), { email: 'bo@example.com', code: code2, password: 'third password' }), 'invalid', 'code');
 
   // codes asked for again and again: 3 for an email in 15 minutes
   await forgotPassword(browser('10.0.3.1').req(), { email: 'bo@example.com' }, 'en');
@@ -193,4 +196,31 @@ test('members: a forgotten password, a code by mail', async (t) => {
     delete process.env.CMS_MAIL;
     delete process.env.CMS_MAIL_FROM;
   }
+});
+
+test('members: asked again, the same code comes while it is good (nobody makes it useless); an id for the stores', async (t) => {
+  const db = await testDb('s_');
+  apiCache.set(apiCache.KEYS.DB, db);
+  process.env.CRYPTO_KEY = 'a key for tests of 32 characters';
+  const sent: MailMessage[] = [];
+  setSiteMail(async (m) => void sent.push(m));
+  t.after(async () => {
+    delete process.env.CRYPTO_KEY;
+    setSiteMail(undefined);
+    apiCache.set(apiCache.KEYS.DB, undefined);
+    await (db as any).close?.();
+  });
+  const { user } = await register(browser('10.1.1.1').req(), { email: 'fay@example.com', password: 'first password' });
+  await forgotPassword(browser('10.1.1.1').req(), { email: 'fay@example.com' }, 'en');
+  await forgotPassword(browser('10.1.1.66').req(), { email: 'fay@example.com' }, 'en');
+  const codes = sent.map((m) => /\b(\d{6})\b/.exec(m.subject)![1]);
+  assert.strictEqual(codes[0], codes[1]);
+  await resetPassword(browser('10.1.1.1').req(), { email: 'fay@example.com', code: codes[0], password: 'second password' });
+  await forgotPassword(browser('10.1.1.1').req(), { email: 'fay@example.com' }, 'en');
+  assert.notStrictEqual(/\b(\d{6})\b/.exec(sent[2].subject)![1], codes[0], 'a used one never again');
+
+  const id = Number(user.id.slice(1));
+  assert.match(purchaseIdOf(id), /^m\d+-[0-9a-f]{20}$/);
+  assert.strictEqual(memberOfPurchaseId(purchaseIdOf(id)), id);
+  assert.strictEqual(memberOfPurchaseId(purchaseIdOf(id).replace(/^m\d+/, 'm999')), null);
 });

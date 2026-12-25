@@ -7,7 +7,7 @@
 // token the answer gives and sends it as "Authorization: Bearer <token>".
 
 import crypto from 'crypto';
-import { adminApiHelper, ApiHelper, AppAdminHookCheckLoginProps, CryptoUtils, getClientIp, ipLimitKey, isHttpsRequest, openTwoStep, sealTwoStep, secondStep, ServerRequest, TwoStepStore } from 'lupine.api';
+import { adminApiHelper, ApiHelper, AppAdminHookCheckLoginProps, CryptoUtils, getClientIp, ipLimitKey, isHttpsRequest, openTwoStep, sealTwoStep, secondStep, ServerRequest, sharedLimit, TwoStepStore } from 'lupine.api';
 import { changed, db, now } from './db';
 import { allCollections, table } from './collections';
 import type { CmsUser } from './route';
@@ -90,23 +90,12 @@ export const field = (name: string, error: string, params?: { [k: string]: unkno
 
 // ---- tries: a wrong password, again and again: wait a while. 8 for one account from one address; 30 from one address
 // (people of an office share one); 60 for one account from everywhere (an attacker with many addresses; more than one
-// address needs, so that nobody can lock others out by typing wrong passwords for them)
-const tries = new Map<string, { at: number; n: number }>();
+// address needs, so that nobody can lock others out by typing wrong passwords for them). The last one isn't for an address
+// where the account signed in lately: its owner gets in while others try. Counted over all workers of the server.
 const TRIES = 8;
 const ADDRESS_TRIES = 30;
 const ACCOUNT_TRIES = 60;
 const TRY_WINDOW = 15 * 60000;
-const blocked = (key: string) => {
-  const t = tries.get(key);
-  return !!t && Date.now() - t.at < TRY_WINDOW && t.n >= (key.startsWith('ip:') ? ADDRESS_TRIES : key.startsWith('account:') ? ACCOUNT_TRIES : TRIES);
-};
-const failed = (key: string) => {
-  const nowMs = Date.now();
-  if (tries.size > 5000) for (const [k, v] of tries) if (nowMs - v.at > TRY_WINDOW) tries.delete(k);
-  const t = tries.get(key);
-  if (!t || nowMs - t.at > TRY_WINDOW) tries.set(key, { at: nowMs, n: 1 });
-  else t.n++;
-};
 // (the address as lupine.api knows it: a header of a proxy only from a trusted one, else a client could choose it; an
 // IPv6 one by its /64)
 const ipOf = (req: ServerRequest) => ipLimitKey(getClientIp(req as any));
@@ -114,21 +103,77 @@ const ipOf = (req: ServerRequest) => ipLimitKey(getClientIp(req as any));
  * Before a password or a code is checked: the try is counted at once, so that many at the same time are no more than
  * one after the other. Then right() when it was right, undo() when it was neither, nothing when it was wrong.
  */
-const beginTry = (req: ServerRequest, account: string) => {
+const beginTry = async (req: ServerRequest, account: string) => {
   const ip = ipOf(req);
   const pair = `pair:${account}|${ip}`;
-  const keys = [`ip:${ip}`, `account:${account}`, pair];
-  if (keys.some(blocked)) throw new MemberError(429, 'too_many', 'Too many tries. Wait a few minutes.');
-  keys.forEach(failed);
-  const undo = () =>
-    keys.forEach((k) => {
-      const t = tries.get(k);
-      if (t && t.n > 0) t.n--;
-    });
-  return { undo, right: () => (undo(), void tries.delete(pair)) };
+  const counts: [string, number][] = [[`ip:${ip}`, ADDRESS_TRIES], [pair, TRIES]];
+  if (!(await signedInHere(account, ip))) counts.push([`account:${account}`, ACCOUNT_TRIES]);
+  const taken: string[] = [];
+  const undo = () => taken.splice(0).forEach((k) => sharedLimit.undo(`try:${k}`));
+  for (const [key, most] of counts) {
+    if (await sharedLimit.over(`try:${key}`, most, TRY_WINDOW / 1000)) {
+      undo();
+      throw new MemberError(429, 'too_many', 'Too many tries. Wait a few minutes.');
+    }
+    taken.push(key);
+  }
+  return {
+    undo,
+    right: async () => {
+      undo();
+      sharedLimit.clear(`try:${pair}`);
+      await noteSignedIn(account, ip);
+    },
+  };
 };
+
+// where an account signed in (30 days): a row of cms_member_code with the HMAC of both (no address can be read from it)
+const HERE_DAYS = 30;
+const hereOf = (account: string, ip: string) => `seen:${crypto.createHmac('sha256', process.env['CRYPTO_KEY'] || 'cms').update(`${account}|${ip}`).digest('hex')}`;
+const signedInHere = async (account: string, ip: string) =>
+  account.includes('@') && !!(await (await db()).select('SELECT target FROM $__cms_member_code WHERE target = ? AND expires_at > ?', [hereOf(account, ip), Date.now()])).length;
+const noteSignedIn = async (account: string, ip: string) => {
+  if (!account.includes('@')) return;
+  const d = await db();
+  const target = hereOf(account, ip);
+  const until = Date.now() + HERE_DAYS * 86400000;
+  if (changed(await d.execute('UPDATE $__cms_member_code SET expires_at = ? WHERE target = ?', [until, target]))) return;
+  await d.execute("DELETE FROM $__cms_member_code WHERE target LIKE 'seen:%' AND expires_at < ?", [Date.now()]);
+  await d.insertObject('$__cms_member_code', { target, code_hash: '', expires_at: until, tries: 0 }).catch(() => undefined);
+};
+
+/**
+ * A code of 6 digits that can be sent again as it is while it is good: made from the secret of the server and the time it
+ * ends, so it is kept nowhere. Asking again must not make a code useless that somebody is typing (anybody can ask).
+ */
+export const codeFor = (target: string, expiresAt: number) => {
+  const key = process.env['CRYPTO_KEY'];
+  if (!key) return String(crypto.randomInt(0, 1000000)).padStart(6, '0'); // no secret: another one each time
+  const h = crypto.createHmac('sha256', key).update(`cms code|${target}|${expiresAt}`).digest();
+  return String(h.readUInt32BE(0) % 1000000).padStart(6, '0');
+};
+/** wrong tries of a code: 5 from one address, 20 from all (sql), 100 a day for one account: guesses stay hopeless */
+export const CODE_TRIES = 20;
+export const codeTry = async (req: ServerRequest, target: string, codeHash: string) => {
+  const ip = ipOf(req);
+  return !(await sharedLimit.over(`code:${codeHash.slice(0, 24)}|${ip}`, 5, 1800)) && !(await sharedLimit.over(`code-day:${target}`, 100, 86400));
+};
+export const codeRight = (target: string) => sharedLimit.undo(`code-day:${target}`);
 // a hash to check against when there is no such account (the answer takes as long as with one)
 let dummy = '';
+
+/**
+ * The id a member has in the stores (RevenueCat's app user id): m12-<20 letters made with the secret of the server>. From
+ * the number alone nobody makes it. Without CRYPTO_KEY: m12.
+ */
+const purchaseSign = (id: number, key: string) => crypto.createHmac('sha256', key).update(`cms purchase|${id}`).digest('hex').slice(0, 20);
+export const purchaseIdOf = (id: number) => (process.env['CRYPTO_KEY'] ? `m${id}-${purchaseSign(id, process.env['CRYPTO_KEY'])}` : `m${id}`);
+export const memberOfPurchaseId = (text: string): number | null => {
+  const m = /^m(\d{1,15})-([0-9a-f]{20})$/.exec(text);
+  if (!m) return null;
+  const keys = [process.env['CRYPTO_KEY'], ...(process.env['CRYPTO_KEY_OLD'] || '').split(',')].map((k) => (k || '').trim()).filter(Boolean);
+  return keys.some((k) => crypto.timingSafeEqual(Buffer.from(purchaseSign(Number(m[1]), k)), Buffer.from(m[2]))) ? Number(m[1]) : null;
+};
 
 // ---- sessions
 
@@ -261,9 +306,9 @@ export const secondSignIn = async (req: ServerRequest, input: { [k: string]: unk
 
 /** the code of the authenticator app of a member who has it on: else an error (two_step: asked for; wrong_code) */
 const checkSecondStep = async (req: ServerRequest, id: number, code: unknown, more?: { [k: string]: unknown }, name = 'code') => {
-  const t = beginTry(req, `step:${id}`);
+  const t = await beginTry(req, `step:${id}`);
   const second = await secondStep(memberTwoStep, `m${id}`, code);
-  if (!second) return t.right();
+  if (!second) return void (await t.right());
   if (second.code === 'two_step') t.undo();
   throw new MemberError(401, second.code, second.message, field(name, second.code === 'two_step' ? 'required' : 'format'), more);
 };
@@ -339,7 +384,7 @@ export const login = async (req: ServerRequest, input: { [k: string]: unknown },
   const password = typeof input.password === 'string' ? input.password : '';
   if (!email) throw new MemberError(400, 'invalid', 'The email is missing.', field('email', 'required'));
   if (!password) throw new MemberError(400, 'invalid', 'The password is missing.', field('password', 'required'));
-  const attempt = beginTry(req, email);
+  const attempt = await beginTry(req, email);
   const d = await db();
   const r = await d.selectOneRow<Row>('$__cms_member', undefined, { email });
   if (!dummy) dummy = await CryptoUtils.hashPasswordAsync(crypto.randomBytes(12).toString('hex'));
@@ -355,7 +400,7 @@ export const login = async (req: ServerRequest, input: { [k: string]: unknown },
     if (second.code === 'two_step') attempt.undo();
     throw new MemberError(401, second.code, second.message, field('code', second.code === 'two_step' ? 'required' : 'format'));
   }
-  attempt.right();
+  await attempt.right();
   await d.execute('UPDATE $__cms_member SET last_login = ? WHERE id = ?', [now(), r.id]);
   const token = await startSession(Number(r.id));
   setCookie(req, token);
@@ -375,10 +420,10 @@ export const changePassword = async (req: ServerRequest, input: { [k: string]: u
   const d = await db();
   const r = await d.selectOneRow<Row>('$__cms_member', ['password'], { id: m.id });
   // (an account without a password, signed in with Apple, a phone …: sets one without the old one)
-  const attempt = beginTry(req, `member:${m.id}`);
+  const attempt = await beginTry(req, `member:${m.id}`);
   if (!r || (r.password && !(await CryptoUtils.verifyPasswordAsync(typeof input.old === 'string' ? input.old : '', r.password))))
     throw new MemberError(400, 'invalid', 'The password is wrong.', field('old', 'format', { message: L('account.wrongPassword', 'The password is wrong') }));
-  attempt.right();
+  await attempt.right();
   const password = checkPassword(input.password);
   if (input.password2 !== undefined && input.password2 !== input.password) throw new MemberError(400, 'invalid', 'The passwords are not the same.', field('password2', 'same'));
   await d.execute('UPDATE $__cms_member SET password = ? WHERE id = ?', [await CryptoUtils.hashPasswordAsync(password), m.id]);
@@ -440,25 +485,14 @@ export const saveMember = async (input: { [k: string]: unknown }): Promise<Membe
   return shape({ ...r, ...(set as Partial<Row>) });
 };
 
-// ---- a forgotten password: a code by mail (6 digits, 15 minutes, 5 tries), then a new password with it. The answer to
+// ---- a forgotten password: a code by mail (6 digits, 15 minutes), then a new password with it. The answer to
 // "send me a code" is the same whether there is such an account or not (and as quick: the mail goes after it).
 
 const RESET_MINUTES = 15;
 /** the answer of a forgotten password comes after a multiple of this */
 const ANSWER_STEP_MS = 500;
-const RESET_TRIES = 5;
 /** asks for codes: so many for one email, more for one address, in 15 minutes */
-const asks = new Map<string, { at: number; n: number }>();
-const tooManyAsks = (key: string, max: number) => {
-  const nowMs = Date.now();
-  if (asks.size > 5000) for (const [k, v] of asks) if (nowMs - v.at > TRY_WINDOW) asks.delete(k);
-  const t = asks.get(key);
-  if (!t || nowMs - t.at > TRY_WINDOW) {
-    asks.set(key, { at: nowMs, n: 1 });
-    return false;
-  }
-  return ++t.n > max;
-};
+const tooManyAsks = (key: string, max: number) => sharedLimit.over(`ask:${key}`, max, TRY_WINDOW / 1000);
 
 // ---- an email shown to be the member's (a code sent to it, or a sign-in with Apple or Google that says so): a row
 // of the identities (provider email). Only such an email links a sign-in with Apple or Google to the account; an
@@ -482,26 +516,33 @@ export const forgotPassword = async (req: ServerRequest, input: { [k: string]: u
   const send = siteMail();
   if (!send) throw new MemberError(404, 'no_mail', "This site can't send mail.");
   const email = checkEmail(input.email);
-  if (tooManyAsks(`ip:${ipOf(req)}`, 10) || tooManyAsks(`email:${email}`, 3)) throw new MemberError(429, 'too_many', 'Too many codes asked for. Wait a few minutes.');
+  if ((await tooManyAsks(`ip:${ipOf(req)}`, 10)) || (await tooManyAsks(`email:${email}`, 3))) throw new MemberError(429, 'too_many', 'Too many codes asked for. Wait a few minutes.');
   const d = await db();
   const r = await d.selectOneRow<Row>('$__cms_member', ['id', 'status'], { email });
   // The mail goes out now, and the page hears at once when it doesn't. For an email without an account the mail server is
   // asked too (nothing is sent), and both answers take whole steps of time: they don't tell which accounts exist.
   let failed: any = null;
   if (r && r.status === 'active') {
-    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-    await d.execute('DELETE FROM $__cms_member_reset WHERE member_id = ?', [r.id]);
-    await d.insertObject('$__cms_member_reset', { member_id: r.id, code_hash: hashOf(`${r.id}:${code}`), expires_at: Date.now() + RESET_MINUTES * 60000, tries: 0 });
+    // the code of before while it is good (5 minutes left, tries left), else a new one
+    const was = await d.selectOneRow<{ code_hash: string; expires_at: number; tries: number }>('$__cms_member_reset', ['code_hash', 'expires_at', 'tries'], { member_id: r.id });
+    const old = was && Number(was.expires_at) > Date.now() + 5 * 60000 && Number(was.tries) < CODE_TRIES ? codeFor(`reset:${r.id}`, Number(was.expires_at)) : '';
+    const again = !!old && hashOf(`${r.id}:${old}`) === was!.code_hash;
+    const until = again ? Number(was!.expires_at) : Date.now() + RESET_MINUTES * 60000;
+    const code = again ? old : codeFor(`reset:${r.id}`, until);
+    if (!again) {
+      await d.execute('DELETE FROM $__cms_member_reset WHERE member_id = ?', [r.id]);
+      await d.insertObject('$__cms_member_reset', { member_id: r.id, code_hash: hashOf(`${r.id}:${code}`), expires_at: until, tries: 0 });
+    }
     const site = await getSite().catch(() => null);
     const name = (typeof site?.name === 'string' ? site.name : site?.name ? pickText(site.name, lang, site.langs?.[0] || lang) : '') || String(req.headers.host || '').split(':')[0];
-    const t = (key: string, english: string) => cmsText(key, english, lang, { code, site: name, minutes: RESET_MINUTES });
+    const t = (key: string, english: string) => cmsText(key, english, lang, { code, site: name, minutes: Math.max(1, Math.round((until - Date.now()) / 60000)) });
     await send({
       to: [email],
       subject: t('account.codeSubject', '{code} is your code for {site}'),
       text: [t('account.codeLine', 'Your code to set a new password: {code}'), t('account.codeMinutes', 'It works for {minutes} minutes.'), t('account.codeNotYou', "If you didn't ask for it, nothing needs to be done.")].join('\n\n'),
     }).catch((e) => (failed = e));
     // (no code that nobody got)
-    if (failed) await d.execute('DELETE FROM $__cms_member_reset WHERE member_id = ?', [r.id]);
+    if (failed && !again) await d.execute('DELETE FROM $__cms_member_reset WHERE member_id = ?', [r.id]);
   } else await checkSiteMail().catch((e) => (failed = e));
   const took = Date.now() - started;
   await new Promise((done) => setTimeout(done, ANSWER_STEP_MS - (took % ANSWER_STEP_MS)));
@@ -521,11 +562,12 @@ export const resetPassword = async (req: ServerRequest, input: { [k: string]: un
   const code = String(input.code ?? '').replace(/\s+/g, '');
   const password = checkPassword(input.password);
   if (input.password2 !== undefined && input.password2 !== input.password) throw new MemberError(400, 'invalid', 'The passwords are not the same.', field('password2', 'same'));
-  const attempt = beginTry(req, email);
+  const attempt = await beginTry(req, email);
   const d = await db();
   const r = await d.selectOneRow<Row>('$__cms_member', undefined, { email });
-  // (the try is counted in the same step that asks if one is left: many at the same time are no more than RESET_TRIES)
-  const left = !!r && changed(await d.execute('UPDATE $__cms_member_reset SET tries = tries + 1 WHERE member_id = ? AND tries < ? AND expires_at > ?', [r.id, RESET_TRIES, Date.now()]));
+  // (the try is counted in the same step that asks if one is left: many at the same time are no more than CODE_TRIES)
+  const now1 = r && (await d.selectOneRow<{ code_hash: string }>('$__cms_member_reset', ['code_hash'], { member_id: r.id }));
+  const left = !!r && !!now1 && (await codeTry(req, `reset:${r.id}`, now1.code_hash)) && changed(await d.execute('UPDATE $__cms_member_reset SET tries = tries + 1 WHERE member_id = ? AND tries < ? AND expires_at > ?', [r.id, CODE_TRIES, Date.now()]));
   const reset = r && left ? await d.selectOneRow<{ code_hash: string }>('$__cms_member_reset', ['code_hash'], { member_id: r.id }) : null;
   const want = Buffer.from(String(reset?.code_hash || '').padEnd(64, '0'));
   const good = !!reset && /^\d{6}$/.test(code) && crypto.timingSafeEqual(Buffer.from(hashOf(`${r!.id}:${code}`)), want);
@@ -533,7 +575,8 @@ export const resetPassword = async (req: ServerRequest, input: { [k: string]: un
     throw new MemberError(400, 'invalid', 'The code is wrong or too old.', field('code', 'format', { message: L('account.wrongCode', 'The code is wrong or too old') }));
   }
   if (r.status === 'disabled') throw new MemberError(403, 'disabled', 'This account is switched off.');
-  attempt.right();
+  codeRight(`reset:${r.id}`);
+  await attempt.right();
   // the mail is not enough for a member who has the two-step sign-in on (this try of the code is given back)
   await d.execute('UPDATE $__cms_member_reset SET tries = tries - 1 WHERE member_id = ?', [r.id]);
   await checkSecondStep(req, Number(r.id), input.second, undefined, 'second');
@@ -594,7 +637,7 @@ const RECENT = 10 * 60000;
 export const deleteOwnAccount = async (req: ServerRequest, input: { [k: string]: unknown }) => {
   const m = await memberOf(req);
   if (!m) throw new MemberError(401, 'sign_in', 'Sign in first.');
-  const attempt = beginTry(req, `member:${m.id}`);
+  const attempt = await beginTry(req, `member:${m.id}`);
   const d = await db();
   const r = await d.selectOneRow<{ password: string }>('$__cms_member', ['password'], { id: m.id });
   if (r?.password) {
@@ -606,7 +649,7 @@ export const deleteOwnAccount = async (req: ServerRequest, input: { [k: string]:
     if (!s || Date.now() - Date.parse(s.created_at) > RECENT) attempt.undo();
     if (!s || Date.now() - Date.parse(s.created_at) > RECENT) throw new MemberError(403, 'sign_in_again', 'Sign in again, then delete the account.');
   }
-  attempt.right();
+  await attempt.right();
   await deleteMember(m.id);
   setCookie(req, '');
   return {};
@@ -655,6 +698,14 @@ export const useMemberAdmins = (roles: string[] = ['admin']) => {
   (check as any)[MEMBER_ADMIN] = true;
   adminApiHelper.setAppAdminHookCheckLogin(check);
   adminApiHelper.setTwoStepStore(memberTwoStep);
+  const prevOthers = adminApiHelper.getAppAdminHookEndOthers();
+  adminApiHelper.setAppAdminHookEndOthers(async (req, res) => {
+    if (prevOthers && (await prevOthers(req, res))) return true;
+    const m = await memberOf(req);
+    if (!m) return false;
+    await (await db()).execute('DELETE FROM $__cms_member_session WHERE member_id = ? AND token_hash <> ?', [m.id, hashOf(tokenOf(req))]);
+    return true;
+  });
   adminApiHelper.setAppAdminHookLogout(async (req, res) => {
     if (prevLogout) await prevLogout(req, res);
     await logout(req).catch(() => undefined);

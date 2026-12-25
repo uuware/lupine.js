@@ -218,14 +218,45 @@ export interface SpinnerProps extends BaseProps<ViewStyle & { color?: string }> 
 }
 export const Spinner = (props: SpinnerProps): VNode => ({ type: 'spinner', native: true, $$typeof: VNODE, props });
 
+export interface WebMessageSource {
+  /** https://example.com; 'null': a page without one (html); '': not known (an Android WebView of before 2020) */
+  origin: string;
+  /** the page itself, not a frame in it; undefined: not known */
+  mainFrame?: boolean;
+}
+/** The origin of an address, as browsers write it. */
+const originOf = (url: string): string => {
+  const at = /^(https?):\/\/(?:[^/?#]*@)?([^/?#@]+)/i.exec(url);
+  if (!at) return url && 'null';
+  return `${at[1]}://${at[2]}`.toLowerCase().replace(/^(http:.*):80$|^(https:.*):443$/, '$1$2');
+};
+/** What the shells send: \x01, 1 (the page itself) or 0, the address or the origin of the page, \n, the text. */
+export const webMessage = (sent: string): [text: string, from: WebMessageSource] => {
+  const at = sent[0] === '\u0001' ? sent.indexOf('\n') : -1;
+  return at < 0 ? [sent, { origin: '' }] : [sent.slice(at + 1), { origin: originOf(sent.slice(2, at)), mainFrame: sent[1] === '1' }];
+};
+
 export interface WebViewProps extends BaseProps<ViewStyle> {
   src?: MaybeSignal<string>;
   html?: MaybeSignal<string>;
-  /** window.lupine.postMessage(text) in the page. To the page: ref.command('eval', script) */
-  onMessage?: (text: string) => void;
+  /**
+   * window.lupine.postMessage(text) in the page. To the page: ref.command('eval', script). Every page that the view gets
+   * to can send, also one that a link leads to: set origins when it shows pages of the web.
+   */
+  onMessage?: (text: string, from: WebMessageSource) => void;
+  /** only messages of these pages: ['https://pay.example.com']. Others, and those whose page isn't known, are dropped. */
+  origins?: string[];
   onLoad?: (url: string) => void;
 }
-export const WebView = (props: WebViewProps): VNode => ({ type: 'webview', native: true, $$typeof: VNODE, props });
+export const WebView = ({ origins, onMessage, ...props }: WebViewProps): VNode => {
+  const allowed = origins?.map(originOf);
+  const got = (sent: string) => {
+    const [text, from] = webMessage(sent);
+    if (!allowed || (from.origin && allowed.includes(from.origin))) return onMessage!(text, from);
+    console.warn(`WebView: a message of ${from.origin || 'an unknown page'}, which is not one of origins`);
+  };
+  return { type: 'webview', native: true, $$typeof: VNODE, props: onMessage ? { ...props, onMessage: got } : props };
+};
 
 export interface VideoProps extends BaseProps<ViewStyle> {
   src?: MaybeSignal<string>;

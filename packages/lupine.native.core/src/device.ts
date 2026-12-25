@@ -203,11 +203,29 @@ export const notifications = /* @__PURE__ */ withWeb(web.addNotifications, {
   setBadge: (count: number): Promise<void> => call('notifications.setBadge', count),
 });
 
+export interface TappedNotification {
+  id: string;
+  data: any;
+  /**
+   * local: the app has made it. push: it came as a push. unknown: a push that the system has shown on Android or
+   * HarmonyOS, or another app that pretends to be one: only go to a page of the app with it, never pay, delete or send.
+   */
+  source: 'local' | 'push' | 'unknown';
+}
 /** A notification was tapped, also one that has started the app: so register it when the app starts. */
-export const onNotification = (fn: (n: { id: string; data: any }) => void) =>
-  services().on('notification', (text: string) => {
+export const onNotification = (fn: (n: TappedNotification) => void) =>
+  services().on('notification', (sent: string) => {
+    // \x01 source \n id \n data
+    const from = /^\u0001(local|push|unknown)\n/.exec(sent);
+    const text = from ? sent.slice(from[0].length) : sent;
     const at = text.indexOf('\n');
-    fn({ id: text.slice(0, at), data: at + 1 < text.length ? JSON.parse(text.slice(at + 1)) : undefined });
+    let data: any;
+    try {
+      if (at >= 0 && at + 1 < text.length) data = JSON.parse(text.slice(at + 1));
+    } catch {
+      console.warn('onNotification: data that is not JSON');
+    }
+    fn({ id: at < 0 ? text : text.slice(0, at), data, source: from ? (from[1] as TappedNotification['source']) : 'unknown' });
   });
 
 // ---- where it is

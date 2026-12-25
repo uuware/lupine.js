@@ -1,9 +1,9 @@
-import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { AbilityConstant, common, Configuration, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { display, window } from '@kit.ArkUI';
 import { fileIo } from '@kit.CoreFileKit';
 import { hiAppEvent } from '@kit.PerformanceAnalysisKit';
 import native from 'libentry.so';
-import { Launch } from '../services/Device';
+import { Launch, tapKey } from '../services/Device';
 import { PluginHost } from '../plugins/Plugin';
 
 // The app draws behind the status bar and the navigation indicator; the window, the parts of it that the system covers
@@ -15,13 +15,13 @@ export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     reportCrashes();
     // a tapped notification (Device.ets): "id\ndata", sent when the app runs (Index.ets)
-    Launch.notification = notificationOf(want);
+    Launch.notification = notificationOf(want, this.context);
     // the answer of another app for a plugin (WeChat): given to the plugins once they are there
     PluginHost.want(want);
   }
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
-    const tapped = notificationOf(want);
+    const tapped = notificationOf(want, this.context);
     if (tapped) native.webEvent(0, 'notification', tapped);
     else PluginHost.want(want);
   }
@@ -79,11 +79,14 @@ export default class EntryAbility extends UIAbility {
   }
 }
 
-function notificationOf(want: Want): string {
+// Any app can start this one with a Want like it: reminders of the app have a random text that only it knows (tapKey in
+// Device.ets), the others (Push Kit too) are 'unknown' (onNotification in device.ts).
+function notificationOf(want: Want, context: common.Context): string {
   const p = want.parameters;
   if (!p || p['lupineNotification'] === undefined) return '';
   const data = p['lupineData'] === undefined ? '' : String(p['lupineData']);
-  return `${String(p['lupineNotification'])}\n${data}`;
+  const source = String(p['lupineTap'] ?? '') === tapKey(context) ? 'local' : 'unknown';
+  return `\u0001${source}\n${String(p['lupineNotification']).replace(/[\r\n]/g, ' ')}\n${data}`;
 }
 
 // The system tells the app about its last crash or freeze when it starts again: its reason and stack go to the log (warnings and

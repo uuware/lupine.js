@@ -265,8 +265,14 @@ export const createAnchor = (o: { offset?: number; onChange?: (id: string | unde
     setTops([...targets].map(([id, h]) => ({ id, top: h.measure().pageY - top })).sort((a, b) => a.top - b.top));
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // (the views are gone before what was asked for later)
+  let gone = false;
+  onCleanup(() => {
+    gone = true;
+    clearTimeout(timer);
+  });
   const later = () => {
-    if (timer === undefined) timer = setTimeout(() => ((timer = undefined), measure()), 30);
+    if (timer === undefined && !gone) timer = setTimeout(() => ((timer = undefined), measure()), 30);
   };
   const active = createMemo(() => {
     const v = view();

@@ -35,6 +35,10 @@ export const oneDriveBackupTarget = (o: OneDriveBackupOptions = {}): BackupTarge
     clientSecret: () => o.clientSecret || env('BACKUP_ONEDRIVE_CLIENT_SECRET'),
     refreshEnv: 'BACKUP_ONEDRIVE_REFRESH_TOKEN',
     idEnv: 'BACKUP_ONEDRIVE_CLIENT_ID',
+    whoami: async (request) => {
+      const user = (await (await request(`${GRAPH}?$select=owner`, {}, 15000)).json())?.owner?.user;
+      return user?.email || user?.displayName;
+    },
   });
   const folder = () => (o.path || env('BACKUP_ONEDRIVE_PATH') || 'lupine-backups').replace(/^\/+|\/+$/g, '');
   const item = (name?: string) => `${GRAPH}/root:/${encodeURI(name ? `${folder()}/${name}` : folder())}`;

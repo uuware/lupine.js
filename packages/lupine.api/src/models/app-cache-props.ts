@@ -20,6 +20,7 @@ export enum AppCacheKeys {
   REALTIME = 'REALTIME',
   LOGIN_GUARD = 'LOGIN_GUARD',
   JOB_LEADER = 'JOB_LEADER',
+  SHARED_LIMIT = 'SHARED_LIMIT',
 }
 
 export interface IAppCache {

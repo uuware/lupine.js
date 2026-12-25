@@ -1,5 +1,7 @@
 // A zip file of files as they are (stored, not compressed): the export of the site as files. Names in UTF-8.
 
+import { isSafeName } from '../static/site-files.mjs';
+
 let table: Uint32Array | null = null;
 const crc32 = (data: Uint8Array) => {
   if (!table) {
@@ -26,6 +28,7 @@ export const makeZip = (files: Map<string, Uint8Array>): Blob => {
   const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
   const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
   for (const [name, data] of files) {
+    if (!isSafeName(name)) throw new Error(`Not a name for a file: ${name}`);
     const nameBytes = enc.encode(name);
     const crc = crc32(data);
     const local = new DataView(new ArrayBuffer(30));

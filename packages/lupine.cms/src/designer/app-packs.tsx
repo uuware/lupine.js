@@ -60,6 +60,8 @@ interface Admins {
 }
 
 const sizeText = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+/** a preview code: 8 letters and digits (without those that look alike) */
+const randomCode = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 const lines = (s: string) => s.split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
 
 /** the app a pack file is of (from its first bytes), or '' */
@@ -440,10 +442,10 @@ export const CmsAppPacksPanel = () => {
             </Row>
           ) : null}
           {a ? (
-            <Row label={T('appPacks.previewCode', 'Preview code')} hint={T('appPacks.previewCodeHint', '4 digits that testers enter in the app (the block Preview of the content); empty: no previews, and apps with one go back to the release')}>
+            <Row label={T('appPacks.previewCode', 'Preview code')} hint={T('appPacks.previewCodeHint', 'What testers enter in the app: 6 to 20 letters and digits (the block Preview of the content); empty: no previews, and apps with one go back to the release')}>
               <div class='cms-line' style='gap:6px'>
-                <input class='cms-input cms-app-pack-code' maxLength={4} value={code} style='width:80px' onInput={(e: any) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} />
-                <button class='cms-btn small' onClick={() => setCode(String(Math.floor(Math.random() * 10000)).padStart(4, '0'))}>{T('appPacks.random', 'Random')}</button>
+                <input class='cms-input cms-app-pack-code' maxLength={20} value={code} style='width:180px' onInput={(e: any) => setCode(e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 20))} />
+                <button class='cms-btn small' onClick={() => setCode(randomCode())}>{T('appPacks.random', 'Random')}</button>
               </div>
             </Row>
           ) : null}
@@ -457,7 +459,7 @@ export const CmsAppPacksPanel = () => {
           if (r.status !== 'ok') return (setErr(r.message || r.code), false);
           return void (await answer(r));
         }
-        if (code() && !/^\d{4}$/.test(code())) return (setErr(T('appPacks.codeDigits', 'The preview code: 4 digits.')), false);
+        if (code() && code() !== a.previewCode && !/^[A-Za-z0-9]{6,20}$/.test(code())) return (setErr(T('appPacks.codeDigits', 'The preview code: 6 to 20 letters and digits.')), false);
         const r = await call('admin/app-packs/options', { app: a.app, options, keep: Number(keep) });
         if (r.status !== 'ok') return (setErr(r.message || r.code), false);
         if (code() !== (a.previewCode || '')) {
@@ -608,7 +610,7 @@ export const CmsAppPacksPanel = () => {
           {T('appPacks.intro', 'The pages packed into native apps. An app starts with its pack and asks a while later whether there is a newer one; it downloads it and uses it now or at its next start.')}
         </span>
         {may() ? <button class='cms-btn cms-app-pack-add' onClick={() => settings(null)}>{T('appPacks.add', '+ App')}</button> : null}
-        {may() ? <button class='cms-btn cms-app-pack-pick' onClick={pickFile}>{T('appPacks.releaseFile', 'Release a pack file…')}</button> : null}
+        {() => (admins() ? <button class='cms-btn cms-app-pack-pick' onClick={pickFile}>{T('appPacks.releaseFile', 'Release a pack file…')}</button> : null)}
         {() => (admins() ? <button class='cms-btn cms-app-pack-admins-btn' onClick={() => people(admins()!)}>{T('appPacks.admins', 'Who may release…')}</button> : null)}
         <button class='cms-btn' onClick={() => void load()}>{T('appPacks.reload', 'Reload')}</button>
       </div>

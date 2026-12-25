@@ -39,7 +39,7 @@ Each field has a name, a type, a label, **Required** and **Unique**; ⚙ has the
 | Yes / no | |
 | Date, Date and time | |
 | Choice | one of a list of values |
-| Picture, File | a file of the media library, or one a visitor uploads (`accept`, `maxSize`) |
+| Picture, File | a file of the media library, or one a visitor uploads (`accept`, `maxSize`); **Private**: only who may read the field gets the file ([HTTP API](http-api)) |
 | Email, Web address | checked as such |
 | Reference | a record of another collection (an order's customer) |
 | Tags | a list of words (a post's tags; `{ tags: { _has: 'js' } }` finds them) |

@@ -25,7 +25,7 @@ LN_MODULE
 #endif
 }
 
-// signIn(web client id, iOS client id) -> id token
+// signIn(web client id, iOS client id, nonce) -> id token
 - (BOOL)call:(NSString*)name args:(NSArray*)args done:(void (^)(id, NSString*))done {
   if ([name isEqualToString:@"signOut"]) return done(nil, nil), YES; // the browser keeps its own session
   // browser(url, scheme) -> the url with that scheme
@@ -47,7 +47,7 @@ LN_MODULE
   CC_SHA256(verifier.UTF8String, (CC_LONG)verifier.length, digest);
   NSURLComponents* url = [NSURLComponents componentsWithString:@"https://accounts.google.com/o/oauth2/v2/auth"];
   NSMutableArray* items = [NSMutableArray array];
-  NSDictionary* query = @{@"client_id" : client, @"redirect_uri" : redirect, @"response_type" : @"code", @"scope" : @"openid email profile", @"code_challenge" : base64url([NSData dataWithBytes:digest length:sizeof digest]), @"code_challenge_method" : @"S256", @"audience" : audience};
+  NSDictionary* query = @{@"client_id" : client, @"redirect_uri" : redirect, @"response_type" : @"code", @"scope" : @"openid email profile", @"code_challenge" : base64url([NSData dataWithBytes:digest length:sizeof digest]), @"code_challenge_method" : @"S256", @"audience" : audience, @"nonce" : LNText(args, 2) ?: @""};
   for (NSString* key in query)
     if ([query[key] length]) [items addObject:[NSURLQueryItem queryItemWithName:key value:query[key]]];
   url.queryItems = items;

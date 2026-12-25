@@ -88,7 +88,7 @@ export const SignIn = () =>
   ) : null;
 ```
 
-`signIn()` 返回 `{ token, nonce, code, user, name, email }`；`token` 是给服务器的 JWT，`name` 和 `email` 只有第一次才有。用户取消时以消息 `CANCELLED` 拒绝。
+`signIn({ nonce })` 返回 `{ token, nonce, code, user, name, email }`；`token` 是给服务器的 JWT，`name` 和 `email` 只有第一次才有。用户取消时以消息 `CANCELLED` 拒绝。
 
 ## Google 登录
 
@@ -105,7 +105,9 @@ const signIn = async () => {
 };
 ```
 
-`signInWithBrowser({ clientId, redirect, scheme, state, nonce })` 用网页客户端通过浏览器登录，在没有 Google 服务的 Android 设备上也能用；`nonce` 是你的服务器为这次登录生成的随机文本，会写进 token，服务器据此拒绝为别的登录生成的 token。`signOut()` 退出。
+`signIn({ …, nonce })`：你的服务器为这次登录生成的随机文本，会写进 token，服务器据此拒绝为别的登录生成的 token。`signOut()` 退出。
+
+`signInWithBrowser({ clientId, redirect, scheme, state, nonce })` 用网页客户端通过浏览器登录，在没有 Google 服务的 Android 设备上也能用。这时 token 经过一个链接回到应用，别的应用可能截到它。所以 token 里只有 nonce 的哈希（`s256.` 加上它的 SHA-256，十六进制）：把 nonce 和 token 一起发给服务器，由服务器拒绝哈希对不上的 token。lupine.cms 的会员登录就是这样做的。
 
 ## 应用内购买（RevenueCat）
 
@@ -122,6 +124,26 @@ const buyPro = async () => {
 ```
 
 还有 `logIn`、`logOut`、`offerings`、`purchasePackage`、`customerInfo`、`restore`。
+
+HarmonyOS 没有 RevenueCat，那里只有你的服务器能核对购买。`purchase` 返回 `signed`（应用市场签名的订单，JWS）和 `purchaseToken`。购买时用 `finish: 'manual'`，由服务器检查签名，并用 IAP Kit 的服务端接口确认订单，然后再完成：
+
+```ts
+import { Purchases } from 'lupine.native.plugins/purchases';
+
+const checked = (p: { signed?: string; purchaseToken?: string }) =>
+  fetch('https://example.com/api/huawei-order', { method: 'POST', body: JSON.stringify(p) }).then((r) => r.ok);
+
+const buyOnHarmony = async () => {
+  const p = await Purchases.purchase('pro', false, { finish: 'manual' });
+  if (await checked(p)) await Purchases.finish(p);
+};
+// 每次启动时：已付款，但应用被关掉了，或者当时连不上服务器
+const again = async () => {
+  for (const p of await Purchases.unfinished()) if (await checked(p)) await Purchases.finish(p);
+};
+```
+
+在其他平台上 `finish` 和 `unfinished` 什么也不做：由 RevenueCat 核对并完成。
 
 ## 推送通知
 

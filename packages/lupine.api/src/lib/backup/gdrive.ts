@@ -31,6 +31,7 @@ export const googleDriveBackupTarget = (o: GoogleDriveBackupOptions = {}): Backu
     clientSecret: () => o.clientSecret || env('BACKUP_GDRIVE_CLIENT_SECRET'),
     refreshEnv: 'BACKUP_GDRIVE_REFRESH_TOKEN',
     idEnv: 'BACKUP_GDRIVE_CLIENT_ID',
+    whoami: async (request) => (await (await request('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)', {}, 15000)).json())?.user?.emailAddress,
   });
   const folderName = () => o.folder || env('BACKUP_GDRIVE_FOLDER') || 'lupine-backups';
   let folderId = '';

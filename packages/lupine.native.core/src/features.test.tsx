@@ -177,8 +177,8 @@ describe('links', () => {
     const before = services();
     installServices({ ...before, call: async (...a: any[]) => void calls.push(a) });
     const { openURL, canOpenURL } = await import('./index');
-    await openURL('javascript:alert(1)');
-    await openURL('https://example.com');
+    assert.equal(await openURL('javascript:alert(1)'), false);
+    assert.equal(await openURL('https://example.com'), true);
     assert.equal(await canOpenURL('data:text/html,x'), false);
     assert.deepEqual(calls, [['link.open', 'https://example.com']]);
     installServices(before);

@@ -81,6 +81,7 @@ export const sessionOf = (req: ServerRequest) => {
 - `CryptoUtils.encrypt` 是 AES-256-CBC 加 HMAC-SHA256：没有密钥就无法读取或修改令牌。
 - 令牌里有登录时间，所以旧的或被复制的令牌会和 cookie 一样过期：`SESSION_EXPIRE_DAYS`（fullstack-note）或 `ADMIN_SESSION_EXPIRE_DAYS`（fullstack-starter）天后，默认 90 天。
 - fullstack-note 还在令牌里放了已保存密码哈希的哈希：改了密码，之前的所有会话都会失效。
+- 退出登录后，服务器也会让这个会话失效：加密的 cookie 被记为已结束（`revokeSession`），直到它本来的过期时间，所以被复制走的 cookie 也没用了。后台的 **Account › Sign out the other devices** 让当前登录者的其他会话全部失效；更改两步验证时也会这样做。自己写的 cookie 会话可以用 `revokeSession(kind, session, until)`、`revokeSessionsBefore(kind, who)` 和 `isSessionRevoked(kind, session, who, started)`。
 - fullstack-starter、cms-starter：`ADMIN_SESSION_INVALID_BEFORE`（毫秒时间）让 `ADMIN_USER` 在此之前开始的会话失效；`DEV_ADMIN_SESSION_INVALID_BEFORE` 对管理后台做同样的事。
 - cookie `_token` 是 httpOnly、SameSite=lax；https 下加 Secure，在发送 `X-Forwarded-Proto` 的代理后面也一样。
 - 原生应用没有 cookie 存储：它们从登录的响应里拿到令牌，再以 `Cookie: _token=...` 发回。API 只在请求没有 `Origin` 时把令牌放进响应；浏览器的 POST 总会带 `Origin`，所以页面的脚本永远看不到它。
@@ -98,23 +99,38 @@ export const sessionOf = (req: ServerRequest) => {
 import { ApiHelper, CryptoUtils, loginGuard } from 'lupine.api';
 
 api.post('/login', async (req, res) => {
-  if (!(await loginGuard.begin(req))) return loginGuard.sendLocked(req, res); // 已锁定：429
   const { name, password } = readLogin(req);
+  if (!(await loginGuard.begin(req, name))) return loginGuard.sendLocked(req, res); // 已锁定：429
   const user = await findUser(name);
   if (!user || !(await CryptoUtils.verifyPasswordAsync(password, user.password))) {
     return ApiHelper.sendJson(req, res, { status: 'error', message: '用户名或密码错误。' }, 401);
   }
-  loginGuard.clear(req);
+  loginGuard.clear(req, name);
   startSession(req, user);
   return ApiHelper.sendJson(req, res, { status: 'ok' });
 });
 ```
 
 - `begin` 在检查密码之前先把这次尝试记上（同时发来很多次，也不会比一次一次来得多），密码正确后用 `clear` 清除；既不算对也不算错时用 `undo` 退回这一次。
-- 失败 `LOGIN_MAX_FAILURES`（5）次、且每次距上一次不到 `LOGIN_LOCK_MINUTES`（10）分钟，这个地址就被锁定 `LOGIN_LOCK_MINUTES` 分钟。登录成功会清除记录。
+- 失败 `LOGIN_MAX_FAILURES`（5）次、且每次距上一次不到 `LOGIN_LOCK_MINUTES`（10）分钟，这个地址就被锁定 `LOGIN_LOCK_MINUTES` 分钟。登录成功只清除同一个用户名的记录（把用户名传给 `begin`、`clear` 和 `undo`）：普通管理员登录自己的账号，不会清掉猜别人密码的次数。
 - 只锁这个地址：其他人照样可以登录；没有按用户名锁定（否则谁都能把管理员锁在外面）。这个地址已有的会话继续有效。
 - IPv6 地址按它的 /64 网段计算。
 - 管理后台、发布接口和 fullstack-starter 的 `ADMIN_USER` 登录都用它。
+
+### 其他次数限制
+
+`sharedLimit` 统计"多久最多几次"（验证码、邮件、上传），所有 worker 一起算：
+
+```ts
+import { sharedLimit } from 'lupine.api';
+
+if (await sharedLimit.over(`code:${phone}`, 5, 3600)) return tooMany(); // 一小时内的第 6 次
+const first = await sharedLimit.once(`ticket:${id}`, 600); // 只有一个调用者得到 true
+```
+
+`wait` 返回还要等几秒，`undo` 退回一次，最后一个参数可以按数量计（字节）。多台服务器（pod）各自计数；设 `SHARED_LIMITS=db` 就在数据库里一起计数。
+
+同一地址在每个 worker 里最多同时处理 40 个请求（`MAX_REQUESTS_PER_IP`，0 表示不限），超过返回 503。
 
 ### 在 nginx 后面
 
@@ -124,11 +140,11 @@ api.post('/login', async (req, res) => {
 | --- | --- | --- |
 | `CLIENT_IP_HEADER` | `x-real-ip` | 代理设置的请求头；`x-forwarded-for`（取最后一个地址）；`none`：只用连接的地址 |
 | `TRUSTED_PROXY_IPS` | 回环地址和私有网络 | 代理的地址，逗号分隔（不支持 `10.0.0.0/8` 这样的网段：写了不是地址的内容，就不信任任何代理） |
-| `TRUSTED_PROXY_HOPS` | `1` | 用 `x-forwarded-for` 时：有几层代理往里加地址。客户端 → CDN → 负载均衡 → ingress → 服务器是 `3`（从右数第三个是客户端的地址） |
+| `TRUSTED_PROXY_HOPS` | `1` | 用 `x-forwarded-for` 时：有几层代理往里加地址。客户端 → CDN → 负载均衡 → ingress → 服务器是 `3`（从右数第三个是客户端的地址）。请求头里的地址不够多时，用连接的地址 |
 
 CDN 用自己的请求头传客户端地址时：Akamai 设 `CLIENT_IP_HEADER=true-client-ip`，Cloudflare 设 `cf-connecting-ip`。
 
-nginx 必须覆盖这个头：`proxy_set_header X-Real-IP $remote_addr;`（[部署](deploy)）。在私有网络里、前面没有代理的服务器：设 `CLIENT_IP_HEADER=none`，否则那里的客户端可以自己伪造地址。有代理、但网络里还有别人的机器时：设 `TRUSTED_PROXY_IPS`。`X-Forwarded-Proto` 也只从受信任的代理读取。
+nginx 必须覆盖这个头：`proxy_set_header X-Real-IP $remote_addr;`（[部署](deploy)）。在私有网络里、前面没有代理的服务器：设 `CLIENT_IP_HEADER=none`，否则那里的客户端可以自己伪造地址。有代理、但网络里还有别人的机器时：设 `TRUSTED_PROXY_IPS`（新项目默认是 `127.0.0.1`；代理在容器外面时填网关地址，例如 `172.17.0.1`）。启动日志会写明客户端地址从哪里取；如果是没有写明的私有地址告诉它的，会提醒一次。`X-Forwarded-Proto` 也只从受信任的代理读取。
 
 请在测试服务器上试验锁定：输错五次密码会把你自己的地址锁定 `LOGIN_LOCK_MINUTES` 分钟。
 
@@ -169,6 +185,10 @@ api.setFilter(async (req, res) => {
 
 `isOwnOrigin(req)`：`Origin` 就是请求的主机，或者是 `DOMAINS:<app>` 里的一个，或者没有 `Origin`（原生应用、程序）。子域名算另一个网站：在 `DOMAINS:` 里写出它，或写 `*.example.com`。加上 `corsHosts` 时也接受 `CORS_HOSTS:<app>` 里的主机。
 
+### 子域名是别人的
+
+`DOMAINS:` 里写 `shop.example.com` 时，`任意.shop.example.com` 也会打开这个应用。如果你的子域名给了别人（用户页面、别的程序），设 `STRICT_HOSTS=true`：只有写明的主机才会打开应用（`*.example.com` 表示下面所有的），https 下登录的 cookie 改名为 `__Host-…`，子域名设置不了。所有人需要重新登录一次。
+
 管理后台（`/api/admin/*`）只接受自己页面发来的修改，也不给其他网站发 CORS 响应头。
 
 所以：写数据的接口用 POST，并在服务器上检查会话。
@@ -179,6 +199,7 @@ api.setFilter(async (req, res) => {
 - 每个请求有大小、数量和时间的限制（[服务器](app)）。
 - 静态文件只从 `<app>_web` 里面取，链接也一样。
 - 处理函数出错时，应答里不带错误细节。
+- 后台页面只运行本站的脚本（`AdminFrame` 设置的 `Content-Security-Policy`）：混进页面的 html 里带的脚本不会执行。你的后台页面要加载别处的脚本时，在创建框架之前调用 `adminFrameHelper.setScriptSources(['https://cdn.example.com'])`；`false` 表示不设规则。
 
 给处理函数用的辅助函数：
 
@@ -189,6 +210,7 @@ api.setFilter(async (req, res) => {
 | `isSafeSqlIdentifier(name)` | 表名或列名 |
 | `await validateTargetUrl(url)` | 服务器替用户请求某个 URL 之前：`{ valid, error }`，不允许私有或回环地址 |
 | `await fetchPublic(url, { method, headers, body, timeout, maxBytes })` | 直接发出请求：只能到公网，按连接实际使用的地址检查；不跟随重定向，默认最多 1 MB、10 秒 |
-| `sanitizeSvgContent(svg)` | 上传的 SVG，提供之前先清理 |
+| `looksLikeFile('png', data)` | 内容的开头是不是这种文件；`parseFormData(req, body, { checkContent: true })` 会拒绝和浏览器所说类型不符的文件 |
+| `sanitizeSvgContent(svg)` | 上传的 SVG，提供之前先清理；要放进页面时加 `{ inline: true }` |
 
 另见：[管理后台](admin)、[部署](deploy)。

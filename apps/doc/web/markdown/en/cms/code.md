@@ -135,7 +135,7 @@ After pages are changed and published, a new pack is made in the designer, witho
 - **The files kept**: those of the newest 10 releases (Settings changes the number); previews and deleted versions don't count. The versions devices still use are kept too. Older ones can't be rolled back to.
 - **Another key**: when `CMS_PACK_KEY` is not the one of the latest pack, the designer says so and asks first (apps built with the old key can't read the new packs and ask their visitors to update the app).
 
-**Previews.** A pack released as a preview goes only to apps with the preview code (4 digits, Settings › Preview code). Put the block **Preview of the content** (`PackPreview`) on a settings page of the app: a switch and the code. With the right code the app asks for previews too and offers the newest at once. When the switch is off, the code is wrong or changed, or the preview is withdrawn, the app goes back to the release. **Make it the release** turns a preview into the release (the same file: apps that have it keep it). The file of a preview needs the code too. Wrong codes are counted: 10 an hour for a device and for an address. In code: `setPackPreview(code)` and `packPreview()` (`lupine.cms`).
+**Previews.** A pack released as a preview goes only to apps with the preview code (6 to 20 letters and digits, Settings › Preview code). Put the block **Preview of the content** (`PackPreview`) on a settings page of the app: a switch and the code. With the right code the app asks for previews too and offers the newest at once. When the switch is off, the code is wrong or changed, or the preview is withdrawn, the app goes back to the release. **Make it the release** turns a preview into the release (the same file: apps that have it keep it). The file of a preview needs the code too. Wrong codes are counted: 10 an hour for a device and for an address, 100 for the app. In code: `setPackPreview(code)` and `packPreview()` (`lupine.cms`).
 
 **Who may change packs.** Everybody who may edit the site sees App packs. Making, releasing, rolling back, withdrawing, deleting and the settings are for `devadmin`, and for the editors devadmin allows. The users come from the app (its hooks), so there is no list of users here: the site remembers the editors who open App packs, and devadmin ticks them in **Who may release…**. Each change goes into the audit log (`cms.app-pack.*`). The command line uses the key of the site (`RELEASE_TOKEN`).
 
@@ -217,13 +217,14 @@ export const gameHub = definePlugin({
   records: { game: { before: (e) => void (e.data.slug ||= slugOf(e.data.name)) } },
   // at the root of the site (cmsRootRoutes): an API that the apps already call
   routes: (r) => {
-    r.post('/api/sharing/publish', publish);
+    // the games send it from their own sites (each call is signed)
+    r.post('/api/sharing/publish', { crossSite: true }, publish);
     r.get('/api/sharing/:id', readOne);
   },
 });
 ```
 
-Import the file in the server before the routes are made. Its routes come before the app's `/api`, so a plugin may answer an address under `/api` that older apps call; a route that returns `false` lets the next one answer. Each route waits until the plugin is ready (its collections and `setup`). **Site settings** lists the plugins and what they bring.
+Import the file in the server before the routes are made. Its routes come before the app's `/api`, so a plugin may answer an address under `/api` that older apps call; a route that returns `false` lets the next one answer. A POST from a page of another site is refused, unless the route says `{ crossSite: true }` and checks the call itself. Each route waits until the plugin is ready (its collections and `setup`). **Site settings** lists the plugins and what they bring.
 
 ## Expressions
 

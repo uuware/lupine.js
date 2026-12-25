@@ -175,6 +175,8 @@ export const getAppDbConfig = (appName?: string): DbConfig => {
       if (timezone !== undefined) mysqlConfig.timezone = timezone;
       if (charset !== undefined) mysqlConfig.charset = charset;
       if (ssl !== undefined) mysqlConfig.ssl = parseMysqlSsl(ssl);
+      const allowKey = getEnv(DbEnvKeys.MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL);
+      if (allowKey) mysqlConfig.allowPublicKeyRetrieval = /^(true|1|on|yes)$/i.test(allowKey.trim());
       config.mysqlConfig = mysqlConfig;
     }
   } else if (type === 'oracle') {

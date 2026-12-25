@@ -12,12 +12,14 @@
 
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
+import { sharedLimit } from 'lupine.api';
 import { makePack, packHead, readPack } from '../static/pack.mjs';
+import { changed, db } from './db';
 import { appEnv } from './mail';
 import { accessOf, isObject, PageDoc, SiteInfo } from '../shared/model';
 import { PACK_FORMAT, PackBoot, PagePlan } from '../shared/page-parts';
 import { errorsOf, validateDoc } from '../shared/validate';
-import { getSetting, publishedSet, setSetting } from './store';
+import { changeSetting, getSetting, publishedSet, setSetting } from './store';
 import { appPackEntries, AppPackQuery } from './app-pack';
 import { keepPlans, plansOf } from './page-plans';
 import { readMedia } from './media';
@@ -62,11 +64,11 @@ export interface AppPackInfo {
   versions: AppPackVersion[];
   /** the oldest version an app may go on using: one older takes the latest at once (no "next start") */
   min?: number;
-  /** the devices that asked lately: their version, the version they can't read (c), with the preview code (p) */
+  /** @deprecated the devices are in the table cms_app_device (moved there) */
   seen?: { [device: string]: { v: number; at: number; c?: number; p?: 1 } };
   /** what goes into a pack made here (the pages, languages, pictures) */
   options?: AppPackOptions;
-  /** the code of the previews (4 digits; none: no previews given) */
+  /** the code of the previews (8 letters and digits; 4 digits before 1.2; none: no previews given) */
   preview?: string;
   /** how many releases keep their files (default 10) */
   keep?: number;
@@ -97,10 +99,24 @@ const checkApp = (app: unknown): string => {
   return app;
 };
 
-// the changes of an app's record one after the other (the devices' counts are written in the background)
+/** what the server unpacks of a pack: never more than the pack says it is */
+const inflate = (x: Uint8Array, length: number) => zlib.inflateRawSync(x, { maxOutputLength: Math.max(1, length) });
+
+// the changes of an app's record one after the other; another process that was first: fn runs again with what is there now
+class Changed extends Error {}
 const locks = new Map<string, Promise<unknown>>();
 const withApp = <T>(app: string, fn: () => Promise<T>): Promise<T> => {
-  const run = (locks.get(app) || Promise.resolve()).then(fn, fn);
+  const again = async (): Promise<T> => {
+    for (let i = 0; ; i++) {
+      try {
+        return await fn();
+      } catch (e) {
+        if (!(e instanceof Changed) || i >= 20) throw e;
+        await new Promise((r) => setTimeout(r, 5 + Math.random() * 30));
+      }
+    }
+  };
+  const run = (locks.get(app) || Promise.resolve()).then(again, again);
   locks.set(
     app,
     run.catch(() => undefined)
@@ -112,13 +128,23 @@ const withApp = <T>(app: string, fn: () => Promise<T>): Promise<T> => {
 export const appPackApps = async (): Promise<string[]> => (await getSetting<string[]>(LIST)) || [];
 
 export const appPackInfo = async (app: string): Promise<AppPackInfo> => {
-  const info = await getSetting<AppPackInfo>(settingOf(checkApp(app)));
-  return info && Array.isArray(info.versions) ? info : { app, versions: [] };
+  const saved = await getSetting<AppPackInfo>(settingOf(checkApp(app)));
+  const info = saved && Array.isArray(saved.versions) ? saved : { app, versions: [] };
+  readAs.set(info, saved ? JSON.stringify(saved) : '');
+  return info;
 };
+/** what was read, to see whether another process has changed it since (saveInfo) */
+const readAs = new WeakMap<AppPackInfo, string>();
+/** (within withApp: when it was changed by another process, everything runs again) */
 const saveInfo = async (info: AppPackInfo) => {
-  await setSetting(settingOf(info.app), info);
-  const apps = await appPackApps();
-  if (!apps.includes(info.app)) await setSetting(LIST, [...apps, info.app].sort());
+  const was = readAs.get(info);
+  const text = JSON.stringify(info);
+  await changeSetting<AppPackInfo>(settingOf(info.app), (now) => {
+    if (was !== undefined && was !== (now ? JSON.stringify(now) : '')) throw new Changed();
+    return info;
+  });
+  readAs.set(info, text);
+  await changeSetting<string[]>(LIST, (apps) => (apps?.includes(info.app) ? undefined : [...(apps || []), info.app].sort()));
 };
 const versionOf = (info: AppPackInfo, version: number) => {
   const v = info.versions.find((x) => x.version === version);
@@ -145,7 +171,7 @@ export const keyIdOf = (key: string) => (key ? crypto.createHash('sha256').updat
 const readKept = (bytes: Buffer) => {
   try {
     const b = new Uint8Array(bytes);
-    return readPack(b, (x) => zlib.inflateRawSync(x), packHead(b)?.keyed ? packKeyOf() : '');
+    return readPack(b, inflate, packHead(b)?.keyed ? packKeyOf() : '');
   } catch {
     return null;
   }
@@ -212,7 +238,7 @@ export const putAppPack = async (appName: unknown, bytes: Buffer, by: string, o:
   const key = packKeyOf();
   if (key && packHead(new Uint8Array(bytes))?.keyed === false) throw new AppPackError(400, 'no_pack_key', 'This site packs with a key (CMS_PACK_KEY): build the pack with it (lupine-cms app-pack build --env=<the .env with it>).');
   try {
-    const pack = readPack(new Uint8Array(bytes), (b) => zlib.inflateRawSync(b), key);
+    const pack = readPack(new Uint8Array(bytes), inflate, key);
     if (pack.name !== app) throw new AppPackError(400, 'other_app', `It is a pack of ${pack.name}, not of ${app}.`);
     boot = JSON.parse(pack.text('boot') || 'null');
     for (const name of pack.names()) pack.read(name);
@@ -258,7 +284,7 @@ export const putAppPack = async (appName: unknown, bytes: Buffer, by: string, o:
       ...(o.preview ? { preview: true } : {}),
     };
     info.versions.push(v);
-    pruneFiles(info);
+    pruneFiles(info, await usedVersions(info));
     await saveInfo(info);
     await removePruned(info);
     return { ...v, ...(changed ? { keyChanged: true } : {}) };
@@ -376,7 +402,7 @@ export const releasePreview = (app: string, version: number) =>
     if (!hasFile(v) || v.withdrawn) throw new AppPackError(410, 'no_file', `${app} ${version} is withdrawn or not kept.`);
     if ((latestPack(info)?.version || 0) > version) throw new AppPackError(409, 'older', `A newer version of ${app} is released: make a new pack.`);
     delete v.preview;
-    pruneFiles(info);
+    pruneFiles(info, await usedVersions(info));
     await saveInfo(info);
     await removePruned(info);
     return info;
@@ -407,11 +433,12 @@ export const setAppPackMin = (app: string, min: number) =>
     return info;
   });
 
-/** the code of the previews (4 digits) or '' (none: apps get no previews, those that have one go back to the release) */
+/** the code of the previews (6 to 20 letters and digits) or '' (none: apps get no previews, those that have one go back to the release) */
 export const setPreviewCode = (app: string, code: string) =>
   withApp(checkApp(app), async () => {
-    if (code && !/^\d{4}$/.test(code)) throw new AppPackError(400, 'bad_code', 'The preview code: 4 digits.');
     const info = await appPackInfo(app);
+    // (one of 4 digits, set before, may stay: a new one can't be tried out)
+    if (code && code !== info.preview && !/^[A-Za-z0-9]{6,20}$/.test(code)) throw new AppPackError(400, 'bad_code', 'The preview code: 6 to 20 letters and digits.');
     if (code) info.preview = code;
     else delete info.preview;
     await saveInfo(info);
@@ -424,7 +451,7 @@ export const setAppPackKeep = (app: string, keep: number) =>
     if (!Number.isInteger(keep) || keep < 1 || keep > 100) throw new AppPackError(400, 'bad_keep', 'From 1 to 100.');
     const info = await appPackInfo(app);
     info.keep = keep;
-    pruneFiles(info);
+    pruneFiles(info, await usedVersions(info));
     await saveInfo(info);
     await removePruned(info);
     return info;
@@ -439,8 +466,7 @@ export const addApp = async (appName: unknown, o: AppPackOptions = {}) => {
 
 // the files kept: the newest releases (keep), the versions devices use, the previews newer than the release; the
 // others are marked pruned here and their files removed after the record is saved (removePruned)
-const pruneFiles = (info: AppPackInfo) => {
-  const used = new Set(Object.values(info.seen || {}).map((s) => s.v));
+const pruneFiles = (info: AppPackInfo, used: Set<number>) => {
   const releases = info.versions.filter((v) => !v.preview && !v.deleted).sort((a, b) => b.version - a.version);
   const keep = new Set(releases.slice(0, info.keep || KEEP).map((v) => v.version));
   const release = latestPack(info)?.version || 0;
@@ -454,13 +480,15 @@ const removePruned = async (info: AppPackInfo) => {
   for (const v of info.versions) if (v.pruned) await removeFileOf(info.app, v.version);
 };
 
-// ---- the devices that asked (how many use which version), and the downloads by day: written 10 seconds after the
-// first one not written yet (a restart loses at most those)
-const seenAt = new Map<string, number>();
+// ---- the devices that asked (how many use which version: cms_app_device, a row each), and the downloads by day: written
+// 10 seconds after the first one not written yet (a restart loses at most those)
+const seenAt = new Map<string, { at: number; say: string }>();
 const SEEN_DAYS = 30;
 const STATS_DAYS = 90;
 const SEEN_MAX = 20000;
-type Seen = { v: number; at: number; c?: number; p?: 1 };
+/** new devices that one address may bring in an hour (a device names itself: made-up ones would spoil the counts) */
+const NEW_DEVICES = 100;
+type Seen = { v: number; at: number; c?: number; p?: 1; who?: string };
 const pending = new Map<string, { [device: string]: Seen }>();
 const pendingStats = new Map<string, { [day: string]: { [version: string]: [number, number] } }>();
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -469,26 +497,43 @@ const later = () => {
   timer = setTimeout(() => void flush().catch((e) => console.error(`cms app packs: ${e?.message || e}`)), 10000);
   (timer as any).unref?.();
 };
+const writeDevice = async (app: string, device: string, s: Seen, mayAdd: () => Promise<boolean>) => {
+  const d = await db();
+  const values = [s.v, s.c || 0, s.p || 0, s.at];
+  if (changed(await d.execute('UPDATE $__cms_app_device SET version = ?, cannot = ?, preview = ?, seen_at = ? WHERE app = ? AND device = ?', [...values, app, device]))) return;
+  if (await mayAdd()) await d.insertObject('$__cms_app_device', { app, device, version: s.v, cannot: s.c || 0, preview: s.p || 0, seen_at: s.at }).catch(() => undefined);
+};
+/** those of the record of the app (before 1.2) into the table */
+const moveSeen = async (info: AppPackInfo) => {
+  if (!info.seen) return;
+  for (const [device, s] of Object.entries(info.seen)) await writeDevice(info.app, device, s, async () => true);
+  await withApp(info.app, async () => {
+    const now = await appPackInfo(info.app);
+    if (!now.seen) return;
+    delete now.seen;
+    await saveInfo(now);
+  });
+};
+const usedVersions = async (info: AppPackInfo) => {
+  const rows = await (await db()).select<{ version: number }>('SELECT DISTINCT version FROM $__cms_app_device WHERE app = ? AND seen_at > ?', [info.app, Date.now() - SEEN_DAYS * 86400000]);
+  return new Set([...rows.map((r) => Number(r.version)), ...Object.values(info.seen || {}).map((s) => s.v)]);
+};
 const flush = async () => {
   timer = undefined;
   const all = [...pending];
   pending.clear();
-  for (const [app, devices] of all)
-    await withApp(app, async () => {
-      const info = await appPackInfo(app);
-      const seen = { ...(info.seen || {}), ...devices };
-      const old = Date.now() - SEEN_DAYS * 86400000;
-      const kept = Object.entries(seen)
-        .filter(([, s]) => s.at > old)
-        .sort((a, b) => b[1].at - a[1].at)
-        .slice(0, SEEN_MAX);
-      await saveInfo({ ...info, seen: Object.fromEntries(kept) });
-    });
+  for (const [app, devices] of all) {
+    const d = await db();
+    await d.execute('DELETE FROM $__cms_app_device WHERE app = ? AND seen_at < ?', [app, Date.now() - SEEN_DAYS * 86400000]);
+    let room = SEEN_MAX - Number((await d.select<{ n: number }>('SELECT COUNT(*) AS n FROM $__cms_app_device WHERE app = ?', [app]))[0]?.n || 0);
+    for (const [device, s] of Object.entries(devices))
+      await writeDevice(app, device, s, async () => room > 0 && !(s.who && (await sharedLimit.over(`new-device:${s.who}`, NEW_DEVICES, 3600))) && !!room--);
+  }
   const stats = [...pendingStats];
   pendingStats.clear();
   for (const [app, days] of stats)
-    await withApp(app, async () => {
-      const s = (await getSetting<{ days: { [day: string]: { [version: string]: [number, number] } } }>(statsOf(app))) || { days: {} };
+    await changeSetting<{ days: { [day: string]: { [version: string]: [number, number] } } }>(statsOf(app), (old) => {
+      const s = old || { days: {} };
       for (const [d, versions] of Object.entries(days)) {
         const to = (s.days[d] ||= {});
         for (const [v, [a, b]] of Object.entries(versions)) {
@@ -499,7 +544,7 @@ const flush = async () => {
       }
       const oldest = day(Date.now() - STATS_DAYS * 86400000);
       for (const d of Object.keys(s.days)) if (d < oldest) delete s.days[d];
-      await setSetting(statsOf(app), s);
+      return s;
     });
 };
 /** written now (tests; the timer otherwise) */
@@ -521,20 +566,20 @@ export const countDownload = (app: string, version: number, size: number, range:
   later();
 };
 
-// wrong preview codes: 10 an hour for a device and for an address (a device names itself)
-const tries = new Map<string, { n: number; at: number }>();
-const previewOk = (info: AppPackInfo, code: string, who: string[]) => {
+// wrong preview codes: 10 an hour for a device and for an address (a device names itself), 100 for the app from everywhere
+const previewOk = async (info: AppPackInfo, code: string, who: string[]) => {
   if (!code) return false;
-  const keys = who.filter(Boolean);
-  const fresh = keys.map((k) => {
-    const t = tries.get(k);
-    return [k, t && t.at > Date.now() - 3600000 ? t : { n: 0, at: Date.now() }] as const;
-  });
-  if (fresh.some(([, t]) => t.n >= 10)) return false;
-  if (info.preview && code === info.preview) return true;
-  if (tries.size > 100000) tries.clear();
-  for (const [k, t] of fresh) tries.set(k, { n: t.n + 1, at: t.at });
-  return false;
+  const counts: [string, number][] = [...who.filter(Boolean).map((k): [string, number] => [`preview:${k}`, 10]), [`preview-of:${info.app}`, 100]];
+  const right = !!info.preview && code === info.preview;
+  for (let i = 0; i < counts.length; i++) {
+    if (await sharedLimit.over(counts[i][0], counts[i][1], 3600)) {
+      for (const [k] of counts.slice(0, i)) sharedLimit.undo(k);
+      // (the many wrong ones of others keep nobody out who has the right one)
+      return right && i === counts.length - 1;
+    }
+  }
+  if (right) for (const [k] of counts) sharedLimit.undo(k);
+  return right;
 };
 
 /**
@@ -546,17 +591,18 @@ export const appPackUpdate = async (appName: unknown, have: number, device?: str
   const app = checkApp(appName);
   const info = await appPackInfo(app);
   const code = typeof o.preview === 'string' ? o.preview.trim() : '';
-  const ok = code ? previewOk(info, code, [device ? `d:${device}` : '', o.who ? `a:${o.who}` : '']) : false;
+  const ok = code ? await previewOk(info, code, [device ? `d:${device}` : '', o.who ? `a:${o.who}` : '']) : false;
   const latest = (ok && latestPreview(info)) || latestPack(info);
   if (device && /^[A-Za-z0-9_-]{8,64}$/.test(device) && Number.isInteger(have) && have > 0) {
     const key = `${app}\u0000${device}`;
     const cannot = Number.isInteger(o.cannot) && Number(o.cannot) > 0 ? Number(o.cannot) : 0;
     // once an hour a device (at once when it says something new)
-    const last = pending.get(app)?.[device] || info.seen?.[device];
-    if ((seenAt.get(key) || 0) < Date.now() - 3600000 || last?.v !== have || (last?.c || 0) !== cannot) {
+    const say = `${have} ${cannot} ${ok}`;
+    const last = seenAt.get(key);
+    if (!last || last.at < Date.now() - 3600000 || last.say !== say) {
       if (seenAt.size > 100000) seenAt.clear();
-      seenAt.set(key, Date.now());
-      pending.set(app, { ...(pending.get(app) || {}), [device]: { v: have, at: Date.now(), ...(cannot ? { c: cannot } : {}), ...(ok ? { p: 1 as const } : {}) } });
+      seenAt.set(key, { at: Date.now(), say });
+      pending.set(app, { ...(pending.get(app) || {}), [device]: { v: have, at: Date.now(), ...(cannot ? { c: cannot } : {}), ...(ok ? { p: 1 as const } : {}), who: o.who } });
       later();
     }
   }
@@ -579,7 +625,7 @@ export const appPackFile = async (appName: unknown, version: number, o: { previe
   const info = await appPackInfo(app);
   const v = info.versions.find((x) => x.version === version);
   if (!v || v.withdrawn || !hasFile(v)) return null;
-  if (v.preview && !previewOk(info, String(o.preview || '').trim(), [o.who ? `a:${o.who}` : ''])) return null;
+  if (v.preview && !(await previewOk(info, String(o.preview || '').trim(), [o.who ? `a:${o.who}` : '']))) return null;
   const st = await mediaStore().stat(keyOf(app, version)).catch(() => null);
   return st ? { key: st.key, size: st.size } : null;
 };
@@ -645,10 +691,16 @@ export const appPackReport = async (app: string, admin = false) => {
   const devices: { [version: number]: number } = {};
   const cannot: { [version: number]: number } = {};
   let previewing = 0;
-  for (const s of Object.values(info.seen || {})) {
-    devices[s.v] = (devices[s.v] || 0) + 1;
-    if (s.c) cannot[s.c] = (cannot[s.c] || 0) + 1;
-    if (s.p) previewing++;
+  await moveSeen(info);
+  const rows = await (await db()).select<{ version: number; cannot: number; preview: number; n: number }>(
+    'SELECT version, cannot, preview, COUNT(*) AS n FROM $__cms_app_device WHERE app = ? AND seen_at > ? GROUP BY version, cannot, preview',
+    [app, Date.now() - SEEN_DAYS * 86400000],
+  );
+  for (const r of rows) {
+    const n = Number(r.n);
+    devices[Number(r.version)] = (devices[Number(r.version)] || 0) + n;
+    if (Number(r.cannot)) cannot[Number(r.cannot)] = (cannot[Number(r.cannot)] || 0) + n;
+    if (Number(r.preview)) previewing += n;
   }
   const days = await statsSince(app, 30);
   const downloads: { [version: string]: [number, number] } = {};

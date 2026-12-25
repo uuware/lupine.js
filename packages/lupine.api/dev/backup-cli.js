@@ -144,9 +144,12 @@ const show = (run) => {
 };
 
 const download = async (name, target, key) => {
+  // the name comes from the server: only that of a backup, never a path (../../.zshrc)
+  if (!SITE_NAME.test(String(name))) throw new Error(`${JSON.stringify(name)}: not the name of a backup of a site (<app>-site-<time>.tar.gz)`);
   const out = path.resolve(args.out || '.');
   fs.mkdirSync(out, { recursive: true });
   const file = path.join(out, name);
+  if (fs.existsSync(file)) throw new Error(`${file} is there already: remove it, or --out=<another folder>`);
   await request('GET', api('/download'), { query: { name, target }, key, toFile: file });
   console.log(`saved ${file} (${mb(fs.statSync(file).size)})`);
 };
@@ -169,6 +172,7 @@ const main = async () => {
     if (done.status === 'failed') process.exit(1);
     if (args.out) {
       const from = (done.targets || []).find((t) => t.ok && t.target === 'local') || (done.targets || []).find((t) => t.ok);
+      if (!from) throw new Error('the backup is in no place it could be fetched from (see above)');
       await download(done.name, from.target, key);
     }
     return;

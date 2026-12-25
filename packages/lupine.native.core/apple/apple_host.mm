@@ -133,6 +133,76 @@ static double secondsOf(CMTime t) {
 - (void)dealloc { [self stop]; }
 @end
 
+// The requests of fetch: redirects aren't followed (src/polyfills.ts does it: other sites don't get the app's headers), the
+// answer is limited, and goes into a file as it comes when one is given
+@interface LNFetch : NSObject
+@property(nonatomic) NSMutableData* data;
+@property(nonatomic) NSFileHandle* file;
+@property(nonatomic) NSString* path;
+@property(nonatomic) double max;
+@property(nonatomic) double received;
+@property(nonatomic) NSString* problem;
+@property(nonatomic, copy) void (^done)(NSData* data, NSHTTPURLResponse* response, NSString* error);
+@end
+@implementation LNFetch
+@end
+
+@interface LNFetches : NSObject <NSURLSessionDataDelegate>
+@end
+@implementation LNFetches {
+  NSMutableDictionary<NSNumber*, LNFetch*>* _list; // only on the queue of the session
+}
+- (void)start:(NSURLSession*)session request:(NSURLRequest*)request fetch:(LNFetch*)fetch {
+  NSURLSessionDataTask* task = [session dataTaskWithRequest:request];
+  [session.delegateQueue addOperationWithBlock:^{
+    if (!self->_list) self->_list = [NSMutableDictionary dictionary];
+    self->_list[@(task.taskIdentifier)] = fetch;
+    [task resume];
+  }];
+}
+- (void)URLSession:(NSURLSession*)session task:(NSURLSessionTask*)task willPerformHTTPRedirection:(NSHTTPURLResponse*)response newRequest:(NSURLRequest*)request completionHandler:(void (^)(NSURLRequest*))next {
+  next(nil);
+}
+- (void)URLSession:(NSURLSession*)session dataTask:(NSURLSessionDataTask*)task didReceiveResponse:(NSURLResponse*)response completionHandler:(void (^)(NSURLSessionResponseDisposition))next {
+  LNFetch* f = _list[@(task.taskIdentifier)];
+  const NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse*)response).statusCode : 200;
+  f.data = [NSMutableData data];
+  if (f.path.length && status >= 200 && status < 300) {
+    NSString* part = [f.path stringByAppendingString:@".part"];
+    [NSFileManager.defaultManager createFileAtPath:part contents:nil attributes:nil];
+    f.file = [NSFileHandle fileHandleForWritingAtPath:part];
+    if (!f.file) f.problem = [@"can't write " stringByAppendingString:f.path];
+  }
+  next(f.problem ? NSURLSessionResponseCancel : NSURLSessionResponseAllow);
+}
+- (void)URLSession:(NSURLSession*)session dataTask:(NSURLSessionDataTask*)task didReceiveData:(NSData*)data {
+  LNFetch* f = _list[@(task.taskIdentifier)];
+  f.received += data.length;
+  if (f.max > 0 && f.received > f.max) f.problem = [NSString stringWithFormat:@"the answer is larger than %.0f bytes", f.max];
+  else if (f.file) {
+    @try {
+      [f.file writeData:data];
+    } @catch (NSException* e) {
+      f.problem = e.reason ?: @"can't write the file";
+    }
+  } else [f.data appendData:data];
+  if (f.problem) [task cancel];
+}
+- (void)URLSession:(NSURLSession*)session task:(NSURLSessionTask*)task didCompleteWithError:(NSError*)error {
+  LNFetch* f = _list[@(task.taskIdentifier)];
+  [_list removeObjectForKey:@(task.taskIdentifier)];
+  NSString* problem = f.problem ?: error.localizedDescription;
+  if (f.file) {
+    [f.file closeFile];
+    NSString* part = [f.path stringByAppendingString:@".part"];
+    if (!problem && rename(part.fileSystemRepresentation, f.path.fileSystemRepresentation) != 0) problem = [@"can't write " stringByAppendingString:f.path];
+    if (problem) unlink(part.fileSystemRepresentation);
+    f.data = [[[NSString stringWithFormat:@"%.0f", f.received] dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
+  }
+  f.done(f.data, (NSHTTPURLResponse*)task.response, problem);
+}
+@end
+
 namespace lupine {
 
 NSString* toNS(const Value& v) {
@@ -928,13 +998,15 @@ void AppleHost::fetch(int call, const Args& a) {
   NSURL* url = [NSURL URLWithString:toNS(arg(a, 1))];
   if (!url) return answer(call, false, std::string("bad url: ") + toString(arg(a, 1)));
   static NSURLSession* session;
+  static LNFetches* fetches;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
+    fetches = [LNFetches new];
     // cookies are up to the app
     NSURLSessionConfiguration* config = NSURLSessionConfiguration.ephemeralSessionConfiguration;
     config.HTTPCookieStorage = nil;
     config.HTTPShouldSetCookies = NO;
-    session = [NSURLSession sessionWithConfiguration:config];
+    session = [NSURLSession sessionWithConfiguration:config delegate:fetches delegateQueue:nil];
   });
   NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:url];
   request.HTTPMethod = toNS(arg(a, 0));
@@ -943,15 +1015,18 @@ void AppleHost::fetch(int call, const Args& a) {
     const auto& body = toBytes(arg(a, 3));
     request.HTTPBody = [NSData dataWithBytes:body.data() length:body.size()];
   }
-  [[session dataTaskWithRequest:request completionHandler:^(NSData* data, NSURLResponse* response, NSError* error) {
-    if (error) {
-      const std::string message = fromNS(error.localizedDescription);
+  LNFetch* f = [LNFetch new];
+  f.max = toNumber(arg(a, 4));
+  f.path = toNS(arg(a, 5));
+  f.done = ^(NSData* data, NSHTTPURLResponse* http, NSString* error) {
+    if (error || !http) {
+      const std::string message = fromNS(error ?: @"no answer");
       dispatch_async(dispatch_get_main_queue(), ^{ answer(call, false, message); });
       return;
     }
-    NSHTTPURLResponse* http = (NSHTTPURLResponse*)response;
-    NSMutableString* head = [NSMutableString stringWithFormat:@"%ld\n%@", (long)http.statusCode, http.URL.absoluteString];
-    [http.allHeaderFields enumerateKeysAndObjectsUsingBlock:^(id key, id value, BOOL*) { [head appendFormat:@"\n%@: %@", key, value]; }];
+    const long status = [http isKindOfClass:NSHTTPURLResponse.class] ? (long)http.statusCode : 200; // data:
+    NSMutableString* head = [NSMutableString stringWithFormat:@"%ld\n%@", status, http.URL.absoluteString];
+    if ([http isKindOfClass:NSHTTPURLResponse.class]) [http.allHeaderFields enumerateKeysAndObjectsUsingBlock:^(id key, id value, BOOL*) { [head appendFormat:@"\n%@: %@", key, value]; }];
     NSData* headData = [head dataUsingEncoding:NSUTF8StringEncoding];
     const uint32_t size = (uint32_t)headData.length;
     std::vector<uint8_t> out(4 + headData.length + data.length);
@@ -960,7 +1035,8 @@ void AppleHost::fetch(int call, const Args& a) {
     std::memcpy(out.data() + 4 + headData.length, data.bytes, data.length);
     Value result = makeBytes(std::move(out));
     dispatch_async(dispatch_get_main_queue(), ^{ answer(call, true, result); });
-  }] resume];
+  };
+  [fetches start:session request:request fetch:f];
 }
 
 void AppleHost::call(int call, const std::string& name, const Args& a) {

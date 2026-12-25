@@ -2,12 +2,14 @@
 
 #include <ace/xcomponent/native_interface_xcomponent.h>
 #include <multimedia/player_framework/avplayer.h>
+#include <multimedia/player_framework/avmedia_source.h>
 #include <multimedia/player_framework/avplayer_base.h>
 #include <multimedia/player_framework/native_avformat.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <map>
 #include <sys/stat.h>
@@ -138,9 +140,43 @@ VideoPlayer::~VideoPlayer() {
   api_->disposeNode(surface_);
 }
 
-void VideoPlayer::setSource(const std::string& src) {
-  if (src == src_) return;
+// "Name: value" lines with the requests of the player: since API 23, found at run time (the app also starts on older ones)
+static OH_AVErrCode withHeaders(OH_AVPlayer* player, const std::string& url, const std::string& headers) {
+  using Create = OH_AVHttpHeader* (*)();
+  using Add = OH_AVErrCode (*)(OH_AVHttpHeader*, const char*, const char*);
+  using Source = OH_AVMediaSource* (*)(const char*, OH_AVHttpHeader*);
+  using Set = OH_AVErrCode (*)(OH_AVPlayer*, OH_AVMediaSource*);
+  using EndHeader = OH_AVErrCode (*)(OH_AVHttpHeader*);
+  using EndSource = OH_AVErrCode (*)(OH_AVMediaSource*);
+  static void* sources = dlopen("libavmedia_source.so", RTLD_NOW);
+  static void* players = dlopen("libavplayer.so", RTLD_NOW);
+  static const auto create = sources ? reinterpret_cast<Create>(dlsym(sources, "OH_AVHttpHeader_Create")) : nullptr;
+  static const auto add = sources ? reinterpret_cast<Add>(dlsym(sources, "OH_AVHttpHeader_AddRecord")) : nullptr;
+  static const auto source = sources ? reinterpret_cast<Source>(dlsym(sources, "OH_AVMediaSource_CreateWithUrl")) : nullptr;
+  static const auto endHeader = sources ? reinterpret_cast<EndHeader>(dlsym(sources, "OH_AVHttpHeader_Destroy")) : nullptr;
+  static const auto endSource = sources ? reinterpret_cast<EndSource>(dlsym(sources, "OH_AVMediaSource_Destroy")) : nullptr;
+  static const auto set = players ? reinterpret_cast<Set>(dlsym(players, "OH_AVPlayer_SetMediaSource")) : nullptr;
+  if (!create || !add || !source || !endHeader || !endSource || !set) return AV_ERR_UNSUPPORT;
+  OH_AVHttpHeader* list = create();
+  if (!list) return AV_ERR_NO_MEMORY;
+  for (size_t at = 0; at < headers.size();) {
+    const size_t end = std::min(headers.find('\n', at), headers.size());
+    const std::string line = headers.substr(at, end - at);
+    const size_t colon = line.find(':');
+    if (colon != std::string::npos) add(list, line.substr(0, colon).c_str(), line.substr(std::min(line.find_first_not_of(' ', colon + 1), line.size())).c_str());
+    at = end + 1;
+  }
+  OH_AVMediaSource* from = source(url.c_str(), list);
+  const OH_AVErrCode result = from ? set(player, from) : AV_ERR_INVALID_VAL;
+  if (from) endSource(from);
+  endHeader(list);
+  return result;
+}
+
+void VideoPlayer::setSource(const std::string& src, const std::string& headers) {
+  if (src == src_ && headers == headers_) return;
   src_ = src;
+  headers_ = headers;
   close();
   if (!src_.empty()) open();
 }
@@ -160,7 +196,7 @@ void VideoPlayer::open() {
     if (!got) return fail("can't open " + src_);
     set = OH_AVPlayer_SetFDSource(player_, asset_.fd, asset_.start, asset_.length);
   } else if (src_.compare(0, 7, "http://") == 0 || src_.compare(0, 8, "https://") == 0) {
-    set = OH_AVPlayer_SetURLSource(player_, src_.c_str());
+    set = headers_.empty() ? OH_AVPlayer_SetURLSource(player_, src_.c_str()) : withHeaders(player_, src_, headers_);
   } else {
     const std::string path = src_.compare(0, 7, "file://") == 0 ? src_.substr(7) : src_;
     fd_ = ::open(path.c_str(), O_RDONLY);

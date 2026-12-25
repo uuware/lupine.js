@@ -69,6 +69,9 @@ npm run start-production   # node dist/server_root/server/server-loader.js --env
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug` |
 | `LOG_OUT_TO_FILE`, `LOG_OUT_TO_CONSOLE` | `true` | where logs go |
 | `WS_MAX_CONNECTIONS`, `WS_MAX_PER_IP` | `200`, `20` | WebSockets of one app ([Realtime](realtime)) |
+| `MAX_REQUESTS_PER_IP` | `40` | requests of one address being processed at the same time, in each worker; `0`: no limit |
+| `STRICT_HOSTS` | | `true`: subdomains are of others ([Security](security)) |
+| `SHARED_LIMITS` | | `db`: several servers count limits together ([Security](security)) |
 | `TEMP_MAX_ENTRIES` | `10000` | temporary values of one app ([Database](database)) |
 | `CLIENT_IP_HEADER`, `TRUSTED_PROXY_IPS` | `x-real-ip` | the address of the client behind a proxy ([Security](security)) |
 
@@ -104,6 +107,7 @@ The primary process starts one worker per CPU core (one with `NODE_ENV=developme
 | --- | --- | --- |
 | request body | 5 MB, then 403 | `setMaxRequestSize(bytes)` |
 | requests at the same time | 100, then 503 | `setMaxRequestCount(n)` |
+| of them from one address | 40, then 503 | `MAX_REQUESTS_PER_IP` |
 | a request without data | 30 s | `setRequestTimeout(ms)` |
 | headers / whole request | 20 s / 120 s | `REQUEST_TIMEOUT_SECONDS` |
 | `Server` header | `nginx/1.19.2` | `setServerName(name)` |

@@ -368,6 +368,11 @@ export const call = async (name: string, args: any[]): Promise<any> => {
       }
       const r = await p(wx.request, { url, method, header, data: body === undefined || body === null || body === '' ? undefined : body, responseType: 'arraybuffer', dataType: 'other' });
       const data = r.data instanceof ArrayBuffer ? r.data : enc(typeof r.data === 'string' ? r.data : JSON.stringify(r.data)).buffer;
+      if (args[4] > 0 && data.byteLength > args[4]) throw new Error(`the answer is larger than ${args[4]} bytes`);
+      if (args[5] && r.statusCode >= 200 && r.statusCode < 300) {
+        await call('fs.write', [args[5], data]);
+        return packReply(r.statusCode, url, r.header, enc(String(data.byteLength)).buffer);
+      }
       return packReply(r.statusCode, url, r.header, data);
     }
     // files
@@ -473,8 +478,35 @@ const timezone = () => {
   return Number.isInteger(hours) ? `Etc/GMT${hours > 0 ? '-' : '+'}${Math.abs(hours)}` : 'UTC';
 };
 
+// Random numbers come later here (wx.getRandomValues), crypto.getRandomValues gives them at once: some are kept ready
+const POOL = 4096;
+let random = new Uint8Array(0);
+let filling = false;
+const fillRandom = () => {
+  if (filling || random.length >= POOL / 2 || !wx.getRandomValues) return;
+  filling = true;
+  wx.getRandomValues({
+    length: POOL,
+    success: (r: any) => (random = new Uint8Array(r.randomValues)),
+    complete: () => (filling = false),
+  });
+};
+fillRandom();
+const randomBytes = (size: number): ArrayBuffer => {
+  if (random.length < size) {
+    fillRandom();
+    throw new Error(size > POOL ? `random numbers: ${POOL} at most here` : 'random numbers: not ready yet, or this version of the app has none');
+  }
+  const bytes = random.slice(0, size);
+  random = random.slice(size);
+  fillRandom();
+  return bytes.buffer;
+};
+
 export const callSync = (name: string, args: any[]): any => {
   switch (name) {
+    case 'random.bytes':
+      return randomBytes(Number(args[0]) || 0);
     case 'launchArgs':
       return '';
     case 'device.info': {

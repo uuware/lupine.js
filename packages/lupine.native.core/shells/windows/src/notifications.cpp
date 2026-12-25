@@ -128,7 +128,7 @@ class Tray {
       if (l != NIN_BALLOONTIMEOUT) {
         if (IsIconic(tray->window_)) ShowWindow(tray->window_, SW_RESTORE);
         SetForegroundWindow(tray->window_);
-        tray->modules_.emit("notification", tray->shown_);
+        tray->modules_.emit("notification", "\x01" "local\n" + tray->shown_);
       }
       return 0;
     }

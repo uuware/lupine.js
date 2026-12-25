@@ -46,6 +46,9 @@ export const sanitizeUrlAttr = (value: any, name = 'href'): string | any => {
 };
 export const sanitizeAttr = (name: string, value: any) => (URL_ATTRS.has(name.toLowerCase()) ? sanitizeUrlAttr(value, name) : value);
 
+/** <iframe srcdoc={text}>: text from data would be a page of the site itself, whose scripts have its session */
+export const SRCDOC = 'srcdoc: use dangerouslySetSrcdoc={html} (its scripts run as those of the site; with sandbox they have nothing of it)';
+
 const htmlAttrEscapes: Record<string, string> = { '&': '&amp;', '"': '&quot;', "'": '&#39;', '<': '&lt;', '>': '&gt;' };
 export const escapeAttr = (value: any) => String(value).replace(/[&"'<>]/g, (ch) => htmlAttrEscapes[ch]);
 

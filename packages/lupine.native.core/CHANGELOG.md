@@ -11,6 +11,18 @@
 - Web: a `WebView` with `html` runs in a sandbox, apart from the site.
 - Packs: an entry that would need more memory than its bytes can hold (or over 128 MB) is refused when the pack is opened; on Windows no entry can name another drive.
 - The CMake option `LUPINE_TESTING` is off unless asked for (`lupine-native` always said it).
+- `fetch` follows redirects itself, on all platforms alike: `Authorization` and `Cookie` don't go on to another site, `https` never to `http`; `redirect: 'manual' | 'error'`. Header names and values, methods and addresses (`http`, `https`) are checked. An answer may have 256 MB (`maxBytes`).
+- `files.download` writes the file as it comes; a download that breaks off leaves no file.
+- `crypto.getRandomValues` and `crypto.randomUUID` with the random numbers of the system.
+- `WebView`: `onMessage(text, { origin, mainFrame })` says which page has sent a message; `origins` lets only those through. Android apps with a `WebView` get `androidx.webkit` for it.
+- `onNotification`: `source` (`local`, `push` or `unknown`). On Android and HarmonyOS another app can make up a tap: it is `unknown`. Data that isn't JSON doesn't throw.
+- `openURL` answers whether the address was one that may be opened.
+- Sound files that say impossible things of themselves (1 Hz, 384 MHz, hours of silence) are refused instead of using up the memory.
+- `WebSocket`: names of protocols are checked; on Android a frame that says it is huge closes the connection instead of ending the app.
+- Windows: messages of other programs are checked before they are read; a `WebView` gets only the files in `assets/`.
+- HarmonyOS: `WebSocket`; `headers` of `Video` (API 23) and of an `Image` that changes them; fields without padding of their own, readable in dark mode, with `placeholderColor`, and no `onChangeText` for what the app has set; a page shorter than its `ScrollView` is at the top; `haptics` doesn't fail when they are turned off.
+- A new environment takes the tested version of Hermes, whose files are checked with checksums of this package (`lupine-native hermes --update`: the newest). The Docker image checks Android's tools.
+- Tests on a phone (mini games, mini programs): the runner takes only what has the key of the run, and listens to this computer only when the phone is on USB.
 - **Upgrade:** a desktop app that opens another app's scheme calls `allowLinkSchemes('thatscheme')` once.
 
 ## 1.1.9 — 2026-12-20

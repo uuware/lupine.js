@@ -28,6 +28,20 @@ test('HostToPath Domain Resolution', async (t) => {
     assert.equal(HostToPath.findHostPath('demo.local')?.appName, 'demo');
   });
 
+  await t.test('STRICT_HOSTS: only the hosts that are named, and *.', () => {
+    process.env.STRICT_HOSTS = 'true';
+    try {
+      HostToPath.setHostToPathList([createMockProp('shop', ['example.com', '*.shop.example.com', 'example.com/s'])]);
+      assert.equal(HostToPath.findHostPath('example.com')?.appName, 'shop');
+      assert.equal(HostToPath.findHostPath('a.shop.example.com')?.appName, 'shop');
+      assert.equal(HostToPath.findHostPath('user1.example.com'), undefined);
+      assert.equal(HostToPath.findHostPath('user1.example.com', '/s/1'), undefined);
+    } finally {
+      delete process.env.STRICT_HOSTS;
+    }
+    assert.equal(HostToPath.findHostPath('user1.example.com')?.appName, 'shop');
+  });
+
   await t.test('Should match subdomains using string.endsWith (Line 26)', () => {
     HostToPath.setHostToPathList([
       createMockProp('corp', ['internal.company.com']),

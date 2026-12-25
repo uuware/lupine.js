@@ -135,3 +135,5 @@ import logo from './logo.svg';
 
 const Logo = () => <span class='logo' dangerouslySetInnerHTML={sanitizeSvgContent(logo)}></span>;
 ```
+
+把别人的 SVG（上传、导入的）放进页面时，用 `sanitizeSvgContent(svg, { inline: true })`：去掉会影响整个页面的 `<style>` 和 class。

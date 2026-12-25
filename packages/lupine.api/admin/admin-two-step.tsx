@@ -1,6 +1,6 @@
 import { createField } from 'lupine.web';
 import { encodeQR } from 'lupine.native.components/qrcode';
-import { adminCall, AdminPage, attempt, Button, Card, confirmSheet, copyText, createLoad, Field, Notice, openDialog, promptSheet, when } from './ui/admin-ui';
+import { adminCall, AdminPage, attempt, Button, Card, confirmSheet, copyText, createLoad, Field, Notice, openDialog, promptSheet, toast, when } from './ui/admin-ui';
 
 /** a QR code as SVG (dark on white, as scanners want it) */
 const QrSvg = (p: { text: string; size?: number }) => {
@@ -96,6 +96,10 @@ const openSetup = async (onDone: () => void) => {
 /** each admin turns on their own: a code of an authenticator app after the password */
 export const AdminTwoStepPage = () => {
   const data = createLoad(() => adminCall('/two-step/status'));
+  const endOthers = async () => {
+    if (!(await confirmSheet('Sign out the other devices?', 'Sign out'))) return;
+    if (await attempt(async () => (await adminCall('/two-step/end-others', {}), true))) toast('Done');
+  };
   const onOff = async () => {
     const code = await promptSheet('A code of the app (or a backup code) to turn it off');
     if (!code) return;
@@ -144,6 +148,19 @@ export const AdminTwoStepPage = () => {
             </p>
           )
         }
+      </Card>
+      <Card
+        title='Other devices'
+        actions={() => (
+          <Button kind='ghost' onClick={endOthers}>
+            Sign out the other devices
+          </Button>
+        )}
+      >
+        <p class='adm-hint'>
+          Ends your sign-ins in all other browsers, also those of a cookie that somebody copied. You stay signed in here.
+          Changing the two-step sign-in does the same.
+        </p>
       </Card>
     </AdminPage>
   );

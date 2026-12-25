@@ -724,7 +724,7 @@ void WinHost::call(int call, const std::string& name, const Args& a) {
     std::replace(p.begin(), p.end(), L'/', L'\\');
     return p;
   };
-  if (name == "http.fetch") return work(call, [a] { return makeBytes(httpFetch(toString(arg(a, 0)), toString(arg(a, 1)), toString(arg(a, 2)), toBytes(arg(a, 3)))); });
+  if (name == "http.fetch") return work(call, [a] { return makeBytes(httpFetch(toString(arg(a, 0)), toString(arg(a, 1)), toString(arg(a, 2)), toBytes(arg(a, 3)), false, toNumber(arg(a, 4)), toString(arg(a, 5)))); });
   if (name == "image.load") {
     return images_.load(text(0), text(1), [this, call](BitmapRef bitmap, const std::string& error) {
       if (!runtime_) return;

@@ -45,6 +45,24 @@ describe('renderToHtml', () => {
     assert.equal(await html(<ul><For each={['a', 'b']}>{(s: string) => <li>{s}</li>}</For></ul>), '<ul><li>a</li><li>b</li></ul>');
   });
 
+  it('style, css and srcdoc: what a value from data can not do', async () => {
+    const warn = console.warn;
+    const said: string[] = [];
+    console.warn = (text: string) => said.push(text);
+    try {
+      const bad = 'red;position:fixed;inset:0';
+      assert.equal(await html(<div style={{ color: bad, width: 3, background: 'url(data:image/png;base64,AA==)' }}></div>), '<div style="width:3px;background:url(data:image/png;base64,AA==);"></div>');
+      assert.ok(!(await html(<div css={{ color: 'red}body{display:none' }}></div>)).includes('display:none'));
+      const page = '<script>alert(1)</script>';
+      const props: any = { srcdoc: page, srcDoc: page };
+      assert.equal(await html(<iframe {...props}></iframe>), '<iframe></iframe>');
+      assert.equal(await html(<iframe sandbox='allow-scripts' dangerouslySetSrcdoc='<b>"x"</b>'></iframe>), '<iframe sandbox="allow-scripts" srcdoc="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"></iframe>');
+      assert.equal(said.length, 4);
+    } finally {
+      console.warn = warn;
+    }
+  });
+
   it('the css prop: own styles in a <style> first, & in class names below', async () => {
     const out = await html(<div css={{ '.&-item': { color: 'blue' } }}><i class='&-item'></i></div>);
     const id = out.match(/^<div class="(l\w+)">/)?.[1];

@@ -65,7 +65,7 @@ class PushService : FirebaseMessagingService() {
     val n = message.notification ?: return
     channel(this)
     val id = message.messageId ?: System.currentTimeMillis().toString()
-    val open = Intent(id, null, this, MainActivity::class.java).putExtra("lupine.notification", message.data["lupine.notification"] ?: "push\n{}")
+    val open = TapKey.mark(this, Intent(id, null, this, MainActivity::class.java).putExtra("lupine.notification", message.data["lupine.notification"] ?: "push\n{}"), "push")
     val manager = getSystemService(NotificationManager::class.java)
     manager.notify(
       id, 0,

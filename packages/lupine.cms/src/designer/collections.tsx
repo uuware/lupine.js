@@ -752,6 +752,10 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
                 <input class='cms-input cms-code' value={f.accept || ''} placeholder={f.type === 'image' ? '.jpg,.png' : '.pdf,.docx'} onInput={(e: any) => set({ accept: String(e.target.value).trim() || undefined })} />
                 <input class='cms-input' type='number' step='0.1' style='max-width:90px' value={f.maxSize ?? ''} placeholder='4.8' onInput={(e: any) => set({ maxSize: num(e.target.value) })} />
               </div>
+              <label>
+                <input type='checkbox' checked={!!f.private} onChange={(e: any) => set({ private: e.target.checked || undefined })} />{' '}
+                {T('collections.privateFile', 'Private: only who may read this field gets the file (its address ends after an hour or two); for files uploaded from now on')}
+              </label>
             </Row>
           ) : null}
           {f.type === 'select' ? (
@@ -1182,13 +1186,30 @@ export const CmsCollectionsPanel = (p: { initial?: string; designUrl?: string } 
             <div class='cms-line'>
               <input class='cms-input' value={typeof v === 'string' ? v : ''} ref={(el: any) => (imageInputs[f.name] = el)} onInput={(e: any) => set(f.name, e.target.value)} />
               {typeof v === 'string' && v && f.type === 'file' ? <a class='cms-btn' href={v} target='_blank'>{T('collections.open', 'Open')}</a> : null}
-              <button class='cms-btn' onClick={() => openMediaLibrary({ only: f.type === 'image' ? 'image' : undefined, pick: (url) => (set(f.name, url), imageInputs[f.name] && (imageInputs[f.name].value = url), reopen()) })}>{T('collections.choose', 'Choose…')}</button>
+              {f.private ? (
+                <button class='cms-btn' onClick={() => uploadPrivate(f.name, (url) => (set(f.name, url), imageInputs[f.name] && (imageInputs[f.name].value = url), reopen()))}>{T('collections.upload', 'Upload…')}</button>
+              ) : (
+                <button class='cms-btn' onClick={() => openMediaLibrary({ only: f.type === 'image' ? 'image' : undefined, pick: (url) => (set(f.name, url), imageInputs[f.name] && (imageInputs[f.name].value = url), reopen()) })}>{T('collections.choose', 'Choose…')}</button>
+              )}
             </div>
           );
       }
       return <input class='cms-input' type={f.type === 'email' ? 'email' : 'text'} value={v === null || v === undefined ? '' : String(v)} onInput={(e: any) => set(f.name, e.target.value)} />;
     };
     const imageInputs: { [k: string]: any } = {};
+    /** a file of a private field: never in the media library, which everybody can load from */
+    const uploadPrivate = (field: string, done: (url: string) => void) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        const r = await fetch(`/api/cms/upload?c=${encodeURIComponent(def.name)}&f=${encodeURIComponent(field)}&name=${encodeURIComponent(file.name)}`, { method: 'POST', credentials: 'include', body: file }).then((x) => x.json(), (e) => ({ status: 'error', message: String(e?.message || e) }));
+        if (r.status !== 'ok') return setError(r.message || r.code);
+        done(r.url);
+      };
+      input.click();
+    };
     const saveIt = async () => {
       const data: { [k: string]: unknown } = {};
       const errs: { [k: string]: string } = {};
@@ -1486,7 +1507,7 @@ const ByKeyRow = (p: { def: () => CollectionDef | null; change: (fn: (d: Collect
         {() =>
           cfg() ? (
             <div style='display:flex;flex-direction:column;gap:6px;padding-left:20px'>
-              <label class='cms-hint'>{T('collections.byKeyField', 'The code')}</label>
+              <label class='cms-hint'>{T('collections.byKeyFieldLong', 'The code (at least 8 random characters, e.g. {{code(10)}}: a short one can be guessed)')}</label>
               <select class='cms-input' onChange={(e: any) => set({ ...cfg()!, field: e.target.value })}>
                 {keys().map((k) => <option value={k} selected={untrack(cfg)!.field === k}>{k}</option>)}
               </select>

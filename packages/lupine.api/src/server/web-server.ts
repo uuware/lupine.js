@@ -72,7 +72,8 @@ export class WebServer {
   }
 
   // A slow client can't keep a place for long (a request counts in MAX_REQUEST_COUNT until it ends): the whole request,
-  // headers and body, within REQUEST_TIMEOUT_SECONDS (120), the headers within 20 s. The answer may take longer.
+  // headers and body, within REQUEST_TIMEOUT_SECONDS (120), the headers within 20 s. The answer may take longer, as long
+  // as it moves: when the client takes nothing of it for 30 to 60 s the connection ends (the timeout of the request).
   private limitSlowRequests(server: http.Server | https.Server) {
     const seconds = parseInt(process.env['REQUEST_TIMEOUT_SECONDS'] || '', 10);
     server.requestTimeout = (seconds > 0 ? seconds : 120) * 1000;

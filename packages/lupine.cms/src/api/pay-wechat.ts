@@ -119,7 +119,7 @@ export const wechatProvider = (o: WechatPayOptions = {}): PaymentProvider => {
       } catch {
         return null;
       }
-      if (t.mchid !== k.mchId) return null;
+      if (t.mchid !== k.mchId || (k.appId && t.appid !== k.appId)) return null;
       if (t.trade_state === 'SUCCESS') return { token: t.out_trade_no, status: 'paid', ref: t.transaction_id, amount: Number(t.amount?.total), currency: t.amount?.currency || 'CNY', answer };
       if (t.trade_state === 'CLOSED' || t.trade_state === 'PAYERROR' || t.trade_state === 'REVOKED') return { token: t.out_trade_no, status: 'failed', ref: t.transaction_id, answer };
       return { ignore: true, answer };

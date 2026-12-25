@@ -18,7 +18,8 @@ export interface AppleIdentity {
 
 export const AppleSignIn = {
   available: () => Platform.OS === 'ios' || Platform.OS === 'macos',
-  signIn: async (): Promise<AppleIdentity> => JSON.parse(await native.call('apple.signIn')),
+  /** nonce: a random text of your server for this sign-in (default: one of the device); the token has its SHA-256 */
+  signIn: async (p: { nonce?: string } = {}): Promise<AppleIdentity> => JSON.parse(await native.call('apple.signIn', p.nonce || '')),
 };
 
 const NativeButton = nativeView<any>('apple.button');

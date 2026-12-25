@@ -104,14 +104,14 @@ useAlipayPayments();
 
 `PAY_ORIGIN`（`https://shop.example.com`）是告诉支付方的网站地址（回调、付完回来）；不写就用付款人访问的地址。每个回调都会检查：签名，以及金额和币种是不是这笔付款的。自己的支付方：`definePaymentProvider({ name, start(p, ctx), notify(req) })`，`ctx` 里有 `returnUrl`、`notifyUrl`、`ip`、`userAgent`。
 
-**App 内购买**（App Store、Google Play）走 RevenueCat（App 里用 `lupine.native.plugins/purchases`，用 `Purchases.logIn('m12')` 把会员登录进去）。它的 webhook 给会员加、减角色：
+**App 内购买**（App Store、Google Play）走 RevenueCat（App 里用 `lupine.native.plugins/purchases`，用 `Purchases.logIn(purchaseId)` 把会员登录进去，`purchaseId` 来自 `/api/cms/member/me`，别人猜不到）。它的 webhook 给会员加、减角色：
 
 ```ts
 import { useRevenueCat } from 'lupine.cms/revenuecat';
 useRevenueCat({ roles: { premium: 'vip' } }); // 权益 → 角色；默认权益的 id 就是角色
 ```
 
-RevenueCat 的 webhook 填 `https://<站点>/api/cms/hook/revenuecat`，Authorization 头写 `.env` 的 `REVENUECAT_WEBHOOK_AUTH`。购买、续订加角色，订阅结束或退款去掉角色，转移时跟着转；沙箱购买（TestFlight、测试账号）只在开发服务器上算数，或者设置 `sandbox: true`；`admin`、`editor`、`staff` 除非写在 `roles` 里，否则不会给。页面、集合、流程按角色多给看的内容。自己写的代码钩子：`defineCmsWebhook(name, handler)`（`/api/cms/hook/<name>`）。
+RevenueCat 的 webhook 填 `https://<站点>/api/cms/hook/revenuecat`，Authorization 头写 `.env` 的 `REVENUECAT_WEBHOOK_AUTH`。设了 `REVENUECAT_SECRET_KEY`（sk_…）时，每次收到事件都去问 RevenueCat 会员现在有什么，按它设置角色（换成更低的档、转移都能对上）；不设时只看事件。仍用 `m12` 登录的旧 App 照常可用，`plainIds: false` 可以停用。购买、续订加角色，订阅结束或退款去掉角色，转移时跟着转；沙箱购买（TestFlight、测试账号）只在开发服务器上算数，或者设置 `sandbox: true`；`admin`、`editor`、`staff` 除非写在 `roles` 里，否则不会给。页面、集合、流程按角色多给看的内容。自己写的代码钩子：`defineCmsWebhook(name, handler)`（`/api/cms/hook/<name>`）。
 
 ## 推送到应用
 

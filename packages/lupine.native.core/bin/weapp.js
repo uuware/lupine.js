@@ -374,8 +374,11 @@ const uploadAssets = async (dir, base, token) => {
   const crypto = require('crypto');
   const url = base.replace(/\/+$/, '');
   if (!token) throw new Error('--upload-assets: the key of the server, --token-file=<file> (its first line) or LUPINE_ASSETS_TOKEN');
+  // the key goes with every request: over a checked connection, and never on to where the server sends us
+  if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/.test(url)) throw new Error(`--upload-assets: the key would go unencrypted to ${url} (https://)`);
   const post = async (pathName, body) => {
-    const r = await fetch(`${url}/${pathName}`, { method: 'POST', body });
+    const r = await fetch(`${url}/${pathName}`, { method: 'POST', body, redirect: 'manual' });
+    if (r.status >= 300 && r.status < 400) throw new Error(`${url} sends on to another address (${r.status}): nothing was sent there, use the last address`);
     const json = await r.json().catch(() => ({ status: 'error', message: `HTTP ${r.status}` }));
     if (json.status !== 'ok') throw new Error(`${url}/${pathName}: ${json.message || r.status}`);
     return json;

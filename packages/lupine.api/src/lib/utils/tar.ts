@@ -100,13 +100,23 @@ export class TarWriter {
 }
 
 const field = (h: Buffer, start: number, len: number) => h.subarray(start, start + len).toString('utf8').replace(/\0.*$/s, '');
-const octal = (h: Buffer, start: number, len: number) => parseInt(field(h, start, len).trim() || '0', 8);
+const octal = (h: Buffer, start: number, len: number) => {
+  const text = field(h, start, len).trim() || '0';
+  // (another way to write a size, or a damaged header: the rest would be read at the wrong places)
+  if (!/^[0-7]+$/.test(text)) throw new Error('tar: a damaged header');
+  return parseInt(text, 8);
+};
+const MAX_PAX = 64 * 1024;
 
-/** the paths of a pax header */
+/** the path of a pax header: records "<their length> <key>=<value>\n" */
 const paxPath = (data: Buffer) => {
-  for (const line of data.toString('utf8').split('\n')) {
-    const m = /^\d+ path=(.*)$/s.exec(line);
-    if (m) return m[1];
+  for (let at = 0; at < data.length; ) {
+    const space = data.indexOf(32, at);
+    const len = space > at ? Number(data.toString('latin1', at, space)) : 0;
+    if (!Number.isInteger(len) || len <= space - at + 1 || at + len > data.length) throw new Error('tar: a damaged header');
+    const record = data.toString('utf8', space + 1, at + len - 1);
+    if (record.startsWith('path=')) return record.slice(5);
+    at += len;
   }
   return '';
 };
@@ -120,9 +130,11 @@ export const safeTarPath = (name: string) => {
 
 /**
  * Reads the files of a tar stream into a folder (made when needed), each with its sha256 and size; other entries
- * (folders, links) are skipped. Paths that would leave the folder make it fail.
+ * (folders, links) are skipped. Paths that would leave the folder make it fail, and more than the options say (a small
+ * file can hold a very big one).
  */
-export const extractTar = async (input: Readable, dir: string) => {
+export const extractTar = async (input: Readable, dir: string, { maxBytes = Infinity, maxFiles = 1000000 }: { maxBytes?: number; maxFiles?: number } = {}) => {
+  let bytes = 0;
   const files: { path: string; size: number; sha256: string }[] = [];
   let buf: Buffer = Buffer.alloc(0);
   let longName = '';
@@ -172,6 +184,8 @@ export const extractTar = async (input: Readable, dir: string) => {
       const prefix = field(h, 345, 155);
       const name = longName || (prefix ? `${prefix}/${field(h, 0, 100)}` : field(h, 0, 100));
       if (type !== 'x' && type !== 'g') longName = '';
+      else if (size > MAX_PAX) throw new Error('tar: a damaged header');
+      if ((bytes += size) > maxBytes || files.length >= maxFiles) throw new Error('tar: there is more in it than may be unpacked');
       entry = { name, type, left: size, padding: (BLOCK - (size % BLOCK)) % BLOCK };
       if (type === 'x') entry.pax = [];
       else if (type === '0' || type === '7') {

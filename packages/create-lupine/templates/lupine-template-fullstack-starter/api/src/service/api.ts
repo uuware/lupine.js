@@ -13,6 +13,7 @@ import {
   appAdminHookSetCookie,
   appAdminHookCheckLogin,
   appAdminHookLogout,
+  appAdminHookEndOthers,
 } from './user-api';
 import { writeSetting } from './setting-api';
 import { addCfgFile, serveCfgImage } from './admin-api';
@@ -27,6 +28,7 @@ const patchAdminLogin = () => {
   adminApiHelper.setAppAdminHookSetCookie(appAdminHookSetCookie);
   adminApiHelper.setAppAdminHookCheckLogin(appAdminHookCheckLogin);
   adminApiHelper.setAppAdminHookLogout(appAdminHookLogout);
+  adminApiHelper.setAppAdminHookEndOthers(appAdminHookEndOthers);
 };
 
 export class Api implements IApiBase {

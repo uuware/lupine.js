@@ -6,7 +6,9 @@ import { LupinePlugin } from '../Plugin';
 
 // HarmonyOS has no RevenueCat: the same calls with IAP Kit of AppGallery (products in AppGallery Connect). What
 // RevenueCat adds on its server is not there: entitlements are the ids of the products that the user owns now, and
-// offerings are not available (products() and purchase() instead). Purchases are finished at once, as RevenueCat does.
+// offerings are not available (products() and purchase() instead). Nobody has checked a purchase then: a server has to do
+// it with the text that AppGallery has signed (signed). Purchases are finished at once, or by the app when its server has
+// them (finish: 'manual'; what is not finished comes again with unfinished()).
 
 class Product {
   id: string = '';
@@ -29,6 +31,9 @@ class Customer {
 class Purchase {
   productId: string = '';
   transactionId: string = '';
+  // for the server: the token for the interfaces of IAP Kit, and the JWS of the order or the subscription
+  purchaseToken: string = '';
+  signed: string = '';
   customer: Customer = new Customer();
 }
 // what purchaseData has (JSON), and the payload of its JWS
@@ -97,7 +102,12 @@ export class PurchasesPlugin implements LupinePlugin {
         case 'purchases.products':
           return JSON.stringify(await this.products(text(0).split(',').filter((s) => s.length > 0), a[1] === true));
         case 'purchases.purchase':
-          return JSON.stringify(await this.purchase(text(0), a[1] === true));
+          return JSON.stringify(await this.purchase(text(0), a[1] === true, text(2) === 'manual'));
+        case 'purchases.unfinished':
+          return JSON.stringify(await this.unfinished());
+        case 'purchases.finish':
+          await this.finish(text(0), text(1), text(2));
+          return null;
         case 'purchases.customerInfo':
         case 'purchases.restore':
           return JSON.stringify(await this.customer());
@@ -133,19 +143,49 @@ export class PurchasesPlugin implements LupinePlugin {
     return out;
   }
 
-  private async purchase(id: string, subscription: boolean): Promise<Purchase> {
+  private purchaseOf(data: string, id: string): Purchase {
+    const d = JSON.parse(data) as PurchaseData;
+    const order = orderOf(data);
+    const p = new Purchase();
+    p.productId = order.productId ?? id;
+    p.transactionId = order.purchaseOrderId ?? '';
+    p.purchaseToken = order.purchaseToken ?? '';
+    p.signed = d.jwsPurchaseOrder ?? d.jwsSubscriptionStatus ?? '';
+    return p;
+  }
+
+  // paid, but not finished: the app was closed, or its server could not be reached
+  private async unfinished(): Promise<Purchase[]> {
+    const out: Purchase[] = [];
+    for (const type of [iap.ProductType.CONSUMABLE, iap.ProductType.NONCONSUMABLE, iap.ProductType.AUTORENEWABLE]) {
+      let token: string | undefined = undefined;
+      do {
+        const r: iap.QueryPurchaseResult = await iap.queryPurchases(this.context, { productType: type, queryType: iap.PurchaseQueryType.UNFINISHED, continuationToken: token });
+        const list: string[] = r.purchaseDataList ?? [];
+        for (const data of list) out.push(this.purchaseOf(data, ''));
+        token = r.continuationToken;
+      } while (token);
+    }
+    return out;
+  }
+
+  private async finish(id: string, orderId: string, purchaseToken: string): Promise<void> {
+    let type = iap.ProductType.AUTORENEWABLE;
+    if ((await this.query([id], iap.ProductType.NONCONSUMABLE)).length > 0) type = iap.ProductType.NONCONSUMABLE;
+    else if ((await this.query([id], iap.ProductType.CONSUMABLE)).length > 0) type = iap.ProductType.CONSUMABLE;
+    await iap.finishPurchase(this.context, { productType: type, purchaseToken: purchaseToken, purchaseOrderId: orderId });
+  }
+
+  private async purchase(id: string, subscription: boolean, manual: boolean): Promise<Purchase> {
     let type = iap.ProductType.AUTORENEWABLE;
     if (!subscription) {
       const found = await this.query([id], iap.ProductType.NONCONSUMABLE);
       type = found.length > 0 ? iap.ProductType.NONCONSUMABLE : iap.ProductType.CONSUMABLE;
     }
     const result = await iap.createPurchase(this.context, { productId: id, productType: type, applicationUserName: this.user || undefined });
-    const order = orderOf(result.purchaseData);
-    if (order.purchaseToken && order.purchaseOrderId)
-      await iap.finishPurchase(this.context, { productType: type, purchaseToken: order.purchaseToken, purchaseOrderId: order.purchaseOrderId });
-    const p = new Purchase();
-    p.productId = order.productId ?? id;
-    p.transactionId = order.purchaseOrderId ?? '';
+    const p = this.purchaseOf(result.purchaseData, id);
+    if (!manual && p.purchaseToken && p.transactionId)
+      await iap.finishPurchase(this.context, { productType: type, purchaseToken: p.purchaseToken, purchaseOrderId: p.transactionId });
     p.customer = await this.customer();
     return p;
   }

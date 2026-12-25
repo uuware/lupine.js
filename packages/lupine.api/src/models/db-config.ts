@@ -30,6 +30,7 @@ export const enum DbEnvKeys {
   MYSQL_BIG_NUMBER_STRINGS = 'MYSQL_BIG_NUMBER_STRINGS',
   MYSQL_DATE_STRINGS = 'MYSQL_DATE_STRINGS',
   MYSQL_SSL = 'MYSQL_SSL',
+  MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL = 'MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL',
   MYSQL_TIMEZONE = 'MYSQL_TIMEZONE',
   MYSQL_CHARSET = 'MYSQL_CHARSET',
   MYSQL_DECIMAL_NUMBERS = 'MYSQL_DECIMAL_NUMBERS',
@@ -93,6 +94,8 @@ export interface MysqlConfig {
   timezone?: string;
   charset?: string;
   ssl?: string | Record<string, unknown>;
+  /** takes the key for the password (caching_sha2_password) from the server also without TLS: a server on this computer (the default there) or in a network of your own */
+  allowPublicKeyRetrieval?: boolean;
 }
 
 export interface OracleConfig {
@@ -108,6 +111,7 @@ export interface OracleConfig {
 
 export interface SqlServerConfig {
   encrypt?: boolean;
+  /** not checked: for a certificate you made yourself. Default: only on this machine (localhost) */
   trustServerCertificate?: boolean;
   enableArithAbort?: boolean;
   idleTimeoutMillis?: number;

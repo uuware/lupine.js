@@ -94,12 +94,16 @@ await saveImage(photo); // 相册，桌面上是“图片”文件夹
 await share({ text: 'Hello', url: 'https://example.com', file: photo });
 await clipboard.set('text');
 await print(`${files.documents}/report.pdf`);
-await openURL('mailto:a@example.com');
+await openURL('mailto:a@example.com'); // true；false：不允许打开的地址（javascript:、file:）
 ```
 
 ## 网络
 
-`fetch`、`Headers`、`FormData`、`AbortController`、`URL`、`WebSocket`、`TextEncoder`、定时器在所有平台都是全局的。
+`fetch`、`Headers`、`FormData`、`AbortController`、`URL`、`WebSocket`、`TextEncoder`、`crypto`（`getRandomValues`、`randomUUID`）、定时器在所有平台都是全局的。
+
+- `fetch` 像浏览器一样跟随跳转（也支持 `redirect: 'manual'` 和 `'error'`）。应用发给一个网站的 `Authorization` 和 `Cookie` 不会带到另一个网站，`https` 地址也不会跳到 `http`。自己起名的请求头（`X-Token`）会带过去：会话请用 `Authorization`。
+- 超过 256 MB 的应答会报错（`maxBytes` 改上限，`0` 不限）。`files.download` 边收边写文件，没有上限。
+- `crypto` 给出系统的随机数；取不到时抛出错误。验证码、token、密钥不要用 `Math.random`。
 
 ```tsx
 import { createSignal, networkState, onCleanup, Text } from 'lupine.native.core';

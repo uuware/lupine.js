@@ -29,12 +29,17 @@ const escapeAttr = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').repla
 /** the name of the file of an address of the site: /assets/a.png?t=1 → assets/a.png */
 export const fileOf = (url) => {
   const p = url.split(/[?#]/)[0].replace(/^\/+/, '');
+  let name = p;
   try {
-    return decodeURIComponent(p);
+    name = decodeURIComponent(p);
   } catch {
-    return p;
+    // as it is
   }
+  // (/x/%2e%2e/%2e%2e/a: a program that unpacks the files would write it beside the folder)
+  return isSafeName(name) ? name : '';
 };
+/** a path inside of the folder it is written to: no .., no drive, no backslash */
+export const isSafeName = (name) => !!name && !/[\\:\0]/.test(name) && !name.startsWith('/') && name.split('/').every((s) => s && s !== '.' && s !== '..');
 const isFileLink = (url) => url.startsWith('/api/cms/media/') || /\.[a-z0-9]{1,8}$/i.test(url.split(/[?#]/)[0]);
 /** the file of a page: /docs → docs/index.html */
 export const pageFile = (address) => `${address === '/' ? '' : address.slice(1) + '/'}index.html`;
@@ -184,7 +189,11 @@ export const siteFiles = async (o) => {
   let n = 0;
   for (const url of files) {
     const name = fileOf(url);
-    if (!name || out.has(name)) continue;
+    if (!name) {
+      if (url.split(/[?#]/)[0].replace(/\/+/g, '')) problems.push(`${url}: not a file of the site`);
+      continue;
+    }
+    if (out.has(name)) continue;
     say({ kind: 'file', n: ++n, all: files.size, name });
     const response = await o.get(url).catch(() => null);
     if (response?.status !== 200) {

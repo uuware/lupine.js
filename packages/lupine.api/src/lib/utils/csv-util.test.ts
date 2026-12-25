@@ -63,7 +63,7 @@ test('csv-util', async (t) => {
       '@TABLE,"test_table"\r\n' +
         '@WHERE,"ID > 0"\r\n' +
         '@FIELD,"id,name,bio,amount,active,created_at,empty_value,undefined_value,formula_like,backslash_value"\r\n' +
-        '1,"Alice, ""Admin""","first line\nsecond line\r\nthird line",12.5,true,2024-01-02 03:04:05,\\0,\\0,"@SUM(A1:A2)",\\\\starts-with-slash\r\n'
+        '1,"Alice, ""Admin""","first line\nsecond line\r\nthird line",12.5,true,2024-01-02 03:04:05,\\0,\\0,\\@SUM(A1:A2),\\\\starts-with-slash\r\n'
     );
   });
 

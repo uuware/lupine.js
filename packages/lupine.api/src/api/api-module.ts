@@ -18,6 +18,7 @@ import { healthGate } from './health';
 // the job site-backup is defined when this is loaded
 import '../admin-api/site-backup';
 import { startJobs, stopJobs } from './jobs';
+import { TEMPORARY_DEV_ADMIN } from '../admin-api/admin-api-helper';
 import { closeAllWsRooms } from './ws-rooms';
 import { baseUrl, fetchData } from './service/fetch-data';
 import { assignToServerDevServiceProxy } from './dev-service-proxy';
@@ -27,6 +28,13 @@ const defaultRenderPageFunctions: Partial<RenderPageFunctionsProps> = {
   baseUrl,
   fetchData,
 };
+/** for the log: the address of a database has its password in it, the options of TLS may have a key */
+const hideDbSecrets = (c: any) => ({
+  ...c,
+  ...(c.connectionString && { connectionString: '******' }),
+  ...(c.ssl && typeof c.ssl !== 'boolean' && { ssl: '(set)' }),
+});
+
 export class ApiModule implements IApiModule {
   rootApi: IApiBase;
   constructor(api: IApiBase, renderPageFunctions: Partial<RenderPageFunctionsProps> = defaultRenderPageFunctions) {
@@ -96,16 +104,18 @@ export class ApiModule implements IApiModule {
             ...appConfig.dbConfig,
             password: appConfig.dbConfig.password ? '******' : '',
             // the address of a database has its password in it (postgres://user:password@…)
-            ...(appConfig.dbConfig.postgresConfig?.connectionString && {
-              postgresConfig: { ...appConfig.dbConfig.postgresConfig, connectionString: '******' },
-            }),
+            // (and the options of TLS a key)
+            ...(appConfig.dbConfig.postgresConfig && { postgresConfig: hideDbSecrets(appConfig.dbConfig.postgresConfig) }),
+            ...(appConfig.dbConfig.mysqlConfig && { mysqlConfig: hideDbSecrets(appConfig.dbConfig.mysqlConfig) }),
             ...(appConfig.dbConfig.oracleConfig?.connectString && {
-              oracleConfig: { ...appConfig.dbConfig.oracleConfig, connectString: appConfig.dbConfig.oracleConfig.connectString.replace(/\/[^/@]*@/, '/******@') },
+              // (a password may have / and @ in it: only what is after the last @, the host)
+              oracleConfig: { ...appConfig.dbConfig.oracleConfig, connectString: appConfig.dbConfig.oracleConfig.connectString.replace(/^.*@/s, '******@') },
             }),
           }
         : appConfig.dbConfig,
     });
     apiCache.set(apiCache.KEYS.APP_DATA, appConfig);
+    if (TEMPORARY_DEV_ADMIN) console.warn('!!! Built with TEMPORARY_DEV_ADMIN: the dev admin has the shell and the files of the whole machine. Build with false and deploy again when the work is done.');
     // apiCache.set(apiCache.KEYS.APP_CACHE, appCache);
 
     // await this.initConfig(appConfig);

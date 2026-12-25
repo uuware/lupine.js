@@ -25,7 +25,7 @@ import { exportBundle, importBundle } from './bundle';
 import {
   createRecord, DataError, deleteCollection, deleteRecord, getCollection, getRecord, listCollections, listRecords, saveCollection, updateRecord, Who,
 } from './collections';
-import { actionInfos, actionsReady, deleteFlow, envNames, FlowError, flowVersion, flowVersions, getFlow, getRun, listFlows, listRuns, problemsOf, runFlow, saveFlow } from './flows';
+import { actionInfos, actionsReady, deleteFlow, envNames, FlowError, flowVersion, flowVersions, getFlow, getRun, listFlows, listRuns, problemsOf, runFlow, saveFlow, warningsOf } from './flows';
 import { MCP_GUIDE } from './mcp-guide';
 import { docProblems, PageError, publishDoc, saveDoc, newPage } from './page-ops';
 import { CmsUser, resolveRoute } from './route';
@@ -364,7 +364,7 @@ const TOOLS: Tool[] = [
       const def = a.version ? await flowVersion(name, Number(a.version)) : await getFlow(name);
       if (!def) throw new FlowError(404, 'no_flow', `No flow ${name} (list_flows).`);
       const version = (await listFlows()).find((f) => f.name === name)?.version ?? 0;
-      return { def, version, versions: await flowVersions(name), problems: problemsOf(def) };
+      return { def, version, versions: await flowVersions(name), problems: problemsOf(def), warnings: warningsOf(def) };
     },
   },
   {
@@ -383,7 +383,7 @@ const TOOLS: Tool[] = [
     run: async (a) => {
       const version = await saveFlow(object<FlowDef>(a, 'def'), Number(a.version) || 0, MCP_USER.name!);
       if (!Number(a.version)) await claimNew('flow', object<FlowDef>(a, 'def').name);
-      return { version };
+      return { version, warnings: warningsOf(object<FlowDef>(a, 'def')) };
     },
   },
   {

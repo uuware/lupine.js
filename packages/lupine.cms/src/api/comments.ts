@@ -4,6 +4,7 @@
 // the record's notify fields (created_by, assignee …), the author of the comment it answers and those it names (@Ann:
 // members already in this conversation), by a notice (notices.ts). Every change adds one to comment:<collection>
 // (live.ts): the block Comments follows it.
+import { sharedLimit } from 'lupine.api';
 import { cmsText } from '../shared/i18n';
 import type { CollectionDef, CommentsConfig } from '../shared/collections';
 import { DataError, getRecord, Who } from './collections';
@@ -27,16 +28,8 @@ export interface CommentItem {
 
 const BODY_MAX = 4000;
 const A_MINUTE = 10;
-const recent = new Map<string, number[]>();
 /** a member writes at most 10 comments a minute */
-const tooMany = (member: string) => {
-  const t = Date.now();
-  const list = (recent.get(member) || []).filter((x) => t - x < 60000);
-  if (recent.size > 5000) recent.clear();
-  list.push(t);
-  recent.set(member, list);
-  return list.length > A_MINUTE;
-};
+const tooMany = (member: string) => sharedLimit.over(`comment:${member}`, A_MINUTE, 60);
 
 const configOf = (def: CollectionDef): CommentsConfig => {
   if (!def.comments) throw new DataError(404, 'no_comments', 'This collection has no comments.');
@@ -97,7 +90,7 @@ export const addComment = async (def: CollectionDef, recordId: number, input: { 
   const body = String(input.body ?? '').trim();
   if (!body) throw new DataError(400, 'invalid', 'Some values are not valid.', { body: { error: 'required' } });
   if (body.length > BODY_MAX) throw new DataError(400, 'invalid', 'Some values are not valid.', { body: { error: 'max', params: { max: BODY_MAX } } });
-  if (tooMany(who.user.id)) throw new DataError(429, 'too_many', 'Too many at once. Try again in a minute.');
+  if (await tooMany(who.user.id)) throw new DataError(429, 'too_many', 'Too many at once. Try again in a minute.');
   const d = await db();
   let parent: any = null;
   if (input.parent !== undefined && input.parent !== null && input.parent !== '') {

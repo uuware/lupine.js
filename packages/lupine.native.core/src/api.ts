@@ -42,8 +42,12 @@ export const files = /* @__PURE__ */ withWeb(web.addFiles, {
   },
   exists: async (path: string): Promise<boolean> => !!(await call('fs.stat', path)),
   download: async (url: string, path: string): Promise<number> => {
-    const res = await fetch(url);
+    // into the file as it comes: a big one is never in memory as a whole
+    await call('fs.mkdir', path.replace(/[\\/][^\\/]*$/, ''));
+    const res = await fetch(url, { toFile: path, maxBytes: 0 } as any);
     if (!res.ok) throw new Error(`${url}: ${res.status}`);
+    if (Platform.OS !== 'web') return Number(await res.text());
+    // (the fetch of a browser knows no files)
     const data = await res.arrayBuffer();
     await call('fs.write', path, data);
     return data.byteLength;
@@ -114,17 +118,18 @@ export const clipboard = /* @__PURE__ */ withWeb(web.addClipboard, {
 });
 
 /**
- * Opens a link (another app, the browser). What linkOf refuses (javascript:, a file of the computer …) is not opened.
+ * Opens a link (another app, the browser): true. What linkOf refuses (javascript:, a file of the computer …) is not
+ * opened: false. It rejects when the device has nothing that opens it.
  * content: the address is from content (a member's text, a record): only http(s), mailto, tel, sms and the schemes of
  * allowLinkSchemes.
  */
-export const openURL = /* @__PURE__ */ withWeb(web.addLinks, (url: string, p: { content?: boolean } = {}): Promise<void> => {
+export const openURL = /* @__PURE__ */ withWeb(web.addLinks, (url: string, p: { content?: boolean } = {}): Promise<boolean> => {
   const to = linkOf(url, undefined, p.content);
   if (!to) {
     console.warn(`openURL: not a link to open: ${String(url).slice(0, 80)}`);
-    return Promise.resolve();
+    return Promise.resolve(false);
   }
-  return call('link.open', to);
+  return call('link.open', to).then(() => true);
 });
 export const canOpenURL = /* @__PURE__ */ withWeb(web.addLinks, (url: string): Promise<boolean> => {
   const to = linkOf(url);

@@ -5,12 +5,15 @@
 - Members can delete their own account (with their password, or a sign-in in the last minutes). Each collection's `memberDeleted` decides whether their records are kept or deleted; comments, notices and sign-ins are removed. Hook: `onMemberDeleted`.
 - Sign-in with Apple and Google (ID tokens checked against their keys), WeChat (app and mini program), Douyin mini programs, and a code by SMS (`defineSmsSender`, with limits per phone and address). New action `member.with` and `site.logins`.
 - Two-step sign-in for admins who are members, whichever way they sign in: a password, Apple, Google, a phone (`POST /member/two-step`), and before a new password by mail is taken.
+- Two flows that start each other through records no longer stop after a few runs (`loop`) on MySQL, MariaDB and PostgreSQL. How many records have each tag (`tags:each`) works on MySQL. `CMS_TEST_MYSQL` runs the tests on MySQL or MariaDB.
+- Google sign-in through the browser of a phone: a token with the hash of a nonce (`s256.`) is taken only with that nonce. `code()` always uses the random numbers of the system.
 - PostgreSQL: tables, collections (indexes, grouping by tag and time) and the Table tab. `testDb` and `CMS_TEST_PG` run the tests on PostgreSQL.
 - Payments with Stripe (Checkout, signed webhook), Alipay (page and wap pay) and WeChat Pay (API v3, H5 and a QR code on `/api/cms/pay/qr`), each on its own import path (`lupine.cms/pay-stripe`, `pay-alipay`, `pay-wechat`), no SDK. Several providers at once (`CMS_PAYMENT=wechat,alipay`, and the step's "Pay with"); `PAY_ORIGIN`; callbacks are checked for the amount.
 - `lupine.cms/revenuecat`: member roles from in-app purchases. New `defineCmsWebhook` (`/api/cms/hook/<name>`) and `changeMemberRoles`.
 - Site files (media and app packs) in a store: the data folder by default, as before, or your own (`defineMediaStore`). `lupine.cms/s3` (`useS3Media`, `MEDIA_S3_*`) keeps them in S3-compatible storage. Files are sent with ranges, ETag and immutable caching from any store.
 - The dev admin can move the media and app packs to a bucket (Admin > Cloud Storage > Where files are kept): the files are copied first, then used, and back the same way.
 - Mails go out at once, while the page waits: no queue, no tries later (`retry` of a mail step does nothing now). A mail that fails is told right away: a form gets `mail_failed` and its writes are undone; a flow that goes on after the error, or runs after a record was written, puts `warnings` in the answer, and forms and buttons show them. Also for a forgotten password. At most 20 at a time and 30 seconds each; what the mail server said is in Runs.
+- `/route` and `/page-data` take 300 requests a minute from one address (each process counts; `CMS_PAGES_PER_MINUTE`, 0 = no limit). The counts by the minute drop old addresses by themselves and remember a limited number of them.
 - `MEDIA_PUBLIC_URL`: pages point to the bucket or its CDN, and `/api/cms/media/...` redirects there.
 - Whole-site backups (lupine.api 1.3.8) include the media and app packs (with S3: the list of files in the bucket). A failed backup is mailed to `BACKUP_NOTIFY_EMAIL`. Turn this off with `CmsApi({ backups: false })`.
 - Push to the site's apps: devices register with `POST /api/cms/push/device` (owned by the signed-in member) and `/push/device/remove`. New flow step `push.send` (members or all), `notify` with push, `pushTo` in each device's language. Gone tokens are forgotten; a deleted member's devices are removed. `lupine.cms/push` (`usePush`: `APNS_*`, `FCM_SERVICE_ACCOUNT`, `HARMONY_PUSH_*`) and `definePushSender`.
@@ -60,6 +63,20 @@
 - **Upgrade:** the block `Html` is gone: make its html a code module and add the block Code module.
 - **Upgrade:** build the packs of your apps again (`lupine-cms app-pack build`; format 2). An app with an older pack takes its pages from the server.
 - **Upgrade:** the second argument of `map`, `filter`, `find`, `sumOf` and `countOf` is a text in quotes (`"sumOf(rows, 'price * qty')"`), not a value worked out.
+- Private files: a picture or file field with `private: true` gives signed addresses that end after an hour or two, only to who may read the field.
+- A check for people before new accounts, codes and forms of visitors: `defineHumanCheck`, `turnstile`, `window.cmsHuman`.
+- Limits for codes, uploads, comments, mails and tries count over all processes of the server. Where an account signed in lately, it still can while others try its password. A code asked for again while it is good is the same code; 5 wrong tries from one address, 20 from all, 100 a day.
+- New limits: changes and deletions of members (60 a minute with the checks), CSV exports (5 a minute, one at a time, sent in parts), mails to addresses that visitors wrote (5 an hour each, `CMS_MAIL_PER_HOUR` 300).
+- `POST /member/nonce`: Apple, Google and WeChat sign-ins can be bound to one attempt (`setMemberProof` gives the nonce, `MEMBER_NONCE=required`).
+- RevenueCat: with `REVENUECAT_SECRET_KEY` the roles follow what the member really has now. `purchaseId` of `/member/me` is an app user id that nobody can guess.
+- Stripe: UGX is charged in full (Stripe takes it with two decimals). WeChat Pay callbacks are checked for the app id too.
+- App packs: devices have a table of their own (moved by itself), changes of two processes don't undo each other, packs are unpacked only up to their stated size. The preview code has 6 to 20 letters and digits; one of 4 digits works until it is changed. Only devadmin uploads a pack file.
+- Uploads that no record has after a day are named in the log, and deleted with `CMS_UPLOAD_CLEAN=1`.
+- A rule of `create` is asked before the hooks run too, so a refused record starts nothing. **Upgrade:** what such a rule asks for must be sent, not filled in by a hook.
+- Routes of plugins refuse a POST from a page of another site. **Upgrade:** a route that other sites call says `r.post(path, { crossSite: true }, fn)`.
+- Menus with an access of their own are only sent to those. Bookings: a day with more than 200 is counted whole; no times until the resource is chosen (`need`).
+- The designer and agents are warned about a public flow that writes the whole input.
+- `setCmsServer` refuses `http://` outside of the local network in apps. The static export leaves out names that would leave its folder.
 
 ## 1.1.0 — 2026-12-20
 

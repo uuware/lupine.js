@@ -1,5 +1,5 @@
 // More inputs: an on-screen number pad, a field with a mask, a select of a tree, a knob.
-import { Canvas, gesture, haptics, MaybeSignal, Text, View } from 'lupine.native.core';
+import { Canvas, gesture, haptics, MaybeSignal, Platform, Text, View } from 'lupine.native.core';
 import { createSignal, untrack } from 'lupine.core';
 import { clamp, snapTo } from './controls';
 import { Tree } from './data';
@@ -172,7 +172,8 @@ type FieldProps = Parameters<typeof TextField>[0];
 
 /**
  * A text field that formats what is typed: 9 a digit, a a letter, * either; the rest is added ('(999) 999-9999',
- * '9999 9999 9999 9999', '99/99/9999'). value: the raw characters; onChange gets them and the formatted text.
+ * '9999 9999 9999 9999', '99/99/9999'). HarmonyOS: a keyboard for numbers lets nothing else through, also not what the
+ * mask adds: the one for phone numbers or the usual one then. value: the raw characters; onChange gets them and the formatted text.
  */
 export const MaskInput = (p: Omit<FieldProps, 'value' | 'onChangeText' | 'maxLength'> & { mask: string; value: MaybeSignal<string>; onChange: (raw: string, text: string) => void }) => {
   const { mask, value, onChange, ...field } = p;
@@ -181,7 +182,7 @@ export const MaskInput = (p: Omit<FieldProps, 'value' | 'onChangeText' | 'maxLen
   const text = () => (tick(), applyMask(mask, val(value)));
   return (
     <TextField
-      keyboardType={/^[^a*]*$/.test(mask) ? 'number' : 'default'} placeholder={mask.replace(/[9a*]/g, '_')} {...field}
+      keyboardType={!/^[^a*]*$/.test(mask) ? 'default' : Platform.OS !== 'harmony' || /^9*$/.test(mask) ? 'number' : /^[9 +*#()-]*$/.test(mask) ? ('phone' as 'number') : 'default'} placeholder={mask.replace(/[9a*]/g, '_')} {...field}
       value={text}
       onChangeText={(typed) => {
         const raw = unmask(mask, typed);

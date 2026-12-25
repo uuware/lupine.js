@@ -23,7 +23,7 @@ import {
   langHelper,
   orderByKey,
   pageSql,
-  validateAndConsumeChunkKey,
+  useChunkKey,
 } from 'lupine.api';
 import { BadRequestException, ConflictException, HttpException, NotFoundException } from '../shared/http-exceptions';
 import { adminAudit } from './admin-audit';
@@ -217,7 +217,7 @@ export class AdminBackup implements IApiBase {
     }
     const key = (query.get('key') || '').replace(/ /g, '+');
     const chunkKey = key && adminApiHelper.decryptJson(key);
-    if (!validateAndConsumeChunkKey(chunkKey, { chunkNumber, totalChunks, targetKey: 'backup:' + name })) {
+    if (!(await useChunkKey(chunkKey, { chunkNumber, totalChunks, targetKey: 'backup:' + name }))) {
       throw new HttpException(403, langHelper.getLang('shared:permission_denied'));
     }
     await FsUtils.writeUploadChunk(file, data, chunkNumber, totalChunks);

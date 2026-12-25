@@ -88,7 +88,7 @@ export const SignIn = () =>
   ) : null;
 ```
 
-`signIn()` gives `{ token, nonce, code, user, name, email }`; `token` is a JWT for the server, `name` and `email` come only the first time. A cancelled sign-in rejects with the message `CANCELLED`.
+`signIn({ nonce })` (a random text of your server for this sign-in; without it one of the device) gives `{ token, nonce, code, user, name, email }`; `token` is a JWT for the server, `name` and `email` come only the first time. A cancelled sign-in rejects with the message `CANCELLED`.
 
 ## Sign in with Google
 
@@ -105,7 +105,9 @@ const signIn = async () => {
 };
 ```
 
-`signInWithBrowser({ clientId, redirect, scheme, state, nonce })` signs in through the browser with a web client, also on Android devices without Google services; `nonce`: a random text of your server for this sign-in, which the token has then, so the server can refuse one made for another. `signOut()`.
+`signIn({ …, nonce })`: a random text of your server for this sign-in, which the token has then, so the server can refuse one made for another. `signOut()`.
+
+`signInWithBrowser({ clientId, redirect, scheme, state, nonce })` signs in through the browser with a web client, also on Android devices without Google services. There the token comes back through a link, which another app could catch. So the token has only the hash of the nonce (`s256.` and the SHA-256 of it in hex): send the nonce along with the token, and let your server refuse a token whose hash doesn't fit. The members of lupine.cms do this.
 
 ## Purchases (RevenueCat)
 
@@ -122,6 +124,26 @@ const buyPro = async () => {
 ```
 
 Also `logIn`, `logOut`, `offerings`, `purchasePackage`, `customerInfo`, `restore`.
+
+HarmonyOS has no RevenueCat, so nobody but your server checks a purchase there. `purchase` gives `signed` (the order signed by AppGallery, a JWS) and `purchaseToken`. Buy with `finish: 'manual'`, let the server check the signature and the order with the server interfaces of IAP Kit, then finish:
+
+```ts
+import { Purchases } from 'lupine.native.plugins/purchases';
+
+const checked = (p: { signed?: string; purchaseToken?: string }) =>
+  fetch('https://example.com/api/huawei-order', { method: 'POST', body: JSON.stringify(p) }).then((r) => r.ok);
+
+const buyOnHarmony = async () => {
+  const p = await Purchases.purchase('pro', false, { finish: 'manual' });
+  if (await checked(p)) await Purchases.finish(p);
+};
+// at each start: paid, but the app was closed or the server could not be reached
+const again = async () => {
+  for (const p of await Purchases.unfinished()) if (await checked(p)) await Purchases.finish(p);
+};
+```
+
+On the other platforms `finish` and `unfinished` do nothing: RevenueCat checks and finishes.
 
 ## Push notifications
 

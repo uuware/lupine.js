@@ -13,13 +13,10 @@ const escapeCSV = (value: any): string => {
     str = String(value);
   }
 
-  if (/["\r\n,]/.test(str) || str.startsWith('@')) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  if (str.startsWith('\\')) {
-    return `\\${str}`;
-  }
-  return str;
+  // a \ before what a sheet would take for a formula (=1+1, also after spaces), a directive (@…) or our own \: the
+  // import takes it away again
+  if (typeof value !== 'number' && typeof value !== 'bigint' && /^\\|^\s*[=+\-@]/.test(str)) str = `\\${str}`;
+  return /["\r\n,]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 };
 
 const parseCSVLine = (line: string): any[] => {

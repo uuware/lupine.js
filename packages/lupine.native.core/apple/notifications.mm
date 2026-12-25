@@ -84,7 +84,8 @@ LN_MODULE
   UNNotificationRequest* r = response.notification.request;
   NSString* data = r.content.userInfo[@"lupine"];
   if (data && [response.actionIdentifier isEqualToString:UNNotificationDefaultActionIdentifier])
-    dispatch_async(dispatch_get_main_queue(), ^{ [self.host emit:@"notification" payload:[NSString stringWithFormat:@"%@\n%@", r.identifier, data]]; });
+    // where it comes from, in front (onNotification in device.ts); only the system calls this
+    dispatch_async(dispatch_get_main_queue(), ^{ [self.host emit:@"notification" payload:[NSString stringWithFormat:@"\x01%@\n%@\n%@", [r.trigger isKindOfClass:UNPushNotificationTrigger.class] ? @"push" : @"local", r.identifier, data]]; });
   done();
 }
 @end

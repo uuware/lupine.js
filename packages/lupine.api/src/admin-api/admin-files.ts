@@ -11,13 +11,13 @@ import {
   createChunkKeyPayload,
   resolveSafePath,
   sanitizeSvgContent,
-  validateAndConsumeChunkKey,
 } from '../lib/utils';
 import { tarGzFolder } from '../lib/utils/tar-gz';
 import { BadRequestException, ConflictException, HttpException, NotFoundException } from '../shared/http-exceptions';
 import { adminAudit } from './admin-audit';
 
-export const FILES_TEXT_MAX = 2 * 1024 * 1024;
+export const FILES_TEXT_MAX = 2 * 1024 * 1024;import { useChunkKey } from '../api/shared-limit';
+
 const FILES_UPLOAD_MAX = 800 * 1024 * 1024;
 const FILES_FIND_MAX = 500;
 const PREVIEW = /^(image\/(png|jpeg|gif|webp|avif|svg\+xml|x-icon)|audio\/|video\/|application\/pdf$)/;
@@ -239,7 +239,7 @@ export class AdminFiles implements IApiBase {
     }
     const target = root.key + ':' + rel;
     const chunkKey = key && adminApiHelper.decryptJson(key);
-    if (!validateAndConsumeChunkKey(chunkKey, { chunkNumber, totalChunks, targetKey: target })) {
+    if (!(await useChunkKey(chunkKey, { chunkNumber, totalChunks, targetKey: target }))) {
       throw new HttpException(403, langHelper.getLang('shared:permission_denied'));
     }
     // a link in the place of the part would be written through

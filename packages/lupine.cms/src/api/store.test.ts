@@ -91,11 +91,11 @@ test('publishedSet runs due schedules on access without background polling', asy
   assert.strictEqual(await live('lazy'), 'v2');
   assert.strictEqual((await listSchedules('lazy')).length, 0);
 
-  // schedule an unpublish 40ms in the future: before it is due, warm cache serves v2; once due, publishedSet runs it
-  const soon = new Date(Date.now() + 40).toISOString();
+  // schedule an unpublish 400ms in the future: before it is due, warm cache serves v2; once due, publishedSet runs it
+  const soon = new Date(Date.now() + 400).toISOString();
   await setSchedule('lazy', 'unpublish', soon, 'me');
   assert.strictEqual(await live('lazy'), 'v2');
-  await new Promise((r) => setTimeout(r, 60));
+  await new Promise((r) => setTimeout(r, 430));
   assert.strictEqual(await live('lazy'), undefined);
   assert.strictEqual((await listSchedules('lazy')).length, 0);
 });
@@ -115,7 +115,8 @@ test('work that one process of several does', async (t) => {
     await new Promise((done) => setTimeout(done, 300));
     return 'made';
   };
-  assert.deepStrictEqual(await Promise.all([onceAcrossProcesses('x', work), onceAcrossProcesses('x', work)]), ['made', null]);
+  // (either may be the first)
+  assert.deepStrictEqual((await Promise.all([onceAcrossProcesses('x', work), onceAcrossProcesses('x', work)])).sort(), ['made', null]);
   assert.strictEqual(runs, 1);
   assert.strictEqual(await onceAcrossProcesses('x', work), null);
 

@@ -51,7 +51,7 @@ target_compile_definitions(app PRIVATE NOMINMAX UNICODE _UNICODE _WIN32_WINNT=0x
 set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS "LUPINE_APP_SCHEME=\"${LUPINE_APP_SCHEME}\";LUPINE_WINDOW=${LUPINE_WINDOW_SIZE}")
 set_source_files_properties(src/device.cpp src/host.cpp PROPERTIES COMPILE_DEFINITIONS "LUPINE_APP_ID=\"${LUPINE_APP_ID}\";LUPINE_APP_VERSION=\"${LUPINE_APP_VERSION}\"")
 target_include_directories(app PRIVATE ${WEBVIEW}/include)
-target_link_libraries(app PRIVATE lupine_core ${HERMES_LIB} comctl32 d2d1 d3d11 dxgi gdi32 user32 advapi32 shell32 ole32 uuid dwrite opengl32 windowscodecs winhttp mf mfplat mfreadwrite mfuuid iphlpapi crypt32 runtimeobject shlwapi normaliz)
+target_link_libraries(app PRIVATE lupine_core ${HERMES_LIB} comctl32 d2d1 d3d11 dxgi gdi32 user32 advapi32 shell32 ole32 uuid dwrite opengl32 windowscodecs winhttp mf mfplat mfreadwrite mfuuid iphlpapi crypt32 bcrypt runtimeobject shlwapi normaliz)
 if(MINGW)
   target_link_options(app PRIVATE -municode -static -s -Wl,--stack,4194304)
   # WebView2.h asks for EventToken.h, which llvm-mingw has in small letters (Linux tells them apart)

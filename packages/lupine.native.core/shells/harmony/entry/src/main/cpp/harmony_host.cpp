@@ -202,6 +202,10 @@ struct View {
   // controls
   double value = 0, min = 0, max = 1, step = 0;
   std::string title, inputText;
+  // a field: its colors when the app gives some, the keyboard, hidden text
+  uint32_t fieldColor = 0, placeholderColor = 0;
+  bool ownPlaceholder = false, secure = false;
+  std::string keyboard;
   bool large = false, loaded = false;
   int page = 0; // a scroll view with paging
   float snap = 0;   // snapInterval (vp): where it comes to rest; 0: anywhere
@@ -211,8 +215,9 @@ struct View {
   int grab = 0;
   float startX = 0, startY = 0;
   bool decided = false, holding = false;
-  // image: request headers for src, which download is the last one
-  std::string headers;
+  // image: src, request headers for it, which download is the last one
+  std::string source, headers;
+  bool sourceAsked = false, placed = false; // placed: the node has it
   int download = 0;
   // canvas: the commands of the last draw
   std::vector<float> commands;
@@ -284,6 +289,11 @@ class HarmonyHost : public Host {
       api->addNodeCustomEventReceiver(v->node, customEvent);
       api->registerNodeCustomEvent(v->node, ARKUI_NODE_CUSTOM_EVENT_ON_DRAW, id, nullptr);
     }
+    if (type == "input" || type == "textarea") {
+      setF(v->node, NODE_PADDING, {0}); // ArkUI has one of its own
+      if (type == "input") setI(v->node, NODE_TEXT_INPUT_SHOW_PASSWORD_ICON, 0); // and an eye (PasswordField has one)
+      fieldColors(*v);
+    }
     if (type == "icon") {
       v->iconColor = plainText();
       setI(v->node, NODE_HIT_TEST_BEHAVIOR, ARKUI_HIT_TEST_MODE_TRANSPARENT);
@@ -293,6 +303,7 @@ class HarmonyHost : public Host {
       setI(v->content, NODE_STACK_ALIGN_CONTENT, ARKUI_ALIGNMENT_TOP_START);
       setI(v->content, NODE_HIT_TEST_BEHAVIOR, ARKUI_HIT_TEST_MODE_TRANSPARENT);
       api->addChild(v->node, v->content);
+      setI(v->node, NODE_ALIGNMENT, ARKUI_ALIGNMENT_TOP_START); // a page that is shorter than the view would be in its middle
       setI(v->node, NODE_SCROLL_EDGE_EFFECT, ARKUI_EDGE_EFFECT_SPRING);
       setI(v->node, NODE_SCROLL_BAR_DISPLAY_MODE, ARKUI_SCROLL_BAR_DISPLAY_MODE_OFF);
     } else if (kind == ARKUI_NODE_STACK) {
@@ -398,7 +409,7 @@ class HarmonyHost : public Host {
     if (v->type == "text") {
       setF(v->node, NODE_PADDING, {p.top, p.right, p.bottom, p.left});
       showText(*v);
-    }
+    } else if (v->type == "input" || v->type == "textarea") setF(v->node, NODE_PADDING, {p.top, p.right, p.bottom, p.left});
   }
 
   void listen(int id, const std::string& event) override {
@@ -598,7 +609,22 @@ class HarmonyHost : public Host {
     if (name == "http.fetch") {
       const std::string method = toString(arg(a, 0)), url = toString(arg(a, 1)), headers = toString(arg(a, 2));
       const std::vector<uint8_t> body = toBytes(arg(a, 3));
-      return work(call, [method, url, headers, body] { return Value(std::make_shared<std::vector<uint8_t>>(packReply(httpFetch(method, url, headers, body)))); });
+      const double max = toNumber(arg(a, 4));
+      const std::string file = toString(arg(a, 5));
+      return work(call, [method, url, headers, body, max, file] {
+        HttpReply reply = httpFetch(method, url, headers, body, 60000, false);
+        if (max > 0 && reply.body.size() > max) throw std::runtime_error("the answer is larger than " + std::to_string(static_cast<long long>(max)) + " bytes");
+        // a good answer into a file: its size is the body then
+        if (!file.empty() && reply.status >= 200 && reply.status < 300) {
+          std::ofstream out(file, std::ios::binary | std::ios::trunc);
+          out.write(reinterpret_cast<const char*>(reply.body.data()), static_cast<std::streamsize>(reply.body.size()));
+          out.close();
+          if (!out) throw std::runtime_error("can't write " + file);
+          const std::string size = std::to_string(reply.body.size());
+          reply.body.assign(size.begin(), size.end());
+        }
+        return Value(std::make_shared<std::vector<uint8_t>>(packReply(reply)));
+      });
     }
     if (name == "canvas.pixels" || name == "canvas.png") {
       // painted here (the pictures are of this thread), packed on another one
@@ -664,6 +690,7 @@ class HarmonyHost : public Host {
       });
     }
     // services/Platform.ets and the plugins of the app (ArkTS): true when one of them has it; it answers with reply()
+    if (name == "statusBar") statusBarSet_ = true;
     napi_value handled = callBridge("platform", {jsNumber(call), jsString(name), jsArray(a)});
     bool has = false;
     if (handled && napi_get_value_bool(env_, handled, &has) == napi_ok && has) return;
@@ -752,7 +779,7 @@ class HarmonyHost : public Host {
     if (v->type == "text" && setText(*v, name, value)) return;
     if (v->type == "webview" && (name == "src" || name == "html")) return (void)callBridge("webLoad", {jsNumber(id), jsString(name), jsString(toString(value))});
     if (v->video) {
-      if (name == "src") return v->video->setSource(toString(value));
+      if (name == "src" || name == "headers") return setSource(*v, name, toString(value));
       if (name == "paused") return v->video->setPaused(toBool(value));
       if (name == "muted") return v->video->setMuted(toBool(value));
       if (name == "loop") return v->video->setLoop(toBool(value));
@@ -833,6 +860,8 @@ class HarmonyHost : public Host {
       setI(n, NODE_ENABLED, !v->disabled);
     } else if (name == "appearance") {
       dark_ = toString(value) == "dark";
+      // the clock over a dark page is white, unless the app has said it itself (statusBar)
+      if (!statusBarSet_) callBridge("platform", {jsNumber(-1), jsString("statusBar"), jsArray({std::string(dark_ ? "light" : "dark")})});
       for (auto& [i, t] : views_)
         if (t->type == "text" && !t->ownColor) {
           t->spec.color = plainText();
@@ -841,7 +870,7 @@ class HarmonyHost : public Host {
         } else if (t->type == "icon" && !t->ownIconColor) {
           t->iconColor = plainText();
           api->markDirty(t->node, NODE_NEED_RENDER);
-        }
+        } else if (t->type == "input" || t->type == "textarea") fieldColors(*t);
     } else if (name == "exit") callBridge("exit");
     else if (name == "title") {
       v->title = toString(value);
@@ -864,12 +893,15 @@ class HarmonyHost : public Host {
       v->step = toNumber(value);
       if (v->step > 0) setF(n, NODE_SLIDER_STEP, {static_cast<float>(v->step)});
     } else if (name == "placeholder") setS(n, v->type == "textarea" ? NODE_TEXT_AREA_PLACEHOLDER : NODE_TEXT_INPUT_PLACEHOLDER, toString(value));
-    else if (name == "secureTextEntry") {
-      if (v->type == "input") setI(n, NODE_TEXT_INPUT_TYPE, toBool(value) ? ARKUI_TEXTINPUT_TYPE_PASSWORD : ARKUI_TEXTINPUT_TYPE_NORMAL);
-    } else if (name == "keyboardType") {
-      const std::string& k = toString(value);
+    else if (name == "placeholderColor") {
+      v->ownPlaceholder = parseColor(toString(value), v->placeholderColor);
+      fieldColors(*v);
+    } else if (name == "secureTextEntry" || name == "keyboardType") {
+      if (name == "keyboardType") v->keyboard = toString(value);
+      else v->secure = toBool(value);
+      const std::string& k = v->keyboard;
       if (v->type == "input")
-        setI(n, NODE_TEXT_INPUT_TYPE, k == "number" ? ARKUI_TEXTINPUT_TYPE_NUMBER : k == "decimal" ? ARKUI_TEXTINPUT_TYPE_NUMBER_DECIMAL : k == "email" ? ARKUI_TEXTINPUT_TYPE_EMAIL : k == "phone" ? ARKUI_TEXTINPUT_TYPE_PHONE_NUMBER : ARKUI_TEXTINPUT_TYPE_NORMAL);
+        setI(n, NODE_TEXT_INPUT_TYPE, v->secure ? (k == "number" ? ARKUI_TEXTINPUT_TYPE_NUMBER_PASSWORD : ARKUI_TEXTINPUT_TYPE_PASSWORD) : k == "number" ? ARKUI_TEXTINPUT_TYPE_NUMBER : k == "decimal" ? ARKUI_TEXTINPUT_TYPE_NUMBER_DECIMAL : k == "email" ? ARKUI_TEXTINPUT_TYPE_EMAIL : k == "phone" ? ARKUI_TEXTINPUT_TYPE_PHONE_NUMBER : ARKUI_TEXTINPUT_TYPE_NORMAL);
     } else if (name == "maxLength") setI(n, v->type == "textarea" ? NODE_TEXT_AREA_MAX_LENGTH : NODE_TEXT_INPUT_MAX_LENGTH, toInt(value) > 0 ? toInt(value) : 1 << 30);
     else if (name == "color") {
       uint32_t argb = plainText();
@@ -879,6 +911,11 @@ class HarmonyHost : public Host {
         v->ownIconColor = own;
         api->markDirty(n, NODE_NEED_RENDER);
       } else if (v->type == "spinner") setU(n, NODE_LOADING_PROGRESS_COLOR, argb);
+      else if (v->type == "input" || v->type == "textarea") {
+        v->ownColor = own;
+        v->fieldColor = argb;
+        fieldColors(*v);
+      }
       else setU(n, NODE_FONT_COLOR, argb);
     } else if (name == "fontSize" && (v->type == "input" || v->type == "textarea" || v->type == "button")) {
       v->labelSize = static_cast<float>(toNumber(value, 16));
@@ -918,13 +955,7 @@ class HarmonyHost : public Host {
       } else api->resetAttribute(n, NODE_SCROLL_SNAP);
     }
     else if (name == "page" && v->type == "scroll") showPage(*v, toInt(value), true);
-    else if (name == "headers" && v->type == "image") v->headers = toString(value);
-    else if (name == "src" && v->type == "image") {
-      v->loaded = false;
-      const std::string src = toString(value);
-      if (src.compare(0, 7, "http://") == 0 || src.compare(0, 8, "https://") == 0) downloadImage(*v, src);
-      else setS(n, NODE_IMAGE_SRC, imageSource(src));
-    }
+    else if ((name == "src" || name == "headers") && v->type == "image") setSource(*v, name, toString(value));
     else if (name == "resizeMode" && v->type == "image") {
       const std::string& m = toString(value);
       setI(n, NODE_IMAGE_OBJECT_FIT, m == "contain" ? ARKUI_OBJECT_FIT_CONTAIN : m == "stretch" ? ARKUI_OBJECT_FIT_FILL : m == "center" ? ARKUI_OBJECT_FIT_NONE : ARKUI_OBJECT_FIT_COVER);
@@ -1005,6 +1036,11 @@ class HarmonyHost : public Host {
     }
     if (action == "focus") return setI(v->node, NODE_FOCUS_STATUS, 1), true;
     if (action == "blur") return setI(v->node, NODE_FOCUS_STATUS, 0), true;
+    if (action == "focused") return getI(v->node, NODE_FOCUS_STATUS) != 0;
+    if (action == "caret" && v->type == "input") {
+      if (isNull(a)) return static_cast<double>(getI(v->node, NODE_TEXT_INPUT_CARET_OFFSET));
+      return setI(v->node, NODE_TEXT_INPUT_CARET_OFFSET, toInt(a)), true;
+    }
     if (action == "fits") {
       if (v->type != "text") return true;
       Paragraph& p = paragraph(*v);
@@ -1143,6 +1179,12 @@ class HarmonyHost : public Host {
   View* find(int id) {
     auto it = views_.find(id);
     return it == views_.end() ? nullptr : it->second.get();
+  }
+
+  // the colors that a field has when the app gives none
+  void fieldColors(View& v) {
+    setU(v.node, NODE_FONT_COLOR, v.ownColor ? v.fieldColor : plainText());
+    setU(v.node, v.type == "textarea" ? NODE_TEXT_AREA_PLACEHOLDER_COLOR : NODE_TEXT_INPUT_PLACEHOLDER_COLOR, v.ownPlaceholder ? v.placeholderColor : dark_ ? 0x99ebebf5 : 0x993c3c43);
   }
 
   uint32_t plainText() const { return dark_ ? 0xfff2f2f7 : 0xff1c1c1e; }
@@ -1380,7 +1422,9 @@ class HarmonyHost : public Host {
     case NODE_TEXT_INPUT_ON_CHANGE:
     case NODE_TEXT_AREA_ON_CHANGE: {
       ArkUI_StringAsyncEvent* s = OH_ArkUI_NodeEvent_GetStringAsyncEvent(e);
-      v->inputText = s && s->pStr ? s->pStr : "";
+      const std::string now = s && s->pStr ? s->pStr : "";
+      if (now == v->inputText) break; // what the app has set itself
+      v->inputText = now;
       emit(id, "changeText", v->inputText);
       break;
     }
@@ -1395,6 +1439,7 @@ class HarmonyHost : public Host {
       v->loaded = true;
       break;
     case NODE_IMAGE_ON_ERROR:
+      if (!v->placed) break; // a node without a picture (it is being loaded)
       v->loaded = false;
       if (v->events.count("error")) emit(id, "error", "error " + std::to_string(c->data[0].i32));
       break;
@@ -1593,12 +1638,37 @@ class HarmonyHost : public Host {
 
   // a picture from the network: we fetch it ourselves (headers, an error event with a reason), into a file of the
   // cache, which the Image node then shows
+  // the picture or the video: once when both src and its headers are there (or change)
+  void setSource(View& v, const std::string& name, const std::string& value) {
+    std::string& old = name == "src" ? v.source : v.headers;
+    if (name == "headers" && old == value) return;
+    old = value;
+    const auto show = [this](View& v) {
+      if (v.video) return v.video->setSource(v.source, v.headers);
+      v.loaded = v.placed = false;
+      if (v.source.compare(0, 7, "http://") == 0 || v.source.compare(0, 8, "https://") == 0) downloadImage(v, v.source);
+      else v.placed = true, setS(v.node, NODE_IMAGE_SRC, imageSource(v.source));
+    };
+    if (v.source.compare(0, 4, "http") != 0) {
+      if (name == "src") show(v);
+      return;
+    }
+    if (v.sourceAsked) return;
+    v.sourceAsked = true;
+    post([this, id = v.id, show] {
+      View* v = find(id);
+      if (!v) return;
+      v->sourceAsked = false;
+      show(*v);
+    });
+  }
+
   void downloadImage(View& v, const std::string& url) {
     const int download = ++v.download;
     const int id = v.id;
     const std::string key = url + '\n' + v.headers;
     auto known = downloaded_.find(key);
-    if (known != downloaded_.end()) return setS(v.node, NODE_IMAGE_SRC, known->second);
+    if (known != downloaded_.end()) return v.placed = true, setS(v.node, NODE_IMAGE_SRC, known->second);
     const std::string file = cache_ + "/image-" + std::to_string(std::hash<std::string>{}(key));
     std::thread([this, id, download, key, url, headers = v.headers, file] {
       std::string error, uri;
@@ -1618,6 +1688,7 @@ class HarmonyHost : public Host {
         if (!v || v->download != download) return;
         if (error.empty()) {
           downloaded_[key] = uri;
+          v->placed = true;
           setS(v->node, NODE_IMAGE_SRC, uri);
         } else if (v->events.count("error")) emit(id, "error", error);
       });
@@ -1731,7 +1802,7 @@ class HarmonyHost : public Host {
   uv_loop_t* loop_ = nullptr;
   uv_async_t wake_;
   OH_NativeVSync* vsync_ = nullptr;
-  bool frameAsked_ = false, dark_ = false;
+  bool frameAsked_ = false, dark_ = false, statusBarSet_ = false;
   std::mutex mutex_;
   std::vector<std::function<void()>> tasks_;
   std::unordered_map<int, std::unique_ptr<View>> views_;
@@ -1929,14 +2000,24 @@ napi_value picture(napi_env env, napi_callback_info info) {
   return nullptr;
 }
 
-// webEvent(id, name, text): a web view of Index.ets says something (message, load)
+// webEvent(id, name, text or bytes): a web view of Index.ets says something (message, load)
 napi_value webEvent(napi_env env, napi_callback_info info) {
   size_t argc = 3;
   napi_value a[3] = {};
   napi_get_cb_info(env, info, &argc, a, nullptr, nullptr);
   if (host && host->runtime) {
     const int id = static_cast<int>(num(env, a[0]));
-    const std::string name = text(env, a[1]), value = text(env, a[2]);
+    const std::string name = text(env, a[1]);
+    Value value;
+    bool buffer = false;
+    napi_is_arraybuffer(env, a[2], &buffer);
+    if (buffer) {
+      void* data = nullptr;
+      size_t size = 0;
+      napi_get_arraybuffer_info(env, a[2], &data, &size);
+      const auto* bytes = static_cast<const uint8_t*>(data);
+      value = std::make_shared<std::vector<uint8_t>>(bytes, bytes + size);
+    } else value = text(env, a[2]);
     host->guard([&] { host->runtime->dispatchEvent(id, name, value); });
   }
   return nullptr;

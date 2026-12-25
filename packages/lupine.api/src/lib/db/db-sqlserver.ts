@@ -18,6 +18,8 @@ function getMssqlModule() {
   return mssqlModule;
 }
 
+const isThisMachine = (host?: string) => !host || /^(localhost|127(\.\d+){3}|::1|\[::1\]|\.|\(local\))$/i.test(host.trim());
+
 export class DbSqlServerTransaction extends Db {
   private mssqlTransaction: any;
 
@@ -129,7 +131,8 @@ export class DbSqlServer extends Db {
           requestTimeout: sqlserverConfig?.requestTimeout,
           options: {
             encrypt: sqlserverConfig?.encrypt ?? this.option.ssl ?? false,
-            trustServerCertificate: sqlserverConfig?.trustServerCertificate ?? true,
+            // (one that nobody checked could be of anybody in between; on this machine there is nobody)
+            trustServerCertificate: sqlserverConfig?.trustServerCertificate ?? isThisMachine(this.option.host),
             enableArithAbort: sqlserverConfig?.enableArithAbort ?? true,
             instanceName: sqlserverConfig?.instanceName,
             appName: sqlserverConfig?.appName,
@@ -146,7 +149,11 @@ export class DbSqlServer extends Db {
         await this.pool.connect();
       }
     } catch (error: any) {
-      logger.error('Failed to connect to SQL Server:', error?.message || String(error));
+      const text = String(error?.message || error);
+      const hint = /certificate|self.signed|ERR_TLS/i.test(text + (error?.code || ''))
+        ? ' (the certificate of the server is checked: install a right one, or SQLSERVER_TRUST_SERVER_CERTIFICATE=true for one you made yourself)'
+        : '';
+      logger.error('Failed to connect to SQL Server:', text + hint);
       throw error;
     }
   }

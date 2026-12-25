@@ -22,6 +22,7 @@ const cfgApiGroups: SettingGroup[] = [
       { label: 'Email Display Name', type: 'text', name: 'sendEmailUser' },
       { label: 'Email Auth User', type: 'text', name: 'sendEmailAuthUser' },
       { label: 'Email Auth Secret', type: 'password', name: 'sendEmailSecret' },
+      { label: 'Gets the mails of the site', type: 'text', name: 'siteEmail', tip: 'Only the server knows it (the contact form …).' },
     ],
   },
 ];

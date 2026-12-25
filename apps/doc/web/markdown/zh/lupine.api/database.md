@@ -45,6 +45,7 @@ SQL 和表名里的 `$__` 会被换成表前缀（`DB_TABLE_PREFIX`，默认 `tb
 | `SQLITE_JOURNAL_MODE` | `WAL` | `DELETE`、`TRUNCATE`、`PERSIST`、`MEMORY`、`WAL`、`OFF` |
 | `SQLITE_BUSY_TIMEOUT`、`SQLITE_READONLY`、`SQLITE_FILE_MUST_EXIST`、`SQLITE_FOREIGN_KEYS` | | |
 | `MYSQL_CHARSET`、`MYSQL_TIMEZONE`、`MYSQL_SSL`、`MYSQL_DATE_STRINGS`、`MYSQL_QUEUE_LIMIT` …… | | mysql2 连接池的选项 |
+| `MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL` | 数据库在本机时 `true`，否则 `false` | MySQL 8 及以后、不用 TLS 时：从服务器取得加密密码用的公钥。网络里有别人时请改用 `MYSQL_SSL=true` |
 | `PG_CONNECTION_STRING` | | `postgres://user:password@host:5432/db`，代替 `DB_HOST` 等（多数云数据库给的就是这种形式） |
 | `PG_SSL` | | `true`，或 JSON 写的 node tls 选项（`{"ca":"..."}`） |
 | `PG_SCHEMA` | `public` | 表所在的 schema |

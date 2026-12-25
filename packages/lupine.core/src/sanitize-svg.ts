@@ -112,8 +112,11 @@ const matchAt = (re: RegExp, s: string, i: number) => {
   return re.exec(s)?.[0] ?? '';
 };
 
+/** what could put a picture in a page over the page */
+const OUTSIDE_RE = /(^|;)\s*(?:position|inset[\w-]*|z-index|margin[\w-]*|top|left|right|bottom)\s*:[^;]*/gi;
+
 /** the attributes that stay, as they go out (" name="value""...), or null when the element must go */
-const cleanAttributes = (element: string, attributes: Attribute[], used: { xlink: boolean }): string | null => {
+const cleanAttributes = (element: string, attributes: Attribute[], used: { xlink: boolean }, inline: boolean): string | null => {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const [name, raw] of attributes) {
@@ -121,6 +124,8 @@ const cleanAttributes = (element: string, attributes: Attribute[], used: { xlink
     if (!/^[a-z_][\w.:-]*$/i.test(name) || seen.has(lower)) continue;
     seen.add(lower);
     if (lower.startsWith('on')) continue;
+    // its classes would be those of the page
+    if (inline && lower === 'class') continue;
     const value = decodeEntities(raw ?? '');
     let keep: string | null = value;
     if (lower === 'href' || lower === 'xlink:href') {
@@ -139,6 +144,7 @@ const cleanAttributes = (element: string, attributes: Attribute[], used: { xlink
       if (target === 'href' || target === 'base' || target === 'src' || target.startsWith('on')) return null;
     } else if (lower === 'style') {
       keep = sanitizeCss(value).trim() || null;
+      if (keep && inline) keep = keep.replace(OUTSIDE_RE, '$1').replace(/^[;\s]+|[;\s]+$/g, '') || null;
     } else if (lower === 'src' || lower === 'srcdoc' || lower === 'action' || lower === 'formaction' || lower === 'data') {
       keep = null;
     } else if (CSS_LIKE_RE.test(value) && !cssValueAllowed(value)) {
@@ -156,8 +162,10 @@ const cleanAttributes = (element: string, attributes: Attribute[], used: { xlink
 /**
  * Sanitizes an SVG (uploaded, imported) to mitigate stored XSS: what goes out is only an <svg> written again from
  * allowed elements and attributes. Works alongside serving SVGs with a restrictive Content-Security-Policy.
+ * inline: for an SVG of others that goes into a page (dangerouslySetInnerHTML), where its <style> and classes would
+ * change the page: without them (and a picture that has its colors there loses them).
  */
-export const sanitizeSvgContent = (svgContent: string): string => {
+export const sanitizeSvgContent = (svgContent: string, { inline = false }: { inline?: boolean } = {}): string => {
   if (!svgContent || typeof svgContent !== 'string') return '';
   const s = svgContent;
   const out: string[] = [];
@@ -292,7 +300,7 @@ export const sanitizeSvgContent = (svgContent: string): string => {
       if (DROP_WITH_CONTENT.has(local) && !selfClosing) skip = { name: local, depth: 1 };
       continue;
     }
-    const attrs = cleanAttributes(name, attributes, root.used);
+    const attrs = cleanAttributes(name, attributes, root.used, inline);
     if (attrs === null) {
       if (!selfClosing) skip = { name: local, depth: 1 };
       continue;
@@ -307,8 +315,9 @@ export const sanitizeSvgContent = (svgContent: string): string => {
       const body = s.slice(i, end ? end.index : s.length);
       i = end ? STYLE_END_RE.lastIndex : s.length;
       const css = body.replace(/<!\[CDATA\[([\s\S]*?)(?:\]\]>|$)|[^<]+|</g, (m, cdata) => cdata ?? decodeEntities(m));
-      out.push(`<style${attrs}>${escapeText(sanitizeCss(css))}</style>`);
+      if (!inline) out.push(`<style${attrs}>${escapeText(sanitizeCss(css))}</style>`);
     } else if (selfClosing) {
+      if (inline && name === 'style') continue;
       out.push(`<${tag}${attrs}${spaceBeforeEnd ? ' ' : ''}/>`);
       if (!parent) endRoot();
     } else {

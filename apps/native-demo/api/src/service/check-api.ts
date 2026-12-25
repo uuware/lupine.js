@@ -60,6 +60,8 @@ const commands: { [word: string]: (socket: Duplex) => void } = {
     ws.safeWrite(socket, Buffer.concat(Array.from({ length: 50 }, (_, i) => text(String(i)))));
     ws.close(socket, 1000);
   },
+  // the start of a message, then a frame that says it has nearly 2^63 bytes
+  huge: (socket) => ws.safeWrite(socket, Buffer.concat([frame(2, Buffer.from('12345'), false), Buffer.from([0x80, 127, 0x7f, 255, 255, 255, 255, 255, 255, 255]), Buffer.alloc(64)])),
   // the worker of the server (to see that several are used)
   pid: (socket) => ws.sendMessage(socket, `pid ${process.pid}`),
 };
@@ -78,6 +80,10 @@ export const checkApi = () => {
   const router = new ApiRouter();
   router.get('/empty', async (req, res) => (res.writeHead(204).end(), true));
   router.get('/length0', async (req, res) => (res.writeHead(200, { 'content-length': 0 }).end(), true));
+  const hop = async (req: ServerRequest, res: ServerResponse) => (res.writeHead(302, { location: '/api/check/seen' }).end(), true);
+  router.get('/hop', hop);
+  router.post('/hop', hop);
+  router.get('/seen', async (req, res) => (res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ cookie: req.headers.cookie, authorization: req.headers.authorization, method: req.method })), true));
   router.ws('/ws', async (req) => ws.accept(req));
   router.get('/:name', sendFile);
   return router;

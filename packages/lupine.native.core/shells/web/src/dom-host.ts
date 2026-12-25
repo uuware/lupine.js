@@ -507,7 +507,7 @@ export const domHost: Host<HTMLElement> = {
       el.addEventListener('ended', () => call());
     } else if (name === 'message') {
       window.addEventListener('message', (e) => {
-        if (e.source === (el as HTMLIFrameElement).contentWindow && e.data && typeof e.data.lupine === 'string') call(e.data.lupine);
+        if (e.source === (el as HTMLIFrameElement).contentWindow && e.data && typeof e.data.lupine === 'string') call(`\u00011${e.origin}\n${e.data.lupine}`);
       });
     } else if (name === 'valueChange') {
       const range = (el as HTMLInputElement).type === 'range';
